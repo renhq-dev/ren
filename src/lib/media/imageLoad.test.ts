@@ -139,7 +139,16 @@ describe("imageLoad URL helpers", () => {
     }
   });
 
-  it("appends view=lightbox only for same-origin /local-image URLs", () => {
+  it("shares the local image URL on macOS and other desktops", () => {
+    const local = "/local-image?path=%2Ftmp%2Fshot.png";
+    vi.stubGlobal("navigator", { userAgent: "Macintosh", platform: "MacIntel", maxTouchPoints: 0 });
+    expect(withMediaViewerImageParam(local)).toBe(local);
+    vi.stubGlobal("navigator", { userAgent: "Windows", platform: "Win32", maxTouchPoints: 5 });
+    expect(withMediaViewerImageParam(local)).toBe(local);
+  });
+
+  it("appends view=lightbox on iPadOS with a desktop user agent", () => {
+    vi.stubGlobal("navigator", { userAgent: "Macintosh", platform: "MacIntel", maxTouchPoints: 5 });
     const local = "/local-image?path=%2Ftmp%2Fshot.png";
     expect(withMediaViewerImageParam("")).toBe("");
     expect(withMediaViewerImageParam(local)).toBe(
@@ -170,6 +179,7 @@ describe("imageLoad URL helpers", () => {
   });
 
   it("enforces URL security boundaries across safe remote, dangerous schemes, local provenance, and retry/media viewer rewrites", () => {
+    vi.stubGlobal("navigator", { userAgent: "iPhone" });
     const origin = "https://ren.local:5173";
     vi.stubGlobal("window", { location: { origin, href: `${origin}/` } });
 

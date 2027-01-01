@@ -2,7 +2,7 @@ import { ownedRef } from "../ownedRef";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { t } from "../i18n/runtime";
-import { fileBaseName } from "../links";
+import { fileBaseName, isAppleTouchDevice } from "../links";
 import {
   IMAGE_RETRY_PARAM,
   isLocalImageUrl,
@@ -49,7 +49,7 @@ export function withImageRetryParam(src: string, attempt: number, origin?: strin
 }
 
 export function withMediaViewerImageParam(src: string, origin?: string | null): string {
-  if (!src) return src;
+  if (!src || !isAppleTouchDevice()) return src;
   const parsed = parseLocalImageUrl(src, origin);
   if (!parsed) return src;
   parsed.url.searchParams.set(IMAGE_VIEW_PARAM, MEDIA_VIEWER_URL_VALUE);

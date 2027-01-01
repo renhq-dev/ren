@@ -2,13 +2,13 @@ import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiffState } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { estimateDiffFilesBytes, MAX_DIFF_CACHE_BYTES } from "./diffBytes";
 import {
   clearLocationDiffCache,
   createDiffListing,
   createLocationDiffStore,
   defaultDiffMode,
   emptyChangesLabel,
-  estimateDiffFilesBytes,
   fileChangeTag,
   formatFileCount,
   formatGitCount,
@@ -18,7 +18,7 @@ import {
   gitViewLabel,
   keyedDiffLines,
   locationDiffCacheStats,
-  MAX_DIFF_CACHE_BYTES,
+  trimLocationDiffCache,
   reuseDiffLines,
   selectGitView,
   shownChangePath,
@@ -604,11 +604,14 @@ describe("createLocationDiffStore & byte cache", () => {
       flushSync();
       expect(locationDiffCacheStats().entries).toBe(2);
       expect(locationDiffCacheStats().bytes).toBeLessThanOrEqual(MAX_DIFF_CACHE_BYTES);
+      trimLocationDiffCache();
+      expect(locationDiffCacheStats().entries).toBe(1);
+      expect(store.files()[0]?.path).toBe("c.ts");
       setCwd("/repo/4");
       flushSync();
       must(observers[3]).snapshot(ready([big("huge.ts", MAX_DIFF_CACHE_BYTES)]));
       flushSync();
-      expect(locationDiffCacheStats().entries).toBe(2);
+      expect(locationDiffCacheStats().entries).toBe(1);
       clearLocationDiffCache();
       expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });
       expect(store.files()).toHaveLength(1);

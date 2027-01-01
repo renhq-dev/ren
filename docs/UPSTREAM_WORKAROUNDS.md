@@ -114,10 +114,10 @@ Each note has one home, and other docs link to it instead of repeating it.
 ### Separate media viewer URL for local images
 - **Symptom:** On iOS and iPadOS WebKit (seen on iPadOS 27.3, WebKit `8626.1.17.10.7`), a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `MediaViewer` to open tiny and pixelated when it reuses the same URL.
 - **Upstream:** [WebKit 325301](https://bugs.webkit.org/show_bug.cgi?id=325301), fixed in Safari Technology Preview 254
-- **Workaround:** `withMediaViewerImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `MediaViewerDialog` so WebKit keeps a separate full-size cache entry. If that request fails, the viewer retries the original URL. The stage and transitions prefer the slide’s own dimensions over the thumbnail’s and refresh them on load.
+- **Workaround:** Only on iOS and iPadOS, `withMediaViewerImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `MediaViewerDialog` so WebKit keeps a separate full-size cache entry. If that request fails, the viewer retries the original URL. The stage and transitions prefer the slide’s own dimensions over the thumbnail’s and refresh them on load.
 - **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/mediaViewerStage.ts`, `src/lib/media/mediaViewerTransitions.ts`, `src/components/ui/MediaViewerDialog.tsx`
 - **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/MediaViewer.test.tsx`
-- **Removable when:** Bug `325301` is fixed in every supported Safari, iOS, and iPadOS release.
+- **Removable when:** Bug `325301` is fixed in every supported iOS and iPadOS WebKit release.
 
 ### Static non-passive `touchmove` guard for mobile drawer drags
 - **Symptom:** On iOS WebKit (seen on iOS 27.3), a `{ passive: false }` `touchmove` listener attached inside `pointerdown` misses WebKit's touch-down `EventRegion` evaluation, so every `touchmove` arrives with `cancelable: false`. Native `UIScrollView` vertical (`touch-action: pan-y`) and horizontal scrollers then steal diagonal thumb arcs and `scrollLeft === 0` drags mid-flight, firing `pointercancel` and snapping the mobile drawer shut.

@@ -25,6 +25,7 @@ import {
   highlightLanguage,
   MAX_PREVIEW_BYTES,
   MAX_REMOTE_VIDEO_BYTES,
+  pinPreview,
   previewCacheKey,
   previewLanguage,
   readCachedPreview,
@@ -320,6 +321,8 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
   const listsDirectory = () => options.target().kind === "directory";
   const readHostId = createMemo(() => fileReadHostId(options.target().origin));
   const currentCacheKey = createMemo(() => previewCacheKey(options.target().path, readHostId()));
+
+  createEffect(currentCacheKey, pinPreview);
 
   const cachedState = (): FilePreviewLoadState | null => {
     const { path, origin } = options.target();

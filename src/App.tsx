@@ -23,7 +23,12 @@ import {
 } from "./lib/daemon/hostRef";
 import { preloadSoon } from "./lib/idle";
 import { t } from "./lib/i18n/runtime";
-import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
+import { bindCacheDecay } from "./lib/media/cacheDecay";
+import { trimRemoteImageCache } from "./lib/media/remoteMedia";
+import { trimLocationDiffCache } from "./lib/git/locationDiff";
+import { trimMarkdownCache } from "./lib/timeline/markdown";
+import { pinVisual, trimVisualCache } from "./lib/visuals/visualCache";
+import { LOCAL_FILE_ORIGIN, trimPreviewCache, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope } from "./lib/harnesses/hostScope";
 import { popoverOpener, topModalPanel } from "./lib/interaction/overlay";
 import { announcePolite } from "./lib/interaction/liveAnnouncement";
@@ -672,6 +677,16 @@ export default function App() {
   });
 
   onSettled(() => guardFileDrops(window));
+  createEffect(overlays.visualDialog, (target) => (target ? pinVisual(target) : undefined));
+  onSettled(() =>
+    bindCacheDecay(() => {
+      trimRemoteImageCache();
+      trimPreviewCache();
+      trimLocationDiffCache();
+      trimMarkdownCache();
+      trimVisualCache();
+    }),
+  );
 
   createAppShortcuts({
     hasBooted,

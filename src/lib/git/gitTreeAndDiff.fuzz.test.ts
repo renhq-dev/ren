@@ -19,11 +19,11 @@ import {
   treeKeyIntent,
   type FileTreeNode,
 } from "./fileTree";
+import { estimateDiffFilesBytes, MAX_DIFF_CACHE_BYTES } from "./diffBytes";
 import {
   clearLocationDiffCache,
   createLocationDiffStore,
   defaultDiffMode,
-  estimateDiffFilesBytes,
   fileChangeTag,
   gitBack,
   gitDepth,
@@ -32,7 +32,6 @@ import {
   gitViewLabel,
   keyedDiffLines,
   locationDiffCacheStats,
-  MAX_DIFF_CACHE_BYTES,
   reuseDiffLines,
   shownChangePath,
   splitFileExtension,

@@ -222,6 +222,35 @@ describe("createGitHistoryStore", () => {
     }
   });
 
+  it("evicts older commit files by hunk bytes before reaching the file count limit", async () => {
+    const { history, client, files, dispose } = setup();
+    flushSync();
+    try {
+      const ref = (sha: string) => ({ sha, path: "large.ts" });
+      for (const sha of ["a", "b", "c"]) {
+        const request = history.openFile(ref(sha));
+        const result = fileResult("large.ts");
+        result.file!.hunks.push({
+          oldStart: 1,
+          oldCount: 0,
+          newStart: 1,
+          newCount: 1,
+          lines: [{ type: "add", content: sha.repeat(1536 * 1024) }],
+        });
+        must(files.at(-1)).resolve(result);
+        await request;
+      }
+      await history.openFile(ref("b"));
+      expect(client.getCommitFileDiff).toHaveBeenCalledTimes(3);
+      const reload = history.openFile(ref("a"));
+      expect(client.getCommitFileDiff).toHaveBeenCalledTimes(4);
+      must(files.at(-1)).resolve(fileResult("large.ts"));
+      await reload;
+    } finally {
+      dispose();
+    }
+  });
+
   it("single-flights file diffs for the latest pick, caches per worktree, and ignores abandoned diffs", async () => {
     const { history, client, files, setCwd, dispose } = setup();
     flushSync();

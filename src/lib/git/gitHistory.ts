@@ -11,6 +11,7 @@ import { createByteLru } from "../byteLru";
 import type { AdminClient, GitHistoryClient } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
+import { estimateDiffFilesBytes, MAX_DIFF_CACHE_BYTES } from "./diffBytes";
 import { ignoreWhitespace } from "./diffWhitespace";
 import type { FileTreeFile } from "./fileTree";
 import { errorText } from "../errorText";
@@ -358,7 +359,11 @@ export function createGitHistoryStore(options: {
   const fileLoading = createMemo(() => selection()?.kind === "loading");
   let checkout = 0;
   let listing: Promise<void> | null = null;
-  const fileCache = createByteLru<LocationDiffFile>({ maxEntries: MAX_CACHED_FILES });
+  const fileCache = createByteLru<LocationDiffFile>({
+    maxEntries: MAX_CACHED_FILES,
+    maxBytes: MAX_DIFF_CACHE_BYTES,
+    sizeOf: (file) => estimateDiffFilesBytes([file]),
+  });
   const fileKey = (ref: CommitFileRef, hideWhitespace: boolean) =>
     `${ref.sha}\0${ref.path}\0${hideWhitespace}`;
 

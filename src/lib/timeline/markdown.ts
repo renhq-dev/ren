@@ -1,3 +1,5 @@
+import { getOwner, onCleanup } from "solid-js";
+import { createCachePins } from "./cachePins";
 import { Lexer, Marked, marked, Renderer, type Token, type Tokens, type TokensList } from "marked";
 import DOMPurify, {
   type Config as DOMPurifyConfig,
@@ -746,6 +748,12 @@ const docBlocksCache = createByteLru<string[]>({
   },
 });
 
+const markdownPins = createCachePins();
+
+export function trimMarkdownCache() {
+  docBlocksCache.trim(MARKDOWN_CACHE_MAX_BYTES / 4, markdownPins.has);
+}
+
 export function clearMarkdownCache(): void {
   docBlocksCache.clear();
 }
@@ -909,6 +917,7 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
     return renderWithLinks(markdown, links, { kind: "isolated", remote, cwd });
   }
   const docKey = `${locale}\0${remote ? "r" : "l"}\0${cwd ?? ""}\0${markdown}`;
+  if (!options?.streaming && getOwner()) onCleanup(markdownPins.pin(docKey));
   const cachedDoc = docBlocksCache.get(docKey);
   if (cachedDoc !== undefined) return cachedDoc;
 

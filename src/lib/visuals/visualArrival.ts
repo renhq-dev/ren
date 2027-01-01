@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onFlush, untrack, type Accessor } from "solid-js";
+import { pinVisual } from "./visualCache";
 import type { VisualLookup } from "./visualDocs";
 
 export const VISUAL_LOAD_EVENT = "renvisualload";
@@ -36,6 +37,7 @@ export function createVisualFrameState<D, R = unknown>(options: {
     { equals: (prev, next) => prev.path === next.path && prev.hostId === next.hostId },
   );
 
+  createEffect(target, pinVisual);
   const [loaded, setLoaded] = createSignal<D | null | undefined>(() => target().hit.doc);
   const [retryCount, setRetryCount] = createSignal(() => (target(), 0));
   const [retryingAttempt, setRetryingAttempt] = createSignal<number | null>(() => (target(), null));

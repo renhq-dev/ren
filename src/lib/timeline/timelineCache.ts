@@ -3,7 +3,7 @@ import type { RenAgent } from "@ren/client";
 import type { DaemonConnState } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
 import type { TimelineCursor, TimelineItem } from "./timeline";
-import { TIMELINE_BATCH_LIMIT } from "./timelinePaging";
+import { sliceCachedTimelineTail, TIMELINE_BATCH_LIMIT } from "./timelinePaging";
 
 interface TimelineSnapshot {
   items: TimelineItem[];
@@ -35,9 +35,27 @@ export function readCachedTimeline(threadId: string): CachedTimeline | undefined
   return timelineCache.get(threadId);
 }
 
+export function cachedPage(cached: CachedTimeline) {
+  if (!cached.hasOlder && !cached.expandedOlder) return { older: [], visible: cached.items };
+  return sliceCachedTimelineTail(cached.items);
+}
+
+function inactivePage(cached: CachedTimeline): CachedTimeline {
+  const { older, visible } = cachedPage(cached);
+  const head = visible[0];
+  if (!older.length || !head?.epoch || head.seqStart === undefined) return cached;
+  return {
+    ...cached,
+    items: visible,
+    olderCursor: { epoch: head.epoch, seq: head.seqStart },
+    hasOlder: true,
+    expandedOlder: true,
+  };
+}
+
 export function touchCachedTimeline(threadId: string, cached: CachedTimeline) {
   timelineCache.delete(threadId);
-  timelineCache.set(threadId, cached);
+  timelineCache.set(threadId, activeThreadSessions.has(threadId) ? cached : inactivePage(cached));
 }
 
 export function retainThreadSession(threadId: string, session: CacheUser) {
@@ -53,7 +71,10 @@ export function releaseThreadSession(threadId: string, session: CacheUser) {
   const sessions = activeThreadSessions.get(threadId);
   if (!sessions) return;
   sessions.delete(session);
-  if (sessions.size === 0) activeThreadSessions.delete(threadId);
+  if (sessions.size) return;
+  activeThreadSessions.delete(threadId);
+  const cached = timelineCache.get(threadId);
+  if (cached) timelineCache.set(threadId, inactivePage(cached));
 }
 
 export function setCachedBehind(threadId: string, behind: boolean) {

@@ -22,6 +22,7 @@ import {
   type TimelineOptimisticStore,
 } from "./timeline";
 import {
+  cachedPage,
   cacheTimeline,
   readCachedTimeline,
   releaseThreadSession,
@@ -85,13 +86,6 @@ export const SWITCH_HOLD_MS = 750;
 export const SWITCH_LEAVE_MS = 150;
 export const RECONNECT_HOLD_MS = 3000;
 const SEARCH_MAX_LOADS = 12;
-
-function cachedPage(cached: CachedTimeline) {
-  if (!cached.hasOlder && !cached.expandedOlder && cached.items.length <= TIMELINE_BATCH_LIMIT) {
-    return { older: [], visible: cached.items };
-  }
-  return sliceCachedTimelineTail(cached.items);
-}
 
 export function createTimelineSession(options: TimelineSessionOptions) {
   const { view } = options;
@@ -304,7 +298,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const landingNow = prepared?.page === cached;
     const { older, visible } = landingNow ? prepared : cachedPage(cached);
     bufferedOlder = older;
-    slicedOnReopen = older.length > 0;
+    slicedOnReopen = older.length > 0 || (cached.expandedOlder && cached.hasOlder);
     const arrive = takeArrival(threadId, landingNow);
 
     if (!landingNow) {
@@ -1114,6 +1108,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             confirmedMaxSeq = -1;
             setTurnFloor(null);
             bufferedOlder = [];
+            olderCursor = null;
+            hasNetworkOlder = false;
             expandedOlder = false;
             syncOlderAvailability();
             pendingRetirements.length = 0;
@@ -1285,6 +1281,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       return;
     }
     untrack(() => void load(client, threadId));
+  });
+
+  createEffect(renderedThreadId, (id) => {
+    if (!id) return undefined;
+    const displayed = { live: false };
+    retainThreadSession(id, displayed);
+    return () => releaseThreadSession(id, displayed);
   });
 
   const presentedThread = createMemo(() => (ready() ? renderedThreadId() : null));

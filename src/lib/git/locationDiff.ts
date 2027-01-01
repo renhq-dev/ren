@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, untrack, type Accessor } from "
 import type { StoreAccessors } from "../storeAccessors";
 import type { DiffCompare, DiffState } from "@ren/client";
 import { createByteLru } from "../byteLru";
+import { estimateDiffFilesBytes, MAX_DIFF_CACHE_BYTES } from "./diffBytes";
 import { ignoreWhitespace } from "./diffWhitespace";
 import { baseName } from "./gitHistory";
 import { markInlineChanges, type DiffLine } from "./lineDiff";
@@ -102,19 +103,11 @@ export function createDiffListing(
 export type LocationDiffStore = StoreAccessors<ReturnType<typeof createLocationDiffStore>>;
 
 const MAX_CACHE_ENTRIES = 32;
-export const MAX_DIFF_CACHE_BYTES = 8 * 1024 * 1024;
+const activeComparisons = new Set<{ cacheKey: string }>();
 
-export function estimateDiffFilesBytes(files: readonly LocationDiffFile[]): number {
-  let bytes = 0;
-  for (const file of files) {
-    bytes += (file.path.length + (file.oldPath?.length ?? 0)) * 2;
-    for (const hunk of file.hunks) {
-      for (const line of hunk.lines) {
-        bytes += line.content.length * 2;
-      }
-    }
-  }
-  return bytes;
+export function trimLocationDiffCache() {
+  const active = new Set(Array.from(activeComparisons, ({ cacheKey }) => cacheKey));
+  diffCache.trim(MAX_DIFF_CACHE_BYTES / 4, (key) => active.has(key));
 }
 
 const diffCache = createByteLru<readonly LocationDiffFile[]>({
@@ -453,6 +446,17 @@ export function createDiffComparison(
       cacheKey: cwd ? diffCacheKey(hostId, cwd, ref, hideWhitespace) : null,
     };
   });
+  createEffect(
+    () => request().cacheKey,
+    (cacheKey) => {
+      if (!cacheKey) return undefined;
+      const comparison = { cacheKey };
+      activeComparisons.add(comparison);
+      return () => {
+        activeComparisons.delete(comparison);
+      };
+    },
+  );
   const [result, setResult] = createSignal((): Result => {
     const { cacheKey, ref, enabled, offline } = request();
     if (!cacheKey) return { phase: "idle" };

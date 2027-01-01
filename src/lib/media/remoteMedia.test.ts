@@ -1,4 +1,5 @@
 import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
+import { bindCacheDecay, CACHE_TRIM_DELAY_MS } from "./cacheDecay";
 import { createImageLoad } from "./imageLoad";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,7 +10,6 @@ import {
   peekRemoteImage,
   pinRemoteImage,
   readPreviewFile,
-  REMOTE_IMAGE_BG_TRIM_DELAY_MS,
   REMOTE_IMAGE_CACHE_MAX_BYTES,
   remoteImageCacheStats,
   trimRemoteImageCache,
@@ -214,26 +214,23 @@ describe("remote image byte cache", () => {
     expect(remoteImageCacheStats()).toEqual({ entries: 3, bytes: chunk * 3 });
   });
 
-  it("trims unpinned remote images after 15s hidden and cancels when visible again", async () => {
+  it.each(["hidden", "blur"])("trims only unpinned images after sustained %s", async (mode) => {
     vi.useFakeTimers();
-    let visibilityState: DocumentVisibilityState = "visible";
-    const listeners = new Set<() => void>();
-    const fakeDoc = {
-      get visibilityState() {
-        return visibilityState;
-      },
-      addEventListener: vi.fn((type: string, fn: () => void) => {
-        if (type === "visibilitychange") listeners.add(fn);
-      }),
-      removeEventListener: vi.fn((type: string, fn: () => void) => {
-        if (type === "visibilitychange") listeners.delete(fn);
-      }),
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), {
+      visibilityState: "visible",
+    });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("window", win);
+    const background = (away: boolean) => {
+      if (mode === "blur") win.dispatchEvent(new Event(away ? "blur" : "focus"));
+      else {
+        doc.visibilityState = away ? "hidden" : "visible";
+        doc.dispatchEvent(new Event("visibilitychange"));
+      }
     };
-    const setVisibility = (next: DocumentVisibilityState) => {
-      visibilityState = next;
-      for (const fn of listeners) fn();
-    };
-    vi.stubGlobal("document", fakeDoc);
+    const trim = vi.fn(() => trimRemoteImageCache());
+    const stop = bindCacheDecay(trim);
 
     let seq = 0;
     const revoked: string[] = [];
@@ -251,16 +248,16 @@ describe("remote image byte cache", () => {
       const drop1Url = await loadRemoteImage("srv_1", "/img/drop1.png", readFile);
       const drop2Url = await loadRemoteImage("srv_1", "/img/drop2.png", readFile);
 
-      setVisibility("hidden");
-      vi.advanceTimersByTime(REMOTE_IMAGE_BG_TRIM_DELAY_MS - 1);
+      background(true);
+      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS - 1);
       expect(revoked).toEqual([]);
 
-      setVisibility("visible");
-      vi.advanceTimersByTime(REMOTE_IMAGE_BG_TRIM_DELAY_MS * 2);
+      background(false);
+      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS * 2);
       expect(revoked).toEqual([]);
 
-      setVisibility("hidden");
-      vi.advanceTimersByTime(REMOTE_IMAGE_BG_TRIM_DELAY_MS);
+      background(true);
+      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS);
       expect(remoteImageCacheStats().bytes).toBeLessThanOrEqual(
         Math.floor(REMOTE_IMAGE_CACHE_MAX_BYTES * 0.5),
       );
@@ -270,8 +267,11 @@ describe("remote image byte cache", () => {
       expect(revoked).toEqual([drop1Url]);
 
       releaseKeep();
-      clearRemoteImageCache();
-      expect(listeners.size).toBe(0);
+      background(false);
+      background(true);
+      stop();
+      vi.advanceTimersByTime(CACHE_TRIM_DELAY_MS);
+      expect(trim).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();

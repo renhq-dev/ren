@@ -95,6 +95,14 @@ async function seedMultiPageThread(t: ReturnType<typeof mount>, networkHasOlder 
   await settle();
 }
 
+async function reloadMiddleTurns(t: ReturnType<typeof mount>) {
+  const older = t.session.loadOlder();
+  const request = must(t.requests.at(-1));
+  expect(request.opts).toMatchObject({ direction: "before", cursor: { epoch: EPOCH, seq: 81 } });
+  request.respond(page(turnEntries(11, 20), { hasOlder: true }));
+  await older;
+}
+
 interface SwitchFrame {
   count: number;
   ready: boolean;
@@ -1641,7 +1649,7 @@ describe("stale cached thread switch", () => {
     await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
     t.flushFrames();
     t.setStuck(false);
-    await t.session.loadOlder();
+    await reloadMiddleTurns(t);
     const readingFrom = must(t.session.items()[0]).seqStart;
     tail.respond(page(turnEntries(20, 31), { hasOlder: true }));
     await drain();
@@ -1862,7 +1870,7 @@ describe("stale cached thread switch", () => {
     await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
     t.flushFrames();
     t.setStuck(false);
-    await t.session.loadOlder();
+    await reloadMiddleTurns(t);
     t.setThreadId(b);
     t.setThreadId(a);
     expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
@@ -2468,17 +2476,35 @@ describe("bounded cached timeline return", () => {
     expect(readCachedTimeline(id)?.expandedOlder).toBe(false);
   });
 
-  it("slices multi-page cache on return, drains bufferedOlder with holdOffset before network handoff, and preserves ref stability", async () => {
+  it("keeps expanded rows through a cancelled switch and trims them after the last reader leaves", async () => {
+    const id = nextThread();
+    const t = mount(id);
+    await seedMultiPageThread(t);
+    const first = t.session.items()[0];
+    t.setStuck(false);
+    t.setThreadId(nextThread());
+    t.setThreadId(id);
+    expect(t.session.items()[0]).toBe(first);
+    expect(t.isStuck()).toBe(false);
+    expect(readCachedTimeline(id)?.items).toHaveLength(120);
+    t.unmount();
+    expect(readCachedTimeline(id)?.items).toHaveLength(40);
+    expect(readCachedTimeline(id)?.olderCursor).toEqual({ epoch: EPOCH, seq: 81 });
+  });
+
+  it("keeps only the warm tail on switch and restores older turns once with stable rows", async () => {
     const a = nextThread();
     const b = nextThread();
     const t = mount(a);
     await seedMultiPageThread(t, true);
     expect(t.session.items()).toHaveLength(120);
-
+    const tail = t.session.items().slice(-40);
     t.setThreadId(b);
     await loadInitial(t, [user(1, "other")]);
+    expect(readCachedTimeline(a)?.items).toHaveLength(40);
     t.setThreadId(a);
     expect([t.session.items().length, t.session.hasOlder()]).toEqual([40, true]);
+    expect(t.session.items()[0]).toBe(tail[0]);
     t.subs.at(-1)!.ready.resolve();
     await settle();
     t.requests.at(-1)!.respond(page(turnEntries(21, 30), { hasOlder: true }));
@@ -2486,29 +2512,30 @@ describe("bounded cached timeline return", () => {
 
     const tailBefore = t.session.items();
     const source = t.session.promptSource(tailBefore);
-    expect(source.items.filter((item) => item.type === "user_message")).toHaveLength(30);
-    expect(source.beforeSeq).toBe(1);
+    expect(source.items.filter((item) => item.type === "user_message")).toHaveLength(10);
+    expect(source.beforeSeq).toBe(81);
     expect(t.session.items()).toHaveLength(40);
     t.holdOffset.mockClear();
     t.measured.length = 0;
     const reqs = t.requests.length;
-    await t.session.loadOlder();
+    await reloadMiddleTurns(t);
     expect([
       t.requests.length,
       t.measured.length,
       t.holdOffset.mock.calls.length,
       t.session.items().length,
-    ]).toEqual([reqs, 1, 1, 80]);
+    ]).toEqual([reqs + 1, 1, 1, 80]);
     t.session
       .items()
       .slice(40)
       .forEach((item, i) => expect(item).toBe(tailBefore[i]));
-    await t.session.loadOlder();
-    expect([t.requests.length, t.session.items().length]).toEqual([reqs, 120]);
-    const net = t.session.loadOlder();
-    expect(t.requests.length).toBe(reqs + 1);
-    t.requests.at(-1)!.respond(page(turnEntries(1, 4), { hasOlder: false, startCursor: null }));
-    await net;
+    const last = t.session.loadOlder();
+    expect(t.requests.at(-1)!.opts.cursor).toEqual({ epoch: EPOCH, seq: 41 });
+    t.requests.at(-1)!.respond(page(turnEntries(1, 10), { hasOlder: false, startCursor: null }));
+    await last;
+    expect(t.session.items().map((item) => item.seqStart)).toEqual(
+      turnEntries(1, 30).map((entry) => entry.seqStart),
+    );
     expect(t.session.hasOlder()).toBe(false);
   });
 
@@ -2525,7 +2552,9 @@ describe("bounded cached timeline return", () => {
     t.live(121, makeToolCall("call-15", { name: "retry", status: "running" }));
     t.flushFrames();
     const live = t.session.items().find((it) => it.key === "call:call-15");
-    await t.session.loadOlder();
+    const history = t.session.loadOlder();
+    t.requests.at(-1)!.respond(page(turnEntries(1, 20), { hasOlder: false, startCursor: null }));
+    await history;
     await t.session.loadOlder();
     const matches = t.session
       .items()
@@ -2563,9 +2592,15 @@ describe("bounded cached timeline return", () => {
     await settle();
     ts.setThreadId(b);
     ts.setThreadId(s);
-    await expect(
-      ts.session.ensureLoaded({ seq: 2, role: "assistant", count: 1 }, EPOCH, () => true),
-    ).resolves.toBe(true);
+    const found = ts.session.ensureLoaded(
+      { seq: 2, role: "assistant", count: 1 },
+      EPOCH,
+      () => true,
+    );
+    await drain();
+    expect(ts.requests.at(-1)!.opts.cursor).toEqual({ epoch: EPOCH, seq: 3 });
+    ts.requests.at(-1)!.respond(page(steered.slice(0, 2), { hasOlder: false, startCursor: null }));
+    await expect(found).resolves.toBe(true);
     expect(
       ts.session
         .items()
@@ -2582,7 +2617,7 @@ describe("bounded cached timeline return", () => {
     t.setThreadId(b);
     await loadInitial(t, [user(1, "other")]);
     t.setThreadId(a);
-    await loadInitial(t, turnEntries(21, 30), { hasOlder: true });
+    await loadInitial(t, turnEntries(11, 30), { hasOlder: true });
 
     gate = Promise.withResolvers<void>();
     const pending = t.session.loadOlder();
@@ -2927,7 +2962,7 @@ describe("bounded cached timeline return", () => {
     ]).toEqual([reqsBefore + 1, 1, 160, false]);
   });
 
-  it("preserves buffered remainder, cursor, and replaced-key dedup across a cache round-trip after partial network peel", async () => {
+  it("restores a trimmed buffer without duplicating replaced keys after a partial network peel", async () => {
     const a = nextThread();
     const b = nextThread();
     const t = mount(a);
@@ -2971,7 +3006,10 @@ describe("bounded cached timeline return", () => {
     );
 
     const reqsBefore = t.requests.length;
-    await t.session.loadOlder();
+    const reloaded = t.session.loadOlder();
+    expect(t.requests.at(-1)!.opts.cursor).toEqual({ epoch: EPOCH, seq: 121 });
+    t.requests.at(-1)!.respond(page(turnEntries(1, 30), { hasOlder: true }));
+    await reloaded;
     await t.session.loadOlder();
     await t.session.loadOlder();
     expect([
@@ -2981,10 +3019,10 @@ describe("bounded cached timeline return", () => {
       t.session.hasOlder(),
       t.session.items().filter((it) => it.type === "tool_call" && it.callId === "call-25").length,
       t.session.items().filter((it) => it.type === "tool_call" && it.callId === "call-5").length,
-    ]).toEqual([reqsBefore, 1, 160, true, 1, 1]);
+    ]).toEqual([reqsBefore + 1, 1, 160, true, 1, 1]);
 
     const nextNet = t.session.loadOlder();
-    expect(t.requests).toHaveLength(reqsBefore + 1);
+    expect(t.requests).toHaveLength(reqsBefore + 2);
     expect(t.requests.at(-1)!.opts.cursor).toEqual({ epoch: EPOCH, seq: 1 });
     t.requests.at(-1)!.respond(page([], { hasOlder: false, startCursor: null }));
     await nextNet;

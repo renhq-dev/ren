@@ -1,3 +1,4 @@
+import { visualCacheKey } from "./visualCache";
 import { createByteLru } from "../byteLru";
 import { fetchLocalVisual } from "../platform/edgeClient";
 import { localVisualUrl } from "../platform/edgeContract";
@@ -34,10 +35,6 @@ function splitVisualPath(filePath: string): { dir: string; name: string } {
     dir: cut <= 0 ? "/" : trimmed.slice(0, cut),
     name: cut < 0 ? trimmed : trimmed.slice(cut + 1),
   };
-}
-
-function visualCacheKey(path: string, hostId?: string | null): string {
-  return hostId ? `${hostId}\0${path}` : path;
 }
 
 const HTML_SPACE = " \t\n\f\r";
@@ -440,6 +437,7 @@ export function createVisualDocs<A extends object = object>(
     load,
     size: () => docs.size,
     bytes: () => docs.bytes,
+    trim: (keep: (key: string) => boolean) => docs.trim(maxBytes / 4, keep),
     clear: () => docs.clear(),
   };
 }

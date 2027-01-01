@@ -203,7 +203,7 @@ describe("MediaViewer loading", () => {
     }
   });
 
-  it("uses a distinct media viewer URL for /local-image and refreshes natural dimensions on load for active and adjacent slides", () => {
+  it("reuses desktop /local-image URLs and refreshes natural dimensions on load for active and adjacent slides", () => {
     const thumbA = thumbnail();
     thumbA.src = "/local-image?path=%2Ftmp%2FIMG_1.png";
     Object.defineProperty(thumbA, "naturalWidth", { configurable: true, value: 112 });
@@ -240,8 +240,8 @@ describe("MediaViewer loading", () => {
     const slide0 = dialog.querySelector<HTMLImageElement>('[data-slide-index="0"] img')!;
     const slide1 = dialog.querySelector<HTMLImageElement>('[data-slide-index="1"] img')!;
 
-    expect(slide0.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_1.png&view=lightbox");
-    expect(slide1.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_2.png&view=lightbox");
+    expect(slide0.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_1.png");
+    expect(slide1.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_2.png");
     expect(slide0.style.getPropertyValue("--nw")).toBe("112");
     expect(slide0.style.getPropertyValue("--nh")).toBe("242");
 
@@ -266,6 +266,7 @@ describe("MediaViewer loading", () => {
   });
 
   it("prefers an already-loaded media viewer image's natural dimensions over a smaller thumbnail on open", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPad");
     const origNatW = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
     const origNatH = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalHeight");
     const thumb = thumbnail();
@@ -347,6 +348,7 @@ describe("MediaViewer loading", () => {
   );
 
   it("falls back to the original /local-image URL if view=lightbox fails and saves the displayed URL", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
     const fetchMock = vi.fn(
       async () =>
         new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } }),
