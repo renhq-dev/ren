@@ -321,7 +321,7 @@ describe("edge server boundary fuzzing", () => {
     await expect(
       runUpdate(["--check"], {
         layout: { ...fakeLayout, root: path.join(path.dirname(fakeLayout.root), "renhq") },
-        env: { NPM_BIN: fakeNpm },
+        env: { NPM_BIN: fakeNpm, REN_STATE_DIR: path.join(root, "state") },
         uid: 501,
         execPath: process.execPath,
         out: () => {},
@@ -338,7 +338,11 @@ describe("edge server boundary fuzzing", () => {
     await expect(
       runUpdate(["--check"], {
         layout: { ...fakeLayout, mode: "checkout" },
-        env: { GIT_BIN: fakeGit, REN_LAUNCH_AGENTS_DIR: path.join(root, "agents") },
+        env: {
+          GIT_BIN: fakeGit,
+          REN_LAUNCH_AGENTS_DIR: path.join(root, "agents"),
+          REN_STATE_DIR: path.join(root, "state"),
+        },
         uid: 501,
         execPath: process.execPath,
         out: () => {},
