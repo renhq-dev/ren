@@ -150,7 +150,19 @@
   "rightSidebar.section.instructions": "指示",
   "rightSidebar.section.location": "位置",
   "rightSidebar.section.sameWorktree": "同一個工作樹",
-  "rightSidebar.section.subagentTree": "子代理樹狀圖",
+  "rightSidebar.section.startedBy": "啟動自",
+  "rightSidebar.section.subagents": "子代理",
   "rightSidebar.section.subscribedTo": "已訂閱",
-  "rightSidebar.subagents.completed": "已完成"
+  "rightSidebar.subagents.completed": "已完成",
+  "rightSidebar.subagents.completedCount": "{count} 個已完成",
+  "rightSidebar.subagents.needsInputCount": {
+    "plural": {
+      "other": "{count} 個需要輸入"
+    }
+  },
+  "rightSidebar.subagents.workingCount": {
+    "plural": {
+      "other": "{count} 個執行中"
+    }
+  }
 }

@@ -1081,9 +1081,17 @@ export const catalog: CompiledCatalog = {
   "rightSidebar.section.instructions": "지침",
   "rightSidebar.section.location": "위치",
   "rightSidebar.section.sameWorktree": "같은 워크트리",
-  "rightSidebar.section.subagentTree": "서브에이전트 트리",
+  "rightSidebar.section.startedBy": "시작한 스레드",
+  "rightSidebar.section.subagents": "서브에이전트",
   "rightSidebar.section.subscribedTo": "구독 중",
   "rightSidebar.subagents.completed": "완료됨",
+  "rightSidebar.subagents.completedCount": "{count}개 완료됨",
+  "rightSidebar.subagents.needsInputCount": {
+    other: "{count}개 입력 필요",
+  },
+  "rightSidebar.subagents.workingCount": {
+    other: "{count}개 작업 중",
+  },
   "schedules.cadence.withZoneComma": "{cadence}, {zone}",
   "schedules.cadence.withZoneInline": "{cadence} {zone}",
   "schedules.cron.atTimes.annual": "매년 {date} {times}",

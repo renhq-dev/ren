@@ -996,9 +996,13 @@ export interface PlainMessageArgs {
   "rightSidebar.section.instructions": never;
   "rightSidebar.section.location": never;
   "rightSidebar.section.sameWorktree": never;
-  "rightSidebar.section.subagentTree": never;
+  "rightSidebar.section.startedBy": never;
+  "rightSidebar.section.subagents": never;
   "rightSidebar.section.subscribedTo": never;
   "rightSidebar.subagents.completed": never;
+  "rightSidebar.subagents.completedCount": { readonly count: number };
+  "rightSidebar.subagents.needsInputCount": { readonly count: number };
+  "rightSidebar.subagents.workingCount": { readonly count: number };
   "schedules.cadence.withZoneComma": { readonly cadence: string; readonly zone: string };
   "schedules.cadence.withZoneInline": { readonly cadence: string; readonly zone: string };
   "schedules.cron.atTimes.annual": { readonly date: string; readonly times: string };

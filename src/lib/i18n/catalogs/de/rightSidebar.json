@@ -155,7 +155,21 @@
   "rightSidebar.section.instructions": "Anweisungen",
   "rightSidebar.section.location": "Speicherort",
   "rightSidebar.section.sameWorktree": "Gleiches Worktree",
-  "rightSidebar.section.subagentTree": "Subagenten-Baum",
+  "rightSidebar.section.startedBy": "Gestartet von",
+  "rightSidebar.section.subagents": "Subagenten",
   "rightSidebar.section.subscribedTo": "Abonniert",
-  "rightSidebar.subagents.completed": "Abgeschlossen"
+  "rightSidebar.subagents.completed": "Abgeschlossen",
+  "rightSidebar.subagents.completedCount": "{count} abgeschlossen",
+  "rightSidebar.subagents.needsInputCount": {
+    "plural": {
+      "one": "{count} benötigt Eingabe",
+      "other": "{count} benötigen Eingabe"
+    }
+  },
+  "rightSidebar.subagents.workingCount": {
+    "plural": {
+      "one": "{count} arbeitet",
+      "other": "{count} arbeiten"
+    }
+  }
 }

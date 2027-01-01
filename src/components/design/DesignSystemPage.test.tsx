@@ -116,7 +116,7 @@ describe("design workbench sections and URL state", () => {
     expect(rightSpecimen?.textContent).toContain("Instructions");
     expect(rightSpecimen?.textContent).toContain("Claude Code");
     expect(rightSpecimen?.textContent).toContain("Opus");
-    expect(rightSpecimen?.textContent).toContain("Subagent tree");
+    expect(rightSpecimen?.textContent).toContain("Subagents");
     expect(rightSpecimen?.textContent).toContain("Same worktree");
     expect(rightSpecimen?.textContent).toContain("Verify a11y contrast");
     await vi.waitFor(() => {
@@ -124,8 +124,8 @@ describe("design workbench sections and URL state", () => {
       expect(rightSpecimen?.textContent).toContain("#412");
     });
 
-    const completedBtn = [...(rightSpecimen?.querySelectorAll("button") ?? [])].find(
-      (btn) => btn.textContent?.trim() === "Completed",
+    const completedBtn = [...(rightSpecimen?.querySelectorAll("button") ?? [])].find((btn) =>
+      btn.textContent?.includes("Completed"),
     );
     expect(completedBtn?.getAttribute("aria-expanded")).toBe("false");
     completedBtn!.click();

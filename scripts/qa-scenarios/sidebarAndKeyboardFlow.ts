@@ -29,9 +29,10 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
     });
   });
   const main = page.locator("main");
-  const tree = page.getByRole("region", { name: "Subagent tree" });
-  const parent = tree.getByRole("button", { name: /Stream cache latency/ });
-  const target = tree.getByRole("button", { name: /cache review/ });
+  const startedBy = page.getByRole("region", { name: "Started by" });
+  const subagents = page.getByRole("region", { name: "Subagents" });
+  const parent = startedBy.getByRole("button", { name: /Stream cache latency/ });
+  const target = subagents.getByRole("button", { name: /cache review/ });
   try {
     await page.reload({ waitUntil: "load" });
     await waitForHidden(page.locator("#ren-boot-splash"));
@@ -47,8 +48,12 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
       { timeout: SCENARIO_TIMEOUT },
     );
     assertScenario(
-      (await parent.getAttribute("aria-current")) === "page",
-      "expected the parent to be current",
+      (await startedBy.count()) === 0,
+      "expected Started by to stay hidden on the root thread",
+    );
+    assertScenario(
+      (await target.getAttribute("aria-current")) === null,
+      "expected subagent not to be current before click",
     );
     const sample = await target.evaluate(async (button) => {
       const doc = button.ownerDocument;
@@ -67,27 +72,32 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
       button.closest("button")!.click();
       await Promise.resolve();
       const current = button.getAttribute("aria-current");
+      const connected = button.isConnected;
       await new Promise((resolve) => win.setTimeout(resolve, 50));
       return {
         initial,
         current,
+        connected,
         held: column.isConnected && column.hasAttribute("inert"),
         painted: fills(),
         opacity: win.getComputedStyle(column).opacity,
       };
     });
     assertScenario(
-      sample.initial.length === 1,
-      `expected one initial fill: ${sample.initial.join(", ")}`,
+      sample.initial.length === 0,
+      `expected zero initial fills in Subagents on root: ${sample.initial.join(", ")}`,
     );
     assertScenario(
       pending.length && sample.held,
       "expected an outstanding subagent request and held timeline",
     );
-    assertScenario(sample.current === "page", "subagent must become current immediately on click");
     assertScenario(
-      sample.painted.length <= 1,
-      `multiple active subagent fills: ${sample.painted.join(", ")}`,
+      sample.connected && sample.current === "page",
+      "subagent must become current immediately on click",
+    );
+    assertScenario(
+      sample.painted.length === 1,
+      `expected one active subagent fill: ${sample.painted.join(", ")}`,
     );
     assertScenario(sample.opacity === "1", `timeline dimmed during switch hold: ${sample.opacity}`);
   } finally {
@@ -95,8 +105,10 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
     for (const release of pending) release();
   }
   await waitForVisible(main.getByText("No correctness regressions found"));
+  await waitForVisible(parent);
   await parent.click();
   await waitForVisible(main.getByText("Replaced the per-token array copy"));
+  await waitForHidden(startedBy);
 }
 
 async function openQuickSwitcher(page: Page, isMobile: boolean): Promise<Locator> {

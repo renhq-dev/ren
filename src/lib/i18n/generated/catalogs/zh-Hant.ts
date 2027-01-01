@@ -1042,9 +1042,17 @@ export const catalog: CompiledCatalog = {
   "rightSidebar.section.instructions": "指示",
   "rightSidebar.section.location": "位置",
   "rightSidebar.section.sameWorktree": "同一個工作樹",
-  "rightSidebar.section.subagentTree": "子代理樹狀圖",
+  "rightSidebar.section.startedBy": "啟動自",
+  "rightSidebar.section.subagents": "子代理",
   "rightSidebar.section.subscribedTo": "已訂閱",
   "rightSidebar.subagents.completed": "已完成",
+  "rightSidebar.subagents.completedCount": "{count} 個已完成",
+  "rightSidebar.subagents.needsInputCount": {
+    other: "{count} 個需要輸入",
+  },
+  "rightSidebar.subagents.workingCount": {
+    other: "{count} 個執行中",
+  },
   "schedules.cadence.withZoneComma": "{cadence}，{zone}",
   "schedules.cadence.withZoneInline": "{cadence} {zone}",
   "schedules.cron.atTimes.annual": "每年 {date} {times}",

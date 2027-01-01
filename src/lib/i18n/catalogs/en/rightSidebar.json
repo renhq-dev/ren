@@ -517,7 +517,32 @@
   "rightSidebar.section.instructions": "Instructions",
   "rightSidebar.section.location": "Location",
   "rightSidebar.section.sameWorktree": "Same worktree",
-  "rightSidebar.section.subagentTree": "Subagent tree",
+  "rightSidebar.section.startedBy": "Started by",
+  "rightSidebar.section.subagents": "Subagents",
   "rightSidebar.section.subscribedTo": "Subscribed to",
-  "rightSidebar.subagents.completed": "Completed"
+  "rightSidebar.subagents.completed": "Completed",
+  "rightSidebar.subagents.completedCount": {
+    "message": "{count} completed",
+    "description": "Count of completed harness subagents shown on the right sidebar Subagents header",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of completed subagents"
+      }
+    }
+  },
+  "rightSidebar.subagents.needsInputCount": {
+    "plural": {
+      "one": "{count} needs input",
+      "other": "{count} need input"
+    },
+    "description": "Count of subagents waiting for user input shown on the right sidebar Subagents header"
+  },
+  "rightSidebar.subagents.workingCount": {
+    "plural": {
+      "one": "{count} working",
+      "other": "{count} working"
+    },
+    "description": "Count of working subagents shown on the right sidebar Subagents header"
+  }
 }

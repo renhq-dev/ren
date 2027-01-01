@@ -160,7 +160,23 @@
   "rightSidebar.section.instructions": "Instruções",
   "rightSidebar.section.location": "Local",
   "rightSidebar.section.sameWorktree": "Mesmo worktree",
-  "rightSidebar.section.subagentTree": "Árvore de subagentes",
+  "rightSidebar.section.startedBy": "Iniciado por",
+  "rightSidebar.section.subagents": "Subagentes",
   "rightSidebar.section.subscribedTo": "Inscrito em",
-  "rightSidebar.subagents.completed": "Concluídos"
+  "rightSidebar.subagents.completed": "Concluídos",
+  "rightSidebar.subagents.completedCount": "{count} concluídos",
+  "rightSidebar.subagents.needsInputCount": {
+    "plural": {
+      "one": "{count} aguarda entrada",
+      "many": "{count} aguardam entrada",
+      "other": "{count} aguardam entrada"
+    }
+  },
+  "rightSidebar.subagents.workingCount": {
+    "plural": {
+      "one": "{count} em andamento",
+      "many": "{count} em andamento",
+      "other": "{count} em andamento"
+    }
+  }
 }

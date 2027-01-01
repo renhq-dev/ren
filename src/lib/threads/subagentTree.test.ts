@@ -1,9 +1,15 @@
 import { asHostKey } from "../daemon/hostRef";
 import { describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
-import type { SidebarNode } from "../sidebar/sidebar";
-import { buildSubagentTree, findAdjacentSubagentTarget, resolveRootThreadId } from "./subagentTree";
+import { buildSidebarSections, indexSidebarNodes, type SidebarNode } from "../sidebar/sidebar";
+import {
+  buildSubagentTree,
+  findAdjacentSubagentTarget,
+  partitionSubagentSidebar,
+  resolveRootThreadId,
+} from "./subagentTree";
 
 function makeThread(
   id: string,
@@ -275,5 +281,151 @@ describe("subagentTree", () => {
     );
     expect(rootSelf?.kind === "thread" ? rootSelf.hostLabel : null).toBeNull();
     expect(childFromRoot?.kind === "thread" ? childFromRoot.hostLabel : null).toBe("Mac");
+  });
+
+  it("partitions the sidebar view omitting root on root threads and exposing Started by on child threads", () => {
+    const { map, root } = makeTreeMap();
+    root.ownStatus = "working";
+    root.effectiveStatus = "working";
+    const harnessFor = (id: string) =>
+      id === "root"
+        ? [makeHarness("h1", "explore", "completed"), makeHarness("h2", "live-scan", "running")]
+        : [];
+
+    const onRoot = buildSubagentTree({
+      nodeById: map,
+      threadId: "root",
+      harnessForThread: harnessFor,
+    });
+    const rootView = partitionSubagentSidebar(onRoot.activeEntries);
+    expect(rootView.startedBy).toEqual([]);
+    expect(rootView.subagents.map((entry) => [entry.key, entry.depth])).toEqual([
+      ["harness:root:h2", 0],
+      ["thread:fix", 0],
+      ["thread:tests", 1],
+      ["thread:retry", 2],
+    ]);
+    expect(rootView.scopeThreadIds).toBeNull();
+    expect(rootView.needsInputCount).toBe(1);
+    expect(rootView.workingCount).toBe(3);
+
+    const onDirectChild = buildSubagentTree({
+      nodeById: map,
+      threadId: "fix",
+      harnessForThread: harnessFor,
+    });
+    const directChildView = partitionSubagentSidebar(onDirectChild.activeEntries);
+    expect(directChildView.startedBy.map((entry) => [entry.node.thread.id, entry.depth])).toEqual([
+      ["root", 0],
+    ]);
+    expect(directChildView.subagents.some((entry) => entry.key === "thread:root")).toBe(false);
+    expect(directChildView.scopeThreadIds).toBeNull();
+
+    const onNestedGrandchild = buildSubagentTree({
+      nodeById: map,
+      threadId: "tests",
+      harnessForThread: (id) =>
+        id === "root"
+          ? [makeHarness("h-root", "root-scan", "running")]
+          : id === "fix"
+            ? [makeHarness("h-fix", "fix-scan", "running")]
+            : [],
+    });
+    const grandchildView = partitionSubagentSidebar(onNestedGrandchild.activeEntries);
+    expect(grandchildView.startedBy.map((entry) => [entry.node.thread.id, entry.depth])).toEqual([
+      ["root", 0],
+      ["fix", 1],
+    ]);
+    expect(grandchildView.subagents.map((entry) => [entry.key, entry.depth])).toEqual([
+      ["harness:fix:h-fix", 0],
+      ["thread:tests", 0],
+      ["thread:retry", 1],
+    ]);
+    expect([...(grandchildView.scopeThreadIds ?? [])]).toEqual(["fix", "tests", "retry"]);
+    expect(grandchildView.needsInputCount).toBe(0);
+    expect(grandchildView.workingCount).toBe(3);
+
+    const soloRoot = makeNode("solo", "code simplification", { ownStatus: "working" });
+    const soloMap = new Map<string, SidebarNode>([["solo", soloRoot]]);
+    const completedOnlyTree = buildSubagentTree({
+      nodeById: soloMap,
+      threadId: "solo",
+      harnessForThread: () => [
+        makeHarness("h1", "views", "completed"),
+        makeHarness("h2", "fork", "completed"),
+      ],
+    });
+    const completedOnlyView = partitionSubagentSidebar(completedOnlyTree.activeEntries);
+    expect(completedOnlyView.startedBy).toEqual([]);
+    expect(completedOnlyView.subagents).toEqual([]);
+    expect(completedOnlyView.needsInputCount).toBe(0);
+    expect(completedOnlyView.workingCount).toBe(0);
+  });
+
+  it("counts only ownStatus for needs_input rollups and excludes waiting threads from workingCount", () => {
+    const threadA = makeThread("a", "Root A", { createdAt: "2026-12-25T00:00:00.000Z" });
+    const threadB = {
+      ...makeThread("b", "Middle B", { createdAt: "2026-12-25T00:01:00.000Z" }),
+      labels: { "ren.parent-agent-id": "a" },
+    } as unknown as RenAgent;
+    const threadC = {
+      ...makeThread("c", "Leaf C", { createdAt: "2026-12-25T00:02:00.000Z" }),
+      labels: { "ren.parent-agent-id": "b" },
+      requiresAttention: true,
+      attentionReason: "permission",
+    } as unknown as RenAgent;
+
+    const sections = buildSidebarSections([threadA, threadB, threadC], [], DEFAULT_SIDEBAR_STATE);
+    const nodeById = indexSidebarNodes(sections);
+    expect(nodeById.get("b")?.ownStatus).toBe("idle");
+    expect(nodeById.get("b")?.effectiveStatus).toBe("needs_input");
+    expect(nodeById.get("c")?.ownStatus).toBe("needs_input");
+
+    const rollupTree = buildSubagentTree({ nodeById, threadId: "a" });
+    const rollupView = partitionSubagentSidebar(rollupTree.activeEntries);
+    expect(rollupView.needsInputCount).toBe(1);
+    expect(rollupView.workingCount).toBe(0);
+
+    const waitingChild = makeNode("w-child", "Waiting child", {
+      parentId: "w-root",
+      ownStatus: "waiting",
+    });
+    const waitingRoot = makeNode("w-root", "Root", {
+      ownStatus: "idle",
+      children: [waitingChild],
+    });
+    const waitingMap = new Map<string, SidebarNode>([
+      ["w-root", waitingRoot],
+      ["w-child", waitingChild],
+    ]);
+    const soleWaiting = partitionSubagentSidebar(
+      buildSubagentTree({ nodeById: waitingMap, threadId: "w-root" }).activeEntries,
+    );
+    expect(soleWaiting.needsInputCount).toBe(0);
+    expect(soleWaiting.workingCount).toBe(0);
+
+    const runningLeaf = makeNode("r-leaf", "Running leaf", {
+      parentId: "w-mid",
+      ownStatus: "working",
+    });
+    const waitingMid = makeNode("w-mid", "Waiting mid", {
+      parentId: "w-top",
+      ownStatus: "waiting",
+      children: [runningLeaf],
+    });
+    const waitingTop = makeNode("w-top", "Top", {
+      ownStatus: "idle",
+      children: [waitingMid],
+    });
+    const nestedWaitingMap = new Map<string, SidebarNode>([
+      ["w-top", waitingTop],
+      ["w-mid", waitingMid],
+      ["r-leaf", runningLeaf],
+    ]);
+    const nestedWaiting = partitionSubagentSidebar(
+      buildSubagentTree({ nodeById: nestedWaitingMap, threadId: "w-top" }).activeEntries,
+    );
+    expect(nestedWaiting.needsInputCount).toBe(0);
+    expect(nestedWaiting.workingCount).toBe(1);
   });
 });

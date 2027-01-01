@@ -5,7 +5,7 @@ import { flush, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import type { HostInfo } from "../../lib/daemon/hostRef";
+import { asHostKey, type HostInfo } from "../../lib/daemon/hostRef";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
 import type { ChangesLine, DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
@@ -298,7 +298,7 @@ describe("RightSidebar", () => {
     dispose = render(() => <Scene />, host);
     const aside = host.querySelector("aside")!;
     aside.focus();
-    await vi.waitUntil(() => section("Subagent tree"));
+    await vi.waitUntil(() => section("Subagents"));
     expect(aside.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).not.toBe(aside);
     const rows = () => [...host.querySelectorAll<HTMLButtonElement>("[data-subagent-row]")];
@@ -602,7 +602,7 @@ describe("RightSidebar", () => {
 
   it("shows only running harness subagents and hides the section when none run", () => {
     mount();
-    expect([...section("Subagent tree")!.querySelectorAll("button")]).toHaveLength(1);
+    expect([...section("Subagents")!.querySelectorAll("button")]).toHaveLength(1);
     mount({
       activity: {
         subagentTree: () => ({
@@ -616,7 +616,7 @@ describe("RightSidebar", () => {
         }),
       },
     });
-    expect(section("Subagent tree")).toBeNull();
+    expect(section("Subagents")).toBeNull();
   });
 
   it("marks only the subagents that send no updates and explains it in the row tooltip", () => {
@@ -668,7 +668,7 @@ describe("RightSidebar", () => {
         }),
       },
     });
-    const treeButtons = section("Subagent tree")!.querySelectorAll("button");
+    const treeButtons = section("Subagents")!.querySelectorAll("button");
     expect(
       [...section("Subscribed to")!.querySelectorAll("[data-host-tag]")].map(
         (tag) => tag.textContent,
@@ -994,7 +994,7 @@ describe("RightSidebar", () => {
     expect(section("Instructions")).toBeNull();
   });
 
-  it("switches directly on click and peeks on Option-click for Subagent tree rows", () => {
+  it("omits root on root threads, switches/peeks Subagents rows, and shows Started by on child threads", () => {
     const onSelectThread = vi.fn();
     const onPeekThread = vi.fn();
     const rootNode: SidebarNode = {
@@ -1054,12 +1054,11 @@ describe("RightSidebar", () => {
       },
     });
 
-    const subagentButtons = [...section("Subagent tree")!.querySelectorAll("button")];
-    const rootBtn = must(subagentButtons[0], "rootBtn");
-    const childBtn = must(subagentButtons[1], "childBtn");
+    expect(section("Started by")).toBeNull();
+    const subagentButtons = [...section("Subagents")!.querySelectorAll("button")];
+    expect(subagentButtons).toHaveLength(1);
+    const childBtn = must(subagentButtons[0], "childBtn");
     expect(childBtn.getAttribute("data-thread-id")).toBeNull();
-    rootBtn.click();
-    expect(onSelectThread).not.toHaveBeenCalled();
 
     childBtn.click();
     expect(onSelectThread).toHaveBeenLastCalledWith("child", false);
@@ -1071,6 +1070,161 @@ describe("RightSidebar", () => {
 
     childBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(onPeekThread).toHaveBeenCalledWith("child");
+
+    mount({
+      thread: () => childNode.thread,
+      onSelectThread,
+      onPeekThread,
+      activity: {
+        subagentTree: () => ({
+          rootId: "root",
+          rootTitle: "Root task",
+          hasTree: true,
+          activeCount: 1,
+          needsInput: false,
+          completedEntries: [],
+          activeEntries: [
+            {
+              kind: "thread",
+              key: "thread:root",
+              node: rootNode,
+              depth: 0,
+              isCurrent: false,
+              isRoot: true,
+              quiet: false,
+              hostLabel: null,
+            },
+            {
+              kind: "thread",
+              key: "thread:child",
+              node: childNode,
+              depth: 1,
+              isCurrent: true,
+              isRoot: false,
+              quiet: false,
+              hostLabel: null,
+            },
+          ],
+        }),
+      },
+    });
+
+    const startedByButtons = [...section("Started by")!.querySelectorAll("button")];
+    expect(startedByButtons).toHaveLength(1);
+    const rootReturnBtn = must(startedByButtons[0], "rootReturnBtn");
+    rootReturnBtn.click();
+    expect(onSelectThread).toHaveBeenLastCalledWith("root", false);
+
+    const activeChildBtn = must(section("Subagents")!.querySelector("button"), "activeChildBtn");
+    expect(activeChildBtn.getAttribute("aria-current")).toBe("page");
+    expect(activeChildBtn.textContent).toBe("Child task");
+    expect(section("Subagents")!.textContent).toContain("1 working");
+  });
+
+  it("shows root-to-parent lineage in Started by for nested grandchildren and keeps waiting subagents out of the working header count", () => {
+    const onSelectThread = vi.fn();
+    const rootNode: SidebarNode = {
+      thread: { ...thread, id: "root", title: "Root captain" },
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: "idle",
+      effectiveStatus: "waiting",
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    };
+    const midNode: SidebarNode = {
+      thread: { ...thread, id: "mid", title: "Mid worker" },
+      location: null,
+      parentId: asHostKey("root"),
+      contextLabel: null,
+      ownStatus: "waiting",
+      effectiveStatus: "waiting",
+      latestActivityAt: "2026-12-14T04:01:00.000Z",
+      children: [],
+    };
+    const leafNode: SidebarNode = {
+      thread: { ...thread, id: "leaf", title: "Leaf probe" },
+      location: null,
+      parentId: asHostKey("mid"),
+      contextLabel: null,
+      ownStatus: "waiting",
+      effectiveStatus: "waiting",
+      latestActivityAt: "2026-12-14T04:02:00.000Z",
+      children: [],
+    };
+
+    mount({
+      thread: () => leafNode.thread,
+      docked: true,
+      onSelectThread,
+      activity: {
+        subagentTree: () => ({
+          rootId: "root",
+          rootTitle: "Root captain",
+          hasTree: true,
+          activeCount: 2,
+          needsInput: false,
+          activeEntries: [
+            {
+              kind: "thread",
+              key: "thread:root",
+              node: rootNode,
+              depth: 0,
+              isCurrent: false,
+              isRoot: true,
+              quiet: false,
+              hostLabel: null,
+            },
+            {
+              kind: "thread",
+              key: "thread:mid",
+              node: midNode,
+              depth: 1,
+              isCurrent: false,
+              isRoot: false,
+              quiet: false,
+              hostLabel: null,
+            },
+            {
+              kind: "thread",
+              key: "thread:leaf",
+              node: leafNode,
+              depth: 2,
+              isCurrent: true,
+              isRoot: false,
+              quiet: false,
+              hostLabel: null,
+            },
+          ],
+          completedEntries: [
+            {
+              kind: "harness",
+              key: "harness:root:done-root",
+              parentThreadId: "root",
+              subagent: sub("done-root"),
+              depth: 1,
+            },
+          ],
+        }),
+      },
+    });
+
+    const startedByButtons = [...section("Started by")!.querySelectorAll("button")];
+    expect(startedByButtons.map((btn) => btn.dataset.tooltip)).toEqual([
+      "Root captain",
+      "Mid worker",
+    ]);
+    must(startedByButtons[1], "directParentBtn").click();
+    expect(onSelectThread).toHaveBeenLastCalledWith("mid", false);
+    must(startedByButtons[0], "rootAncestorBtn").click();
+    expect(onSelectThread).toHaveBeenLastCalledWith("root", false);
+
+    const subagentButtons = [...section("Subagents")!.querySelectorAll("button")];
+    expect(subagentButtons.map((btn) => btn.dataset.tooltip)).toEqual(["Leaf probe"]);
+    expect(subagentButtons[0]?.getAttribute("aria-current")).toBe("page");
+    expect(section("Subagents")!.textContent).not.toContain("working");
+    expect(section("Subagents")!.textContent).not.toContain("Subagent done-root");
   });
 
   it("pins a single completion under focus, then collapses two and resets on thread change", () => {
@@ -1128,15 +1282,16 @@ describe("RightSidebar", () => {
     });
 
     const toggle = () =>
-      [...section("Subagent tree")!.querySelectorAll("button")].find((btn) =>
-        btn.textContent?.includes("Completed"),
+      [...section("Subagents")!.querySelectorAll("button")].find((btn) =>
+        btn.hasAttribute("aria-expanded"),
       )!;
     const findRow = (label: string) =>
-      [...section("Subagent tree")!.querySelectorAll("button")].find((btn) =>
+      [...section("Subagents")!.querySelectorAll("button")].find((btn) =>
         btn.textContent?.includes(label),
       );
 
-    expect(section("Subagent tree")!.querySelector("h3")?.textContent).toBe("Completed");
+    expect(section("Started by")).toBeNull();
+    expect(section("Subagents")!.textContent).toContain("Completed");
     expect(toggle()).toBeUndefined();
     const single = findRow("Subagent completed")!;
     single.focus();
@@ -1149,8 +1304,9 @@ describe("RightSidebar", () => {
     flush();
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(toggle().getAttribute("aria-controls")).toBeNull();
-    expect(toggle().firstElementChild?.textContent).toBe("Completed");
-    expect(toggle().lastElementChild?.hasAttribute("data-disclosure-chevron")).toBe(true);
+    expect(toggle().textContent).toContain("Subagents");
+    expect(toggle().textContent).toContain("2 completed");
+    expect(toggle().querySelector("[data-disclosure-chevron]")).not.toBeNull();
     expect(findRow("Subagent completed")).toBeUndefined();
 
     toggle().click();
@@ -1287,7 +1443,7 @@ describe("RightSidebar", () => {
     expect(section("Background")).toBeNull();
   });
 
-  it("pauses Same worktree and Subagent tree reorders while docked panel is hovered or focused, updating status in place and applying on leave", () => {
+  it("pauses Same worktree and Subagents reorders while docked panel is hovered or focused, updating status in place and applying on leave", () => {
     const makeNode = (
       id: string,
       title: string,
@@ -1393,7 +1549,7 @@ describe("RightSidebar", () => {
     const siblingLabels = () =>
       [...section("Same worktree")!.querySelectorAll("button")].map((b) => b.textContent);
     const activeSubagentLabels = () =>
-      [...section("Subagent tree")!.querySelectorAll<HTMLButtonElement>("[data-subagent-row]")].map(
+      [...section("Subagents")!.querySelectorAll<HTMLButtonElement>("[data-subagent-row]")].map(
         (b) => b.textContent,
       );
 
@@ -1408,7 +1564,7 @@ describe("RightSidebar", () => {
 
     expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
     expect(activeSubagentLabels()).toEqual(["Worker 1", "Worker 2working"]);
-    expect(section("Subagent tree")!.textContent).not.toContain("Completed");
+    expect(section("Subagents")!.textContent).not.toContain("Completed");
 
     const alphaBtn = section("Same worktree")!.querySelector<HTMLButtonElement>("button")!;
     alphaBtn.focus();
@@ -1422,7 +1578,7 @@ describe("RightSidebar", () => {
     flush();
     expect(siblingLabels()).toEqual(["Betaworking", "Alpha"]);
     expect(activeSubagentLabels()).toEqual(["Worker 2working", "Worker 1"]);
-    expect(section("Subagent tree")!.textContent).toContain("Completed");
+    expect(section("Subagents")!.textContent).toContain("Completed");
   });
 
   it("holds first-subagent section visibility, keeps removed Same worktree siblings disabled with focus intact, and hides Stop on ended background tasks", async () => {
@@ -1529,7 +1685,7 @@ describe("RightSidebar", () => {
         section("Background")!.querySelector('[data-pr-watch-row="acme/ren#4"]'),
       ).not.toBeNull(),
     );
-    expect(section("Subagent tree")).toBeNull();
+    expect(section("Subagents")).toBeNull();
 
     const alphaBtn = section("Same worktree")!.querySelector<HTMLButtonElement>("button")!;
     alphaBtn.focus();
@@ -1541,7 +1697,7 @@ describe("RightSidebar", () => {
     setPrRows([]);
     flush();
 
-    expect(section("Subagent tree")).toBeNull();
+    expect(section("Subagents")).toBeNull();
 
     const siblingButtons = [
       ...section("Same worktree")!.querySelectorAll<HTMLButtonElement>("button"),
@@ -1568,8 +1724,8 @@ describe("RightSidebar", () => {
 
     setFreezeReset(2);
     flush();
-    expect(section("Subagent tree")).not.toBeNull();
-    expect(section("Subagent tree")!.textContent).toContain("First child");
+    expect(section("Subagents")).not.toBeNull();
+    expect(section("Subagents")!.textContent).toContain("First child");
     expect(
       [...section("Same worktree")!.querySelectorAll<HTMLButtonElement>("button")].map(
         (b) => b.textContent,
@@ -2029,7 +2185,7 @@ describe("RightSidebar", () => {
         },
       });
 
-      const treeButtons = () => [...section("Subagent tree")!.querySelectorAll("button")];
+      const treeButtons = () => [...section("Subagents")!.querySelectorAll("button")];
       const currentLabels = () =>
         treeButtons()
           .filter((btn) => btn.getAttribute("aria-current") === "page")
@@ -2039,26 +2195,33 @@ describe("RightSidebar", () => {
           .filter((btn) => btn.hasAttribute("data-selection-snap"))
           .map((btn) => btn.dataset.tooltip);
 
-      expect(currentLabels()).toEqual(["Captain"]);
+      const focusButton = treeButtons()[0];
+      expect(focusButton).toBeDefined();
+      expect(section("Started by")).toBeNull();
+      expect(currentLabels()).toEqual([]);
       expect(snappedLabels()).toEqual([]);
 
       queued = [];
       setSelectedThreadId("t2");
       flush();
+      expect(focusButton.isConnected).toBe(true);
+      expect(section("Started by")).toBeNull();
       expect(currentLabels()).toEqual(["Focus build"]);
-      expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
+      expect(snappedLabels()).toEqual(["Focus build"]);
 
       flushFrame();
       flush();
-      expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
+      expect(snappedLabels()).toEqual(["Focus build"]);
       flushFrame();
       flush();
       expect(snappedLabels()).toEqual([]);
 
       setSelectedThreadId("unrelated");
       flush();
-      expect(currentLabels()).toEqual(["Captain"]);
-      expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
+      expect(focusButton.isConnected).toBe(true);
+      expect(section("Started by")).toBeNull();
+      expect(currentLabels()).toEqual([]);
+      expect(snappedLabels()).toEqual(["Focus build"]);
     } finally {
       rafSpy.mockRestore();
     }

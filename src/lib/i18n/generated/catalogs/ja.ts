@@ -1096,9 +1096,17 @@ export const catalog: CompiledCatalog = {
   "rightSidebar.section.instructions": "指示",
   "rightSidebar.section.location": "場所",
   "rightSidebar.section.sameWorktree": "同じワークツリー",
-  "rightSidebar.section.subagentTree": "サブエージェントツリー",
+  "rightSidebar.section.startedBy": "開始元",
+  "rightSidebar.section.subagents": "サブエージェント",
   "rightSidebar.section.subscribedTo": "購読中",
   "rightSidebar.subagents.completed": "完了済み",
+  "rightSidebar.subagents.completedCount": "{count} 件完了",
+  "rightSidebar.subagents.needsInputCount": {
+    other: "{count} 件入力待ち",
+  },
+  "rightSidebar.subagents.workingCount": {
+    other: "{count} 件実行中",
+  },
   "schedules.cadence.withZoneComma": "{cadence}（{zone}）",
   "schedules.cadence.withZoneInline": "{cadence}（{zone}）",
   "schedules.cron.atTimes.annual": "毎年 {date} {times}",

@@ -160,7 +160,23 @@
   "rightSidebar.section.instructions": "Instrucciones",
   "rightSidebar.section.location": "Ubicación",
   "rightSidebar.section.sameWorktree": "Mismo worktree",
-  "rightSidebar.section.subagentTree": "Árbol de subagentes",
+  "rightSidebar.section.startedBy": "Iniciado por",
+  "rightSidebar.section.subagents": "Subagentes",
   "rightSidebar.section.subscribedTo": "Suscrito a",
-  "rightSidebar.subagents.completed": "Completados"
+  "rightSidebar.subagents.completed": "Completados",
+  "rightSidebar.subagents.completedCount": "{count} completados",
+  "rightSidebar.subagents.needsInputCount": {
+    "plural": {
+      "one": "{count} necesita respuesta",
+      "many": "{count} necesitan respuesta",
+      "other": "{count} necesitan respuesta"
+    }
+  },
+  "rightSidebar.subagents.workingCount": {
+    "plural": {
+      "one": "{count} trabajando",
+      "many": "{count} trabajando",
+      "other": "{count} trabajando"
+    }
+  }
 }

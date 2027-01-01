@@ -156,7 +156,13 @@ export function ThreadRow(props: ThreadRowProps) {
           <Show
             when={props.age && props.node.effectiveStatus !== "needs_input" ? props.age : null}
             fallback={
-              <Show when={activeStatusLabel(props.node.effectiveStatus)}>
+              <Show
+                when={
+                  props.active && props.node.effectiveStatus === "working"
+                    ? null
+                    : activeStatusLabel(props.node.effectiveStatus)
+                }
+              >
                 {(label) => (
                   <span
                     class={`${rows.rowMetaText} ${META_CLASSES[props.node.effectiveStatus] ?? ""}`}

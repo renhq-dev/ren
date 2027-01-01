@@ -1040,9 +1040,17 @@ export const catalog: CompiledCatalog = {
   "rightSidebar.section.instructions": "指令说明",
   "rightSidebar.section.location": "位置",
   "rightSidebar.section.sameWorktree": "同一工作树",
-  "rightSidebar.section.subagentTree": "子代理树",
+  "rightSidebar.section.startedBy": "启动自",
+  "rightSidebar.section.subagents": "子代理",
   "rightSidebar.section.subscribedTo": "已订阅",
   "rightSidebar.subagents.completed": "已完成",
+  "rightSidebar.subagents.completedCount": "{count} 个已完成",
+  "rightSidebar.subagents.needsInputCount": {
+    other: "{count} 个需要输入",
+  },
+  "rightSidebar.subagents.workingCount": {
+    other: "{count} 个运行中",
+  },
   "schedules.cadence.withZoneComma": "{cadence}，{zone}",
   "schedules.cadence.withZoneInline": "{cadence} {zone}",
   "schedules.cron.atTimes.annual": "每年 {date} {times}",

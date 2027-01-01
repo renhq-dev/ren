@@ -23,6 +23,7 @@ type SubagentTreeEntry =
       depth: number;
     };
 
+type ThreadSubagentTreeEntry = Extract<SubagentTreeEntry, { kind: "thread" }>;
 type HarnessSubagentTreeEntry = Extract<SubagentTreeEntry, { kind: "harness" }>;
 
 export interface SubagentTreeModel {
@@ -33,6 +34,95 @@ export interface SubagentTreeModel {
   hasTree: boolean;
   activeCount: number;
   needsInput: boolean;
+}
+
+export interface SubagentSidebarView {
+  startedBy: readonly ThreadSubagentTreeEntry[];
+  subagents: readonly SubagentTreeEntry[];
+  scopeThreadIds: ReadonlySet<string> | null;
+  needsInputCount: number;
+  workingCount: number;
+}
+
+export function partitionSubagentSidebar(
+  activeEntries: readonly SubagentTreeEntry[],
+): SubagentSidebarView {
+  let rootEntry: ThreadSubagentTreeEntry | null = null;
+  let currentEntry: ThreadSubagentTreeEntry | null = null;
+  const threadById = new Map<string, ThreadSubagentTreeEntry>();
+
+  for (const entry of activeEntries) {
+    if (entry.kind !== "thread") continue;
+    threadById.set(entry.node.thread.id, entry);
+    if (entry.isRoot && rootEntry === null) rootEntry = entry;
+    if (entry.isCurrent && currentEntry === null) currentEntry = entry;
+  }
+
+  const startedBy: ThreadSubagentTreeEntry[] = [];
+  if (currentEntry && currentEntry !== rootEntry) {
+    const ancestors: ThreadSubagentTreeEntry[] = [];
+    const seen = new Set<string>([currentEntry.node.thread.id]);
+    let parentId = currentEntry.node.parentId;
+    while (parentId && !seen.has(parentId)) {
+      const parent = threadById.get(parentId);
+      if (!parent) break;
+      seen.add(parentId);
+      ancestors.push(parent);
+      parentId = parent.node.parentId;
+    }
+    ancestors.reverse();
+    if (ancestors.length === 0 && rootEntry) ancestors.push(rootEntry);
+    for (let i = 0; i < ancestors.length; i++) {
+      const ancestor = ancestors[i];
+      if (!ancestor) continue;
+      startedBy.push(ancestor.depth === i ? ancestor : { ...ancestor, depth: i });
+    }
+  }
+
+  const directParent = startedBy.at(-1) ?? null;
+  const scopeNested = Boolean(directParent && directParent !== rootEntry);
+  const subagents: SubagentTreeEntry[] = [];
+  let scopeThreadIds: Set<string> | null = null;
+
+  if (scopeNested && directParent) {
+    const parentInActive = threadById.get(directParent.node.thread.id) ?? directParent;
+    const parentIndex = activeEntries.indexOf(parentInActive);
+    scopeThreadIds = new Set<string>([parentInActive.node.thread.id]);
+    if (parentIndex !== -1) {
+      for (let i = parentIndex + 1; i < activeEntries.length; i++) {
+        const entry = activeEntries[i];
+        if (!entry || entry.depth <= parentInActive.depth) break;
+        const depth = Math.max(0, entry.depth - parentInActive.depth - 1);
+        subagents.push(depth === entry.depth ? entry : { ...entry, depth });
+        if (entry.kind === "thread") scopeThreadIds.add(entry.node.thread.id);
+      }
+    }
+  } else {
+    for (const entry of activeEntries) {
+      if (entry === rootEntry) continue;
+      const depth = Math.max(0, rootEntry ? entry.depth - 1 : entry.depth);
+      subagents.push(depth === entry.depth ? entry : { ...entry, depth });
+    }
+  }
+
+  let needsInputCount = 0;
+  let workingCount = 0;
+  for (const entry of subagents) {
+    if (entry.kind === "thread") {
+      if (entry.node.ownStatus === "needs_input") needsInputCount++;
+      else if (entry.node.ownStatus === "working") workingCount++;
+    } else if (entry.subagent.status === "running") {
+      workingCount++;
+    }
+  }
+
+  return {
+    startedBy,
+    subagents,
+    scopeThreadIds,
+    needsInputCount,
+    workingCount,
+  };
 }
 
 export function resolveRootThreadId(

@@ -92,7 +92,7 @@ export const multiHostProvenanceScenario: QaScenario = {
     await waitForVisible(remoteRightSidebar.locator("[data-host-row]", { hasText: "buildbox" }));
     await expectHost(remoteRightSidebar, buildboxServerId);
 
-    const tree = page.getByRole("region", { name: "Subagent tree" });
+    const tree = page.getByRole("region", { name: "Subagents" });
     const childRow = tree.getByRole("button", { name: childTitle });
     const primaryTag = childRow.locator("[data-host-tag]");
     await waitForVisible(primaryTag);
@@ -152,7 +152,8 @@ export const multiHostProvenanceScenario: QaScenario = {
     await waitForHidden(menu);
     const childSidebar = await openRightSidebar(page);
     await expectHost(childSidebar, "");
-    const parentRow = tree.getByRole("button", { name: parentTitle });
+    const startedBy = page.getByRole("region", { name: "Started by" });
+    const parentRow = startedBy.getByRole("button", { name: parentTitle });
     await waitForVisible(
       parentRow.locator("[data-host-tag]").getByText("buildbox", { exact: true }),
     );
