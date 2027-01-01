@@ -1,5 +1,5 @@
 import { createSignal, type Accessor } from "solid-js";
-import type { SentMessage } from "../composer/composerDrafts";
+import type { SentMessage } from "../composer/draftStore";
 import type { ReadSentPrompts } from "../composer/promptRecall";
 import type { LatestReply } from "../settings/promptPredictions";
 import { t } from "../i18n/runtime";

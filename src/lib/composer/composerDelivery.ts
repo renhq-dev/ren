@@ -2,17 +2,12 @@ import { HostRuntimeContext } from "../hostRuntime";
 import { createSignal, useContext } from "solid-js";
 import { hostIdFromKey } from "../daemon/hostRef";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
-import {
-  EMPTY_DRAFT,
-  restoreRejectedSend,
-  trimWithMentions,
-  type ThreadDraft,
-} from "./composerDrafts";
+import { EMPTY_DRAFT, restoreRejectedSend, trimWithMentions, type ThreadDraft } from "./draftStore";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { readyFiles, type ReadyFiles } from "./fileAttachments";
 import { imagePreviewRefs, messageSendOptions } from "./images";
-import { serializeMentionsForWire } from "./mentions";
+import { serializeMentionsForWire } from "./mentionWire";
 import type { HarnessSelection } from "../harnesses/models";
 import { optimisticUserItem, type OptimisticStore } from "./optimistic";
 import {

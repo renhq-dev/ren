@@ -1,3 +1,4 @@
+import { NEW_THREAD } from "../composer/draftStore";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
@@ -285,7 +286,7 @@ function setup(
     const startThread = (text: string) => {
       store.openDraft();
       flush();
-      store.composerDraft()!.onTextChange(text);
+      store.drafts.commitText(NEW_THREAD, text);
       flush();
       void store.composerDraft()!.onSubmit();
       flush();
@@ -375,7 +376,7 @@ describe("newThreadStore", () => {
       label: "ren / w2",
     });
     flush();
-    ctx.store.composerDraft()!.onTextChange("Keep me");
+    ctx.store.drafts.commitText(NEW_THREAD, "Keep me");
     flush();
     ctx.setWorkspaces([workspace("w1")]);
     flush();
@@ -384,13 +385,13 @@ describe("newThreadStore", () => {
     flush();
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     await ctx.store.composerDraft()!.onSubmit();
-    expect(ctx.store.composerDraft()!.error).toBeNull();
+    expect(ctx.store.drafts.newThread().error).toBeNull();
     ctx.setConnState("connected");
     flush();
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     await ctx.store.composerDraft()!.onSubmit();
     expect(ctx.calls).toHaveLength(0);
-    expect(ctx.store.composerDraft()!.error).toBe(ctx.store.composerDraft()!.issue!.message);
+    expect(ctx.store.drafts.newThread().error).toBe(ctx.store.composerDraft()!.issue!.message);
 
     ctx.store.selectLocation({
       kind: "workspace",
@@ -413,7 +414,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.composerDraft()!.onModelChange(null, "opus");
     flush();
-    ctx.store.composerDraft()!.onTextChange("Ship it");
+    ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
     flush();
     ctx.store.composerDraft()!.onOptionsChange({ fast_mode: true });
     flush();
@@ -552,14 +553,14 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft("", "f1");
     flush();
-    ctx.store.composerDraft()!.onTextChange("Keep my draft");
+    ctx.store.drafts.commitText(NEW_THREAD, "Keep my draft");
     flush();
     ctx.store.clearDraftFolder();
     flush();
     expect([
       ctx.store.folderId(),
       ctx.store.folderName(),
-      ctx.store.composerDraft()!.text,
+      ctx.store.drafts.newThread().text,
       ctx.expandSection.mock.calls.length,
     ]).toEqual([null, null, "Keep my draft", 0]);
     expect(loadNewThreadDraft()).toMatchObject({
@@ -573,7 +574,7 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft("", "f1");
     flush();
-    ctx.store.composerDraft()!.onTextChange("Still here");
+    ctx.store.drafts.commitText(NEW_THREAD, "Still here");
     flush();
     ctx.setSidebarSettled(false);
     flush();
@@ -582,9 +583,11 @@ describe("newThreadStore", () => {
     expect(loadNewThreadDraft()).toMatchObject({ folderId: "f1", hasExplicitFolder: true });
     ctx.setSidebarSettled(true);
     flush();
-    expect([ctx.store.folderId(), ctx.store.folderName(), ctx.store.composerDraft()!.text]).toEqual(
-      [null, null, "Still here"],
-    );
+    expect([
+      ctx.store.folderId(),
+      ctx.store.folderName(),
+      ctx.store.drafts.newThread().text,
+    ]).toEqual([null, null, "Still here"]);
     expect(loadNewThreadDraft()).toMatchObject({
       text: "Still here",
       folderId: null,
@@ -642,22 +645,19 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.openDraft("", "f1");
     flush();
-    ctx.store.composerDraft()!.onUpdateFiles(
-      (prev) => ({
-        ...prev,
-        images: [
-          {
-            id: "img1",
-            name: "shot.png",
-            mimeType: "image/png",
-            previewUrl: "data:image/png;base64,AA==",
-            size: 12,
-            uploaded: null,
-          },
-        ],
-      }),
-      ctx.store.composerDraft()!.sessionId,
-    );
+    ctx.store.drafts.fileTarget(NEW_THREAD).update((prev) => ({
+      ...prev,
+      images: [
+        {
+          id: "img1",
+          name: "shot.png",
+          mimeType: "image/png",
+          previewUrl: "data:image/png;base64,AA==",
+          size: 12,
+          uploaded: null,
+        },
+      ],
+    }));
     flush();
     saveNewThreadDraft({
       ...createEmptyNewThreadDraft(),
@@ -677,7 +677,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.openDraft("", "f1");
     flush();
-    ctx.store.composerDraft()!.onTextChange("Older Tab A text");
+    ctx.store.drafts.commitText(NEW_THREAD, "Older Tab A text");
     flush();
     saveNewThreadDraft({
       ...createEmptyNewThreadDraft(),
@@ -732,7 +732,7 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft();
     flush();
-    ctx.store.composerDraft()!.onTextChange("Shared");
+    ctx.store.drafts.commitText(NEW_THREAD, "Shared");
     flush();
     ctx.store.handleStorageEvent({ key: NEW_THREAD_DRAFT_STORAGE_KEY, newValue: null });
     flush();
@@ -784,7 +784,7 @@ describe("newThreadStore", () => {
     ctx = setup({ initialAgents: [] });
     ctx.store.openDraft();
     flush();
-    expect(ctx.store.composerDraft()!.text).toBe("Retry");
+    expect(ctx.store.drafts.newThread().text).toBe("Retry");
     const seen: [boolean, boolean][] = [];
     const stop = createRoot((dispose) => {
       createRenderEffect(
@@ -812,7 +812,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.setAgents([agent("ag-retry")]);
     flush();
-    expect(ctx.store.composerDraft()!.text).toBe("Next");
+    expect(ctx.store.drafts.newThread().text).toBe("Next");
   });
 
   it("uses the latest saved folder across tabs, leaves another tab's empty folder draft alone, and falls back to Inbox if deleted", () => {
@@ -855,30 +855,28 @@ describe("newThreadStore", () => {
   it("holds submit during uploads, drops uploads on discard or host switch, and renews retry ids on new attachment", () => {
     ctx.store.openDraft();
     flush();
-    const { sessionId, onUpdateFiles } = ctx.store.composerDraft()!;
-    onUpdateFiles(
-      (d) => ({
-        ...startImages(d, [image("i1")]),
-        attachments: [
-          ...d.attachments,
-          pendingUpload("u1"),
-          { type: "text", mimeType: "text/plain", title: "Notes", text: "keep me" },
-        ],
-      }),
-      sessionId,
-    );
+    const sessionId = ctx.store.drafts.sessionId();
+    const { update: onUpdateFiles } = ctx.store.drafts.fileTarget(NEW_THREAD);
+    onUpdateFiles((d) => ({
+      ...startImages(d, [image("i1")]),
+      attachments: [
+        ...d.attachments,
+        pendingUpload("u1"),
+        { type: "text", mimeType: "text/plain", title: "Notes", text: "keep me" },
+      ],
+    }));
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
 
     ctx.store.selectHost(asHostId("srv_gpu"));
     flush();
-    const moved = ctx.store.composerDraft()!;
+    const moved = ctx.store.drafts.newThread();
     expect([
-      moved.sessionId === sessionId,
+      ctx.store.drafts.sessionId() === sessionId,
       moved.images,
       moved.attachments.map((a) => a.type),
     ]).toEqual([false, [], ["text"]]);
     const late = vi.fn((d: FileDraft) => d);
-    onUpdateFiles(late, sessionId);
+    onUpdateFiles(late);
     expect(late).not.toHaveBeenCalled();
 
     saveNewThreadDraft({
@@ -891,12 +889,10 @@ describe("newThreadStore", () => {
     ctx = setup();
     ctx.store.openDraft();
     flush();
-    const retry = ctx.store.composerDraft()!;
-    const update = (apply: (draft: FileDraft) => FileDraft) =>
-      retry.onUpdateFiles(apply, retry.sessionId);
+    const { update } = ctx.store.drafts.fileTarget(NEW_THREAD);
     update((d) => startUploads(d, [pendingUpload("u2")]));
     flush();
-    expect(retry.canSubmit).toBe(false);
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     update((d) => removeAttachment(d, must(d.attachments[0])));
     flush();
     expect(loadNewThreadDraft().pendingAgentId).toBe("ag-r");
@@ -908,7 +904,7 @@ describe("newThreadStore", () => {
       settleImage(startImages(d, [image("i2")]), "i2", { attachment: uploadedImage("i2") }),
     );
     flush();
-    void retry.onSubmit();
+    void ctx.store.composerDraft()!.onSubmit();
     flush();
     expect(must(ctx.calls[0]).options.attachments).toEqual([
       { ...uploadedImage("i2"), role: "image" },
@@ -987,17 +983,17 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft();
     flush();
-    const draft = ctx.store.composerDraft()!;
-    draft.onTextChange("Ship it");
+    const draft = () => ctx.store.composerDraft()!;
+    ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
     flush();
     expect([
       ctx.store.newThreadHostId(),
-      draft.provider,
-      draft.modelId,
-      draft.issue,
-      draft.canSubmit,
+      draft().provider,
+      draft().modelId,
+      draft().issue,
+      draft().canSubmit,
     ]).toEqual([null, "claude", "opus", null, true]);
-    void draft.onSubmit();
+    void draft().onSubmit();
     flush();
     expect(must(ctx.calls[0]).options.harnessModel).toBe("claude/opus");
   });
@@ -1018,7 +1014,7 @@ describe("newThreadStore", () => {
       });
       ctx.store.openDraft();
       flush();
-      ctx.store.composerDraft()!.onTextChange("Ship it");
+      ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
     };
     const picked = () => {
       const { provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
@@ -1055,14 +1051,15 @@ describe("newThreadStore", () => {
       flush();
       ctx.store.openDraft();
       flush();
-      ctx.store.composerDraft()!.onTextChange("Ship it");
+      ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
       flush();
       meanwhile();
       ctx.setHarnesses(live);
       flush();
       ctx.setHarnessesSettled(true);
       flush();
-      const { text, provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
+      const { text } = ctx.store.drafts.newThread();
+      const { provider, modelId, issue, canSubmit } = ctx.store.composerDraft()!;
       return [text, provider, modelId, issue, canSubmit];
     };
     const claude = must(catalog[0]);
@@ -1145,7 +1142,8 @@ describe("newThreadStore", () => {
     saveNewThreadDraft({ ...createEmptyNewThreadDraft(), text: "Other tab" });
     ctx.store.openDraft();
     flush();
-    expect(ctx.store.composerDraft()).toMatchObject({ text: "", provider: "claude" });
+    expect(ctx.store.drafts.newThread().text).toBe("");
+    expect(ctx.store.composerDraft()?.provider).toBe("claude");
     expect(loadNewThreadDraft().text).toBe("Other tab");
   });
 
@@ -1183,7 +1181,7 @@ describe("newThreadStore", () => {
       flush();
       ctx.setHarnessesSettled(true);
       flush();
-      ctx.store.composerDraft()!.onTextChange("Ship it");
+      ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
       flush();
       void ctx.store.composerDraft()!.onSubmit();
       flush();
@@ -1330,21 +1328,21 @@ describe("newThreadStore", () => {
     });
     ctx.store.openDraft();
     flush();
-    const draft = ctx.store.composerDraft()!;
-    expect(draft.provider).toBe("codex");
+    const draft = () => ctx.store.composerDraft()!;
+    expect(draft().provider).toBe("codex");
     expect(readDefault).toHaveBeenCalled();
     readDefault.mockClear();
-    draft.onTextChange("a");
+    ctx.store.drafts.commitText(NEW_THREAD, "a");
     flush();
-    draft.onTextChange("ab");
+    ctx.store.drafts.commitText(NEW_THREAD, "ab");
     flush();
-    expect(draft.provider).toBe("codex");
+    expect(draft().provider).toBe("codex");
     expect(readDefault).not.toHaveBeenCalled();
     ctx.setSidebarState((s) =>
       setProjectDefault(s, "p1", { kind: "profile", profileId: "review" }),
     );
     flush();
-    expect(draft.provider).toBe("claude");
+    expect(draft().provider).toBe("claude");
   });
 
   it("opens the same location, harness, model, reasoning and permissions whichever thread is open or location is recent", () => {
@@ -1399,24 +1397,28 @@ describe("newThreadStore", () => {
     });
     ctx.store.openDraft();
     flush();
-    const draft = ctx.store.composerDraft()!;
+    const draft = () => ctx.store.composerDraft()!;
     expect(ctx.store.location()).toMatchObject({ kind: "directory", directoryPath: "/acme-mono" });
-    expect(draft.provider).toBe("codex");
-    draft.onTextChange("Keep me");
+    expect(draft().provider).toBe("codex");
+    ctx.store.drafts.commitText(NEW_THREAD, "Keep me");
     flush();
-    draft.projectDefault!.set(null);
+    draft().projectDefault!.set(null);
     flush();
     expect(ctx.sidebarState().projectDefaults).toBeUndefined();
-    expect([draft.text, draft.provider, draft.canSubmit]).toEqual(["Keep me", "codex", true]);
+    expect([ctx.store.drafts.newThread().text, draft().provider, draft().canSubmit]).toEqual([
+      "Keep me",
+      "codex",
+      true,
+    ]);
     ctx.setSidebarState(DEFAULT_SIDEBAR_STATE);
     flush();
     expect(ctx.store.location()?.projectId).toBe("p2");
-    draft.onTextChange("");
+    ctx.store.drafts.commitText(NEW_THREAD, "");
     flush();
     ctx.store.openDraft();
     flush();
     expect(ctx.store.location()).toBeNull();
-    expect(draft.projectDefault).toBeNull();
+    expect(draft().projectDefault).toBeNull();
   });
 
   it("keeps primary defaults away from remote projects with the same ID", () => {
@@ -1458,12 +1460,12 @@ describe("newThreadStore", () => {
       flush();
       if (explicit) ctx.store.selectHost(null);
       flush();
-      const draft = ctx.store.composerDraft()!;
-      draft.onTextChange("Keep this here");
+      const draft = () => ctx.store.composerDraft()!;
+      ctx.store.drafts.commitText(NEW_THREAD, "Keep this here");
       flush();
       expect(Boolean(loadNewThreadDraft().hasExplicitHost)).toBe(explicit);
-      expect(draft.canSubmit).toBe(explicit);
-      expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
+      expect(draft().canSubmit).toBe(explicit);
+      expect([draft().needsLocation, draft().blockedReason]).toEqual([false, null]);
       ctx.setRemoteProjects([p2]);
       flush();
       expect(ctx.store.newThreadHostId()).toBeNull();
@@ -1482,21 +1484,21 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.openDraft();
     flush();
-    const draft = ctx.store.composerDraft()!;
-    draft.onTextChange("Use my default");
+    const draft = () => ctx.store.composerDraft()!;
+    ctx.store.drafts.commitText(NEW_THREAD, "Use my default");
     flush();
-    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
+    expect([draft().needsLocation, draft().blockedReason]).toEqual([false, null]);
     ctx.setSidebarState((state) => ({ ...state, defaultProjectId: "srv_gpu:p2" }));
     ctx.setSidebarSettled(true);
     flush();
-    draft.onTextChange("Use my default project");
+    ctx.store.drafts.commitText(NEW_THREAD, "Use my default project");
     flush();
-    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
+    expect([draft().needsLocation, draft().blockedReason]).toEqual([false, null]);
     ctx.setPoolLoaded(true);
     await settle();
     expect(ctx.store.location()).toMatchObject({ projectId: "p2", serverId: "srv_gpu" });
-    expect([draft.needsLocation, draft.canSubmit]).toEqual([false, true]);
-    void draft.onSubmit();
+    expect([draft().needsLocation, draft().canSubmit]).toEqual([false, true]);
+    void draft().onSubmit();
     expect(ctx.calls[0]?.options).toMatchObject({
       hostId: "srv_gpu",
       prompt: "Use my default project",
@@ -1515,9 +1517,9 @@ describe("newThreadStore", () => {
     ctx = setup();
     ctx.store.openDraft();
     flush();
-    const draft = ctx.store.composerDraft()!;
-    expect([draft.modelId, draft.canSubmit]).toEqual(["gpt", true]);
-    void draft.onSubmit();
+    const draft = () => ctx.store.composerDraft()!;
+    expect([draft().modelId, draft().canSubmit]).toEqual(["gpt", true]);
+    void draft().onSubmit();
     expect(ctx.calls[0]?.options.harnessModel).toBe("codex/gpt");
   });
 
@@ -1529,7 +1531,7 @@ describe("newThreadStore", () => {
     ctx.store.openDraft();
     flush();
     expect(ctx.store.newThreadHostId()).toBe("srv_gpu");
-    ctx.store.composerDraft()!.onTextChange("Unsent");
+    ctx.store.drafts.commitText(NEW_THREAD, "Unsent");
     flush();
     ctx.store.composerDraft()!.onReasoningChange("deep");
     flush();
@@ -1541,7 +1543,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.openDraft();
     flush();
-    expect(ctx.store.composerDraft()!.text).toBe("Unsent");
+    expect(ctx.store.drafts.newThread().text).toBe("Unsent");
     ctx.setSidebarState((state) => ({ ...state, ...opts.initialSidebar }));
     flush();
     ctx.setSidebarSettled(true);
@@ -1560,7 +1562,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.openDraft();
     flush();
-    ctx.store.composerDraft()!.onTextChange("Remote only");
+    ctx.store.drafts.commitText(NEW_THREAD, "Remote only");
     flush();
     ctx.dispose();
     ctx = setup(opts);
@@ -1575,7 +1577,7 @@ describe("newThreadStore", () => {
     ctx.setOnline(true);
     flush();
     expect(ctx.store.draftHostOnline()).toBe(true);
-    expect(ctx.store.composerDraft()!.text).toBe("Remote only");
+    expect(ctx.store.drafts.newThread().text).toBe("Remote only");
   });
 
   it("keeps the resolved host for a draft session, retries the pin on a fresh draft, and respects explicit primary", () => {
@@ -1588,7 +1590,7 @@ describe("newThreadStore", () => {
     ctx.store.openDraft("", undefined, { focus: false });
     flush();
     expect(ctx.store.location()?.projectId).toBe("p1");
-    ctx.store.composerDraft()!.onTextChange("Keep me");
+    ctx.store.drafts.commitText(NEW_THREAD, "Keep me");
     flush();
     ctx.setOnline(true);
     flush();
@@ -1598,7 +1600,7 @@ describe("newThreadStore", () => {
     ctx.store.openDraft();
     flush();
     expect(ctx.store.newThreadHostId()).toBeNull();
-    ctx.store.composerDraft()!.onTextChange("");
+    ctx.store.drafts.commitText(NEW_THREAD, "");
     flush();
     ctx.store.openDraft("", "f1");
     flush();
@@ -1654,7 +1656,7 @@ describe("newThreadStore", () => {
     flush();
     expect(ctx.store.newThreadHostId()).toBe("srv_gpu");
     await settle();
-    const draft = ctx.store.composerDraft()!;
+    const draft = () => ctx.store.composerDraft()!;
     expect(ctx.store.location()).toMatchObject({
       kind: "worktree",
       projectId: "p2",
@@ -1676,20 +1678,20 @@ describe("newThreadStore", () => {
       projectId: "p2",
       serverId: "srv_gpu",
     });
-    expect(draft).toMatchObject({
+    expect(draft()).toMatchObject({
       modelId: "gpt-next",
       systemPrompt: "Peer",
       matchedProfileId: "shared",
     });
     ctx.store.selectLocation({ kind: "worktree", projectId: "p1", serverId: "srv_gpu" });
     flush();
-    expect([draft.modelId, draft.systemPrompt]).toEqual(["opus", null]);
-    draft.onModelChange("claude", "haiku");
+    expect([draft().modelId, draft().systemPrompt]).toEqual(["opus", null]);
+    draft().onModelChange("claude", "haiku");
     flush();
     ctx.store.selectLocation({ kind: "worktree", projectId: "p2", serverId: "srv_gpu" });
     flush();
-    expect(draft.modelId).toBe("haiku");
-    draft.projectDefault!.set({ kind: "profile", profileId: "review" });
+    expect(draft().modelId).toBe("haiku");
+    draft().projectDefault!.set({ kind: "profile", profileId: "review" });
     flush();
     expect(ctx.peer("srv_gpu")!.state().projectDefaults?.p2).toEqual({
       kind: "profile",
@@ -1719,11 +1721,11 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
-    const draft = ctx.store.composerDraft()!;
-    expect(draft.provider).toBe("claude");
+    const draft = () => ctx.store.composerDraft()!;
+    expect(draft().provider).toBe("claude");
     ctx.store.selectHost(asHostId("other"));
     await settle();
-    expect([draft.provider, draft.modelId, draft.issue]).toEqual(["codex", "gpt", null]);
+    expect([draft().provider, draft().modelId, draft().issue]).toEqual(["codex", "gpt", null]);
   });
 
   it("uses and records only peer harness preferences when a remote launch settles on primary", async () => {
@@ -1742,13 +1744,13 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
-    const draft = ctx.store.composerDraft()!;
-    expect([draft.provider, draft.modelId]).toEqual(["codex", "gpt-next"]);
-    draft.onModelChange("codex", "gpt");
+    const draft = () => ctx.store.composerDraft()!;
+    expect([draft().provider, draft().modelId]).toEqual(["codex", "gpt-next"]);
+    draft().onModelChange("codex", "gpt");
     flush();
-    draft.onTextChange("Build");
+    ctx.store.drafts.commitText(NEW_THREAD, "Build");
     flush();
-    void draft.onSubmit();
+    void draft().onSubmit();
     flush();
     ctx.store.openDraft();
     flush();
@@ -1773,30 +1775,30 @@ describe("newThreadStore", () => {
     });
     ctx.store.openDraft();
     flush();
-    const draft = ctx.store.composerDraft()!;
-    draft.onTextChange("Ship it");
+    const draft = () => ctx.store.composerDraft()!;
+    ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
     flush();
     expect([
       ctx.store.needsProject(),
-      draft.needsLocation,
-      draft.blockedReason,
-      draft.canSubmit,
-      draft.provider,
+      draft().needsLocation,
+      draft().blockedReason,
+      draft().canSubmit,
+      draft().provider,
     ]).toEqual([false, true, UNSET_PROJECT_REASON, false, "claude"]);
     ctx.setConnState("reconnecting");
     flush();
-    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
+    expect([draft().needsLocation, draft().blockedReason]).toEqual([false, null]);
     ctx.setConnState("connected");
     flush();
 
     ctx.store.selectLocation({ kind: "worktree", projectId: "p2", label: "acme-mono" });
     flush();
-    expect([draft.needsLocation, draft.blockedReason, draft.canSubmit, draft.provider]).toEqual([
-      false,
-      null,
-      true,
-      "codex",
-    ]);
+    expect([
+      draft().needsLocation,
+      draft().blockedReason,
+      draft().canSubmit,
+      draft().provider,
+    ]).toEqual([false, null, true, "codex"]);
 
     reopen({ initialProjects: [], initialWorkspaces: [], initialAgents: [] });
     ctx.store.openDraft();
@@ -1844,7 +1846,7 @@ describe("newThreadStore", () => {
       flush();
       ctx.store.openDraft();
       flush();
-      ctx.store.composerDraft()!.onTextChange("Ship it");
+      ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
       flush();
       expect(ctx.store.composerDraft()).toMatchObject({
         permissionId: "full",
@@ -1942,10 +1944,10 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
-    const draft = ctx.store.composerDraft()!;
-    draft.onTextChange("Peer task");
+    const draft = () => ctx.store.composerDraft()!;
+    ctx.store.drafts.commitText(NEW_THREAD, "Peer task");
     flush();
-    void draft.onSubmit();
+    void draft().onSubmit();
     flush();
     const first = must(ctx.calls[0]);
     const { rawThreadId, clientMessageId } = first.options;
@@ -2024,27 +2026,27 @@ describe("newThreadStore", () => {
     });
     ctx.store.openDraft();
     flush();
-    const draft = ctx.store.composerDraft()!;
-    draft.onTextChange("Try again");
+    const draft = () => ctx.store.composerDraft()!;
+    ctx.store.drafts.commitText(NEW_THREAD, "Try again");
     flush();
-    expect([draft.needsLocation, draft.blockedReason]).toEqual([false, null]);
+    expect([draft().needsLocation, draft().blockedReason]).toEqual([false, null]);
     ctx.setProjects([]);
     ctx.setWorkspaces([]);
     flush();
-    expect([ctx.store.needsProject(), draft.needsLocation, draft.blockedReason]).toEqual([
+    expect([ctx.store.needsProject(), draft().needsLocation, draft().blockedReason]).toEqual([
       false,
       false,
       null,
     ]);
-    const issue = draft.issue;
+    const issue = draft().issue;
     if (issue?.field !== "projects") throw new Error("Missing project retry");
     issue.retry();
     expect(refreshProjects).toHaveBeenCalledOnce();
-    expect(draft.canSubmit).toBe(false);
+    expect(draft().canSubmit).toBe(false);
     setLoaded(true);
     await settle();
     expect(ctx.store.newThreadHostId()).toBe("srv_linux");
-    expect([draft.issue, draft.canSubmit]).toEqual([null, true]);
+    expect([draft().issue, draft().canSubmit]).toEqual([null, true]);
   });
 
   it("waits for the chosen host to verify a saved workspace before issuing a warning or sending", async () => {
@@ -2053,7 +2055,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "srv_gpu:w1", projectId: "p1" });
     flush();
-    ctx.store.composerDraft()!.onTextChange("Keep this remote");
+    ctx.store.drafts.commitText(NEW_THREAD, "Keep this remote");
     flush();
     ctx.dispose();
     ctx = setup({ remoteCatalog: catalog });
@@ -2130,11 +2132,11 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft("", "f1");
     flush();
-    ctx.store.composerDraft()!.onTextChange("Ship it");
+    ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
     flush();
     ctx.store.openInboxDraft();
     flush();
-    expect([ctx.store.folderId(), ctx.store.composerDraft()!.text]).toEqual(["f1", "Ship it"]);
+    expect([ctx.store.folderId(), ctx.store.drafts.newThread().text]).toEqual(["f1", "Ship it"]);
 
     ctx.dispose();
     saveNewThreadDraft({
@@ -2191,7 +2193,7 @@ describe("newThreadStore", () => {
   it("does not report thread creation as failed when local optimistic ackSend throws", async () => {
     ctx.store.openDraft();
     flush();
-    ctx.store.composerDraft()!.onTextChange("Ship it");
+    ctx.store.drafts.commitText(NEW_THREAD, "Ship it");
     flush();
     const submitted = ctx.store.composerDraft()!.onSubmit();
     flush();
@@ -2273,9 +2275,9 @@ describe("newThreadStore", () => {
     const id = "11111111-1111-4000-8000-000000000001";
     ctx.store.openDraft();
     flush();
-    ctx.store
-      .composerDraft()!
-      .onTextChange("@Home", [{ start: 0, end: 5, label: "Home", threadId: id }]);
+    ctx.store.drafts.commitText(NEW_THREAD, "@Home", [
+      { start: 0, end: 5, label: "Home", threadId: id },
+    ]);
     ctx.dispose();
     const [connected, setConnected] = createSignal(false);
     ctx = setup({
@@ -2284,10 +2286,10 @@ describe("newThreadStore", () => {
     });
     ctx.store.openDraft();
     flush();
-    expect(ctx.store.composerDraft()!.mentions?.[0]?.threadId).toBe("srv_mac:" + id);
+    expect(ctx.store.drafts.newThread().mentions?.[0]?.threadId).toBe("srv_mac:" + id);
     setConnected(true);
     flush();
-    expect(ctx.store.composerDraft()!.mentions?.[0]?.threadId).toBe(id);
+    expect(ctx.store.drafts.newThread().mentions?.[0]?.threadId).toBe(id);
     void ctx.store.composerDraft()!.onSubmit();
     flush();
     expect(must(ctx.calls[0]).options.prompt).toBe("[@Home](thread://" + id + ")");
@@ -2297,10 +2299,10 @@ describe("newThreadStore", () => {
     const mention = { start: 4, end: 10, label: "Alpha", threadId: "a1" };
     ctx.store.openDraft();
     flush();
-    ctx.store.composerDraft()!.onTextChange("ask @Alpha", [mention]);
+    ctx.store.drafts.commitText(NEW_THREAD, "ask @Alpha", [mention]);
     flush();
-    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha");
-    expect(ctx.store.composerDraft()!.mentions).toEqual([mention]);
+    expect(ctx.store.drafts.newThread().text).toBe("ask @Alpha");
+    expect(ctx.store.drafts.newThread().mentions).toEqual([mention]);
     expect(loadNewThreadDraft().text).toBe("ask [@Alpha](thread://srv_mac:a1)");
     expect(loadNewThreadDraft().provider).toBeNull();
 
@@ -2308,8 +2310,8 @@ describe("newThreadStore", () => {
     ctx = setup({ initialAgents: [agent("a1", { title: "Alpha" })] });
     ctx.store.openDraft();
     flush();
-    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha");
-    expect(ctx.store.composerDraft()!.mentions).toEqual([mention]);
+    expect(ctx.store.drafts.newThread().text).toBe("ask @Alpha");
+    expect(ctx.store.drafts.newThread().mentions).toEqual([mention]);
 
     void ctx.store.composerDraft()!.onSubmit();
     flush();
@@ -2332,7 +2334,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.composerDraft()!.onPermissionsChange("full");
     flush();
-    ctx.store.composerDraft()!.onTextChange("First");
+    ctx.store.drafts.commitText(NEW_THREAD, "First");
     flush();
     const first = must(ctx.calls[0] ?? (void ctx.store.composerDraft()!.onSubmit(), ctx.calls[0]));
 
@@ -2342,7 +2344,7 @@ describe("newThreadStore", () => {
       "gpt",
       "ask",
     ]);
-    ctx.store.composerDraft()!.onTextChange("Second");
+    ctx.store.drafts.commitText(NEW_THREAD, "Second");
     flush();
 
     first.resolve();
@@ -2357,11 +2359,11 @@ describe("newThreadStore", () => {
     const wire = "ask [@Beta](thread://a2)";
     ctx.store.openDraft(wire);
     flush();
-    ctx.store.composerDraft()!.onTextChange(wire);
+    ctx.store.drafts.commitText(NEW_THREAD, wire);
     flush();
     ctx.setAgents([agent("a2", { title: "Beta" })]);
     flush();
-    expect(ctx.store.composerDraft()).toMatchObject({ text: wire, mentions: [] });
+    expect(ctx.store.drafts.newThread()).toMatchObject({ text: wire, mentions: [] });
   });
 
   it("hydrates full remote IDs immediately and resolves short IDs when threads arrive", () => {
@@ -2376,12 +2378,12 @@ describe("newThreadStore", () => {
     ctx.store.openDraft();
     flush();
     const alpha = { start: 4, end: 10, label: "Alpha", threadId: remoteId };
-    expect(ctx.store.composerDraft()!.mentions).toEqual([alpha]);
+    expect(ctx.store.drafts.newThread().mentions).toEqual([alpha]);
 
     ctx.setAgents([agent(shortId, { title: "Beta" })]);
     flush();
-    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha @Beta");
-    expect(ctx.store.composerDraft()!.mentions).toEqual([
+    expect(ctx.store.drafts.newThread().text).toBe("ask @Alpha @Beta");
+    expect(ctx.store.drafts.newThread().mentions).toEqual([
       alpha,
       { start: 11, end: 16, label: "Beta", threadId: shortId },
     ]);
@@ -2434,7 +2436,7 @@ describe("newThreadStore", () => {
     flush();
     ctx.store.composerDraft()!.onPermissionsChange("full");
     flush();
-    ctx.store.composerDraft()!.onTextChange("First");
+    ctx.store.drafts.commitText(NEW_THREAD, "First");
     flush();
     void ctx.store.composerDraft()!.onSubmit();
     flush();
@@ -2446,7 +2448,7 @@ describe("newThreadStore", () => {
       "gpt",
       "ask",
     ]);
-    ctx.store.composerDraft()!.onTextChange("Second");
+    ctx.store.drafts.commitText(NEW_THREAD, "Second");
     flush();
     first.resolve();
     await settle();
@@ -2517,18 +2519,14 @@ describe("newThreadStore", () => {
   it("does not infer a fork from a chat history attachment alone", () => {
     ctx.store.openDraft();
     flush();
-    const composer = ctx.store.composerDraft()!;
-    composer.onUpdateFiles(
-      (files) => ({
-        ...files,
-        attachments: [
-          { type: "text", mimeType: "text/plain", contextKind: "chat_history", text: "History" },
-        ],
-      }),
-      composer.sessionId,
-    );
+    ctx.store.drafts.fileTarget(NEW_THREAD).update((files) => ({
+      ...files,
+      attachments: [
+        { type: "text", mimeType: "text/plain", contextKind: "chat_history", text: "History" },
+      ],
+    }));
     flush();
-    expect(composer.attachments).toHaveLength(1);
+    expect(ctx.store.drafts.newThread().attachments).toHaveLength(1);
     expect(ctx.store.forkSourceTitle()).toBeNull();
     expect(ctx.store.forkContext()).toBeNull();
   });
@@ -2562,8 +2560,8 @@ describe("newThreadStore", () => {
       expect(ctx.store.forkSourceTitle()).toBeNull();
       expect(ctx.store.forkContext()).toBeNull();
       expect(ctx.store.hasContent()).toBe(false);
-      expect(ctx.store.composerDraft()!.attachments).toEqual([]);
-      expect(ctx.store.composerDraft()!.error).toBeNull();
+      expect(ctx.store.drafts.newThread().attachments).toEqual([]);
+      expect(ctx.store.drafts.newThread().error).toBeNull();
     },
   );
 
@@ -2622,13 +2620,13 @@ describe("newThreadStore", () => {
       portable: false,
     });
 
-    const { sessionId, onUpdateFiles } = ctx.store.composerDraft()!;
-    onUpdateFiles((d) => startUploads(d, [pendingUpload("u1")]), sessionId);
-    ctx.store.composerDraft()!.onTextChange("Try ring buffer instead");
+    const { update: onUpdateFiles } = ctx.store.drafts.fileTarget(NEW_THREAD);
+    onUpdateFiles((d) => startUploads(d, [pendingUpload("u1")]));
+    ctx.store.drafts.commitText(NEW_THREAD, "Try ring buffer instead");
     flush();
     ctx.store.selectHost(asHostId("srv_gpu"));
     flush();
-    expect(ctx.store.composerDraft()!.attachments).toEqual([]);
+    expect(ctx.store.drafts.newThread().attachments).toEqual([]);
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     expect(ctx.store.composerDraft()!.blockedReason).toBe("Updating context…");
     expect(ctx.store.forkContext()).toMatchObject({
@@ -2652,7 +2650,7 @@ describe("newThreadStore", () => {
     const finishUpload = vi.fn((d: FileDraft) =>
       settleUpload(d, "u1", { attachment: uploadedFile("u1") }),
     );
-    onUpdateFiles(finishUpload, sessionId);
+    onUpdateFiles(finishUpload);
     expect(finishUpload).not.toHaveBeenCalled();
     expect(forkRequests).toHaveLength(2);
     expect(must(forkRequests[1])).toMatchObject({
@@ -2670,7 +2668,7 @@ describe("newThreadStore", () => {
     });
     await settle();
     expect(ctx.store.forkContext()?.refreshing).toBe(true);
-    expect(ctx.store.composerDraft()!.attachments).toEqual([]);
+    expect(ctx.store.drafts.newThread().attachments).toEqual([]);
 
     must(forkRequests[1]).deferred.resolve({
       type: "text",
@@ -2700,7 +2698,7 @@ describe("newThreadStore", () => {
       threadId: "a1",
       options: { boundaryMessageId: "m3", portable: true },
     });
-    expect(ctx.store.composerDraft()!.attachments).toEqual([]);
+    expect(ctx.store.drafts.newThread().attachments).toEqual([]);
     must(forkRequests[2]).deferred.reject(
       new Error("Update the ren host to build portable fork context."),
     );
@@ -2740,28 +2738,24 @@ describe("newThreadStore", () => {
       portable: true,
     });
 
-    expect(ctx.store.composerDraft()!.attachments[0]).toMatchObject({
+    expect(ctx.store.drafts.newThread().attachments[0]).toMatchObject({
       forkSource: { agentId: "srv_mac:a1", turnNumber: 3, totalTurns: 5 },
     });
-    const s = ctx.store.composerDraft()!.sessionId;
-    ctx.store.composerDraft()!.onUpdateFiles(
-      (d) => ({
-        ...d,
-        attachments: [
-          ...d.attachments,
-          { type: "text", mimeType: "text/plain", title: "User note", text: "Keep this" },
-        ],
-      }),
-      s,
-    );
+    ctx.store.drafts.fileTarget(NEW_THREAD).update((d) => ({
+      ...d,
+      attachments: [
+        ...d.attachments,
+        { type: "text", mimeType: "text/plain", title: "User note", text: "Keep this" },
+      ],
+    }));
     flush();
     ctx.store.clearForkContext();
     flush();
     expect(ctx.store.forkSourceTitle()).toBeNull();
     expect(ctx.store.forkContext()).toBeNull();
     expect(ctx.store.composerDraft()!.hasForkContext).toBe(false);
-    expect(ctx.store.composerDraft()!.text).toBe("Try ring buffer instead");
-    expect(ctx.store.composerDraft()!.attachments).toEqual([
+    expect(ctx.store.drafts.newThread().text).toBe("Try ring buffer instead");
+    expect(ctx.store.drafts.newThread().attachments).toEqual([
       { type: "text", mimeType: "text/plain", title: "User note", text: "Keep this" },
     ]);
 
@@ -2774,7 +2768,7 @@ describe("newThreadStore", () => {
       forkSource: { agentId: "a1", title: "Stream cache latency", turnNumber: null, totalTurns: 4 },
     });
     flush();
-    ctx.store.composerDraft()!.onTextChange("Continue from here");
+    ctx.store.drafts.commitText(NEW_THREAD, "Continue from here");
     flush();
     void ctx.store.composerDraft()!.onSubmit();
     flush();

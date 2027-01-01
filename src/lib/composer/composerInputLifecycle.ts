@@ -1,4 +1,4 @@
-import type { ThreadDraft } from "./composerDrafts";
+import type { ThreadDraft } from "./draftStore";
 import { createEffect, onFlush, untrack, type Accessor } from "solid-js";
 import { focusFirstAvailable, isFocusableTarget, isFocusLost } from "../interaction/focusHandoff";
 import { announcePolite } from "../interaction/liveAnnouncement";

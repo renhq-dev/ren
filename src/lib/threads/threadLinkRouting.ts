@@ -7,7 +7,7 @@ import { hostHarnessCatalog } from "../harnesses/harnesses";
 import { hostIdFromKey, relativeHost, type HostId } from "../daemon/hostRef";
 import type { HostScope } from "../harnesses/hostScope";
 import { focusOpenedThread } from "./mainFocus";
-import { formatMentionContext } from "../composer/mentions";
+import { formatMentionContext } from "../composer/mentionPicker";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { NewThreadStore } from "./newThreadStore";
 import { describeThreadTarget, RESOLVED_THREAD, type ThreadLinkHandler } from "./threadLinks";

@@ -72,7 +72,8 @@
       "lib/locations",
       "lib/platform",
       "lib/sidebar",
-      "lib/threads"
+      "lib/threads",
+      "lib/voice"
     ],
     "lib/setup": ["lib/i18n", "lib/platform"],
     "lib/shell": [

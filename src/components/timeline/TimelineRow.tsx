@@ -18,7 +18,7 @@ import {
   parseUserMessageMentions,
   reconcileUserMessageSegments,
   type UserMessageSegment,
-} from "../../lib/composer/mentions";
+} from "../../lib/composer/mentionWire";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {

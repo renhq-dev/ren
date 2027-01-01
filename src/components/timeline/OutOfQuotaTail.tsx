@@ -6,13 +6,11 @@ import {
   findTrailingTurnFailure,
   hasOpenApiKeySpan,
   parseApiKeySpans,
-} from "../../lib/usage/apiKeyFallback";
-import {
   isAntigravityThread,
   isDefaultClaudeThread,
   resolveOutOfQuotaCard,
-  type ApiKeyStore,
-} from "../../lib/usage/apiKeyStore";
+} from "../../lib/usage/apiKeyFallback";
+import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import { isRemoteHostKey } from "../../lib/daemon/hostRef";
 import { createInterval } from "../../lib/platform/clock";
 import { isTurnActive } from "../../lib/daemon/threads";

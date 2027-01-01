@@ -1,3 +1,4 @@
+import type { ComposerInputHandle } from "../../lib/composer/composerController";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import {
@@ -23,7 +24,7 @@ import {
 import { bindComposerInputLifecycle } from "../../lib/composer/composerInputLifecycle";
 import { focusNativeComposer } from "../../lib/platform/platform";
 import { createAnimationFrames } from "../../lib/platform/clock";
-import type { DraftContent } from "../../lib/composer/composerDrafts";
+import type { DraftContent } from "../../lib/composer/draftStore";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
@@ -33,20 +34,24 @@ import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   applyMentionSelection,
   coverTouchedMentions,
-  createMentions,
-  formatMentionAnnouncementLabel,
-  hydrateDraftFromWireText,
   reconcileMentionBindings,
   resolveAtomicMentionEdit,
   resolveMentionPaste,
   snapCaretOutsideMention,
-  splitDraftMentions,
   trackMentionHistory,
-  type DraftMentionBinding,
-  type MentionCandidate,
   type TextEditRange,
+} from "../../lib/composer/mentionEditing";
+import {
+  createMentions,
+  formatMentionAnnouncementLabel,
+  type MentionCandidate,
+} from "../../lib/composer/mentionPicker";
+import {
+  hydrateDraftFromWireText,
+  splitDraftMentions,
+  type DraftMentionBinding,
   type TextRange,
-} from "../../lib/composer/mentions";
+} from "../../lib/composer/mentionWire";
 import {
   createPromptRecall,
   type ReadSentPrompts,
@@ -74,20 +79,6 @@ import { DictationStatus } from "./DictationStatus";
 import { MentionPopover } from "./MentionPopover";
 import slash from "./SlashToken.module.css";
 import styles from "./Composer.module.css";
-
-export interface ComposerInputHandle {
-  element: () => HTMLTextAreaElement | undefined;
-  selection: () => TextRange | null;
-  replace: (range: TextRange, inserted: string, next: DraftContent, caret: number) => void;
-  focus: () => void;
-  focusRange: (start: number, end: number) => void;
-  refocus: (toEnd: boolean, selectFrom?: number) => void;
-  resize: () => void;
-  settle: () => void;
-  collapse: () => void;
-  closeSuggestions: () => void;
-  reset: () => void;
-}
 
 interface ComposerInputProps extends DraftContent {
   ref: (handle: ComposerInputHandle) => void;

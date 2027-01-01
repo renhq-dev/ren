@@ -1,5 +1,5 @@
 import type { HostId, HostKey } from "../daemon/hostRef";
-import { createMemo, createSignal, type Accessor, type Setter } from "solid-js";
+import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { FileDraft } from "../composer/fileAttachments";
 import { isForkTranscript } from "../composer/queue";
 import type { DaemonStore } from "../daemon/daemon";
@@ -45,7 +45,7 @@ type Files = Omit<FileDraft, "error">;
 
 export function createDraftFork(options: {
   files: Accessor<Files>;
-  setFiles: Setter<Files>;
+  setFiles: (update: (files: Files) => Files) => void;
   setError: (value: string | null) => void;
   activeHostId: Accessor<HostId | null>;
   primaryHostId: Accessor<HostId | null>;

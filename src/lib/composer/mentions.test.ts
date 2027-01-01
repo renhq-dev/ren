@@ -4,25 +4,29 @@ import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import {
   applyMentionSelection,
+  reconcileMentionBindings,
+  resolveAtomicMentionEdit,
+  resolveMentionPaste,
+  snapCaretOutsideMention,
+  trackMentionHistory,
+} from "./mentionEditing";
+import {
   buildMentionCandidates,
   createMentions,
   detectMentionTrigger,
+  searchMentionCandidates,
+} from "./mentionPicker";
+import {
   formatUserMessageSegmentsText,
   hasPotentialRichUserText,
   hasPotentialWireMention,
   hydrateDraftFromWireText,
   parseUserMessageMentions,
-  reconcileMentionBindings,
   reconcileUserMessageSegments,
-  resolveAtomicMentionEdit,
-  resolveMentionPaste,
-  searchMentionCandidates,
   serializeMentionsForWire,
-  snapCaretOutsideMention,
   splitDraftMentions,
   stripMentionIdsForDisplay,
-  trackMentionHistory,
-} from "./mentions";
+} from "./mentionWire";
 import { findSkillTokens, type SkillEntry } from "./skills";
 import { must } from "../../test/assert";
 import { makeLocation, makeThread } from "../../test/builders";

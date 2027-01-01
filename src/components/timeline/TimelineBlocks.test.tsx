@@ -9,7 +9,7 @@ import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import * as subagents from "../../lib/threads/harnessSubagents";
 import * as accounts from "../../lib/harnesses/harnessAccounts";
-import * as mentions from "../../lib/composer/mentions";
+import * as mentions from "../../lib/composer/mentionWire";
 import { makeThread, makeToolCall, makeToolItem } from "../../test/builders";
 import { groupTimelineBlocks, type TimelineBlock } from "../../lib/timeline/turns";
 import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";

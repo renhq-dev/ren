@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import type { MentionCandidate } from "../../lib/composer/mentions";
+import type { MentionCandidate } from "../../lib/composer/mentionPicker";
 import { t } from "../../lib/i18n/runtime";
 import { HostTag } from "../shared/EntityTags";
 import { Pill } from "../ui/Pill";

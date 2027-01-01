@@ -1,3 +1,4 @@
+import type { ComposerInputHandle } from "../../lib/composer/composerController";
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -5,7 +6,7 @@ import type { RenAgent, RenWorkspace } from "@ren/client";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { createSkills, type SkillEntry } from "../../lib/composer/skills";
 import slash from "./SlashToken.module.css";
-import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
+import { ComposerInput } from "./ComposerInput";
 import suggestions from "../ui/PickerList.module.css";
 
 const PREDICTION = "Run the full check and build";

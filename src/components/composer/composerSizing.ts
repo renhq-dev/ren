@@ -26,16 +26,6 @@ export function formatInputSizerText(text: string, composing: string | null): st
   return `${composing ?? text}\u200b`;
 }
 
-export function measureDockHeight(
-  el: HTMLElement,
-  borderBoxBlockSize?: number,
-  paddingTop?: number,
-): number {
-  const total = borderBoxBlockSize ?? el.offsetHeight;
-  const padTop = paddingTop ?? (Number.parseFloat(getComputedStyle(el).paddingTop) || 0);
-  return Math.max(0, Math.ceil(total - padTop));
-}
-
 export function createComposerSizing(options: ComposerSizingOptions) {
   const [composingValue, setComposingValue] = createSignal<string | null>(null);
   let fadeFrame = 0;

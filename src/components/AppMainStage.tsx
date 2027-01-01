@@ -378,6 +378,7 @@ export function AppMainStage() {
                 held={workspace.stage.holding()}
                 upcoming={upcomingThread()}
                 draftScope={draftScope}
+                draftStore={workspace.newThread.drafts}
                 newThread={presentedDraft()}
                 harnessCatalog={workspace.composerScope().catalog()}
                 alternateAccounts={workspace.composerScope().alternateAccounts()}

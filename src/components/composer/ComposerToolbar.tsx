@@ -9,7 +9,9 @@ import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
 import Square from "@lucide/solid/icons/square";
 import { deliveryPlan, type DeliveryMode } from "../../lib/composer/composerDelivery";
 import { t } from "../../lib/i18n/runtime";
-import type { createComposerDrafts } from "../../lib/composer/composerDrafts";
+import type { PickerMenuId } from "../../lib/composer/composerController";
+import type { createThreadStop } from "../../lib/threads/threadActions";
+import type { createDraftEditor } from "../../lib/composer/draftStore";
 import type { createComposerSettings } from "../../lib/composer/composerSettings";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { dictationAvailable } from "../../lib/voice/hostDictation";
@@ -36,9 +38,7 @@ import { ReasoningPicker } from "./ReasoningPicker";
 import { WAKE_PILL_RESERVE, WakePill } from "./WakePill";
 import styles from "./Composer.module.css";
 
-export type PickerMenuId = "model" | "reasoning" | "permissions" | "options" | `option:${string}`;
-
-type ComposerDrafts = ReturnType<typeof createComposerDrafts>;
+type ComposerDrafts = ReturnType<typeof createDraftEditor>;
 type ComposerSettings = ReturnType<typeof createComposerSettings>;
 type ComposerDictation = ReturnType<typeof createComposerDictation>;
 
@@ -52,6 +52,7 @@ interface ComposerToolbarProps {
   alternateAccounts?: readonly AlternateAccount[] | undefined;
   profiles: readonly Profile[];
   drafts: ComposerDrafts;
+  stopping: ReturnType<typeof createThreadStop>;
   settings: ComposerSettings;
   dictation: ComposerDictation;
   prompts: readonly PromptRequest[];
@@ -77,6 +78,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   let fileInputEl: HTMLInputElement | undefined;
 
+  const stopActions = createMemo(() => props.stopping);
   const drafts = createMemo(() => props.drafts);
   const dictation = createMemo(() => props.dictation);
   const setPickerOpen = createMemo(() => props.onSetPickerOpen);
@@ -157,7 +159,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   );
   const stopping = createMemo(() => {
     const id = threadId();
-    return Boolean(id && drafts().isStopping(id));
+    return Boolean(id && stopActions().isStopping(id));
   });
   const stopDisabled = createMemo(() => offline() || stopping() || props.isCreatePending);
   const stopTooltip = createMemo(() =>
@@ -168,7 +170,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     const id = threadId();
     if (!id) return;
     haptic("confirm");
-    void drafts().stopThread(id);
+    void stopActions().stopThread(id);
   };
 
   return (

@@ -18,11 +18,20 @@ import {
   type ComposerStageAnchor,
 } from "./composerStage";
 
+export function measureDockHeight(
+  el: HTMLElement,
+  borderBoxBlockSize?: number,
+  paddingTop?: number,
+): number {
+  const total = borderBoxBlockSize ?? el.offsetHeight;
+  const padTop = paddingTop ?? (Number.parseFloat(getComputedStyle(el).paddingTop) || 0);
+  return Math.max(0, Math.ceil(total - padTop));
+}
+
 interface ComposerDockOptions {
   centerAnchor: Accessor<ComposerStageAnchor | null | undefined>;
   centerLift: Accessor<number | undefined>;
   sessionKey: Accessor<string | null>;
-  measureHeight: (el: HTMLElement, blockSize?: number, paddingTop?: number) => number;
   onHeightChange: (height: number) => void;
   onSettle: () => void;
 }
@@ -44,7 +53,7 @@ export function createComposerDock(options: ComposerDockOptions) {
       cachedPaddingTop = Number.parseFloat(style.paddingTop) || 0;
       drop = (Number.parseFloat(style.paddingBottom) || 16) - 8;
     }
-    return options.measureHeight(el, blockSize, cachedPaddingTop);
+    return measureDockHeight(el, blockSize, cachedPaddingTop);
   };
 
   createEffect(outerEl, (el) => {

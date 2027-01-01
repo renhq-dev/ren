@@ -11,7 +11,7 @@ import {
   computeUniqueShortIds,
   findCollidingIds,
   formatMentionContext,
-} from "../composer/mentions";
+} from "../composer/mentionPicker";
 import { projectNewThreadLocation, type NewThreadCatalog } from "../locations/locationCatalog";
 import { isMac, shortcutKeysFor, type ShortcutId } from "../interaction/keyboardShortcuts";
 import { findNextAttentionTarget } from "../sidebar/sidebarNavigation";

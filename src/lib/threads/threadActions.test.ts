@@ -1,4 +1,4 @@
-import { flush } from "solid-js";
+import { createRoot, createRenderEffect, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import type { RenWorkspace } from "@ren/client";
@@ -10,6 +10,7 @@ import {
   canDetachThread,
   canRewindTurn,
   createThreadActionState,
+  createThreadStop,
   describeBackgroundActionError,
   createThreadRefresh,
   forkBlockedReason,
@@ -245,4 +246,48 @@ describe("threadActions contract", () => {
       "Couldn't archive “Plan”. Not connected",
     );
   });
+});
+
+it("batches stop state with errors and targets the original thread across switches", async () => {
+  const cancel = Promise.withResolvers<void>();
+  const cancelAgent = vi.fn(() => cancel.promise);
+  const snapshots: Array<[boolean, string | null]> = [];
+  const { actions, dispose, setSelected } = createRoot((dispose) => {
+    const [selected, setSelected] = createSignal("a");
+    const [errors, setErrors] = createSignal<Record<string, string | null>>({ a: "previous" });
+    const actions = createThreadStop(
+      () => ({ cancelAgent }),
+      (id, message) => setErrors((prev) => ({ ...prev, [id]: message })),
+    );
+    createRenderEffect(
+      () =>
+        [actions.isStopping(selected()), errors()[selected()] ?? null] as [boolean, string | null],
+      (value) => {
+        snapshots.push(value);
+      },
+    );
+    return { actions, dispose, setSelected };
+  });
+  try {
+    flush();
+    const stopping = actions.stopThread("a");
+    flush();
+    await actions.stopThread("a");
+    expect(cancelAgent).toHaveBeenCalledTimes(1);
+    setSelected("b");
+    flush();
+    cancel.reject(new Error("agent is not running"));
+    await stopping;
+    flush();
+    expect(snapshots.at(-1)).toEqual([false, null]);
+    setSelected("a");
+    flush();
+    expect(snapshots.slice(0, 2)).toEqual([
+      [false, "previous"],
+      [true, null],
+    ]);
+    expect(snapshots.at(-1)).toEqual([false, "thread is not running"]);
+  } finally {
+    dispose();
+  }
 });

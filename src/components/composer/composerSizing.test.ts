@@ -2,7 +2,8 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { stubFrames } from "../../test/domStubs";
-import { createComposerSizing, formatInputSizerText, measureDockHeight } from "./composerSizing";
+import { measureDockHeight } from "../../lib/composer/composerDock";
+import { createComposerSizing, formatInputSizerText } from "./composerSizing";
 
 let dispose = () => {};
 

@@ -1,6 +1,6 @@
 import { createMemo, Show } from "solid-js";
 import TimerReset from "@lucide/solid/icons/timer-reset";
-import type { OutOfQuotaCard as OutOfQuotaCardModel } from "../../lib/usage/apiKeyStore";
+import type { OutOfQuotaCard as OutOfQuotaCardModel } from "../../lib/usage/apiKeyFallback";
 import { formatUsageReset, formatUsageResetPhrase } from "../../lib/usage/usageFormat";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";

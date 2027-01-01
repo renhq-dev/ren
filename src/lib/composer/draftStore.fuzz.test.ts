@@ -12,13 +12,13 @@ import {
   serializeDrafts,
   trimWithMentions,
   type ThreadDraft,
-} from "./composerDrafts";
+} from "./draftStore";
 import type { ImageAttachment } from "./images";
 import {
   hydrateDraftFromWireText,
   serializeMentionsForWire,
   type DraftMentionBinding,
-} from "./mentions";
+} from "./mentionWire";
 import type { QueueAttachment } from "./queue";
 
 const PARSE_SEEDS = [
@@ -81,7 +81,7 @@ const TEXT_CHUNKS = [
 
 function assertInvariant(condition: boolean, context: string, detail: string): void {
   if (!condition) {
-    throw new Error(`composerDrafts fuzz invariant failed (${context}): ${detail}`);
+    throw new Error(`draftStore fuzz invariant failed (${context}): ${detail}`);
   }
 }
 
@@ -238,7 +238,7 @@ function injectCorruptMentions(
   return mixed;
 }
 
-describe("composerDrafts property and stateful fuzz", () => {
+describe("draftStore property and stateful fuzz", () => {
   it("hardens parseSavedDrafts and serializeDrafts against corrupt JSON, prototype keys, huge values, and wire mentions", async () => {
     const baselineProtoKeys = Object.keys(Object.prototype);
     const baselineProtoValues = Object.getOwnPropertyNames(Object.prototype);
@@ -384,7 +384,7 @@ describe("composerDrafts property and stateful fuzz", () => {
     let checkedSeeds = 0;
 
     for (const seed of DRAFT_OP_SEEDS) {
-      await runSeeded("composerDrafts-ops", seed, (rng) => {
+      await runSeeded("draftStore-ops", seed, (rng) => {
         checkedSeeds++;
         const firstValid = generateValidDraftContent(rng);
         const secondValid = generateValidDraftContent(rng);
@@ -547,7 +547,7 @@ describe("composerDrafts property and stateful fuzz", () => {
     let totalSteps = 0;
 
     for (const seed of LIFECYCLE_SEEDS) {
-      await runSeeded("composerDrafts-lifecycle", seed, (rng) => {
+      await runSeeded("draftStore-lifecycle", seed, (rng) => {
         let draft: ThreadDraft = { ...EMPTY_DRAFT };
         const trace: string[] = [];
         let msgSeq = 0;

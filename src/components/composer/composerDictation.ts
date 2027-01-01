@@ -1,6 +1,6 @@
-import { createMemo, type Accessor } from "solid-js";
+import type { ComposerDictationInput } from "../../lib/composer/composerController";
+import { createMemo } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
-import type { DraftContent } from "../../lib/composer/composerDrafts";
 import {
   bindDictationGuards,
   createDictation,
@@ -13,28 +13,12 @@ import { ignoreHeldKey } from "../../lib/interaction/inputGuards";
 import { attachOverlay } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
-import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
-import type { SkillEntry } from "../../lib/composer/skills";
 import { haptic } from "../../lib/platform/platform";
 import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { createVoiceLiveEngine } from "../../lib/voice/voiceLiveClient";
 import type { DictationView } from "./DictationBar";
-import type { ComposerInputHandle } from "./ComposerInput";
 
-export function createComposerDictation(input: {
-  client: Accessor<RoutedRenDaemonClient | null>;
-  sessionKey: Accessor<string | null>;
-  locked: Accessor<boolean>;
-  held: Accessor<boolean>;
-  offline: Accessor<boolean>;
-  draft: () => DraftContent;
-  skills: () => readonly SkillEntry[] | null;
-  field: () => ComposerInputHandle | undefined;
-  toolbar?: () => HTMLElement | undefined;
-  dictationBar?: () => HTMLElement | undefined;
-  onStart: () => void;
-  onError: (message: string | null) => void;
-}) {
+export function createComposerDictation(input: ComposerDictationInput) {
   const voice = getVoiceConfigStore();
   let byKeyboard = false;
 

@@ -1,25 +1,12 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  Match,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
-import { createAction } from "../../lib/actionStatus";
+import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
-import { createArmConfirm, type ArmConfirm } from "../../lib/interaction/confirm";
-import { bindObserver } from "../../lib/interaction/reactive";
+import type { ArmConfirm } from "../../lib/interaction/confirm";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import {
   describeSpeechModel,
   isInstalling,
-  reconcilePinnedSpeechModels,
-  type PinnedSpeechModelsState,
   type SpeechModel,
 } from "../../lib/settings/systemAdmin";
 import { getSystemStore, type SystemStore } from "../../lib/settings/systemStore";
@@ -27,31 +14,10 @@ import {
   DEFAULT_GEMINI_MODEL,
   describeVoiceKey,
   GEMINI_BILLING_URL,
-  editGeminiFields,
-  geminiKeyStatus,
-  NO_VOICE_EDIT,
   VOICE_ENGINE_LABELS,
-  voiceDraft,
-  voiceDraftProblem,
-  voiceDraftProblems,
-  voiceTestRequest,
-  voiceChoice,
   type VoiceChoice,
-  type VoiceConfigView,
-  type VoiceDraft,
-  type VoiceEdit,
-  type GeminiFieldsEdit,
-  type VoiceTestResult,
 } from "../../lib/voice/voiceConfig";
-import {
-  choiceEngine,
-  hasVoiceSave,
-  runVoiceSave,
-  VOICE_CHOICE_LABELS,
-  VOICE_CHOICES,
-  voiceSavePlan,
-} from "../../lib/voice/voiceChoice";
-import { getVoiceConfigStore, type VoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+import { VOICE_CHOICE_LABELS, VOICE_CHOICES } from "../../lib/voice/voiceChoice";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Pill";
@@ -70,7 +36,12 @@ import styles from "./DictationSettings.module.css";
 import type { AdminSettingsProps } from "./SettingsDialog";
 import { HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-import { createDirtyGuard, useCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import {
+  createSpeechModelsController,
+  type GeminiFormProps,
+  createGeminiFormController,
+  createDictationSettingsController,
+} from "../../lib/settings/dictationSettingsController";
 
 interface SpeechModelRowProps {
   store: SystemStore;
@@ -155,21 +126,7 @@ function DaemonDictation(props: {
   connected: boolean;
   onReleaseDelete?: () => void;
 }) {
-  const store = untrack(() => props.store);
-  const deletion = createArmConfirm({
-    resetKey: () => props.connected,
-    onConfirm: (id) => {
-      const model = store.models()?.find((entry) => entry.id === id);
-      if (!model) return;
-      if (model.inUse) props.onReleaseDelete?.();
-      void store.deleteModel(model);
-    },
-  });
-  const models = () => store.models() ?? [];
-  const split = createMemo<PinnedSpeechModelsState>((prev) =>
-    reconcilePinnedSpeechModels(prev, models()),
-  );
-  const empty = () => !store.dictation() && models().length === 0;
+  const { store, deletion, models, split, empty } = createSpeechModelsController(props);
   const othersId = createUniqueId();
   const [othersOpen, setOthersOpen] = createSignal(false);
   const rows = (models: () => readonly SpeechModel[]) => (
@@ -230,72 +187,20 @@ function DaemonDictation(props: {
   );
 }
 
-interface GeminiFormProps {
-  voice: VoiceConfigStore;
-  view: VoiceConfigView;
-  draft: VoiceDraft;
-  busy: boolean;
-  hostFallback: boolean;
-  onFields: (patch: GeminiFieldsEdit) => void;
-}
-
 function GeminiForm(props: GeminiFormProps) {
-  const saved = () => props.view.gemini;
-  const [result, setResult] = createSignal<VoiceTestResult | null>(null);
-  const testing = createAction(async (isCurrent) => {
-    const request = voiceTestRequest(props.draft);
-    setResult(null);
-    const outcome = await props.voice.test(request);
-    if (!isCurrent()) return false;
-    setResult(outcome);
-    return outcome.ok;
-  });
-  const testedFields = createMemo(() =>
-    JSON.stringify([props.draft.apiKey, props.draft.clearKey, props.draft.model]),
-  );
-  bindObserver(
-    testedFields,
-    () => {
-      testing.reset();
-      setResult(null);
-    },
-    { defer: true },
-  );
-  const problems = createMemo(() => voiceDraftProblems(props.draft));
-  const problem = () => problems().model ?? problems().apiKey;
-  const testResult = createMemo(() => {
-    const outcome = result();
-    if (problem() || !outcome) return null;
-    return {
-      ok: outcome.ok,
-      message: outcome.ok
-        ? t("settings.dictation.gemini.testPassed", {
-            model: outcome.model,
-            ms: outcome.latencyMs,
-          })
-        : outcome.error,
-      quota: !outcome.ok && outcome.code === "quota",
-    };
-  });
-  const keyProblem = () => problems().apiKey;
-  const modelProblem = () => problems().model;
+  const {
+    saved,
+    testing,
+    problem,
+    testResult,
+    keyProblem,
+    modelProblem,
+    keyStatus,
+    keyGuidance,
+    advancedOpen,
+    toggleAdvanced,
+  } = createGeminiFormController(props);
   const fieldId = (name: string) => `voice-gemini-${name}`;
-  const keyStatus = () => geminiKeyStatus(props.view, props.draft);
-  const keyGuidance = () =>
-    props.hostFallback
-      ? t("settings.dictation.gemini.guidanceWithFallback", {
-          hostEngine: VOICE_ENGINE_LABELS.host,
-        })
-      : t("settings.dictation.gemini.guidanceNoFallback");
-  const [advancedChoice, setAdvancedChoice] = createSignal<boolean | null>(null);
-  const advancedOpen = () => advancedChoice() ?? saved().model !== DEFAULT_GEMINI_MODEL;
-  bindObserver(modelProblem, () => {
-    setAdvancedChoice(true);
-  });
-  const toggleAdvanced = () => {
-    if (!modelProblem()) setAdvancedChoice(!advancedOpen());
-  };
-
   return (
     <div class={styles.body}>
       <div class={form.field}>
@@ -478,86 +383,35 @@ interface DictationSettingsProps extends AdminSettingsProps {
 }
 
 function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
-  const store = untrack(() => props.store);
-  const voice = getVoiceConfigStore();
-  const [edit, setEdit] = createSignal<VoiceEdit>(NO_VOICE_EDIT);
-  const [choice, setChoice] = createSignal<VoiceChoice | null>(null);
-  const [keepHostBodyOpen, setKeepHostBodyOpen] = createSignal(false);
-  const [saveError, setSaveError] = createSignal<string | null>(null);
-  const [saving, setSaving] = createSignal(false);
-  const slow = createDelayedPending(saving);
-  const hostDictation = () => store.dictation()?.enabled ?? null;
-  const shown = () => choice() ?? voiceChoice(voice.config().engine, hostDictation());
-  const plan = createMemo(() => voiceSavePlan(voice.config(), hostDictation(), choice(), edit()));
-  const draft = () => voiceDraft(voice.config(), { ...edit(), engine: choiceEngine(shown()) });
-  const dirty = () => hasVoiceSave(plan());
-  const problem = () => voiceDraftProblem(draft());
-  const ready = () =>
-    voice.loaded() && (store.loaded() || store.dictation() !== null || !props.connected);
-
-  const change = (next: VoiceEdit) => {
-    leaving.keep();
-    setSaveError(null);
-    setEdit(next);
-  };
-
-  const pick = (next: VoiceChoice) => {
-    leaving.keep();
-    setSaveError(null);
-    setKeepHostBodyOpen(false);
-    setChoice(next);
-  };
-
-  const discard = () => {
-    leaving.keep();
-    setSaveError(null);
-    setChoice(null);
-    setEdit(NO_VOICE_EDIT);
-  };
-
-  const leaving = createDirtyGuard({
+  const {
+    store,
+    voice,
+    keepHostBodyOpen,
+    setKeepHostBodyOpen,
+    saveError,
     saving,
+    slow,
+    hostDictation,
+    shown,
+    draft,
     dirty,
-    back: () => props.onBack(),
-    close: () => {
-      discard();
-      props.onRequestDialogClose();
-    },
-  });
-
-  useCloseGuard((guard) => props.onRegisterCloseGuard(guard), leaving.guard);
-
-  const save = async () => {
-    leaving.keep();
-    setSaveError(null);
-    setSaving(true);
-    const result = await runVoiceSave(plan(), {
-      setHostDictation: (enabled) => store.setDictationEnabled(enabled),
-      saveVoice: (update) => voice.save(update),
-    });
-    setSaving(false);
-    if (result.ok) {
-      setChoice(null);
-      setEdit(NO_VOICE_EDIT);
-    } else {
-      setSaveError(result.problem);
-    }
-  };
-
+    problem,
+    ready,
+    pick,
+    discard,
+    leaving,
+    save,
+    engineNote,
+    unavailable,
+    voiceLoadError,
+    changeFields,
+  } = createDictationSettingsController(props);
   useTrailStep({
     label: () => t("settings.dictation.title"),
     back: leaving.back,
     busy: saving,
     confirming: leaving.confirming,
   });
-
-  const engineNote = (id: VoiceChoice) => {
-    if (id === "host") return t("settings.dictation.engine.hostNote");
-    if (id === "off") return t("settings.dictation.engine.offNote");
-    return voice.engineKnown()
-      ? t("settings.dictation.engine.geminiNote")
-      : t("settings.dictation.engine.geminiLoadingNote");
-  };
 
   const engineTitle = (id: VoiceChoice) =>
     id === "gemini" ? (
@@ -570,14 +424,6 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
     ) : (
       VOICE_CHOICE_LABELS[id]
     );
-
-  const unavailable = (id: VoiceChoice) =>
-    !voice.engineKnown() || (id === "off" && store.dictation() === null);
-
-  const voiceLoadError = () => {
-    const err = voice.loadError();
-    return err ? t("settings.dictation.loadVoiceFailed", { error: err }) : null;
-  };
 
   return (
     <div class={parts.view}>
@@ -624,7 +470,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
                             draft={draft()}
                             busy={saving()}
                             hostFallback={hostDictation() !== false}
-                            onFields={(patch) => change(editGeminiFields(edit(), patch))}
+                            onFields={changeFields}
                           />
                         </Match>
                       </Switch>

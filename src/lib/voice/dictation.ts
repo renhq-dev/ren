@@ -8,14 +8,9 @@ import {
   type AudioCapture,
   type AudioCaptureHandlers,
 } from "./dictationAudio";
-import {
-  coverTouchedMentions,
-  reconcileMentionBindings,
-  splitDraftMentions,
-  type DraftTextSegment,
-  type TextRange,
-} from "../composer/mentions";
-import type { DraftContent } from "../composer/composerDrafts";
+import { coverTouchedMentions, reconcileMentionBindings } from "../composer/mentionEditing";
+import { splitDraftMentions, type DraftTextSegment, type TextRange } from "../composer/mentionWire";
+import type { DraftContent } from "../composer/draftStore";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { findSkillTokens, type SkillEntry } from "../composer/skills";
 import { errorText } from "../errorText";

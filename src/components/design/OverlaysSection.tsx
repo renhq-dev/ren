@@ -43,7 +43,7 @@ import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { MentionPopover } from "../composer/MentionPopover";
 import { ReasoningIcon } from "../composer/ReasoningPicker";
-import type { MentionCandidate } from "../../lib/composer/mentions";
+import type { MentionCandidate } from "../../lib/composer/mentionPicker";
 import { MediaViewer, type MediaViewerGallery } from "../media/MediaViewer";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { collectMediaViewerGallery, imageFileGallery } from "../../lib/media/mediaViewerGallery";

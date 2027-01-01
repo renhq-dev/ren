@@ -5,7 +5,8 @@ import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { readTranslateY } from "../../lib/platform/keyboardFlight";
 import { bindVisualViewport } from "../../lib/platform/viewport";
-import { Composer, type ComposerProps } from "./Composer";
+import { TestComposer as Composer } from "../../test/TestComposer";
+import type { ComposerProps } from "./Composer";
 import { NewThreadCanvas } from "./NewThreadCanvas";
 import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -32,11 +33,6 @@ const idle = (): unknown =>
     get: (_t, key) => (key === "then" ? undefined : idle()),
   });
 const draft = {
-  sessionId: 1,
-  text: "Sea",
-  images: [],
-  attachments: [],
-  error: null,
   issue: null,
   canSubmit: true,
   provider: "claude",
@@ -50,10 +46,6 @@ const draft = {
   systemPrompt: null,
   systemPromptSource: null,
   focusKey: 0,
-  onTextChange: () => {},
-  onError: () => {},
-  onUpdateFiles: () => {},
-  isUploadPending: () => false,
   onModelChange: () => {},
   onApplyProfile: () => {},
   onReasoningChange: () => {},

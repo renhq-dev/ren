@@ -1,3 +1,4 @@
+import { NEW_THREAD } from "../lib/composer/draftStore";
 import { createHostRegistry } from "../lib/shell/hostRegistry";
 import { rowText } from "./builders";
 import { createMemo, createRoot, flush } from "solid-js";
@@ -83,7 +84,7 @@ it("keeps a pinned peer draft off the primary during an outage and sends it once
     draft.openDraft();
     await expect.poll(draft.newThreadHostId, peerWait).toBe(peer.id);
     expect(draft.location()?.projectId).toBe(rawIdFromKey(project));
-    draft.composerDraft()!.onTextChange(text);
+    draft.drafts.commitText(NEW_THREAD, text);
     await expect.poll(() => draft.composerDraft()?.canSubmit, peerWait).toBe(true);
     expect(draft.catalog().hostId).toBe(peer.id);
     expect(draft.composerDraft()!.cwd).toBe(peer.cwd);
@@ -107,7 +108,7 @@ it("keeps a pinned peer draft off the primary during an outage and sends it once
   await draft.composerDraft()!.onSubmit();
   expect(sidebar.state().defaultProjectId).toBe(project);
   expect(draft.newThreadHostId()).toBe(peer.id);
-  expect(draft.composerDraft()!.text).toBe("Keep this draft");
+  expect(draft.drafts.newThread().text).toBe("Keep this draft");
   expect((await origin.daemon.fetchAgents()).entries).toEqual([]);
 
   await reconnect();

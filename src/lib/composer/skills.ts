@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, onCleanup, untrack } from "soli
 import { threadCacheKey, type createThreadCache } from "../daemon/threadCache";
 import { parseHostKey } from "../daemon/hostRef";
 import type { SkillEntry, SkillSource } from "../daemon/client";
-import type { TextRange } from "./mentions";
+import type { TextRange } from "./mentionWire";
 import type { AdminClient, DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { createOpenSnapshot } from "../interaction/stableOrder";
 import { createSuggestionList } from "./suggestionList";

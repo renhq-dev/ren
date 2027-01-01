@@ -6,6 +6,7 @@ import { isRemoteHostKey, parseHostKey, toHostKey } from "../daemon/hostRef";
 import { formatLocationLabel, type NewThreadCatalog } from "../locations/locationCatalog";
 import type {
   DaemonConnState,
+  RoutedRenDaemonClient,
   ForkBoundary,
   ForkContextAttachment,
   RewindMode,
@@ -17,6 +18,39 @@ import type { TimelineCursor, TimelineItem, UserItem } from "../timeline/timelin
 import { truncateText } from "../timeFormat";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
+
+export function createThreadStop(
+  getClient: Accessor<Pick<RoutedRenDaemonClient, "cancelAgent"> | null>,
+  setError: (id: string, message: string | null) => void,
+) {
+  const [stoppingIds, setStoppingIds] = createSignal<ReadonlySet<string>>(new Set());
+  const isStopping = (id: string) => stoppingIds().has(id);
+  const setStopping = (id: string, stopping: boolean) =>
+    setStoppingIds((ids) => {
+      const next = new Set(ids);
+      if (stopping) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  const stopThread = async (id: string) => {
+    const client = getClient();
+    if (!client || isStopping(id)) return;
+    setStopping(id, true);
+    setError(id, null);
+    let stopError: string | null = null;
+    try {
+      await client.cancelAgent(id);
+    } catch (err) {
+      stopError = errorText(err, { fallback: i18n().t("composer.error.stopFailed") });
+    } finally {
+      if (stopError !== null) setError(id, stopError);
+      setStopping(id, false);
+    }
+  };
+
+  return { stopThread, isStopping };
+}
 
 export interface ThreadActionHandlers {
   rename: (threadId: string, name: string) => Promise<void>;

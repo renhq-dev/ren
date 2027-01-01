@@ -1,3 +1,4 @@
+import { NEW_THREAD } from "../composer/draftStore";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { asHostKey } from "../daemon/hostRef";
 import { flush, createRoot, createSignal, untrack } from "solid-js";
@@ -276,7 +277,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                 flush();
                 store.selectLocation(dest);
                 flush();
-                store.composerDraft()!.onTextChange(`prompt-${seed}-${step}`);
+                store.drafts.commitText(NEW_THREAD, `prompt-${seed}-${step}`);
                 flush();
                 inflightSubmits.push(store.composerDraft()!.onSubmit());
               }

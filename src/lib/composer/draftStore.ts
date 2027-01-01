@@ -1,18 +1,15 @@
-import { HostRuntimeContext } from "../hostRuntime";
+import { createKeyedSignal } from "../interaction/reactive";
 import {
   createEffect,
   createMemo,
   createSignal,
   onCleanup,
   untrack,
-  useContext,
   type Accessor,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import type { ThreadLinkOrigin } from "../daemon/threadLinks";
-import { errorText } from "../errorText";
-import { t } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { onVisibilityChange } from "../platform/wake";
 import { isInsideSurrogatePair, isRecord, isSafeRecordKey } from "@ren/protocol/ren/records";
@@ -30,10 +27,11 @@ import {
   type ReadyFiles,
 } from "./fileAttachments";
 import {
+  hasPotentialWireMention,
   hydrateDraftFromWireText,
   serializeMentionsForWire,
   type DraftMentionBinding,
-} from "./mentions";
+} from "./mentionWire";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { mergeQueueAttachments, type QueueAttachment } from "./queue";
 
@@ -83,7 +81,7 @@ export interface DraftContent {
   mentions: DraftMentionBinding[];
 }
 
-export function normalizeDraftHost<T extends DraftContent>(draft: T, primary: string): T {
+function normalizeDraftHost<T extends DraftContent>(draft: T, primary: string): T {
   const isPrimary = (binding: DraftMentionBinding) => hostIdFromKey(binding.threadId) === primary;
   if (!draft.mentions.some(isPrimary)) return draft;
   return {
@@ -108,26 +106,9 @@ export interface ThreadDraft extends FileDraft, DraftContent {
   rejectedSend: RejectedSendReceipt | null;
 }
 
-export interface NewThreadDraftSource extends FileDraft {
-  sessionId: number;
-  text: string;
-  mentions?: DraftMentionBinding[];
-  onTextChange: (text: string, mentions?: DraftMentionBinding[]) => void;
-  onError: (message: string | null) => void;
-  onUpdateFiles: (updater: (draft: FileDraft) => FileDraft, sessionId: number) => void;
-  isUploadPending: (uploadId: string) => boolean;
-}
-
-interface ActiveDraft {
-  key: string | number | null;
-  content: () => DraftContent;
-  files: () => FileDraft;
-  hasFailedSend: () => boolean;
-  commit: (text: string, mentions: DraftMentionBinding[]) => void;
-  setError: (message: string | null) => void;
-  dismissError: () => void;
-  fileTarget: () => FileDraftTarget | null;
-}
+export const NEW_THREAD = Symbol("new-thread");
+type DraftKey = string | typeof NEW_THREAD;
+type DraftMap = Record<string, ThreadDraft> & { [NEW_THREAD]?: ThreadDraft };
 
 export const EMPTY_DRAFT: ThreadDraft = {
   text: "",
@@ -341,19 +322,38 @@ function buildInitialDrafts(primaryHostId: string | null): Record<string, Thread
   return out;
 }
 
-const EMPTY_MENTIONS: DraftMentionBinding[] = [];
+export type DraftStore = ReturnType<typeof createDraftStore>;
 
-export function createComposerDrafts(input: {
-  threadId: Accessor<string | null>;
-  draft: Accessor<NewThreadDraftSource | null>;
-  threads: Accessor<readonly RenAgent[]>;
-  client: Accessor<RoutedRenDaemonClient | null>;
-  creating: Accessor<boolean>;
+export function createDraftStore(input: {
+  primaryHostId: Accessor<string | null>;
+  threads: Accessor<readonly Pick<RenAgent, "id">[]>;
+  initialText: string;
+  shown: Accessor<boolean>;
+  handoff: Accessor<unknown>;
+  sessionId: Accessor<number>;
+  onTextChange: (wire: string) => void;
+  onFilesChanged: () => void;
 }) {
-  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
+  const { primaryHostId } = input;
   const initialDrafts = buildInitialDrafts(untrack(primaryHostId));
   let latestDrafts = initialDrafts;
-  const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(initialDrafts);
+  const [drafts, setDrafts] = createSignal<DraftMap>((prev = initialDrafts) =>
+    input.handoff() ? { ...prev, [NEW_THREAD]: EMPTY_DRAFT } : prev,
+  );
+  const [wire, setWire] = createKeyedSignal(input.handoff, (created): string | null =>
+    created ? null : input.initialText,
+  );
+  const hydrated = createMemo<{ wire: string; content: DraftContent } | null>((prev) => {
+    const raw = wire();
+    if (raw === null) return null;
+    if (prev?.wire === raw && (!hasPotentialWireMention(prev.content.text) || !input.shown()))
+      return prev;
+    const { text, bindings } = hydrateDraftFromWireText(raw, input.threads(), {
+      primaryHostId: primaryHostId(),
+      sourceHostId: "",
+    });
+    return { wire: raw, content: { text, mentions: bindings } };
+  });
   createEffect(primaryHostId, (primary) => {
     if (!primary) return;
     setDrafts((current) => {
@@ -361,10 +361,9 @@ export function createComposerDrafts(input: {
         Object.entries(current).map(([id, draft]) => [id, normalizeDraftHost(draft, primary)]),
       );
       latestDrafts = next;
-      return next;
+      return { ...current, ...next };
     });
   });
-  const [readingByKey, setReadingByKey] = createSignal(new Map<string | number, number>());
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let dirty = false;
   let updateSeq = 0;
@@ -401,33 +400,19 @@ export function createComposerDrafts(input: {
     persistTimer = setTimeout(flushPersist, DRAFT_PERSIST_DEBOUNCE_MS);
   };
 
-  const stopVisibility = onVisibilityChange((hidden) => {
-    if (hidden) flushPersist();
-  });
-  if (typeof window !== "undefined") {
-    window.addEventListener("pagehide", flushPersist);
-  }
-  createEffect(
-    () => [input.threadId(), input.draft() !== null] as const,
-    () => {
-      flushPersist();
-    },
-    { defer: true },
-  );
-  onCleanup(() => {
-    stopVisibility();
-    if (typeof window !== "undefined") {
-      window.removeEventListener("pagehide", flushPersist);
-    }
-    flushPersist();
-  });
-
-  const readDraft = (map: Readonly<Record<string, ThreadDraft>>, id: string): ThreadDraft =>
+  onCleanup(flushPersist);
+  const readDraft = (map: DraftMap, id: DraftKey): ThreadDraft =>
     Object.hasOwn(map, id) ? (map[id] ?? EMPTY_DRAFT) : EMPTY_DRAFT;
 
-  const update = (id: string, updater: (cur: ThreadDraft) => ThreadDraft) => {
+  const update = (id: DraftKey, updater: (cur: ThreadDraft) => ThreadDraft) => {
+    if (id === NEW_THREAD) {
+      return readDraft(
+        setDrafts((prev) => ({ ...prev, [id]: updater(readDraft(prev, id)) })),
+        id,
+      );
+    }
     const pending = { seq: 0, immediate: false };
-    setDrafts((prev) => {
+    const updatedDrafts = setDrafts((prev) => {
       const cur = readDraft(prev, id);
       const updated = updater(cur);
       const next = { ...prev };
@@ -448,85 +433,60 @@ export function createComposerDrafts(input: {
       return next;
     });
     if (dirty && pending.seq === updateSeq) schedulePersist(pending.immediate);
+    return readDraft(updatedDrafts, id);
   };
 
-  const snapshot = (id: string): ThreadDraft => readDraft(drafts(), id);
-
-  const newThreadDraft = (d: NewThreadDraftSource): ActiveDraft => ({
-    key: d.sessionId,
-    content: () => ({ text: d.text, mentions: d.mentions ?? EMPTY_MENTIONS }),
-    files: () => d,
-    hasFailedSend: () => false,
-    commit: (text, mentions) => {
-      d.onTextChange(text, mentions);
-      d.onError(null);
-    },
-    setError: (message) => d.onError(message),
-    dismissError: () => d.onError(null),
-    fileTarget: () => {
-      const startSession = d.sessionId;
-      return {
-        update: (updater) => d.onUpdateFiles(updater, startSession),
-        isPending: d.isUploadPending,
-      };
-    },
+  const launchDraft = createMemo(() => readDraft(drafts(), NEW_THREAD));
+  const newThread = createMemo(() => {
+    const draft = launchDraft();
+    const content = hydrated()?.content;
+    const current = content ? { ...draft, ...content } : draft;
+    const primary = primaryHostId();
+    return primary ? normalizeDraftHost(current, primary) : current;
   });
-
-  const threadDraft = (id: string | null): ActiveDraft => {
-    const read = () => (id ? snapshot(id) : EMPTY_DRAFT);
-    const patch = (updater: (cur: ThreadDraft) => Partial<ThreadDraft>) => {
-      if (id) update(id, (cur) => ({ ...cur, ...updater(cur) }));
-    };
+  const snapshot = (id: DraftKey) => (id === NEW_THREAD ? newThread() : readDraft(drafts(), id));
+  const resetNewThread = (text = "") => {
+    setWire(text);
+    update(NEW_THREAD, () => EMPTY_DRAFT);
+  };
+  const commitText = (id: DraftKey, text: string, mentions: DraftMentionBinding[] = []) => {
+    update(id, (cur) => ({ ...cur, text, mentions, error: null, rejectedSend: null }));
+    if (id === NEW_THREAD) {
+      setWire(null);
+      input.onTextChange(serializeMentionsForWire(text, mentions, primaryHostId()));
+    }
+  };
+  const setError = (id: DraftKey, error: string | null) =>
+    update(id, (cur) => ({ ...cur, error, rejectedSend: null }));
+  type Files = Omit<FileDraft, "error">;
+  const setFiles = (change: (files: Files) => Files) =>
+    update(NEW_THREAD, (cur) => ({ ...cur, ...change(cur) }));
+  const settledCount = (draft: FileDraft) =>
+    draft.attachments.filter((att) => att.type !== "upload").length;
+  const fileTarget = (id: DraftKey): FileDraftTarget => {
+    const session = id === NEW_THREAD ? input.sessionId() : null;
+    const current = () => session === null || input.sessionId() === session;
     return {
-      key: id,
-      content: read,
-      files: read,
-      hasFailedSend: () => read().failedSends.length > 0,
-      commit: (text, mentions) =>
-        patch(() => ({ text, mentions, error: null, rejectedSend: null })),
-      setError: (error) => patch(() => ({ error, rejectedSend: null })),
-      dismissError: () => patch(() => ({ failedSends: [], error: null, rejectedSend: null })),
-      fileTarget: () =>
-        id && !input.creating()
-          ? {
-              update: (updater) =>
-                patch((cur) => {
-                  const next = updater(cur);
-                  const receipt = cur.rejectedSend;
-                  const rejectedSend =
-                    receipt && next.error === cur.error
-                      ? { messageId: receipt.messageId, restoredIntoDraft: false }
-                      : null;
-                  return { ...next, rejectedSend };
-                }),
-              isPending: (uploadId) => isUploadPending(snapshot(id), uploadId),
-            }
-          : null,
+      isPending: (uploadId) => current() && isUploadPending(snapshot(id), uploadId),
+      update: (updater) => {
+        if (!current()) return;
+        const previous = id === NEW_THREAD ? launchDraft() : null;
+        const updated = update(id, (cur) => {
+          const next = updater(cur);
+          const receipt = cur.rejectedSend;
+          const rejectedSend =
+            receipt && next.error === cur.error
+              ? { messageId: receipt.messageId, restoredIntoDraft: false }
+              : null;
+          return { ...cur, ...next, rejectedSend };
+        });
+        if (
+          previous &&
+          (updated.images !== previous.images || settledCount(updated) !== settledCount(previous))
+        )
+          input.onFilesChanged();
+      },
     };
-  };
-
-  const active = createMemo((): ActiveDraft => {
-    const d = input.draft();
-    return d ? newThreadDraft(d) : threadDraft(input.threadId());
-  });
-
-  const text = () => active().content().text;
-  const mentions = () => active().content().mentions;
-  const images = createMemo(() => active().files().images);
-  const attachments = createMemo(() => active().files().attachments);
-  const uploading = () => !readyFiles(active().files());
-  const draftError = () => active().files().error;
-  const hasFailedSend = () => active().hasFailedSend();
-  const readingFor = (key: string | number) => readingByKey().has(key);
-  const reading = () => {
-    const { key } = active();
-    return key !== null && readingFor(key);
-  };
-  const hasContent = () =>
-    text().trim().length > 0 || images().length > 0 || attachments().length > 0;
-
-  const setError = (id: string, message: string | null) => {
-    update(id, (cur) => ({ ...cur, error: message, rejectedSend: null }));
   };
 
   const reconcileConfirmed = (id: string, confirmedIds: ReadonlySet<string>): boolean => {
@@ -537,30 +497,74 @@ export function createComposerDrafts(input: {
     return true;
   };
 
-  const [stoppingIds, setStoppingIds] = createSignal<ReadonlySet<string>>(new Set());
-  const isStopping = (id: string) => stoppingIds().has(id);
-  const setStopping = (id: string, stopping: boolean) =>
-    setStoppingIds((ids) => {
-      const next = new Set(ids);
-      if (stopping) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  return {
+    snapshot,
+    update,
+    commitText,
+    setError,
+    fileTarget,
+    resetNewThread,
+    newThread,
+    setFiles,
+    reconcileConfirmed,
+    flushPersist,
+    sessionId: input.sessionId,
+    threads: input.threads,
+    primaryHostId,
+  };
+}
 
-  const stopThread = async (id: string) => {
-    const client = input.client();
-    if (!client || isStopping(id)) return;
-    setStopping(id, true);
-    setError(id, null);
-    let stopError: string | null = null;
-    try {
-      await client.cancelAgent(id);
-    } catch (err) {
-      stopError = errorText(err, { fallback: t("composer.error.stopFailed") });
-    } finally {
-      if (stopError !== null) setError(id, stopError);
-      setStopping(id, false);
+export function createDraftEditor(
+  store: DraftStore,
+  input: {
+    threadId: Accessor<string | null>;
+    newThread: Accessor<boolean>;
+    client: Accessor<RoutedRenDaemonClient | null>;
+    creating: Accessor<boolean>;
+  },
+) {
+  const { snapshot, update, setError, primaryHostId, reconcileConfirmed, flushPersist } = store;
+  const key = createMemo((): DraftKey | null =>
+    input.newThread() ? NEW_THREAD : input.threadId(),
+  );
+  createEffect(key, flushPersist, { defer: true });
+  const stopVisibility = onVisibilityChange((hidden) => {
+    if (hidden) flushPersist();
+  });
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", flushPersist);
+  }
+  onCleanup(() => {
+    stopVisibility();
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", flushPersist);
     }
+    flushPersist();
+  });
+
+  const active = createMemo(() => {
+    const id = key();
+    return id === null ? EMPTY_DRAFT : snapshot(id);
+  });
+  const text = () => active().text;
+  const mentions = () => active().mentions;
+  const images = createMemo(() => active().images);
+  const attachments = createMemo(() => active().attachments);
+  const uploading = () => !readyFiles(active());
+  const draftError = () => active().error;
+  const hasFailedSend = () => active().failedSends.length > 0;
+  const [readingByKey, setReadingByKey] = createSignal(new Map<string | number, number>());
+  const readingFor = (id: string | number) => readingByKey().has(id);
+  const readKey = () => (key() === NEW_THREAD ? store.sessionId() : input.threadId());
+  const reading = () => {
+    const id = readKey();
+    return id !== null && readingFor(id);
+  };
+  const hasContent = () =>
+    text().trim().length > 0 || images().length > 0 || attachments().length > 0;
+  const fileTarget = () => {
+    const id = key();
+    return id === null || input.creating() ? null : store.fileTarget(id);
   };
 
   const addImages = async (key: string | number, imageFiles: File[], target: FileDraftTarget) => {
@@ -587,7 +591,7 @@ export function createComposerDrafts(input: {
   };
 
   const addFiles = (files: Iterable<File>) => {
-    const { key, fileTarget } = active();
+    const key = readKey();
     const target = fileTarget();
     if (key === null || !target) return;
     const split = partitionFiles(files);
@@ -597,15 +601,11 @@ export function createComposerDrafts(input: {
 
   const dropImage = (imageId: string) => {
     if (input.creating()) return;
-    active()
-      .fileTarget()
-      ?.update((draft) => removeImage(draft, imageId));
+    fileTarget()?.update((draft) => removeImage(draft, imageId));
   };
 
   const dropAttachment = (att: FileAttachmentEntry) => {
-    active()
-      .fileTarget()
-      ?.update((draft) => removeAttachment(draft, att));
+    fileTarget()?.update((draft) => removeAttachment(draft, att));
   };
 
   const restoreFailed = (): boolean => {
@@ -617,7 +617,9 @@ export function createComposerDrafts(input: {
 
   const dismissError = (): boolean => {
     if (!draftError() && !hasFailedSend()) return false;
-    active().dismissError();
+    const id = key();
+    if (id !== null)
+      update(id, (cur) => ({ ...cur, failedSends: [], error: null, rejectedSend: null }));
     return true;
   };
 
@@ -628,7 +630,7 @@ export function createComposerDrafts(input: {
     if (!message.text.trim() && !message.attachments?.length) return null;
     let selectFrom: number | null = null;
     update(targetId, (cur) => {
-      const merged = mergeSentMessage(cur, message, input.threads(), {
+      const merged = mergeSentMessage(cur, message, store.threads(), {
         sourceHostId: hostIdFromKey(targetId) ?? "",
         primaryHostId: primaryHostId(),
       });
@@ -652,11 +654,14 @@ export function createComposerDrafts(input: {
     snapshot,
     update,
     setError,
-    setComposerError: (message: string | null) => active().setError(message),
-    stopThread,
-    isStopping,
-    commitText: (nextText: string, nextMentions: DraftMentionBinding[]) =>
-      active().commit(nextText, nextMentions),
+    setComposerError: (message: string | null) => {
+      const id = key();
+      if (id !== null) setError(id, message);
+    },
+    commitText: (text: string, mentions: DraftMentionBinding[]) => {
+      const id = key();
+      if (id !== null) store.commitText(id, text, mentions);
+    },
     addFiles,
     dropImage,
     dropAttachment,

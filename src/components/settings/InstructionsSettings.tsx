@@ -1,52 +1,17 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import type { JSX } from "@solidjs/web";
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  Match,
-  onSettled,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
-import { createAnimationFrames } from "../../lib/platform/clock";
+import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
-import type { InstructionsScope } from "@ren/protocol/ren/instructions";
-import { instructionsEntry, MAX_INSTRUCTIONS } from "@ren/protocol/ren/instructions";
-import { getHostConfigStore } from "../../lib/daemon/hostConfigStore";
-import { createArmConfirm } from "../../lib/interaction/confirm";
-import { bindObserver } from "../../lib/interaction/reactive";
-import { errorText } from "../../lib/errorText";
+import { MAX_INSTRUCTIONS } from "@ren/protocol/ren/instructions";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { bindHostResource } from "../../lib/settings/hostResource";
 import {
-  addableModels,
-  harnessRows,
   instructionsRowBrand,
-  modelRows,
   previewInstructions,
   type InstructionsRow,
-  type InstructionsTarget,
 } from "../../lib/settings/instructions";
-import {
-  useInstructions,
-  type InstructionsTargetRequest,
-} from "../../lib/settings/instructionsStore";
 import { Keyed } from "../../lib/keyed";
-import {
-  formatHarnessLabel,
-  resolveHarnessBrand,
-  type HarnessCatalogEntry,
-} from "../../lib/harnesses/models";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { createDelayedPending, PANE_LOADING_DELAY_MS } from "../../lib/pending";
-import { usePageCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
-import {
-  createSettingsDirtyForm,
-  createSettingsDrilldown,
-} from "../../lib/settings/settingsListPage";
+import { resolveHarnessBrand } from "../../lib/harnesses/models";
 import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -66,36 +31,16 @@ import { InlineEmpty, InlineLoading, MessagePane } from "../ui/EmptyPane";
 import styles from "./InstructionsSettings.module.css";
 import { AddRow, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-
-interface EditTarget extends InstructionsTarget {
-  label: string;
-}
-
-type Page = { kind: "list" } | { kind: "add" } | { kind: "edit"; target: EditTarget };
-
-interface InstructionsSettingsProps {
-  client: RenDaemonClient | null;
-  connected: boolean;
-  onOpenHarnesses: () => void;
-  onOpenSkills: () => void;
-  harnessCatalog: readonly HarnessCatalogEntry[];
-  entryPage?: InstructionsTargetRequest | null;
-  onEntryPageShown?: () => void;
-  onRegisterCloseGuard: RegisterCloseGuard;
-  onRequestDialogClose: () => void;
-}
-
-const THREAD_TARGET: EditTarget = {
-  scope: "thread",
-  key: "all",
-  get label() {
-    return t("settings.instructions.everyThread");
-  },
-};
-
-const ADD_ROW = "add:entry";
-
-const targetId = (target: { scope: string; key: string }) => `${target.scope}:${target.key}`;
+import {
+  type EditTarget,
+  type InstructionsSettingsProps,
+  THREAD_TARGET,
+  ADD_ROW,
+  targetId,
+  type EditorProps,
+  createInstructionsEditorController,
+  createInstructionsSettingsController,
+} from "../../lib/settings/instructionsSettingsController";
 
 function instructionsNote(target: EditTarget): string {
   if (target.scope === "thread") return t("settings.instructions.note.thread");
@@ -192,76 +137,23 @@ function SavedRow(props: {
   );
 }
 
-interface EditorProps {
-  target: EditTarget;
-  initial: string | null;
-  removable: boolean;
-  connected: boolean;
-  onSave: (text: string) => Promise<void>;
-  onRemove: () => Promise<void>;
-  onBack: () => void;
-  onDiscardClose: () => void;
-  onRegisterCloseGuard: RegisterCloseGuard;
-}
-
 function InstructionsEditor(props: EditorProps) {
-  const frames = createAnimationFrames();
-  const [draft, setDraft] = createSignal<string | null>(null);
-  const baseline = createMemo<string>((prev = untrack(() => props.initial ?? "")) =>
-    props.initial !== null && draft() === null ? props.initial : prev,
-  );
-  const text = () => draft() ?? baseline();
-  const [saving, setSaving] = createSignal(false);
-  const [removing, setRemoving] = createSignal(false);
-  const [problem, setProblem] = createSignal<string | null>(null);
-  const busy = () => saving() || removing();
-  const slowSave = createDelayedPending(saving);
-  const slowRemove = createDelayedPending(removing);
-  const dirty = () => text() !== baseline();
-  let fieldEl: HTMLTextAreaElement | undefined;
-
-  const { leaving } = createSettingsDirtyForm({
-    saving: busy,
+  const {
+    leaving,
+    busy,
     dirty,
-    back: () => props.onBack(),
-    close: () => props.onDiscardClose(),
-    registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
-  });
-
-  const remove = createArmConfirm({
-    targetKey: () => (props.removable ? targetId(props.target) : null),
-    onConfirm: () => {
-      if (busy()) return;
-      setRemoving(true);
-      setProblem(null);
-      void (async () => {
-        try {
-          await props.onRemove();
-          props.onBack();
-        } catch (err: unknown) {
-          setProblem(t("settings.instructions.removeFailed", { error: errorText(err) }));
-        } finally {
-          setRemoving(false);
-        }
-      })();
-    },
-  });
-
-  const save = async () => {
-    if (!dirty() || busy()) return;
-    leaving.keep();
-    setSaving(true);
-    setProblem(null);
-    try {
-      await props.onSave(text());
-      props.onBack();
-    } catch (err) {
-      setProblem(t("settings.instructions.saveFailed", { error: errorText(err) }));
-    } finally {
-      setSaving(false);
-    }
-  };
-
+    text,
+    save,
+    saving,
+    removing,
+    slowSave,
+    slowRemove,
+    remove,
+    problem,
+    setProblem,
+    change,
+    focusField,
+  } = createInstructionsEditorController(props);
   useTrailStep({
     label: () =>
       props.target.scope === "thread" ? t("settings.instructions.everyThread") : props.target.label,
@@ -287,10 +179,7 @@ function InstructionsEditor(props: EditorProps) {
             </label>
             <div class={form.textareaFrame}>
               <textarea
-                ref={(el) => {
-                  fieldEl = el;
-                  frames.schedule(() => fieldEl?.focus({ preventScroll: true }));
-                }}
+                ref={focusField}
                 id="instructions-text"
                 class={`${form.textarea} ${styles.textarea}`}
                 rows={8}
@@ -299,11 +188,7 @@ function InstructionsEditor(props: EditorProps) {
                 placeholder={t(PLACEHOLDER_KEYS[props.target.scope])}
                 aria-describedby="instructions-note"
                 value={text()}
-                onInput={(e) => {
-                  leaving.keep();
-                  const next = e.currentTarget.value;
-                  setDraft(next === baseline() ? null : next);
-                }}
+                onInput={(e) => change(e.currentTarget.value)}
               />
             </div>
             <p id="instructions-note" class={form.hint}>
@@ -348,54 +233,34 @@ function InstructionsEditor(props: EditorProps) {
 }
 
 export default function InstructionsSettings(props: InstructionsSettingsProps) {
-  const store = useInstructions();
-  const [page, setPage] = createSignal<Page>({ kind: "list" });
-  const [inactiveChoice, setInactiveChoice] = createSignal<boolean | null>(null);
-  let viewEl: HTMLDivElement | undefined;
-  const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
-
-  const hostConfig = createMemo(() => (props.client ? getHostConfigStore(props.client) : null));
-  const threadPrompt = () => hostConfig()?.config()?.appendSystemPrompt ?? null;
-  const threadError = () => {
-    const err = hostConfig()?.error() ?? null;
-    return err ? t("settings.instructions.loadEveryThreadFailed", { error: err }) : null;
-  };
-  const file = () => store?.file() ?? null;
-  const coldLoading = () =>
-    Boolean(store) &&
-    props.connected &&
-    ((threadPrompt() === null && !threadError()) || (!file() && store?.status() !== "error"));
-  const showColdLoading = createDelayedPending(coldLoading, PANE_LOADING_DELAY_MS);
-  const harnesses = createMemo(() => {
-    const current = file();
-    return current ? harnessRows(current, props.harnessCatalog) : null;
-  });
-  const models = createMemo(() => {
-    const current = file();
-    return current ? modelRows(current, props.harnessCatalog) : [];
-  });
-  const customHarnesses = createMemo(
-    () => harnesses()?.active.filter((row) => row.text.trim()) ?? [],
-  );
-  const addableHarnesses = createMemo(
-    () => harnesses()?.active.filter((row) => !row.text.trim()) ?? [],
-  );
-  const addable = createMemo(() => {
-    const current = file();
-    return current ? addableModels(current, props.harnessCatalog) : [];
-  });
-  const harnessNames = createMemo(
-    () =>
-      new Map(
-        props.harnessCatalog.map((entry) => [
-          entry.provider,
-          formatHarnessLabel(entry.provider, entry.label),
-        ]),
-      ),
-  );
-  const harnessName = (harnessId: string) =>
-    harnessNames().get(harnessId) ?? formatHarnessLabel(harnessId);
-  const inactiveRows = () => harnesses()?.missing ?? [];
+  const {
+    store,
+    page,
+    editing,
+    threadPrompt,
+    threadError,
+    coldLoading,
+    showColdLoading,
+    harnesses,
+    models,
+    customHarnesses,
+    addableHarnesses,
+    addable,
+    harnessName,
+    inactiveRows,
+    inactiveOpen,
+    open,
+    goBack,
+    savedText,
+    isRemovable,
+    saveTarget,
+    removeTarget,
+    registerEditor,
+    listLoadError,
+    toggleInactive,
+    add,
+    setRoot,
+  } = createInstructionsSettingsController(props);
   const inactiveCard = () => (
     <div ref={glideSettingsRowsRef()} class={list.groupCard}>
       <Keyed each={inactiveRows()} by={targetId}>
@@ -413,127 +278,11 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     </div>
   );
   const inactiveId = createUniqueId();
-  const inactiveOpen = () => inactiveChoice() ?? false;
-  const editing = createMemo(() => {
-    const current = page();
-    return current.kind === "edit" ? current.target : null;
-  });
-
-  onSettled(() => {
-    void store?.reload();
-  });
-
-  bindHostResource(
-    () => (props.connected ? hostConfig() : null),
-    (configStore) => {
-      void configStore.refresh().catch(() => {});
-    },
-  );
-
-  const focusRow = (id: string) =>
-    drilldown.focusSelectors([
-      `[data-instructions-row="${CSS.escape(id)}"]`,
-      `[data-instructions-row="${CSS.escape(ADD_ROW)}"]`,
-    ]);
-
-  const goBack = () => {
-    const from = page();
-    setPage({ kind: "list" });
-    if (from.kind === "edit") {
-      if (
-        from.target.scope === "harness" &&
-        inactiveRows().some((row) => row.key === from.target.key)
-      ) {
-        setInactiveChoice(true);
-      }
-      focusRow(targetId(from.target));
-    } else if (from.kind === "add") {
-      focusRow(ADD_ROW);
-    }
-  };
-
-  const findRow = (scope: InstructionsScope, key: string): InstructionsRow | null => {
-    const rows = harnesses();
-    const all = [...(rows?.active ?? []), ...(rows?.missing ?? []), ...models(), ...addable()];
-    return all.find((row) => row.scope === scope && row.key === key) ?? null;
-  };
-
-  const editTarget = (scope: InstructionsTarget["scope"], key: string): EditTarget | null => {
-    if (scope === "thread") return THREAD_TARGET;
-    const row = findRow(scope, key);
-    return row ? { scope, key, label: row.label } : null;
-  };
-
-  bindObserver(
-    () => {
-      const entry = props.entryPage;
-      return entry && (entry.scope === "thread" || file()) ? entry : null;
-    },
-    (entry) => {
-      props.onEntryPageShown?.();
-      const target = editTarget(entry.scope, entry.key);
-      if (entry.edit && target) {
-        setPage({ kind: "edit", target });
-        return;
-      }
-      setPage({ kind: "list" });
-      if (entry.scope === "harness" && inactiveRows().some((row) => row.key === entry.key)) {
-        setInactiveChoice(true);
-      }
-      focusRow(targetId(entry));
-    },
-  );
-
-  const registerEditor = usePageCloseGuard((guard) => props.onRegisterCloseGuard(guard), {
-    isNested: () => page().kind !== "list",
-    back: goBack,
-  });
-
-  const savedText = (target: EditTarget): string | null => {
-    if (target.scope === "thread") return threadPrompt();
-    const tableName =
-      target.scope === "harness" ? "harnesses" : target.scope === "family" ? "families" : "models";
-    return file()?.[tableName][target.key]?.text ?? "";
-  };
-
-  const isRemovable = (target: EditTarget) => {
-    const current = file();
-    return (
-      target.scope !== "thread" &&
-      current !== null &&
-      instructionsEntry(current, target.scope, target.key) !== null
-    );
-  };
-
-  const saveTarget = async (target: EditTarget, text: string) => {
-    if (target.scope === "thread") {
-      const configStore = hostConfig();
-      if (!configStore) throw new Error(t("errors.common.notConnected"));
-      await configStore.patch({ appendSystemPrompt: text });
-      return;
-    }
-    if (!store) throw new Error(t("errors.common.notConnected"));
-    await store.save({ scope: target.scope, key: target.key, text });
-  };
-
-  const removeTarget = async (target: EditTarget) => {
-    if (!store || target.scope === "thread") return;
-    await store.save({ scope: target.scope, key: target.key, remove: true });
-  };
-
-  const open = (row: EditTarget) =>
-    setPage({ kind: "edit", target: { scope: row.scope, key: row.key, label: row.label } });
-
   useTrailStep({
     label: () => t("settings.instructions.addTitle"),
     back: goBack,
     when: () => page().kind === "add",
   });
-
-  const listLoadError = () => {
-    const err = store?.error();
-    return err ? t("settings.instructions.loadFailed", { error: err }) : null;
-  };
 
   const listView = () => (
     <>
@@ -647,7 +396,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                           <AddRow
                             data-instructions-row={ADD_ROW}
                             label={t("settings.instructions.addEllipsis")}
-                            onClick={() => setPage({ kind: "add" })}
+                            onClick={add}
                           />
                         </Show>
                       </div>
@@ -662,7 +411,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                           <CollapseToggle
                             controlsId={inactiveId}
                             open={inactiveOpen()}
-                            onToggle={() => setInactiveChoice(!inactiveOpen())}
+                            onToggle={toggleInactive}
                           >
                             {t("settings.instructions.inactiveCount", {
                               count: inactiveRows().length,
@@ -749,12 +498,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   );
 
   return (
-    <div
-      ref={(el) => {
-        viewEl = el;
-      }}
-      class={parts.view}
-    >
+    <div ref={setRoot} class={parts.view}>
       <Switch fallback={listView()}>
         <Match when={page().kind === "add"}>{addView()}</Match>
         <Match when={editing()} keyed>

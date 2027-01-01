@@ -24,14 +24,12 @@ import {
   parseKeyView,
   restartSummary,
   serializeApiKeySpans,
-} from "./apiKeyFallback";
-import {
   findExhaustedClaudeQuotaWindow,
   findExhaustedQuotaWindow,
   isDefaultClaudeThread,
   resolveOutOfQuotaCard,
   type OutOfQuotaInput,
-} from "./apiKeyStore";
+} from "./apiKeyFallback";
 import { formatUsageResetPhrase } from "./usageFormat";
 import type { TimelineItem } from "../timeline/timeline";
 import { groupTimelineBlocks } from "../timeline/turns";

@@ -10,7 +10,7 @@ import X from "@lucide/solid/icons/x";
 import { swarmWakeId } from "../../lib/swarm/swarm";
 import { workflowWakeId } from "../../lib/workflows/workflow";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
-import { stripMentionIdsForDisplay } from "../../lib/composer/mentions";
+import { stripMentionIdsForDisplay } from "../../lib/composer/mentionWire";
 import { t } from "../../lib/i18n/runtime";
 import {
   canRoundTripEdit,

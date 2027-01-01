@@ -21,7 +21,7 @@ import {
   openMicrophone,
   type AudioCaptureHandlers,
 } from "./dictationAudio";
-import type { DraftMentionBinding } from "../composer/mentions";
+import type { DraftMentionBinding } from "../composer/mentionWire";
 import type { DictationEventHandlers } from "../daemon/daemon";
 import { must } from "../../test/assert";
 

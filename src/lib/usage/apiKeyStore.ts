@@ -3,47 +3,31 @@ import { createEffect, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import {
   CREDENTIALS_PLUGIN_ID,
-  type ApiKeyHarness,
   type HarnessKeyMode,
   type HarnessKeyView,
 } from "@ren/protocol/ren/credentials";
 import {
-  ANTIGRAVITY_HARNESS_ID,
+  isDefaultClaudeThread,
+  isAntigravityThread,
   API_KEY_SPANS_LABEL,
   boundaryAt,
-  CLAUDE_HARNESS_ID,
   closeApiKeySpan,
   CONTINUE_PROMPT,
   formatApiKeyIneligibleMessage,
   HARNESS_KEY_SPECS,
-  isClaudeModel,
-  isClaudeQuotaErrorText,
-  isQuotaErrorText,
   openApiKeySpan,
   parseApiKeySpans,
   parseKeyChange,
   parseKeyView,
   serializeApiKeySpans,
-  turnErrorText,
   type HarnessKeySpec,
-  type QuotaWindow,
 } from "./apiKeyFallback";
 import { daemonErrorText, invokeRenRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { isRemoteHostKey } from "../daemon/hostRef";
-import type { TimelineItem } from "../timeline/timeline";
-import { findDefaultClaudeUsageReport, isAntigravitySource } from "./usagePrefs";
-import type { UsageApiKeyContext } from "./usagePrefs";
-import { resolveWindowRemainingPct } from "./usageFormat";
-import {
-  getEffectiveAvailableReport,
-  type UsageReportEntry,
-  type UsageReportWindow,
-} from "./usageReconcile";
-
-const GEMINI_RE = /^gemini\b/i;
-const FABLE_RE = /fable/i;
+import { ANTIGRAVITY_HARNESS_ID, findDefaultClaudeUsageReport } from "./usagePrefs";
+import type { UsageReportEntry } from "./usageReconcile";
 
 export type ApiKeyThread = Pick<
   RenAgent,
@@ -84,24 +68,6 @@ interface PendingModeSwitch extends ModeSwitchPlan {
   target: HarnessKeyMode;
 }
 
-export interface OutOfQuotaInput extends UsageApiKeyContext {
-  harnessId: string | null | undefined;
-  model: string | null | undefined;
-  running: boolean;
-  lastError: string | null | undefined;
-  lastItem: (Pick<TimelineItem, "key" | "type"> & { text?: string }) | null | undefined;
-  reports: readonly UsageReportEntry[];
-  nowMs: number;
-  onKey: boolean;
-}
-
-export interface OutOfQuotaCard {
-  harness: ApiKeyHarness;
-  turnKey: string;
-  claude: boolean;
-  resetsAt: string | null;
-}
-
 export interface ApiKeyStoreOptions<T extends ApiKeyThread = ApiKeyThread> {
   client: () => { admin: DaemonRpcClient } | null;
   connected: () => boolean;
@@ -121,147 +87,6 @@ interface ApiKeyStoreHooks<T extends ApiKeyThread> {
 }
 
 export type ApiKeyStore = StoreAccessors<ReturnType<typeof createApiKeyStore>>;
-
-export function isAntigravityThread(
-  thread: Pick<RenAgent, "provider"> | null | undefined,
-): boolean {
-  return thread?.provider === ANTIGRAVITY_HARNESS_ID;
-}
-
-export function isDefaultClaudeThread(
-  thread:
-    | Pick<RenAgent, "id" | "provider" | "background" | "internal" | "workspaceId">
-    | null
-    | undefined,
-): boolean {
-  return (
-    thread?.provider === CLAUDE_HARNESS_ID &&
-    !isRemoteHostKey(thread.id) &&
-    !thread.background &&
-    !thread.internal &&
-    Boolean(thread.workspaceId)
-  );
-}
-
-function isGeminiWindow(window: UsageReportWindow): boolean {
-  return GEMINI_RE.test(window.id) || GEMINI_RE.test(window.label);
-}
-
-function isFableWindow(window: UsageReportWindow): boolean {
-  return FABLE_RE.test(window.id) || FABLE_RE.test(window.label);
-}
-
-function isUnscopedClaudeWindow(window: UsageReportWindow): boolean {
-  return window.id === "five_hour" || window.id === "weekly";
-}
-
-function isExhausted(window: UsageReportWindow, nowMs: number): boolean {
-  const remaining = resolveWindowRemainingPct(window);
-  if (remaining === null || remaining > 0) return false;
-  const resetMs = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
-  return !(Number.isFinite(resetMs) && resetMs <= nowMs);
-}
-
-function parsedResetMs(resetsAt: string | null | undefined): number {
-  const ms = resetsAt ? Date.parse(resetsAt) : Number.NaN;
-  return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
-}
-
-function pickLatestExhausted(
-  windows: readonly UsageReportWindow[],
-  nowMs: number,
-): QuotaWindow | null {
-  const exhausted = windows.filter((window) => isExhausted(window, nowMs));
-  if (exhausted.length === 0) return null;
-  let latest = exhausted[0];
-  if (!latest) return null;
-  let latestMs = parsedResetMs(latest.resetsAt);
-  for (let i = 1; i < exhausted.length; i++) {
-    const window = exhausted[i];
-    if (!window) continue;
-    const resetMs = parsedResetMs(window.resetsAt);
-    if (resetMs > latestMs) {
-      latest = window;
-      latestMs = resetMs;
-    }
-  }
-  return {
-    windowId: latest.id,
-    resetsAt: Number.isFinite(latestMs) ? (latest.resetsAt ?? null) : null,
-  };
-}
-
-export function findExhaustedQuotaWindow(
-  reports: readonly UsageReportEntry[],
-  nowMs: number,
-  gemini = true,
-): QuotaWindow | null {
-  const report = reports.find(isAntigravitySource) ?? null;
-  const available = report ? getEffectiveAvailableReport(report) : null;
-  const windows = (available?.windows ?? []).filter(
-    (window) => resolveWindowRemainingPct(window) !== null && isGeminiWindow(window) === gemini,
-  );
-  return pickLatestExhausted(windows, nowMs);
-}
-
-export function findExhaustedClaudeQuotaWindow(
-  reports: readonly UsageReportEntry[],
-  nowMs: number,
-  model: string | null | undefined,
-  options: UsageApiKeyContext = {},
-): QuotaWindow | null {
-  const report = findDefaultClaudeUsageReport(
-    reports,
-    options.accounts,
-    options.parentHarnessByAccountId,
-  );
-  const available = report ? getEffectiveAvailableReport(report) : null;
-  const fableModel = Boolean(model && FABLE_RE.test(model));
-  const windows = (available?.windows ?? []).filter((window) => {
-    if (resolveWindowRemainingPct(window) === null) return false;
-    const fableWindow = isFableWindow(window);
-    return fableModel
-      ? fableWindow || isUnscopedClaudeWindow(window)
-      : !fableWindow && isUnscopedClaudeWindow(window);
-  });
-  return pickLatestExhausted(windows, nowMs);
-}
-
-export function resolveOutOfQuotaCard(input: OutOfQuotaInput): OutOfQuotaCard | null {
-  if (input.running || input.onKey) return null;
-  const item = input.lastItem;
-  const errText = turnErrorText(item);
-  if (!item || errText === null) return null;
-
-  if (input.harnessId === ANTIGRAVITY_HARNESS_ID) {
-    const claude = isClaudeModel(input.model);
-    const window = findExhaustedQuotaWindow(input.reports, input.nowMs, !claude);
-    if (!window && !isQuotaErrorText(errText) && !isQuotaErrorText(input.lastError)) return null;
-    return {
-      harness: "antigravity",
-      turnKey: item.key,
-      claude,
-      resetsAt: window?.resetsAt ?? null,
-    };
-  }
-
-  if (input.harnessId === CLAUDE_HARNESS_ID) {
-    const window = findExhaustedClaudeQuotaWindow(input.reports, input.nowMs, input.model, {
-      accounts: input.accounts,
-      parentHarnessByAccountId: input.parentHarnessByAccountId,
-    });
-    if (!window && !isClaudeQuotaErrorText(errText) && !isClaudeQuotaErrorText(input.lastError))
-      return null;
-    return {
-      harness: "claude",
-      turnKey: item.key,
-      claude: false,
-      resetsAt: window?.resetsAt ?? null,
-    };
-  }
-
-  return null;
-}
 
 function isBusy(thread: ApiKeyThread): boolean {
   return thread.status === "running" || thread.status === "initializing";

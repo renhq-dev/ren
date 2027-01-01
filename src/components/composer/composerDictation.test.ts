@@ -4,7 +4,7 @@ import { setLocale } from "../../lib/i18n/runtime";
 import { liveQuotaFallbackMessage, type DictationAnchor } from "../../lib/voice/dictation";
 import type * as DictationModule from "../../lib/voice/dictation";
 import type * as DictationAudioModule from "../../lib/voice/dictationAudio";
-import type { DraftMentionBinding } from "../../lib/composer/mentions";
+import type { DraftMentionBinding } from "../../lib/composer/mentionWire";
 import type { RenDaemonClient } from "../../lib/daemon/client";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { createComposerDictation } from "./composerDictation";

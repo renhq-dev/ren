@@ -10,7 +10,7 @@ import {
   insertApiKeyDividers,
   parseApiKeySpans,
 } from "../../lib/usage/apiKeyFallback";
-import type { SentMessage } from "../../lib/composer/composerDrafts";
+import type { SentMessage } from "../../lib/composer/draftStore";
 import { senderLookup } from "../../lib/threads/senderLookup";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";

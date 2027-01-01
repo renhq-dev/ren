@@ -5,7 +5,6 @@ import {
 } from "../harnesses/accountRegistry";
 import { getAccountHarnessSpec } from "../harnesses/harnessAccounts";
 import { resolveHarnessBrand, resolveParentHarness, type HarnessBrand } from "../harnesses/models";
-import { ANTIGRAVITY_HARNESS_ID, CLAUDE_HARNESS_ID } from "./apiKeyFallback";
 import {
   filterVisibleUsageDetails,
   filterVisibleUsageWindows,
@@ -24,6 +23,9 @@ import {
   type UsageReportEntry,
   type UsageReportWindow,
 } from "./usageReconcile";
+
+export const ANTIGRAVITY_HARNESS_ID = "antigravity";
+export const CLAUDE_HARNESS_ID = "claude";
 
 interface UsageMetaRow {
   id: string;

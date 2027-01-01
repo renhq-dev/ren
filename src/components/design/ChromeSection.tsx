@@ -13,7 +13,7 @@ import Square from "@lucide/solid/icons/square";
 import { createRightSidebarView } from "../../lib/git/locationGitStore";
 import { WAVEFORM_BARS } from "../../lib/voice/dictation";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
-import { splitDraftMentions, type DraftMentionBinding } from "../../lib/composer/mentions";
+import { splitDraftMentions, type DraftMentionBinding } from "../../lib/composer/mentionWire";
 import { findSkillTokens } from "../../lib/composer/skills";
 import { resolveThreadLocation } from "../../lib/locations/location";
 import { formatHarnessLabel, type HarnessCatalogEntry } from "../../lib/harnesses/models";

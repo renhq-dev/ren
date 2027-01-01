@@ -12,7 +12,9 @@ import { asHostId, type HostId } from "../daemon/hostRef";
 import { createComposerDelivery } from "./composerDelivery";
 import {
   appendDraftText,
-  createComposerDrafts,
+  createDraftEditor,
+  createDraftStore,
+  NEW_THREAD,
   EMPTY_DRAFT,
   joinDrafts,
   parseSavedDrafts,
@@ -21,10 +23,9 @@ import {
   restoreRejectedSend,
   serializeDrafts,
   trimWithMentions,
-  type NewThreadDraftSource,
   type ThreadDraft,
-} from "./composerDrafts";
-import { serializeMentionsForWire, type DraftMentionBinding } from "./mentions";
+} from "./draftStore";
+import { serializeMentionsForWire, type DraftMentionBinding } from "./mentionWire";
 import { attachFiles, attachImages, settleUpload } from "./fileAttachments";
 import type * as FileAttachmentsModule from "./fileAttachments";
 import type { ImageAttachment } from "./images";
@@ -63,7 +64,7 @@ afterEach(() => {
   vi.mocked(attachImages).mockReset();
 });
 
-function setup(threads: string[] = [], initialPrimary?: HostId | null) {
+function setup(threads: string[] = [], initialPrimary?: HostId | null, initialText = "") {
   const reads: { previewed: () => void; done: PromiseWithResolvers<void> }[] = [];
   vi.mocked(attachImages).mockImplementation((_c, _f, _t, onPreviewed) => {
     const done = Promise.withResolvers<void>();
@@ -79,18 +80,28 @@ function setup(threads: string[] = [], initialPrimary?: HostId | null) {
     }),
     switchAgentProvider: vi.fn(),
     respondToPermission: vi.fn(),
-    cancelAgent: vi.fn<(id: string) => Promise<void>>(),
   };
   const out = createRoot((d) => {
     dispose = d;
     const [threadId, setThreadId] = createSignal<string | null>("a");
-    const [draft, setDraft] = createSignal<NewThreadDraftSource | null>(null);
+    const [session, setSession] = createSignal<number | null>(null);
+    const onTextChange = vi.fn();
+    const [agents, setAgents] = createSignal(threads.map((id) => ({ id })));
     const [primary, setPrimary] = createSignal<HostId | null>(initialPrimary ?? null);
     const build = () => {
-      const drafts = createComposerDrafts({
+      const store = createDraftStore({
+        primaryHostId: primary,
+        threads: agents,
+        initialText,
+        shown: () => session() !== null,
+        handoff: () => null,
+        sessionId: () => session() ?? 1,
+        onTextChange,
+        onFilesChanged: vi.fn(),
+      });
+      const drafts = createDraftEditor(store, {
         threadId,
-        draft,
-        threads: () => threads.map((id) => ({ id })) as never,
+        newThread: () => session() !== null,
         client: () => client as never,
         creating: () => false,
       });
@@ -114,7 +125,7 @@ function setup(threads: string[] = [], initialPrimary?: HostId | null) {
         onAccepted: vi.fn(),
         onRejected: vi.fn(),
       });
-      return { drafts, delivery };
+      return { drafts, delivery, store };
     };
     let created!: ReturnType<typeof build>;
     if (initialPrimary !== undefined) {
@@ -156,22 +167,17 @@ function setup(threads: string[] = [], initialPrimary?: HostId | null) {
       reads,
       setThreadId: wrap(setThreadId),
       setPrimary: wrap(setPrimary),
-      setDraft: (
-        next:
-          | NewThreadDraftSource
-          | null
-          | ((prev: NewThreadDraftSource | null) => NewThreadDraftSource | null),
-      ) => {
-        setDraft(next);
-        flush();
-      },
+      setSession: wrap(setSession),
+      store: created.store,
+      onTextChange,
+      setAgents,
     };
   });
   flush();
   return out;
 }
 
-describe("composerDrafts contract", () => {
+describe("draft store contract", () => {
   it("keeps attachment consumers idle during text edits", () => {
     const { drafts } = setup();
     const readFiles = vi.fn(() => [drafts.images(), drafts.attachments()]);
@@ -370,7 +376,7 @@ describe("composerDrafts contract", () => {
     });
   });
 
-  it("isolates drafts, image reads, failed sends, and stop errors across thread switches", async () => {
+  it("isolates drafts, image reads and failed sends across thread switches", async () => {
     const t = setup();
     t.drafts.commitText("ask @Alpha", [alpha]);
     t.drafts.update("a", (cur) => ({ ...cur, attachments: [report] }));
@@ -398,22 +404,6 @@ describe("composerDrafts contract", () => {
     expect(t.drafts.restoreFailed()).toBe(true);
     flush();
     expect(t.drafts.text()).toBe("ask @Alpha\nthen @Beta");
-
-    const cancel = Promise.withResolvers<void>();
-    t.client.cancelAgent.mockReturnValueOnce(cancel.promise);
-    const stopping = t.drafts.stopThread("a");
-    flush();
-    await t.drafts.stopThread("a");
-    expect(t.client.cancelAgent).toHaveBeenCalledTimes(1);
-    expect(t.drafts.isStopping("a")).toBe(true);
-    t.setThreadId("b");
-    cancel.reject(new Error("agent is not running"));
-    await stopping;
-    flush();
-    expect(t.drafts.isStopping("a")).toBe(false);
-    expect(t.drafts.error()).toBeNull();
-    t.setThreadId("a");
-    expect(t.drafts.error()).toBe("thread is not running");
   });
 
   it("normalizes saved self mentions when the primary identity arrives after reload", async () => {
@@ -477,22 +467,16 @@ describe("composerDrafts contract", () => {
     flush();
     expect(t.drafts.text()).toBe("Draft\n\nFollow-up");
 
-    const onUpdateFiles = vi.fn();
-    t.setDraft({
-      ...EMPTY_DRAFT,
-      sessionId: 7,
-      text: "",
-      onTextChange: vi.fn(),
-      onError: vi.fn(),
-      onUpdateFiles,
-      isUploadPending: () => false,
-    });
+    t.setSession(7);
     t.drafts.addFiles([png()]);
     flush();
     const [, , target] = must(vi.mocked(attachImages).mock.calls[0]);
     target.update((cur) => cur);
     expect(t.drafts.reading()).toBe(true);
-    t.setDraft((draft) => ({ ...draft!, sessionId: 8 }));
+    t.setSession(8);
+    target.update((cur) => ({ ...cur, attachments: [notes] }));
+    flush();
+    expect(t.drafts.attachments()).toEqual([]);
     expect(t.drafts.reading()).toBe(false);
     t.drafts.addFiles([png()]);
     flush();
@@ -502,7 +486,6 @@ describe("composerDrafts contract", () => {
     must(t.reads[1]).previewed();
     flush();
     expect(t.drafts.reading()).toBe(false);
-    expect(onUpdateFiles).toHaveBeenCalledWith(expect.any(Function), 7);
   });
 
   it("reads, edits and clears errors on whichever draft is active, leaving the other one alone", async () => {
@@ -512,29 +495,11 @@ describe("composerDrafts contract", () => {
     flush();
     const threadDraft = t.drafts.snapshot("a");
 
-    const [draftText, setDraftText] = createSignal("new @Alpha");
-    const [draftMentions, setDraftMentions] = createSignal<(typeof alpha)[]>([]);
-    const onTextChange = vi.fn((nextText: string, nextMentions: (typeof alpha)[] = []) => {
-      setDraftText(nextText);
-      setDraftMentions(nextMentions);
-    });
-    const onError = vi.fn();
-    t.setDraft({
-      ...EMPTY_DRAFT,
-      attachments: [notes],
-      error: "draft error",
-      sessionId: 7,
-      get text() {
-        return draftText();
-      },
-      get mentions() {
-        return draftMentions();
-      },
-      onTextChange,
-      onError,
-      onUpdateFiles: vi.fn(),
-      isUploadPending: () => false,
-    });
+    t.store.resetNewThread("new @Alpha");
+    t.store
+      .fileTarget(NEW_THREAD)
+      .update((cur) => ({ ...cur, attachments: [notes], error: "draft error" }));
+    t.setSession(7);
     await tick();
     expect([
       t.drafts.text(),
@@ -545,16 +510,18 @@ describe("composerDrafts contract", () => {
     t.drafts.commitText("ask @Alpha", [alpha]);
     flush();
     expect([t.drafts.text(), t.drafts.mentions()]).toEqual(["ask @Alpha", [alpha]]);
-    expect(onTextChange).toHaveBeenCalledWith("ask @Alpha", [alpha]);
+    expect(t.onTextChange).toHaveBeenCalledWith("ask [@Alpha](thread://a1)");
+    expect(t.drafts.error()).toBeNull();
     t.drafts.setComposerError("boom");
     flush();
     expect(t.drafts.dismissError()).toBe(true);
-    expect(onError.mock.calls).toEqual([[null], ["boom"], [null]]);
+    flush();
+    expect(t.drafts.error()).toBeNull();
     t.drafts.addFiles([png()]);
     flush();
     expect(t.drafts.reading()).toBe(true);
 
-    t.setDraft(null);
+    t.setSession(null);
     expect([t.drafts.reading(), t.drafts.snapshot("a"), t.drafts.text()]).toEqual([
       false,
       threadDraft,
@@ -570,94 +537,49 @@ describe("composerDrafts contract", () => {
     expect([t.drafts.text(), t.drafts.reading(), t.reads.length]).toEqual(["", false, 1]);
   });
 
-  it("does not subscribe draft hydration to unrelated thread updates and batches commitText and stopThread writes", async () => {
-    let draftTextReads = 0;
-    const cancel = Promise.withResolvers<void>();
-    const client = {
-      sendAgentMessage: vi.fn(),
-      switchAgentProvider: vi.fn(),
-      respondToPermission: vi.fn(),
-      cancelAgent: vi.fn(() => cancel.promise),
-    };
-    let stop = () => {};
-    const result = createRoot((d) => {
-      stop = d;
-      const threadId = (): string | null => "a";
-      const [threads, setThreads] = createSignal<readonly never[]>([]);
-      const [draftText, setDraftText] = createSignal("initial");
-      const [draftError, setDraftError] = createSignal<string | null>("stale error");
-      const [draft, setDraft] = createSignal<NewThreadDraftSource | null>({
-        ...EMPTY_DRAFT,
-        get text() {
-          draftTextReads++;
-          return draftText();
-        },
-        get error() {
-          return draftError();
-        },
-        sessionId: 1,
-        onTextChange: setDraftText,
-        onError: setDraftError,
-        onUpdateFiles: vi.fn(),
-        isUploadPending: () => false,
-      });
-      const drafts = createComposerDrafts({
-        threadId,
-        draft,
-        threads,
-        client: () => client as never,
-        creating: () => false,
-      });
-
-      const draftSnapshots: Array<[string, string, string | null]> = [];
+  it("keeps edited text independent of thread discovery and clears errors in the same commit", () => {
+    const t = setup([], null, "initial");
+    t.setSession(1);
+    t.drafts.setComposerError("stale");
+    flush();
+    const snapshots: Array<[string, string | null]> = [];
+    const stop = createRoot((dispose) => {
       createRenderEffect(
-        () => [drafts.text(), draftText(), draftError()] as [string, string, string | null],
-        (snap) => {
-          draftSnapshots.push(snap);
+        () => [t.drafts.text(), t.drafts.error()] as [string, string | null],
+        (value) => {
+          snapshots.push(value);
         },
       );
-      const stopSnapshots: Array<[boolean, string | null]> = [];
-      createRenderEffect(
-        () => [drafts.isStopping("a"), drafts.snapshot("a").error] as [boolean, string | null],
-        (snap) => {
-          stopSnapshots.push(snap);
-        },
-      );
-
-      return { drafts, setThreads, setDraft, draftSnapshots, stopSnapshots };
+      return dispose;
     });
+    flush();
+    t.setAgents([{ id: "a" }]);
+    flush();
+    t.drafts.commitText("updated", []);
+    flush();
+    expect(snapshots).toEqual([
+      ["initial", "stale"],
+      ["updated", null],
+    ]);
+    stop();
+  });
 
-    try {
-      await tick();
-      const readsAfterHydrate = draftTextReads;
-      expect(readsAfterHydrate).toBeGreaterThan(0);
-      result.setThreads([] as never);
-      result.setThreads([] as never);
-      await tick();
-      expect(draftTextReads).toBe(readsAfterHydrate);
-
-      result.draftSnapshots.length = 0;
-      result.drafts.commitText("updated", []);
-      flush();
-      expect(result.draftSnapshots).toEqual([["updated", "updated", null]]);
-
-      result.setDraft(null);
-      result.drafts.setError("a", "previous error");
-      flush();
-      result.stopSnapshots.length = 0;
-
-      const stopping = result.drafts.stopThread("a");
-      flush();
-      expect(result.stopSnapshots).toEqual([[true, null]]);
-
-      result.stopSnapshots.length = 0;
-      cancel.reject(new Error("stop failed"));
-      await stopping;
-      flush();
-      expect(result.stopSnapshots).toEqual([[false, "stop failed"]]);
-    } finally {
-      stop();
-    }
+  it("keeps the launch draft out of the thread record, even for a thread named new-thread", () => {
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+    const t = setup();
+    t.setThreadId("new-thread");
+    t.drafts.commitText("existing", []);
+    t.setSession(1);
+    t.drafts.commitText("launch", []);
+    flush();
+    expect(t.drafts.text()).toBe("launch");
+    t.setSession(null);
+    expect(t.drafts.text()).toBe("existing");
+    expect(t.onTextChange).toHaveBeenCalledWith("launch");
+    expect(setItem.mock.calls).toEqual([
+      ["ren.drafts.v1", JSON.stringify({ "new-thread": "existing" })],
+    ]);
   });
 });
 
@@ -866,10 +788,19 @@ describe("composer draft persistence", () => {
     const confirmed = new Set(["m-confirmed"]);
     const { drafts: reconciledDrafts, stop } = createRoot((d) => {
       const threadId = (): string | null => "a";
-      const drafts = createComposerDrafts({
-        threadId,
-        draft: () => null,
+      const store = createDraftStore({
         threads: () => [],
+        primaryHostId: () => null,
+        initialText: "",
+        shown: () => false,
+        handoff: () => null,
+        sessionId: () => 1,
+        onTextChange: vi.fn(),
+        onFilesChanged: vi.fn(),
+      });
+      const drafts = createDraftEditor(store, {
+        threadId,
+        newThread: () => false,
         client: () => null,
         creating: () => false,
       });

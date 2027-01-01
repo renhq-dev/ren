@@ -151,15 +151,17 @@
       "jsx:Pill:jsx-run": 1,
       "jsx:Pill:jsx-text": 1
     },
-    "src/lib/composer/composerDrafts.ts": {
+    "src/lib/composer/draftStore.ts": {
       "prop:text:template": 1
     },
     "src/lib/composer/fileAttachments.ts": {
       "literal": 1,
       "prop:error:template": 1
     },
-    "src/lib/composer/mentions.ts": {
-      "literal": 1,
+    "src/lib/composer/mentionEditing.ts": {
+      "literal": 1
+    },
+    "src/lib/composer/mentionWire.ts": {
       "prop:label:template": 1
     },
     "src/lib/composer/prompts.ts": {

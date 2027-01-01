@@ -5,7 +5,7 @@ import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daem
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { createComposerDelivery, deliveryPlan, type DeliveryRequest } from "./composerDelivery";
-import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
+import { EMPTY_DRAFT, type ThreadDraft } from "./draftStore";
 import { collectConfirmedMessageIds, mergeOptimisticItems } from "../timeline/timelineReconcile";
 import type { HarnessSelection } from "../harnesses/models";
 import type { PromptRequest } from "./prompts";

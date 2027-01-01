@@ -9,7 +9,7 @@ import { toTimelineItem, type UserItem } from "../timeline/timeline";
 import { confirmTimelineOptimistic } from "../timeline/timelineEffects";
 import { mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { createComposerDelivery } from "./composerDelivery";
-import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
+import { EMPTY_DRAFT, type ThreadDraft } from "./draftStore";
 import { createOptimisticStore, PROMOTE_HANDOFF_DELAY_MS } from "./optimistic";
 import { createThreadQueue, type ThreadQueueSource } from "./threadQueue";
 

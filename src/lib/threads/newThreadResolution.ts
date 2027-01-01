@@ -1,5 +1,5 @@
+import type { DraftTargetIssue } from "../composer/composerController";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import type { FileDraft } from "../composer/fileAttachments";
 import {
   formatHarnessLabel,
   pickDefaultModel,
@@ -41,11 +41,6 @@ export interface NewThreadDraft {
   pendingHadAttachments: boolean;
 }
 
-export type DraftTargetIssue = {
-  message: string;
-  action: string;
-} & ({ field: "location" | "harness" } | { field: "projects"; retry: () => void });
-
 export const NO_CHOICE = {
   provider: null,
   modelId: null,
@@ -58,8 +53,6 @@ export const NO_CHOICE = {
   systemPrompt: null,
   systemPromptSource: null,
 } satisfies Partial<NewThreadDraft>;
-
-export const NO_FILES: Omit<FileDraft, "error"> = { images: [], attachments: [] };
 
 function savedModelId(
   entry: HarnessCatalogEntry | undefined,

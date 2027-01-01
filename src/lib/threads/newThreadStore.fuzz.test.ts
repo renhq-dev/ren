@@ -1,3 +1,4 @@
+import { NEW_THREAD } from "../composer/draftStore";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import {
@@ -824,7 +825,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                 .onModelChange(pickClaude ? "claude" : "codex", pickClaude ? "opus" : "gpt");
               flush();
             }
-            ctx.store.composerDraft()!.onTextChange(`Attempt ${seed}-${round}`);
+            ctx.store.drafts.commitText(NEW_THREAD, `Attempt ${seed}-${round}`);
             flush();
             await ctx.store.composerDraft()!.onSubmit();
             const first = ctx.calls.at(-1);
@@ -883,7 +884,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                 }
               } else if (mutate === 3) {
                 if (useRemote) {
-                  ctx.store.composerDraft()!.onTextChange(`Edited ${seed}-${round}`);
+                  ctx.store.drafts.commitText(NEW_THREAD, `Edited ${seed}-${round}`);
                 } else {
                   const curProvider = ctx.store.composerDraft()!.provider;
                   ctx.store
@@ -894,7 +895,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                     );
                 }
               } else {
-                ctx.store.composerDraft()!.onTextChange(`Mutated ${seed}-${round}`);
+                ctx.store.drafts.commitText(NEW_THREAD, `Mutated ${seed}-${round}`);
               }
               flush();
               assertInvariant(

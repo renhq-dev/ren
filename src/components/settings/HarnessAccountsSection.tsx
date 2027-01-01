@@ -4,7 +4,7 @@ import { createMemo, createUniqueId, Match, Show, Switch } from "solid-js";
 import LogIn from "@lucide/solid/icons/log-in";
 import Pencil from "@lucide/solid/icons/pencil";
 import Trash from "@lucide/solid/icons/trash";
-import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/apiKeyFallback";
+import { ANTIGRAVITY_HARNESS_ID } from "../../lib/usage/usagePrefs";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { accountVerification, evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";

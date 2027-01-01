@@ -3,22 +3,22 @@ import type { RenAgent } from "@ren/client";
 import { runSeeded } from "../../test/prng";
 import {
   applyMentionSelection,
-  computeUniqueShortIds,
   coverTouchedMentions,
-  detectMentionTrigger,
-  findCollidingIds,
-  hasPotentialWireMention,
-  hydrateDraftFromWireText,
-  parseUserMessageMentions,
   reconcileMentionBindings,
   resolveAtomicMentionEdit,
   resolveMentionPaste,
-  serializeMentionsForWire,
   snapCaretOutsideMention,
+} from "./mentionEditing";
+import { computeUniqueShortIds, detectMentionTrigger, findCollidingIds } from "./mentionPicker";
+import {
+  hasPotentialWireMention,
+  hydrateDraftFromWireText,
+  parseUserMessageMentions,
+  serializeMentionsForWire,
   splitDraftMentions,
   type DraftMentionBinding,
   type TextRange,
-} from "./mentions";
+} from "./mentionWire";
 
 const EDIT_SEEDS = Array.from({ length: 8 }, (_, i) => 0x51e0_0001 + i * 7919);
 const STEPS_PER_SEED = 25;

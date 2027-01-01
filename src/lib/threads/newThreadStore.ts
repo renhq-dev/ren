@@ -6,17 +6,12 @@ import { createDraftLocation } from "./draftLocation";
 import type { NewThreadLocation, ProjectDefault } from "@ren/protocol/ren/sidebar";
 import * as draftStorage from "./draftStorage";
 import { launchThread, type CreateThreadOptions } from "./threadLaunch";
-import { isUploadPending, readyFiles, type FileDraft } from "../composer/fileAttachments";
+import { readyFiles } from "../composer/fileAttachments";
 import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
-import {
-  hasPotentialWireMention,
-  hydrateDraftFromWireText,
-  serializeMentionsForWire,
-  type DraftMentionBinding,
-} from "../composer/mentions";
+import { serializeMentionsForWire } from "../composer/mentionWire";
 import type { OptimisticStore } from "../composer/optimistic";
 import { isForkTranscript } from "../composer/queue";
-import { normalizeDraftHost, type DraftContent } from "../composer/composerDrafts";
+import { createDraftStore, NEW_THREAD } from "../composer/draftStore";
 import type { DaemonStore } from "../daemon/daemon";
 import { hostIdFromKey, asHostKey, type HostId } from "../daemon/hostRef";
 import type { Profile } from "../daemon/profileRecords";
@@ -41,7 +36,6 @@ import {
   draftTargetIssue,
   hasConfiguredProjectDefault,
   NO_CHOICE,
-  NO_FILES,
   resolveForkDraftPatch,
   resolveGlobalDraftHarness,
   resolveHostSwitchPatch,
@@ -54,7 +48,6 @@ import {
 export type { CreateThreadOptions } from "./threadLaunch";
 export type { ForkDraftContext } from "./draftFork";
 export type { ForkSourceRef };
-export type { DraftTargetIssue } from "./newThreadResolution";
 
 export interface DraftProjectDefault {
   label: string;
@@ -163,27 +156,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     handoff,
     (created) => !created && Boolean(options.initiallyOpen),
   );
-  const [contentInput, setDraftContent] = createKeyedSignal(
-    handoff,
-    (created): string | DraftContent => (created ? "" : initialDraft.text),
-  );
-  const hydrated = createMemo<{ wire: string | null; content: DraftContent }>((prev) => {
-    const input = contentInput();
-    if (typeof input !== "string") return { wire: null, content: input };
-    if (prev?.wire === input && (!hasPotentialWireMention(prev.content.text) || !draftShown())) {
-      return prev;
-    }
-    const { text, bindings } = hydrateDraftFromWireText(input, daemon.threads(), {
-      primaryHostId: primaryHostId(),
-      sourceHostId: "",
-    });
-    return { wire: input, content: { text, mentions: bindings } };
-  });
-  const draftContent = createMemo(() => {
-    const primary = primaryHostId();
-    const { content } = hydrated();
-    return primary ? normalizeDraftHost(content, primary) : content;
-  });
   let latestSessionId = 1;
   let resetSessionId: number | null = null;
   const [sessionId, setSessionId] = createSignal<number>((prev = 1) =>
@@ -193,8 +165,25 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     latestSessionId += 1;
     setSessionId(latestSessionId);
   };
-  const [files, setFiles] = createKeyedSignal(handoff, () => NO_FILES);
-  const [error, setError] = createKeyedSignal(handoff, (): string | null => null);
+  const drafts = createDraftStore({
+    primaryHostId,
+    threads: daemon.threads,
+    initialText: initialDraft.text,
+    shown: draftShown,
+    handoff,
+    sessionId,
+    onTextChange: (text) =>
+      editDraft({
+        text,
+        ...(defaultProjectSettled() && { hostId: activeHostId(), hasExplicitHost: true }),
+      }),
+    onFilesChanged: () => {
+      if (draft().pendingAgentId) editDraft();
+    },
+  });
+  const files = drafts.newThread;
+  const setError = (message: string | null) => drafts.setError(NEW_THREAD, message);
+  const setFiles = drafts.setFiles;
   const [focusKey, setFocusKey] = createKeyedSignal(handoff, (created): number =>
     !created && options.initiallyOpen ? -1 : 0,
   );
@@ -227,7 +216,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     dismissFailed,
   } = pendingThreads;
 
-  const attachedCount = () => files().images.length + files().attachments.length;
+  const attachedCount = createMemo(() => files().images.length + files().attachments.length);
   const {
     activeHostId,
     defaultProjectSettled,
@@ -507,10 +496,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const resetDraft = () => {
     setDraft(createEmptyNewThreadDraft());
     bumpSessionId();
-    setDraftContent({ text: "", mentions: [] });
-    setFiles(NO_FILES);
+    drafts.resetNewThread();
     clearForkState();
-    setError(null);
     setFocusKey(0);
     setPassiveFallback(false);
   };
@@ -546,9 +533,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         text,
         ...(keepsFolder ? { folderId: cur.folderId, hasExplicitFolder: true } : {}),
       });
-      setDraftContent(text);
+      drafts.resetNewThread(text);
       clearForkState();
-      setError(null);
     }
     const passive = opts?.focus === false;
     setPassiveFallback(passive);
@@ -692,7 +678,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       setError(ready.message);
       return;
     }
-    const content = draftContent();
+    const content = drafts.newThread();
     await launchThread(
       {
         ...ready,
@@ -735,108 +721,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       set: setDraftProjectDefault,
     };
   });
-  const composerDraftConfig = {
-    get projectDefault() {
-      return draftProjectDefault();
-    },
-    get sessionId() {
-      return sessionId();
-    },
-    get text() {
-      return draftContent().text;
-    },
-    get mentions() {
-      return draftContent().mentions;
-    },
-    get images() {
-      return files().images;
-    },
-    get attachments() {
-      return files().attachments;
-    },
-    get error() {
-      return error();
-    },
-    get issue() {
-      return targetIssue();
-    },
-    get blockedReason() {
-      return blockedReason();
-    },
-    get hasForkContext() {
-      return forkContext() !== null;
-    },
-    get needsLocation() {
-      return needsLocation();
-    },
-    get canSubmit() {
-      return submission()?.kind === "ready";
-    },
-    get provider() {
-      return shownDraft().provider ?? harnessEntry()?.provider ?? null;
-    },
-    get modelId() {
-      return activeModel()?.id ?? shownDraft().modelId;
-    },
-    get thinkingOptionId() {
-      return reasoningId();
-    },
-    get permissionId() {
-      return permissionId();
-    },
-    get providerOptions() {
-      return shownDraft().providerOptions;
-    },
-    get carriesOptions() {
-      return shownDraft().carriesOptions;
-    },
-    get cwd() {
-      return locationCwd(draftLocation());
-    },
-    get systemPrompt() {
-      return shownDraft().systemPrompt;
-    },
-    get systemPromptSource() {
-      return shownDraft().systemPromptSource;
-    },
-    get matchedProfileId() {
-      return matchedProfileId();
-    },
-    get focusKey() {
-      return focusKey();
-    },
-    onTextChange: (text: string, mentions: DraftMentionBinding[] = []) => {
-      setDraftContent({ text, mentions });
-      editDraft({
-        text: serializeMentionsForWire(text, mentions, primaryHostId()),
-        ...(defaultProjectSettled() && { hostId: activeHostId(), hasExplicitHost: true }),
-      });
-    },
-    onUpdateFiles: (updater: (draft: FileDraft) => FileDraft, forSessionId: number) => {
-      if (forSessionId !== sessionId()) return;
-      const previous = files();
-      const settledCount = (draft: typeof previous) =>
-        draft.attachments.filter((att) => att.type !== "upload").length;
-      let nextError = error();
-      const updated = setFiles((prevFiles) => {
-        const next = updater({ ...prevFiles, error: nextError });
-
-        nextError = next.error;
-        return { images: next.images, attachments: next.attachments };
-      });
-      setError(nextError);
-      if (
-        draft().pendingAgentId &&
-        (updated.images !== previous.images || settledCount(updated) !== settledCount(previous))
-      )
-        editDraft();
-    },
-    isUploadPending: (uploadId: string) => isUploadPending(files(), uploadId),
+  const launchActions = {
     onClearSystemPrompt: () =>
       editChoice({ systemPrompt: null, systemPromptSource: null, harnessOrigin: "manual" }),
     onChooseLocation: (byKeyboard = false) =>
       setLocationRequest((prev) => ({ seq: (prev?.seq ?? 0) + 1, byKeyboard })),
-    onError: setError,
     onModelChange: changeModel,
     onApplyProfile: applyProfile,
     onReasoningChange: (nextId: string) => {
@@ -854,7 +743,30 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     },
     onSubmit: submit,
   };
-  const composerDraft = createMemo(() => (draftShown() ? composerDraftConfig : null));
+  const composerDraft = createMemo(() => {
+    if (!draftShown()) return null;
+    const choice = shownDraft();
+    return {
+      ...launchActions,
+      projectDefault: draftProjectDefault(),
+      issue: targetIssue(),
+      blockedReason: blockedReason(),
+      hasForkContext: forkContext() !== null,
+      needsLocation: needsLocation(),
+      canSubmit: submission()?.kind === "ready",
+      provider: choice.provider ?? harnessEntry()?.provider ?? null,
+      modelId: activeModel()?.id ?? choice.modelId,
+      thinkingOptionId: reasoningId(),
+      permissionId: permissionId(),
+      providerOptions: choice.providerOptions,
+      carriesOptions: choice.carriesOptions,
+      cwd: locationCwd(draftLocation()),
+      systemPrompt: choice.systemPrompt,
+      systemPromptSource: choice.systemPromptSource,
+      matchedProfileId: matchedProfileId(),
+      focusKey: focusKey(),
+    };
+  });
 
   const switchHost = (
     nextHost: HostId | null,
@@ -930,6 +842,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     draftWorktreeOptions,
     defaultBaseBranch,
     composerDraft,
+    drafts,
     visibleThreads,
     visibleLocations,
     effectiveSidebarState,

@@ -7,12 +7,14 @@ import {
   createAntigravityKeyStore,
   createClaudeKeyStore,
   createModeSwitch,
+  type ApiKeyThread,
+} from "./apiKeyStore";
+import {
   findExhaustedClaudeQuotaWindow,
   findExhaustedQuotaWindow,
   resolveOutOfQuotaCard,
-  type ApiKeyThread,
   type OutOfQuotaInput,
-} from "./apiKeyStore";
+} from "./apiKeyFallback";
 import type { UsageReportEntry, UsageReportWindow } from "./usageReconcile";
 
 const QUOTA_SEEDS = Array.from({ length: 10 }, (_, i) => 0x51a0_0001 + i * 7919);

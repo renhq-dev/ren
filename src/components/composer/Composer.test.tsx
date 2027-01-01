@@ -9,12 +9,12 @@ import type { RenAgent } from "@ren/client";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { createComposerDock } from "../../lib/composer/composerDock";
-import { measureDockHeight } from "./composerSizing";
 import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { stubFrames } from "../../test/domStubs";
 import { setLocale, t } from "../../lib/i18n/runtime";
-import { Composer, type ComposerHandle, type ComposerProps } from "./Composer";
+import { TestComposer as Composer } from "../../test/TestComposer";
+import type { ComposerHandle, ComposerProps } from "./Composer";
 
 let dispose: (() => void) | null = null;
 let host: HTMLDivElement | null = null;
@@ -24,11 +24,6 @@ const idle = (): unknown =>
   });
 const newThreadDraft = (onSubmit: () => Promise<void>) =>
   ({
-    sessionId: 1,
-    text: "Sea",
-    images: [],
-    attachments: [],
-    error: null,
     issue: null,
     canSubmit: true,
     provider: "claude",
@@ -42,10 +37,6 @@ const newThreadDraft = (onSubmit: () => Promise<void>) =>
     systemPrompt: null,
     systemPromptSource: null,
     focusKey: 0,
-    onTextChange: () => {},
-    onError: () => {},
-    onUpdateFiles: () => {},
-    isUploadPending: () => false,
     onModelChange: () => {},
     onApplyProfile: () => {},
     onReasoningChange: () => {},
@@ -91,6 +82,7 @@ function mountComposer(
     client?: RoutedRenDaemonClient;
     optimistic?: ReturnType<typeof createOptimisticStore>;
     draft?: ComposerProps["newThread"];
+    initialText?: string;
     catalog?: ComposerProps["harnessCatalog"];
     creating?: boolean;
     held?: () => boolean;
@@ -108,6 +100,7 @@ function mountComposer(
   dispose = render(
     () => (
       <Composer
+        initialText={opts.initialText}
         client={client}
         dictationClient={client}
         clientEpoch={1}
@@ -332,27 +325,26 @@ describe("Composer", () => {
   it("opens the project picker instead of sending a prompt that has no location yet", () => {
     const onSubmit = vi.fn(async () => {});
     const onChooseLocation = vi.fn();
-    const draft = (text: string) => ({
+    const draft = {
       ...newThreadDraft(onSubmit)!,
-      text,
       canSubmit: false,
       needsLocation: true,
       onChooseLocation,
-    });
+    };
     const pressEnter = (el: HTMLElement) =>
       el
         .querySelector("textarea")!
         .dispatchEvent(
           new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
         );
-    const empty = mountComposer({ draft: draft("") });
+    const empty = mountComposer({ draft, initialText: "" });
     const send = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     expect(isDisabled(send(empty))).toBe(true);
     pressEnter(empty);
     expect(onChooseLocation).not.toHaveBeenCalled();
     dispose!();
     host!.remove();
-    const filled = mountComposer({ draft: draft("Ship it") });
+    const filled = mountComposer({ draft, initialText: "Ship it" });
     send(filled).click();
     expect(onChooseLocation.mock.calls).toEqual([[false]]);
     pressEnter(filled);
@@ -1315,7 +1307,6 @@ describe("Composer", () => {
         centerAnchor: () => null,
         centerLift: () => 0,
         sessionKey: () => "t-fallback",
-        measureHeight: measureDockHeight,
         onHeightChange: fallbackOnHeight,
         onSettle: fallbackOnSettle,
       });

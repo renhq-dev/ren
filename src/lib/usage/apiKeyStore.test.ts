@@ -2,7 +2,12 @@ import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HarnessKeyMode, HarnessKeyView } from "@ren/protocol/ren/credentials";
 import type { DaemonRpcClient } from "../daemon/daemonRpc";
-import { API_KEY_SPANS_LABEL, parseApiKeySpans, serializeApiKeySpans } from "./apiKeyFallback";
+import {
+  findExhaustedQuotaWindow,
+  API_KEY_SPANS_LABEL,
+  parseApiKeySpans,
+  serializeApiKeySpans,
+} from "./apiKeyFallback";
 import {
   resetRegisteredAlternateAccounts,
   setRegisteredAlternateAccounts,
@@ -11,7 +16,6 @@ import {
   createAntigravityKeyStore,
   createClaudeKeyStore,
   createModeSwitch,
-  findExhaustedQuotaWindow,
   type ApiKeyThread,
 } from "./apiKeyStore";
 import { fakeKeyHost, type FakeKeyState } from "../../test/fakeKeyHost";

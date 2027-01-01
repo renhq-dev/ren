@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_DRAFT, mergeSentMessage, type ThreadDraft } from "../composer/composerDrafts";
+import { EMPTY_DRAFT, mergeSentMessage, type ThreadDraft } from "../composer/draftStore";
 import { readyFiles } from "../composer/fileAttachments";
 import { messageSendOptions } from "../composer/images";
 import type { QueueAttachment } from "../composer/queue";
