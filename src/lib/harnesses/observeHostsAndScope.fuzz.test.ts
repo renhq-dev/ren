@@ -17,7 +17,7 @@ import { asHostId, type HostId } from "../daemon/hostRef";
 import { buildHostDiagnostics } from "../daemon/hostsAdmin";
 import { observeHosts } from "../daemon/observeHosts";
 import { PEER_RECONNECT_NOTICE_DELAY_MS, RECONNECT_NOTICE_DELAY_MS } from "../pending";
-import { createHostScope } from "./hostScope";
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 
 it("disposes each observer root once, including failed opens, and ignores late work", async () => {
   for (let seed = 0x4b20; seed < 0x4b2c; seed++) {
@@ -166,10 +166,14 @@ it("cancels both reconnect timers across host switches and shares one catalog pe
         connectedChannels: () => (routed() ? peers.map(({ peer }) => peer) : []),
       }),
     });
+    const { registry, dispose } = createRoot((dispose) => ({
+      registry: fakeHostRegistry(daemon),
+      dispose,
+    }));
     const open = () =>
       createRoot((dispose) => {
         const [hostId, select] = createSignal<HostId | null>(null);
-        const scope = createHostScope({ daemon, hostId, primaryCatalog: () => [] });
+        const scope = registry.select({ hostId });
         return { scope, select, dispose };
       });
     const a = open();
@@ -249,6 +253,7 @@ it("cancels both reconnect timers across host switches and shares one catalog pe
     } finally {
       a.dispose();
       b.dispose();
+      dispose();
       vi.useRealTimers();
     }
     expect(peers.map(({ listeners }) => listeners())).toEqual([0, 0]);

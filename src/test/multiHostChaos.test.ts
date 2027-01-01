@@ -1,3 +1,4 @@
+import { createHostRegistry } from "../lib/shell/hostRegistry";
 import { rowText } from "./builders";
 import { createMemo, createRoot, flush } from "solid-js";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -8,14 +9,10 @@ import { createDaemonStore } from "../lib/daemon/daemon";
 import { PEER_GRACE_MS } from "../lib/daemon/hostPool";
 import { asHostId, hostIdFromKey, rawIdFromKey, toHostKey } from "../lib/daemon/hostRef";
 import { rebaseThreadLinksForHost, resolveThreadRef } from "../lib/daemon/threadLinks";
-import { createHostScope } from "../lib/harnesses/hostScope";
-import { createPluginHosts } from "../lib/daemon/pluginHosts";
 import { readPreviewFile } from "../lib/media/remoteMedia";
 import { createPrWatchStore } from "../lib/prWatch/prWatchStore";
-import { createHarnessCatalogSync } from "../lib/settings/settingsController";
 import { createAppDaemon } from "../lib/shell/appDaemon";
 import { buildSidebarSections } from "../lib/sidebar/sidebar";
-import { createSidebarStore } from "../lib/sidebar/sidebarStore";
 import { createTerminalsStore } from "../lib/terminals/terminalsStore";
 import { createNewThreadStore } from "../lib/threads/newThreadStore";
 import { createTimelineSession } from "../lib/timeline/timelineSession";
@@ -36,18 +33,14 @@ async function draftFixture() {
     onTestFinished(dispose);
     const app = createAppDaemon({ reconcileSelectedId: (id) => id });
     onTestFinished(app.dispose);
-    const sidebar = createSidebarStore(
-      () => app.getClientForHost(null)?.admin ?? null,
-      app.hostPool.connectedChannels,
-    );
-    const harnesses = createHarnessCatalogSync(app);
+    const hostRegistry = createHostRegistry(app);
+    const { sidebar } = hostRegistry;
     const build = vi.fn(app.buildForkContext);
     const draft = createNewThreadStore({
       daemon: { ...app, buildForkContext: build },
       sidebar,
       optimistic: createOptimisticStore(),
-      harnessCatalog: harnesses.catalog,
-      harnessesSettled: harnesses.loaded,
+      hostRegistry,
       locationsSettled: app.initialLoaded,
     });
     return { app, draft, sidebar, build };
@@ -202,30 +195,19 @@ function stores() {
       primaryHostLabel: () => "Primary",
       multiHost: pool.multiHostActive,
     });
-    const usage = createUsageStore({
-      getClient: () => app.getClientForHost(null),
-      clientEpoch: app.clientEpoch,
-      connState: app.connState,
-      getPeers: peers,
-      peerEpoch: pool.peerEpoch,
-      isPeerExpected: pool.isPeerExpected,
-    });
+    const hostRegistry = createHostRegistry(app);
+    const usage = createUsageStore(hostRegistry.usage);
     onTestFinished(usage.dispose);
-    const watches = createPrWatchStore(createPluginHosts(app, app.primaryHostId));
-    return { app, pool, terminals, usage, watches };
+    const watches = createPrWatchStore(hostRegistry.pluginHosts);
+    return { app, pool, terminals, usage, watches, hostRegistry };
   });
 }
 
-function openTimeline(app: ReturnType<typeof createDaemonStore>) {
+function openTimeline({ app, hostRegistry }: ReturnType<typeof stores>) {
   return createRoot((dispose) => {
     onTestFinished(dispose);
     const client = createMemo(() => app.getClientForThread(app.selectedId()));
-    const scope = createHostScope({
-      daemon: app,
-      hostId: () => hostIdFromKey(app.selectedId()),
-      client,
-      primaryCatalog: () => [],
-    });
+    const scope = hostRegistry.select({ hostId: () => hostIdFromKey(app.selectedId()), client });
     const timeline = createTimelineSession({
       client: scope.client,
       clientEpoch: scope.epoch,
@@ -260,7 +242,8 @@ function openTimeline(app: ReturnType<typeof createDaemonStore>) {
 
 it("merges live host catalogs and restores routed subscriptions through multi-host chaos", async () => {
   const { primary, peer, wire, restartPeer, disconnectOrigin } = await startMultiHostFixture();
-  const { app, pool, usage, terminals, watches } = stores();
+  const opened = stores();
+  const { app, pool, usage, terminals, watches } = opened;
   onTestFinished(() => {
     vi.restoreAllMocks();
   });
@@ -405,7 +388,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   app.setSelectedId(key);
   expect(nested()).toEqual([child.id]);
   const subscriptions = vi.spyOn(channel()!.daemon, "observeTimeline");
-  const { scope, timeline } = openTimeline(app);
+  const { scope, timeline } = openTimeline(opened);
   await expect.poll(timeline.ready, peerWait).toBe(true);
   expect(subscriptions).toHaveBeenCalledTimes(1);
   const release = vi.spyOn(subscriptions.mock.results[0]!.value, "release");

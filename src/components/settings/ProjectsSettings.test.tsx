@@ -1,3 +1,4 @@
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +16,6 @@ import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daem
 import { arePromptPredictionsEnabled } from "../../lib/settings/promptPredictionsStore";
 import { createSettingsController } from "../../lib/settings/settingsController";
 import ProjectsSettings from "./ProjectsSettings";
-import { createSidebarStore } from "../../lib/sidebar/sidebarStore";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 
@@ -82,10 +82,13 @@ function mount(remote = false) {
   document.body.append(root);
   const [state, setState] = createSignal(DEFAULT_SIDEBAR_STATE);
   const { settings, disposeRoot } = createRoot((disposeRoot) => {
+    const daemon = fakeDaemon({ getClient: () => client, connState, projects, hostPool });
+    const hostRegistry = fakeHostRegistry(daemon);
     const settings = createSettingsController({
-      daemon: fakeDaemon({ getClient: () => client, connState, projects, hostPool }),
+      daemon,
+      hostRegistry,
       sidebar: {
-        peer: createSidebarStore(() => null, hostPool.connectedChannels).peer,
+        peer: hostRegistry.sidebar.peer,
         state,
         setProjectLocation: (id, mode) => setState(setProjectLocation(state(), id, mode)),
         setDefaultProject: (id) => setState(setDefaultProject(state(), id)),
@@ -93,8 +96,6 @@ function mount(remote = false) {
         setProjectDefault: (projectId, value) =>
           setState(setProjectDefault(state(), projectId, value)),
       },
-      harnessCatalog: () => [],
-      refreshCatalog: () => {},
       currentLocation: () => null,
       canOpenThread: () => false,
       openThread: () => {},

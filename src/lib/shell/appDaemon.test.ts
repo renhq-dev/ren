@@ -1,3 +1,4 @@
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { flush, createEffect, createRenderEffect, createRoot } from "solid-js";
 import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostDirectory, RenAgent, RenWorkspace } from "@ren/client";
@@ -512,7 +513,7 @@ describe("createDaemonStore", () => {
             expandSection: () => {},
           },
           optimistic,
-          harnessCatalog: () => [],
+          hostRegistry: fakeHostRegistry(store),
         });
         createThreadRouter({
           ready: store.initialLoaded,

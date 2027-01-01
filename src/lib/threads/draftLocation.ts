@@ -1,6 +1,7 @@
 import { mapArray, createMemo, type Accessor } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { needsProjectCue } from "../composer/firstRun";
+import type { HostRegistry } from "../harnesses/hostScope";
 import type { DaemonStore } from "../daemon/daemon";
 import {
   hostIdFromKey,
@@ -31,12 +32,12 @@ interface DraftLocationOptions {
     | "primaryThreads"
     | "locations"
     | "primaryLocations"
-    | "getHostContext"
     | "connState"
     | "remoteHostId"
     | "getClientForHost"
     | "hostPool"
   >;
+  hostRegistry: Pick<HostRegistry, "get">;
   sidebar: Pick<SidebarStore, "state" | "setProjectDefault"> &
     Partial<Pick<SidebarStore, "initialSettled" | "peer">>;
   locationsSettled?: Accessor<boolean> | undefined;
@@ -72,7 +73,7 @@ export function createDraftLocation(options: DraftLocationOptions) {
   const peerLocations = partitionPeers(daemon.locations);
   const peerThreads = partitionPeers(daemon.threads);
   const catalogInputs = (hostId: HostId | null) => {
-    const ctx = daemon.getHostContext(hostId);
+    const ctx = options.hostRegistry.get(hostId).session();
     return {
       projects: ctx.projects,
       locations: hostId ? (peerLocations().get(hostId) ?? EMPTY) : daemon.primaryLocations(),

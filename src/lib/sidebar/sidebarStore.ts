@@ -1,15 +1,7 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  mapArray,
-  onCleanup,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 import { asRecord } from "@ren/protocol/ren/records";
 import { normalizeSidebarState, SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { hostIdFromKey, parseHostKey, toHostKey } from "../daemon/hostRef";
-import type { PeerChannel } from "../daemon/hostPool";
 import type { StoreAccessors } from "../storeAccessors";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
@@ -81,7 +73,7 @@ function sameSidebarState(a: SidebarState, b: SidebarState): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-function createSyncedSidebar(
+export function createSyncedSidebar(
   client: Accessor<PluginRpcClient | null>,
   onSynced?: (state: SidebarState) => void,
 ) {
@@ -237,9 +229,22 @@ function createSyncedSidebar(
   };
 }
 
+type PeerSidebar = (
+  hostId: string,
+) => Pick<
+  ReturnType<typeof createSyncedSidebar>,
+  | "state"
+  | "initialSettled"
+  | "setDefaultProject"
+  | "setProjectLocation"
+  | "setProjectDefault"
+  | "clearProjectDefaults"
+  | "recordHarnessPref"
+> | null;
+
 export function createSidebarStore(
   client: Accessor<PluginRpcClient | null>,
-  channels: Accessor<readonly PeerChannel[]> = () => [],
+  peer: PeerSidebar = () => null,
 ) {
   const saved = asRecord(readStoredJson(LOCAL_UI_KEY));
   const folders = createCollapseState<string>("collapsedFolders", saved);
@@ -254,28 +259,6 @@ export function createSidebarStore(
     for (const id of removed) delete next[id];
     folders.save(next);
   });
-  const peers = createMemo(
-    mapArray(channels, (channel) => ({
-      hostId: channel.hostId,
-      store: createSyncedSidebar(() => channel.client.admin),
-    })),
-  );
-  const peer = (
-    hostId: string,
-  ): Pick<
-    typeof primary,
-    | "state"
-    | "initialSettled"
-    | "setDefaultProject"
-    | "setProjectLocation"
-    | "setProjectDefault"
-    | "clearProjectDefaults"
-    | "recordHarnessPref"
-  > | null => {
-    const store = peers().find((entry) => entry.hostId === hostId)?.store;
-    return store?.initialSettled() ? store : null;
-  };
-
   return {
     ...primary,
     peer,

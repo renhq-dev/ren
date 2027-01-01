@@ -1,5 +1,4 @@
-import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
-import type { createDaemonStore } from "./daemon";
+import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
 import { observeHosts } from "./observeHosts";
 import { subscribePlugin, type PluginEvents, type PluginRpcClient } from "./pluginSubscription";
 
@@ -13,33 +12,6 @@ export interface PluginHosts {
   primaryHostId: Accessor<string | null>;
   registeredPeers?: Accessor<readonly string[]>;
   connected?: Accessor<boolean>;
-}
-
-export function createPluginHosts(
-  daemon: Pick<ReturnType<typeof createDaemonStore>, "getClientForHost" | "hostPool" | "connState">,
-  primaryHostId: Accessor<string | null>,
-): PluginHosts {
-  const hosts = createMemo<PluginHost[]>(() => {
-    const selfId = primaryHostId();
-    const self = daemon.getClientForHost(selfId);
-    return [
-      ...(self && selfId ? [{ serverId: selfId, client: self.admin }] : []),
-      ...daemon.hostPool
-        .connectedChannels()
-        .map((channel) => ({ serverId: channel.hostId, client: channel.client.admin })),
-    ];
-  });
-  return {
-    hosts,
-    primaryHostId,
-    registeredPeers: () =>
-      daemon.hostPool
-        .hosts()
-        .flatMap((host) =>
-          host.enabled && host.status !== "disabled" && host.serverId ? [host.serverId] : [],
-        ),
-    connected: () => daemon.connState() === "connected",
-  };
 }
 
 type HostState<T> = { available: true; snapshot: T } | { available: false; snapshot: T | null };

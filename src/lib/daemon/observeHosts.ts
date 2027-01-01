@@ -9,11 +9,11 @@ import {
   type Accessor,
 } from "solid-js";
 
-export function observeHosts<Entry extends { key: string; client: object }>(
+export function observeHosts<Entry extends { key: string | null; client: object }>(
   entries: Accessor<readonly Entry[]>,
   open: (entry: Entry, current: () => boolean, setup: (bind: () => void) => void) => () => void,
 ) {
-  const active = new Map<string, { client: object; close: () => void }>();
+  const active = new Map<string | null, { client: object; close: () => void }>();
   let stopped = false;
 
   const owner = getOwner();

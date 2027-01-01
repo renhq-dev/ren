@@ -309,6 +309,40 @@ describe("createUsageStore", () => {
     expect(ids()).toEqual(["codex"]);
   });
 
+  it("isolates primary pushes, pending lists and targeted refreshes across client changes", async () => {
+    const first = controlledClient();
+    const second = controlledClient();
+    const [client, setClient] = createSignal(first.client);
+    const store = createRoot((d) => {
+      dispose = d;
+      return createUsageStore({
+        getClient: client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+      });
+    });
+    flush();
+    must(first.calls[0]).resolve([report("codex")]);
+    await settle();
+    const targeted = store.refreshReport("codex:1");
+    const refresh = store.refreshAll();
+    setClient(second.client);
+    flush();
+    expect(first.release).toHaveBeenCalledOnce();
+    must(second.calls[0]).resolve([report("claude")]);
+    await settle();
+    must(first.pushes[0])(report("codex"));
+    for (const call of first.calls.slice(1)) {
+      call.onReport(report("codex"));
+      call.resolve([report("codex")]);
+    }
+    await Promise.all([targeted, refresh]);
+    flush();
+    expect(store.primaryReports().map((entry) => entry.id)).toEqual(["claude:1"]);
+    expect(store.refreshingAll()).toBe(false);
+    expect(store.refreshingIds().size).toBe(0);
+  });
+
   it("ignores streams, final lists and targeted refreshes from a replaced client", async () => {
     const old = controlledClient();
     const current = controlledClient();
@@ -560,29 +594,26 @@ describe("createUsageStore", () => {
     let setHostDirTick!: (v: number) => void;
     let setExpected!: (v: boolean) => void;
     let setPeersOpen!: (v: boolean) => void;
-    let bumpPeerEpoch!: () => void;
     let peerClientReads = 0;
     const { store, cleanup } = createRoot((d) => {
       const [peersOpen, _setPeersOpen] = createSignal(true);
-      const [peerEpoch, setPeerEpoch] = createSignal(1);
       const [expected, _setExpected] = createSignal(true);
       const [hostDirTick, _setHostDirTick] = createSignal(0);
       setPeersOpen = _setPeersOpen;
       setExpected = _setExpected;
       setHostDirTick = _setHostDirTick;
-      bumpPeerEpoch = () => setPeerEpoch((n) => n + 1);
       const store = createUsageStore({
         getClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
-        peerEpoch,
         getPeers: () => {
-          const label = hostDirTick() >= 2 ? "GPU Renamed" : "GPU";
           if (!peersOpen()) return [];
           return [
             {
               serverId: "srv_gpu",
-              hostLabel: label,
+              get hostLabel() {
+                return hostDirTick() >= 2 ? "GPU Renamed" : "GPU";
+              },
               get client() {
                 peerClientReads++;
                 return peerClient;
@@ -625,7 +656,6 @@ describe("createUsageStore", () => {
 
     setPeersOpen(false);
     flush();
-    bumpPeerEpoch();
     setHostDirTick(3);
     flush();
     expect([peerClientReads, peerSubscribe.mock.calls.length]).toEqual([0, peerSubCallsBefore]);

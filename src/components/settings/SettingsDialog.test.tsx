@@ -1,3 +1,4 @@
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +24,6 @@ import {
 } from "./SettingsDialog";
 import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
-import { createSidebarStore } from "../../lib/sidebar/sidebarStore";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -263,30 +263,31 @@ async function open(
     });
   const onShowUpdateInSidebar = extra?.onShowUpdateInSidebar ?? (() => {});
   dispose = render(() => {
-    settings = createSettingsController({
-      daemon: fakeDaemon({
-        getClient: () => client,
-        profiles: fakeProfiles({
-          list: profiles,
-          move: async (id, delta) => {
-            const next = [...profiles()];
-            const from = next.findIndex((entry) => entry.id === id);
-            next.splice(from + delta, 0, ...next.splice(from, 1));
-            return setProfiles(next);
-          },
-        }),
-        ...extra?.daemon,
+    const daemon = fakeDaemon({
+      getClient: () => client,
+      profiles: fakeProfiles({
+        list: profiles,
+        move: async (id, delta) => {
+          const next = [...profiles()];
+          const from = next.findIndex((entry) => entry.id === id);
+          next.splice(from + delta, 0, ...next.splice(from, 1));
+          return setProfiles(next);
+        },
       }),
+      ...extra?.daemon,
+    });
+    const hostRegistry = fakeHostRegistry(daemon, () => primaryCatalog);
+    settings = createSettingsController({
+      daemon,
+      hostRegistry,
       sidebar: {
-        peer: createSidebarStore(() => null, extra?.daemon?.hostPool?.connectedChannels).peer,
+        peer: hostRegistry.sidebar.peer,
         state: () => DEFAULT_SIDEBAR_STATE,
         setDefaultProject: () => {},
         setProjectLocation: () => {},
         clearProjectDefaults: () => {},
         setProjectDefault: () => {},
       },
-      harnessCatalog: () => primaryCatalog,
-      refreshCatalog: () => {},
       currentLocation: () => null,
       canOpenThread: () => true,
       openThread: () => {},

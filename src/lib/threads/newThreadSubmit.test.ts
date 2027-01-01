@@ -1,3 +1,4 @@
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { asHostKey } from "../daemon/hostRef";
 import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -110,50 +111,53 @@ describe("submitNewThreadDraft stateful fuzz", () => {
         let expectedReuse: { agentId: string; msgId: string } | null = null;
         const disposers: Array<() => void> = [];
 
-        const makeStore = (optimistic: ReturnType<typeof createOptimisticStore>) =>
-          createNewThreadStore({
-            daemon: fakeDaemon({
-              threads,
-              primaryThreads: threads,
-              locations: () => [workspace("w1")],
-              primaryLocations: () => [workspace("w1")],
-              projects: () => [project],
-              profiles: fakeProfiles(),
-              connState,
-              selectedId,
-              setSelectedId,
-              hostPool: fakeHostPool(),
-              createThread: (options) => {
-                if (
-                  expectedReuse &&
-                  options.rawThreadId === expectedReuse.agentId &&
-                  options.clientMessageId === expectedReuse.msgId
-                ) {
-                  totalReuses++;
-                }
-                const deferred = Promise.withResolvers<void>();
-                const id = ++rpcId;
-                const tid = options.rawThreadId;
-                const entry: PendingCreateRpc = {
-                  id,
-                  options,
-                  threadId: tid,
-                  settled: false,
-                  resolve: () => {
-                    if (entry.settled) return;
-                    entry.settled = true;
-                    deferred.resolve();
-                  },
-                  reject: (err) => {
-                    if (entry.settled) return;
-                    entry.settled = true;
-                    deferred.reject(err);
-                  },
-                };
-                pendingRpcs.push(entry);
-                return deferred.promise;
-              },
-            }),
+        const makeStore = (optimistic: ReturnType<typeof createOptimisticStore>) => {
+          const daemon = fakeDaemon({
+            threads,
+            primaryThreads: threads,
+            locations: () => [workspace("w1")],
+            primaryLocations: () => [workspace("w1")],
+            projects: () => [project],
+            profiles: fakeProfiles(),
+            connState,
+            selectedId,
+            setSelectedId,
+            hostPool: fakeHostPool(),
+            createThread: (options) => {
+              if (
+                expectedReuse &&
+                options.rawThreadId === expectedReuse.agentId &&
+                options.clientMessageId === expectedReuse.msgId
+              ) {
+                totalReuses++;
+              }
+              const deferred = Promise.withResolvers<void>();
+              const id = ++rpcId;
+              const tid = options.rawThreadId;
+              const entry: PendingCreateRpc = {
+                id,
+                options,
+                threadId: tid,
+                settled: false,
+                resolve: () => {
+                  if (entry.settled) return;
+                  entry.settled = true;
+                  deferred.resolve();
+                },
+                reject: (err) => {
+                  if (entry.settled) return;
+                  entry.settled = true;
+                  deferred.reject(err);
+                },
+              };
+              pendingRpcs.push(entry);
+              return deferred.promise;
+            },
+          });
+          const hostRegistry = fakeHostRegistry(daemon, () => harnessCatalog);
+          return createNewThreadStore({
+            daemon,
+            hostRegistry,
             sidebar: {
               state: sidebarState,
               moveThreadToFolder: () => {},
@@ -167,8 +171,8 @@ describe("submitNewThreadDraft stateful fuzz", () => {
               expandSection: () => {},
             },
             optimistic,
-            harnessCatalog: () => harnessCatalog,
           });
+        };
 
         const { optimistic, store } = createRoot((d) => {
           disposers.push(d);

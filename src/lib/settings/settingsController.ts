@@ -1,14 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createRoot,
-  createSignal,
-  getOwner,
-  onCleanup,
-  runWithOwner,
-  untrack,
-} from "solid-js";
-import type { StoreAccessors } from "../storeAccessors";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RenWorkspace } from "@ren/client";
 import type {
   HostsSettingsData,
@@ -30,88 +20,18 @@ import {
   type HostIdInput,
   type RawIdInput,
 } from "../daemon/hostRef";
-import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
-import type { HarnessCatalogEntry } from "../harnesses/models";
-import { primaryHarnessCatalog } from "../harnesses/harnesses";
-import type { DaemonStore, RoutedRenDaemonClient } from "../daemon/daemon";
+import type { HostRegistry, HostState } from "../harnesses/hostScope";
+import type { DaemonStore } from "../daemon/daemon";
 import type { RegisterCloseGuard, SettingsCloseGuard } from "./settingsDirtyGuard";
 import { createProjectDefaultsFor, type ProjectDefaultsStore } from "../sidebar/sidebarStore";
 
-export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">) {
-  const [catalog, setCatalog] = createSignal(primaryHarnessCatalog.getCached());
-  const [loaded, setLoaded] = createSignal(false);
-  const [ready, setReady] = createSignal<HarnessCatalogEntry[]>([]);
-  let current: { client: RoutedRenDaemonClient; isCurrent: () => boolean } | null = null;
-  const load = (client: RoutedRenDaemonClient, isCurrent: () => boolean) => {
-    if (!isCurrent()) return;
-    void primaryHarnessCatalog.load(client, isCurrent).then((result) => {
-      if (!result || !isCurrent()) return;
-      const { entries, settled, loading } = result;
-      setCatalog(entries);
-      if (!settled) return;
-      setLoaded(true);
-      setReady((known) =>
-        entries.filter(
-          ({ provider: id }) =>
-            !loading.includes(id) || known.some((entry) => entry.provider === id),
-        ),
-      );
-    });
-  };
-
-  createEffect(daemon.getClient, (client) => {
-    if (!client) return undefined;
-    let cancelled = false;
-    const isCurrent = () => !cancelled;
-    current = { client, isCurrent };
-    const syncCatalog = () => load(client, isCurrent);
-    let waitingForReady = false;
-    const waitForReady = () => {
-      if (waitingForReady) return;
-      waitingForReady = true;
-      void client.providers
-        .waitForReady()
-        .then(syncCatalog)
-        .catch(() => {})
-        .finally(() => {
-          waitingForReady = false;
-        });
-    };
-    syncCatalog();
-    const unsub = client.providers.subscribe(syncCatalog, {
-      onRestored: () => {
-        syncCatalog();
-        if (!untrack(loaded)) waitForReady();
-      },
-    });
-    waitForReady();
-    return () => {
-      cancelled = true;
-      current = null;
-      if (!getOwner()) {
-        setLoaded(false);
-        setReady([]);
-      }
-      unsub();
-    };
-  });
-
-  return {
-    catalog,
-    loaded,
-    ready,
-    refresh: () => {
-      if (current) load(current.client, current.isCurrent);
-    },
-  };
-}
-
 interface SettingsControllerOptions {
-  daemon: Pick<DaemonStore, "getClient" | "getClientForHost" | "connect" | "profiles"> &
-    HostScopeDaemon;
+  daemon: Pick<
+    DaemonStore,
+    "getClient" | "getClientForHost" | "connect" | "profiles" | "hostPool" | "connState"
+  >;
   sidebar: ProjectDefaultsStore;
-  harnessCatalog: () => readonly HarnessCatalogEntry[];
-  refreshCatalog: () => void;
+  hostRegistry: HostRegistry;
   currentLocation: () => RenWorkspace | null;
   canOpenThread: (threadId: string) => boolean;
   openThread: (threadId: string) => void;
@@ -119,12 +39,10 @@ interface SettingsControllerOptions {
   isMobile: () => boolean;
 }
 
-export type SettingsController = StoreAccessors<ReturnType<typeof createSettingsController>>;
-
 const DEFAULT_SETTINGS_TAB: SettingsView = "general";
 
 export function createSettingsController(options: SettingsControllerOptions) {
-  const { daemon, sidebar } = options;
+  const { daemon, sidebar, hostRegistry } = options;
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const normalizeTab = (view: SettingsView) =>
@@ -160,12 +78,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
   let discardTab: SettingsView | SettingsEntryPage | null = null;
   let discardHostId: HostId | null | undefined = undefined;
 
-  const scope = createHostScope({
-    daemon,
-    hostId: selectedHostId,
-    primaryCatalog: options.harnessCatalog,
-    enabled: open,
-  });
+  const scope = hostRegistry.select({ hostId: selectedHostId, enabled: open });
   const activeHostContext = scope.context;
   const activeClient = scope.client;
   const activeConnected = scope.connected;
@@ -261,7 +174,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     if (!open()) setOpenedByKeyboard(byKeyboard);
     if (opener || !open()) returnFocusEl = opener;
     options.beforeOpen();
-    options.refreshCatalog();
+    hostRegistry.harnessCatalog.refresh();
     if (daemon.getClient() && !daemon.profiles.loaded()) {
       void daemon.profiles.refresh().catch(() => {});
     }
@@ -317,47 +230,30 @@ export function createSettingsController(options: SettingsControllerOptions) {
     (id) => !!daemon.getClientForHost(id),
   );
 
-  let disposeSchedules: (() => void) | undefined;
-  const schedulesOwner = createRoot((dispose) => {
-    disposeSchedules = dispose;
-    return getOwner();
-  });
-  onCleanup(() => disposeSchedules?.());
-  const schedulesByHost = new Map<HostId | null, SchedulesSettingsData>();
-
+  const scheduleBindings = new WeakMap<HostState, SchedulesSettingsData>();
   const schedulesForHost = (value: string): SchedulesSettingsData => {
     const selection = decodeHostValue(value);
     if (selection.kind === "unregistered") throw new Error(t("settings.schedules.initFailed"));
-    const { hostId } = selection;
-    const known = schedulesByHost.get(hostId);
+    const host = hostRegistry.get(selection.hostId);
+    const known = scheduleBindings.get(host);
     if (known) return known;
-    if (!schedulesOwner) throw new Error(t("settings.schedules.initFailed"));
-    const data = runWithOwner(schedulesOwner, () => createSchedulesData(hostId));
-    schedulesByHost.set(hostId, data);
-    return data;
-  };
-
-  const createSchedulesData = (hostId: HostId | null): SchedulesSettingsData => {
+    const hostId = host.id;
     const scopeRunThreadId = (rawId: RawIdInput) =>
       hostId ? toHostKey(hostId, rawId, daemon.hostPool.primaryHost()?.serverId ?? null) : rawId;
-    const context = createMemo(() => daemon.getHostContext(hostId));
-    const client = createMemo(() => context().client?.schedules ?? null);
-    const connected = createMemo(() => context().connected);
-    const readFile = createMemo(() => context().client?.readFile ?? null);
-    return {
+    const data: SchedulesSettingsData = {
       hostId,
       get readFile() {
-        return readFile();
+        return host.client()?.readFile ?? null;
       },
       get client() {
-        return client();
+        return host.client()?.schedules ?? null;
       },
       get clientEpoch() {
-        return daemon.epochForHost(hostId);
+        return host.epoch();
       },
       get connState() {
         const state = daemon.connState();
-        if (hostId && state === "connected" && !connected()) return "reconnecting";
+        if (hostId && state === "connected" && !host.connected()) return "reconnecting";
         return state;
       },
       get harnessCatalog() {
@@ -365,21 +261,23 @@ export function createSettingsController(options: SettingsControllerOptions) {
           ? selectedHostId() === hostId
             ? scope.remoteCatalog()
             : []
-          : options.harnessCatalog();
+          : hostRegistry.harnessCatalog.catalog();
       },
       get alternateAccounts() {
-        return context().alternateAccounts;
+        return host.session().alternateAccounts;
       },
       get profiles() {
-        return context().profiles.list();
+        return host.profiles();
       },
       get projects() {
-        return context().projects;
+        return host.session().projects;
       },
       canOpenThread: (threadId) => options.canOpenThread(scopeRunThreadId(threadId)),
       onReconnect: () => void daemon.connect(),
       onOpenThread: (threadId) => openScheduleThread(scopeRunThreadId(threadId)),
     };
+    scheduleBindings.set(host, data);
+    return data;
   };
 
   const profilesCwd = createMemo(() => {

@@ -1,9 +1,8 @@
-import { createCatalogRetry } from "../daemon/catalogRetry";
-import { relativeHost, type HostId, type HostInfo } from "../daemon/hostRef";
-import { createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import { createCatalogLease, type HostCatalog } from "./hostCatalog";
+import type { HostId, HostInfo } from "../daemon/hostRef";
+import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { registeredAlternateAccounts } from "./accountRegistry";
-import { hostHarnessCatalog } from "./harnesses";
 import type { AlternateAccount } from "../daemon/hostRouting";
 import {
   describeHostStatus,
@@ -33,7 +32,7 @@ export type HostScopeDaemon = Pick<
 
 type RetryingPeer = Pick<HostSummary, "enabled" | "status" | "nextRetryAt">;
 
-export type OfflineHostPresentation =
+type OfflineHostPresentation =
   | { kind: "connecting"; message: string }
   | { kind: "retrying"; message: string }
   | { kind: "offline"; message: string };
@@ -67,37 +66,24 @@ export function createHostStatus(host: Accessor<HostInfo | null>) {
   });
 }
 
-export function createOfflineHost(
-  daemon: Pick<HostScopeDaemon, "hostPool" | "connState">,
-  hostId: Accessor<HostId | null>,
-) {
+function createOfflineHost(daemon: HostScopeDaemon, id: HostId | null) {
   const pool = daemon.hostPool;
   const unavailable = createMemo(() => {
-    const id = relativeHost(hostId(), pool.primaryHost()?.serverId);
     if (!id || daemon.connState() !== "connected") return null;
     const { host, route } = pool.peerSnapshot(id);
-    return route ? null : { id, host };
+    return route ? null : { host };
   });
-  const offlineHostId = createMemo(() => unavailable()?.id ?? null);
   const offlinePeer = createMemo(() => unavailable()?.host ?? null);
-  const offlineNowMs = createOfflineRetryClock(offlinePeer);
-  const describeOffline = (countdown: boolean) => {
-    const id = offlineHostId();
-    if (!id) return null;
-    return describeOfflineHost(pool.hostLabelFor(id), offlinePeer(), offlineNowMs(), countdown);
-  };
-  const presentation = createMemo(() => describeOffline(true));
-  return { offlineHostId, offlinePeer, presentation, describeOffline };
+  const now = createOfflineRetryClock(offlinePeer);
+  const describeOffline = (countdown: boolean) =>
+    id && unavailable()
+      ? describeOfflineHost(pool.hostLabelFor(id), offlinePeer(), now(), countdown)
+      : null;
+  const offlinePresentation = createMemo(() => describeOffline(true));
+  return { offlinePeer, offlinePresentation, describeOffline };
 }
 
 type ScopeClient = RenDaemonClient | RoutedRenDaemonClient;
-
-interface HostScopeOptions {
-  daemon: HostScopeDaemon;
-  hostId: Accessor<HostId | null>;
-  primaryCatalog: Accessor<readonly HarnessCatalogEntry[]>;
-  enabled?: Accessor<boolean>;
-}
 
 export interface HostScope<T extends ScopeClient = RenDaemonClient> {
   hostId: Accessor<HostId | null>;
@@ -117,73 +103,14 @@ export interface HostScope<T extends ScopeClient = RenDaemonClient> {
   offlineConnecting: Accessor<boolean>;
 }
 
-function createRemoteCatalog(client: ScopeClient) {
-  const cache = hostHarnessCatalog(client);
-  const [entries, setEntries] = createSignal<readonly HarnessCatalogEntry[]>(cache.getCached());
-  const [loaded, setLoaded] = createSignal(false);
-  let consumers = 0;
-  const isCurrent = () => consumers > 0;
-  const retry = createCatalogRetry(() => load());
-  const load = () => {
-    if (!isCurrent()) return;
-    void cache.load(client, isCurrent).then((result) => {
-      if (!result || !isCurrent()) return;
-      setEntries(result.entries);
-      if (result.settled) {
-        retry.reset();
-        setLoaded(true);
-      } else retry.schedule();
-    });
-  };
-  const sync = () => {
-    retry.reset();
-    load();
-  };
-  const unsubscribe = client.providers.subscribe(sync, { onRestored: sync });
-  const retain = () => {
-    if (++consumers === 1 || retry.waiting()) sync();
-    onCleanup(() => {
-      if (--consumers === 0) {
-        retry.reset();
-        remoteCatalogs.delete(client.providers);
-        unsubscribe();
-      }
-    });
-  };
-  return { entries, loaded, retain };
-}
-
-const remoteCatalogs = new WeakMap<
-  RenDaemonClient["providers"],
-  ReturnType<typeof createRemoteCatalog>
->();
-
-function observeRemoteCatalog(client: ScopeClient) {
-  let catalog = remoteCatalogs.get(client.providers);
-  if (!catalog) {
-    catalog = createRemoteCatalog(client);
-    remoteCatalogs.set(client.providers, catalog);
-  }
-  catalog.retain();
-  return catalog;
-}
-
-export function createHostScope<T extends ScopeClient>(
-  options: HostScopeOptions & { client: Accessor<T | null> },
-): HostScope<T>;
-export function createHostScope(options: HostScopeOptions & { client?: never }): HostScope;
-export function createHostScope(
-  options: HostScopeOptions & { client?: Accessor<ScopeClient | null> },
-): HostScope<ScopeClient> {
-  const { daemon, hostId } = options;
+export function createHostState(daemon: HostScopeDaemon, id: HostId | null, primary: HostCatalog) {
   const pool = daemon.hostPool;
-  const context = createMemo(() => daemon.getHostContext(hostId()));
-  const contextClient = createMemo(() => context().client);
-  const client = options.client ?? contextClient;
-  const connected = createMemo(() => context().connected);
-  const epoch = createMemo(() => daemon.epochForHost(hostId()));
+  const session = createMemo(() => daemon.getHostContext(id));
+  const client = createMemo(() => session().client);
+  const connected = createMemo(() => session().connected);
+  const epoch = createMemo(() => daemon.epochForHost(id));
   const alternateAccounts = createMemo(() => {
-    const host = context();
+    const host = session();
     if (!host.isPrimary || host.alternateAccounts.length) return host.alternateAccounts;
     return registeredAlternateAccounts().map((account) => ({
       ...account,
@@ -191,84 +118,138 @@ export function createHostScope(
       configDir: null,
     }));
   });
-  const profiles = createMemo(() => context().profiles.list());
+  const profiles = createMemo(() => session().profiles.list());
 
-  const remoteHost = createMemo(() => ((options.enabled?.() ?? true) ? hostId() : null));
-  const remoteClient = createMemo(() => (remoteHost() ? client() : null));
-  const remote = createMemo(() => {
-    const reachable = remoteClient();
-    return reachable ? untrack(() => observeRemoteCatalog(reachable)) : null;
+  const catalog = createMemo<(() => HostCatalog) | null>(() => {
+    if (!id) return () => primary;
+    const active = client();
+    return active ? createCatalogLease(active) : null;
   });
-  const snapshot = createMemo<{
-    id: HostId;
-    entries: readonly HarnessCatalogEntry[];
-    loaded: boolean;
-  } | null>((prev) => {
-    const id = remoteHost();
-    if (!id) return null;
-    const live = remote();
-    const previous = prev?.id === id ? prev : null;
-    if (!live) return previous;
-    const entries = live.entries();
-    const loaded = live.loaded();
-    return { id, entries: loaded || entries.length ? entries : (previous?.entries ?? []), loaded };
-  });
-  const remoteCatalog = createMemo(() => snapshot()?.entries ?? []);
-  const remoteCatalogLoaded = () => snapshot()?.loaded ?? false;
-  const catalog = createMemo(() => (hostId() ? remoteCatalog() : options.primaryCatalog()));
-
-  const hostLabel = createMemo(() => {
-    const id = hostId();
-    return id && pool.multiHostActive() ? pool.hostLabelFor(id) : null;
-  });
-  const { offlineHostId, offlinePeer, presentation, describeOffline } = createOfflineHost(
-    daemon,
-    hostId,
-  );
-  const reconnectHost = createMemo<HostId | null>((prev) => {
-    const id = hostId();
-    if (connected() || daemon.connState() === "reconnecting") return id;
-    return id === prev && presentation()?.kind === "connecting" ? id : null;
-  });
-  const connectingHost = createMemo(() =>
-    presentation()?.kind === "connecting" ? offlineHostId() : null,
-  );
-  const showConnecting = createMemo(() => {
-    const id = connectingHost();
-    if (!id) return null;
-    const routing = createMemo(() => offlinePeer()?.status === "online");
-    const showRoute = createDelayedPending(routing, PEER_RECONNECT_NOTICE_DELAY_MS);
-    const showLink = createDelayedPending(() => !routing(), RECONNECT_NOTICE_DELAY_MS);
-    return createMemo(
-      (shown = false) => shown || (routing() ? showRoute() : reconnectHost() !== id || showLink()),
-    );
-  });
-  const offline = createMemo(() => (showConnecting()?.() === false ? null : presentation()));
-  const offlineNotice = createMemo(() => offline()?.message ?? null);
-  const offlinePlaceholder = createMemo(() =>
-    offline() ? (describeOffline(false)?.message ?? null) : null,
-  );
-  const offlineConnecting = createMemo(() => offline()?.kind === "connecting");
-  const offlineBusy = createMemo(() => {
-    const state = offline();
-    return state !== null && state.kind !== "offline";
-  });
-
+  const retainCatalog = () => {
+    const retain = catalog();
+    return retain ? untrack(retain) : null;
+  };
+  const hostLabel = createMemo(() => (id && pool.multiHostActive() ? pool.hostLabelFor(id) : null));
+  const pluginClient = createMemo(() => client()?.admin ?? null);
   return {
-    hostId,
+    id,
+    session,
     client,
     connected,
     epoch,
-    context,
-    catalog,
-    remoteCatalog,
-    remoteCatalogLoaded,
-    alternateAccounts,
     profiles,
+    alternateAccounts,
+    retainCatalog,
     hostLabel,
-    offlineNotice,
-    offlinePlaceholder,
-    offlineBusy,
-    offlineConnecting,
+    pluginClient,
+    ...createOfflineHost(daemon, id),
   };
+}
+
+export type HostState = ReturnType<typeof createHostState>;
+export interface HostRegistry {
+  get: (id: HostId | null) => HostState;
+  harnessCatalog: HostCatalog;
+  select: ReturnType<typeof createHostSelector>;
+}
+
+export function createHostSelector(daemon: HostScopeDaemon, get: HostRegistry["get"]) {
+  type Selection = { hostId: Accessor<HostId | null>; enabled?: Accessor<boolean> };
+  function select<T extends ScopeClient>(
+    options: Selection & { client: Accessor<T | null> },
+  ): HostScope<T>;
+  function select(options: Selection & { client?: never }): HostScope;
+  function select({
+    hostId,
+    client: routed,
+    enabled,
+  }: Selection & { client?: Accessor<ScopeClient | null> }): HostScope<ScopeClient> {
+    const host = createMemo(() => get(hostId()));
+    const context = () => host().session();
+    const raw = createMemo(() => host().client());
+    const client = routed ?? raw;
+    const connected = createMemo(() => host().connected());
+    const epoch = createMemo(() => host().epoch());
+    const alternateAccounts = () => host().alternateAccounts();
+    const profiles = () => host().profiles();
+    const enabledHost = createMemo(() => {
+      const current = host();
+      return !current.id || (enabled?.() ?? true) ? current : null;
+    });
+    const catalogSync = createMemo(() => enabledHost()?.retainCatalog());
+    const snapshot = createMemo<{
+      id: HostId;
+      entries: readonly HarnessCatalogEntry[];
+      loaded: boolean;
+    } | null>((prev) => {
+      const id = enabledHost()?.id;
+      if (!id) return null;
+      const live = catalogSync();
+      const previous = prev?.id === id ? prev : null;
+      if (!live) return previous;
+      const entries = live.catalog();
+      const loaded = live.loaded();
+      return {
+        id,
+        entries: loaded || entries.length ? entries : (previous?.entries ?? []),
+        loaded,
+      };
+    });
+    const remoteCatalog = createMemo(() => snapshot()?.entries ?? []);
+    const remoteCatalogLoaded = () => snapshot()?.loaded ?? false;
+    const catalog = createMemo(() =>
+      host().id ? remoteCatalog() : (catalogSync()?.catalog() ?? []),
+    );
+    const hostLabel = () => host().hostLabel();
+    const presentation = () => host().offlinePresentation();
+    const offlinePeer = () => host().offlinePeer();
+    const reconnectHost = createMemo<HostId | null>((prev) => {
+      const id = hostId();
+      if (connected() || daemon.connState() === "reconnecting") return id;
+      return id === prev && presentation()?.kind === "connecting" ? id : null;
+    });
+    const connectingHost = createMemo(() =>
+      presentation()?.kind === "connecting" ? host().id : null,
+    );
+    const showConnecting = createMemo(() => {
+      const id = connectingHost();
+      if (!id) return null;
+      const routing = createMemo(() => offlinePeer()?.status === "online");
+      const showRoute = createDelayedPending(routing, PEER_RECONNECT_NOTICE_DELAY_MS);
+      const showLink = createDelayedPending(() => !routing(), RECONNECT_NOTICE_DELAY_MS);
+      return createMemo(
+        (shown = false) =>
+          shown || (routing() ? showRoute() : reconnectHost() !== id || showLink()),
+      );
+    });
+    const offline = createMemo(() => (showConnecting()?.() === false ? null : presentation()));
+    const offlineNotice = createMemo(() => offline()?.message ?? null);
+    const offlinePlaceholder = createMemo(() =>
+      offline() ? (host().describeOffline(false)?.message ?? null) : null,
+    );
+    const offlineConnecting = createMemo(() => offline()?.kind === "connecting");
+    const offlineBusy = createMemo(() => {
+      const state = offline();
+      return state !== null && state.kind !== "offline";
+    });
+
+    return {
+      hostId,
+      client,
+      connected,
+      epoch,
+      context,
+      catalog,
+      remoteCatalog,
+      remoteCatalogLoaded,
+      alternateAccounts,
+      profiles,
+      hostLabel,
+      offlineNotice,
+      offlinePlaceholder,
+      offlineBusy,
+      offlineConnecting,
+    };
+  }
+  return select;
 }

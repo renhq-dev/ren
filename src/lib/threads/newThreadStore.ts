@@ -21,12 +21,11 @@ import type { DaemonStore } from "../daemon/daemon";
 import { hostIdFromKey, asHostKey, type HostId } from "../daemon/hostRef";
 import type { Profile } from "../daemon/profileRecords";
 import { threadDisplayName } from "../daemon/threads";
-import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
+import type { HostRegistry } from "../harnesses/hostScope";
 import {
   formatHarnessLabel,
   pickDefaultModel,
   resolveModelReasoningOption,
-  type HarnessCatalogEntry,
 } from "../harnesses/models";
 import type { OptionValues } from "../harnesses/options";
 import { matchProfile } from "../harnesses/profiles";
@@ -86,13 +85,13 @@ interface NewThreadStoreOptions {
     | "setSelectedId"
     | "getRoutedClientForHost"
     | "getClientForHost"
+    | "hostPool"
     | "primaryHostId"
     | "remoteHostId"
-  > &
-    HostScopeDaemon & {
-      buildForkContext?: DaemonStore["buildForkContext"];
-      createThread: (options: CreateThreadOptions) => Promise<void>;
-    };
+  > & {
+    buildForkContext?: DaemonStore["buildForkContext"];
+    createThread: (options: CreateThreadOptions) => Promise<void>;
+  };
   sidebar: Pick<
     SidebarStore,
     | "state"
@@ -108,8 +107,7 @@ interface NewThreadStoreOptions {
     peer?: SidebarStore["peer"];
   };
   optimistic: OptimisticStore;
-  harnessCatalog: () => readonly HarnessCatalogEntry[];
-  harnessesSettled?: () => boolean;
+  hostRegistry: HostRegistry;
   locationsSettled?: () => boolean;
   draftPresented?: () => boolean;
   initiallyOpen?: boolean;
@@ -253,6 +251,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     draftProject,
   } = createDraftLocation({
     daemon,
+    hostRegistry: options.hostRegistry,
     sidebar,
     draft,
     draftShown,
@@ -282,17 +281,12 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkSourceRef() !== null,
   );
   const draftClient = createMemo(() => daemon.getRoutedClientForHost(newThreadHostId()));
-  const hostScope = createHostScope({
-    daemon,
-    hostId: newThreadHostId,
-    client: draftClient,
-    primaryCatalog: options.harnessCatalog,
-  });
+  const hostScope = options.hostRegistry.select({ hostId: newThreadHostId, client: draftClient });
+  const primary = options.hostRegistry.harnessCatalog;
 
-  const harnessCatalog = () =>
-    activeHostId() ? hostScope.remoteCatalog() : options.harnessCatalog();
+  const harnessCatalog = () => (activeHostId() ? hostScope.remoteCatalog() : primary.catalog());
   const harnessesSettled = () =>
-    activeHostId() ? hostScope.remoteCatalogLoaded() : (options.harnessesSettled?.() ?? true);
+    activeHostId() ? hostScope.remoteCatalogLoaded() : primary.loaded();
 
   const movedFolderId = createMemo(() => {
     const d = draft();

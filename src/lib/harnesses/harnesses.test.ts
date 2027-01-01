@@ -1,8 +1,8 @@
 import { asHostId, type HostId } from "../daemon/hostRef";
 import { flush, createRoot, createSignal } from "solid-js";
 import { must } from "../../test/assert";
-import { fakeDaemon } from "../../test/fakeDaemon";
-import { createHostScope } from "./hostScope";
+import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHarnessEntry } from "./models";
 import type { RenDaemonClient } from "../daemon/daemon";
@@ -50,14 +50,14 @@ describe("harnesses contract", () => {
     vi.resetModules();
     await (await import("../i18n/runtime")).initI18n();
     const { createRoot, createSignal, flush } = await import("solid-js");
-    const { createHostScope } = await import("./hostScope");
+    const { fakeHostRegistry } = await import("../../test/fakeHostRegistry");
     const { fakeDaemon } = await import("../../test/fakeDaemon");
     const { resolveParentHarness, resolveModelBrand } = await import("./models");
     expect(resolveParentHarness("codex-work")).toBe("codex");
     expect(resolveModelBrand("private", "codex-work")).toBe("openai");
     const { dispose, scope, setHostId } = createRoot((dispose) => {
       const [hostId, setHostId] = createSignal<HostId | null>(null);
-      const scope = createHostScope({ daemon: fakeDaemon(), hostId, primaryCatalog: () => [] });
+      const scope = fakeHostRegistry(fakeDaemon()).select({ hostId });
       return { dispose, scope, setHostId };
     });
     expect(scope.alternateAccounts()).toMatchObject([
@@ -214,14 +214,17 @@ describe("harnesses contract", () => {
     const first = client(providers);
     const second = client(providers);
     const [active, setActive] = createSignal(first);
+    const { registry, dispose } = createRoot((dispose) => ({
+      registry: fakeHostRegistry(
+        fakeDaemon({
+          hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("gpu", active())] }),
+        }),
+      ),
+      dispose,
+    }));
     const mount = (getClient: () => RenDaemonClient = active) =>
       createRoot((dispose) => ({
-        scope: createHostScope({
-          daemon: fakeDaemon(),
-          client: getClient,
-          hostId: () => asHostId("gpu"),
-          primaryCatalog: () => [],
-        }),
+        scope: registry.select({ hostId: () => asHostId("gpu"), client: getClient }),
         dispose,
       }));
     const routed = { ...first };
@@ -255,6 +258,7 @@ describe("harnesses contract", () => {
     expect(c.scope.catalog()).toBe(b.scope.catalog());
     b.dispose();
     c.dispose();
+    dispose();
     flush();
     expect(release).toHaveBeenCalledTimes(2);
   });

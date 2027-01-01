@@ -1,3 +1,4 @@
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { asHostId, type HostId } from "../daemon/hostRef";
 import { createEffect, createRoot, createSignal, flush as flushSolid } from "solid-js";
 import type { RenProject, RenWorkspace } from "@ren/client";
@@ -5,11 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
-import { createHostScope } from "../harnesses/hostScope";
-import { createHarnessCatalogSync, createSettingsController } from "./settingsController";
+import { createPrimaryCatalog } from "../harnesses/hostCatalog";
+import { createSettingsController } from "./settingsController";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setDefaultProject, setProjectDefault, type SidebarState } from "../sidebar/sidebar";
-import { createSidebarStore } from "../sidebar/sidebarStore";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubFrames } from "../../test/domStubs";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
@@ -77,7 +77,7 @@ function fakeClient() {
   };
 }
 
-describe("createHarnessCatalogSync", () => {
+describe("createPrimaryCatalog", () => {
   afterEach(() => {
     catalogs.pending.length = 0;
   });
@@ -89,7 +89,7 @@ describe("createHarnessCatalogSync", () => {
       const [client, setClient] = createSignal<RenDaemonClient | null>(null);
       const [conn, setConn] = createSignal<DaemonConnState>("connecting");
       return {
-        sync: createHarnessCatalogSync(fakeDaemon({ getClient: client, connState: conn })),
+        sync: createPrimaryCatalog(fakeDaemon({ getClient: client, connState: conn }).getClient),
         setClient: (next: RenDaemonClient | null) => {
           setClient(next);
           flushSolid();
@@ -144,7 +144,9 @@ describe("createHarnessCatalogSync", () => {
       const [currentClient, setClient] = createSignal<RenDaemonClient | null>(client);
       const [conn, setConn] = createSignal<DaemonConnState>("connected");
       return {
-        sync: createHarnessCatalogSync(fakeDaemon({ getClient: currentClient, connState: conn })),
+        sync: createPrimaryCatalog(
+          fakeDaemon({ getClient: currentClient, connState: conn }).getClient,
+        ),
         setClient: (next: RenDaemonClient | null) => {
           setClient(next);
           flushSolid();
@@ -191,7 +193,7 @@ describe("createHarnessCatalogSync", () => {
     const { sync, setClient, dispose } = createRoot((dispose) => {
       const [currentClient, setClient] = createSignal<RenDaemonClient | null>(firstClient);
       return {
-        sync: createHarnessCatalogSync(fakeDaemon({ getClient: currentClient })),
+        sync: createPrimaryCatalog(fakeDaemon({ getClient: currentClient }).getClient),
         setClient: (next: RenDaemonClient | null) => {
           setClient(next);
           flushSolid();
@@ -245,7 +247,7 @@ describe("createHarnessCatalogSync", () => {
     } as unknown as RenDaemonClient;
 
     const { dispose } = createRoot((dispose) => {
-      createHarnessCatalogSync(fakeDaemon({ getClient: () => client }));
+      createPrimaryCatalog(fakeDaemon({ getClient: () => client }).getClient);
       return { dispose };
     });
     flushSolid();
@@ -295,51 +297,55 @@ describe("createSettingsController", () => {
             ),
           ]
         : [];
-      const { peer } = createSidebarStore(
-        () => null,
-        () => channels,
+      const daemon = fakeDaemon({
+        getClient: () =>
+          options.client === false
+            ? null
+            : ({
+                schedules: "schedules",
+                providers: { subscribe: () => () => {} },
+              } as unknown as RenDaemonClient),
+        locations: () => [{ workspaceDirectory: "/first" }] as unknown as RenWorkspace[],
+        profiles: fakeProfiles({
+          loaded: () => options.profilesLoaded ?? false,
+          refresh: refreshProfiles,
+        }),
+        hostPool: fakeHostPool(
+          options.onlinePeer
+            ? {
+                hosts: () =>
+                  !registered()
+                    ? []
+                    : ([
+                        {
+                          registrationId: "reg",
+                          serverId: options.onlinePeer!,
+                          label: "Peer",
+                          hostname: null,
+                          url: "http://peer",
+                          enabled: true,
+                          status: online() ? "online" : "offline",
+                          nextRetryAt: null,
+                          lastError: null,
+                        },
+                      ] as never),
+                connectedChannels: () => (online() && registered() ? channels : []),
+                removeHost: async () => {},
+              }
+            : {},
+        ),
+      });
+      const hostRegistry = fakeHostRegistry(
+        daemon,
+        () => [entry("claude")],
+        undefined,
+        refreshCatalog,
       );
       const settings = createSettingsController({
-        daemon: fakeDaemon({
-          getClient: () =>
-            options.client === false
-              ? null
-              : ({
-                  schedules: "schedules",
-                  providers: { subscribe: () => () => {} },
-                } as unknown as RenDaemonClient),
-          locations: () => [{ workspaceDirectory: "/first" }] as unknown as RenWorkspace[],
-          profiles: fakeProfiles({
-            loaded: () => options.profilesLoaded ?? false,
-            refresh: refreshProfiles,
-          }),
-          hostPool: fakeHostPool(
-            options.onlinePeer
-              ? {
-                  hosts: () =>
-                    !registered()
-                      ? []
-                      : ([
-                          {
-                            registrationId: "reg",
-                            serverId: options.onlinePeer!,
-                            label: "Peer",
-                            hostname: null,
-                            url: "http://peer",
-                            enabled: true,
-                            status: online() ? "online" : "offline",
-                            nextRetryAt: null,
-                            lastError: null,
-                          },
-                        ] as never),
-                  connectedChannels: () => (online() && registered() ? channels : []),
-                  removeHost: async () => {},
-                }
-              : {},
-          ),
-        }),
+        daemon,
+        hostRegistry,
         sidebar: {
-          peer,
+          peer: hostRegistry.sidebar.peer,
           state,
           setDefaultProject: (id) => {
             setState(setDefaultProject(state(), id));
@@ -352,8 +358,6 @@ describe("createSettingsController", () => {
             flushSolid();
           },
         },
-        harnessCatalog: () => [entry("claude")],
-        refreshCatalog,
         currentLocation: workspace,
         canOpenThread: (id) => id === "a",
         openThread,
@@ -699,13 +703,16 @@ describe("settings host accessors & remote catalog", () => {
     const count = (key: string) => () => void (runs[key] = (runs[key] ?? 0) + 1);
     const dispose = createRoot((disposeRoot) => {
       const [state, setState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
+      const daemon = fakeDaemon({
+        getClient: () => client,
+        connState,
+        projects,
+        locations: () => [{ workspaceDirectory: "/Users/me/app" }] as unknown as RenWorkspace[],
+      });
+      const hostRegistry = fakeHostRegistry(daemon);
       const settings = createSettingsController({
-        daemon: fakeDaemon({
-          getClient: () => client,
-          connState,
-          projects,
-          locations: () => [{ workspaceDirectory: "/Users/me/app" }] as unknown as RenWorkspace[],
-        }),
+        daemon,
+        hostRegistry,
         sidebar: {
           state,
           setDefaultProject: () => {},
@@ -714,8 +721,6 @@ describe("settings host accessors & remote catalog", () => {
           setProjectDefault: (projectId, value) =>
             setState(setProjectDefault(state(), projectId, value)),
         },
-        harnessCatalog: () => [],
-        refreshCatalog: () => {},
         currentLocation: () =>
           ({ id: "srv_gpu:w1", workspaceDirectory: "/home/peer/ren" }) as unknown as RenWorkspace,
         canOpenThread: () => false,
@@ -759,17 +764,15 @@ describe("settings host accessors & remote catalog", () => {
     const { hostCatalog, setHostId, setEnabled, dispose } = createRoot((dispose) => {
       const [hostId, setHostId] = createSignal<HostId | null>(null);
       const [enabled, setEnabled] = createSignal(false);
-      const hostCatalog = createHostScope({
-        daemon: fakeDaemon({
+      const hostCatalog = fakeHostRegistry(
+        fakeDaemon({
           hostPool: fakeHostPool({
             connectedChannels: () => [fakePeer("srv_remote", peer.client)],
           }),
           getClient: () => peer.client,
         }),
-        hostId,
-        primaryCatalog: () => primaryEntries,
-        enabled,
-      });
+        () => primaryEntries,
+      ).select({ hostId, enabled });
       return { hostCatalog, setHostId, setEnabled, dispose };
     });
     flushSolid();

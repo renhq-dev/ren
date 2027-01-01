@@ -1,3 +1,4 @@
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,7 +41,6 @@ import {
   setThreadUnread,
 } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
-import { createSidebarStore } from "../sidebar/sidebarStore";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { must } from "../../test/assert";
@@ -220,47 +220,50 @@ function setup(
     if (opts.secondPeer) peers.push(opts.secondPeer);
     const [online, setOnline] = createSignal(true);
     const [registered, setRegistered] = createSignal(true);
-    const { peer } = createSidebarStore(
-      () => null,
-      () => peers,
+    const daemon = fakeDaemon({
+      getClient: () => hostClient([]),
+      hostPool: fakeHostPool({
+        loaded: poolLoaded,
+        ...(opts.primaryHost && { primaryHost: opts.primaryHost }),
+        connectedChannels: () => (registered() && online() && channelReady() ? peers : []),
+        hosts: () =>
+          registered()
+            ? peers.map(({ hostId }) => ({
+                registrationId: hostId,
+                serverId: hostId,
+                label: hostId,
+                source: { id: "manual", key: hostId },
+                metadata: {},
+                enabled: true,
+                status: online() ? "online" : "offline",
+                targetDescription: hostId,
+                lastOnlineAt: null,
+                nextRetryAt: null,
+                error: null,
+              }))
+            : [],
+      }),
+      threads: agents,
+      locations: workspaces,
+      projects,
+      profiles: fakeProfiles({ list: profiles }),
+      connState,
+      selectedId,
+      setSelectedId,
+      ...(opts.buildForkContext ? { buildForkContext: opts.buildForkContext } : {}),
+      createThread: (options) =>
+        new Promise<void>((resolve, reject) => calls.push({ options, resolve, reject })),
+    });
+    const hostRegistry = fakeHostRegistry(
+      daemon,
+      () => harnesses(),
+      () => harnessesSettled(),
     );
     const store = createNewThreadStore({
-      daemon: fakeDaemon({
-        getClient: () => hostClient([]),
-        hostPool: fakeHostPool({
-          loaded: poolLoaded,
-          ...(opts.primaryHost && { primaryHost: opts.primaryHost }),
-          connectedChannels: () => (registered() && online() && channelReady() ? peers : []),
-          hosts: () =>
-            registered()
-              ? peers.map(({ hostId }) => ({
-                  registrationId: hostId,
-                  serverId: hostId,
-                  label: hostId,
-                  source: { id: "manual", key: hostId },
-                  metadata: {},
-                  enabled: true,
-                  status: online() ? "online" : "offline",
-                  targetDescription: hostId,
-                  lastOnlineAt: null,
-                  nextRetryAt: null,
-                  error: null,
-                }))
-              : [],
-        }),
-        threads: agents,
-        locations: workspaces,
-        projects,
-        profiles: fakeProfiles({ list: profiles }),
-        connState,
-        selectedId,
-        setSelectedId,
-        ...(opts.buildForkContext ? { buildForkContext: opts.buildForkContext } : {}),
-        createThread: (options) =>
-          new Promise<void>((resolve, reject) => calls.push({ options, resolve, reject })),
-      }),
+      daemon,
+      hostRegistry,
       sidebar: {
-        peer,
+        peer: hostRegistry.sidebar.peer,
         state: sidebarState,
         moveThreadToFolder: (threadId, folderId) =>
           void setSidebarState((cur) => moveThreadToFolder(cur, threadId, folderId)),
@@ -277,8 +280,6 @@ function setup(
         initialSettled: sidebarSettled,
       },
       optimistic,
-      harnessCatalog: harnesses,
-      harnessesSettled,
       locationsSettled,
     });
     const startThread = (text: string) => {
@@ -311,7 +312,7 @@ function setup(
       setChannelReady,
       setCatalogReady,
       plugin,
-      peer,
+      peer: hostRegistry.sidebar.peer,
       setConnState,
       setAgents,
       setWorkspaces,

@@ -1,3 +1,4 @@
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import {
   DEFAULT_SIDEBAR_STATE,
@@ -743,22 +744,25 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             const peers = [
               fakePeer("srv_gpu", hostClient(remoteCatalog), { projects: remoteProjects }),
             ];
+            const daemon = fakeDaemon({
+              getClient: () => hostClient([]),
+              hostPool: fakeHostPool({ connectedChannels: () => peers }),
+              threads: agents,
+              locations: workspaces,
+              projects,
+              profiles: fakeProfiles({ list: profiles }),
+              connState,
+              selectedId,
+              setSelectedId,
+              createThread: async (options) => {
+                calls.push(options);
+                throw new Error("simulated failure");
+              },
+            });
+            const hostRegistry = fakeHostRegistry(daemon, harnesses);
             const store = createNewThreadStore({
-              daemon: fakeDaemon({
-                getClient: () => hostClient([]),
-                hostPool: fakeHostPool({ connectedChannels: () => peers }),
-                threads: agents,
-                locations: workspaces,
-                projects,
-                profiles: fakeProfiles({ list: profiles }),
-                connState,
-                selectedId,
-                setSelectedId,
-                createThread: async (options) => {
-                  calls.push(options);
-                  throw new Error("simulated failure");
-                },
-              }),
+              daemon,
+              hostRegistry,
               sidebar: {
                 state: sidebarState,
                 moveThreadToFolder: (tid, fid) =>
@@ -775,8 +779,6 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                 initialSettled: () => true,
               },
               optimistic,
-              harnessCatalog: harnesses,
-              harnessesSettled: () => true,
               locationsSettled: () => true,
             });
             return {

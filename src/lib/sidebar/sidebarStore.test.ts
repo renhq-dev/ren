@@ -1,7 +1,8 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
-import { fakePeer } from "../../test/fakeDaemon";
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
+import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import type { RenDaemonClient } from "../daemon/client";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
@@ -85,7 +86,9 @@ describe("createSidebarStore", () => {
     });
     const [channels, setChannels] = createSignal<ReturnType<typeof fakePeer>[]>([]);
     const { store, dispose } = createRoot((dispose) => ({
-      store: createSidebarStore(() => null, channels),
+      store: fakeHostRegistry(
+        fakeDaemon({ hostPool: fakeHostPool({ connectedChannels: channels }) }),
+      ).sidebar,
       dispose,
     }));
     flush();

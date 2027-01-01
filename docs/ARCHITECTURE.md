@@ -61,7 +61,7 @@ Never read/open another host's paths or IDs locally.
 
 ### Several hosts
 
-- Hide host chrome without peers. Memoize Settings `client`/`connected` from fresh `getHostContext` objects.
+- Hide host chrome without peers. `hostRegistry.get(id)` shares session, profiles, sidebar sync and offline status per host. Use its stable `client` and `connected` accessors as fetch keys. `hostRegistry.select` retains the live harness catalog and times reconnect notices per view.
 - `peerEpoch` tracks joins, leaves and connectivity. `epochForHost` adds a peer's epoch to `clientEpoch`. `observeHosts` keys subscriptions by host and client.
 - Use `connectedChannels` for live peers. `listedChannels` shows rows on `listsSettled` (errors count) with up to `PEER_GRACE_MS` on drop for enabled peers. Channel `catalogLoaded` needs authoritative threads and locations plus a successful project list.
 - `peerSnapshot` separates `route` and `display` from [navigation, selection and usage retention](TESTING.md#multi-host).

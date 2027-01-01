@@ -2,7 +2,7 @@ import { asHostId, type HostId } from "../daemon/hostRef";
 import { flush as flushSolid, createRoot, createSignal } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHostScope } from "./hostScope";
+import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import type { HarnessCatalogEntry } from "./models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -62,7 +62,7 @@ const daemonWithPeer = (client: RenDaemonClient) =>
     hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", client)] }),
   });
 
-describe("createHostScope", () => {
+describe("hostRegistry.select", () => {
   afterEach(() => {
     catalogs.pending.length = 0;
     catalogs.cached = [];
@@ -78,10 +78,8 @@ describe("createHostScope", () => {
       for (const update of listeners) update();
     };
     await createRoot(async (dispose) => {
-      const { catalog } = createHostScope({
-        daemon: daemonWithPeer(client),
+      const { catalog } = fakeHostRegistry(daemonWithPeer(client)).select({
         hostId: () => asHostId("srv_gpu"),
-        primaryCatalog: () => [],
       });
       await flush();
       expect(catalogs.pending.length).toBe(2);
@@ -97,10 +95,8 @@ describe("createHostScope", () => {
     vi.useFakeTimers();
     const peer = fakeClient();
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({
-        daemon: daemonWithPeer(peer.client),
+      scope: fakeHostRegistry(daemonWithPeer(peer.client)).select({
         hostId: () => asHostId("srv_gpu"),
-        primaryCatalog: () => [],
       }),
       dispose,
     }));
@@ -123,12 +119,15 @@ describe("createHostScope", () => {
   it("retries a shared catalog when another consumer opens after bounded retries", async () => {
     vi.useFakeTimers();
     const { client } = fakeClient();
-    const options = {
-      daemon: daemonWithPeer(client),
-      hostId: () => asHostId("srv_gpu"),
-      primaryCatalog: () => [],
-    };
-    const observe = () => createRoot((dispose) => ({ scope: createHostScope(options), dispose }));
+    const { registry, dispose } = createRoot((dispose) => ({
+      registry: fakeHostRegistry(daemonWithPeer(client)),
+      dispose,
+    }));
+    const observe = () =>
+      createRoot((dispose) => ({
+        scope: registry.select({ hostId: () => asHostId("srv_gpu") }),
+        dispose,
+      }));
     const first = observe();
     flushSolid();
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -144,16 +143,13 @@ describe("createHostScope", () => {
     expect(first.scope.catalog()).toEqual([entry("codex")]);
     draft.dispose();
     first.dispose();
+    dispose();
   });
 
   it("stays zero-overhead on primary host without remote subscriptions or host labels", () => {
     const primary = [entry("claude")];
     const result = createRoot((dispose) => {
-      const scope = createHostScope({
-        daemon: fakeDaemon(),
-        hostId: () => null,
-        primaryCatalog: () => primary,
-      });
+      const scope = fakeHostRegistry(fakeDaemon(), () => primary).select({ hostId: () => null });
       return { scope, dispose };
     });
     flushSolid();
@@ -190,8 +186,8 @@ describe("createHostScope", () => {
       const [hostId, setHostId] = createSignal<HostId | null>(asHostId("srv_gpu"));
       const [online, setOnline] = createSignal(false);
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
-      const scope = createHostScope({
-        daemon: fakeDaemon({
+      const scope = fakeHostRegistry(
+        fakeDaemon({
           connState,
           getClient: () => peer.client,
           hostPool: fakeHostPool({
@@ -207,9 +203,8 @@ describe("createHostScope", () => {
                 : [],
           }),
         }),
-        hostId,
-        primaryCatalog: () => primary,
-      });
+        () => primary,
+      ).select({ hostId });
       return { scope, setHostId, setOnline, setConnState, dispose };
     });
     flushSolid();
@@ -249,7 +244,16 @@ describe("createHostScope", () => {
     const [hostId, setHostId] = createSignal<HostId | null>(asHostId("mini"));
     const [client, setClient] = createSignal<RenDaemonClient | null>(peer.client);
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({ daemon: fakeDaemon(), hostId, client, primaryCatalog: () => [] }),
+      scope: fakeHostRegistry(
+        fakeDaemon({
+          hostPool: fakeHostPool({
+            connectedChannels: () => {
+              const current = client();
+              return current ? [fakePeer("mini", current)] : [];
+            },
+          }),
+        }),
+      ).select({ hostId, client }),
       dispose,
     }));
     flushSolid();
@@ -283,8 +287,8 @@ describe("createHostScope", () => {
     const [connected, setConnected] = createSignal(false);
     const peer = fakePeer("gpu", fakeClient().client);
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({
-        daemon: fakeDaemon({
+      scope: fakeHostRegistry(
+        fakeDaemon({
           hostPool: fakeHostPool({
             hosts: () =>
               ["mini", "gpu"].map(
@@ -298,9 +302,7 @@ describe("createHostScope", () => {
             connectedChannels: () => (connected() ? [peer] : []),
           }),
         }),
-        hostId,
-        primaryCatalog: () => [],
-      }),
+      ).select({ hostId }),
       dispose,
     }));
     flushSolid();
@@ -363,16 +365,14 @@ describe("createHostScope", () => {
     const [online, setOnline] = createSignal(true);
     const [status, setStatus] = createSignal<HostSummary["status"]>("connecting");
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({
-        daemon: fakeDaemon({
+      scope: fakeHostRegistry(
+        fakeDaemon({
           hostPool: fakeHostPool({
             hosts: () => [{ serverId: "mini", enabled: true, status: status() } as HostSummary],
             connectedChannels: () => (online() ? [peer] : []),
           }),
         }),
-        hostId: () => asHostId("mini"),
-        primaryCatalog: () => [],
-      }),
+      ).select({ hostId: () => asHostId("mini") }),
       dispose,
     }));
     flushSolid();
@@ -422,10 +422,8 @@ describe("createHostScope", () => {
     const peer = fakeClient();
     catalogs.cached = [entry("cached-claude")];
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({
-        daemon: daemonWithPeer(peer.client),
+      scope: fakeHostRegistry(daemonWithPeer(peer.client)).select({
         hostId: () => asHostId("srv_gpu"),
-        primaryCatalog: () => [],
       }),
       dispose,
     }));
@@ -437,6 +435,34 @@ describe("createHostScope", () => {
     dispose();
   });
 
+  it("keeps one host session across views and revalidates after the last view closes", async () => {
+    const peer = fakeClient();
+    const { registry, dispose } = createRoot((dispose) => ({
+      registry: fakeHostRegistry(daemonWithPeer(peer.client)),
+      dispose,
+    }));
+    const hostId = () => asHostId("srv_gpu");
+    const open = () => createRoot((close) => ({ scope: registry.select({ hostId }), close }));
+    const first = open();
+    const other = open();
+    expect(first.scope.context()).toBe(other.scope.context());
+    expect(registry.get(null)).toBe(registry.get("srv_mac"));
+    expect(peer.listeners.size).toBe(1);
+    expect(catalogs.pending.length).toBe(1);
+    must(catalogs.pending.shift())([entry("codex")]);
+    await flush();
+    expect(other.scope.remoteCatalogLoaded()).toBe(true);
+    first.close();
+    other.close();
+    flushSolid();
+    expect(peer.listeners.size).toBe(0);
+    const reopened = open();
+    expect(reopened.scope.remoteCatalogLoaded()).toBe(false);
+    expect(catalogs.pending.length).toBe(1);
+    reopened.close();
+    dispose();
+  });
+
   it("does not restart remote catalog loading when enabled stays true across object updates", async () => {
     const peer = fakeClient();
     const [selected, setSelected] = createSignal<{ id: string; rev: number } | null>({
@@ -444,10 +470,8 @@ describe("createHostScope", () => {
       rev: 1,
     });
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({
-        daemon: daemonWithPeer(peer.client),
+      scope: fakeHostRegistry(daemonWithPeer(peer.client)).select({
         hostId: () => asHostId("srv_gpu"),
-        primaryCatalog: () => [],
         enabled: () => selected() !== null,
       }),
       dispose,
@@ -478,15 +502,13 @@ describe("createHostScope", () => {
     const peer = fakeClient();
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({
-        daemon: fakeDaemon({
+      scope: fakeHostRegistry(
+        fakeDaemon({
           connState,
           getClient: () => peer.client,
           hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", peer.client)] }),
         }),
-        hostId: () => asHostId("srv_gpu"),
-        primaryCatalog: () => [],
-      }),
+      ).select({ hostId: () => asHostId("srv_gpu") }),
       dispose,
     }));
     flushSolid();
@@ -516,15 +538,13 @@ describe("createHostScope", () => {
 
   it("never marks the connected primary host offline when given the primary serverId", () => {
     const { scope, dispose } = createRoot((dispose) => ({
-      scope: createHostScope({
-        daemon: fakeDaemon({
+      scope: fakeHostRegistry(
+        fakeDaemon({
           hostPool: fakeHostPool({
             primaryHost: () => ({ serverId: "self", label: "Primary" }),
           }),
         }),
-        hostId: () => asHostId("self"),
-        primaryCatalog: () => [],
-      }),
+      ).select({ hostId: () => asHostId("self") }),
       dispose,
     }));
     flushSolid();
