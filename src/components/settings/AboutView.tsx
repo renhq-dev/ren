@@ -27,12 +27,14 @@ import {
   changelogUrlForVersion,
   type ReleaseMetadata,
 } from "../../lib/platform/changelog";
+import { clearCrashLog, formatCrashLog, readCrashLog } from "../../lib/platform/crashLog";
 import { Button } from "../ui/Button";
 import { Callout } from "../ui/Callout";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Localized } from "../ui/Localized";
 import { Pill } from "../ui/Pill";
 import { ReleaseNotesContent } from "../ui/ReleaseNotesContent";
+import { CrashDetails } from "../ui/States";
 import list from "../ui/SettingsList.module.css";
 import styles from "./AboutView.module.css";
 import { SettingsScroll } from "./SettingsParts";
@@ -66,7 +68,10 @@ export default function AboutView(props: AboutViewProps) {
   });
   let viewEl: HTMLDivElement | undefined;
   let checkButtonEl: HTMLButtonElement | undefined;
+  let crashSectionEl: HTMLDivElement | undefined;
   const [pendingCheckFocus, setPendingCheckFocus] = createSignal(false);
+  const [crashes, setCrashes] = createSignal(readCrashLog());
+  const crashDetailsText = createMemo(() => formatCrashLog(crashes()));
 
   const check = createManualUpdateCheck(appUpdates);
   const checking = createMemo(
@@ -134,6 +139,21 @@ export default function AboutView(props: AboutViewProps) {
       if (checkButtonEl === el) checkButtonEl = undefined;
     };
   });
+  const crashSectionRef = ownedRef<HTMLDivElement>((el) => {
+    crashSectionEl = el;
+    return () => {
+      if (crashSectionEl === el) crashSectionEl = undefined;
+    };
+  });
+
+  const handleClearCrashes = () => {
+    const owned = Boolean(crashSectionEl?.contains(document.activeElement));
+    clearCrashLog();
+    setCrashes([]);
+    if (owned && checkButtonEl?.isConnected && !checkButtonEl.disabled) {
+      checkButtonEl.focus({ preventScroll: true });
+    }
+  };
 
   return (
     <div
@@ -227,6 +247,16 @@ export default function AboutView(props: AboutViewProps) {
                 {formatManualCheckError(err())}
               </Callout>
             )}
+          </Show>
+          <Show when={crashes().length > 0}>
+            <div ref={crashSectionRef} class={styles.crashSection}>
+              <CrashDetails
+                bleed
+                details={crashDetailsText()}
+                clearLabel={t("settings.actions.clear")}
+                onClear={handleClearCrashes}
+              />
+            </div>
           </Show>
           <Show
             when={whatsNew()}

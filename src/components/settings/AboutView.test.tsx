@@ -1,6 +1,7 @@
 import { flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
 import { initI18n } from "../../lib/i18n/runtime";
 import {
   createWhatsNewLoader,
@@ -21,6 +22,7 @@ import {
   type LocalizedReleaseNotes,
   type ReleaseMetadata,
 } from "../../lib/platform/changelog";
+import { clearCrashLog, readCrashLog, recordClientCrash } from "../../lib/platform/crashLog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
 import AboutView from "./AboutView";
@@ -79,6 +81,8 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   host.remove();
+  clearCopyAnnouncement();
+  clearCrashLog();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -589,5 +593,59 @@ describe("AboutView", () => {
     movedHost.resolve(CURRENT);
     await vi.advanceTimersByTimeAsync(0);
     expect(document.activeElement).toBe(sourceLink);
+  });
+
+  it("hides technical details when the crash log is empty and shows copyable, clearable diagnostics when crashes exist", async () => {
+    mountAbout({ whatsNew: null });
+    expect(
+      [...host.querySelectorAll("button")].find(
+        (el) => el.textContent?.trim() === "Technical details",
+      ),
+    ).toBeUndefined();
+
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    recordClientCrash("window-error", new Error("older failure"), {
+      log: false,
+      now: () => Date.parse("2027-01-01T10:00:00.000Z"),
+    });
+    recordClientCrash("root-boundary", new TypeError("newest failure"), {
+      log: false,
+      now: () => Date.parse("2027-01-01T10:01:00.000Z"),
+    });
+
+    const { button } = mountAbout({ whatsNew: null });
+    const toggle = button("Technical details");
+    expect(toggle).toBeDefined();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector("pre")).toBeNull();
+
+    toggle.click();
+    await vi.waitFor(() => expect(host.querySelector("pre")).not.toBeNull());
+    const text = host.querySelector("pre")?.textContent ?? "";
+    expect(text).toContain("TypeError: newest failure");
+    expect(text).toContain("Error: older failure");
+    expect(text.indexOf("newest failure")).toBeLessThan(text.indexOf("older failure"));
+
+    const copyBtn = button("Copy");
+    copyBtn.click();
+    expect(writeText).toHaveBeenCalledWith(text);
+    await vi.waitFor(() => {
+      expect(copyBtn.querySelector('[data-status="done"]')).not.toBeNull();
+      expect(copyAnnouncement()?.message).toBe("Copied");
+    });
+
+    const clearBtn = button("Clear");
+    clearBtn.focus();
+    clearBtn.click();
+    flushSync();
+
+    expect(readCrashLog()).toEqual([]);
+    expect(
+      [...host.querySelectorAll("button")].find(
+        (el) => el.textContent?.trim() === "Technical details",
+      ),
+    ).toBeUndefined();
+    expect(document.activeElement).toBe(button("Check for updates"));
   });
 });

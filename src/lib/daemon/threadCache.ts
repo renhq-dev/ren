@@ -8,6 +8,7 @@ import type { SkillEntry } from "./client";
 
 const STORAGE_KEY = "ren.threadSettings.v1";
 const LIMIT = 32;
+const STORAGE_VERSION = 2;
 
 type Settings = Pick<
   RenAgent,
@@ -21,6 +22,22 @@ interface Entry {
   settings?: Settings;
   skills?: readonly SkillEntry[];
 }
+
+interface StoredEntryV2 {
+  hostId: string;
+  threadId: string;
+  harnessId: string;
+  settings?: Settings;
+  skillsIndex?: number;
+}
+
+interface StoredCacheV2 {
+  v: typeof STORAGE_VERSION;
+  skills: readonly (readonly SkillEntry[])[];
+  entries: readonly StoredEntryV2[];
+}
+
+type DirtyKind = "none" | "order" | "data";
 
 function hasText(
   value: unknown,
@@ -83,18 +100,103 @@ function validSettings(value: unknown): value is Settings {
   );
 }
 
+function validSkillList(value: unknown): value is readonly SkillEntry[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (skill) =>
+        hasText(skill, ["name", "description", "argumentHint"]) &&
+        (skill.kind === undefined || skill.kind === "skill" || skill.kind === "command"),
+    )
+  );
+}
+
 function validEntry(value: unknown): value is Entry {
   return (
     hasText(value, ["hostId", "threadId", "harnessId"]) &&
     (value.settings === undefined || validSettings(value.settings)) &&
-    (value.skills === undefined ||
-      (Array.isArray(value.skills) &&
-        value.skills.every(
-          (skill) =>
-            hasText(skill, ["name", "description", "argumentHint"]) &&
-            (skill.kind === undefined || skill.kind === "skill" || skill.kind === "command"),
-        )))
+    (value.skills === undefined || validSkillList(value.skills))
   );
+}
+
+function parseEntryV2(
+  value: unknown,
+  skillLists: readonly (readonly SkillEntry[] | null)[],
+): Entry | null {
+  if (
+    !isRecord(value) ||
+    typeof value.hostId !== "string" ||
+    typeof value.threadId !== "string" ||
+    typeof value.harnessId !== "string"
+  ) {
+    return null;
+  }
+  if (value.settings !== undefined && !validSettings(value.settings)) return null;
+  let skills: readonly SkillEntry[] | undefined;
+  if (
+    typeof value.skillsIndex === "number" &&
+    Number.isInteger(value.skillsIndex) &&
+    value.skillsIndex >= 0 &&
+    value.skillsIndex < skillLists.length
+  ) {
+    skills = skillLists[value.skillsIndex] ?? undefined;
+  }
+  return {
+    hostId: value.hostId,
+    threadId: value.threadId,
+    harnessId: value.harnessId,
+    ...(value.settings !== undefined ? { settings: value.settings } : {}),
+    ...(skills !== undefined ? { skills } : {}),
+  };
+}
+
+function readCachedEntries(stored: unknown): Entry[] {
+  if (Array.isArray(stored)) {
+    return stored.slice(-LIMIT).filter(validEntry);
+  }
+  if (
+    !isRecord(stored) ||
+    stored.v !== STORAGE_VERSION ||
+    !Array.isArray(stored.skills) ||
+    !Array.isArray(stored.entries)
+  ) {
+    return [];
+  }
+  const skillLists = stored.skills.map((list) => (validSkillList(list) ? list : null));
+  const parsed: Entry[] = [];
+  for (const item of stored.entries.slice(-LIMIT)) {
+    const entry = parseEntryV2(item, skillLists);
+    if (entry) parsed.push(entry);
+  }
+  return parsed;
+}
+
+function encodeCacheV2(entries: Iterable<Entry>): StoredCacheV2 {
+  const skills: (readonly SkillEntry[])[] = [];
+  const indexByJson = new Map<string, number>();
+  const encodedEntries: StoredEntryV2[] = [];
+  for (const entry of entries) {
+    let skillsIndex: number | undefined;
+    if (entry.skills !== undefined) {
+      const serialized = JSON.stringify(entry.skills);
+      const existing = indexByJson.get(serialized);
+      if (existing !== undefined) {
+        skillsIndex = existing;
+      } else {
+        skillsIndex = skills.length;
+        indexByJson.set(serialized, skillsIndex);
+        skills.push(entry.skills);
+      }
+    }
+    encodedEntries.push({
+      hostId: entry.hostId,
+      threadId: entry.threadId,
+      harnessId: entry.harnessId,
+      ...(entry.settings !== undefined ? { settings: entry.settings } : {}),
+      ...(skillsIndex !== undefined ? { skillsIndex } : {}),
+    });
+  }
+  return { v: STORAGE_VERSION, skills, entries: encodedEntries };
 }
 
 function hasSettings(thread: Partial<Settings>): boolean {
@@ -125,32 +227,53 @@ export function createThreadCache() {
   const [revision, setRevision] = createSignal(0);
   let newest: Entry | undefined;
   const stored = readStoredJson(STORAGE_KEY);
-  if (Array.isArray(stored)) {
-    for (const entry of stored.slice(-LIMIT).filter(validEntry)) {
-      entries.set(threadCacheKey(entry.hostId, entry.threadId, entry.harnessId), entry);
-      newest = entry;
-    }
+  for (const entry of readCachedEntries(stored)) {
+    entries.set(threadCacheKey(entry.hostId, entry.threadId, entry.harnessId), entry);
+    newest = entry;
   }
   const page = typeof document === "undefined" ? null : window;
+  let dirty: DirtyKind = "none";
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopVisibility: (() => void) | undefined;
-  const flush = () => {
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    timer = undefined;
+  let listenersBound = false;
+
+  const unbindLifecycle = () => {
+    if (!listenersBound) return;
+    listenersBound = false;
     stopVisibility?.();
     stopVisibility = undefined;
     page?.removeEventListener("pagehide", flush);
-    writeStoredJson(STORAGE_KEY, [...entries.values()]);
   };
-  const save = () => {
-    if (timer === undefined) {
-      stopVisibility = onVisibilityChange((hidden) => {
-        if (hidden) flush();
-      });
-      page?.addEventListener("pagehide", flush);
-    } else clearTimeout(timer);
-    timer = setTimeout(flush, 250);
+
+  const bindLifecycle = () => {
+    if (listenersBound) return;
+    listenersBound = true;
+    stopVisibility = onVisibilityChange((hidden) => {
+      if (hidden) flush();
+    });
+    page?.addEventListener("pagehide", flush);
+  };
+
+  const flush = () => {
+    if (dirty === "none") return;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    unbindLifecycle();
+    dirty = "none";
+    writeStoredJson(STORAGE_KEY, encodeCacheV2(entries.values()));
+  };
+
+  const markDirty = (kind: Exclude<DirtyKind, "none">) => {
+    bindLifecycle();
+    if (kind === "data") {
+      dirty = "data";
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(flush, 250);
+      return;
+    }
+    if (dirty === "none") dirty = "order";
   };
 
   const hydrate = (hostId: string | null, thread: RenAgent) => {
@@ -169,12 +292,13 @@ export function createThreadCache() {
     for (const thread of threads) {
       if (current.has(thread.id)) current.set(thread.id, thread);
     }
-    let changed = false;
+    let dataChanged = false;
+    let orderChanged = false;
     const remove = (key: string, entry: Entry) => {
       entries.delete(key);
       if (newest === entry) newest = undefined;
       if (entry.skills) setRevision((n) => n + 1);
-      changed = true;
+      dataChanged = true;
     };
     for (const [key, entry] of entries) {
       if (entry.hostId !== hostId) continue;
@@ -194,7 +318,7 @@ export function createThreadCache() {
         )
           continue;
         const next = settingsOf(thread);
-        if (!sameValue(prev, next)) changed = true;
+        if (!sameValue(prev, next)) dataChanged = true;
         entry.settings = next;
       }
     }
@@ -205,21 +329,29 @@ export function createThreadCache() {
       (newest?.hostId !== hostId || newest.threadId !== selected.id)
     ) {
       const key = threadCacheKey(hostId, selected.id, selected.provider);
-      newest = entries.get(key) ?? {
-        hostId,
-        threadId: selected.id,
-        harnessId: selected.provider,
-        ...(hasSettings(selected) && { settings: settingsOf(selected) }),
-      };
-      entries.delete(key);
-      entries.set(key, newest);
-      if (entries.size > LIMIT) {
-        const oldest = entries.entries().next().value;
-        if (oldest) remove(...oldest);
+      const existing = entries.get(key);
+      if (existing) {
+        newest = existing;
+        entries.delete(key);
+        entries.set(key, existing);
+        orderChanged = true;
+      } else {
+        newest = {
+          hostId,
+          threadId: selected.id,
+          harnessId: selected.provider,
+          ...(hasSettings(selected) && { settings: settingsOf(selected) }),
+        };
+        entries.set(key, newest);
+        if (entries.size > LIMIT) {
+          const oldest = entries.entries().next().value;
+          if (oldest) remove(...oldest);
+        }
+        dataChanged = true;
       }
-      changed = true;
     }
-    if (changed) save();
+    if (dataChanged) markDirty("data");
+    else if (orderChanged) markDirty("order");
   };
 
   return {
@@ -236,7 +368,7 @@ export function createThreadCache() {
       if (sameValue(entry.skills, skills)) return true;
       entry.skills = skills;
       setRevision((n) => n + 1);
-      save();
+      markDirty("data");
       return true;
     },
   };

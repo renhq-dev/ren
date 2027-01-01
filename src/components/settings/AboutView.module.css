@@ -89,6 +89,10 @@
   margin-top: var(--space-3);
 }
 
+.crashSection {
+  margin: var(--space-3) var(--pad-row-x) 0;
+}
+
 .whatsNew {
   margin: var(--space-6) var(--pad-row-x) 0;
 }

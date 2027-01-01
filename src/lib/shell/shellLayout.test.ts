@@ -937,15 +937,16 @@ describe("createShellLayout", () => {
 
   it("keeps the docked right rail stable on unset desktop drafts, hides it on harnessBlocked without mutating detailsOpen, and gates non-dockable popovers until a location is chosen", () => {
     const saved: Array<{ detailsOpen?: boolean }> = [];
-    const setItem = (_key: string, value: string) => {
-      saved.push(JSON.parse(value) as { detailsOpen?: boolean });
-    };
-    const stored = JSON.stringify({
+    let stored = JSON.stringify({
       leftWidth: 260,
       leftOpen: true,
       detailsOpen: true,
       detailsWidth: 280,
     });
+    const setItem = (_key: string, value: string) => {
+      stored = value;
+      saved.push(JSON.parse(value) as { detailsOpen?: boolean });
+    };
     const resizeListeners = new Set<() => void>();
     let winWidth = 1440;
     vi.stubGlobal("window", {
@@ -997,7 +998,7 @@ describe("createShellLayout", () => {
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([false, false]);
     layout.toggleRightSidebar("shortcut");
     flush();
-    expect(saved.at(-1)?.detailsOpen).toBe(true);
+    expect(saved).toEqual([]);
 
     setHasEmptyDraft(true);
     flush();

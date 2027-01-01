@@ -1,8 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { Errored, onSettled, Loading, untrack } from "solid-js";
+import { createMemo, Errored, Loading, onSettled, untrack } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import { LoadingStartContext } from "../../lib/pending";
-import { LoadingPane, MessagePane, PaneAction } from "./States";
+import { formatCrashEntry, recordClientCrash } from "../../lib/platform/crashLog";
+import { CrashDetails, LoadingPane, MessagePane, PaneAction } from "./States";
 
 interface LazyBoundaryProps {
   title: string;
@@ -27,19 +28,26 @@ function InitialWait(props: { startedAt: number; children: JSX.Element }) {
 
 export function LazyBoundary(props: LazyBoundaryProps) {
   const startedAt = performance.now();
+  const title = createMemo(() => props.title);
 
   return (
     <Errored
-      fallback={() => (
-        <>
-          {props.header}
-          <MessagePane error title={props.title} class={props.stageClass}>
-            <PaneAction onClick={() => window.location.reload()}>
-              {t("ui.actions.reload")}
-            </PaneAction>
-          </MessagePane>
-        </>
-      )}
+      fallback={(readError) => {
+        const entry = recordClientCrash("lazy-boundary", readError(), {
+          boundary: untrack(title),
+        });
+        return (
+          <>
+            {props.header}
+            <MessagePane error title={props.title} class={props.stageClass}>
+              <PaneAction onClick={() => window.location.reload()}>
+                {t("ui.actions.reload")}
+              </PaneAction>
+              <CrashDetails details={formatCrashEntry(entry)} />
+            </MessagePane>
+          </>
+        );
+      }}
     >
       <Loading
         fallback={

@@ -11,6 +11,7 @@ import {
 import { SplashScreen } from "./components/ui/SplashScreen";
 import { setLocale } from "./lib/i18n/runtime";
 import { startupText } from "./lib/i18n/startup";
+import { clearCrashLog, readCrashLog } from "./lib/platform/crashLog";
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -36,6 +37,7 @@ afterEach(async () => {
   document.getElementById("ren-boot-splash")?.remove();
   document.getElementById("ren-boot-splash-style")?.remove();
   document.documentElement.lang = "en";
+  clearCrashLog();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -78,6 +80,14 @@ describe("RootErrorBoundary", () => {
     const onReload = renderCrash(error);
 
     expect(logged).toHaveBeenCalledWith(error);
+    expect(readCrashLog()).toEqual([
+      expect.objectContaining({
+        source: "root-boundary",
+        message: "TypeError: render boom",
+        stack: error.stack,
+        bundleId: __REN_BUNDLE_MANIFEST__.bundleId,
+      }),
+    ]);
     const details = host.querySelector("details");
     expect(details?.open).toBe(false);
     details?.querySelector("summary")?.click();
@@ -306,6 +316,14 @@ describe("zero-flash boot and bootstrap recovery", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       startupText("en", "startup.somethingWentWrong"),
     );
+    expect(host.querySelector("details pre")?.textContent).toContain("Error: offline chunk");
+    expect(readCrashLog()).toEqual([
+      expect.objectContaining({
+        source: "lazy-boundary",
+        boundary: "boot:setup",
+        message: "Error: offline chunk",
+      }),
+    ]);
   });
 
   it("restores #ren-boot-splash and stylesheet on Retry so macOS LocalStartup error cards render instead of a blank screen", async () => {
@@ -355,12 +373,13 @@ describe("zero-flash boot and bootstrap recovery", () => {
     });
   });
 
-  it("times out a hung lazy screen chunk instead of leaving the splash deadlocked", async () => {
+  it("times out a hung lazy screen chunk, persists the timeout, and captures a late rejection", async () => {
     vi.useFakeTimers();
     installSplash();
     host = document.createElement("div");
     document.body.append(host);
 
+    const pendingSetup = Promise.withResolvers<() => JSX.Element>();
     const handle = bootClient({
       root: host,
       screen: "setup",
@@ -368,7 +387,7 @@ describe("zero-flash boot and bootstrap recovery", () => {
       resolveLocale: () => "en",
       initCatalog: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
       fallbackEnglish: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
-      loadSetup: () => new Promise(() => {}),
+      loadSetup: () => pendingSetup.promise,
     });
     dispose = handle.dispose;
 
@@ -378,6 +397,27 @@ describe("zero-flash boot and bootstrap recovery", () => {
     expect(document.getElementById("ren-boot-splash")).toBeNull();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       startupText("en", "startup.somethingWentWrong"),
+    );
+    expect(host.querySelector("details pre")?.textContent).toContain("boot_timeout:500ms");
+    expect(readCrashLog()).toEqual([
+      expect.objectContaining({
+        source: "lazy-boundary",
+        boundary: "boot:setup",
+        message: "Error: boot_timeout:500ms",
+      }),
+    ]);
+
+    pendingSetup.reject(new Error("late chunk failure"));
+    await Promise.resolve();
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.querySelector("details pre")?.textContent).toContain("late chunk failure");
+    expect(readCrashLog().at(-1)).toEqual(
+      expect.objectContaining({
+        source: "lazy-boundary",
+        boundary: "boot:setup",
+        message: "Error: late chunk failure",
+      }),
     );
   });
 

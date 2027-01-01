@@ -468,4 +468,38 @@ describe("ServerSetup", () => {
     expect(probe).toHaveBeenCalledTimes(2);
     expect(root.querySelector("h1")?.textContent?.startsWith("[")).toBe(true);
   });
+
+  it("surfaces retained bundled crash diagnostics on the setup screen and clears them cleanly", async () => {
+    const { clearCrashLog, readCrashLog, recordClientCrash } =
+      await import("../../lib/platform/crashLog");
+    clearCrashLog();
+    recordClientCrash("lazy-boundary", new Error("boot_timeout:8000ms"), {
+      boundary: "boot:setup",
+      log: false,
+    });
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(() => <ServerSetup screen="setup" />, root);
+
+    const toggle = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Technical details",
+    );
+    expect(toggle).toBeDefined();
+    toggle!.click();
+    await vi.waitFor(() => expect(root.querySelector("pre")).not.toBeNull());
+    expect(root.querySelector("pre")?.textContent).toContain("boot_timeout:8000ms");
+
+    const clearBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Clear",
+    );
+    expect(clearBtn).toBeDefined();
+    clearBtn!.click();
+    flushSync();
+    expect(readCrashLog()).toEqual([]);
+    expect(
+      [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+        (btn) => btn.textContent?.trim() === "Technical details",
+      ),
+    ).toBeUndefined();
+  });
 });

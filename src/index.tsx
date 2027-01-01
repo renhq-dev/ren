@@ -16,6 +16,11 @@ import type { RuntimeLocale } from "./lib/i18n/locales";
 import { startupText, type StartupMessageKey } from "./lib/i18n/startup";
 import { nativeShell, previewShell, startScreen, type LaunchScreen } from "./lib/platform/platform";
 import { copyText } from "./lib/platform/clipboard";
+import {
+  bindGlobalCrashCapture,
+  formatCrashEntry,
+  recordClientCrash,
+} from "./lib/platform/crashLog";
 import { bindThemeColor } from "./lib/platform/themeColor";
 import { bindSurface } from "./lib/surface";
 import { bindContextMenus } from "./lib/interaction/contextMenu";
@@ -122,30 +127,10 @@ function RecoveryView(props: {
   );
 }
 
-function crashDetails(error: unknown): string {
-  let text = Error.name;
-  try {
-    text = error instanceof Error ? Error.prototype.toString.call(error) : String(error);
-    const stack = error instanceof Error && error.stack;
-    if (typeof stack === "string" && stack) {
-      text = stack.startsWith(text) ? stack : [text, stack].join("\n");
-    }
-  } catch {
-    void 0;
-  }
-  try {
-    const id = __REN_BUNDLE_MANIFEST__.bundleId;
-    return id ? [text, `bundleId=${id}`].join("\n\n") : text;
-  } catch {
-    return text;
-  }
-}
-
-function crashDisclosure(locale: RuntimeLocale, error: unknown) {
-  const details = crashDetails(error);
+function crashDisclosure(locale: RuntimeLocale, details: () => string) {
   const [feedback, setFeedback] = createSignal("");
   const copy = async () => {
-    const copied = await copyText(details).catch(() => false);
+    const copied = await copyText(details()).catch(() => false);
     setFeedback(startupText(locale, copied ? "startup.copied" : "startup.copyFailed"));
   };
   return (
@@ -170,7 +155,7 @@ function crashDisclosure(locale: RuntimeLocale, error: unknown) {
           "border-radius": "var(--radius-md)",
         }}
       >
-        {details}
+        {details()}
       </pre>
       {recoveryButton(
         () => startupText(locale, "startup.copy"),
@@ -188,12 +173,8 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
   return (
     <Errored
       fallback={(readError) => {
-        const error = readError();
-        try {
-          globalThis.console.error(error);
-        } catch {
-          void 0;
-        }
+        const entry = recordClientCrash("root-boundary", readError());
+        const formatted = formatCrashEntry(entry);
         removeBootSplash();
         const locale = i18n().locale;
         return (
@@ -202,7 +183,7 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
             reloadLabel={startupText(locale, "startup.reload")}
             onReload={() => reload()()}
           >
-            {crashDisclosure(locale, error)}
+            {crashDisclosure(locale, () => formatted)}
           </RecoveryView>
         );
       }}
@@ -215,6 +196,7 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
 function StartupRecovery(props: {
   locale: RuntimeLocale;
   messageKey: StartupMessageKey;
+  details?: string | undefined;
   onRetry: () => void;
   onReload: () => void;
 }) {
@@ -225,7 +207,11 @@ function StartupRecovery(props: {
       reloadLabel={startupText(props.locale, "startup.reload")}
       onRetry={props.onRetry}
       onReload={props.onReload}
-    />
+    >
+      <Show when={props.details !== undefined}>
+        {crashDisclosure(props.locale, () => props.details ?? "")}
+      </Show>
+    </RecoveryView>
   );
 }
 
@@ -383,7 +369,7 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
 
     type ScreenLoad =
       | { readonly ok: true; readonly renderView: () => JSX.Element }
-      | { readonly ok: false };
+      | { readonly ok: false; readonly error: unknown };
 
     const loadScreen = async (): Promise<ScreenLoad> => {
       try {
@@ -419,23 +405,31 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
             </RootErrorBoundary>
           ),
         };
-      } catch {
-        return { ok: false };
+      } catch (error) {
+        return { ok: false, error };
       }
     };
 
-    const screenPromise = raceWithTimeout(loadScreen(), timeoutMs);
+    const screenLoadPromise = loadScreen();
+    const screenPromise = raceWithTimeout(screenLoadPromise, timeoutMs);
 
     const catalogResult = await catalogPromise;
     if (isDisposed() || seq !== attemptSeq) return;
 
     if (!catalogResult.ok) {
+      const entry = recordClientCrash(
+        "lazy-boundary",
+        new Error(["catalog_load_failed", desiredLocale].join(":")),
+        { boundary: "boot:catalog", log: false },
+      );
+      const formatted = formatCrashEntry(entry);
       detachBootSplash();
       doc.documentElement.lang = desiredLocale;
       mountRender(() => (
         <StartupRecovery
           locale={desiredLocale}
           messageKey="startup.catalogLoadFailed"
+          details={formatted}
           onRetry={() => void runAttempt()}
           onReload={onReload}
         />
@@ -448,11 +442,31 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
     if (isDisposed() || seq !== attemptSeq) return;
 
     if (!screenResult?.ok) {
+      const bootError =
+        screenResult === null
+          ? new Error(["boot_timeout", `${timeoutMs}ms`].join(":"))
+          : screenResult.error;
+      const entry = recordClientCrash("lazy-boundary", bootError, {
+        boundary: `boot:${options.screen}`,
+        log: false,
+      });
+      const [details, setDetails] = createSignal(formatCrashEntry(entry));
+      if (screenResult === null) {
+        void screenLoadPromise.then((late) => {
+          if (late.ok || isDisposed() || seq !== attemptSeq) return;
+          const lateEntry = recordClientCrash("lazy-boundary", late.error, {
+            boundary: `boot:${options.screen}`,
+            log: false,
+          });
+          setDetails(formatCrashEntry(lateEntry));
+        });
+      }
       detachBootSplash();
       mountRender(() => (
         <StartupRecovery
           locale={catalogResult.locale}
           messageKey="startup.somethingWentWrong"
+          details={details()}
           onRetry={() => void runAttempt()}
           onReload={onReload}
         />
@@ -487,6 +501,7 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
 const root = document.getElementById("root");
 if (root) {
   document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+  bindGlobalCrashCapture(window);
   bindSurface(document, window);
   bindThemeColor(document, window);
   bindWindowActive(document, window);

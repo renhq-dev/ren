@@ -17,15 +17,27 @@ export function readStoredItem(
   }
 }
 
+type WritableStorage = Pick<Storage, "setItem"> & Partial<Pick<Storage, "getItem">>;
+type RemovableStorage = WritableStorage & Pick<Storage, "removeItem">;
+
+function hasSameStoredValue(storage: WritableStorage, key: string, value: string): boolean {
+  if (typeof storage.getItem !== "function") return false;
+  try {
+    return storage.getItem(key) === value;
+  } catch {
+    return false;
+  }
+}
+
 export function writeStoredItem(
   key: string,
   value: string | null,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
+  storage: RemovableStorage | null = browserStorage(),
 ): boolean {
   if (!storage) return false;
   try {
     if (value === null) storage.removeItem(key);
-    else storage.setItem(key, value);
+    else if (!hasSameStoredValue(storage, key, value)) storage.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -46,10 +58,13 @@ export function readStoredJson(
 export function writeStoredJson(
   key: string,
   value: unknown,
-  storage: Pick<Storage, "setItem"> | null = browserStorage(),
+  storage: WritableStorage | null = browserStorage(),
 ): void {
+  if (!storage) return;
   try {
-    storage?.setItem(key, JSON.stringify(value));
+    const serialized: unknown = JSON.stringify(value);
+    if (typeof serialized !== "string" || hasSameStoredValue(storage, key, serialized)) return;
+    storage.setItem(key, serialized);
   } catch {
     return;
   }

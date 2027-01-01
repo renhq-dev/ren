@@ -1,8 +1,9 @@
-import { createMemo, lazy, onSettled, Show, Loading, Errored } from "solid-js";
+import { createMemo, lazy, onSettled, Show, Loading, Errored, untrack } from "solid-js";
 import Folder from "@lucide/solid/icons/folder";
 import X from "@lucide/solid/icons/x";
 import type { ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import { formatCrashEntry, recordClientCrash } from "../../lib/platform/crashLog";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { describeLocationTrigger, type DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
@@ -13,7 +14,7 @@ import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import type { LocationHost } from "../../lib/locations/locationFlow";
 import type { LocationPresentation } from "../../lib/locations/locationSurface";
 import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
-import { MessagePane, PaneAction } from "../ui/States";
+import { CrashDetails, MessagePane, PaneAction } from "../ui/States";
 import { BaseButton } from "../ui/BaseButton";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -185,8 +186,11 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       </Show>
 
       <Errored
-        fallback={() => {
+        fallback={(readError) => {
           failed = true;
+          const entry = recordClientCrash("lazy-boundary", readError(), {
+            boundary: untrack(() => t("composer.location.pickerLoadError")),
+          });
           return (
             <Dialog
               when={expanded()}
@@ -209,6 +213,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                     <PaneAction onClick={() => window.location.reload()}>
                       {t("ui.actions.reload")}
                     </PaneAction>
+                    <CrashDetails details={formatCrashEntry(entry)} />
                   </MessagePane>
                 </>
               )}

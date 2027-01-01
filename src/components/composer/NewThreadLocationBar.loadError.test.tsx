@@ -3,6 +3,7 @@ import { render } from "@solidjs/web";
 import { afterEach, expect, it, vi } from "vitest";
 import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
 import { offlineLocationHost } from "../../lib/locations/locationFlow";
+import { clearCrashLog, readCrashLog } from "../../lib/platform/crashLog";
 import { stubMatchMedia } from "../../test/domStubs";
 import { NewThreadLocationBar } from "./NewThreadLocationBar";
 
@@ -15,12 +16,16 @@ let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
   document.body.replaceChildren();
+  clearCrashLog();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 it.each([false, true])(
-  "keeps Reload in the failed picker through pointerdown and dismisses on Escape (mobile: %s)",
+  "keeps Reload in the failed picker through pointerdown, persists crash details, and dismisses on Escape (mobile: %s)",
   async (isMobile) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    clearCrashLog();
     stubMatchMedia();
     const catalog = buildNewThreadCatalog([], [], []);
     dispose = render(
@@ -50,6 +55,22 @@ it.each([false, true])(
     reload.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     expect(reload.isConnected).toBe(true);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const crashes = readCrashLog();
+    expect(crashes).toEqual([
+      expect.objectContaining({
+        source: "lazy-boundary",
+        boundary: "Couldn't load locations",
+      }),
+    ]);
+    const detailsToggle = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((button) => button.textContent?.trim() === "Technical details");
+    expect(detailsToggle).toBeDefined();
+    detailsToggle!.click();
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"] pre')).not.toBeNull());
+    expect(document.querySelector('[role="dialog"] pre')?.textContent).toContain(
+      crashes[0]!.message,
+    );
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     flush();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");

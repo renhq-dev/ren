@@ -805,17 +805,20 @@ describe("composer draft persistence", () => {
 
     t.drafts.commitText("send me", []);
     expect(setItem).toHaveBeenCalledTimes(5);
-    const sending = t.send("d48");
+    vi.advanceTimersByTime(250);
     expect(setItem).toHaveBeenCalledTimes(6);
+    expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d48).toBe("send me");
+    const sending = t.send("d48");
+    expect(setItem).toHaveBeenCalledTimes(7);
     expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d48).toBeUndefined();
     must(t.sends[0]).resolve({ messageId: "m-1" });
     await sending;
 
     t.drafts.commitText("dispose text", []);
-    expect(setItem).toHaveBeenCalledTimes(6);
+    expect(setItem).toHaveBeenCalledTimes(7);
     dispose();
     dispose = () => {};
-    expect(setItem).toHaveBeenCalledTimes(7);
+    expect(setItem).toHaveBeenCalledTimes(8);
     expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).d48).toBe("dispose text");
     expect(windowListeners.get("pagehide")?.size ?? 0).toBe(0);
     expect(docListeners.get("visibilitychange")?.size ?? 0).toBe(0);

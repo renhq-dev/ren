@@ -171,3 +171,80 @@ it("flushes pending writes once on hide and pagehide and ignores status-only upd
   vi.runAllTimers();
   expect(localStorage.setItem).toHaveBeenCalledTimes(2);
 });
+
+it("defers LRU-only order updates until hide and skips unchanged writes", () => {
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", new EventTarget());
+  const second = { ...full, id: "second" };
+  const threads = [full, second];
+  const cache = createThreadCache();
+  cache.sync("remote", threads, row.id);
+  cache.sync("remote", threads, second.id);
+  vi.advanceTimersByTime(250);
+  expect(localStorage.setItem).toHaveBeenCalledTimes(1);
+
+  cache.sync("remote", threads, row.id);
+  vi.advanceTimersByTime(10_000);
+  expect(localStorage.setItem).toHaveBeenCalledTimes(1);
+
+  cache.sync("remote", threads, second.id);
+  doc.hidden = true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  expect(localStorage.setItem).toHaveBeenCalledTimes(1);
+
+  doc.hidden = false;
+  cache.sync("remote", threads, row.id);
+  doc.hidden = true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  expect(localStorage.setItem).toHaveBeenCalledTimes(2);
+});
+
+it("deduplicates identical skill lists in v2 storage, preserves settings if skills corrupt, and reads legacy v1 arrays", () => {
+  const second = { ...full, id: "second" };
+  const secondKey = threadCacheKey("remote", second.id, second.provider);
+  const cache = createThreadCache();
+  cache.sync("remote", [full, second], row.id);
+  cache.setSkills(key, skills);
+  cache.sync("remote", [full, second], second.id);
+  cache.setSkills(secondKey, [...skills]);
+  cache.flush();
+
+  const parsed = JSON.parse(stored) as {
+    v: number;
+    skills: unknown[];
+    entries: Array<{ skillsIndex?: number }>;
+  };
+  expect(parsed.v).toBe(2);
+  expect(parsed.skills).toHaveLength(1);
+  expect(parsed.entries.map((entry) => entry.skillsIndex)).toEqual([0, 0]);
+
+  const reloaded = createThreadCache();
+  expect(reloaded.skills(key)).toEqual(skills);
+  expect(reloaded.skills(secondKey)).toEqual(skills);
+
+  stored = stored.replace('"commit"', "42");
+  const partial = createThreadCache();
+  expect(partial.skills(key)).toBeUndefined();
+  expect(partial.hydrate("remote", row)).toEqual(full);
+
+  stored = JSON.stringify([
+    {
+      hostId: "remote",
+      threadId: row.id,
+      harnessId: row.provider,
+      settings: {
+        capabilities: full.capabilities,
+        availableModes: full.availableModes,
+        currentModeId: full.currentModeId,
+        controls: full.controls,
+        options: full.options,
+        runtimeInfo: full.runtimeInfo,
+      },
+      skills,
+    },
+  ]);
+  const legacy = createThreadCache();
+  expect(legacy.hydrate("remote", row)).toEqual(full);
+  expect(legacy.skills(key)).toEqual(skills);
+});

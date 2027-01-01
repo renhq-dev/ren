@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { ownedRef } from "../../lib/ownedRef";
 import {
   createEffect,
@@ -17,9 +18,11 @@ import ChevronRight from "@lucide/solid/icons/chevron-right";
 import Server from "@lucide/solid/icons/server";
 import { SLOW_BOOT_MS, type BootPhase } from "../../lib/boot";
 import { t } from "../../lib/i18n/runtime";
+import { focusablesInScope, focusFirstAvailable } from "../../lib/interaction/focusHandoff";
 import { openExternalUrl } from "../../lib/links";
 import { RELEASES_URL, TESTFLIGHT_URL } from "../../lib/platform/appUpdateState";
 import { browserStorage } from "../../lib/platform/browserStorage";
+import { clearCrashLog, formatCrashLog, readCrashLog } from "../../lib/platform/crashLog";
 import { errorText } from "../../lib/errorText";
 import {
   blockedNavigationText,
@@ -47,6 +50,7 @@ import {
 } from "../../lib/platform/shellBridge";
 import { bindVisualViewport } from "../../lib/platform/viewport";
 import { Spinner } from "../ui/Spinner";
+import { CrashDetails } from "../ui/States";
 import { Button } from "../ui/Button";
 import { BaseButton } from "../ui/BaseButton";
 import list from "../ui/SettingsList.module.css";
@@ -124,12 +128,53 @@ function needsUpdate(err: unknown): boolean {
   return err instanceof SetupCommandError && err.code === "native_update_required";
 }
 
+function SetupCrashLog() {
+  const [crashes, setCrashes] = createSignal(readCrashLog());
+  const details = createMemo(() => formatCrashLog(crashes()));
+  let sectionEl: HTMLDivElement | undefined;
+  const sectionRef = ownedRef<HTMLDivElement>((el) => {
+    sectionEl = el;
+    return () => {
+      if (sectionEl === el) sectionEl = undefined;
+    };
+  });
+  const handleClear = () => {
+    const owned = Boolean(sectionEl?.contains(document.activeElement));
+    const scope = sectionEl?.closest("main") ?? undefined;
+    clearCrashLog();
+    setCrashes([]);
+    if (owned && scope) {
+      focusFirstAvailable(focusablesInScope(scope), { reveal: true });
+    }
+  };
+  return (
+    <Show when={crashes().length > 0}>
+      <div ref={sectionRef} class={styles.crashLog}>
+        <CrashDetails
+          details={details()}
+          clearLabel={t("settings.actions.clear")}
+          onClear={handleClear}
+        />
+      </div>
+    </Show>
+  );
+}
+
+function SetupScreen(props: { children: JSX.Element }) {
+  return (
+    <main class={styles.screen}>
+      {props.children}
+      <SetupCrashLog />
+    </main>
+  );
+}
+
 function UpdateRequired(props: { server?: string | undefined; onChangeHost?: () => void }) {
   const server = createMemo(() => props.server);
   let primary: HTMLButtonElement | undefined;
   onSettled(() => primary?.focus({ preventScroll: true }));
   return (
-    <main class={styles.screen}>
+    <SetupScreen>
       <EditorialCompactCard
         as="h1"
         class={styles.update}
@@ -182,7 +227,7 @@ function UpdateRequired(props: { server?: string | undefined; onChangeHost?: () 
           )}
         </Show>
       </EditorialCompactCard>
-    </main>
+    </SetupScreen>
   );
 }
 
@@ -190,7 +235,7 @@ function MacChoice(props: { managed: boolean; onLocal: () => void; onRemote: () 
   let first: HTMLButtonElement | undefined;
   onSettled(() => first?.focus({ preventScroll: true }));
   return (
-    <main class={styles.screen}>
+    <SetupScreen>
       <EditorialCompactCard
         as="h1"
         class={styles.choice}
@@ -222,7 +267,7 @@ function MacChoice(props: { managed: boolean; onLocal: () => void; onRemote: () 
           </BaseButton>
         </EditorialList>
       </EditorialCompactCard>
-    </main>
+    </SetupScreen>
   );
 }
 
@@ -236,7 +281,7 @@ function MacLocalSetup(props: {
   let retry: HTMLButtonElement | undefined;
   onSettled(() => retry?.focus({ preventScroll: true }));
   return (
-    <main class={styles.screen}>
+    <SetupScreen>
       <EditorialCompactCard
         as="h1"
         class={styles.choice}
@@ -266,7 +311,7 @@ function MacLocalSetup(props: {
           <p role="alert">{t("platform.setup.localHint")}</p>
         </Show>
       </EditorialCompactCard>
-    </main>
+    </SetupScreen>
   );
 }
 
@@ -329,7 +374,7 @@ function ManagedSetup(props: {
   );
   const focus = (el: HTMLButtonElement) => queueMicrotask(() => el.focus({ preventScroll: true }));
   return (
-    <main class={styles.screen}>
+    <SetupScreen>
       <EditorialCompactCard
         as="h1"
         class={`${styles.choice} ${styles.management}`}
@@ -379,7 +424,7 @@ function ManagedSetup(props: {
           </code>
         </Show>
       </EditorialCompactCard>
-    </main>
+    </SetupScreen>
   );
 }
 
@@ -405,7 +450,7 @@ function MacRecovery(props: {
   let primary: HTMLButtonElement | undefined;
   onSettled(() => primary?.focus({ preventScroll: true }));
   return (
-    <main class={styles.screen}>
+    <SetupScreen>
       <EditorialCompactCard
         as="h1"
         class={styles.choice}
@@ -439,7 +484,7 @@ function MacRecovery(props: {
           </>
         }
       />
-    </main>
+    </SetupScreen>
   );
 }
 
@@ -870,7 +915,7 @@ function PairServer(props: { onCancel?: () => void }) {
         />
       </Show>
       <Show when={view() === "form"}>
-        <main class={styles.screen}>
+        <SetupScreen>
           <PairServerView
             errorId="server-setup-error"
             inputRef={(el) => (inputEl = el)}
@@ -886,7 +931,7 @@ function PairServer(props: { onCancel?: () => void }) {
             onConnect={() => void connect(address())}
             onCancel={() => (mac ? cancel()?.() : saved && void connect(saved))}
           />
-        </main>
+        </SetupScreen>
       </Show>
       <Show when={!mac}>
         <SplashScreen phase={splash.phase()} error={null} onRetry={() => {}} onExited={() => {}} />

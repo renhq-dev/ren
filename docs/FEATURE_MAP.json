@@ -563,6 +563,7 @@
     "CopyButton": "src/components/ui/CopyButton.tsx",
     "CopyIcon": "src/components/ui/CopyIcon.tsx",
     "CopyPathButton": "src/components/ui/FileActions.tsx",
+    "CrashDetails": "src/components/ui/States.tsx",
     "DeepSeekMark": "src/components/ui/BrandMarks.tsx",
     "DelayedSpinner": "src/components/ui/States.tsx",
     "DiagnosticBlock": "src/components/ui/Callout.tsx",

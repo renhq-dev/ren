@@ -60,4 +60,31 @@ describe("browser storage", () => {
     expect(saved.get("k")).toBe('{"a":[1]}');
     expect(readStoredJson("k")).toEqual({ a: [1] });
   });
+
+  it("skips byte-identical writes while still supporting write-only storage mocks", () => {
+    const saved = new Map<string, string>();
+    const setItem = vi.fn((key: string, value: string) => {
+      saved.set(key, value);
+    });
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem,
+      removeItem: (key: string) => {
+        saved.delete(key);
+      },
+    };
+    writeStoredItem("raw", "abc", storage);
+    writeStoredItem("raw", "abc", storage);
+    writeStoredItem("raw", "def", storage);
+    expect(setItem).toHaveBeenCalledTimes(2);
+
+    writeStoredJson("json", { a: 1 }, storage);
+    writeStoredJson("json", { a: 1 }, storage);
+    writeStoredJson("json", { a: 2 }, storage);
+    expect(setItem).toHaveBeenCalledTimes(4);
+
+    const writeOnlySet = vi.fn();
+    writeStoredJson("json", { a: 1 }, { setItem: writeOnlySet });
+    expect(writeOnlySet).toHaveBeenCalledWith("json", '{"a":1}');
+  });
 });

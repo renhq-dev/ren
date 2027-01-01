@@ -161,6 +161,103 @@
     margin-top: var(--space-4);
   }
 
+  .pane > .crashDetails {
+    width: 100%;
+    max-width: min(100%, 64ch);
+    margin-top: var(--space-3);
+    align-items: center;
+  }
+
+  .pane:has(> .crashDetails) {
+    flex: 1 1 auto;
+    min-height: 0;
+    justify-content: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+    touch-action: pan-y;
+  }
+
+  .pane:has(> .crashDetails) > * {
+    flex-shrink: 0;
+  }
+
+  .pane > .crashDetails .crashToggle {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .pane > .crashDetails .crashDisclosure {
+    width: 100%;
+  }
+
+  .pane > .crashDetails .crashPre {
+    max-height: min(24dvh, 152px);
+  }
+
+  .pane > .crashDetails .crashActions {
+    justify-content: center;
+  }
+
+  .crashDetails {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .crashDisclosure {
+    min-width: 0;
+  }
+
+  .crashBody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    min-width: 0;
+  }
+
+  .crashBlock {
+    composes: focusFrame from "../../styles/scroll.module.css";
+    --focus-pane-inset: -1px;
+    --focus-pane-radius: var(--radius-sm);
+    flex: none;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .crashPre {
+    composes: thin from "../../styles/scroll.module.css";
+    composes: focusPane from "../../styles/scroll.module.css";
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    max-height: min(36dvh, 260px);
+    overflow: auto;
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    text-align: left;
+    touch-action: pan-y;
+  }
+
+  .crashActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .crashStatus {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    overflow-wrap: anywhere;
+  }
+
   .inline {
     display: flex;
     align-items: center;
