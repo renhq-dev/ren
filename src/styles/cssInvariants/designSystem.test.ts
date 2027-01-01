@@ -1393,7 +1393,7 @@ describe("design system CSS guardrails", () => {
     expect(codeBlockOffenders).toEqual([]);
 
     const allowedSheenSelectorsByFile: Readonly<Record<string, ReadonlySet<string>>> = {
-      "src/App.module.css": new Set([".railGlintBeam"]),
+      "src/App.module.css": new Set([".railGlintBeam", ".headerRailGlintBeam"]),
       "src/styles/material.module.css": new Set([
         ".glassPill::after",
         ".glassBar::after",

@@ -155,12 +155,12 @@
 
 .chevron {
   color: var(--text-muted);
-  transition: color var(--dur-press) var(--ease-out);
+  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
   .trigger:not(:hover, :focus-visible, [aria-expanded="true"]) .chevron {
-    color: transparent;
+    opacity: 0;
   }
 }
 
@@ -283,9 +283,14 @@
 }
 
 @media (forced-colors: active) {
-  .backButton:hover,
-  .trigger:hover,
   .trigger[aria-expanded="true"] {
     border: 1px solid Highlight;
+  }
+
+  @media (any-hover: hover) {
+    .backButton:hover,
+    .trigger:hover {
+      border: 1px solid Highlight;
+    }
   }
 }

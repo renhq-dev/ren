@@ -96,7 +96,6 @@
 .trigger[data-tone="danger"] {
   --button-radius: var(--radius-full);
   padding: 0 10px 0 8px;
-  border-radius: var(--radius-full);
   background: var(--danger-soft);
   color: var(--danger-text);
 }
