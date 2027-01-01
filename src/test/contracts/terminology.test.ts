@@ -157,6 +157,22 @@ const isAllowed = (file: string, text: string) =>
   ALLOWED.some((entry) => entry.file === file && entry.text === text);
 
 describe("user-facing terminology", () => {
+  it("checks visible fallback text, labels and nested JSX inside technical props", () => {
+    const copy = collectCopy(
+      "planted.tsx",
+      [
+        'const caption = () => "agent";',
+        "const view = <Row label={caption()} icon={<svg><title>Workspace</title></svg>} />;",
+        'function message() { return reason ?? "Failed to connect"; }',
+      ].join("\n"),
+    );
+    expect(findLeaks(copy).map(({ text }) => text)).toEqual([
+      "agent",
+      "Workspace",
+      "Failed to connect",
+    ]);
+  });
+
   it("uses only the terms from docs/TERMINOLOGY.md", () => {
     const leaks = allCopy.flatMap(({ file, ...copy }) =>
       isAllowed(file, copy.text)

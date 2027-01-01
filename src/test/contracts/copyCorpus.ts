@@ -1,10 +1,19 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { childNodes, isNode, parseProgram, walk, type AstNode } from "../ast.ts";
+import {
+  childNodes,
+  isNode,
+  memberPropertyName,
+  parseProgram,
+  unwrapExpr,
+  walk,
+  type AstNode,
+} from "../ast.ts";
 
 const SRC = path.resolve(import.meta.dirname, "../..");
-const SELF = "test/contracts/copyCorpus.ts";
 const EXCLUDED_PREFIXES = [
+  "test/",
+  "styles/cssInvariants/",
   "components/design/",
   "lib/i18n/generated/",
   "lib/i18n/locales.ts",
@@ -12,9 +21,10 @@ const EXCLUDED_PREFIXES = [
 
 const COPY_NAME =
   /^(aria-(label|description|roledescription|valuetext)|title|subtitle|alt|placeholder|label|heading|description|detail|message|text|hint|note|meta|tooltip|triggerTooltip|data-tooltip|data-tooltip-detail|action|error|reason|notice|fallback|noun|summary|status|value)$/;
-const TOOLTIP_ATTRIBUTE = /^(data-tooltip|data-tooltip-detail)$/;
 const NON_COPY_ATTRIBUTE =
-  /^(class|style|type|role|id|for|name|ref|href|src|rel|target|key|data-.+|aria-(controls|labelledby|describedby))$/;
+  /^(class|className|.*Class|style|type|role|id|for|name|ref|href|src|rel|target|key|data-.+|aria-(controls|labelledby|describedby|keyshortcuts)|icon|by|placement|variant|size|align|side|tone|mode|kind|dir|lang|inputMode|autoComplete|enterKeyHint)$/;
+const SVG_ATTRIBUTE =
+  /^(d|viewBox|fill|stroke|xmlns|preserveAspectRatio|strokeLinecap|strokeLinejoin|fillRule|clipRule|transform|points|strokeDasharray)$/;
 
 export interface Copy {
   text: string;
@@ -57,13 +67,23 @@ const LABEL_NAME =
   /^(title|label|placeholder|aria-label|subtitle|tooltip|triggerTooltip|data-tooltip)$/;
 
 const MEDIA_QUERY = /^\([a-z-]+: [^)]+\)$/;
+const KEY_NAME =
+  /^(Enter|Escape|Home|End|Tab|Backspace|Space|Shift|Control|Alt|Meta|Backquote|Comma|Slash|Period)$/;
+const SVG_PATH = /^[Mm][\d.{}-][\d.,\s{}MmLlHhVvCcQqSsTtAaZzEe+-]*$/;
+const CSS_FUNCTION =
+  /^(calc|var|max|min|clamp|translate\w*|scale|rotate|inset|rgba?|linear-gradient)\(/;
 const COPY_SIGNAL = /\.\.\.|…|’/;
-const looksLikeProse = (text: string) =>
-  COPY_SIGNAL.test(text) ||
-  (!MEDIA_QUERY.test(text) && (/^[A-Z]/.test(text) || /\S\s|\s\S/.test(text)));
 
-const sourcesOf = (node: unknown): string[] => {
-  if (!isNode(node)) return [];
+function looksLikeProse(text: string): boolean {
+  if (COPY_SIGNAL.test(text)) return true;
+  if (MEDIA_QUERY.test(text) || SVG_PATH.test(text) || CSS_FUNCTION.test(text)) return false;
+  if (/\S\s|\s\S/.test(text)) return /\p{L}/u.test(text);
+  return /^[A-Z][a-z]+(?:'[a-z]+)?[.!?:]?$/.test(text) && !KEY_NAME.test(text);
+}
+
+const sourcesOf = (value: unknown): string[] => {
+  if (!isNode(value)) return [];
+  const node = unwrapExpr(value);
   switch (node.type) {
     case "Identifier":
       return [String(node.name)];
@@ -80,8 +100,9 @@ const sourcesOf = (node: unknown): string[] => {
   }
 };
 
-function findLabelSources(program: AstNode): Map<string, string> {
+function findLabelSources(program: AstNode) {
   const feeds = new Map<string, string>();
+  const parameters = new Map<string, string[]>();
   const note = (name: string, value: unknown) => {
     if (!COPY_NAME.test(name)) return;
     for (const source of sourcesOf(value)) {
@@ -90,13 +111,21 @@ function findLabelSources(program: AstNode): Map<string, string> {
     }
   };
   walk(program, (node) => {
+    const fn = node.type === "VariableDeclarator" ? node.init : node;
+    if (isNode(fn) && Array.isArray(fn.params) && isNode(node.id)) {
+      parameters.set(nameOf(node.id), fn.params.map(nameOf));
+    }
     if (node.type === "Property") note(nameOf(node.key), node.value);
     if (node.type === "JSXAttribute") note(nameOf(node.name), node.value);
+    if (node.type === "JSXElement" || node.type === "JSXFragment") {
+      for (const child of node.children as AstNode[]) note("text", child);
+    }
   });
-  return feeds;
+  return { feeds, parameters };
 }
 
-const TRANSPARENT_CALL = /^copy$/;
+const TRANSPARENT_CALL = /^(copy|createMemo)$/;
+const SELECTOR_METHOD = /^(closest|matches|querySelector|querySelectorAll)$/;
 
 const concatParts = (node: AstNode): AstNode[] =>
   node.type === "BinaryExpression" && node.operator === "+"
@@ -155,7 +184,7 @@ function normalizeContext(
 export function collectCopy(file: string, code: string): Copy[] {
   const program = parseProgram(file, code);
   const found: Copy[] = [];
-  const feeds = findLabelSources(program);
+  const { feeds, parameters } = findLabelSources(program);
   const fed = (id: unknown) =>
     isNode(id) && id.type === "Identifier" ? feeds.get(String(id.name)) : undefined;
 
@@ -169,12 +198,6 @@ export function collectCopy(file: string, code: string): Copy[] {
   ) => {
     const text = raw.replace(/\s+/g, " ").trim();
     if (!text || (!inCopy && !looksLikeProse(raw))) return;
-    if (
-      file === "lib/platform/edgeContract.ts" &&
-      /^prop:methods?$/.test(scope ?? "") &&
-      /^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(text)
-    )
-      return;
     const line = code.slice(0, node.start).split("\n").length;
     const context = normalizeContext(shape, scope, name);
     found.push(name ? { text, line, name, context } : { text, line, context });
@@ -224,19 +247,13 @@ export function collectCopy(file: string, code: string): Copy[] {
       }
       case "JSXAttribute": {
         const attribute = nameOf(node.name);
-        if (
-          (!TOOLTIP_ATTRIBUTE.test(attribute) && NON_COPY_ATTRIBUTE.test(attribute)) ||
-          !isNode(node.value)
-        )
-          return;
+        if (!isNode(node.value)) return;
+        const copy = COPY_NAME.test(attribute);
+        if (!copy && (NON_COPY_ATTRIBUTE.test(attribute) || SVG_ATTRIBUTE.test(attribute))) {
+          return visitNestedJsx(node.value);
+        }
         const attrScope = scope ? `${scope}:jsx-attr:${attribute}` : `jsx-attr:${attribute}`;
-        return visitAll(
-          { ...node, name: null },
-          COPY_NAME.test(attribute),
-          attribute,
-          undefined,
-          attrScope,
-        );
+        return visit(node.value, copy, attribute, undefined, attrScope);
       }
       case "JSXElement": {
         const tag = isNode(node.openingElement) ? jsxTagName(node.openingElement.name) : "element";
@@ -260,15 +277,6 @@ export function collectCopy(file: string, code: string): Copy[] {
       }
       case "VariableDeclarator": {
         const feeding = fed(node.id);
-        if (
-          !feeding &&
-          nameOf(node.id).endsWith("Id") &&
-          isNode(node.init) &&
-          node.init.type === "ArrowFunctionExpression" &&
-          isNode(node.init.body) &&
-          node.init.body.type === "TemplateLiteral"
-        )
-          return visit(node.init.body, false);
         return feeding && isNode(node.init)
           ? visit(node.init, true, feeding, undefined, `var:${feeding}`)
           : visitAll(node, inCopy, name, returns, scope);
@@ -276,6 +284,12 @@ export function collectCopy(file: string, code: string): Copy[] {
       case "FunctionDeclaration":
         return visitAll(node, false, undefined, fed(node.id));
       case "BinaryExpression": {
+        if (node.operator === "===" || node.operator === "!==") {
+          for (const operand of [node.left, node.right]) {
+            if (isNode(operand) && operand.type !== "Literal") visit(operand, false);
+          }
+          return;
+        }
         const parts = concatParts(node);
         if (node.operator !== "+" || !parts.some(isStringPart)) return visitAll(node, false);
         add(node, parts.map(partText).join(""), inCopy, "concat", name, scope);
@@ -292,19 +306,18 @@ export function collectCopy(file: string, code: string): Copy[] {
         visit(callee, false);
         const api = callee.type === "Identifier" ? String(callee.name) : "";
         if (api === "ownedRef") return;
-        const transparent = TRANSPARENT_CALL.test(api);
+        const selector =
+          callee.type === "MemberExpression" &&
+          SELECTOR_METHOD.test(memberPropertyName(callee) ?? "");
         return (node.arguments as AstNode[]).forEach((item, index) => {
-          if (
-            index === 0 &&
-            (api === "dynamic" || api === "createKeyedSignal") &&
-            item.type === "ArrowFunctionExpression" &&
-            isNode(item.body)
-          ) {
-            visit(item.body, false);
-            return;
-          }
-          if (transparent) visit(item, inCopy, name, undefined, scope);
-          else visit(item, false);
+          if (selector && index === 0 && isStringPart(item)) return;
+          if (TRANSPARENT_CALL.test(api)) return visit(item, inCopy, name, undefined, scope);
+          const param =
+            item.type === "ArrowFunctionExpression" || item.type === "FunctionExpression"
+              ? parameters.get(api)?.[index]
+              : undefined;
+          const feeding = param && feeds.get(param);
+          return visit(item, Boolean(feeding), feeding);
         });
       }
       case "ConditionalExpression":
@@ -316,17 +329,34 @@ export function collectCopy(file: string, code: string): Copy[] {
           visit(item, false, undefined, returns),
         );
       case "ReturnStatement":
-        return visitAll(node, true, returns, undefined, returns ? `return:${returns}` : "return");
+        return visitAll(
+          node,
+          Boolean(returns),
+          returns,
+          undefined,
+          returns ? `return:${returns}` : "return",
+        );
       case "ArrowFunctionExpression":
-        return visit(node.body as AstNode, true, name, name, scope);
+        return visit(
+          node.body as AstNode,
+          inCopy,
+          name,
+          inCopy ? (name ?? "text") : undefined,
+          scope,
+        );
       case "BlockStatement":
         return visitAll(node, false, undefined, returns);
       case "FunctionExpression":
-        return visitAll(node, false, undefined, name);
+        return visitAll(node, false, undefined, inCopy ? (name ?? "text") : undefined);
       default:
         return visitAll(node, inCopy, name, returns, scope);
     }
   };
+
+  function visitNestedJsx(node: AstNode): void {
+    if (node.type === "JSXElement" || node.type === "JSXFragment") visit(node, false);
+    else for (const child of childNodes(node)) visitNestedJsx(child);
+  }
 
   visit(program, false);
   return found;
@@ -346,10 +376,10 @@ export function computeCopyBaseline(
   }
 
   const files: Record<string, Record<string, number>> = {};
-  for (const file of [...byFile.keys()].sort((a, b) => a.localeCompare(b))) {
+  for (const file of [...byFile.keys()].sort()) {
     const counts = byFile.get(file)!;
     const sortedCounts: Record<string, number> = {};
-    for (const ctx of [...counts.keys()].sort((a, b) => a.localeCompare(b))) {
+    for (const ctx of [...counts.keys()].sort()) {
       sortedCounts[ctx] = counts.get(ctx)!;
     }
     files[file] = sortedCounts;
@@ -404,7 +434,7 @@ export function diffCopyBaseline(
 
 function isIncludedSourceFile(relFromSrc: string): boolean {
   const normalized = relFromSrc.replace(/\\/g, "/");
-  if (!/\.tsx?$/.test(normalized) || /\.test\.tsx?$/.test(normalized) || normalized === SELF) {
+  if (!/\.tsx?$/.test(normalized) || /\.(test|fixtures)\.tsx?$/.test(normalized)) {
     return false;
   }
   return !EXCLUDED_PREFIXES.some((prefix) => normalized.startsWith(prefix));

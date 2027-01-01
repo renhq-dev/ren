@@ -516,6 +516,63 @@ describe("i18n contracts", () => {
     expect(entries.map(({ text }) => text)).toEqual(["{}-name", "Ready", "Edit"]);
   });
 
+  it("ignores technical values in logic, callbacks and presentation attributes", () => {
+    const entries = collectCopy(
+      "lib/demo.tsx",
+      [
+        'type Target = "reply" | "latest";',
+        'function target(pill: boolean): Target { if (pill) return "latest"; return "reply" as const; }',
+        'const phase = () => ready ? "ready" : "booting";',
+        'const platform = createMemo(() => { return native ? "native" : "browser"; });',
+        'const options = { method: "POST", methods: ["GET"], theme: () => "amoled" };',
+        'if (event.key === "Enter" || event.key === "ArrowDown") ignoreHeldKey("Escape");',
+        'if (node.type === "Identifier") el.closest("button, a[href]");',
+        'const tokens = ["MacIntel", "Content-Type", "application/json", "ParenthesizedExpression"];',
+        'const path = "M20 10 L5 5 Z";',
+        'const graphic = <svg viewBox="0 0 24 24" preserveAspectRatio="xMidYMid meet">',
+        '  <path d="M1 2 L3 4" fill="currentColor" transform="rotate(-90 8 8)" />',
+        "</svg>;",
+        'const row = <Row popoverClass="one two" className="alpha beta" by={() => "Item key"}',
+        '  icon="Shield" placement="Top" variant="Quiet" tone="Accent" inputMode="Text" />;',
+      ].join("\n"),
+    );
+    expect(entries).toEqual([]);
+  });
+
+  it("keeps visible strings even when they resemble code or come from helpers", () => {
+    const entries = collectCopy(
+      "demo.tsx",
+      [
+        'function heading() { return "ready"; }',
+        'const caption = createMemo(() => active ? "POST" : "offline");',
+        "const field = (hint: () => string) => <input placeholder={hint()} />;",
+        'const item = { label: "open", description: () => { return "details"; } };',
+        'const view = <button aria-label="Save changes" title={heading()} data-tooltip="Enter">',
+        "  Save<span>{caption()}</span>",
+        "</button>;",
+        'const row = <Row icon={<svg><title>Home</title></svg>} fallback={name ?? "unknown"} />;',
+        'field(() => "search");',
+        'function failure() { return error.message || "Something went wrong"; }',
+        "const fallback = () => `could not load ${file}`;",
+      ].join("\n"),
+    );
+    expect(entries.map(({ text }) => text)).toEqual([
+      "ready",
+      "POST",
+      "offline",
+      "open",
+      "details",
+      "Save changes",
+      "Enter",
+      "Save",
+      "Home",
+      "unknown",
+      "search",
+      "Something went wrong",
+      "could not load {}",
+    ]);
+  });
+
   it("enforces the file-scoped copyCorpus baseline ratchet without relying on line numbers", () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as CopyBaselineSnapshot;
     const current = computeCopyBaseline(allCopy);
@@ -529,10 +586,9 @@ describe("i18n contracts", () => {
       diff.increased,
       "Raw UI copy count increased in an existing file. Route new UI copy through src/lib/i18n/.",
     ).toEqual([]);
-    expect(
-      diff.stale,
-      "Update src/test/contracts/copyCorpusBaseline.json downward to lock in migrated copy reductions.",
-    ).toEqual([]);
+    expect(diff.stale, "Run pnpm run i18n:baseline to lock in migrated copy reductions.").toEqual(
+      [],
+    );
 
     const beforeMoved = collectCopy("demo.tsx", "export const A = () => <button>Save</button>;");
     const afterMoved = collectCopy(
