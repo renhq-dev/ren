@@ -738,7 +738,9 @@ describe("send reconnect recovery (daemon server)", () => {
             retryEnteredCloseWait.resolve();
             await archiveDone.promise;
           }
-          return id === "agent-1" ? { id: "agent-1", title: "Fitness", lastUserMessageAt: null } : null;
+          return id === "agent-1"
+            ? { id: "agent-1", title: "Fitness", lastUserMessageAt: null }
+            : null;
         }),
       },
     });
@@ -842,7 +844,9 @@ describe("send reconnect recovery (daemon server)", () => {
             retryInPrepare.resolve();
             await releaseRetryPrepare.promise;
           }
-          return id === "agent-1" ? { id: "agent-1", title: "Fitness", lastUserMessageAt: null } : null;
+          return id === "agent-1"
+            ? { id: "agent-1", title: "Fitness", lastUserMessageAt: null }
+            : null;
         }),
       },
     });
