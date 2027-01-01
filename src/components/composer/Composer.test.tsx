@@ -761,7 +761,7 @@ describe("Composer", () => {
       predictions: ["Ship it"],
       updatedAt: "2026-12-23T00:00:00.000Z",
     };
-    const ghost = (patch: Record<string, unknown>) => {
+    const suggestedReply = (patch: Record<string, unknown>) => {
       const thread = {
         id: "t-prediction",
         provider: "claude",
@@ -779,17 +779,17 @@ describe("Composer", () => {
         latestReply: { threadId: "t-prediction", turnKey: "ep-1:4" },
         promptPredictions: { forThread: () => entry },
       });
-      const text = el.querySelector("[data-prediction-ghost]")?.textContent ?? null;
+      const text = el.querySelector("[data-suggested-reply]")?.textContent ?? null;
       dispose!();
       dispose = null;
       el.remove();
       return text;
     };
-    expect(ghost({ status: "idle" })).toContain("Ship it");
-    expect(ghost({ status: "closed" })).toContain("Ship it");
-    expect(ghost({ status: "running" })).toBeNull();
-    expect(ghost({ status: "error" })).toBeNull();
-    expect(ghost({ status: "closed", archivedAt: "2026-12-23T01:00:00.000Z" })).toBeNull();
+    expect(suggestedReply({ status: "idle" })).toContain("Ship it");
+    expect(suggestedReply({ status: "closed" })).toContain("Ship it");
+    expect(suggestedReply({ status: "running" })).toBeNull();
+    expect(suggestedReply({ status: "error" })).toBeNull();
+    expect(suggestedReply({ status: "closed", archivedAt: "2026-12-23T01:00:00.000Z" })).toBeNull();
   });
 
   it("lifts the composer to its centered slot, glides it to the dock only on a launch, and snaps on other exits", () => {
@@ -1167,12 +1167,12 @@ describe("Composer", () => {
     const textarea = el.querySelector<HTMLTextAreaElement>("textarea")!;
     const perms = el.querySelector<HTMLButtonElement>('[data-picker-trigger="permissions"]')!;
     textarea.focus();
-    expect(el.querySelector("[data-prediction-ghost]")?.textContent).toContain("Ship it");
+    expect(el.querySelector("[data-suggested-reply]")?.textContent).toContain("Ship it");
     expect(textarea.placeholder).toBe("");
 
     perms.click();
     flush();
-    expect(el.querySelector("[data-prediction-ghost]")?.textContent).toContain("Ship it");
+    expect(el.querySelector("[data-suggested-reply]")?.textContent).toContain("Ship it");
     expect(textarea.placeholder).toBe("");
 
     const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });

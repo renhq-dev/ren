@@ -831,15 +831,15 @@ export function ComposerInput(props: ComposerInputProps) {
                 <span id={predictionHintId} class={styles.srOnly}>
                   {t("composer.input.suggestedReplyHint", { prediction: prediction() })}
                 </span>
-                <div class={styles.ghostLayer} data-prediction-ghost="">
-                  <span class={styles.ghostText} aria-hidden="true">
+                <div class={styles.suggestedReplyLayer} data-suggested-reply="">
+                  <span class={styles.suggestedReplyText} aria-hidden="true">
                     {prediction()}
                   </span>
                   <Button
                     icon
                     size="sm"
                     variant="ghost"
-                    class={styles.ghostAccept}
+                    class={styles.acceptSuggestion}
                     aria-label={t("composer.input.acceptSuggestion")}
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={acceptPrediction}

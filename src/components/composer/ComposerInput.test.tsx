@@ -103,10 +103,10 @@ const mount = (
     );
   }, host);
   const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
-  const ghost = () => host!.querySelector("[data-prediction-ghost]");
+  const suggestedReply = () => host!.querySelector("[data-suggested-reply]");
   const accept = () =>
     host!.querySelector<HTMLButtonElement>('button[aria-label="Accept suggestion"]');
-  return { text, textarea, ghost, accept, onSubmit, setInputs, handle: () => handle! };
+  return { text, textarea, suggestedReply, accept, onSubmit, setInputs, handle: () => handle! };
 };
 
 it("pastes a newly available thread and file and submits through replacement callbacks", () => {
@@ -327,15 +327,15 @@ describe("ComposerInput refocus", () => {
 });
 
 describe("ComposerInput prediction accept button", () => {
-  it("renders one accept button inside the ghost row while a prediction shows", () => {
+  it("renders one accept button inside the suggested reply row while a prediction shows", () => {
     const view = mount();
-    expect(view.ghost()?.textContent).toBe(PREDICTION);
+    expect(view.suggestedReply()?.textContent).toBe(PREDICTION);
     expect(view.accept()).not.toBeNull();
     expect(view.accept()!.type).toBe("button");
-    expect(view.ghost()!.querySelectorAll("button")).toHaveLength(1);
+    expect(view.suggestedReply()!.querySelectorAll("button")).toHaveLength(1);
   });
 
-  it("fills the draft with the caret at the end and clears the ghost without sending", () => {
+  it("fills the draft with the caret at the end and clears the suggested reply without sending", () => {
     const view = mount();
     view.accept()!.click();
     flush();
@@ -344,7 +344,7 @@ describe("ComposerInput prediction accept button", () => {
     expect(document.activeElement).toBe(view.textarea);
     expect(view.textarea.selectionStart).toBe(PREDICTION.length);
     expect(view.textarea.selectionEnd).toBe(PREDICTION.length);
-    expect(view.ghost()).toBeNull();
+    expect(view.suggestedReply()).toBeNull();
     expect(view.accept()).toBeNull();
     expect(view.onSubmit).not.toHaveBeenCalled();
   });
@@ -358,14 +358,14 @@ describe("ComposerInput prediction accept button", () => {
     expect(document.activeElement).toBe(view.textarea);
   });
 
-  it("leaves the draft empty when the input or ghost text is tapped instead", () => {
+  it("leaves the draft empty when the input or suggested reply text is tapped instead", () => {
     const view = mount();
     view.textarea.focus();
     view.textarea.click();
-    view.ghost()!.querySelector("span")!.click();
+    view.suggestedReply()!.querySelector("span")!.click();
     expect(view.text()).toBe("");
     expect(view.textarea.value).toBe("");
-    expect(view.ghost()).not.toBeNull();
+    expect(view.suggestedReply()).not.toBeNull();
     expect(view.onSubmit).not.toHaveBeenCalled();
   });
 
@@ -386,7 +386,7 @@ describe("ComposerInput prediction accept button", () => {
     view.textarea.dispatchEvent(shiftTab);
     expect(shiftTab.defaultPrevented).toBe(false);
     expect(view.text()).toBe("");
-    expect(view.ghost()).not.toBeNull();
+    expect(view.suggestedReply()).not.toBeNull();
 
     const esc = new KeyboardEvent("keydown", {
       key: "Escape",
@@ -396,7 +396,7 @@ describe("ComposerInput prediction accept button", () => {
     view.textarea.dispatchEvent(esc);
     flush();
     expect(esc.defaultPrevented).toBe(true);
-    expect(view.ghost()).toBeNull();
+    expect(view.suggestedReply()).toBeNull();
     expect(view.textarea.getAttribute("aria-describedby")).toBeNull();
 
     const tab = new KeyboardEvent("keydown", {
@@ -418,13 +418,13 @@ describe("ComposerInput prediction accept button", () => {
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
     flush();
-    expect(view.ghost()).toBeNull();
+    expect(view.suggestedReply()).toBeNull();
 
     setPred(null);
     flush();
     setPred(PREDICTION);
     flush();
-    expect(view.ghost()).toBeNull();
+    expect(view.suggestedReply()).toBeNull();
 
     const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
     view.textarea.dispatchEvent(tab);
@@ -432,7 +432,7 @@ describe("ComposerInput prediction accept button", () => {
 
     setKey("ep:2");
     flush();
-    expect(view.ghost()?.textContent).toBe(PREDICTION);
+    expect(view.suggestedReply()?.textContent).toBe(PREDICTION);
   });
 });
 
