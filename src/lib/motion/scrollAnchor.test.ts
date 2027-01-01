@@ -436,6 +436,42 @@ describe("scrollAnchor", () => {
     h.anchor.dispose();
   });
 
+  it("keeps a bottom reveal in follow mode without pinning until native motion ends", () => {
+    const h = makeHarness();
+    h.flushFrame();
+    h.scrollEl.scrollTop = 900;
+    h.scrollEl.emit("scroll");
+    h.anchor.reveal(() => 1500, true);
+    h.anchor.write();
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["follow", 900]);
+
+    h.scrollEl.scrollTop = 1100;
+    h.scrollEl.emit("scrollend");
+    h.anchor.write();
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["reading", 1100]);
+    h.anchor.dispose();
+  });
+
+  it("leaves a replacement glide alone when the previous glide would have settled", () => {
+    const h = makeHarness();
+    h.flushFrame();
+    vi.advanceTimersByTime(600);
+    h.scrollEl.scrollTop = 900;
+    h.scrollEl.emit("scroll");
+    h.anchor.glide();
+    h.scrollEl.scrollTop = 1100;
+    h.scrollEl.emit("scrollend");
+    h.setScrollHeight(2100);
+    h.anchor.glide();
+    vi.advanceTimersByTime(120);
+    h.anchor.write();
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["follow", 1100]);
+    h.scrollEl.scrollTop = 1600;
+    h.scrollEl.emit("scroll");
+    expect(h.lastChange()).toEqual({ stuck: true, distance: 0, pill: false });
+    h.anchor.dispose();
+  });
+
   it("lets a native glide reach its target before following new stream growth", () => {
     const h = makeHarness();
     h.flushFrame(16);

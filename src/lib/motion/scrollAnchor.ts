@@ -1,14 +1,30 @@
 import { flush } from "solid-js";
 import { observeSize } from "./observeSize";
-import { evaluateSpring } from "../platform/springPhysics";
 import { prefersReducedMotion } from "../platform/media";
 import { isEditableTarget } from "../platform/viewport";
 import { onVisibilityChange } from "../platform/wake";
-import type { SpringPreset, SpringRest } from "./spring";
+import {
+  createFollowChase,
+  maxScrollTop,
+  STICK_EPSILON_PX,
+  type ScrollMetrics,
+} from "./followChase";
+import { createReadingAnchor } from "./readingAnchor";
 
 type ScrollMode = "follow" | "reading";
+type SmoothMotion =
+  | { kind: "glide"; top: number; endTimer: ReturnType<typeof setTimeout> | null }
+  | { kind: "reveal"; top: number; destination: ScrollMode };
 
-type ScrollMetrics = Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">;
+const FOLLOW = { kind: "follow" } as const;
+const READING = { kind: "reading" } as const;
+type ScrollState = typeof FOLLOW | typeof READING | SmoothMotion;
+
+function scrollMode(state: ScrollState): ScrollMode {
+  if (state.kind === "glide") return "follow";
+  if (state.kind === "reveal") return state.destination;
+  return state.kind;
+}
 
 interface BottomAnchorOptions {
   scrollEl: HTMLElement;
@@ -43,9 +59,6 @@ export interface BottomAnchor {
 
 export const JUMP_PILL_DISTANCE_PX = 140;
 export const SMOOTH_SCROLL_MAX_VIEWPORTS = 2;
-const FOLLOW_CHASE_SPRING: SpringPreset = { stiffness: 484, damping: 44, mass: 1 };
-const FOLLOW_CHASE_REST: SpringRest = { restDelta: 0.6, restSpeed: 8 };
-const STICK_EPSILON_PX = 2;
 const GLIDE_END_SETTLE_MS = 100;
 const SPACE_CONTROLS =
   'button, summary, [role="button"], a[href], input, textarea, select, [contenteditable]';
@@ -117,117 +130,6 @@ const readMetrics = (el: HTMLElement): ScrollMetrics => ({
   scrollHeight: el.scrollHeight,
   clientHeight: el.clientHeight,
 });
-const maxScrollTop = (m: ScrollMetrics) => Math.max(0, m.scrollHeight - m.clientHeight);
-
-interface ReadingAnchor {
-  el: Element;
-  key: string | null;
-  top: number;
-}
-
-interface ReadingPosition {
-  anchors: ReadingAnchor[];
-  height: number;
-}
-
-const VERTICAL_STACK_TAGS = new Set(["UL", "OL", "BLOCKQUOTE"]);
-const LI_ANCHOR_CHILD_TAGS = new Set(["UL", "OL", "BLOCKQUOTE", "P", "DIV", "PRE"]);
-const MAX_ANCHOR_DEPTH = 12;
-
-function findReadingAnchor(
-  contentEl: Element,
-  viewTop: number,
-  inset: number,
-): ReadingAnchor | null {
-  const children = contentEl.children;
-  if (!children.length) return null;
-  let low = 0;
-  let high = children.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    const child = children[mid];
-    if (!child || typeof child.getBoundingClientRect !== "function") return null;
-    if (child.getBoundingClientRect().bottom <= viewTop + inset + 1) low = mid + 1;
-    else high = mid;
-  }
-  for (let i = low; i < children.length; i++) {
-    const child = children[i];
-    if (!child || typeof child.getBoundingClientRect !== "function") continue;
-    const rect = child.getBoundingClientRect();
-    if (rect.height > 0) {
-      return {
-        el: child,
-        key:
-          typeof child.getAttribute === "function" ? child.getAttribute("data-timeline-key") : null,
-        top: rect.top - viewTop,
-      };
-    }
-  }
-  return null;
-}
-
-function isAnchorStack(el: Element): boolean {
-  if (
-    typeof el.hasAttribute === "function" &&
-    (el.hasAttribute("data-timeline-anchor-stack") ||
-      el.hasAttribute("data-timeline-segments") ||
-      el.hasAttribute("data-markdown-blocks"))
-  ) {
-    return true;
-  }
-  return VERTICAL_STACK_TAGS.has(el.tagName);
-}
-
-function nextAnchorContainer(el: Element): Element | null {
-  if (isAnchorStack(el)) return el;
-  const first = el.firstElementChild;
-  if (!first) return null;
-  if (
-    typeof first.hasAttribute === "function" &&
-    (first.hasAttribute("data-timeline-anchor-stack") ||
-      first.hasAttribute("data-timeline-segments") ||
-      first.hasAttribute("data-markdown-blocks"))
-  ) {
-    return first;
-  }
-  if (el.children.length === 1 && VERTICAL_STACK_TAGS.has(first.tagName)) return first;
-  return null;
-}
-
-function nextAnchorChild(el: Element, viewTop: number, inset: number): ReadingAnchor | null {
-  if (el.tagName === "LI") {
-    for (let i = 0; i < el.children.length; i++) {
-      const child = el.children[i];
-      if (!child || typeof child.getBoundingClientRect !== "function") continue;
-      const rect = child.getBoundingClientRect();
-      if (rect.height <= 0 || rect.bottom <= viewTop + inset + 1) continue;
-      if (!LI_ANCHOR_CHILD_TAGS.has(child.tagName)) return null;
-      return { el: child, key: null, top: rect.top - viewTop };
-    }
-    return null;
-  }
-  const container = nextAnchorContainer(el);
-  return container ? findReadingAnchor(container, viewTop, inset) : null;
-}
-
-function resolveReadingAnchorElement(
-  contentEl: HTMLElement,
-  anchor: ReadingAnchor,
-): Element | null {
-  if (anchor.el.isConnected) return anchor.el;
-  if (!anchor.key) return null;
-  for (let i = 0; i < contentEl.children.length; i++) {
-    const child = contentEl.children[i];
-    if (
-      child &&
-      typeof child.getAttribute === "function" &&
-      child.getAttribute("data-timeline-key") === anchor.key
-    ) {
-      return child;
-    }
-  }
-  return null;
-}
 
 function isElementOverflowing(el: Element, deltaY: number): boolean {
   if (el.scrollHeight <= el.clientHeight + 1 || typeof getComputedStyle !== "function")
@@ -285,356 +187,243 @@ function nestedScrollerConsumes(
 export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const { scrollEl, contentEl, isEnabled = () => true, onChange } = options;
 
-  let mode: ScrollMode = "follow";
-  let lastScrollTop = scrollEl.scrollTop;
-  let lastClientWidth = scrollEl.clientWidth;
-  let lastClientHeight = scrollEl.clientHeight;
+  let state: ScrollState = FOLLOW;
   let graceUntil = 0;
   let settleUntil = 0;
   let intentUntil = 0;
-  let smoothTarget: { kind: "glide" | "reveal"; top: number } | null = null;
-  let glideEndTimer: ReturnType<typeof setTimeout> | null = null;
-  let touchActive = false;
-  let touchMovedUp = false;
-  let deferredFollow = false;
-  let lastTouchY = 0;
-  const activeTouchIds = new Set<number>();
   let initRaf = 0;
-  let resizeRaf = 0;
-  let resizeQueuedAt = 0;
-  let observedContentHeight: number | null = null;
-  let contentToMaxOffset: number | null = null;
-  let pendingClampFloor: number | null = null;
-  let chaseValue = scrollEl.scrollTop;
-  let chaseOffset = 0;
-  let chaseVelocity = 0;
-  let chasing = false;
-  let chaseRaf = 0;
-  let chaseLastMs = 0;
-  let chaseTarget = 0;
-  const scrollStyle = typeof getComputedStyle === "function" ? getComputedStyle(scrollEl) : null;
+  const viewport = {
+    top: scrollEl.scrollTop,
+    width: scrollEl.clientWidth,
+    height: scrollEl.clientHeight,
+  };
+  const resize = {
+    frame: 0,
+    queuedAt: 0,
+    observedHeight: null as number | null,
+    contentToMaxOffset: null as number | null,
+    clampFloor: null as number | null,
+  };
+  const gesture = {
+    ids: new Set<number>(),
+    active: false,
+    lastY: 0,
+    movedUp: false,
+    deferredFollow: false,
+  };
 
-  const isFollowing = () => mode === "follow";
+  const isFollowing = () => scrollMode(state) === "follow";
+  const isSmooth = () => state.kind === "glide" || state.kind === "reveal";
+  const activeGlide = () => (state.kind === "glide" ? state : null);
+
+  const enterFollow = () => {
+    if (state.kind === "reveal") state.destination = "follow";
+    else if (state.kind === "reading") state = FOLLOW;
+    intentUntil = 0;
+  };
+  const clearGlideEndTimer = () => {
+    if (state.kind !== "glide" || state.endTimer === null) return;
+    clearTimeout(state.endTimer);
+    state.endTimer = null;
+  };
+  const clearSmooth = () => {
+    clearGlideEndTimer();
+    state = isFollowing() ? FOLLOW : READING;
+  };
+  const interruptSmooth = () => {
+    if (!isSmooth()) return;
+    clearSmooth();
+    setTop(scrollEl.scrollTop);
+  };
+
   const measure = (): ScrollMetrics => {
     const cur = readMetrics(scrollEl);
     const contentHeight =
       typeof contentEl.offsetHeight === "number" ? contentEl.offsetHeight : cur.scrollHeight;
-    contentToMaxOffset = cur.scrollHeight - cur.clientHeight - contentHeight;
+    resize.contentToMaxOffset = cur.scrollHeight - cur.clientHeight - contentHeight;
     return cur;
-  };
-  const enterFollow = () => {
-    mode = "follow";
-    intentUntil = 0;
-  };
-  let readingAnchor: ReadingPosition | null = null;
-  const captureReadingAnchor = (): ReadingPosition | null => {
-    if (typeof scrollEl.getBoundingClientRect !== "function") return null;
-    const top = scrollEl.getBoundingClientRect().top;
-    const inset = Number.parseFloat(scrollStyle?.scrollPaddingTop ?? "") || 0;
-    const row = findReadingAnchor(contentEl, top, inset);
-    if (!row) return null;
-    const anchors: ReadingAnchor[] = [row];
-    let current = row;
-    for (let depth = 0; depth < MAX_ANCHOR_DEPTH && current.top < inset; depth++) {
-      const child = nextAnchorChild(current.el, top, inset);
-      if (!child || child.el === current.el) break;
-      anchors.push(child);
-      current = child;
-    }
-    return { anchors, height: scrollEl.scrollHeight };
-  };
-  const needsReadingAnchor = () =>
-    !isFollowing() && !smoothTarget && scrollStyle?.getPropertyValue("overflow-anchor") !== "auto";
-  const report = (distance: number) => {
-    readingAnchor = needsReadingAnchor() ? captureReadingAnchor() : null;
-    onChange(isFollowing(), distance, showsJumpPill(isFollowing(), distance));
   };
   const setTop = (top: number) => {
     scrollEl.scrollTop = top;
-    lastScrollTop = scrollEl.scrollTop;
-  };
-  const restoreReadingAnchor = (position: ReadingPosition, movement = 0) => {
-    const viewTop = scrollEl.getBoundingClientRect().top;
-    for (let i = position.anchors.length - 1; i >= 0; i--) {
-      const anchor = position.anchors[i];
-      if (!anchor) continue;
-      const el =
-        i === 0
-          ? resolveReadingAnchorElement(contentEl, anchor)
-          : anchor.el.isConnected
-            ? anchor.el
-            : null;
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      if (i > 0 && rect.height <= 0) continue;
-      const top = rect.top - viewTop;
-      const delta = top - anchor.top + movement;
-      if (Math.abs(delta) > 0.5) {
-        grace();
-        setTop(Math.max(0, scrollEl.scrollTop + delta));
-      }
-      return;
-    }
-  };
-  const compensateReadingResize = (force = false) => {
-    if (
-      !readingAnchor ||
-      !isEnabled() ||
-      document.hidden ||
-      !needsReadingAnchor() ||
-      (!force && scrollEl.scrollHeight === readingAnchor.height)
-    )
-      return;
-    const clampedTop = Math.min(lastScrollTop, maxScrollTop(scrollEl));
-    restoreReadingAnchor(readingAnchor, scrollEl.scrollTop - clampedTop);
-  };
-  const activeGlide = () => (smoothTarget?.kind === "glide" ? smoothTarget : null);
-  const clearGlideEndTimer = () => {
-    if (glideEndTimer !== null) {
-      clearTimeout(glideEndTimer);
-      glideEndTimer = null;
-    }
-  };
-  const clearSmooth = () => {
-    clearGlideEndTimer();
-    smoothTarget = null;
-  };
-  const interruptSmooth = () => {
-    if (!smoothTarget) return;
-    clearSmooth();
-    setTop(scrollEl.scrollTop);
-  };
-  const cancelResizeRaf = () => {
-    if (!resizeRaf) return;
-    cancelAnimationFrame(resizeRaf);
-    resizeRaf = 0;
-  };
-  const cancelChase = () => {
-    if (chaseRaf) cancelAnimationFrame(chaseRaf);
-    chaseRaf = 0;
-    chasing = false;
-    chaseOffset = 0;
-    chaseVelocity = 0;
-    chaseLastMs = 0;
-    chaseTarget = 0;
+    viewport.top = scrollEl.scrollTop;
   };
   const setFollowTop = (top: number) => {
     scrollEl.scrollTop = top;
-    lastScrollTop = top;
-  };
-  const snapBottom = (target = maxScrollTop(measure())) => {
-    cancelResizeRaf();
-    pendingClampFloor = null;
-    const hadSmooth = smoothTarget !== null;
-    clearSmooth();
-    cancelChase();
-    deferredFollow = false;
-    if (hadSmooth || scrollEl.scrollTop !== target) setFollowTop(target);
-    else lastScrollTop = scrollEl.scrollTop;
-    report(0);
-  };
-  const stepChase = (now: number, initial?: ScrollMetrics) => {
-    chaseRaf = 0;
-    if (!chasing || !isEnabled() || !isFollowing() || touchActive) {
-      cancelChase();
-      return;
-    }
-    if (!initial && keepBottomOnResize()) return;
-    const cur = initial ?? measure();
-    const target = maxScrollTop(cur);
-    if (
-      now < graceUntil ||
-      prefersReducedMotion() ||
-      target <= cur.scrollTop ||
-      target - cur.scrollTop > cur.clientHeight * 1.5 ||
-      target < chaseTarget - 0.5
-    ) {
-      snapBottom(target);
-      return;
-    }
-    const targetChanged = target !== chaseTarget;
-    chaseTarget = target;
-    const dt = Math.min(0.05, Math.max(0, (now - chaseLastMs) / 1000));
-    chaseLastMs = now;
-    if (cur.scrollTop > chaseValue) {
-      chaseValue = cur.scrollTop;
-      chaseOffset = chaseValue - target;
-    } else if (targetChanged) {
-      chaseOffset = chaseValue - target;
-    }
-    if (dt > 0) {
-      const [offset, velocity] = evaluateSpring(
-        FOLLOW_CHASE_SPRING,
-        chaseOffset,
-        chaseVelocity,
-        dt,
-      );
-      const nextValue = target + offset;
-      if (
-        !Number.isFinite(nextValue) ||
-        !Number.isFinite(velocity) ||
-        (Math.abs(offset) <= FOLLOW_CHASE_REST.restDelta &&
-          Math.abs(velocity) <= FOLLOW_CHASE_REST.restSpeed)
-      ) {
-        snapBottom(target);
-        return;
-      }
-      chaseOffset = offset;
-      chaseValue = nextValue;
-      chaseVelocity = velocity;
-    } else if (chaseValue === target && chaseOffset === 0 && chaseVelocity === 0) {
-      snapBottom(target);
-      return;
-    }
-    const nextTop = Math.max(0, Math.min(chaseValue, target));
-    if (Math.abs(nextTop - cur.scrollTop) >= 0.5) setFollowTop(nextTop);
-    chaseRaf = requestAnimationFrame(stepChase);
-  };
-  const chaseBottom = (frameNow?: number) => {
-    const cur = measure();
-    const target = maxScrollTop(cur);
-    const delta = target - cur.scrollTop;
-    const now = frameNow ?? performance.now();
-    const glide = activeGlide();
-    if (
-      glide &&
-      now >= graceUntil &&
-      isEnabled() &&
-      !prefersReducedMotion() &&
-      delta > STICK_EPSILON_PX &&
-      target >= glide.top
-    ) {
-      return;
-    }
-    if (
-      !isEnabled() ||
-      now < graceUntil ||
-      prefersReducedMotion() ||
-      delta <= STICK_EPSILON_PX ||
-      delta > cur.clientHeight * 1.5 ||
-      (chasing && target < chaseTarget - 0.5)
-    ) {
-      snapBottom(target);
-      return;
-    }
-    clearSmooth();
-    deferredFollow = false;
-    if (!chasing) {
-      chaseValue = cur.scrollTop;
-      chaseVelocity = 0;
-      chaseOffset = cur.scrollTop - target;
-      chasing = true;
-      chaseLastMs =
-        frameNow !== undefined && resizeQueuedAt > 0 ? Math.min(frameNow, resizeQueuedAt) : now;
-    } else if (target !== chaseTarget) {
-      chaseOffset = chaseValue - target;
-    }
-    chaseTarget = target;
-    if (frameNow !== undefined && !chaseRaf) {
-      stepChase(frameNow, cur);
-      return;
-    }
-    if (!chaseRaf) chaseRaf = requestAnimationFrame(stepChase);
+    viewport.top = top;
   };
   const grace = (ms = 300) => {
     graceUntil = Math.max(graceUntil, performance.now() + ms);
   };
+
+  const reading = createReadingAnchor({
+    scrollEl,
+    contentEl,
+    isEnabled,
+    adjustBy: (delta) => {
+      grace();
+      setTop(Math.max(0, scrollEl.scrollTop + delta));
+    },
+  });
+  const compensateReadingResize = (force = false) => {
+    if (state.kind === "reading") reading.compensate(viewport.top, force);
+  };
+  const report = (distance: number) => {
+    if (state.kind === "reading") reading.remember();
+    else reading.clear();
+    const stuck = isFollowing();
+    onChange(stuck, distance, showsJumpPill(stuck, distance));
+  };
+
+  const deferForTouch = () => {
+    if (!gesture.active) return false;
+    gesture.deferredFollow = true;
+    return true;
+  };
+
+  const cancelResizeRaf = () => {
+    if (!resize.frame) return;
+    cancelAnimationFrame(resize.frame);
+    resize.frame = 0;
+  };
+  const stopMotion = () => {
+    cancelResizeRaf();
+    resize.clampFloor = null;
+    clearSmooth();
+    chase.cancelChase();
+    gesture.deferredFollow = false;
+  };
+  const snapBottom = (target = maxScrollTop(measure())) => {
+    const hadSmooth = isSmooth();
+    stopMotion();
+    if (hadSmooth || scrollEl.scrollTop !== target) setFollowTop(target);
+    else viewport.top = scrollEl.scrollTop;
+    report(0);
+  };
   const write = () => {
-    if (!isFollowing() || smoothTarget || performance.now() < intentUntil) return;
-    if (touchActive) deferredFollow = true;
-    else snapBottom();
+    if (state.kind !== "follow" || performance.now() < intentUntil) return;
+    if (!deferForTouch()) snapBottom();
   };
   const keepBottomOnResize = () => {
     const { clientWidth, clientHeight } = scrollEl;
-    if (clientWidth === lastClientWidth && clientHeight === lastClientHeight) return false;
-    lastClientWidth = clientWidth;
-    lastClientHeight = clientHeight;
-    if (!isFollowing() || touchMovedUp) return false;
-    if (touchActive) {
-      deferredFollow = true;
-      return true;
-    }
+    if (clientWidth === viewport.width && clientHeight === viewport.height) return false;
+    viewport.width = clientWidth;
+    viewport.height = clientHeight;
+    if (!isFollowing() || gesture.movedUp) return false;
+    if (deferForTouch()) return true;
     grace();
     snapBottom();
     return true;
   };
+
+  const chase = createFollowChase({
+    measure,
+    isEnabled,
+    canFollow: () => isFollowing() && !gesture.active,
+    inGrace: (now) => now < graceUntil,
+    keepBottomOnResize,
+    begin: () => {
+      clearSmooth();
+      gesture.deferredFollow = false;
+    },
+    setFollowTop,
+    snapBottom,
+  });
+  const chaseBottom = (frameNow?: number) =>
+    chase.chaseBottom(activeGlide()?.top ?? null, frameNow, resize.queuedAt);
+
   const exitToReading = (distance: number) => {
-    cancelResizeRaf();
-    pendingClampFloor = null;
-    clearSmooth();
-    cancelChase();
-    deferredFollow = false;
-    mode = "reading";
+    stopMotion();
+    state = READING;
     report(distance);
   };
+
   const clearTouch = () => {
-    touchActive = false;
-    touchMovedUp = false;
-    deferredFollow = false;
-    activeTouchIds.clear();
+    gesture.active = false;
+    gesture.movedUp = false;
+    gesture.deferredFollow = false;
+    gesture.ids.clear();
   };
-  const cancelTouch = () => {
-    if (!touchActive) return;
-    const movedUp = touchMovedUp;
-    const hadDeferred = deferredFollow;
+
+  const finishTouch = (interrupted: boolean) => {
+    if (!gesture.active) return;
+    const { movedUp, deferredFollow: hadDeferred } = gesture;
     clearTouch();
     if (!isEnabled()) return;
+    if (interrupted && !movedUp) {
+      if (hadDeferred && isFollowing()) chaseBottom();
+      return;
+    }
+    const cur = measure();
+    const dist = distanceFromBottom(cur);
+    if (!interrupted) viewport.top = cur.scrollTop;
     if (movedUp) {
-      const dist = distanceFromBottom(measure());
       if (dist > STICK_EPSILON_PX) exitToReading(dist);
       return;
     }
-    if (hadDeferred && isFollowing()) chaseBottom();
+    if (hadDeferred && isFollowing()) {
+      chaseBottom();
+      return;
+    }
+    if (state.kind === "reading" && dist <= STICK_EPSILON_PX) {
+      enterFollow();
+      report(0);
+    }
   };
+  const cancelTouch = () => finishTouch(true);
   const primaryTouchY = (touches: TouchList): number | null => {
     if (!touches.length) return null;
     for (let i = 0; i < touches.length; i++) {
       const touch = touches[i];
-      if (touch && activeTouchIds.has(touch.identifier)) return touch.clientY;
+      if (touch && gesture.ids.has(touch.identifier)) return touch.clientY;
     }
     return touches[0]?.clientY ?? null;
   };
 
-  const navigateTo = (target: number, smooth: boolean, isGlide: boolean) => {
+  const navigateTo = (target: number, smooth: boolean, kind: SmoothMotion["kind"]) => {
     clearSmooth();
-    cancelChase();
+    chase.cancelChase();
     const cur = measure();
     const delta = target - cur.scrollTop;
     if (Math.abs(delta) <= 0.5) {
       setTop(target);
-      report(isGlide ? 0 : distanceFromBottom(measure()));
+      report(kind === "glide" ? 0 : distanceFromBottom(measure()));
       return;
     }
     const behavior = resolveScrollBehavior(delta, cur.clientHeight, smooth, prefersReducedMotion());
     if (behavior === "smooth" && typeof scrollEl.scrollTo === "function") {
-      smoothTarget = { kind: isGlide ? "glide" : "reveal", top: target };
+      state =
+        kind === "glide"
+          ? { kind, top: target, endTimer: null }
+          : { kind, top: target, destination: scrollMode(state) };
       report(distanceFromBottom(cur));
       scrollEl.scrollTo({ top: target, behavior: "smooth" });
       return;
     }
     setTop(target);
-    report(isGlide ? 0 : Math.max(0, maxScrollTop(cur) - target));
+    report(kind === "glide" ? 0 : Math.max(0, maxScrollTop(cur) - target));
+  };
+
+  const glideToBottom = (smooth: boolean) => {
+    if (!deferForTouch()) navigateTo(maxScrollTop(measure()), smooth, "glide");
   };
 
   const onScroll = () => {
     compensateReadingResize();
     const cur = measure();
     const distance = distanceFromBottom(cur);
-    const deltaTop = cur.scrollTop - lastScrollTop;
+    const deltaTop = cur.scrollTop - viewport.top;
     const scrolledUp = deltaTop < -1;
-    lastScrollTop = cur.scrollTop;
-    if (!isEnabled()) return;
-    if (document.hidden) return;
-    if (keepBottomOnResize()) return;
-    if (deferredFollow && touchActive && Math.abs(deltaTop) <= 1) return;
+    viewport.top = cur.scrollTop;
+    if (!isEnabled() || document.hidden || keepBottomOnResize()) return;
+    if (gesture.active && gesture.deferredFollow && Math.abs(deltaTop) <= 1) return;
 
     const now = performance.now();
-    const hasIntent = touchActive || now < intentUntil;
+    const hasIntent = gesture.active || now < intentUntil;
 
-    if (smoothTarget?.kind === "reveal") {
-      if (Math.abs(cur.scrollTop - smoothTarget.top) <= STICK_EPSILON_PX) {
+    if (state.kind === "reveal") {
+      if (Math.abs(cur.scrollTop - state.top) <= STICK_EPSILON_PX) {
         clearSmooth();
-        if (distance <= STICK_EPSILON_PX && !touchActive) {
+        if (distance <= STICK_EPSILON_PX && !gesture.active) {
           enterFollow();
           report(0);
           return;
@@ -648,21 +437,21 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       scrolledUp &&
       isFollowing() &&
       !hasIntent &&
-      pendingClampFloor !== null &&
-      cur.scrollTop >= pendingClampFloor - STICK_EPSILON_PX
+      resize.clampFloor !== null &&
+      cur.scrollTop >= resize.clampFloor - STICK_EPSILON_PX
     ) {
-      pendingClampFloor = null;
+      resize.clampFloor = null;
       if (distance <= STICK_EPSILON_PX) report(0);
       else chaseBottom();
       return;
     }
-    if (deltaTop >= 0) pendingClampFloor = null;
+    if (deltaTop >= 0) resize.clampFloor = null;
 
     if (scrolledUp) {
-      pendingClampFloor = null;
-      cancelChase();
+      resize.clampFloor = null;
+      chase.cancelChase();
       if (distance > STICK_EPSILON_PX) {
-        if (touchActive) touchMovedUp = true;
+        if (gesture.active) gesture.movedUp = true;
         exitToReading(distance);
         return;
       }
@@ -683,15 +472,14 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
 
     const inGrace = now < graceUntil;
-
     const returnedToBottom = deltaTop > 0 || (distance === 0 && !hasIntent);
-    if (distance <= STICK_EPSILON_PX && !touchActive && returnedToBottom) {
+    if (distance <= STICK_EPSILON_PX && !gesture.active && returnedToBottom) {
       enterFollow();
       report(0);
     } else if (
       isFollowing() &&
       distance > STICK_EPSILON_PX &&
-      (hasIntent || (!inGrace && !chasing && Math.abs(deltaTop) > 1))
+      (hasIntent || (!inGrace && !chase.active() && Math.abs(deltaTop) > 1))
     ) {
       exitToReading(distance);
     } else {
@@ -700,125 +488,100 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
   };
 
-  const onScrollEnd = () => {
-    if (!smoothTarget) return;
-    if (smoothTarget.kind === "glide") {
-      onScroll();
-      const pending = activeGlide();
-      if (pending && glideEndTimer === null) {
-        const targetTop = pending.top;
-        glideEndTimer = setTimeout(() => {
-          glideEndTimer = null;
-          if (!activeGlide()) return;
-          const cur = measure();
-          const distance = distanceFromBottom(cur);
-          lastScrollTop = cur.scrollTop;
-          clearSmooth();
-          if (!isEnabled()) return;
-          if (distance <= STICK_EPSILON_PX && !touchActive) {
-            enterFollow();
-            report(0);
-          } else if (cur.scrollTop >= targetTop - STICK_EPSILON_PX) {
-            chaseBottom();
-          } else {
-            exitToReading(distance);
-          }
-        }, GLIDE_END_SETTLE_MS);
-      }
-      return;
-    }
+  const finishSmooth = (motion: SmoothMotion) => {
     const cur = measure();
     const distance = distanceFromBottom(cur);
-    lastScrollTop = cur.scrollTop;
+    viewport.top = cur.scrollTop;
     clearSmooth();
     if (!isEnabled()) return;
-    if (distance <= STICK_EPSILON_PX && !touchActive) {
+    if (distance <= STICK_EPSILON_PX && !gesture.active) {
       enterFollow();
       report(0);
-    } else {
-      mode = "reading";
+    } else if (motion.kind === "reveal") {
+      state = READING;
       report(distance);
+    } else if (cur.scrollTop >= motion.top - STICK_EPSILON_PX) {
+      chaseBottom();
+    } else {
+      exitToReading(distance);
     }
+  };
+
+  const onScrollEnd = () => {
+    if (state.kind === "reveal") {
+      finishSmooth(state);
+      return;
+    }
+    if (state.kind !== "glide") return;
+    onScroll();
+    const glide = activeGlide();
+    if (glide?.endTimer !== null) return;
+    glide.endTimer = setTimeout(() => {
+      glide.endTimer = null;
+      if (state === glide) finishSmooth(glide);
+    }, GLIDE_END_SETTLE_MS);
   };
 
   const onWheel = (deltaY: number) => {
     if (deltaY === 0) return;
-    pendingClampFloor = null;
+    resize.clampFloor = null;
     interruptSmooth();
     if (!isEnabled()) return;
     const cur = measure();
     if (deltaY < 0) {
-      cancelChase();
+      chase.cancelChase();
       intentUntil = performance.now() + 800;
       if (maxScrollTop(cur) > 0 && isFollowing()) exitToReading(distanceFromBottom(cur));
       return;
     }
-    if (mode === "reading" && distanceFromBottom(cur) <= STICK_EPSILON_PX) {
+    if (state.kind === "reading" && distanceFromBottom(cur) <= STICK_EPSILON_PX) {
       enterFollow();
       report(0);
     }
   };
 
   const onTouchStart = (e: TouchEvent) => {
-    const wasFollowingMotion = chasing || activeGlide() !== null;
-    pendingClampFloor = null;
+    const wasFollowingMotion = chase.active() || activeGlide() !== null;
+    resize.clampFloor = null;
     interruptSmooth();
-    cancelChase();
-    if (wasFollowingMotion && isFollowing()) deferredFollow = true;
+    chase.cancelChase();
+    gesture.active = true;
+    if (wasFollowingMotion && isFollowing()) gesture.deferredFollow = true;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
-      if (touch) activeTouchIds.add(touch.identifier);
+      if (touch) gesture.ids.add(touch.identifier);
     }
-    touchActive = true;
     const y = primaryTouchY(e.touches);
-    if (y !== null) lastTouchY = y;
+    if (y !== null) gesture.lastY = y;
   };
 
   const onTouchMove = (e: TouchEvent) => {
     const y = primaryTouchY(e.touches);
     if (y === null) return;
-    const delta = y - lastTouchY;
-    lastTouchY = y;
-    if (delta < -2) touchMovedUp = false;
-    if (delta <= 1 || touchMovedUp || !isEnabled() || !isFollowing()) return;
+    const delta = y - gesture.lastY;
+    gesture.lastY = y;
+    if (delta < -2) gesture.movedUp = false;
+    if (delta <= 1 || gesture.movedUp || !isEnabled() || !isFollowing()) return;
     const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
     if (nestedScrollerConsumes(e.target, scrollEl, -1, path)) return;
-    touchMovedUp = true;
+    gesture.movedUp = true;
     intentUntil = performance.now() + 800;
     const dist = distanceFromBottom(measure());
     if (dist > STICK_EPSILON_PX) exitToReading(dist);
   };
 
   const onTouchEnd = (e: TouchEvent) => {
-    if (!touchActive) return;
+    if (!gesture.active) return;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const touch = e.changedTouches[i];
-      if (touch) activeTouchIds.delete(touch.identifier);
+      if (touch) gesture.ids.delete(touch.identifier);
     }
-    if (e.touches.length > 0 && activeTouchIds.size > 0) {
+    if (e.touches.length > 0 && gesture.ids.size > 0) {
       const y = primaryTouchY(e.touches);
-      if (y !== null) lastTouchY = y;
+      if (y !== null) gesture.lastY = y;
       return;
     }
-    const movedUp = touchMovedUp;
-    const hadDeferred = deferredFollow;
-    clearTouch();
-    if (!isEnabled()) return;
-    const cur = measure();
-    const dist = distanceFromBottom(cur);
-    lastScrollTop = cur.scrollTop;
-    if (movedUp) {
-      if (dist > STICK_EPSILON_PX) exitToReading(dist);
-      return;
-    }
-    if (hadDeferred && isFollowing()) {
-      chaseBottom();
-      return;
-    }
-    if (mode === "reading" && !smoothTarget && dist <= STICK_EPSILON_PX) {
-      enterFollow();
-      report(0);
-    }
+    finishTouch(false);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -835,10 +598,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     )
       return;
     if (nestedScrollerConsumes(e.target, scrollEl, isScrollUpKey(e) ? -1 : 1, path)) return;
-    pendingClampFloor = null;
+    resize.clampFloor = null;
     interruptSmooth();
     if (isScrollUpKey(e)) {
-      cancelChase();
+      chase.cancelChase();
       intentUntil = performance.now() + 500;
       const cur = measure();
       if (isEnabled() && maxScrollTop(cur) > 0 && isFollowing())
@@ -846,23 +609,22 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
   };
 
+  const settleReading = () => {
+    compensateReadingResize(true);
+    const cur = measure();
+    viewport.top = cur.scrollTop;
+    report(distanceFromBottom(cur));
+  };
+
   const onResize = (frameNow?: number) => {
-    pendingClampFloor = null;
+    resize.clampFloor = null;
     if (!isEnabled()) return;
     if (keepBottomOnResize()) return;
     if (isFollowing()) {
-      if (touchActive) {
-        deferredFollow = true;
-        return;
-      }
-      chaseBottom(frameNow);
-      return;
-    }
-    compensateReadingResize(true);
-    const cur = measure();
-    lastScrollTop = cur.scrollTop;
-    report(distanceFromBottom(cur));
+      if (!deferForTouch()) chaseBottom(frameNow);
+    } else settleReading();
   };
+
   const readObservedContentHeight = (entries?: readonly ResizeObserverEntry[]): number | null => {
     if (!entries) return null;
     for (let i = entries.length - 1; i >= 0; i--) {
@@ -879,42 +641,56 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const nextHeight = readObservedContentHeight(entries);
     if (nextHeight !== null) {
       if (
-        observedContentHeight !== null &&
-        contentToMaxOffset !== null &&
-        nextHeight < observedContentHeight - 0.5 &&
+        resize.observedHeight !== null &&
+        resize.contentToMaxOffset !== null &&
+        nextHeight < resize.observedHeight - 0.5 &&
         isFollowing() &&
-        !touchActive &&
-        !touchMovedUp &&
+        !gesture.active &&
+        !gesture.movedUp &&
         performance.now() >= intentUntil
       ) {
-        const nextMaxTop = Math.max(0, nextHeight + contentToMaxOffset);
-        if (nextMaxTop < lastScrollTop - 0.5) {
-          pendingClampFloor =
-            pendingClampFloor === null ? nextMaxTop : Math.min(pendingClampFloor, nextMaxTop);
+        const nextMaxTop = Math.max(0, nextHeight + resize.contentToMaxOffset);
+        if (nextMaxTop < viewport.top - 0.5) {
+          resize.clampFloor =
+            resize.clampFloor === null ? nextMaxTop : Math.min(resize.clampFloor, nextMaxTop);
         }
       }
-      observedContentHeight = nextHeight;
+      resize.observedHeight = nextHeight;
     }
     if (!isEnabled()) return;
-    if (touchActive && isFollowing()) {
-      deferredFollow = true;
-      return;
-    }
+    if (isFollowing() && deferForTouch()) return;
     if (isFollowing() && performance.now() < settleUntil) {
       write();
       return;
     }
-    if (readingAnchor && !isFollowing()) {
+    if (reading.hasPosition() && !isFollowing()) {
       onResize();
       return;
     }
-    if (resizeRaf || chaseRaf) return;
-    resizeQueuedAt = performance.now();
-    resizeRaf = requestAnimationFrame((now) => {
-      resizeRaf = 0;
+    if (resize.frame || chase.pending()) return;
+    resize.queuedAt = performance.now();
+    resize.frame = requestAnimationFrame((now) => {
+      resize.frame = 0;
       onResize(now);
-      resizeQueuedAt = 0;
+      resize.queuedAt = 0;
     });
+  };
+
+  const holdPosition = (kind: "offset" | "toggle", update: () => void, shouldFlush: boolean) => {
+    cancelResizeRaf();
+    clearSmooth();
+    chase.cancelChase();
+    compensateReadingResize(true);
+    const height = kind === "offset" ? scrollEl.scrollHeight : null;
+    const top = scrollEl.scrollTop;
+    update();
+    if (shouldFlush) flush();
+    grace();
+    setTop(height === null ? top : Math.max(0, top + (scrollEl.scrollHeight - height)));
+    const distance = distanceFromBottom(measure());
+    if (kind === "toggle") state = distance <= STICK_EPSILON_PX ? FOLLOW : READING;
+    else if (isFollowing() && distance > STICK_EPSILON_PX) state = READING;
+    report(distance);
   };
 
   const onVisibility = (hidden: boolean) => {
@@ -922,7 +698,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       cancelTouch();
       return;
     }
-    if (!isEnabled() || !isFollowing() || touchActive) return;
+    if (!isEnabled() || !isFollowing() || gesture.active) return;
     grace();
     snapBottom();
   };
@@ -933,7 +709,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     "wheel",
     (e) => {
       if (e.defaultPrevented || e.deltaY === 0) return;
-      if (!smoothTarget) {
+      if (!isSmooth()) {
         if (e.deltaY < 0 && !isFollowing()) return;
         if (e.deltaY > 0 && (isFollowing() || distanceFromBottom(scrollEl) > STICK_EPSILON_PX))
           return;
@@ -959,23 +735,23 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const reset = () => {
     cancelResizeRaf();
-    readingAnchor = null;
-    pendingClampFloor = null;
-    observedContentHeight = null;
-    contentToMaxOffset = null;
+    reading.clear();
+    resize.clampFloor = null;
+    resize.observedHeight = null;
+    resize.contentToMaxOffset = null;
     interruptSmooth();
-    cancelChase();
+    chase.cancelChase();
     clearTouch();
     intentUntil = 0;
     settleUntil = 0;
-    lastScrollTop = scrollEl.scrollTop;
+    viewport.top = scrollEl.scrollTop;
   };
 
   if (isEnabled()) {
     grace(450);
     snapBottom();
     initRaf = requestAnimationFrame(() => {
-      if (isFollowing() && !touchActive) {
+      if (isFollowing() && !gesture.active) {
         grace(350);
         snapBottom();
       }
@@ -995,20 +771,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     },
     glide: (smooth = true) => {
       enterFollow();
-      if (touchActive) {
-        deferredFollow = true;
-        return;
-      }
-      deferredFollow = false;
-      navigateTo(maxScrollTop(measure()), smooth, true);
+      glideToBottom(smooth);
     },
     arrive: (smooth) => {
-      if (!isFollowing()) return;
-      if (touchActive) {
-        deferredFollow = true;
-        return;
-      }
-      navigateTo(maxScrollTop(measure()), smooth, true);
+      if (isFollowing()) glideToBottom(smooth);
     },
     reveal: (resolveTop, smooth) => {
       const top = resolveTop();
@@ -1019,28 +785,16 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       clearSmooth();
       const maxTop = maxScrollTop(measure());
       const target = Math.max(0, Math.min(top, maxTop));
-      mode = maxTop - target <= STICK_EPSILON_PX ? "follow" : "reading";
-      navigateTo(target, smooth, false);
+      state = maxTop - target <= STICK_EPSILON_PX ? FOLLOW : READING;
+      navigateTo(target, smooth, "reveal");
     },
     cancelReveal: () => {
-      if (smoothTarget?.kind === "reveal") interruptSmooth();
+      if (state.kind === "reveal") interruptSmooth();
     },
     atLatest: isFollowing,
-    mode: () => mode,
+    mode: () => scrollMode(state),
     holdOffset(update, { flush: shouldFlush = true } = {}) {
-      cancelResizeRaf();
-      clearSmooth();
-      cancelChase();
-      compensateReadingResize(true);
-      const beforeH = scrollEl.scrollHeight;
-      const beforeTop = scrollEl.scrollTop;
-      update();
-      if (shouldFlush) flush();
-      grace();
-      setTop(Math.max(0, beforeTop + (scrollEl.scrollHeight - beforeH)));
-      const dist = distanceFromBottom(measure());
-      if (isFollowing() && dist > STICK_EPSILON_PX) mode = "reading";
-      report(dist);
+      holdPosition("offset", update, shouldFlush);
     },
     holdReadingAnchor(update, { flush: shouldFlush = true } = {}) {
       if (isFollowing()) {
@@ -1048,40 +802,25 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         return;
       }
       compensateReadingResize(true);
-      const captured = captureReadingAnchor();
+      const captured = reading.capture();
       update();
       if (shouldFlush) flush();
       if (isFollowing()) return;
-      if (captured) restoreReadingAnchor(captured);
+      if (captured) reading.restore(captured);
       const cur = measure();
-      lastScrollTop = cur.scrollTop;
+      viewport.top = cur.scrollTop;
       cancelResizeRaf();
       report(distanceFromBottom(cur));
     },
     holdToggle(update, { isLast = false, flush: shouldFlush = true } = {}) {
-      if (isFollowing() && isLast) {
-        update();
-        if (shouldFlush) flush();
-        grace();
-        if (touchActive) {
-          deferredFollow = true;
-          return;
-        }
-        snapBottom();
+      if (!isFollowing() || !isLast) {
+        holdPosition("toggle", update, shouldFlush);
         return;
       }
-      cancelResizeRaf();
-      clearSmooth();
-      cancelChase();
-      compensateReadingResize(true);
-      const beforeTop = scrollEl.scrollTop;
       update();
       if (shouldFlush) flush();
       grace();
-      setTop(beforeTop);
-      const dist = distanceFromBottom(measure());
-      mode = dist <= STICK_EPSILON_PX ? "follow" : "reading";
-      report(dist);
+      if (!deferForTouch()) snapBottom();
     },
     wheel: onWheel,
     sync: () => {
@@ -1089,15 +828,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       onResize();
     },
     settle: () => {
-      if (isFollowing()) {
-        if (touchActive) deferredFollow = true;
-        else snapBottom();
-      } else {
-        compensateReadingResize(true);
-        const cur = measure();
-        lastScrollTop = cur.scrollTop;
-        report(distanceFromBottom(cur));
-      }
+      if (!isFollowing()) settleReading();
+      else if (!deferForTouch()) snapBottom();
     },
     predictTop: () => {
       const cur = measure();
