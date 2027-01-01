@@ -891,3 +891,4 @@ f5ac2dfa462561e320b91ee27620d2008f8961fa	adapt	chore(release): cut 0.23.0	Use pa
 4b37bc55eb4a9d814b4891b83657d31d44f59be4	adapt	refactor(server): [bounded-agent-queries 3/3] Delete readAll/listAll and add permanent regression guardrails (#15554)	Remove unbounded queries, page matching singleton owners including archives, and use test-only storage reads for internal helpers. Keep ren startup recovery and omit removed services.
 5e1c19325f629e4066f9cda43731e1df7e9fc3b4	skip	fix(app): prevent silent transcript hole when closing a cached chat during initial tail load (#15570)	Paseo app chat caching is outside the daemon.
 32e36a775606123dce7e5e513aa66d6094ea69e3	skip	docs(changelog): add 0.23.1 release notes	Paseo changelogs are not vendored.
+179c8d255933b02335d0efd6d3ea5a2af89b2cc9	skip	chore(release): cut 0.23.1	Skip intermediate version pins. The final release tag sets all private manifests with workspace dependencies.
