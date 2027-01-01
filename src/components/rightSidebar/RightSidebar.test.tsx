@@ -2026,7 +2026,8 @@ describe("RightSidebar", () => {
       setStarting(true);
     });
     const onOpenSetup = vi.fn();
-    const [blockedCommands, setBlockedCommands] = createSignal(["pnpm install --frozen-lockfile"]);
+    const command = "pnpm install --frozen-lockfile";
+    const [blockedCommands, setBlockedCommands] = createSignal([command]);
     const setup: WorktreeSetupStore = {
       worktreeId: () => "wt-1",
       state: () =>
@@ -2203,7 +2204,7 @@ describe("RightSidebar", () => {
     expect(
       blockedCard.querySelector<HTMLElement>('[data-tooltip="contributor/ren #42"]')?.tabIndex,
     ).toBe(0);
-    expect(blockedCard.querySelector("code")?.textContent).toBe(blockedCommands()[0]);
+    expect(blockedCard.querySelector("code")?.textContent).toBe(command);
 
     const runBtn = [...blockedCard.querySelectorAll<HTMLButtonElement>("button")].find(
       (b) => b.textContent?.trim() === "Run setup",
@@ -2216,7 +2217,7 @@ describe("RightSidebar", () => {
     expect(blockedCard.textContent).toContain("Couldn't start setup.");
 
     setBlockedCommands([]);
-    setSnapshot({ status: "blocked", detail: snapshot()!.detail, error: null });
+    setSnapshot((prev) => ({ status: "blocked", detail: prev!.detail, error: null }));
     flush();
     expect(blockedCard.textContent).toContain(t("thread.worktreeSetup.commandsSource"));
     expect(blockedCard.querySelector("code")).toBeNull();
