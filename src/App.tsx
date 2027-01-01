@@ -104,9 +104,9 @@ import {
   createHarnessCatalogSync,
   createSettingsController,
 } from "./lib/settings/settingsController";
-import { HostLabelContext } from "./components/ui/HostTag";
 import { AppContext, type AppContextValue } from "./components/AppContext";
-import { BootHold } from "./components/ui/LazyBoundary";
+import { HostLabelContext } from "./components/shared/EntityTags";
+import { BootHold } from "./components/shared/LazyBoundary";
 import type { AppMainStageHandle } from "./components/AppMainStage";
 import { AppOverlays } from "./components/AppOverlays";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";

@@ -14,7 +14,7 @@ import { collectMediaViewerGallery, isZoomableImage } from "../../lib/media/medi
 import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { resolveContextTarget } from "../../lib/interaction/contextMenu";
 import { StandaloneImage, StandaloneVideo, UserImage } from "./TimelineMedia";
-import { Markdown } from "../ui/Markdown";
+import { Markdown } from "../shared/Markdown";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 
 let host: HTMLDivElement;

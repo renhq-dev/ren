@@ -1,7 +1,7 @@
 import { Match, Switch } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { RenderedSegment } from "../../lib/timeline/segments";
-import { Markdown } from "../ui/Markdown";
+import { Markdown } from "../shared/Markdown";
 import { CodeBlock } from "./CodeBlock";
 
 export function RenderedSegmentView(props: {

@@ -23,12 +23,12 @@ import {
 } from "../../lib/harnesses/models";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
+import { ModelIcon } from "../shared/BrandIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import form from "../ui/FormControls.module.css";
 import styles from "./ModelField.module.css";
-import { ModelIcon } from "../ui/ModelIcon";
-import { ModelPickerBody, type ModelPickerSpecialOption } from "../ui/ModelPickerBody";
+import { ModelPickerBody, type ModelPickerSpecialOption } from "../shared/ModelPickerBody";
 import { Popover } from "../ui/Popover";
 import selectStyles from "../ui/Select.module.css";
 import { TargetLabel } from "./TargetLabel";

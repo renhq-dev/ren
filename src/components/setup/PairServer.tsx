@@ -8,7 +8,7 @@ import { createServerPairing } from "../../lib/setup/setupController";
 import { Button } from "../ui/Button";
 import { EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
 import forms from "../ui/FormControls.module.css";
-import { SplashScreen } from "../ui/SplashScreen";
+import { SplashScreen } from "../shell/SplashScreen";
 import { SetupScreen, UpdateRequired } from "./SetupScreens";
 import styles from "./ServerSetup.module.css";
 

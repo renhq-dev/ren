@@ -3,7 +3,6 @@ import { createMemo, createUniqueId, For, Show, type Component } from "solid-js"
 import { dynamic } from "@solidjs/web";
 import { t } from "../../lib/i18n/runtime";
 import { CopyButton } from "./CopyButton";
-import { LiveDot } from "./LiveDot";
 import { Pill } from "./Pill";
 import { StatusDot } from "./StatusDot";
 import list from "./SettingsList.module.css";
@@ -153,7 +152,7 @@ export function EditorialStatus(props: {
   return (
     <span class={styles.status}>
       <Show when={props.live} fallback={<StatusDot tone={props.tone ?? "neutral"} />}>
-        <LiveDot />
+        <StatusDot pulse="live" />
       </Show>
       <span class={styles.statusLabel}>{props.children}</span>
     </span>

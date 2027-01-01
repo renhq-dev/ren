@@ -29,17 +29,15 @@ import {
 } from "../../lib/threads/threadPeek";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
-import { AccountTag } from "../ui/AccountTag";
-import { HostLabelContext, HostTag } from "../ui/HostTag";
+import { AccountTag, HostLabelContext, HostTag, SubagentStatusIcon } from "../shared/EntityTags";
+import { ModelIcon } from "../shared/BrandIcons";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
-import { LazyBoundary } from "../ui/LazyBoundary";
-import { ModelIcon } from "../ui/ModelIcon";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
-import { StateGlyph } from "../ui/StateGlyph";
-import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
-import { MessagePane } from "../ui/States";
+import { StateGlyph } from "../shared/StateGlyph";
+import { MessagePane } from "../ui/EmptyPane";
 import type { ThreadPeekViewProps } from "./ThreadPeekView";
 import styles from "./ThreadPeekDialog.module.css";
 

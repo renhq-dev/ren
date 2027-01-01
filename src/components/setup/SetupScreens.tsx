@@ -12,7 +12,7 @@ import { RELEASES_URL, TESTFLIGHT_URL } from "../../lib/platform/appUpdateState"
 import { clearCrashLog, formatCrashLog, readCrashLog } from "../../lib/platform/crashLog";
 import type { MacSetupCommands } from "../../lib/platform/shellBridge";
 import type { MacFailure } from "../../lib/setup/setupController";
-import { CrashDetails } from "../ui/States";
+import { CrashDetails } from "../shared/CrashDetails";
 import { Button } from "../ui/Button";
 import { BaseButton } from "../ui/BaseButton";
 import list from "../ui/SettingsList.module.css";

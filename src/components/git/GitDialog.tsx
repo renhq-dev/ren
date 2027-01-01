@@ -17,11 +17,11 @@ import {
   type ChangesView,
   type LocationDiffStore,
 } from "../../lib/git/locationDiff";
+import { HostLabelContext, HostTag } from "../shared/EntityTags";
 import { Dialog } from "../ui/Dialog";
-import { HostLabelContext, HostTag } from "../ui/HostTag";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import { GitRailHeader, GitRefreshButton } from "./BranchPill";
 import styles from "./GitDialog.module.css";

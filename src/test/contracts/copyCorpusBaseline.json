@@ -78,6 +78,24 @@
     "src/components/setup/ManagedSetup.tsx": {
       "var:text:literal": 1
     },
+    "src/components/shared/ApiKeyForm.tsx": {
+      "jsx:input:jsx-attr:placeholder:literal": 1
+    },
+    "src/components/shared/EntityTags.tsx": {
+      "jsx:span:jsx-run": 2,
+      "jsx:span:jsx-text": 2
+    },
+    "src/components/shared/LocationFormView.tsx": {
+      "literal": 7,
+      "named:placeholder:literal": 5,
+      "prop:label:literal": 2
+    },
+    "src/components/shell/LinkPreview.tsx": {
+      "template": 1
+    },
+    "src/components/shell/TooltipHost.tsx": {
+      "template": 1
+    },
     "src/components/sidebar/LeftSidebar.tsx": {
       "var:text:literal": 1
     },
@@ -117,32 +135,14 @@
     "src/components/topBar/TopBarPopover.tsx": {
       "prop:origin:template": 1
     },
-    "src/components/ui/ApiKeyForm.tsx": {
-      "jsx:input:jsx-attr:placeholder:literal": 1
-    },
     "src/components/ui/DialogHeader.tsx": {
       "jsx:span:jsx-text": 1
     },
-    "src/components/ui/DiffCounts.tsx": {
-      "jsx:span:jsx-run": 2,
-      "jsx:span:jsx-text": 2
-    },
-    "src/components/ui/LinkPreview.tsx": {
-      "template": 1
-    },
-    "src/components/ui/LocationFormView.tsx": {
-      "literal": 7,
-      "named:placeholder:literal": 5,
-      "prop:label:literal": 2
+    "src/components/ui/EmptyPane.tsx": {
+      "literal": 1
     },
     "src/components/ui/Popover.tsx": {
       "literal": 1
-    },
-    "src/components/ui/States.tsx": {
-      "literal": 1
-    },
-    "src/components/ui/TooltipHost.tsx": {
-      "template": 1
     },
     "src/components/ui/menuGlide.ts": {
       "prop:rows:template": 1

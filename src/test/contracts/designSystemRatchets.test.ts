@@ -28,10 +28,17 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/SuggestionPopover.tsx": 1,
   "src/components/git/FileDiff.tsx": 1,
   "src/components/git/gitNav.tsx": 3,
+  "src/components/media/MediaViewerDialog.tsx": 3,
   "src/components/rightSidebar/RightSidebar.tsx": 1,
   "src/components/settings/ThreadTitlesSection.tsx": 1,
   "src/components/settings/schedules/ScheduleEditor.tsx": 1,
   "src/components/setup/PairServer.tsx": 1,
+  "src/components/shared/LocationFormView.tsx": 1,
+  "src/components/shared/Markdown.tsx": 1,
+  "src/components/shell/ContextMenu.tsx": 1,
+  "src/components/shell/NameDialog.tsx": 1,
+  "src/components/shell/SplashScreen.tsx": 2,
+  "src/components/shell/TooltipHost.tsx": 2,
   "src/components/sidebar/QuickSwitcher.tsx": 1,
   "src/components/sidebar/ThreadList.tsx": 1,
   "src/components/sidebar/ThreadListRow.tsx": 1,
@@ -47,10 +54,11 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/timeline/WaitingMenu.tsx": 1,
   "src/components/topBar/ContextMeter.tsx": 1,
   "src/components/topBar/TopChrome.tsx": 1,
+  "src/components/whatsNew/ReleaseNotesContent.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 27;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 34;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 35;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 46;
 
 const KEYED_REMOUNT_ALLOWLIST = [
   "composer/PromptCard.tsx Show requestId()",
@@ -69,6 +77,9 @@ const KEYED_REMOUNT_ALLOWLIST = [
   "settings/SettingsDialog.tsx Show activePage()",
   "settings/schedules/SchedulesSettings.tsx Show editing() ? null : selected()?.id",
   "settings/schedules/SchedulesSettings.tsx Show editing()",
+  "shared/BrandIcons.tsx Show props.mark",
+  "shared/ImageFrame.tsx Show activeMountKey()",
+  "shell/NameDialog.tsx Show props.request.hint",
   "sidebar/QuickSwitcher.tsx Show historySession()",
   "sidebar/SwitcherResults.tsx Match action()?.action",
   "sidebar/ThreadListMenus.tsx Show m().menu",
@@ -88,10 +99,6 @@ const KEYED_REMOUNT_ALLOWLIST = [
   'timeline/VisualDialog.tsx Show `${target().hostId ?? ""}\\0${target().path}`',
   "topBar/TopBar.tsx Show props.thread?.id",
   "ui/Dialog.tsx Show session.id()",
-  "ui/HarnessIcon.tsx Show mark()",
-  "ui/ImageFrame.tsx Show activeMountKey()",
-  "ui/ModelIcon.tsx Show mark()",
-  "ui/NameDialog.tsx Show props.request.hint",
   "ui/Popover.tsx Show session.id()",
 ];
 
@@ -274,7 +281,7 @@ describe("design system ratchets", () => {
       if (
         !file.startsWith("src/components/") ||
         file.startsWith("src/components/design/") ||
-        file === "src/components/ui/ContextMenu.tsx"
+        file === "src/components/shell/ContextMenu.tsx"
       ) {
         continue;
       }
@@ -317,7 +324,7 @@ describe("design system ratchets", () => {
     ).flatMap((file) => cssAllowlistCounts(file, read(file)));
     const CEILINGS = {
       rawButtons: 1,
-      keyedRemounts: 40,
+      keyedRemounts: 39,
       staticTooltips: 1,
       allowlistEntries: 38,
       allowlistCounts: {

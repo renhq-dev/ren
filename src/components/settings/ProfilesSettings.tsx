@@ -14,7 +14,7 @@ import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/setti
 import { createSettingsDrilldown } from "../../lib/settings/settingsListPage";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { EditToggle } from "../ui/ReorderControls";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import { ProfileEditor } from "./ProfileEditor";
 import { ProfileList } from "./ProfileList";
 import type { ProfilesEntryPage } from "./SettingsDialog";

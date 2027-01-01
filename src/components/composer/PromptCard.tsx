@@ -50,7 +50,7 @@ import { Button } from "../ui/Button";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { CopyButton } from "../ui/CopyButton";
 import form from "../ui/FormControls.module.css";
-import { AlertGlyph } from "../ui/StateGlyph";
+import { AlertGlyph } from "../shared/StateGlyph";
 import styles from "./PromptCard.module.css";
 
 export interface PromptCardProps {

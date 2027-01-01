@@ -51,7 +51,7 @@ import {
 import { createThreadQueue, type ThreadQueueSource } from "../../lib/composer/threadQueue";
 import { isTurnActive } from "../../lib/daemon/threads";
 import { isModalOpen } from "../../lib/interaction/overlay";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import { ComposerAttachments } from "./ComposerAttachments";
 import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
 import { ComposerToolbar, type PickerMenuId } from "./ComposerToolbar";

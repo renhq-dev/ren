@@ -11,10 +11,9 @@ import {
   splitFilePath,
   type GitViewKey,
 } from "../../lib/git/locationDiff";
+import { HostTag, FileName } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
-import { HostTag } from "../ui/HostTag";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
-import { FileName } from "../ui/FileName";
 import { BranchPill, GitRefreshButton } from "./BranchPill";
 import { DiffViewButton } from "./gitNav";
 import { GitStepper } from "./GitStepper";

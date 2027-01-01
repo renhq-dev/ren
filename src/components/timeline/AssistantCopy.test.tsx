@@ -13,7 +13,7 @@ vi.mock("../../lib/platform/clipboard", () => ({
 
 const menus = vi.hoisted(() => new Map<Element, ContextMenuProvider>());
 
-vi.mock("../ui/ContextMenu", () => ({
+vi.mock("../shell/ContextMenu", () => ({
   provideContextMenu: (el: Element, provider: ContextMenuProvider) => menus.set(el, provider),
 }));
 

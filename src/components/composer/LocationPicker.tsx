@@ -52,18 +52,18 @@ import {
   isEditableElement,
   onVisualViewportResize,
 } from "../../lib/platform/viewport";
-import { HostTag } from "../ui/HostTag";
+import { HostTag } from "../shared/EntityTags";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { Popover } from "../ui/Popover";
 import {
   LocationPlacesColumn,
   LocationProjectsColumn,
   LocationSearchField,
 } from "./LocationPickerViews";
-import LocationFormView from "../ui/LocationFormView";
+import LocationFormView from "../shared/LocationFormView";
 import styles from "./NewThreadLocationBar.module.css";
 import type { NewThreadLocationBarProps } from "./NewThreadLocationBar";
 

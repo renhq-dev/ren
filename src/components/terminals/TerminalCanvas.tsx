@@ -28,7 +28,7 @@ import {
   type TerminalRenderer,
 } from "../../lib/terminals/terminalRenderer";
 import { Pill } from "../ui/Pill";
-import { LoadingPane } from "../ui/States";
+import { LoadingPane } from "../ui/EmptyPane";
 import { TerminalKeybar } from "./TerminalKeybar";
 import styles from "./TerminalDialog.module.css";
 

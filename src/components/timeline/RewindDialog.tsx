@@ -18,7 +18,7 @@ import { ChoiceRow } from "../ui/ChoiceRow";
 import { Dialog } from "../ui/Dialog";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import styles from "./RewindDialog.module.css";
 
 export interface RewindTarget {

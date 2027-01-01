@@ -20,7 +20,7 @@ import { formatElapsedSeconds } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { StopButton } from "../ui/StopButton";
 import { SectionHeader } from "../ui/SectionHeader";
-import { GlyphSlot } from "../ui/StateGlyph";
+import { GlyphSlot } from "../shared/StateGlyph";
 import sidebar from "./RightSidebar.module.css";
 import card from "./Workflow.module.css";
 import styles from "./SwarmSection.module.css";

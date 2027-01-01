@@ -1,8 +1,6 @@
 import { createSignal, flush, For } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CopyPathButton } from "./FileActions";
-import { FileChip } from "./FileChip";
 import { fitMiddleText, MiddleTruncate, splitMiddleText } from "./MiddleTruncate";
 
 let dispose: (() => void) | null = null;
@@ -166,31 +164,6 @@ describe("MiddleTruncate", () => {
     }
   });
 
-  it("flattens embedded line breaks for single-line display while preserving raw copy and tooltip values", () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const rawPath = "/demo/one\ntwo\r\nthree.txt";
-    dispose = render(
-      () => (
-        <div>
-          <MiddleTruncate text={rawPath} tooltip />
-          <CopyPathButton path={rawPath} />
-        </div>
-      ),
-      document.body,
-    );
-
-    const truncateEl = document.body.querySelector<HTMLElement>('[data-tooltip-overflow="true"]')!;
-    expect(truncateEl.textContent).toBe("/demo/one two three.txt");
-    expect(truncateEl.getAttribute("data-tooltip")).toBe(rawPath);
-
-    const pathBtn = document.body.querySelector<HTMLButtonElement>("button")!;
-    expect(pathBtn.getAttribute("aria-label")).toBe(`Copy path ${rawPath}`);
-    expect(pathBtn.querySelector('[translate="no"]')?.textContent).toBe("/demo/one two three.txt");
-    pathBtn.click();
-    expect(writeText).toHaveBeenCalledWith(rawPath);
-  });
-
   it("applies translate=no, preserves full accessible/selectable text, and wires overflow tooltip", () => {
     const fullPath = "~/Developer/ren/src/components/ui/MiddleTruncate.tsx";
     dispose = render(() => <MiddleTruncate text={fullPath} tooltip />, document.body);
@@ -204,34 +177,5 @@ describe("MiddleTruncate", () => {
     selection.selectAllChildren(el);
     expect(selection.toString()).toBe(fullPath);
     selection.removeAllRanges();
-  });
-
-  it("wires into CopyPathButton and FileChip with translate=no and full copy", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const fullPath = "/Users/alex/Developer/ren/src/components/ui/MiddleTruncate.tsx";
-    dispose = render(
-      () => (
-        <div>
-          <CopyPathButton path={fullPath} />
-          <FileChip kind="file" label="very-long-attachment-filename-final-v2.pdf" />
-        </div>
-      ),
-      document.body,
-    );
-
-    const pathBtn = document.body.querySelector<HTMLButtonElement>(
-      `[aria-label="Copy path ${fullPath}"]`,
-    )!;
-    expect(pathBtn.querySelector('[translate="no"]')).not.toBeNull();
-    pathBtn.click();
-    expect(writeText).toHaveBeenCalledWith(fullPath);
-
-    const chipTruncate = document.body.querySelector<HTMLElement>(
-      '[data-tooltip="very-long-attachment-filename-final-v2.pdf"][data-tooltip-overflow="true"]',
-    )!;
-    expect(chipTruncate).not.toBeNull();
-    expect(chipTruncate.getAttribute("translate")).toBe("no");
-    expect(chipTruncate.textContent).toBe("very-long-attachment-filename-final-v2.pdf");
   });
 });

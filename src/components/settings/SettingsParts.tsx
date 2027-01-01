@@ -23,7 +23,8 @@ import { Button, type ButtonProps } from "../ui/Button";
 import dialogHeader from "../ui/DialogHeader.module.css";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
-import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import styles from "./SettingsParts.module.css";
 
 const SHORT_VIEWPORT_QUERY = "(max-height: 420px)";

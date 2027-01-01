@@ -44,22 +44,13 @@ import {
   type HistoryView,
 } from "../../lib/sidebar/switcherHistory";
 import { formatRelativeTime } from "../../lib/timeFormat";
-import { AccountTag } from "../ui/AccountTag";
+import { AccountTag, HostTag, LocationKindIcon } from "../shared/EntityTags";
+import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { HarnessIcon } from "../ui/HarnessIcon";
-import { HostTag } from "../ui/HostTag";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
-import { ModelIcon } from "../ui/ModelIcon";
 import { SectionHeader } from "../ui/SectionHeader";
-import {
-  BusyLabel,
-  ErrorBanner,
-  InlineEmpty,
-  LoadingPane,
-  MessagePane,
-  PaneAction,
-} from "../ui/States";
+import { BusyLabel, InlineEmpty, LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
+import { ErrorBanner } from "../ui/Notice";
 import type { SwitcherHistoryNav, SwitcherHistoryProps } from "./QuickSwitcher";
 import styles from "./QuickSwitcher.module.css";
 

@@ -3,8 +3,8 @@ import composer from "../composer/Composer.module.css";
 import { ComposerAttachments } from "../composer/ComposerAttachments";
 import { PromptCard } from "../composer/PromptCard";
 import { QueueBar } from "../composer/QueueBar";
-import { MediaViewer, type MediaViewerGallery } from "../ui/MediaViewer";
-import { Markdown } from "../ui/Markdown";
+import { MediaViewer, type MediaViewerGallery } from "../media/MediaViewer";
+import { Markdown } from "../shared/Markdown";
 import { Shimmer } from "../ui/Shimmer";
 import { StatusRow, TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
@@ -600,7 +600,7 @@ export function TimelineSection() {
       <Specimen
         title="Live activity"
         source="StatusRow.tsx TodoPopover.tsx"
-        note="A shimmering label and turn clock mark live work without a leading dot, while an open checklist marks the active step with a breathing LiveDot. Approval pauses the shimmer and uses warning ink. The row shares the 26px footer slot so the reply stays in place when work finishes."
+        note="A shimmering label and turn clock mark live work without a leading dot, while an open checklist marks the active step with a breathing status dot. Approval pauses the shimmer and uses warning ink. The row shares the 26px footer slot so the reply stays in place when work finishes."
         wide
       >
         <LiveActivity />

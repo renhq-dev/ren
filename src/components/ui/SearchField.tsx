@@ -4,7 +4,7 @@ import Search from "@lucide/solid/icons/search";
 import CircleX from "@lucide/solid/icons/circle-x";
 import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "./BaseButton";
-import { DelayedSpinner } from "./States";
+import { DelayedSpinner } from "./EmptyPane";
 import styles from "./SearchField.module.css";
 
 interface SearchFieldProps extends Omit<

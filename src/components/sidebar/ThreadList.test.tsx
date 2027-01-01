@@ -7,7 +7,7 @@ import { buildSidebarSections, indexSidebarNodes } from "../../lib/sidebar/sideb
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
 import { FakeAnimatable } from "../../test/waapi";
-import { NameDialogHost } from "../ui/NameDialog";
+import { NameDialogHost } from "../shell/NameDialog";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { ThreadList } from "./ThreadList";
 import { stubMatchMedia } from "../../test/domStubs";

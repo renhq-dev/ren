@@ -1,5 +1,4 @@
 import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
-import { HostLabelContext } from "../ui/HostTag";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +24,7 @@ import {
 } from "./git.fixtures";
 import { GitDialog } from "./GitDialog";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
+import { HostLabelContext } from "../shared/EntityTags";
 
 const BASE_REF = "refs/remotes/origin/main";
 const OWN = fixtureCommit("aaa1111ffff", false, ["src/a.ts", "src/b.ts"]);

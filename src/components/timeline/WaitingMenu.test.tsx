@@ -2,8 +2,7 @@ import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { asHostKey } from "../../lib/daemon/hostRef";
 import * as tooltip from "../../lib/interaction/tooltip";
-import { TooltipHost } from "../ui/TooltipHost";
-import { HostLabelContext } from "../ui/HostTag";
+import { TooltipHost } from "../shell/TooltipHost";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
@@ -26,6 +25,7 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { stubMatchMedia } from "../../test/domStubs";
 import { TurnStatusRow } from "./StatusRow";
 import WaitingMenu from "./WaitingMenu";
+import { HostLabelContext } from "../shared/EntityTags";
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;

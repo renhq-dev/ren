@@ -44,7 +44,8 @@ import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
 import { Button } from "../ui/Button";
 import { ReadingError, ReadingTranscript } from "../ui/ReadingDialog";
-import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import type {
   HarnessSubagentStore,
   HarnessSubagentSubscription,

@@ -18,7 +18,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
-import { InlineEmpty } from "../ui/States";
+import { InlineEmpty } from "../ui/EmptyPane";
 import styles from "./ThreadList.module.css";
 import { ThreadListRow } from "./ThreadListRow";
 

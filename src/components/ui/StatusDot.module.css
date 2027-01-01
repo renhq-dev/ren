@@ -75,4 +75,117 @@
       outline-offset: 1px;
     }
   }
+
+  .live {
+    position: relative;
+    display: inline-block;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: var(--radius-full);
+    background: var(--accent);
+    flex-shrink: 0;
+    animation: breathe var(--dur-loader) var(--ease-activity) infinite;
+  }
+
+  .live::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-full);
+    background: var(--accent-sky);
+    pointer-events: none;
+    animation: shiftSky var(--dur-loader) var(--ease-activity) infinite;
+  }
+
+  .live::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-full);
+    box-shadow: 0 0 3.5px 0 var(--accent-border-strong);
+    pointer-events: none;
+    animation: glow var(--dur-loader) var(--ease-activity) infinite;
+  }
+
+  @keyframes breathe {
+    0% {
+      opacity: 0.72;
+      transform: scale(0.95);
+    }
+    26% {
+      opacity: 0.98;
+      transform: scale(1.02);
+    }
+    100% {
+      opacity: 0.72;
+      transform: scale(0.95);
+    }
+  }
+
+  @keyframes shiftSky {
+    0% {
+      opacity: 0.02;
+    }
+    26% {
+      opacity: 0.36;
+    }
+    58% {
+      opacity: 0.14;
+    }
+    100% {
+      opacity: 0.02;
+    }
+  }
+
+  @keyframes glow {
+    0% {
+      opacity: 0.1;
+      transform: scale(0.92);
+    }
+    26% {
+      opacity: 0.58;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0.1;
+      transform: scale(0.92);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .live {
+      animation: none;
+    }
+
+    .live::before {
+      animation: none;
+      opacity: 0.22;
+    }
+
+    .live::after {
+      animation: none;
+      opacity: 1;
+      box-shadow: 0 0 0 3px var(--accent-border);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .live {
+      forced-color-adjust: none;
+      background: var(--forced-indicator-fg, Highlight);
+      border: 1px solid var(--forced-indicator-fg, Highlight);
+    }
+
+    .live::before,
+    .live::after {
+      display: none;
+    }
+  }
+
+  @media (forced-colors: active) and (prefers-reduced-motion: reduce) {
+    .live {
+      outline: 1px solid var(--forced-indicator-fg, Highlight);
+      outline-offset: 1px;
+    }
+  }
 }

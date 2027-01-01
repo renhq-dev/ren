@@ -5,11 +5,11 @@ import { formatUsageReset, formatUsageResetPhrase } from "../../lib/usage/usageF
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
-import { AccountTag } from "../ui/AccountTag";
-import { ApiKeyForm } from "../ui/ApiKeyForm";
+import { AccountTag } from "../shared/EntityTags";
+import { ApiKeyForm } from "../shared/ApiKeyForm";
 import { Button } from "../ui/Button";
 import { EditorialCompactCard } from "../ui/EditorialCard";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import styles from "./OutOfQuotaCard.module.css";
 
 interface OutOfQuotaCardProps {

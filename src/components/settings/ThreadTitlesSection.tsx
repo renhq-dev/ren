@@ -41,7 +41,7 @@ import { useTrailStep } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import { ModelField, type ModelFieldTarget } from "./ModelField";
 import list from "../ui/SettingsList.module.css";
-import { LoadingPane, MessagePane } from "../ui/States";
+import { LoadingPane, MessagePane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { TargetLabel } from "./TargetLabel";
 import { SettingsScroll } from "./SettingsParts";

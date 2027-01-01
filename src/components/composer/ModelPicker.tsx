@@ -22,9 +22,9 @@ import {
 import { createAnchoredPlacer, type Place } from "../../lib/interaction/placement";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
-import { AccountTag } from "../ui/AccountTag";
-import { ModelIcon } from "../ui/ModelIcon";
-import { ModelPickerBody } from "../ui/ModelPickerBody";
+import { AccountTag } from "../shared/EntityTags";
+import { ModelIcon } from "../shared/BrandIcons";
+import { ModelPickerBody } from "../shared/ModelPickerBody";
 import { PickerList, PickerOption } from "../ui/PickerList";
 import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";

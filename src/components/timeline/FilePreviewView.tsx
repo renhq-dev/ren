@@ -70,7 +70,7 @@ import {
 } from "../../lib/timeline/virtualLines";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
-import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import code from "./CodeBlock.module.css";
 import { DirectoryView } from "./DirectoryView";
 import { FilePreviewMarkdown, type FilePreviewMarkdownProps } from "./FilePreviewMarkdown";

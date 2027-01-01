@@ -86,14 +86,8 @@ import {
 import type { WorkingStatus } from "../../lib/timeline/turnStatus";
 import { Button } from "../ui/Button";
 import { NoticeDismiss } from "../ui/Callout";
-import {
-  ErrorBanner,
-  FloatingNotice,
-  LoadingPane,
-  MessagePane,
-  NoticeAction,
-  PaneAction,
-} from "../ui/States";
+import { ErrorBanner, FloatingNotice, NoticeAction } from "../ui/Notice";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { RewindDialog, type RewindTarget } from "./RewindDialog";
 import type { WaitingActions } from "./StatusRow";
 import type { ReviewTurn } from "./TurnDiffStrip";

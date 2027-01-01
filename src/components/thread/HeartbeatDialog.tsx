@@ -6,11 +6,11 @@ import {
   type HeartbeatSource,
   type HeartbeatTarget,
 } from "../../lib/threads/heartbeatDialog";
-import { LazyBoundary } from "../ui/LazyBoundary";
-import { LiveDot } from "../ui/LiveDot";
+import { StatusDot } from "../ui/StatusDot";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader, ReadingError } from "../ui/ReadingDialog";
-import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import HeartbeatView from "./HeartbeatView";
 
 interface HeartbeatDialogProps extends HeartbeatSource {
@@ -59,7 +59,7 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
                         when={store.finished()}
                         fallback={
                           <Pill size="xs" tone="accent">
-                            <LiveDot />
+                            <StatusDot pulse="live" />
                             {t("settings.schedules.liveBadge")}
                           </Pill>
                         }

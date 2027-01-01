@@ -19,7 +19,7 @@ import { clearSearchOnEscape, createSettingsDrilldown } from "../../lib/settings
 import { Keyed } from "../../lib/keyed";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createDelayedPending } from "../../lib/pending";
-import { Markdown } from "../ui/Markdown";
+import { Markdown } from "../shared/Markdown";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { useTrailStep } from "../ui/DialogTrail";
@@ -28,7 +28,8 @@ import { Localized } from "../ui/Localized";
 import { SearchField } from "../ui/SearchField";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
-import { ErrorBanner, InlineEmpty, MessagePane } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { InlineEmpty, MessagePane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { glideSplitRowsRef } from "./settingsGlide";
 import { SplitRow } from "../ui/SplitRow";

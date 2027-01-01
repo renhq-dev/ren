@@ -16,9 +16,9 @@ import {
   lineColumns,
 } from "../../lib/timeline/virtualLines";
 import { renderDiffRow } from "../timeline/ToolDetail";
-import { DiffCounts } from "../ui/DiffCounts";
+import { DiffCounts } from "../shared/EntityTags";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import styles from "./FileDiff.module.css";
 
 const DIFF_PADDING_TOP_PX = 8;

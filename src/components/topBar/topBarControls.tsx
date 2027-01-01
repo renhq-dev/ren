@@ -8,10 +8,10 @@ import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { preloadTerminalCanvas } from "../terminals/terminalPaneLoader";
+import { TerminalGlyph } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { IconBadge } from "../ui/IconBadge";
-import { UpdateGlyph } from "../ui/StateGlyph";
-import { TerminalGlyph } from "../ui/TerminalGlyph";
+import { UpdateGlyph } from "../shared/StateGlyph";
 import type { RightSidebarButtonProps } from "./RightSidebarButton";
 
 export interface TopBarControlProps extends Omit<RightSidebarButtonProps, "docked" | "onToggle"> {

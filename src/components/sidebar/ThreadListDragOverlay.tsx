@@ -8,8 +8,8 @@ import type { SidebarDragSnapshot } from "../../lib/sidebar/threadDrag";
 import { ofKind } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
 import type { ThreadListDragGhostContent } from "../../lib/sidebar/threadListHelpers";
-import { HostTag } from "../ui/HostTag";
-import { StateGlyph } from "../ui/StateGlyph";
+import { HostTag } from "../shared/EntityTags";
+import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./ThreadList.module.css";
 
 export interface ThreadListDragOverlayProps {

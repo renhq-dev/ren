@@ -12,7 +12,7 @@ import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Pill } from "../ui/Pill";
-import { ReleaseNotesContent } from "../ui/ReleaseNotesContent";
+import { ReleaseNotesContent } from "./ReleaseNotesContent";
 import styles from "./WhatsNewDialog.module.css";
 
 export interface WhatsNewDialogProps {

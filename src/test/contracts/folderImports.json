@@ -1,20 +1,39 @@
 {
   "excluded": ["components/design"],
   "allowed": {
-    "components/composer": ["components/timeline"],
+    "components/composer": ["components/shared", "components/timeline"],
     "components/firstRun": ["components/settings"],
-    "components/git": ["components/timeline"],
-    "components/rightSidebar": [],
-    "components/settings": [],
-    "components/setup": [],
-    "components/sidebar": ["components/settings", "components/thread", "components/topBar"],
-    "components/swarm": ["components/git"],
-    "components/terminals": [],
-    "components/thread": ["components/composer", "components/settings", "components/timeline"],
-    "components/timeline": ["components/rightSidebar"],
-    "components/topBar": ["components/rightSidebar", "components/terminals", "components/thread"],
-    "components/ui": [],
-    "components/whatsNew": [],
+    "components/git": ["components/shared", "components/timeline"],
+    "components/media": ["components/timeline"],
+    "components/rightSidebar": ["components/shared"],
+    "components/settings": ["components/shared", "components/shell", "components/whatsNew"],
+    "components/setup": ["components/shared", "components/shell"],
+    "components/shared": [],
+    "components/shell": ["components/shared"],
+    "components/sidebar": [
+      "components/settings",
+      "components/shared",
+      "components/shell",
+      "components/thread",
+      "components/topBar"
+    ],
+    "components/swarm": ["components/git", "components/shared"],
+    "components/terminals": ["components/shared", "components/shell"],
+    "components/thread": [
+      "components/composer",
+      "components/settings",
+      "components/shared",
+      "components/timeline"
+    ],
+    "components/timeline": ["components/rightSidebar", "components/shared", "components/shell"],
+    "components/topBar": [
+      "components/rightSidebar",
+      "components/shared",
+      "components/terminals",
+      "components/thread"
+    ],
+    "components/ui": ["lib/i18n", "lib/interaction", "lib/motion", "lib/platform"],
+    "components/whatsNew": ["components/shared"],
     "lib/composer": [
       "lib/daemon",
       "lib/harnesses",

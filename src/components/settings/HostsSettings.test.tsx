@@ -15,7 +15,7 @@ import type { NativeShell } from "../../lib/platform/platform";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import { clearNameRequest, nameRequest } from "../../lib/interaction/namePrompt";
 import { MODAL_EXIT_MS } from "../../lib/motion/presence";
-import { NameDialogHost } from "../ui/NameDialog";
+import { NameDialogHost } from "../shell/NameDialog";
 import HostsSettings, { type HostsSettingsData } from "./HostsSettings";
 import { mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 

@@ -16,13 +16,13 @@ import { createDelayedPending } from "../../lib/pending";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
+import { DiffCounts } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { Callout } from "../ui/Callout";
 import { Dialog } from "../ui/Dialog";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
-import { DiffCounts } from "../ui/DiffCounts";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import styles from "./ArchiveWarningDialog.module.css";
 
 const COPY_KEYS = {

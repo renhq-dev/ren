@@ -15,14 +15,14 @@ import {
 } from "../../lib/locations/worktreeSetup";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
+import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import { Button } from "../ui/Button";
 import { DiagnosticBlock } from "../ui/Callout";
 import { DialogFooter } from "../ui/DialogFooter";
-import { LiveDot } from "../ui/LiveDot";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
-import { ErrorBanner, InlineLoading } from "../ui/States";
-import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
+import { ErrorBanner } from "../ui/Notice";
+import { InlineLoading } from "../ui/EmptyPane";
 import styles from "./WorktreeSetupDialog.module.css";
 
 interface WorktreeSetupDialogProps {
@@ -46,7 +46,7 @@ function statusMeta(status: WorktreeSetupState["status"], state: () => WorktreeS
   if (status === "running") {
     return (
       <Pill size="xs" tone="accent">
-        <LiveDot />
+        <StatusDot pulse="live" />
         {t("thread.worktreeSetup.running")}
       </Pill>
     );
@@ -210,7 +210,12 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
                                       />
                                     }
                                   >
-                                    <LiveDot label={t("thread.worktreeSetup.running")} />
+                                    <StatusDot
+                                      pulse="live"
+                                      role="status"
+                                      aria-hidden={false}
+                                      aria-label={t("thread.worktreeSetup.running")}
+                                    />
                                   </Show>
                                 </span>
                                 <code

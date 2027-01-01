@@ -10,7 +10,6 @@ import {
   summarizeDiffFiles,
 } from "../../lib/git/locationDiff";
 import { resolveModelIconLabel } from "../../lib/harnesses/models";
-import { DiffCounts } from "../ui/DiffCounts";
 import { PeerLink } from "./PeerLink";
 import { createMemo, Show, untrack } from "solid-js";
 import { toHostKey, type HostId } from "../../lib/daemon/hostRef";
@@ -22,9 +21,10 @@ import { Keyed } from "../../lib/keyed";
 import { peerState } from "../../lib/swarm/board";
 import type { createSwarmGit } from "../../lib/swarm/swarmGit";
 import type { SwarmEnvironment } from "./environment";
+import { DiffCounts } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { StateGlyph } from "../ui/StateGlyph";
+import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./SwarmDialog.module.css";
 
 export function SwarmRail(props: {

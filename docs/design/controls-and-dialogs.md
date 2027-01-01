@@ -4,7 +4,7 @@ See the [design system](../DESIGN_SYSTEM.md#choosing-a-primitive) for primitive 
 
 ## Status and Waiting
 
-- Use `LiveDot` for work that continues by itself, `Spinner` for a short wait the user initiated and `StatusDot` for standalone indicators. Recording can pulse. Don't double up for one state. Stop spinning when it's the user's turn. Label a signal only if its surroundings don't name it.
+- Use `<StatusDot pulse="live" />` for work that continues by itself, `Spinner` for a short wait the user initiated and `StatusDot` for standalone indicators. Recording can pulse. Don't double up for one state. Stop spinning when it's the user's turn. Label a signal only if its surroundings don't name it.
 - A circular dot on an icon always means background work. Use a cutout `IconBadge` mark for attention, waiting, failure or an update. Indicate occupied controls through their own shape and ink, such as the lit terminal cursor. Badge a host only when it needs attention.
 - Both sidebars share `THREAD_STATUS_INK` and `StateGlyph`. Keep one badge anchor across states so the mark never moves.
 - **Reversible preferences** apply at once, and roll back with a notice on failure.

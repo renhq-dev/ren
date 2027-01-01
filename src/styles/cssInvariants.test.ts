@@ -73,7 +73,7 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
   "src/components/ui/SplitDialog.module.css": [".window", ".railGlass", ".windowRim"],
   "src/components/ui/FloatingGlass.module.css": [".frame", ".backdrop", ".content"],
   "src/components/ui/MicroGlass.module.css": [".shell", ".backdrop"],
-  "src/components/ui/States.module.css": [
+  "src/components/ui/Notice.module.css": [
     ".floating",
     ".floatingSmoked",
     ".floatingInline",
@@ -82,8 +82,8 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
     ".floatingDanger",
   ],
   "src/components/timeline/TimelineSearchBar.module.css": [".bar", ".barGlass", ".barContent"],
-  "src/components/ui/TooltipHost.module.css": [".positioner", ".tooltip", ".glass", ".content"],
-  "src/components/ui/LinkPreview.module.css": [".preview", ".glass"],
+  "src/components/shell/TooltipHost.module.css": [".positioner", ".tooltip", ".glass", ".content"],
+  "src/components/shell/LinkPreview.module.css": [".preview", ".glass"],
 };
 
 const SHEEN_PROP_LEAF_CLASSES = new Set([
@@ -1762,7 +1762,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).toEqual([]);
     expect(
       composesFrom(
-        "src/components/ui/States.module.css",
+        "src/components/ui/Notice.module.css",
         ".floatingSmoked",
         "FloatingGlass.module.css",
       ),
@@ -1770,7 +1770,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).toBe(true);
     expect(
       composesFrom(
-        "src/components/ui/States.module.css",
+        "src/components/ui/Notice.module.css",
         ".floatingInline",
         "FloatingGlass.module.css",
       ),
@@ -1792,11 +1792,19 @@ describe("CSS browser, minifier, and perf invariants", () => {
       REDUCED_MOTION_HINT,
     ).toEqual([]);
     expect(
-      composesFrom("src/components/ui/TooltipHost.module.css", ".tooltip", "MicroGlass.module.css"),
+      composesFrom(
+        "src/components/shell/TooltipHost.module.css",
+        ".tooltip",
+        "MicroGlass.module.css",
+      ),
       SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
-      composesFrom("src/components/ui/LinkPreview.module.css", ".preview", "MicroGlass.module.css"),
+      composesFrom(
+        "src/components/shell/LinkPreview.module.css",
+        ".preview",
+        "MicroGlass.module.css",
+      ),
       SHARED_FLOAT_HINT,
     ).toBe(true);
 

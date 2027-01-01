@@ -30,14 +30,11 @@ import {
 } from "../../lib/shell/quickSwitcher";
 import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
 import { formatThreadStatusLabel } from "../../lib/daemon/threads";
-import { HostTag } from "../ui/HostTag";
+import { HostTag, SubagentStatusIcon, LocationKindIcon, TerminalGlyph } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { ShortcutHint } from "../ui/Kbd";
-import { StateGlyph } from "../ui/StateGlyph";
-import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
-import { InlineEmpty } from "../ui/States";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
-import { TerminalGlyph } from "../ui/TerminalGlyph";
+import { StateGlyph } from "../shared/StateGlyph";
+import { InlineEmpty } from "../ui/EmptyPane";
 import { SectionHeader } from "../ui/SectionHeader";
 import type { QuickSwitcherProps } from "./QuickSwitcher";
 import styles from "./QuickSwitcher.module.css";

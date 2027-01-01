@@ -22,7 +22,7 @@ import { HarnessFields } from "./HarnessFields";
 import { ArmedButton } from "../ui/ArmedButton";
 import { Select } from "../ui/Select";
 import { Switch } from "../ui/Switch";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import styles from "./ProfilesSettings.module.css";

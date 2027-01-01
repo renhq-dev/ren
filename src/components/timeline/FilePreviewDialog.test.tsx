@@ -1,4 +1,3 @@
-import { HostLabelContext } from "../ui/HostTag";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +16,7 @@ import type { DirectoryEntry } from "../../lib/media/directoryPreview";
 import { FilePreviewDialog } from "./FilePreviewDialog";
 import "./FilePreviewView";
 import { stubMatchMedia } from "../../test/domStubs";
+import { HostLabelContext } from "../shared/EntityTags";
 
 type DialogProps = Parameters<typeof FilePreviewDialog>[0];
 

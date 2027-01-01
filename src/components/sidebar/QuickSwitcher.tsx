@@ -35,7 +35,7 @@ import {
 } from "../../lib/sidebar/switcherHistory";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { SearchField } from "../ui/SearchField";
 import { Tabs } from "../ui/Tabs";
 import SwitcherResults from "./SwitcherResults";

@@ -47,9 +47,10 @@ import {
 } from "../../lib/sidebar/threadListHelpers";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { Disclosure } from "../ui/Disclosure";
-import { requestNewFolder } from "../ui/FolderMenuRows";
+import { requestNewFolder } from "../shared/FolderMenuRows";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";
-import { ErrorBanner, InlineEmpty } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { InlineEmpty } from "../ui/EmptyPane";
 import { sortModeLabel } from "./SortPicker";
 import styles from "./ThreadList.module.css";
 import { ThreadListDragOverlay } from "./ThreadListDragOverlay";

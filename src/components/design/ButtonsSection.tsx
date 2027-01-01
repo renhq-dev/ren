@@ -29,7 +29,7 @@ import { CopyButton } from "../ui/CopyButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Disclosure } from "../ui/Disclosure";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
-import { Markdown } from "../ui/Markdown";
+import { Markdown } from "../shared/Markdown";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Pill } from "../ui/Pill";
 import { SearchField } from "../ui/SearchField";

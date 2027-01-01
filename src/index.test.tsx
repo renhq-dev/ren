@@ -3,7 +3,7 @@ import { lazy, Loading } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyInitialBootLocale, bootClient, RootErrorBoundary } from "./index";
-import { SplashScreen } from "./components/ui/SplashScreen";
+import { SplashScreen } from "./components/shell/SplashScreen";
 import { startupText, setLocale, t } from "./lib/i18n/runtime";
 import { clearCrashLog, readCrashLog } from "./lib/platform/crashLog";
 

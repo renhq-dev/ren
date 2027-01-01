@@ -17,9 +17,9 @@ import { MessageFileReaderContext, toTimelineItem } from "../../lib/timeline/tim
 import { makeToolCall } from "../../test/builders";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { createContentClickHandler } from "../../lib/shell/contentClicks";
-import { HostLabelContext } from "../ui/HostTag";
-import { ContextMenuHost } from "../ui/ContextMenu";
+import { ContextMenuHost } from "../shell/ContextMenu";
 import { TimelineRow } from "./TimelineRow";
+import { HostLabelContext } from "../shared/EntityTags";
 
 let dispose: (() => void) | null = null;
 

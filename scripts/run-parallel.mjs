@@ -46,7 +46,7 @@ export const TASKS = {
         "--maxWorkers",
         "1",
         "scripts/oxlint-ren.test.ts",
-        "src/components/ui/TooltipHost.test.ts",
+        "src/components/shell/TooltipHost.test.ts",
         "src/test/contracts/designSystemRatchets.test.ts",
         "src/test/contracts/i18n.test.ts",
         "src/test/contracts/terminology.test.ts",

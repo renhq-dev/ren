@@ -9,7 +9,7 @@ import type { TerminalLocation } from "../../lib/terminals/terminalLocations";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import type { TerminalCreatePress } from "../../lib/terminals/terminalViewController";
 import { Button } from "../ui/Button";
-import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import styles from "./TerminalDialog.module.css";
 
 interface PickerTriggerProps {

@@ -12,11 +12,11 @@ import { formatUserFileName, userVideoSrc, type UserFileRef } from "../../lib/ti
 import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { FileChip } from "../ui/FileChip";
-import { ImageErrorTile } from "../ui/ImageErrorTile";
-import { ImageFrame, type ImageFrameProps } from "../ui/ImageFrame";
-import { ImageZoomTrigger } from "../ui/ImageZoomTrigger";
-import { DelayedSpinner } from "../ui/States";
+import { FileChip } from "../shared/FileChip";
+import { ImageErrorTile } from "../shared/ImageErrorTile";
+import { ImageFrame, type ImageFrameProps } from "../shared/ImageFrame";
+import { ImageZoomTrigger } from "../shared/ImageZoomTrigger";
+import { DelayedSpinner } from "../ui/EmptyPane";
 import styles from "./TimelineRow.module.css";
 
 const VIDEO_FALLBACK_DIMS: ImageDims = { w: 16, h: 9 };

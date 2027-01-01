@@ -48,8 +48,7 @@ import {
   parseTurnFailure,
   resolveErrorBoxCard,
 } from "../../lib/usage/turnFailure";
-import { provideContextMenu } from "../ui/ContextMenu";
-import { ThreadLink } from "../ui/ThreadLink";
+import { provideContextMenu } from "../shell/ContextMenu";
 import { createArrival } from "./MessageCard";
 import { ThreadMessageCard } from "./ThreadMessageCard";
 import {
@@ -62,6 +61,7 @@ import {
   TimelineSignInCard,
 } from "./TimelineMarkers";
 import { UserFileChip, userFileKey, UserImage, UserVideo } from "./TimelineMedia";
+import { ThreadLink } from "../shared/EntityTags";
 import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";

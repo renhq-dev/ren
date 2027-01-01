@@ -5,8 +5,8 @@ import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { t } from "../../lib/i18n/runtime";
-import { InlineEmpty } from "../ui/States";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { InlineEmpty } from "../ui/EmptyPane";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { RightSidebar, type RightSidebarActions } from "./RightSidebar";
 import styles from "./RightSidebarPanel.module.css";
 

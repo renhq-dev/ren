@@ -24,10 +24,17 @@ import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import { encodeQr, qrPath } from "../../lib/platform/qrCode";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
-import { AccountTag } from "../ui/AccountTag";
-import { HostTag } from "../ui/HostTag";
 import { ApiKeyTag } from "../sidebar/ApiKeyTag";
-import { DiffCounts } from "../ui/DiffCounts";
+import {
+  AccountTag,
+  HostTag,
+  DiffCounts,
+  HostGlyph,
+  TerminalGlyph,
+  SubagentStatusIcon,
+} from "../shared/EntityTags";
+import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
+import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import {
   EditorialCommand,
   EditorialCompactCard,
@@ -37,38 +44,23 @@ import {
   EditorialStatus,
 } from "../ui/EditorialCard";
 import { BranchPill } from "../git/BranchPill";
-import { CopyPathButton } from "../ui/FileActions";
-import { FileChip } from "../ui/FileChip";
-import { HarnessIcon } from "../ui/HarnessIcon";
-import { HostGlyph } from "../ui/HostGlyph";
+import { CopyPathButton } from "../timeline/FileActions";
+import { FileChip } from "../shared/FileChip";
 import { IconBadge } from "../ui/IconBadge";
 import { Kbd, ShortcutHint } from "../ui/Kbd";
-import { LiveDot } from "../ui/LiveDot";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { ModelIcon } from "../ui/ModelIcon";
 import { Pill, type PillTone } from "../ui/Pill";
 import { GitHubMark, GitLabMark } from "../rightSidebar/RepoHostMark";
 import { Spinner } from "../ui/Spinner";
-import { AlertGlyph, StateGlyph, UpdateGlyph } from "../ui/StateGlyph";
+import { AlertGlyph, StateGlyph, UpdateGlyph } from "../shared/StateGlyph";
 import { TargetLabel } from "../settings/TargetLabel";
-import { TerminalGlyph } from "../ui/TerminalGlyph";
 import { NewThreadGlyph } from "../topBar/topBarControls";
 import { AutoHint } from "../settings/ThreadTitlesSection";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, NoticeDismiss, type CalloutTone } from "../ui/Callout";
 import list from "../ui/SettingsList.module.css";
-import {
-  ErrorBanner,
-  FloatingNotice,
-  InlineEmpty,
-  InlineLoading,
-  LoadingPane,
-  MessagePane,
-  NoticeAction,
-  PaneAction,
-} from "../ui/States";
-import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
-import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
+import { ErrorBanner, FloatingNotice, NoticeAction } from "../ui/Notice";
+import { InlineEmpty, InlineLoading, LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import {
   AUTO_LINE_SOLE_ALTERNATE,
   MEDIA_VIEWER_PHOTOS,
@@ -508,7 +500,7 @@ export function StatesSection() {
     );
 
   return (
-    <Section id="states" title="States & Icons" source="src/components/ui/States.tsx">
+    <Section id="states" title="States & Icons" source="src/components/ui/EmptyPane.tsx Notice.tsx">
       <Specimen
         title="Stage"
         source="LoadingPane MessagePane"
@@ -659,8 +651,8 @@ export function StatesSection() {
 
       <Specimen
         title="Status dots"
-        source="StatusDot.tsx LiveDot.tsx"
-        note="Static 6px indicator dots across five semantic tones, plus a recording pulse. Active background work stays on LiveDot; under reduced motion, both active states hold a steady soft halo so they remain distinct from static dots."
+        source="StatusDot.tsx"
+        note="Static 6px indicator dots across five semantic tones, plus a recording pulse. Background work uses the live pulse. Under reduced motion, both active states hold a steady soft halo so they remain distinct from static dots."
       >
         <div class={s.row} data-status-dots-specimen="">
           <For each={STATUS_DOT_TONES}>
@@ -679,8 +671,8 @@ export function StatesSection() {
         <Caption>Active vs static</Caption>
         <div class={s.row} data-live-vs-static-specimen="">
           <span class={styles.mark}>
-            <LiveDot />
-            <Caption>LiveDot</Caption>
+            <StatusDot pulse="live" />
+            <Caption>Live</Caption>
           </span>
           <span class={styles.mark}>
             <StatusDot tone="accent" />
@@ -698,8 +690,8 @@ export function StatesSection() {
         <Caption>Reduced-motion steady halo</Caption>
         <div class={s.row} data-reduced-halo-specimen="">
           <span class={styles.mark}>
-            <LiveDot class={styles.reducedLive} />
-            <Caption>LiveDot halo</Caption>
+            <StatusDot pulse="live" class={styles.reducedLive} />
+            <Caption>Live halo</Caption>
           </span>
           <span class={styles.mark}>
             <StatusDot tone="accent" />
@@ -718,8 +710,8 @@ export function StatesSection() {
 
       <Specimen
         title="Icon badges"
-        source="IconBadge.tsx StateGlyph.tsx TerminalGlyph.tsx HostGlyph.tsx"
-        note="Circular corner dots on icons are reserved for live background work (LiveDot). Actionable notices use 10px cutout marks (UpdateGlyph, AlertGlyph) on IconBadge, while occupied buttons signal in-place (inked draft SquarePen, lit baseline cursor on TerminalGlyph, tinted Options trigger)."
+        source="IconBadge.tsx StateGlyph.tsx EntityTags.tsx"
+        note="Circular corner dots on icons are reserved for live background work. Actionable notices use 10px cutout marks (UpdateGlyph, AlertGlyph) on IconBadge, while occupied buttons signal in-place (inked draft SquarePen, lit baseline cursor on TerminalGlyph, tinted Options trigger)."
       >
         <div class={s.row} data-icon-badges-specimen="">
           <span class={styles.mark}>
@@ -747,7 +739,7 @@ export function StatesSection() {
             <Caption>Update warn</Caption>
           </span>
           <span class={styles.mark}>
-            <IconBadge badge={<LiveDot />}>
+            <IconBadge badge={<StatusDot pulse="live" />}>
               <PanelRight size={18} strokeWidth={1.85} />
             </IconBadge>
             <Caption>Subagents</Caption>
@@ -885,12 +877,12 @@ export function StatesSection() {
 
       <Specimen
         title="Status marks"
-        source="LiveDot Spinner SubagentStatusIcon DiffCounts"
-        note="A breathing LiveDot marks work that keeps running on its own, a Spinner marks a short wait on a request the user just made, and DiffCounts formats tabular +N −M line counts."
+        source="StatusDot Spinner SubagentStatusIcon DiffCounts"
+        note="A breathing status dot marks work that keeps running on its own, a Spinner marks a short wait on a request the user just made, and DiffCounts formats tabular +N −M line counts."
       >
         <div class={s.row}>
           <span class={styles.mark}>
-            <LiveDot />
+            <StatusDot pulse="live" />
             <Caption>Live 6.5</Caption>
           </span>
           <For each={[11, 14, 18, 20]}>
@@ -930,7 +922,7 @@ export function StatesSection() {
 
       <Specimen
         title="Pills"
-        source="Pill.tsx AccountTag.tsx HostTag.tsx ApiKeyTag.tsx"
+        source="Pill.tsx EntityTags.tsx ApiKeyTag.tsx"
         note="Two static inline sizes (xs 18px/11px and sm 22px/13px) across five borderless filled tones plus hairline-outlined muted. Inside .onGlass, neutral and muted pills shift to translucent tokens automatically."
         wide
       >
@@ -1144,9 +1136,9 @@ export function StatesSection() {
               <FileChip
                 interactive
                 kind="text"
-                label={copy("design-tokens.md", "src/components/ui/FileChip.module.css")}
+                label={copy("design-tokens.md", "src/components/shared/FileChip.module.css")}
                 detail="4.2 KB"
-                aria-label={`Open ${copy("design-tokens.md", "src/components/ui/FileChip.module.css")}, 4.2 KB`}
+                aria-label={`Open ${copy("design-tokens.md", "src/components/shared/FileChip.module.css")}, 4.2 KB`}
                 onClick={() => setClickedChip((v) => !v)}
               />
               <Show when={clickedChip()}>
@@ -1213,7 +1205,7 @@ export function StatesSection() {
 
       <Specimen
         title="Account tags"
-        source="AccountTag.tsx resolveAccountTag"
+        source="EntityTags.tsx resolveAccountTag"
         note="Tags an alternate account always and Default only beside another enabled account; a lone Default stays silent."
       >
         <div class={s.row}>

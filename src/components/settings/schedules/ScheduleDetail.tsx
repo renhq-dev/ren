@@ -46,21 +46,22 @@ import {
   type TimeContext,
 } from "../../../lib/settings/schedules";
 import type { ScheduleAction, SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { AccountTag } from "../../shared/EntityTags";
+import { StatusDot } from "../../ui/StatusDot";
+import { ModelIcon } from "../../shared/BrandIcons";
 import { BaseButton } from "../../ui/BaseButton";
 import { DiagnosticBlock } from "../../ui/Callout";
 import { Disclosure } from "../../ui/Disclosure";
 import { DisclosureChevron } from "../../ui/DisclosureChevron";
 import { InlineAction } from "../../ui/InlineLink";
-import { Markdown } from "../../ui/Markdown";
-import { AccountTag } from "../../ui/AccountTag";
+import { Markdown } from "../../shared/Markdown";
 import { Button } from "../../ui/Button";
-import { LiveDot } from "../../ui/LiveDot";
-import { ModelIcon } from "../../ui/ModelIcon";
 import { DialogFooter } from "../../ui/DialogFooter";
 import { SectionHeader } from "../../ui/SectionHeader";
 import list from "../../ui/SettingsList.module.css";
-import { FailedGlyph } from "../../ui/StateGlyph";
-import { ErrorBanner, InlineEmpty } from "../../ui/States";
+import { FailedGlyph } from "../../shared/StateGlyph";
+import { ErrorBanner } from "../../ui/Notice";
+import { InlineEmpty } from "../../ui/EmptyPane";
 import { ArmedButton } from "../../ui/ArmedButton";
 import { FactList, FactRow, SettingsScroll } from "../SettingsParts";
 import parts from "../SettingsParts.module.css";
@@ -155,7 +156,7 @@ function RunRow(props: {
           <div class={styles.runMain}>
             <span class={styles.runHead}>
               <span class={styles.runStatus}>
-                <LiveDot />
+                <StatusDot pulse="live" />
               </span>
               {when()}
             </span>

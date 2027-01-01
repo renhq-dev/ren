@@ -20,11 +20,11 @@ import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reac
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
-import { HostLabelContext, HostTag } from "../ui/HostTag";
+import { HostLabelContext, HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
-import { CopyPathButton, FileActionsMenu } from "../ui/FileActions";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { CopyPathButton, FileActionsMenu } from "./FileActions";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { ReadingDialog, ReadingError, ReadingHeader } from "../ui/ReadingDialog";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import styles from "./FilePreviewDialog.module.css";

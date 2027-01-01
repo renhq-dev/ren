@@ -46,10 +46,10 @@ import {
   ThreadRow,
   type WaitingRun,
 } from "../rightSidebar/ActivityRows";
-import { HostLabelContext } from "../ui/HostTag";
+import { HostLabelContext } from "../shared/EntityTags";
 import rows from "../ui/MenuRows.module.css";
 import { Popover } from "../ui/Popover";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import PrWatchBackgroundRows from "../rightSidebar/PrWatchBackgroundRows";
 import styles from "./WaitingMenu.module.css";
 

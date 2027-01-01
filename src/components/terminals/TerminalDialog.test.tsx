@@ -13,7 +13,7 @@ import type {
 import type { TerminalInfo, TerminalPaneNotice } from "../../lib/terminals/terminalProtocol";
 import * as terminals from "../../lib/terminals/terminalsStore";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
-import { NameDialogHost } from "../ui/NameDialog";
+import { NameDialogHost } from "../shell/NameDialog";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { preloadTerminalCanvas } from "./terminalPaneLoader";
 import { TerminalKeybar } from "./TerminalKeybar";

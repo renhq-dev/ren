@@ -2,10 +2,9 @@ import { Show } from "solid-js";
 import Plus from "@lucide/solid/icons/plus";
 import type { describeLocationTrigger } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
-import { HostTag } from "../ui/HostTag";
+import { HostTag, LocationKindIcon } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
 import styles from "./NewThreadLocationBar.module.css";
 
 type LocationTriggerView = ReturnType<typeof describeLocationTrigger>;

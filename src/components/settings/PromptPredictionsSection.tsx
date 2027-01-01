@@ -11,7 +11,7 @@ import { formatModelPickString, type PromptPredictions } from "../../lib/setting
 import { useTrailStep } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import list from "../ui/SettingsList.module.css";
-import { LoadingPane, MessagePane } from "../ui/States";
+import { LoadingPane, MessagePane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { ModelField } from "./ModelField";
 import { SettingsScroll } from "./SettingsParts";

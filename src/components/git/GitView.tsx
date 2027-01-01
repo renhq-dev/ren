@@ -28,7 +28,7 @@ import {
 } from "../../lib/git/locationDiff";
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
 import { t } from "../../lib/i18n/runtime";
-import { HostTag } from "../ui/HostTag";
+import { HostTag } from "../shared/EntityTags";
 import { DialogHeader } from "../ui/DialogHeader";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";

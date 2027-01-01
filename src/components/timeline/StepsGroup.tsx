@@ -43,6 +43,7 @@ import { bindObserver } from "../../lib/interaction/reactive";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
+import { DiffCounts, AccountTag } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { bindStepsScroll } from "../../lib/timeline/stepsScroll";
@@ -77,7 +78,6 @@ import {
   type FormattedStepsDiff,
   type StepsGroupHeader,
 } from "../../lib/timeline/turnStatus";
-import { DiffCounts } from "../ui/DiffCounts";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
@@ -85,7 +85,6 @@ import { Shimmer } from "../ui/Shimmer";
 import { createElapsedClock } from "./ElapsedTimer";
 import { StandaloneImage } from "./TimelineMedia";
 import { ToolDetail } from "./ToolDetail";
-import { AccountTag } from "../ui/AccountTag";
 import styles from "./StepsGroup.module.css";
 
 type StepGlyph = Component<{ size?: number; strokeWidth?: number }>;

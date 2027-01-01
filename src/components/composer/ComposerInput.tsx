@@ -68,7 +68,7 @@ import type { Box } from "../../lib/interaction/placement";
 import { isTouchKeyboardOpen } from "../../lib/platform/viewport";
 import { SkillPopover } from "./SkillPopover";
 import { createComposerSizing } from "./composerSizing";
-import { HostLabelContext } from "../ui/HostTag";
+import { HostLabelContext } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { DictationStatus } from "./DictationStatus";
 import { MentionPopover } from "./MentionPopover";

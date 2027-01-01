@@ -48,7 +48,7 @@ import {
 } from "../../lib/interaction/rovingFocus";
 import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { BaseButton } from "../ui/BaseButton";
-import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
+import { FolderMenuRows, requestNewFolder } from "../shared/FolderMenuRows";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { ShortcutHint } from "../ui/Kbd";
 import { requestName } from "../../lib/interaction/namePrompt";
@@ -67,7 +67,7 @@ import {
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
 import { Spinner } from "../ui/Spinner";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import styles from "./ThreadActions.module.css";
 
 export type { ThreadActionHandlers };

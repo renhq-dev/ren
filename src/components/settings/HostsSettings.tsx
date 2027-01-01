@@ -17,20 +17,21 @@ import {
   createEditHostController,
   createHostsSettingsController,
 } from "../../lib/settings/hostsSettingsController";
+import { HostGlyph } from "../shared/EntityTags";
+import { StatusDot } from "../ui/StatusDot";
 import { ArmedButton } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import formControls from "../ui/FormControls.module.css";
-import { HostGlyph } from "../ui/HostGlyph";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
-import { StatusDot } from "../ui/StatusDot";
-import { ErrorBanner, InlineEmpty, InlineLoading } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { InlineEmpty, InlineLoading } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { HostSystemActions } from "./HostSystemActions";
 import { PrimaryHostCard } from "./PrimaryHostCard";
 import { RemoteAccessPage } from "./RemoteAccessSettings";

@@ -28,6 +28,7 @@ import {
 import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { evaluateAccountAuthStatus } from "../../lib/usage/accountAuth";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import { StatusDot } from "../ui/StatusDot";
 import { ArmedButton } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -37,14 +38,13 @@ import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { InlineAction } from "../ui/InlineLink";
 import { Localized } from "../ui/Localized";
-import { LazyBoundary } from "../ui/LazyBoundary";
-import { LiveDot } from "../ui/LiveDot";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
 import { Spinner } from "../ui/Spinner";
-import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
-import { StatusDot } from "../ui/StatusDot";
+import { ErrorBanner } from "../ui/Notice";
+import { MessagePane, PaneAction } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { AcpIcon } from "./AcpIcon";
 import { AddAccountForm } from "./AddAccountForm";
@@ -125,7 +125,7 @@ function HarnessRow(props: HarnessRowProps) {
             >
               <Show when={meta().tone === "notable"}>
                 <Show when={updating()} fallback={<StatusDot tone="accent" class={styles.dot} />}>
-                  <LiveDot class={styles.live} />
+                  <StatusDot pulse="live" class={styles.live} />
                 </Show>
               </Show>
               {text()}

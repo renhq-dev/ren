@@ -1,7 +1,7 @@
 import { Match, Switch } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import { createLocalStartup } from "../../lib/setup/setupController";
-import { SplashScreen } from "../ui/SplashScreen";
+import { SplashScreen } from "../shell/SplashScreen";
 import { ManagedSetup } from "./ManagedSetup";
 import { PairServer } from "./PairServer";
 import { MacChoice, MacLocalSetup, MacRecovery, UpdateRequired } from "./SetupScreens";

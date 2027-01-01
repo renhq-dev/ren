@@ -9,8 +9,8 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
-import { PrGlyphIcon } from "../ui/PrGlyphIcon";
-import { ErrorBanner } from "../ui/States";
+import { PrGlyphIcon } from "../shared/EntityTags";
+import { ErrorBanner } from "../ui/Notice";
 import { StopButton } from "../ui/StopButton";
 import styles from "./RightSidebar.module.css";
 

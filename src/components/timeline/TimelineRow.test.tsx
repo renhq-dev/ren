@@ -22,7 +22,7 @@ import {
   toTimelineItem,
   type TimelineItem,
 } from "../../lib/timeline/timeline";
-import { ContextMenuHost } from "../ui/ContextMenu";
+import { ContextMenuHost } from "../shell/ContextMenu";
 import { stubMatchMedia } from "../../test/domStubs";
 import { TimelineRow } from "./TimelineRow";
 

@@ -10,7 +10,7 @@ import {
   SLOW_LOADING_DELAY_MS,
 } from "../../lib/pending";
 import buttonStyles from "./Button.module.css";
-import { BusyLabel, LoadingPane, PaneAction } from "./States";
+import { BusyLabel, LoadingPane, PaneAction } from "./EmptyPane";
 
 let dispose: (() => void) | null = null;
 

@@ -26,10 +26,9 @@ import {
   threadMessagePreview,
   threadSenderName,
 } from "../../lib/timeline/turnCards";
-import { HostLabelContext, HostTag } from "../ui/HostTag";
-import { ModelIcon } from "../ui/ModelIcon";
-import { ThreadLink } from "../ui/ThreadLink";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
+import { HostLabelContext, HostTag, ThreadLink } from "../shared/EntityTags";
+import { ModelIcon } from "../shared/BrandIcons";
 import styles from "./TimelineRow.module.css";
 import { TurnFooter } from "./TurnFooter";
 import { MessageSegmentView } from "./MessageSegmentView";

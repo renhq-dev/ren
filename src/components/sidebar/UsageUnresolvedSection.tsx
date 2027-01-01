@@ -14,13 +14,12 @@ import {
   resolveUnresolvedUsageIdentity,
   type UnresolvedUsageIdentity,
 } from "../../lib/usage/usageView";
+import { AccountTag, HostTag } from "../shared/EntityTags";
+import { StatusDot } from "../ui/StatusDot";
 import { BaseButton } from "../ui/BaseButton";
-import { AccountTag } from "../ui/AccountTag";
-import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { SectionHeader } from "../ui/SectionHeader";
-import { StatusDot } from "../ui/StatusDot";
 import { UsageHideToggle } from "./UsageMenuControls";
 import { UsageSourceIcon } from "./UsageSourceIcon";
 import styles from "./UsageMenu.module.css";

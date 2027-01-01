@@ -59,7 +59,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Symptom:** WebKit 27.3 offsets the backdrop clip mask of a superellipse surface when `backdrop-filter` and `box-shadow` share one layer.
 - **Upstream:** [WebKit 336500](https://bugs.webkit.org/show_bug.cgi?id=336500), related to [322509](https://bugs.webkit.org/show_bug.cgi?id=322509)
 - **Workaround:** Non-pill `superellipse(1.55)` glass keeps blur on a shadow-free backing layer. The host or a pseudo-element draws the shadow. In `SplitDialog`, `.window::after` draws both shadow and bevel.
-- **Files:** `src/styles/tokens.css`, `src/components/composer/Composer.module.css`, `src/components/composer/QueueBar.module.css`, `src/components/ui/LinkPreview.module.css`, `src/components/ui/Overlay.module.css`, `src/components/ui/FloatingGlass.module.css`, `src/components/ui/MicroGlass.module.css`, `src/components/ui/SplitDialog.module.css`, `src/components/ui/States.module.css`, `src/components/ui/TooltipHost.module.css`
+- **Files:** `src/styles/tokens.css`, `src/components/composer/Composer.module.css`, `src/components/composer/QueueBar.module.css`, `src/components/shell/LinkPreview.module.css`, `src/components/ui/Overlay.module.css`, `src/components/ui/FloatingGlass.module.css`, `src/components/ui/MicroGlass.module.css`, `src/components/ui/SplitDialog.module.css`, `src/components/ui/Notice.module.css`, `src/components/shell/TooltipHost.module.css`
 - **Guard:** `src/styles/cssInvariants.test.ts`
 - **Removable when:** Bug `336500` is fixed in every supported Safari, iOS, and iPadOS release.
 
@@ -100,7 +100,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Upstream:** none linked. [WebKit 230545](https://bugs.webkit.org/show_bug.cgi?id=230545) is related, but asks for touchscreen pinches, so closing it may not fix this.
 - **Workaround:** `trackpad.rs` adds a `UIPinchGestureRecognizer` that accepts only trackpad pinches and replays them on the element under the pointer as `gesturestart`, `gesturechange`, and `gestureend`, the events the media viewer already handles for macOS. Safari has no such bridge and zooms the whole page instead.
 - **Files:** `src-tauri/src/trackpad.rs`, `src-tauri/src/trackpad.js`, `src-tauri/src/ios.rs`, `src/lib/media/mediaViewerController.ts`, `src/lib/media/mediaViewerGestures.ts`
-- **Guard:** the unit tests in `src-tauri/src/trackpad.rs` cover the replayed events and `src/components/ui/MediaViewer.test.tsx` covers the zoom; nothing covers the recognizer
+- **Guard:** the unit tests in `src-tauri/src/trackpad.rs` cover the replayed events and `src/components/media/MediaViewer.test.tsx` covers the zoom; nothing covers the recognizer
 - **Removable when:** On every supported iPadOS release, a trackpad pinch over a page with `user-scalable=no` sends `gesturechange` or `wheel` with `ctrlKey`.
 
 ### Native vibrancy wash underlay during live resize
@@ -123,8 +123,8 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Symptom:** On iOS and iPadOS WebKit (seen on iPadOS 27.3, WebKit `8626.1.17.10.7`), a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `MediaViewer` to open tiny and pixelated when it reuses the same URL.
 - **Upstream:** [WebKit 325301](https://bugs.webkit.org/show_bug.cgi?id=325301), fixed in Safari Technology Preview 254
 - **Workaround:** Only on iOS and iPadOS, `withMediaViewerImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `MediaViewerDialog` so WebKit keeps a separate full-size cache entry. If that request fails, the viewer retries the original URL. The stage and transitions prefer the slide’s own dimensions over the thumbnail’s and refresh them on load.
-- **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/mediaViewerStage.ts`, `src/lib/media/mediaViewerTransitions.ts`, `src/components/ui/MediaViewerDialog.tsx`
-- **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/MediaViewer.test.tsx`
+- **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/mediaViewerStage.ts`, `src/lib/media/mediaViewerTransitions.ts`, `src/components/media/MediaViewerDialog.tsx`
+- **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/media/MediaViewer.test.tsx`
 - **Removable when:** Bug `325301` is fixed in every supported iOS and iPadOS WebKit release.
 
 ### Static non-passive `touchmove` guard for mobile drawer drags

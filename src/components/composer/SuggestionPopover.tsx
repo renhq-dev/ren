@@ -12,7 +12,7 @@ import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
 import list from "../ui/PickerList.module.css";
 import { Popover, type VirtualAnchor } from "../ui/Popover";
-import { InlineEmpty } from "../ui/States";
+import { InlineEmpty } from "../ui/EmptyPane";
 import styles from "./SuggestionPopover.module.css";
 
 const MIN_LIST_HEIGHT = 32;

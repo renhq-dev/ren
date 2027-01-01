@@ -48,13 +48,12 @@ import {
   type ThreadInk,
   type ThreadStatusKind,
 } from "../../lib/daemon/threads";
+import { HostTag, SubagentStatusIcon } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import rows from "../ui/MenuRows.module.css";
-import { HostTag } from "../ui/HostTag";
-import { StateGlyph } from "../ui/StateGlyph";
-import { ErrorBanner } from "../ui/States";
+import { StateGlyph } from "../shared/StateGlyph";
+import { ErrorBanner } from "../ui/Notice";
 import { StopButton } from "../ui/StopButton";
-import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import styles from "./RightSidebar.module.css";
 
 export const ACTIVITY_ROW_SELECTOR = `.${styles.navRow}:not(:disabled, [aria-disabled="true"]), [data-waiting-menu] .${styles.bgCard}:has(:enabled, a[href])`;

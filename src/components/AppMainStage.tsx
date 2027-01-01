@@ -27,7 +27,7 @@ import { Composer, type ComposerHandle } from "./composer/Composer";
 import type { WaitingActions } from "./timeline/StatusRow";
 import { Timeline, type TimelineHandle } from "./timeline/Timeline";
 import { TopBar } from "./topBar/TopBar";
-import { FloatingNotice, NoticeAction } from "./ui/States";
+import { FloatingNotice, NoticeAction } from "./ui/Notice";
 import styles from "../App.module.css";
 
 export interface AppMainStageHandle {

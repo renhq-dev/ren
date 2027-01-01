@@ -13,9 +13,9 @@ import {
   resolvePosixPath,
 } from "../../lib/links";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
+import { DiffCounts } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { DiffCounts } from "../ui/DiffCounts";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { MiddleTruncate } from "../ui/MiddleTruncate";

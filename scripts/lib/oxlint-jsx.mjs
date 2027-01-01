@@ -37,7 +37,7 @@ const POPOVER_LISTBOX_NON_OPTION_TAGS = new Set([
   "Callout",
 ]);
 
-const LIVE_COMPONENTS = new Set(["Shimmer", "LiveDot", "FloatingNotice"]);
+const LIVE_COMPONENTS = new Set(["Shimmer", "FloatingNotice"]);
 const ALERT_DISALLOWED_ANCESTOR_ROLES = new Set(["option", "menu", "listbox"]);
 const DIALOG_BOUNDARY_ROLES = new Set(["dialog", "alertdialog"]);
 const LISTBOX_ONLY_ROLES = new Set(["listbox"]);
@@ -327,8 +327,12 @@ function motion(context) {
             });
         }
       }
+      const tag = tagName(node, aliases);
       if (
-        !LIVE_COMPONENTS.has(tagName(node, aliases)) &&
+        !LIVE_COMPONENTS.has(tag) &&
+        !(
+          tag === "StatusDot" && attrStringBranches(attrs.get("pulse")).literals.includes("live")
+        ) &&
         !attrs.has("aria-live") &&
         !attrStringBranches(attrs.get("role")).literals.includes("status")
       )

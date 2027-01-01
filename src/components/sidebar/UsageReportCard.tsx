@@ -39,12 +39,11 @@ import {
   resolveUsageApiKeyKind,
   type UsageDragGhostModel,
 } from "../../lib/usage/usageView";
-import { AccountTag } from "../ui/AccountTag";
-import { HostTag } from "../ui/HostTag";
+import { AccountTag, HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { ReorderControls } from "../ui/ReorderControls";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import { ApiKeyTag } from "./ApiKeyTag";
 import { UsageHideToggle, UsagePinToggle } from "./UsageMenuControls";
 import { UsageSourceIcon } from "./UsageSourceIcon";

@@ -27,7 +27,7 @@ import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailStep } from "../ui/DialogTrail";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import formControls from "../ui/FormControls.module.css";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 

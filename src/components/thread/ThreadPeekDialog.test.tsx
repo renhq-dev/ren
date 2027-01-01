@@ -3,7 +3,6 @@ import { createSignal, flush, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HostLabelContext } from "../ui/HostTag";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { cacheTimeline } from "../../lib/timeline/timelineCache";
 import { asHostId, contentHostId } from "../../lib/daemon/hostRef";
@@ -24,6 +23,7 @@ import {
   resolvePeekTarget,
 } from "../../lib/threads/threadPeek";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./ThreadPeekDialog";
+import { HostLabelContext } from "../shared/EntityTags";
 import dialogStyles from "./ThreadPeekDialog.module.css";
 import "./SubagentView";
 import "./ThreadPeekView";

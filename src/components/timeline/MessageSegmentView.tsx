@@ -5,8 +5,8 @@ import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { renderVideoFileBlock } from "../../lib/timeline/markdown";
 import type { MessageSegment } from "../../lib/timeline/segments";
 import { VisualFrame } from "./VisualFrame";
-import { LazyBoundary } from "../ui/LazyBoundary";
-import { Markdown } from "../ui/Markdown";
+import { LazyBoundary } from "../shared/LazyBoundary";
+import { Markdown } from "../shared/Markdown";
 import { CodeBlock } from "./CodeBlock";
 import { StandaloneImage, StandaloneVideo } from "./TimelineMedia";
 

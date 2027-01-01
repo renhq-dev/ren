@@ -50,7 +50,7 @@ const RAW_ERROR_ALLOWED: readonly { file: string; count: number; reason: string 
     reason: "ren's own server words the voice settings error",
   },
   {
-    file: "src/components/ui/FileActions.tsx",
+    file: "src/components/timeline/FileActions.tsx",
     count: 1,
     reason: "ren's own server words the open-local error",
   },

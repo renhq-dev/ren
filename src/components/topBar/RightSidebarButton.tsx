@@ -7,10 +7,10 @@ import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import type { RightSidebarActions } from "../rightSidebar/RightSidebar";
+import { StatusDot } from "../ui/StatusDot";
 import rows from "../ui/MenuRows.module.css";
 import { IconBadge } from "../ui/IconBadge";
-import { LiveDot } from "../ui/LiveDot";
-import { AlertGlyph, FailedGlyph } from "../ui/StateGlyph";
+import { AlertGlyph, FailedGlyph } from "../shared/StateGlyph";
 import { TopBarPopover } from "./TopBarPopover";
 import { RightSidebarContent } from "../rightSidebar/RightSidebarPanel";
 import styles from "./RightSidebarButton.module.css";
@@ -161,7 +161,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         <IconBadge
           badge={
             hasBadge() ? (
-              <Switch fallback={<LiveDot />}>
+              <Switch fallback={<StatusDot pulse="live" />}>
                 <Match when={badgeTone() === "warn"}>
                   <AlertGlyph size={10} strokeWidth={3.1} />
                 </Match>

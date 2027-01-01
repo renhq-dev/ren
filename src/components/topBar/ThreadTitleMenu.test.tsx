@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setLocale } from "../../lib/i18n/runtime";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
-import { HostLabelContext } from "../ui/HostTag";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
 import { stubMatchMedia } from "../../test/domStubs";
+import { HostLabelContext } from "../shared/EntityTags";
 
 let dispose: (() => void) | null = null;
 

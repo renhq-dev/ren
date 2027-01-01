@@ -1,5 +1,7 @@
 import Star from "@lucide/solid/icons/star";
 import type { ProjectLocationMode } from "@ren/protocol/ren/sidebar";
+import { AccountTag, LocationKindIcon } from "../shared/EntityTags";
+import { ModelIcon } from "../shared/BrandIcons";
 import { Tabs } from "../ui/Tabs";
 import { createMemo, Match, merge, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
@@ -23,21 +25,19 @@ import {
   createProjectEditorController,
   createProjectsViewController,
 } from "../../lib/settings/projectsSettingsController";
-import { AccountTag } from "../ui/AccountTag";
 import { ArmedButton } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import formControls from "../ui/FormControls.module.css";
-import LocationFormView from "../ui/LocationFormView";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
+import LocationFormView from "../shared/LocationFormView";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { ModelIcon } from "../ui/ModelIcon";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Select } from "../ui/Select";
 import list from "../ui/SettingsList.module.css";
-import { ErrorBanner, MessagePane, PaneAction } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { MessagePane, PaneAction } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import type { AdminSettingsProps, ProjectDefaults } from "./SettingsDialog";
 import { HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";

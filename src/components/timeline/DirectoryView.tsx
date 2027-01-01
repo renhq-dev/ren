@@ -13,10 +13,10 @@ import { fileBaseName, isVideoPath } from "../../lib/links";
 import { isImageEntry, type DirectoryEntry } from "../../lib/media/directoryPreview";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { FileName } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
-import { FileName } from "../ui/FileName";
 import split from "../ui/SplitDialog.module.css";
-import { MessagePane } from "../ui/States";
+import { MessagePane } from "../ui/EmptyPane";
 import styles from "./DirectoryView.module.css";
 
 interface DirectoryViewProps {

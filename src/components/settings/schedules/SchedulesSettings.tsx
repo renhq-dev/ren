@@ -19,15 +19,16 @@ import {
   type TimeContext,
 } from "../../../lib/settings/schedules";
 import { openSchedulesStore, type SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { AccountTag } from "../../shared/EntityTags";
+import { ModelIcon } from "../../shared/BrandIcons";
+import { StatusDot } from "../../ui/StatusDot";
 import { BaseButton } from "../../ui/BaseButton";
-import { AccountTag } from "../../ui/AccountTag";
 import { Button } from "../../ui/Button";
 import dialogHeader from "../../ui/DialogHeader.module.css";
 import { useDialogTrail, useTrailRoot, useTrailStep } from "../../ui/DialogTrail";
-import { ModelIcon } from "../../ui/ModelIcon";
-import { LiveDot } from "../../ui/LiveDot";
 import { glideSettingsRowsRef } from "../settingsGlide";
-import { ErrorBanner, MessagePane, PaneAction } from "../../ui/States";
+import { ErrorBanner } from "../../ui/Notice";
+import { MessagePane, PaneAction } from "../../ui/EmptyPane";
 import { ScheduleDetail } from "./ScheduleDetail";
 import { ScheduleEditor, type ScheduleEditorStep } from "./ScheduleEditor";
 import type { HarnessCatalogEntry } from "../../../lib/harnesses/models";
@@ -113,7 +114,7 @@ function ScheduleRow(props: {
             }
           >
             <span class={`${styles.rowState} ${styles.rowRunning}`}>
-              <LiveDot />
+              <StatusDot pulse="live" />
               {t("settings.schedules.liveBadge")}
             </span>
           </Show>

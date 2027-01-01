@@ -27,7 +27,7 @@ import {
 } from "../../lib/visuals/visualInteract";
 import { visualDocs, type VisualDoc } from "../../lib/visuals/visualStore";
 import { readBlackVisualThemeVars } from "../../lib/visuals/visualTheme";
-import { LoadingPane, MessagePane } from "../ui/States";
+import { LoadingPane, MessagePane } from "../ui/EmptyPane";
 import { VisualShadow } from "./VisualShadow";
 import styles from "./VisualDialog.module.css";
 

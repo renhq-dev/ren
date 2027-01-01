@@ -15,10 +15,10 @@ import {
   THREAD_STATUS_INK,
   formatThreadStatusLabel,
 } from "../../lib/daemon/threads";
+import { HostTag } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
-import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
-import { StateGlyph } from "../ui/StateGlyph";
+import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./ThreadList.module.css";
 
 export interface ThreadListRowProps {

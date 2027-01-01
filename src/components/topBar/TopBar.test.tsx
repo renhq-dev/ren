@@ -15,7 +15,7 @@ import { resolveTopBar } from "../../lib/shell/layout";
 import { RightSidebarButton } from "./RightSidebarButton";
 import { TopBar } from "./TopBar";
 import { TopChrome } from "./TopChrome";
-import { FloatingNotice, NoticeAction } from "../ui/States";
+import { FloatingNotice, NoticeAction } from "../ui/Notice";
 import { stubMatchMedia } from "../../test/domStubs";
 
 type TopBarProps = Parameters<typeof TopBar>[0];

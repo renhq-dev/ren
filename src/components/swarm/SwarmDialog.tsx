@@ -17,7 +17,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DialogHeader } from "../ui/DialogHeader";
 import { Pill } from "../ui/Pill";
-import { MessagePane } from "../ui/States";
+import { MessagePane } from "../ui/EmptyPane";
 import { StopButton } from "../ui/StopButton";
 import { Tabs } from "../ui/Tabs";
 import form from "../ui/FormControls.module.css";

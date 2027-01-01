@@ -3,7 +3,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 import LayoutPanelTop from "@lucide/solid/icons/layout-panel-top";
 import { t } from "../../lib/i18n/runtime";
 import { addVisualDraft, type VisualDialogTarget } from "../../lib/visuals/visualInteract";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
 import VisualDialogView from "./VisualDialogView";
 import styles from "./VisualDialog.module.css";

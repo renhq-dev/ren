@@ -17,12 +17,12 @@ import type {
   TerminalLocation,
   TerminalLocationSections,
 } from "../../lib/terminals/terminalLocations";
+import { LocationKindIcon } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
 import { SectionHeader } from "../ui/SectionHeader";
-import { InlineEmpty } from "../ui/States";
+import { InlineEmpty } from "../ui/EmptyPane";
 import { Tabs } from "../ui/Tabs";
 import styles from "./TerminalLocationMenu.module.css";
 

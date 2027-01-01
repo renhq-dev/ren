@@ -21,7 +21,8 @@ import { DiagnosticBlock } from "../ui/Callout";
 import { EditorialList, EditorialPoints, EditorialSplitCard } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
-import { ErrorBanner, LoadingPane, MessagePane } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { LoadingPane, MessagePane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import styles from "./HarnessSetup.module.css";
 

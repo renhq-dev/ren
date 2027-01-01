@@ -16,6 +16,17 @@ const componentImports = [
     message: "Use CopyIcon or CopyButton from src/components/ui/.",
   },
 ];
+const primitiveImports = {
+  group: [
+    "@ren/**",
+    "**/lib/*/**",
+    "!**/lib/i18n/**",
+    "!**/lib/platform/**",
+    "!**/lib/motion/**",
+    "!**/lib/interaction/**",
+  ],
+  message: "Keep ui primitives domain-free. Move domain widgets to shared or their feature.",
+};
 const noComponents = [
   {
     group: ["../components/**", "../../components/**", "../../../components/**"],
@@ -310,7 +321,10 @@ export default defineConfig({
       },
     },
     { files: ["src/lib/daemon/hostRef.ts"], rules: { "ren/no-host-cast": ["error", "owner"] } },
-    { files: ["src/components/ui/HostTag.tsx"], rules: { "ren/no-host-tag": ["error", "owner"] } },
+    {
+      files: ["src/components/shared/EntityTags.tsx"],
+      rules: { "ren/no-host-tag": ["error", "owner"] },
+    },
     { files: ["src/lib/interaction/overlay.ts"], rules: { "ren/shared-focusability": "off" } },
     {
       files: ["src/lib/interaction/focusHandoff.ts"],
@@ -332,7 +346,7 @@ export default defineConfig({
     {
       files: [
         "src/components/settings/settingsBoundary.test.ts",
-        "src/components/ui/TooltipHost.test.ts",
+        "src/components/shell/TooltipHost.test.ts",
         "src/components/timeline/VisualDialog.test.ts",
         "src/test/contracts/docsBudget.test.ts",
         "src/test/contracts/moduleGraph.test.ts",
@@ -386,7 +400,7 @@ export default defineConfig({
         "src/components/timeline/Timeline.tsx",
         "src/components/timeline/VisualDialogView.tsx",
         "src/components/timeline/WaitingMenu.tsx",
-        "src/components/ui/MediaViewerDialog.tsx",
+        "src/components/media/MediaViewerDialog.tsx",
       ],
       rules: { "ren/host-id": ["error", "required"] },
     },
@@ -532,7 +546,25 @@ export default defineConfig({
       },
     },
     {
-      files: ["src/components/ui/CopyIcon.tsx", "src/components/settings/HarnessesSettings.tsx"],
+      files: ["src/components/ui/**/*.{ts,tsx}"],
+      rules: {
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: componentImports, patterns: [primitiveImports, ...noDirectCopy] },
+        ],
+      },
+    },
+    {
+      files: ["src/components/ui/CopyIcon.tsx"],
+      rules: {
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: [lucide], patterns: [primitiveImports, ...noDirectCopy] },
+        ],
+      },
+    },
+    {
+      files: ["src/components/settings/HarnessesSettings.tsx"],
       rules: {
         "eslint/no-restricted-imports": [
           "error",
@@ -553,7 +585,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["src/components/ui/ContextMenu.tsx", "src/components/design/**/*.{ts,tsx}"],
+      files: ["src/components/shell/ContextMenu.tsx", "src/components/design/**/*.{ts,tsx}"],
       rules: {
         "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [internalClient] }],
       },
@@ -602,6 +634,15 @@ export default defineConfig({
         "vitest/no-commented-out-tests": "error",
         "vitest/prefer-to-be": "error",
         "vitest/consistent-test-it": ["error", { fn: "it", withinDescribe: "it" }],
+      },
+    },
+    {
+      files: ["src/components/ui/**/*.test.{ts,tsx}"],
+      rules: {
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: [lucide], patterns: [primitiveImports] },
+        ],
       },
     },
   ],

@@ -1,7 +1,7 @@
 import { createRoot, createSignal, flush, lazy, Show, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { LazyBoundary } from "../components/ui/LazyBoundary";
+import { LazyBoundary } from "../components/shared/LazyBoundary";
 import { BootBarrierContext, createBootBarrier, useBootGate } from "./bootBarrier";
 
 let dispose: (() => void) | null = null;

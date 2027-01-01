@@ -3,7 +3,7 @@ import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { shortTooltip } from "../../lib/timeline/tooltip";
 import { t } from "../../lib/i18n/runtime";
 import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
-import type { MarkdownCodeProps } from "../ui/Markdown";
+import type { MarkdownCodeProps } from "../shared/Markdown";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./CodeBlock.module.css";
 

@@ -44,7 +44,7 @@ import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext
 import { createSidebarActivity } from "../../lib/threads/sidebarActivity";
 import { partitionSubagentSidebar, type SubagentTreeModel } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
-import { HostLabelContext } from "../ui/HostTag";
+import { HostLabelContext } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";

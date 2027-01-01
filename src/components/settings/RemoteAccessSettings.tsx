@@ -29,7 +29,8 @@ import {
 } from "../ui/EditorialCard";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
-import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import styles from "./RemoteAccessSettings.module.css";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";

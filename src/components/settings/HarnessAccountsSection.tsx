@@ -19,9 +19,9 @@ import { Keyed } from "../../lib/keyed";
 import { formatHomePath } from "../../lib/links";
 import { createDelayedPending } from "../../lib/pending";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import { StatusDot } from "../ui/StatusDot";
 import { ArmedButton } from "../ui/ArmedButton";
 import { Button } from "../ui/Button";
-import { LiveDot } from "../ui/LiveDot";
 import { Localized } from "../ui/Localized";
 import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -351,7 +351,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                             aria-live="polite"
                           >
                             <span class={styles.accountLiveSlot} aria-hidden="true">
-                              <LiveDot />
+                              <StatusDot pulse="live" />
                             </span>
                             <span>{label()}</span>
                           </span>

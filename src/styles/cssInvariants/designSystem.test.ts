@@ -106,10 +106,7 @@ const ON_GLASS_ONLY_TOKENS = new Set([
   "--swap-blur-rest",
 ]);
 
-const STATIC_DOT_EXEMPT_FILES = new Set([
-  "src/components/ui/StatusDot.module.css",
-  "src/components/ui/LiveDot.module.css",
-]);
+const STATIC_DOT_EXEMPT_FILES = new Set(["src/components/ui/StatusDot.module.css"]);
 
 const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> = {
   "src/components/ui/Overlay.module.css": new Set([
@@ -121,14 +118,14 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
     ".sheet",
     ".host",
   ]),
-  "src/components/ui/MediaViewer.module.css": new Set([".overlay", ".actions", ".fileBar"]),
+  "src/components/media/MediaViewer.module.css": new Set([".overlay", ".actions", ".fileBar"]),
   "src/components/ui/SplitDialog.module.css": new Set([".window", ".railGlassClip"]),
   "src/components/ui/FloatingGlass.module.css": new Set([".frame"]),
   "src/components/ui/MicroGlass.module.css": new Set([".shell"]),
-  "src/components/ui/States.module.css": new Set([".floating"]),
+  "src/components/ui/Notice.module.css": new Set([".floating"]),
   "src/components/timeline/TimelineSearchBar.module.css": new Set([".bar"]),
-  "src/components/ui/TooltipHost.module.css": new Set([".positioner", ".tooltip"]),
-  "src/components/ui/LinkPreview.module.css": new Set([".preview"]),
+  "src/components/shell/TooltipHost.module.css": new Set([".positioner", ".tooltip"]),
+  "src/components/shell/LinkPreview.module.css": new Set([".preview"]),
 };
 
 function findMissingSelectionSnapOffenders(rules: readonly Rule[]): string[] {
@@ -537,11 +534,11 @@ const FADE_IN_ENTRANCE_ALLOWLIST = new Set([
   'src/components/timeline/FilePreviewView.module.css .content[data-reveal="fade"]',
   'src/components/timeline/FilePreviewView.module.css .video[data-reveal="fade"]',
   "src/components/ui/DialogFooter.module.css .confirm",
-  "src/components/ui/Markdown.module.css .newChrome",
-  "src/components/ui/Markdown.module.css .newWord",
+  "src/components/shared/Markdown.module.css .newChrome",
+  "src/components/shared/Markdown.module.css .newWord",
   "src/components/ui/Spinner.module.css .fade",
-  "src/components/ui/States.module.css .fade",
-  "src/components/ui/States.module.css .slowSlot",
+  "src/components/ui/EmptyPane.module.css .fade",
+  "src/components/ui/EmptyPane.module.css .slowSlot",
   "src/components/ui/TitleReveal.module.css .in",
 ]);
 
@@ -991,7 +988,7 @@ function findSpinnerSurfaceCenteringOffenders(rules: readonly Rule[]): string[] 
         .flatMap((r) => r.entries),
     );
 
-  const statesFile = "src/components/ui/States.module.css";
+  const statesFile = "src/components/ui/EmptyPane.module.css";
   if (rules.some((r) => r.file === statesFile)) {
     const pane = baseDecls(statesFile, ".pane");
     if (pane.get("align-items") !== "center") {
@@ -1107,7 +1104,7 @@ function findDisallowedContentPunctuationOffenders(rules: readonly Rule[]): stri
   return offenders;
 }
 
-const TOOLTIP_CSS = "src/components/ui/TooltipHost.module.css";
+const TOOLTIP_CSS = "src/components/shell/TooltipHost.module.css";
 
 function hasTooltipHeightCap(value: string): boolean {
   const bounds =
@@ -1248,7 +1245,7 @@ describe("design system CSS guardrails", () => {
     const staticDots = findStaticStatusDotOffenders(RULES, STATIC_DOT_ALLOWLIST);
     expect(
       staticDots.offenders,
-      "Use StatusDot from src/components/ui/StatusDot.tsx (or LiveDot from src/components/ui/LiveDot.tsx for animated dots) instead of custom small circular status dots",
+      "Use StatusDot from src/components/ui/StatusDot.tsx instead of custom small circular status dots",
     ).toEqual([]);
     expect(
       staticDots.stale,
@@ -1846,7 +1843,7 @@ describe("design system CSS detector non-vacuity", () => {
     expect(
       findSpinnerSurfaceCenteringOffenders([
         ...parseRules(
-          "src/components/ui/States.module.css",
+          "src/components/ui/EmptyPane.module.css",
           "@layer primitives { .pane { display: flex; align-items: flex-start; } .inline { display: flex; } .busyLabel { display: inline-grid; } }",
         ),
         ...parseRules(
@@ -1855,16 +1852,16 @@ describe("design system CSS detector non-vacuity", () => {
         ),
       ]),
     ).toEqual([
-      "src/components/ui/States.module.css .pane align-items=flex-start",
-      "src/components/ui/States.module.css .pane justify-content=missing",
-      "src/components/ui/States.module.css .pane align-self=missing",
-      "src/components/ui/States.module.css .pane::before flex=missing",
-      "src/components/ui/States.module.css .pane::after flex=missing",
-      "src/components/ui/States.module.css @media (max-height: 420px) .pane min-height=missing",
-      'src/components/ui/States.module.css :global(:root[data-keyboard-open="true"]) .pane min-height=missing',
-      "src/components/ui/States.module.css .inline align-items=missing",
-      "src/components/ui/States.module.css .inline justify-content=missing",
-      "src/components/ui/States.module.css .busyLabel place-items=missing",
+      "src/components/ui/EmptyPane.module.css .pane align-items=flex-start",
+      "src/components/ui/EmptyPane.module.css .pane justify-content=missing",
+      "src/components/ui/EmptyPane.module.css .pane align-self=missing",
+      "src/components/ui/EmptyPane.module.css .pane::before flex=missing",
+      "src/components/ui/EmptyPane.module.css .pane::after flex=missing",
+      "src/components/ui/EmptyPane.module.css @media (max-height: 420px) .pane min-height=missing",
+      'src/components/ui/EmptyPane.module.css :global(:root[data-keyboard-open="true"]) .pane min-height=missing',
+      "src/components/ui/EmptyPane.module.css .inline align-items=missing",
+      "src/components/ui/EmptyPane.module.css .inline justify-content=missing",
+      "src/components/ui/EmptyPane.module.css .busyLabel place-items=missing",
       "src/components/settings/SettingsParts.module.css:1 .view:not(:has(.view)) > * flex: none overrides loading pane growth",
     ]);
   });

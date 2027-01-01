@@ -63,6 +63,13 @@ describe("Select keyboard", () => {
     expect(active()).toBe("Opus");
     press("ArrowDown");
     expect(active()).toBe("Haiku");
+    expect(document.activeElement).toBe(trigger);
+    expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toBe(
+      "Opus",
+    );
+    expect(document.querySelector('[role="option"][aria-disabled="true"]')?.textContent).toBe(
+      "Sonnet",
+    );
     press("End");
     expect(active()).toBe("Gemini Flash");
     press("ArrowDown");

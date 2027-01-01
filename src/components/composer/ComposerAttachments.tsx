@@ -36,10 +36,10 @@ import { keyQueueAttachments } from "../../lib/composer/threadQueue";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
-import { AttachmentKindIcon } from "../ui/AttachmentKindIcon";
+import { AttachmentKindIcon } from "../shared/AttachmentKindIcon";
 import { BaseButton } from "../ui/BaseButton";
-import { FileChip } from "../ui/FileChip";
-import { ImageZoomTrigger } from "../ui/ImageZoomTrigger";
+import { FileChip } from "../shared/FileChip";
+import { ImageZoomTrigger } from "../shared/ImageZoomTrigger";
 import { Spinner } from "../ui/Spinner";
 import styles from "./Composer.module.css";
 

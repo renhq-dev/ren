@@ -31,7 +31,7 @@ import { ChoiceRow } from "../ui/ChoiceRow";
 import rows from "../ui/MenuRows.module.css";
 import { PickerList, PickerOption, PickerOptionText } from "../ui/PickerList";
 import list from "../ui/PickerList.module.css";
-import { DelayedSpinner } from "../ui/States";
+import { DelayedSpinner } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { Tabs } from "../ui/Tabs";
 import { ComposerPopover } from "./Picker";

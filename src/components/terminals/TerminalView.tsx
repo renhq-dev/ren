@@ -36,7 +36,8 @@ import {
   terminalTooltipParts,
 } from "../../lib/terminals/terminalsStore";
 import { createTerminalViewController } from "../../lib/terminals/terminalViewController";
-import { HostTag } from "../ui/HostTag";
+import { HostTag } from "../shared/EntityTags";
+import { StatusDot } from "../ui/StatusDot";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -44,22 +45,14 @@ import { DiagnosticBlock, NoticeDismiss } from "../ui/Callout";
 import { DialogHeader } from "../ui/DialogHeader";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { ShortcutHint } from "../ui/Kbd";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import split from "../ui/SplitDialog.module.css";
-import {
-  BusyLabel,
-  FloatingNotice,
-  InlineEmpty,
-  LoadingPane,
-  MessagePane,
-  NoticeAction,
-  PaneAction,
-} from "../ui/States";
-import { StatusDot } from "../ui/StatusDot";
+import { BusyLabel, InlineEmpty, LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
+import { FloatingNotice, NoticeAction } from "../ui/Notice";
 import { StopButton } from "../ui/StopButton";
 import type { TerminalDialogProps, TerminalNoticeDescriptor } from "./TerminalDialog";
 import styles from "./TerminalDialog.module.css";

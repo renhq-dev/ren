@@ -39,13 +39,13 @@ import {
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import list from "../ui/SettingsList.module.css";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import { Switch as Toggle } from "../ui/Switch";
 import { ArmedButton } from "../ui/ArmedButton";
 import styles from "./ApiKeySection.module.css";
 import { ExplainerHeading } from "./ExplainerHeading";
 import { ownedRef } from "../../lib/ownedRef";
-import { ApiKeyForm } from "../ui/ApiKeyForm";
+import { ApiKeyForm } from "../shared/ApiKeyForm";
 import parts from "./SettingsParts.module.css";
 
 export type ApiKeyControls = Pick<

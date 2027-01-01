@@ -30,12 +30,12 @@ export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
 export const INLINE_PROSE_RING_ALLOWLIST = new Set([
   "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
   "src/components/ui/InlineLink.module.css .link:focus-visible",
-  "src/components/ui/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible, .prose :global(.ren-file-link):focus-visible",
+  "src/components/shared/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible, .prose :global(.ren-file-link):focus-visible",
 ]);
 
 export const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
   "src/components/topBar/ContextMeter.module.css .details",
   "src/components/git/FileTree.module.css .tree",
-  "src/components/ui/MediaViewer.module.css .overlay",
+  "src/components/media/MediaViewer.module.css .overlay",
   "src/components/ui/Overlay.module.css .panel",
 ]);

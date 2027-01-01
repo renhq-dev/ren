@@ -29,14 +29,15 @@ import { rovingTabIndexRef, LISTBOX_OPTIONS } from "../../lib/interaction/roving
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
+import { DiffCounts } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
-import { DiffCounts } from "../ui/DiffCounts";
 import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
-import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { DiffFileList } from "./DiffFileList";
 import { FileDiff } from "./FileDiff";
 import type { GitViewProps } from "./GitView";

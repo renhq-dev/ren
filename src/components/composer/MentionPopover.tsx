@@ -1,9 +1,9 @@
 import { Show } from "solid-js";
 import type { MentionCandidate } from "../../lib/composer/mentions";
 import { t } from "../../lib/i18n/runtime";
-import { HostTag } from "../ui/HostTag";
+import { HostTag } from "../shared/EntityTags";
 import { Pill } from "../ui/Pill";
-import { StateGlyph } from "../ui/StateGlyph";
+import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./MentionPopover.module.css";
 import { SuggestionPopover, type SuggestionListProps } from "./SuggestionPopover";
 

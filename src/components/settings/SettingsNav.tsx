@@ -9,12 +9,11 @@ import { canHandlePlainKey } from "../../lib/interaction/inputGuards";
 import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
 import { ownedRef } from "../../lib/ownedRef";
 import { resolveTabKey } from "../../lib/interaction/tabs";
+import { HostGlyph } from "../shared/EntityTags";
+import { StatusDot } from "../ui/StatusDot";
 import { BaseButton } from "../ui/BaseButton";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
-import { HostGlyph } from "../ui/HostGlyph";
-import { StatusDot } from "../ui/StatusDot";
-import { LiveDot } from "../ui/LiveDot";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Select } from "../ui/Select";
 import list from "../ui/SettingsList.module.css";
@@ -55,7 +54,7 @@ function TabBadge(props: { tab: SettingsPage; label: string | undefined }) {
     <Show when={props.label}>
       {(label) => (
         <span class={styles.mark} role="img" aria-label={label()}>
-          <Show when={props.tab === "hosts"} fallback={<LiveDot />}>
+          <Show when={props.tab === "hosts"} fallback={<StatusDot pulse="live" />}>
             <StatusDot tone="accent" />
           </Show>
         </span>

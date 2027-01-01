@@ -19,6 +19,7 @@ import {
   type ListDragController,
   type ListDragSnapshot,
 } from "../../lib/motion/listDrag";
+import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
 import { Button } from "../ui/Button";
 import buttons from "../ui/Button.module.css";
 import addHarness from "../settings/AddHarnessList.module.css";
@@ -29,8 +30,6 @@ import parts from "../settings/SettingsParts.module.css";
 import { glideSettingsRows, glideSplitRows } from "../settings/settingsGlide";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import form from "../ui/FormControls.module.css";
-import { HarnessIcon } from "../ui/HarnessIcon";
-import { ModelIcon } from "../ui/ModelIcon";
 import { EditToggle, focusMoved } from "../ui/ReorderControls";
 import { SearchField } from "../ui/SearchField";
 import { Select } from "../ui/Select";

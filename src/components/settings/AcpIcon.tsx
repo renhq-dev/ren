@@ -1,7 +1,7 @@
 import { createMemo, Show } from "solid-js";
 import { sanitizeIconSvg } from "../../lib/iconSvg";
 import { resolveHarnessBrand } from "../../lib/harnesses/models";
-import { HarnessIcon } from "../ui/HarnessIcon";
+import { HarnessIcon } from "../shared/BrandIcons";
 import styles from "./AcpIcon.module.css";
 
 interface AcpIconProps {

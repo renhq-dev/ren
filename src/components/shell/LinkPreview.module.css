@@ -1,0 +1,87 @@
+@layer primitives {
+  .preview {
+    composes: shell from "../ui/MicroGlass.module.css";
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: var(--z-menu);
+    display: flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    max-width: min(360px, calc(100vw - 24px));
+    height: 26px;
+    padding: 0 9px;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: 0;
+    white-space: nowrap;
+    visibility: hidden;
+  }
+
+  .glass {
+    composes: backdrop from "../ui/MicroGlass.module.css";
+  }
+
+  .preview[data-side="below"] {
+    --micro-shift: -3px;
+  }
+
+  .preview[data-state="closed"] {
+    transition:
+      transform var(--dur-tooltip-out) var(--ease-out),
+      visibility 0s linear var(--dur-tooltip-out);
+  }
+
+  .preview[data-state="open"] {
+    visibility: visible;
+  }
+
+  .icon {
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
+
+  .target {
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .head,
+  .tail {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .head {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .tail {
+    color: var(--text-muted);
+  }
+
+  .preview[data-kind="thread"] {
+    font-family: var(--font-sans);
+    letter-spacing: var(--text-sm-tracking);
+  }
+
+  .preview[data-kind="thread"] .target {
+    gap: var(--gap-inline);
+  }
+
+  .preview[data-kind="thread"] .head:not(:only-child) {
+    flex-shrink: 0;
+    max-width: 70%;
+  }
+
+  .preview[data-kind="external"] .head,
+  .preview[data-kind="folder"] .tail,
+  .preview[data-kind="file"] .tail {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+}

@@ -41,6 +41,6 @@
     "src/styles/cssInvariants.test.ts",
     "src/styles/cssInvariants/**/*.ts",
     "src/components/settings/settingsBoundary.test.ts",
-    "src/components/ui/TooltipHost.test.ts"
+    "src/components/shell/TooltipHost.test.ts"
   ]
 }

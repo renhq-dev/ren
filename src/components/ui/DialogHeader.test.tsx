@@ -1,7 +1,6 @@
 import { flush, createSignal, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { AccountTag } from "./AccountTag";
 import { DialogHeader } from "./DialogHeader";
 
 let dispose: (() => void) | null = null;
@@ -13,46 +12,6 @@ afterEach(() => {
 });
 
 describe("DialogHeader title stack", () => {
-  it("updates mixed subtitle tooltips without replacing the account tag or losing focus", () => {
-    const [activity, setActivity] = createSignal("Working");
-    dispose = render(
-      () => (
-        <DialogHeader
-          title="Review"
-          subtitle={
-            <>
-              {activity()} <AccountTag label="Work" />
-              <button type="button">Copy path</button>
-            </>
-          }
-          closeLabel="Close"
-          onClose={() => {}}
-        />
-      ),
-      document.body,
-    );
-    const tag = document.querySelector("[data-account-tag]")!;
-    const text = tag.previousElementSibling!;
-    const copy = tag.nextElementSibling as HTMLButtonElement;
-    copy.focus();
-    expect(text.getAttribute("data-tooltip")).toBe("Working");
-    const next = "Reading the project instructions";
-    setActivity(next);
-    flush();
-    expect(tag.isConnected).toBe(true);
-    expect(tag.previousElementSibling).toBe(text);
-    expect(text.textContent).toBe(next);
-    expect(text.getAttribute("data-tooltip")).toBe(next);
-    expect(text.getAttribute("data-tooltip-overflow")).toBe("true");
-    expect(tag.getAttribute("data-tooltip")).toBe("Work");
-    expect(document.activeElement).toBe(copy);
-
-    setActivity(" ");
-    flush();
-    expect(tag.previousElementSibling).toBeNull();
-    expect(document.activeElement).toBe(copy);
-  });
-
   it("shows meta and a rich subtitle together, builds each slot once, and drops them with their content", () => {
     let built = 0;
     const [subtitle, setSubtitle] = createSignal<string | null>("worker / main");

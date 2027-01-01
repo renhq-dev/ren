@@ -12,7 +12,7 @@ import { createProjectDefaultsFor } from "../lib/sidebar/sidebarStore";
 import { createHostSetupDismissal } from "../lib/threads/hostSetup";
 import { useAppContext } from "./AppContext";
 import { NewThreadCanvas } from "./composer/NewThreadCanvas";
-import { LazyBoundary } from "./ui/LazyBoundary";
+import { LazyBoundary } from "./shared/LazyBoundary";
 import { NewThreadLocationBar, type DraftHostPicker } from "./composer/NewThreadLocationBar";
 
 const PROJECT_SETUP_PENDING = "pending";

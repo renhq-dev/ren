@@ -20,18 +20,32 @@ interface PickerListProps {
   children: JSX.Element;
 }
 
-export function PickerList(props: PickerListProps) {
-  const moveInList = createRovingFocus({ items: LISTBOX_OPTIONS, reveal: true });
-  const listRef = ownedRef<HTMLDivElement>((el) => {
-    const fade = attachScrollFade(el);
-    const glide = attachMenuGlide(el);
-    const stopRoving = attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
-    return () => {
-      stopRoving();
+export function attachPickerList(el: HTMLElement, focus: "roving" | "activedescendant") {
+  const fade = attachScrollFade(el);
+  const glide = attachMenuGlide(
+    el,
+    focus === "activedescendant"
+      ? {
+          rows: `.${rows.row}:not([aria-disabled="true"])`,
+          cursor: '[data-active="true"]',
+        }
+      : undefined,
+  );
+  const stopRoving =
+    focus === "roving" ? attachRovingTabIndex(el, { items: LISTBOX_OPTIONS }) : undefined;
+  return {
+    refresh: fade.refresh,
+    stop: () => {
+      stopRoving?.();
       glide.stop();
       fade.stop();
-    };
-  });
+    },
+  };
+}
+
+export function PickerList(props: PickerListProps) {
+  const moveInList = createRovingFocus({ items: LISTBOX_OPTIONS, reveal: true });
+  const listRef = ownedRef<HTMLDivElement>((el) => attachPickerList(el, "roving").stop);
   return (
     <div
       ref={listRef}
@@ -43,6 +57,18 @@ export function PickerList(props: PickerListProps) {
     >
       {props.children}
     </div>
+  );
+}
+
+export function pickerOptionClass(selected: boolean, className?: string) {
+  return `${rows.row} ${className ?? ""} ${selected ? rows.rowActive : ""}`;
+}
+
+export function PickerCheck(props: { selected: boolean }) {
+  return (
+    <Show when={props.selected}>
+      <Check size={16} strokeWidth={2} class={rows.rowCheck ?? ""} aria-hidden="true" />
+    </Show>
   );
 }
 
@@ -62,16 +88,14 @@ export function PickerOption(props: PickerOptionProps) {
       aria-selected={props.selected ? "true" : "false"}
       disabled={props.disabled}
       aria-disabled={props.disabled ? "true" : undefined}
-      class={`${rows.row} ${props.class ?? ""} ${props.selected ? rows.rowActive : ""}`}
+      class={pickerOptionClass(props.selected, props.class)}
       onClick={() => {
         if (!props.selected) haptic("select");
         props.onPick();
       }}
     >
       {props.children}
-      <Show when={props.selected}>
-        <Check size={16} strokeWidth={2} class={rows.rowCheck ?? ""} />
-      </Show>
+      <PickerCheck selected={props.selected} />
     </button>
   );
 }

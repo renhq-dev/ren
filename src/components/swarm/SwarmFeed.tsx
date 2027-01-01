@@ -15,7 +15,7 @@ import type { SwarmEnvironment } from "./environment";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { LoadingPane } from "../ui/States";
+import { LoadingPane } from "../ui/EmptyPane";
 import styles from "./SwarmDialog.module.css";
 
 function Attachment(props: {

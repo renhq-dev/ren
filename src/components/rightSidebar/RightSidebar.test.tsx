@@ -2,7 +2,6 @@ import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { PEER_RECONNECT_NOTICE_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
-import { HostLabelContext } from "../ui/HostTag";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
 import { flush, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
@@ -38,6 +37,7 @@ import {
   invokedSubagentsForStage,
 } from "../../lib/threads/invokedSubagentContext";
 import { RightSidebarContent, RightSidebarPanel } from "./RightSidebarPanel";
+import { HostLabelContext } from "../shared/EntityTags";
 
 const thread = {
   id: "t1",

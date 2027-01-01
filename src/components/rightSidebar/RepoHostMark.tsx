@@ -1,4 +1,4 @@
-import { BrandFrame } from "../ui/BrandFrame";
+import { BrandFrame } from "../shared/BrandIcons";
 
 interface RepoHostMarkProps {
   size?: number;

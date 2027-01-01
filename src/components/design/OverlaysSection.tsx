@@ -33,8 +33,8 @@ import { rovingTabIndexRef, LISTBOX_OPTIONS, MENU_ITEMS } from "../../lib/intera
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { FileTree, type FileTreeFileDisplay } from "../git/FileTree";
 import { FileRow, railKeyDown } from "../git/gitNav";
-import { AccountTag } from "../ui/AccountTag";
-import { HostTag } from "../ui/HostTag";
+import { AccountTag, HostTag, SubagentStatusIcon } from "../shared/EntityTags";
+import { HarnessIcon } from "../shared/BrandIcons";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Dialog } from "../ui/Dialog";
@@ -44,8 +44,7 @@ import { bindTrailSlide } from "../ui/DialogTrail";
 import { MentionPopover } from "../composer/MentionPopover";
 import { ReasoningIcon } from "../composer/ReasoningPicker";
 import type { MentionCandidate } from "../../lib/composer/mentions";
-import { HarnessIcon } from "../ui/HarnessIcon";
-import { MediaViewer, type MediaViewerGallery } from "../ui/MediaViewer";
+import { MediaViewer, type MediaViewerGallery } from "../media/MediaViewer";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { collectMediaViewerGallery, imageFileGallery } from "../../lib/media/mediaViewerGallery";
 import { MenuPopover } from "../ui/MenuPopover";
@@ -62,7 +61,6 @@ import { SettingsIndex, SettingsRail } from "../settings/SettingsNav";
 import { settingsTabLabel, type SettingsView } from "../../lib/settings/settingsTabs";
 import { RewindDialog, type RewindTarget } from "../timeline/RewindDialog";
 import type { RenArchiveWarning } from "@ren/client";
-import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import { ArchiveWarningDialogHost } from "../thread/ArchiveWarningDialog";
 import { requestArchiveConfirm } from "../../lib/threads/archiveConfirm";
 import {
@@ -1359,7 +1357,7 @@ export function OverlaysSection() {
 
       <Specimen
         title="New terminal in"
-        source="TerminalLocationMenu.tsx LocationKindIcon.tsx"
+        source="TerminalLocationMenu.tsx EntityTags.tsx"
         note="The TerminalDialog location picker, opened from the one + in the terminal list header, the collapsed pane header, and the phone top bar: This thread first, then the other worktrees with the most recent first, then Home. With one host and one location, + starts the terminal there without a picker. Arrow keys, Home, End, and typeahead move through the rows."
       >
         <div

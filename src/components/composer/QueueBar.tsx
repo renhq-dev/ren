@@ -50,17 +50,15 @@ import {
   threadMessagePreview,
   threadSenderName,
 } from "../../lib/timeline/turnCards";
-import { AccountTag } from "../ui/AccountTag";
+import { AccountTag, ThreadLink } from "../shared/EntityTags";
+import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
 import { ArmedButton } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { FileChip } from "../ui/FileChip";
-import { HarnessIcon } from "../ui/HarnessIcon";
+import { FileChip } from "../shared/FileChip";
 import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
-import { ModelIcon } from "../ui/ModelIcon";
 import { Pill } from "../ui/Pill";
-import { ThreadLink } from "../ui/ThreadLink";
 import styles from "./QueueBar.module.css";
 
 import { QueuedSwarm } from "../timeline/SwarmRow";

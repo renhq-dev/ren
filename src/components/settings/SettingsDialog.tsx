@@ -21,11 +21,11 @@ import {
   warmSystemSettings,
 } from "../../lib/settings/settingsDialogLifecycle";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
-import { HostTag } from "../ui/HostTag";
+import { HostTag } from "../shared/EntityTags";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide, createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./SettingsDialog.module.css";
 import type { SettingsHostScope } from "./SettingsNav";

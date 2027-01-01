@@ -17,8 +17,8 @@ import {
 } from "../../lib/harnesses/models";
 import { ModelField } from "./ModelField";
 import { profileHarnesses } from "../../lib/settings/profileEditor";
+import { HarnessIcon } from "../shared/BrandIcons";
 import form from "../ui/FormControls.module.css";
-import { HarnessIcon } from "../ui/HarnessIcon";
 import { Select } from "../ui/Select";
 import { Tabs, type TabItem } from "../ui/Tabs";
 

@@ -101,7 +101,7 @@ tester.run("ren/solid-reactivity", ren.rules["solid-reactivity"], {
       code: `<For keyed={false} each={rows()}>{() => <Button style={{color}} />}</For>`,
       errors: 1,
     },
-    { filename, code: `createMemo(() => active() ? <LiveDot /> : null)`, errors: 1 },
+    { filename, code: `createMemo(() => active() ? <StatusDot pulse='live' /> : null)`, errors: 1 },
     { filename, code: `createMemo(() => { if (pending()) return <><Badge /></>; })`, errors: 1 },
     { filename, code: `function f() { let el!: HTMLDivElement; return el; }`, errors: 1 },
     {
@@ -193,7 +193,12 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
     "packages/daemon/packages/server/src/server/ren/bad.ts":
       "const a = JSON.parse(s) as Foo; const b = x as unknown as T;",
     "packages/daemon/packages/server/src/server/ren/testkit.ts": "const x = y as unknown as Foo;",
-    "src/components/ui/TooltipHost.test.ts": 'readFileSync("x");',
+    "src/components/ui/Domain.tsx": 'import type { Thread } from "../../lib/daemon/threads";',
+    "src/components/ui/CopyIcon.tsx": 'import { copy } from "../../lib/composer/queue";',
+    "src/components/ui/Protocol.test.ts": 'import type { Item } from "@ren/protocol";',
+    "src/components/ui/Primitive.tsx":
+      'import { t } from "../../lib/i18n/runtime"; import { ownedRef } from "../../lib/ownedRef";',
+    "src/components/shell/TooltipHost.test.ts": 'readFileSync("x");',
     "src/lib/unit.test.ts": 'readFileSync("x?raw");',
     "src/components/BadDialog.tsx":
       '<div data-selectable="true"><time data-tooltip="Date" /></div>',
@@ -229,6 +234,9 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
       "packages/daemon/packages/server/src/server/ren/bad.ts ren(no-double-cast)",
       "src/lib/unit.test.ts ren(no-test-raw)",
       "src/lib/unit.test.ts ren(no-test-scan)",
+      "src/components/ui/Domain.tsx eslint(no-restricted-imports)",
+      "src/components/ui/CopyIcon.tsx eslint(no-restricted-imports)",
+      "src/components/ui/Protocol.test.ts eslint(no-restricted-imports)",
       "src/components/BadDialog.tsx ren(host-id)",
       "src/components/BadDialog.tsx ren(static-tooltip)",
       "server/sample.ts ren(no-barrels)",
@@ -685,7 +693,7 @@ const keyed = `
       import { Match as Case } from "solid-js";
       <><Show when={session()} keyed><Panel /></Show>
         <Case keyed when={file()}><Video /></Case>
-        <Show keyed={false} when={label()}><LiveDot /></Show></>
+        <Show keyed={false} when={label()}><StatusDot pulse='live' /></Show></>
     `;
 it("identifies only active keyed resets for the remount inventory", () => {
   const { program } = parseModule(filename, keyed);
@@ -701,7 +709,7 @@ it("identifies only active keyed resets for the remount inventory", () => {
 
 const live = [
   "<Shimmer />",
-  "<LiveDot />",
+  "<StatusDot pulse='live' />",
   "<FloatingNotice />",
   '<span role={"status"} />',
   '<div aria-live="polite" />',
@@ -710,6 +718,7 @@ cases(
   "component-motion",
   [
     keyed,
+    "<Show keyed when={id()}><StatusDot /></Show>",
     ...live.map((child) => `<Show when={id()}>${child}</Show>`),
     "<div data-arrive={arrival.motion()} onAnimationEnd={arrival.settle} onAnimationCancel={arrival.settle} />",
   ],
@@ -718,7 +727,7 @@ cases(
       `<Show keyed when={id()}>{() => <>${child}</>}</Show>`,
       `<Match when={id()} keyed={true}>${child}</Match>`,
     ]),
-    "<Solid.Show keyed when={id()}><UI.LiveDot /></Solid.Show>",
+    "<Solid.Show keyed when={id()}><UI.StatusDot pulse='live' /></Solid.Show>",
     {
       code: "<div data-arrive={active()}><span onAnimationEnd={done} onAnimationCancel={done}/></div>",
       errors: 2,

@@ -1,7 +1,7 @@
 import { createMemo, Show } from "solid-js";
 import { sanitizeIconSvg } from "../../lib/iconSvg";
 import type { HarnessBrand } from "../../lib/harnesses/models";
-import { HarnessIcon } from "../ui/HarnessIcon";
+import { HarnessIcon } from "../shared/BrandIcons";
 import styles from "./UsageMenu.module.css";
 
 export function UsageSourceIcon(props: {

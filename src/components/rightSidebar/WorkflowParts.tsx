@@ -26,7 +26,7 @@ import { Button } from "../ui/Button";
 import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Shimmer } from "../ui/Shimmer";
-import { StateGlyph } from "../ui/StateGlyph";
+import { StateGlyph } from "../shared/StateGlyph";
 import { StopButton } from "../ui/StopButton";
 import sidebar from "./RightSidebar.module.css";
 import styles from "./Workflow.module.css";

@@ -22,11 +22,11 @@ import {
 } from "../../lib/usage/usageSidebar";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { ApiKeyTag } from "./ApiKeyTag";
+import { HarnessIcon } from "../shared/BrandIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
-import { HarnessIcon } from "../ui/HarnessIcon";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { Popover } from "../ui/Popover";
 import { UsageSourceIcon } from "./UsageSourceIcon";
 import UsageMenuView from "./UsageMenuView";

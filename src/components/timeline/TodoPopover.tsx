@@ -12,9 +12,9 @@ import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { placeChecklist } from "./statusPlacement";
+import { StatusDot } from "../ui/StatusDot";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
-import { LiveDot } from "../ui/LiveDot";
 import rows from "../ui/MenuRows.module.css";
 import { Popover } from "../ui/Popover";
 import row from "./StatusRow.module.css";
@@ -129,7 +129,7 @@ export function TodoPopover(props: TodoPopoverProps) {
                           <Check size={14} strokeWidth={2} aria-hidden="true" />
                         </Match>
                         <Match when={item().state === "in_progress"}>
-                          <LiveDot />
+                          <StatusDot pulse="live" />
                         </Match>
                       </Switch>
                     </span>

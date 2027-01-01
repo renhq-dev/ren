@@ -11,7 +11,7 @@ import type { TerminalSignInSession } from "../../lib/terminals/terminalProtocol
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./TerminalDialog.module.css";
 import { preloadTerminalCanvas } from "./terminalPaneLoader";

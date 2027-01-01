@@ -35,7 +35,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { SectionHeader } from "../ui/SectionHeader";
-import { AlertGlyph, GlyphSlot } from "../ui/StateGlyph";
+import { AlertGlyph, GlyphSlot } from "../shared/StateGlyph";
 import {
   WorkflowAction,
   WorkflowPhases,

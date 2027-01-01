@@ -86,6 +86,8 @@ describe("module graph", () => {
     if (!folderSet.has(area)) return [];
     const { allImports } = importsFor(file);
     return allImports.flatMap((spec) => {
+      if (area === "components/ui" && spec.startsWith("@ren/"))
+        return [{ file, area, target: spec, targetArea: spec }];
       const target = resolveRelative(file, spec);
       return target ? [{ file, area, target, targetArea: areaOf(target) }] : [];
     });
@@ -132,7 +134,10 @@ describe("module graph", () => {
     for (const { file, area, target, targetArea } of folderImports) {
       if (!Object.hasOwn(FOLDER_IMPORTS, area)) continue;
       const allowed = FOLDER_IMPORTS[area];
-      if (!allowed || !target.startsWith(`src/${area.split("/")[0]}/`)) continue;
+      const sameTree = target.startsWith(`src/${area.split("/")[0]}/`);
+      const primitiveDependency =
+        area === "components/ui" && (targetArea.startsWith("lib/") || target.startsWith("@ren/"));
+      if (!allowed || (!sameTree && !primitiveDependency)) continue;
       if (
         targetArea === area ||
         targetArea === "components/ui" ||
@@ -144,9 +149,7 @@ describe("module graph", () => {
         const implicit =
           area.startsWith("components/") && area !== "components/ui"
             ? ["components/ui"]
-            : area.startsWith("lib/")
-              ? ["src/lib/*.ts"]
-              : [];
+            : ["src/lib/*.ts"];
         const effectiveAllowed = [...implicit, ...allowed];
         const allowedLabel = effectiveAllowed.length > 0 ? effectiveAllowed.join(", ") : "none";
         offenders.push(`${file} -> ${target} (allowed for ${area}: ${allowedLabel})`);

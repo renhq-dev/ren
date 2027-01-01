@@ -12,12 +12,11 @@ import {
 import type { WorktreeSetupState, WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { conciseTooltip } from "../../lib/threads/rightSidebarView";
 import { createDelayedPending } from "../../lib/pending";
+import { StatusDot } from "../ui/StatusDot";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { LiveDot } from "../ui/LiveDot";
 import { Pill } from "../ui/Pill";
-import { ErrorBanner } from "../ui/States";
-import { StatusDot } from "../ui/StatusDot";
+import { ErrorBanner } from "../ui/Notice";
 import type { RightSidebarActions } from "./RightSidebar";
 import styles from "./RightSidebar.module.css";
 
@@ -93,7 +92,7 @@ export function SidebarSetup(props: {
                 <span class={styles.gitIcon} aria-hidden="true">
                   <Switch fallback={<Terminal size={14} strokeWidth={1.85} aria-hidden="true" />}>
                     <Match when={setup().status === "running"}>
-                      <LiveDot />
+                      <StatusDot pulse="live" />
                     </Match>
                     <Match when={setup().status === "failed"}>
                       <StatusDot tone="danger" />

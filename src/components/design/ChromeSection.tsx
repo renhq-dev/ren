@@ -59,7 +59,7 @@ import { WAKE_PILL_RESERVE, WakePill } from "../composer/WakePill";
 import { describeWakePill, type WakeTarget } from "../../lib/threads/subscriptions";
 import composer from "../composer/Composer.module.css";
 import slash from "../composer/SlashToken.module.css";
-import { NameDialogHost } from "../ui/NameDialog";
+import { NameDialogHost } from "../shell/NameDialog";
 import { RightSidebar } from "../rightSidebar/RightSidebar";
 import panelStyles from "../rightSidebar/RightSidebarPanel.module.css";
 import { QuickSwitcher } from "../sidebar/QuickSwitcher";
@@ -77,7 +77,7 @@ import {
   TerminalsButton,
 } from "../topBar/topBarControls";
 import { Button } from "../ui/Button";
-import { InlineEmpty } from "../ui/States";
+import { InlineEmpty } from "../ui/EmptyPane";
 import { Tabs } from "../ui/Tabs";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
 import { fakeClaudeKeyView, fakeKeyView } from "./AntigravitySpecimens";

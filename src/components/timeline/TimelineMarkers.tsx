@@ -39,14 +39,12 @@ import {
   resolveModelLabel,
   resolveSwitchHarnessLabel,
 } from "../../lib/timeline/turnCards";
-import { AccountTag } from "../ui/AccountTag";
+import { AccountTag, ThreadLink } from "../shared/EntityTags";
+import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, type CalloutTone } from "../ui/Callout";
 import { EditorialCompactCard } from "../ui/EditorialCard";
-import { HarnessIcon } from "../ui/HarnessIcon";
 import { Localized } from "../ui/Localized";
-import { ModelIcon } from "../ui/ModelIcon";
-import { ThreadLink } from "../ui/ThreadLink";
 import { createArrival } from "./MessageCard";
 import styles from "./TimelineRow.module.css";
 

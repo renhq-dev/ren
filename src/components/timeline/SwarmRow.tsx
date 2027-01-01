@@ -12,7 +12,7 @@ import type { swarmLaunch } from "../../lib/timeline/daemonTools";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { DelayedSpinner } from "../ui/States";
+import { DelayedSpinner } from "../ui/EmptyPane";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import { TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import row from "./TimelineRow.module.css";

@@ -26,6 +26,7 @@ import {
   describeLooserPermissions,
   describeSendButton,
 } from "../../lib/composer/pendingHarnessSwitch";
+import { HostLabelContext } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import type { createComposerDictation } from "./composerDictation";
 import type { DraftProjectDefault } from "../../lib/threads/newThreadStore";
@@ -33,7 +34,6 @@ import { ModelPicker } from "./ModelPicker";
 import { OptionButtons, OptionsPicker } from "./OptionsPicker";
 import { PermissionsPicker } from "./PermissionsPicker";
 import { ReasoningPicker } from "./ReasoningPicker";
-import { HostLabelContext } from "../ui/HostTag";
 import { WAKE_PILL_RESERVE, WakePill } from "./WakePill";
 import styles from "./Composer.module.css";
 

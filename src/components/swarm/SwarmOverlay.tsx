@@ -6,7 +6,7 @@ import { SwarmContext } from "../../lib/swarm/swarmStore";
 import type { SwarmEnvironment } from "./environment";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
-import { LazyBoundary } from "../ui/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import SwarmGitDialog from "./SwarmGitDialog";
 import SwarmDialog from "./SwarmDialog";
 import styles from "./SwarmOverlay.module.css";

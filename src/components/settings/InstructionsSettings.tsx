@@ -47,6 +47,7 @@ import {
   createSettingsDirtyForm,
   createSettingsDrilldown,
 } from "../../lib/settings/settingsListPage";
+import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
@@ -54,15 +55,14 @@ import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailStep } from "../ui/DialogTrail";
 import { Disclosure } from "../ui/Disclosure";
 import form from "../ui/FormControls.module.css";
-import { HarnessIcon } from "../ui/HarnessIcon";
 import { InlineAction } from "../ui/InlineLink";
 import { Localized } from "../ui/Localized";
-import { ModelIcon } from "../ui/ModelIcon";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
 import { ArmedButton } from "../ui/ArmedButton";
 import { glideSettingsRowsRef } from "./settingsGlide";
-import { ErrorBanner, InlineEmpty, InlineLoading, MessagePane } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
+import { InlineEmpty, InlineLoading, MessagePane } from "../ui/EmptyPane";
 import styles from "./InstructionsSettings.module.css";
 import { AddRow, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";

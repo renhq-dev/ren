@@ -40,15 +40,13 @@ import {
   describeRightSidebarBranch,
   createRightSidebarSetupMode,
 } from "../../lib/threads/rightSidebarView";
+import { DiffCounts, HostGlyph, LocationKindIcon } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
-import { DiffCounts } from "../ui/DiffCounts";
-import { HostGlyph } from "../ui/HostGlyph";
-import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { SectionHeader } from "../ui/SectionHeader";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner } from "../ui/Notice";
 import { GitHubMark, GitLabMark } from "./RepoHostMark";
 import type { RightSidebarProps } from "./RightSidebar";
 import { SidebarSetup } from "./SidebarSetup";

@@ -2,7 +2,7 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 import { Dialog, type DialogProps } from "./Dialog";
 import { DialogHeader, type DialogHeaderProps } from "./DialogHeader";
-import { ErrorBanner } from "./States";
+import { ErrorBanner } from "./Notice";
 import styles from "./ReadingDialog.module.css";
 
 type ReadingKind = "transcript" | "visual" | "file";

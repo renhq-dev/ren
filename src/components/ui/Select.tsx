@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
-import Check from "@lucide/solid/icons/check";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -13,7 +12,6 @@ import {
 } from "../../lib/interaction/inputGuards";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
-import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
 import { haptic } from "../../lib/platform/platform";
 import {
@@ -35,7 +33,7 @@ import { BaseButton } from "./BaseButton";
 import { DisclosureChevron } from "./DisclosureChevron";
 import form from "./FormControls.module.css";
 import rows from "./MenuRows.module.css";
-import { attachMenuGlide } from "./menuGlide";
+import { attachPickerList, PickerCheck, pickerOptionClass } from "./PickerList";
 import { Popover } from "./Popover";
 import { SearchField } from "./SearchField";
 import styles from "./Select.module.css";
@@ -94,7 +92,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   let searchEl: HTMLInputElement | undefined;
   let clearEl: HTMLButtonElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
-  let fadeHandle: ScrollFadeHandle | undefined;
+  let picker: ReturnType<typeof attachPickerList> | undefined;
   const typed = createTypeahead();
 
   const liveOrdered = createMemo(() => orderSelectOptions(props.options, props.groups));
@@ -174,7 +172,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     else if (row.top < box.top + edge) delta = row.top - (box.top + edge);
     else if (row.bottom > box.bottom - edge) delta = row.bottom - (box.bottom - edge);
     if (delta !== 0) list.scrollTop += delta / scale;
-    fadeHandle?.refresh();
+    picker?.refresh();
   };
 
   const show = (byKeyboard: boolean): number => {
@@ -297,7 +295,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
       if (!listEl) return;
       listEl.scrollTop = 0;
       if (next >= 0 && options[next]?.value === val) reveal(next, true);
-      else fadeHandle?.refresh();
+      else picker?.refresh();
     },
     { defer: true },
   );
@@ -373,20 +371,15 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
           });
           const listMountRef = ownedRef<HTMLDivElement>((el) => {
             listEl = el;
-            const fade = attachScrollFade(el);
-            fadeHandle = fade;
-            const glide = attachMenuGlide(el, {
-              rows: `.${rows.row}:not([aria-disabled="true"])`,
-              cursor: '[data-active="true"]',
-            });
+            const handle = attachPickerList(el, "activedescendant");
+            picker = handle;
             frames.schedule(() => {
               const idx = untrack(activeIndex);
               if (idx >= 0) reveal(idx, true);
             });
             return () => {
-              fade.stop();
-              glide.stop();
-              if (fadeHandle === fade) fadeHandle = undefined;
+              handle.stop();
+              if (picker === handle) picker = undefined;
               if (listEl === el) listEl = undefined;
             };
           });
@@ -465,7 +458,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                               role="option"
                               aria-selected={isSelected() ? "true" : "false"}
                               aria-disabled={item().option.disabled ? "true" : undefined}
-                              class={`${rows.row} ${styles.option} ${isSelected() ? rows.rowActive : ""}`}
+                              class={pickerOptionClass(isSelected(), styles.option)}
                               data-active={
                                 active()?.value === item().option.value ? "true" : undefined
                               }
@@ -495,14 +488,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                                   {props.tag ? props.tag(item().option) : null}
                                 </span>
                               </span>
-                              <Show when={isSelected()}>
-                                <Check
-                                  size={16}
-                                  strokeWidth={2}
-                                  class={rows.rowCheck ?? ""}
-                                  aria-hidden="true"
-                                />
-                              </Show>
+                              <PickerCheck selected={isSelected()} />
                             </div>
                           );
                         }}

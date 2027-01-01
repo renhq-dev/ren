@@ -5,8 +5,8 @@ import { formatThreadLinkLabel } from "../../lib/daemon/threadLinks";
 import { resolveModelBrand } from "../../lib/harnesses/models";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { ModelIcon } from "../shared/BrandIcons";
 import { BaseButton } from "../ui/BaseButton";
-import { ModelIcon } from "../ui/ModelIcon";
 import type { SwarmEnvironment } from "./environment";
 import styles from "./SwarmDialog.module.css";
 
