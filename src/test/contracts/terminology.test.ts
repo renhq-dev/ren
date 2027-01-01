@@ -68,6 +68,12 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
 
 const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reason: string }[] = [
   {
+    file: "src/lib/i18n/catalogs/en/platform.json",
+    key: "platform.setup.chooseHost",
+    text: "Where should agents run?",
+    reason: "Mac setup asks where coding agents execute before any threads exist",
+  },
+  {
     file: "src/lib/i18n/catalogs/en/schedules.json",
     key: "schedules.preset.custom",
     text: "Custom cron",

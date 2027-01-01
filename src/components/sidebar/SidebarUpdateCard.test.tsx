@@ -23,7 +23,12 @@ const MAC_SHELL: NativeShell = {
   home: "tauri://localhost",
   nativeApi: 1,
   appVersion: "0.28.3",
-  commands: ["native_update_status", "check_native_update", "relaunch_app"],
+  commands: [
+    "native_update_status",
+    "check_native_update",
+    "install_native_update",
+    "relaunch_app",
+  ],
 };
 
 const MAC_LEGACY_SHELL: NativeShell = {
@@ -399,7 +404,7 @@ describe("SidebarUpdateCard", () => {
     flushSync();
     setChecking(true);
     flushSync();
-    expect(host.textContent).toContain("ren server v0.28.4");
+    expect(host.textContent).toContain("Host update · v0.28.4");
     expect(host.querySelector("code")?.textContent).toBe("ren update");
     const floatingStatus = host.querySelector<HTMLElement>("[data-sidebar-update-status]");
     expect(floatingStatus?.dataset.sidebarUpdateStatus).toBe("checking");
@@ -428,7 +433,7 @@ describe("SidebarUpdateCard", () => {
     expect(host.textContent).toContain("Couldn't reach npm");
     button("Dismiss update status")!.click();
     flushSync();
-    expect(host.textContent).toContain("ren server v0.28.4");
+    expect(host.textContent).toContain("Host update · v0.28.4");
   });
 
   it("handles update-ready reload and dismiss, and native-update-ready restart and inline error", () => {
@@ -442,7 +447,7 @@ describe("SidebarUpdateCard", () => {
       onDismiss,
     });
     expect(host.textContent).toContain("Update ready");
-    expect(host.textContent).toContain("ren server is on v0.28.4. Reload to finish.");
+    expect(host.textContent).toContain("Reload to use ren v0.28.4.");
     button("Reload ren")!.click();
     expect(onReload).toHaveBeenCalledOnce();
     button("Dismiss update")!.click();
@@ -458,11 +463,30 @@ describe("SidebarUpdateCard", () => {
       onRelaunch,
       onDismiss,
     });
-    expect(host.textContent).toContain("ren client ready");
-    expect(host.textContent).toContain("ren client v0.29.0 downloaded. Threads keep running.");
+    expect(host.textContent).toContain("Mac app ready");
+    expect(host.textContent).toContain("Restart to use v0.29.0. Threads keep running.");
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't restart ren.");
     button("Restart app")!.click();
     expect(onRelaunch).toHaveBeenCalledOnce();
+  });
+
+  it("only installs an available Mac update on request and keeps retry available after failure", () => {
+    const onInstallNative = vi.fn();
+    const onRelaunch = vi.fn();
+    mount({
+      notice: "native-update-available",
+      shell: MAC_SHELL,
+      nativeStatus: { status: "available", version: "0.7.0" },
+      nativeAvailableVersion: "0.7.0",
+      nativeError: "Download interrupted",
+      onInstallNative,
+      onRelaunch,
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Download interrupted");
+    expect(onInstallNative).not.toHaveBeenCalled();
+    button("Install & restart")!.click();
+    expect(onInstallNative).toHaveBeenCalledOnce();
+    expect(onRelaunch).not.toHaveBeenCalled();
   });
 
   it("copies ren update on desktop release-available", async () => {
@@ -475,7 +499,7 @@ describe("SidebarUpdateCard", () => {
       latestVersion: "0.28.4",
       onDismiss,
     });
-    expect(host.textContent).toContain("ren server v0.28.4");
+    expect(host.textContent).toContain("Host update · v0.28.4");
     expect(host.querySelector("code")?.textContent).toBe("ren update");
     button("Copy command")!.click();
     await Promise.resolve();
@@ -507,7 +531,7 @@ describe("SidebarUpdateCard", () => {
       nativeStatus: { status: "ready", version: "0.29.0" },
       onRelaunch,
     });
-    expect(host.textContent).toContain("Update ren client");
+    expect(host.textContent).toContain("Update the Mac app");
     button("Restart app")!.click();
     expect(onRelaunch).toHaveBeenCalledOnce();
     button("Open Releases ↗")!.click();
@@ -558,8 +582,8 @@ describe("SidebarUpdateCard", () => {
       shell: MAC_LEGACY_SHELL,
       nativeAvailableVersion: "0.29.0",
     });
-    expect(host.textContent).toContain("ren client v0.29.0");
-    expect(host.textContent).toContain("Quit and reopen ren to update, or download v0.29.0.");
+    expect(host.textContent).toContain("Mac app v0.29.0");
+    expect(host.textContent).toContain("Threads keep running while the app restarts.");
     button("Open Releases ↗")!.click();
     expect(open).toHaveBeenLastCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
     open.mockRestore();

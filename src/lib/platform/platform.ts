@@ -242,7 +242,7 @@ const NATIVE_COMMAND_MAP = {
   native_update_status: nativeCommandSpec<Record<string, never>, NativeUpdateStatus | null>(
     parseNativeUpdateStatus,
   ),
-  check_native_update: nativeCommandSpec<{ automatic?: boolean }, NativeUpdateStatus | null>(
+  check_native_update: nativeCommandSpec<Record<string, never>, NativeUpdateStatus | null>(
     parseNativeUpdateStatus,
   ),
   install_native_update: nativeCommandSpec<Record<string, never>, NativeUpdateStatus | null>(
@@ -398,7 +398,12 @@ export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | nu
   return null;
 }
 
-const UPDATE_COMMANDS = ["native_update_status", "check_native_update", "relaunch_app"] as const;
+const UPDATE_COMMANDS = [
+  "native_update_status",
+  "check_native_update",
+  "install_native_update",
+  "relaunch_app",
+] as const;
 
 export function hasNativeUpdater(shell?: NativeShell | null): boolean {
   const target = shell === undefined ? nativeShell() : shell;
@@ -419,14 +424,15 @@ export async function getNativeUpdateStatus(): Promise<NativeUpdateStatus | null
   }
 }
 
-export async function checkNativeUpdate(options?: {
-  automatic?: boolean;
-}): Promise<NativeUpdateStatus | null> {
+export async function installNativeUpdate(): Promise<NativeUpdateStatus | null> {
+  const result = await invokeNative("install_native_update", {});
+  return result.available ? result.value : null;
+}
+
+export async function checkNativeUpdate(): Promise<NativeUpdateStatus | null> {
+  if (!hasNativeUpdater()) return null;
   try {
-    const result = await invokeNative(
-      "check_native_update",
-      options?.automatic ? { automatic: true } : {},
-    );
+    const result = await invokeNative("check_native_update", {});
     return result.available ? result.value : null;
   } catch (err) {
     return {

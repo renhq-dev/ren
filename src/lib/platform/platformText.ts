@@ -30,11 +30,7 @@ export interface PlatformMessageArgs {
   "platform.updates.noNewerBuild": never;
   "platform.updates.invalidManifest": never;
   "platform.updates.invalidReleaseCheck": never;
-  "platform.updates.aboutServerAndClient": {
-    readonly serverVersion: string;
-    readonly clientVersion: string;
-  };
-  "platform.updates.aboutServerOnly": { readonly serverVersion: string };
+  "platform.updates.iosVersion": { readonly version: string };
   "platform.updates.clientReadyTitle": never;
   "platform.updates.clientReadyDetailVersion": { readonly version: string };
   "platform.updates.clientReadyDetail": never;
@@ -52,7 +48,6 @@ export interface PlatformMessageArgs {
   "platform.updates.actionInstallAndRestart": never;
   "platform.updates.actionReleases": never;
   "platform.updates.clientVersionTitle": { readonly version: string };
-  "platform.updates.macAvailableDetailVersion": { readonly version: string };
   "platform.updates.macAvailableDetail": never;
   "platform.updates.serverVersionTitle": { readonly version: string };
   "platform.updates.serverUpdateTitle": never;

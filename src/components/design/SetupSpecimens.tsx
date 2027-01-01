@@ -704,7 +704,12 @@ const MAC_SHELL: NativeShell = {
   home: "tauri://localhost",
   nativeApi: 1,
   appVersion: "0.28.3",
-  commands: ["native_update_status", "check_native_update", "relaunch_app"],
+  commands: [
+    "native_update_status",
+    "check_native_update",
+    "install_native_update",
+    "relaunch_app",
+  ],
 };
 
 const MAC_LEGACY_SHELL: NativeShell = {
@@ -725,7 +730,7 @@ function UpdatesSpecimens() {
   };
   const cells: readonly { caption: string; render: () => JSX.Element }[] = [
     {
-      caption: "ren client ready",
+      caption: "Mac app ready",
       render: () => (
         <SidebarUpdateCard
           notice="native-update-ready"
@@ -802,11 +807,11 @@ function UpdatesSpecimens() {
       ),
     },
     {
-      caption: "Mac legacy client update",
+      caption: "Mac app update",
       render: () => (
         <SidebarUpdateCard
           notice="native-update-available"
-          shell={MAC_LEGACY_SHELL}
+          shell={MAC_SHELL}
           nativeAvailableVersion="0.29.0"
           onDismiss={() => {}}
         />

@@ -222,6 +222,19 @@ export async function probeServer(url: string): Promise<void> {
   });
 }
 
+export interface MacSetupCommands {
+  install: string;
+  start: string;
+}
+
+export function macSetupCommands(err: unknown): MacSetupCommands | null {
+  if (!(err instanceof SetupCommandError) || err.code !== "local_server_not_installed") return null;
+  const { installCommand, serviceCommand } = err.params ?? {};
+  return installCommand && serviceCommand
+    ? { install: installCommand, start: serviceCommand }
+    : null;
+}
+
 export async function attachLocalServer(useLocal = false): Promise<string> {
   if (!hasIpc()) {
     throw new SetupCommandError(pt("platform.localServer.macOnly"), {

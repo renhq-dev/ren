@@ -2,6 +2,22 @@
   composes: srOnly from "../../styles/layout.module.css";
 }
 
+.versionRow {
+  flex-wrap: wrap;
+}
+
+.versionRow > :first-child {
+  flex: 1 1 132px;
+}
+
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gap-list) var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
 .build {
   align-self: flex-start;
   max-width: 100%;

@@ -34,6 +34,8 @@ import {
   QuickSwitcherButton,
 } from "../topBar/topBarControls";
 import { Button } from "../ui/Button";
+import { IconBadge } from "../ui/IconBadge";
+import { StatusDot } from "../ui/StatusDot";
 import styles from "../../App.module.css";
 
 interface LeftSidebarProps {
@@ -105,6 +107,12 @@ export function LeftSidebar(props: LeftSidebarProps) {
     },
   );
   const loaded = createMemo(() => daemon.initialLoaded() && sidebar.initialSettled());
+  const hostUpdateLabel = createMemo(() =>
+    appUpdates.remoteHostUpdate() ? t("platform.updates.hostAvailable") : undefined,
+  );
+  const hostUpdateBadge = createMemo(() =>
+    hostUpdateLabel() ? <StatusDot tone="accent" /> : null,
+  );
   const checkSlow = createDelayedPending(() => appUpdates.manualChecking());
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
   const nativeSlow = createDelayedPending(nativeBusy);
@@ -294,9 +302,13 @@ export function LeftSidebar(props: LeftSidebarProps) {
           }}
           onPointerEnter={() => void preloadSettings().catch(() => {})}
           aria-label={t("sidebar.footer.settings")}
+          aria-description={hostUpdateLabel()}
+          data-tooltip-detail={hostUpdateLabel()}
           data-tooltip={t("sidebar.footer.settings")}
         >
-          <Settings size={18} strokeWidth={2} />
+          <IconBadge badge={hostUpdateBadge()} mark={appUpdates.remoteHostUpdate()}>
+            <Settings size={18} strokeWidth={2} />
+          </IconBadge>
         </Button>
       </div>
     </aside>

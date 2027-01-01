@@ -4,7 +4,7 @@ import {
   classifyManualCheckResult,
   dismissNoticeInState,
   evaluateBundleUpdate,
-  formatAboutVersion,
+  formatAppVersion,
   formatBuildTimestampTitle,
   formatBuildTooltip,
   formatManualCheckError,
@@ -18,7 +18,6 @@ import {
   reduceNativeChannel,
   reduceReleaseChannel,
   resolveActiveNotices,
-  resolveNativeAutoCheckTarget,
   resolveNativeAvailableVersion,
   resolveNativeVersion,
   resolveOfferKey,
@@ -108,7 +107,12 @@ const SHELLS: readonly (NativeShell | null)[] = [
     home: "tauri://localhost",
     nativeApi: 2,
     appVersion: "0.2.0",
-    commands: ["native_update_status", "check_native_update", "relaunch_app"],
+    commands: [
+      "native_update_status",
+      "check_native_update",
+      "install_native_update",
+      "relaunch_app",
+    ],
   },
 ];
 
@@ -151,7 +155,8 @@ function makeManifest(rng: SeededPrng): BundleManifest {
 }
 
 function makeNativeStatus(rng: SeededPrng): NativeUpdateStatus {
-  const kind = rng.int(5);
+  const kind = rng.int(6);
+  if (kind === 5) return { status: "available", version: rng.pick(VERSIONS) };
   if (kind === 0) return { status: "idle" };
   if (kind === 1) return { status: "checking" };
   if (kind === 2) return { status: "installing", version: rng.pick(VERSIONS) };
@@ -479,7 +484,6 @@ describe("appUpdateState reducers and coordination fuzz", () => {
             event = {
               type: "apply-check",
               status: makeNativeStatus(rng),
-              manual: rng.bool(0.5),
             };
           } else if (roll === 4) event = { type: "start-install" };
           else if (roll === 5) event = { type: "install-status", status: makeNativeStatus(rng) };
@@ -505,7 +509,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           history.push(
             `${event.type}${
               "status" in event && event.status ? `(${formatNativeStatus(event.status)})` : ""
-            }${"manual" in event ? `[${event.manual ? "m" : "bg"}]` : ""}`,
+            }`,
           );
           const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
           const next = withContext(ctx, () => reduceNativeChannel(state, event));
@@ -586,19 +590,6 @@ describe("appUpdateState reducers and coordination fuzz", () => {
             }
           }
 
-          if (
-            event.type === "apply-check" &&
-            !event.manual &&
-            event.status.status === "error" &&
-            state.kind === "error"
-          ) {
-            assertInvariant(
-              next.kind === "error",
-              ctx,
-              `background error cleared prior manual error`,
-            );
-          }
-
           state = next;
         }
       });
@@ -628,18 +619,16 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           const hostAppVersion = rng.bool(0.3) ? undefined : rng.pick(["0.1.0", "0.2.0", "0.3.0"]);
           const latestVersion = rng.bool(0.35) ? null : rng.pick(["0.1.0", "0.2.0", "0.4.0"]);
           const hostBundleId = rng.bool(0.25) ? undefined : rng.pick(["b-1", "b-2", "b-3"]);
-          const nativeSupported =
-            shell?.platform === "macos" && Boolean(shell.commands?.includes("check_native_update"));
           const ctx = `seed=${seed} step=${step} bundle=${bundleState} native=${formatNativeStatus(nativeStatus)} cur=${currentAppVersion} host=${String(hostAppVersion)} latest=${String(latestVersion)} bundleId=${String(hostBundleId)}`;
           const nativeVersion = withContext(ctx, () => resolveNativeVersion(nativeStatus));
           const nativeAvailableVersion = withContext(ctx, () =>
-            resolveNativeAvailableVersion(shell, nativeSupported, currentAppVersion, latestVersion),
+            resolveNativeAvailableVersion(nativeStatus),
           );
-          if (shell?.platform === "ios") {
+          if (nativeStatus.status !== "available" && nativeStatus.status !== "installing") {
             assertInvariant(
               nativeAvailableVersion === null,
               ctx,
-              "inferred TestFlight availability",
+              "inferred availability without a native offer",
             );
           }
           const releaseAvailable = withContext(ctx, () =>
@@ -750,14 +739,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
             assertInvariant(formatted.length > 0, ctx, `empty formatted manual check error`);
           }
 
-          resolveNativeAutoCheckTarget(
-            shell,
-            nativeSupported,
-            currentAppVersion,
-            hostAppVersion,
-            latestVersion,
-          );
-          formatAboutVersion(currentAppVersion, shell);
+          formatAppVersion(shell);
           formatBuildTooltip("rev-1", rng.pick(["", "bad", "2026-12-24T10:00:00.000Z"]));
           formatBuildTimestampTitle(rng.pick(["", "bad", "2026-12-24T10:00:00.000Z"]));
           checked++;

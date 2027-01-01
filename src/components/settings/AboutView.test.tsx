@@ -37,7 +37,12 @@ const MAC_UPDATER: NativeShell = {
   home: "tauri://localhost",
   nativeApi: 1,
   appVersion: "0.0.1",
-  commands: ["native_update_status", "check_native_update", "relaunch_app"],
+  commands: [
+    "native_update_status",
+    "check_native_update",
+    "install_native_update",
+    "relaunch_app",
+  ],
 };
 
 const IOS: NativeShell = {
@@ -102,6 +107,7 @@ function mountAbout(
       fetchRelease: opts.release ?? (async () => published(current.appVersion)),
       checkNativeUpdate: opts.checkNativeUpdate,
     });
+  const onOpenHosts = vi.fn();
   const onShowUpdateInSidebar = vi.fn();
   const onWhatsNewViewed = vi.fn();
   dispose?.();
@@ -112,6 +118,7 @@ function mountAbout(
         whatsNew={opts.whatsNew}
         whatsNewLoader={opts.whatsNewLoader}
         onShowUpdateInSidebar={onShowUpdateInSidebar}
+        onOpenHosts={onOpenHosts}
         onWhatsNewViewed={onWhatsNewViewed}
       />
     ),
@@ -125,6 +132,7 @@ function mountAbout(
   const alert = () => host.querySelector<HTMLElement>('[role="alert"]');
   return {
     store,
+    onOpenHosts,
     onShowUpdateInSidebar,
     onWhatsNewViewed,
     button,
@@ -137,7 +145,7 @@ describe("AboutView", () => {
   it("renders a single-row update card with version tooltip and quiet Paseo footer", async () => {
     const { button, status } = mountAbout({ whatsNew: null });
     const version = host.querySelector<HTMLElement>("[data-tooltip]")!;
-    expect(version.textContent).toBe(`ren server v${CURRENT.appVersion}`);
+    expect(version.textContent).toBe(`ren v${CURRENT.appVersion}`);
     expect(version.dataset.tooltip).toBe(formatBuildTooltip(CURRENT.bundleId, CURRENT.builtAt));
     expect(status()?.textContent).toBe("");
     const checkBtn = button("Check for updates");
@@ -158,9 +166,8 @@ describe("AboutView", () => {
 
     const skewed = { ...CURRENT, appVersion: "0.2.0" };
     mountAbout({ current: skewed, shell: { ...IOS, appVersion: "0.1.0" }, whatsNew: null });
-    expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe(
-      "ren server v0.2.0, ren client v0.1.0",
-    );
+    expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe("ren v0.2.0");
+    expect(host.textContent).toContain("iOS app v0.1.0");
 
     const upgradedHost = { ...CURRENT, bundleId: "next-030", appVersion: "0.3.0" };
     const upgradedStore = createAppUpdatesStore({
@@ -172,9 +179,8 @@ describe("AboutView", () => {
     });
     await upgradedStore.checkManifestNow();
     mountAbout({ store: upgradedStore, whatsNew: null });
-    expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe(
-      "ren server v0.3.0, ren client v0.2.0",
-    );
+    expect(host.querySelector<HTMLElement>("[data-tooltip]")?.textContent).toBe("ren v0.2.0");
+    expect(host.textContent).toContain("iOS app v0.2.0");
   });
 
   it("disables Check for updates with delayed pending, holds the spinner, shows Up to date, and auto-clears after 3s", async () => {
@@ -285,9 +291,7 @@ describe("AboutView", () => {
     flushSync();
     expect(alert()).toBeNull();
     pendingRetry.resolve(CURRENT);
-    await vi.waitFor(() =>
-      expect(alert()?.textContent).toBe("Couldn't check for ren server updates"),
-    );
+    await vi.waitFor(() => expect(alert()?.textContent).toBe("Couldn't check for host updates"));
     expect(groupCard.contains(alert())).toBe(false);
 
     releaseAnswer = () => Promise.resolve(published("0.0.1"));
@@ -315,7 +319,7 @@ describe("AboutView", () => {
       mountAbout({ shell, whatsNew: null });
       expect(link()).toBeNull();
     }
-    const { button, onShowUpdateInSidebar, status, store } = mountAbout({
+    const { button, onShowUpdateInSidebar, onOpenHosts, store } = mountAbout({
       current: { ...CURRENT, appVersion: "0.2.0" },
       shell: IOS,
       release: async () => published("0.3.0"),
@@ -323,7 +327,9 @@ describe("AboutView", () => {
     });
     expect(link()).not.toBeNull();
     button("Check for updates").click();
-    await vi.waitFor(() => expect(status()?.textContent).toBeTruthy());
+    await vi.waitFor(() => expect(button("Open Hosts")).toBeDefined());
+    button("Open Hosts").click();
+    expect(onOpenHosts).toHaveBeenCalledOnce();
     expect(store.serverUpdateVersion()).toBe("0.3.0");
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
@@ -363,7 +369,8 @@ describe("AboutView", () => {
       {
         name: "native-update-available",
         current: { ...CURRENT, appVersion: "0.2.0" },
-        shell: { platform: "macos", home: "tauri://localhost", appVersion: "0.1.0" },
+        shell: MAC_UPDATER,
+        checkNativeUpdate: async () => ({ status: "available", version: "0.3.0" }),
         expectedNotice: "native-update-available",
       },
     ];

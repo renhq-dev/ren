@@ -810,9 +810,15 @@ export interface PlainMessageArgs {
   "platform.setup.checkRunning": never;
   "platform.setup.checksTitle": never;
   "platform.setup.checkTailscale": never;
+  "platform.setup.chooseDetail": never;
+  "platform.setup.chooseHost": never;
   "platform.setup.connect": never;
   "platform.setup.detail": never;
+  "platform.setup.localDetail": never;
   "platform.setup.localHint": never;
+  "platform.setup.localSteps": never;
+  "platform.setup.otherComputer": never;
+  "platform.setup.remoteDetail": never;
   "platform.setup.stepDeviceDetail": never;
   "platform.setup.stepDeviceTitle": never;
   "platform.setup.stepHostDetail": never;
@@ -825,11 +831,7 @@ export interface PlainMessageArgs {
   "platform.splash.stillConnecting": never;
   "platform.splash.unreachableDetail": never;
   "platform.splash.unreachableTitle": never;
-  "platform.updates.aboutServerAndClient": {
-    readonly clientVersion: string;
-    readonly serverVersion: string;
-  };
-  "platform.updates.aboutServerOnly": { readonly serverVersion: string };
+  "platform.updates.aboutVersion": { readonly version: string };
   "platform.updates.actionCopyCommand": never;
   "platform.updates.actionInstallAndRestart": never;
   "platform.updates.actionOpenSafari": never;
@@ -849,13 +851,14 @@ export interface PlainMessageArgs {
   "platform.updates.clientReadyTitle": never;
   "platform.updates.clientRequiredDetail": never;
   "platform.updates.clientVersionTitle": { readonly version: string };
+  "platform.updates.hostAvailable": never;
   "platform.updates.installFailed": never;
   "platform.updates.invalidManifest": never;
   "platform.updates.invalidReleaseCheck": never;
   "platform.updates.iosRequiredDetail": never;
   "platform.updates.iosRequiredTitle": never;
+  "platform.updates.iosVersion": { readonly version: string };
   "platform.updates.macAvailableDetail": never;
-  "platform.updates.macAvailableDetailVersion": { readonly version: string };
   "platform.updates.noNewerBuild": never;
   "platform.updates.npmUnreachable": never;
   "platform.updates.restartFailed": never;

@@ -280,6 +280,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       <Page
         appUpdates={deps.appUpdates}
         onShowUpdateInSidebar={deps.onShowUpdateInSidebar}
+        onOpenHosts={() => deps.onNavigateTab("hosts")}
         onWhatsNewViewed={deps.onWhatsNewViewed}
       />
     ),

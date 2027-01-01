@@ -1085,6 +1085,26 @@ describe("SettingsDialog", () => {
     expect(command()).toBeNull();
   });
 
+  it("opens Hosts from About without leaving Settings for a remote host update", async () => {
+    const current = { bundleId: "test", builtAt: "", minNativeApi: 1, appVersion: "0.2.0" };
+    const appUpdates = createAppUpdatesStore({
+      current,
+      shell: null,
+      hostname: "studio.example",
+      autoCheck: false,
+      fetchManifest: async () => current,
+      fetchRelease: async () => ({ latestVersion: "0.3.0", checkedAt: 1 }),
+    });
+    const onShowUpdateInSidebar = vi.fn();
+    const { settings } = await open(false, "about", { appUpdates, onShowUpdateInSidebar });
+    await step(() => button("Check for updates").click());
+    expect(appUpdates.notice()).toBeNull();
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+    await step(() => button("Open Hosts").click());
+    expect(settings.tab()).toBe("hosts");
+    expect(dialog().querySelector("[data-self-host] code")?.textContent).toBe("ren update");
+  });
+
   it("hands off About update checks to the sidebar and skips handoff if Settings closes mid-check", async () => {
     const manifest = {
       bundleId: "test",

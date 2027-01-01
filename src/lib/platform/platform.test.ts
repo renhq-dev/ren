@@ -10,6 +10,7 @@ import {
   haptic,
   hasNativeMediaSave,
   hasNativeUpdater,
+  installNativeUpdate,
   hostsLocalFiles,
   isBundledPage,
   isChangeRequest,
@@ -191,7 +192,12 @@ describe("platform", () => {
   });
 
   it("feature-detects macOS native updater commands, parses statuses, and invokes updater IPC", async () => {
-    const updaterCommands = ["native_update_status", "check_native_update", "relaunch_app"];
+    const updaterCommands = [
+      "native_update_status",
+      "check_native_update",
+      "install_native_update",
+      "relaunch_app",
+    ];
     expect(
       readNativeShell({ ...MAC, commands: [...updaterCommands, "bad_cmd"] })?.commands,
     ).toEqual(updaterCommands);
@@ -237,10 +243,18 @@ describe("platform", () => {
     await expect(checkNativeUpdate()).resolves.toBeNull();
     await expect(relaunchNativeApp()).rejects.toThrow("can't restart");
 
+    const legacy = shell("macos", "127.0.0.1", async () => null, [
+      "native_update_status",
+      "check_native_update",
+      "relaunch_app",
+    ]);
+    await expect(checkNativeUpdate()).resolves.toBeNull();
+    expect(legacy).not.toHaveBeenCalled();
     const spy = shell(
       "macos",
       "127.0.0.1",
       async (cmd) => {
+        if (cmd === "install_native_update") return { status: "installing", version: "0.29.0" };
         if (cmd === "native_update_status") return { status: "ready", version: "0.29.0" };
         if (cmd === "check_native_update") return Promise.reject(new Error("Network unavailable"));
         if (cmd === "relaunch_app") return null;
@@ -254,15 +268,15 @@ describe("platform", () => {
       status: "error",
       message: "Network unavailable",
     });
-    await expect(checkNativeUpdate({ automatic: true })).resolves.toEqual({
-      status: "error",
-      message: "Network unavailable",
+    await expect(installNativeUpdate()).resolves.toEqual({
+      status: "installing",
+      version: "0.29.0",
     });
     await expect(relaunchNativeApp()).resolves.toBeUndefined();
     expect(spy.mock.calls).toEqual([
       ["native_update_status", {}],
       ["check_native_update", {}],
-      ["check_native_update", { automatic: true }],
+      ["install_native_update", {}],
       ["relaunch_app", {}],
     ]);
   });

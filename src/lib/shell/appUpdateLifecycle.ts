@@ -89,7 +89,9 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
   const whatsNewReturnFocus = () => resolveWhatsNewReturnFocus(overlays.whatsNewReturnFocus());
 
   const manualUpdateCheck = createManualUpdateCheck(() => appUpdates);
-  const collapsedUpdateDot = createMemo(() => updateDotTone(appUpdates.notice()));
+  const collapsedUpdateDot = createMemo(() =>
+    updateDotTone(appUpdates.notice(), appUpdates.remoteHostUpdate()),
+  );
 
   const checkForUpdates = (openSidebar = false) => {
     if (openSidebar) layout.openLeftSidebar();

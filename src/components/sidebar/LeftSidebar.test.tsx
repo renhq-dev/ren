@@ -110,6 +110,7 @@ function createLeftSidebarProps(
       shell: null,
       notice: () => null,
       latestVersion: () => null,
+      remoteHostUpdate: () => false,
       hostManifest: () => null,
       nativeUpdateStatus: () => null,
       nativeVersion: () => null,
@@ -186,6 +187,23 @@ describe("LeftSidebar", () => {
     row.blur();
     release();
     await vi.waitFor(() => expect(document.activeElement).toBe(main));
+  });
+
+  it("announces a remote host update on Settings without showing a sidebar action", () => {
+    const props = createLeftSidebarProps();
+    const [available, setAvailable] = createSignal(false);
+    Object.assign(props.appUpdates, { remoteHostUpdate: available });
+    dispose = render(() => <LeftSidebar {...props} />, host);
+    const settings = host.querySelector<HTMLButtonElement>('[data-focus-key="settings"]')!;
+    settings.focus();
+    setAvailable(true);
+    flushSync();
+    expect(settings.getAttribute("aria-description")).toBeTruthy();
+    expect(host.querySelector("[data-sidebar-update]")).toBeNull();
+    expect(document.activeElement).toBe(settings);
+    setAvailable(false);
+    flushSync();
+    expect(settings.hasAttribute("aria-description")).toBe(false);
   });
 
   it("renders Settings in the footer on both desktop and mobile without a version button and shows the draft dot on mobile NewThreadButton only for background drafts", () => {

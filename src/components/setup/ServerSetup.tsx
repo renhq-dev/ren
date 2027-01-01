@@ -9,8 +9,11 @@ import {
   onSettled,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
 import ArrowUpCircle from "@lucide/solid/icons/circle-arrow-up";
+import Laptop from "@lucide/solid/icons/laptop";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import Server from "@lucide/solid/icons/server";
 import { SLOW_BOOT_MS, type BootPhase } from "../../lib/boot";
 import { t } from "../../lib/i18n/runtime";
@@ -32,6 +35,8 @@ import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import {
   attachLocalServer,
+  macSetupCommands,
+  type MacSetupCommands,
   isTransientSetupError,
   onNavigationBlocked,
   probeServer,
@@ -39,7 +44,15 @@ import {
 } from "../../lib/platform/shellBridge";
 import { bindVisualViewport } from "../../lib/platform/viewport";
 import { Button } from "../ui/Button";
-import { EditorialCompactCard, EditorialSplitCard, EditorialSteps } from "../ui/EditorialCard";
+import { BaseButton } from "../ui/BaseButton";
+import list from "../ui/SettingsList.module.css";
+import {
+  EditorialCommand,
+  EditorialList,
+  EditorialCompactCard,
+  EditorialSplitCard,
+  EditorialSteps,
+} from "../ui/EditorialCard";
 import forms from "../ui/FormControls.module.css";
 import { isSplashDiagnostic, SplashScreen } from "../ui/SplashScreen";
 import styles from "./ServerSetup.module.css";
@@ -169,93 +182,273 @@ function UpdateRequired(props: { server?: string; onChangeHost?: () => void }) {
   );
 }
 
+function MacChoice(props: { onLocal: () => void; onRemote: () => void }) {
+  let first: HTMLButtonElement | undefined;
+  onSettled(() => first?.focus({ preventScroll: true }));
+  return (
+    <main class={styles.screen}>
+      <EditorialCompactCard
+        as="h1"
+        class={styles.choice}
+        title={t("platform.setup.chooseHost")}
+        detail={t("platform.setup.chooseDetail")}
+      >
+        <EditorialList>
+          <BaseButton
+            ref={(el) => (first = el)}
+            class={`${list.row} ${styles.choiceRow}`}
+            onClick={() => props.onLocal()}
+          >
+            <Laptop class={list.icon ?? ""} size={18} aria-hidden="true" />
+            <span class={list.body}>
+              <span class={list.title}>{t("settings.hosts.useThisMac")}</span>
+              <span class={list.subtitle}>{t("platform.setup.localDetail")}</span>
+            </span>
+            <ChevronRight class={list.chevron ?? ""} size={16} aria-hidden="true" />
+          </BaseButton>
+          <BaseButton class={`${list.row} ${styles.choiceRow}`} onClick={() => props.onRemote()}>
+            <Server class={list.icon ?? ""} size={18} aria-hidden="true" />
+            <span class={list.body}>
+              <span class={list.title}>{t("platform.setup.otherComputer")}</span>
+              <span class={list.subtitle}>{t("platform.setup.remoteDetail")}</span>
+            </span>
+            <ChevronRight class={list.chevron ?? ""} size={16} aria-hidden="true" />
+          </BaseButton>
+        </EditorialList>
+      </EditorialCompactCard>
+    </main>
+  );
+}
+
+function MacLocalSetup(props: {
+  commands: MacSetupCommands;
+  onBack: () => void;
+  onRetry: () => void;
+  busy: boolean;
+  retryFailed: boolean;
+}) {
+  let retry: HTMLButtonElement | undefined;
+  onSettled(() => retry?.focus({ preventScroll: true }));
+  return (
+    <main class={styles.screen}>
+      <EditorialCompactCard
+        as="h1"
+        class={styles.choice}
+        title={t("settings.hosts.useThisMac")}
+        detail={t("platform.setup.localSteps")}
+        actions={
+          <>
+            <Button size="sm" disabled={props.busy} onClick={() => props.onBack()}>
+              {t("chrome.threadTitle.back")}
+            </Button>
+            <Button
+              ref={(el) => (retry = el)}
+              variant="primary"
+              size="sm"
+              disabled={props.busy}
+              pending={props.busy}
+              onClick={() => props.onRetry()}
+            >
+              {t("startup.retry")}
+            </Button>
+          </>
+        }
+      >
+        <EditorialCommand command={props.commands.install} />
+        <EditorialCommand command={props.commands.start} />
+        <Show when={props.retryFailed}>
+          <p role="alert">{t("platform.setup.localHint")}</p>
+        </Show>
+      </EditorialCompactCard>
+    </main>
+  );
+}
+
+function MacRecovery(props: {
+  failure: MacFailure;
+  busy: boolean;
+  onRetry: () => void;
+  onLocal: () => void;
+  onChange: () => void;
+}) {
+  const update = createMemo(() => props.failure.kind === "update");
+  const remote = createMemo(() => props.failure.kind !== "local");
+  const title = createMemo(() =>
+    update()
+      ? t("platform.updates.updateClientTitle")
+      : remote()
+        ? props.failure.message
+        : t("platform.splash.unreachableTitle"),
+  );
+  const detail = createMemo(() =>
+    update() || !remote() ? props.failure.message : t("platform.splash.unreachableDetail"),
+  );
+  let primary: HTMLButtonElement | undefined;
+  onSettled(() => primary?.focus({ preventScroll: true }));
+  return (
+    <main class={styles.screen}>
+      <EditorialCompactCard
+        as="h1"
+        class={styles.choice}
+        title={title()}
+        detail={detail()}
+        tone="warn"
+        actions={
+          <>
+            <Button
+              ref={(el) => (primary = el)}
+              variant="primary"
+              size="sm"
+              disabled={props.busy}
+              onClick={() => (update() ? openExternalUrl(RELEASES_URL) : props.onRetry())}
+            >
+              {update() ? t("platform.updates.actionReleases") : t("startup.retry")}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={props.busy}
+              onClick={() => props.onChange()}
+            >
+              {t("settings.hosts.changeHost")}
+            </Button>
+            <Show when={remote()}>
+              <Button size="sm" disabled={props.busy} onClick={() => props.onLocal()}>
+                {t("settings.hosts.useThisMac")}
+              </Button>
+            </Show>
+          </>
+        }
+      />
+    </main>
+  );
+}
+
+type MacFailure = { kind: "remote" | "local" | "update"; message: string };
+
 function LocalStartup() {
   const splash = createBootSplash("booting");
-  const [failure, setFailure] = createSignal<
-    | { kind: "local"; hint: string | null; diagnostic: string | null }
-    | { kind: "remote" | "update"; message: string }
-    | null
-  >(null);
-  const [updateRequired, setUpdateRequired] = createSignal(false);
+  const [localError, setLocalError] = createSignal<ReturnType<typeof classifyLocalError> | null>(
+    null,
+  );
+  type MacScreen =
+    | { kind: "choice" | "local"; commands: MacSetupCommands; retryFailed: boolean }
+    | { kind: "recovery"; issue: MacFailure }
+    | { kind: "update" };
+  const [screen, setScreen] = createSignal<MacScreen | null>(null);
+  const [pairing, setPairing] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
   let server = "";
 
+  const fail = (err: unknown, useLocal: boolean) => {
+    setBusy(false);
+    const missing = macSetupCommands(err);
+    if (missing) {
+      setScreen({
+        kind: useLocal ? "local" : "choice",
+        commands: missing,
+        retryFailed: screen()?.kind === "local",
+      });
+    } else if (
+      err instanceof SetupCommandError &&
+      (err.params?.primaryHost || err.code === "primary_host_failed")
+    ) {
+      setScreen({
+        kind: "recovery",
+        issue: { kind: needsUpdate(err) ? "update" : "remote", message: err.message },
+      });
+    } else if (needsUpdate(err)) {
+      setScreen({ kind: "update" });
+    } else {
+      const message = errorText(err, { fallback: "" });
+      if (!screen()) {
+        setLocalError(classifyLocalError(message));
+        splash.settle("error");
+        return;
+      }
+      setScreen({ kind: "recovery", issue: { kind: "local", message } });
+    }
+    splash.settle("ready");
+  };
+
   const start = async (useLocal = false) => {
-    setFailure(null);
-    splash.wait();
+    setBusy(true);
+    if (!screen()) splash.wait();
     try {
       server = await attachLocalServer(useLocal);
       if (!isDisposed()) window.location.replace(server);
     } catch (err) {
-      if (isDisposed()) return;
-      if (
-        err instanceof SetupCommandError &&
-        (err.params?.primaryHost || err.code === "primary_host_failed")
-      ) {
-        setFailure({ kind: needsUpdate(err) ? "update" : "remote", message: err.message });
-        splash.settle("error");
-        return;
-      }
-      if (needsUpdate(err)) {
-        setUpdateRequired(true);
-        splash.settle("ready");
-        return;
-      }
-      setFailure({ kind: "local", ...classifyLocalError(errorText(err, { fallback: "" })) });
-      splash.settle("error");
+      if (!isDisposed()) fail(err, useLocal);
     }
   };
 
   const isDisposed = useSetupNavigation((target) => {
+    if (!server || pairing()) return;
     const message = blockedNavigationText(server, target);
-    setFailure(
+    fail(
       server.startsWith("https:")
-        ? { kind: "remote", message }
-        : { kind: "local", ...classifyLocalError(message) },
+        ? new SetupCommandError(message, { code: "primary_host_failed" })
+        : new Error(message),
+      false,
     );
-    splash.settle("error");
   });
-
-  const error = createMemo(() => {
-    const state = failure();
-    if (!state) return null;
-    if (state.kind === "local")
-      return { title: t("platform.splash.unreachableTitle"), ...state, actions: undefined };
-    const update = state.kind === "update";
-    return {
-      title: update ? t("platform.updates.updateClientTitle") : state.message,
-      hint: update ? state.message : t("platform.splash.unreachableDetail"),
-      diagnostic: null,
-      actions: (
-        <>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => (update ? openExternalUrl(RELEASES_URL) : void start())}
-          >
-            {update ? t("platform.updates.actionReleases") : t("startup.retry")}
-          </Button>
-          <Button variant="secondary" size="sm" onClick={() => void start(true)}>
-            {t("settings.hosts.useThisMac")}
-          </Button>
-        </>
-      ),
-    };
+  const pair = () => setPairing(true);
+  const local = createMemo(() => {
+    const current = screen();
+    return current?.kind === "local" ? current : null;
   });
+  const failure = createMemo(() => {
+    const current = screen();
+    return current?.kind === "recovery" ? current.issue : null;
+  });
+  const showSetup = (kind: "choice" | "local") => {
+    setScreen((current) =>
+      current && "commands" in current ? { ...current, kind, retryFailed: false } : current,
+    );
+  };
 
   onSettled(() => void start());
-
   return (
     <>
-      <Show when={updateRequired()}>
-        <UpdateRequired />
-      </Show>
+      <Switch>
+        <Match when={pairing()}>
+          <PairServer onCancel={() => setPairing(false)} />
+        </Match>
+        <Match when={screen()?.kind === "choice"}>
+          <MacChoice onLocal={() => showSetup("local")} onRemote={pair} />
+        </Match>
+        <Match when={local()}>
+          {(steps) => (
+            <MacLocalSetup
+              commands={steps().commands}
+              busy={busy()}
+              retryFailed={steps().retryFailed && !busy()}
+              onBack={() => showSetup("choice")}
+              onRetry={() => void start(true)}
+            />
+          )}
+        </Match>
+        <Match when={screen()?.kind === "update"}>
+          <UpdateRequired onChangeHost={pair} />
+        </Match>
+        <Match when={failure()}>
+          {(issue) => (
+            <MacRecovery
+              failure={issue()}
+              busy={busy()}
+              onChange={pair}
+              onLocal={() => void start(true)}
+              onRetry={() => void start(issue().kind === "local")}
+            />
+          )}
+        </Match>
+      </Switch>
       <SplashScreen
         phase={splash.phase()}
-        error={error()?.title ?? null}
-        hint={error()?.hint ?? null}
-        diagnostic={error()?.diagnostic ?? null}
+        error={localError() ? t("platform.splash.unreachableTitle") : null}
+        hint={localError()?.hint ?? null}
+        diagnostic={localError()?.diagnostic ?? null}
         onRetry={() => void start()}
-        actions={error()?.actions}
         onExited={() => {}}
       />
     </>
@@ -298,21 +491,13 @@ export function PairServerView(props: PairServerViewProps) {
       asideDanger={props.troubled}
       aside={
         <div class={styles.panels}>
-          <div
-            class={styles.panel}
-            data-shown={!props.troubled}
-            aria-hidden={props.troubled ? "true" : "false"}
-          >
+          <div class={styles.panel} aria-hidden={props.troubled ? "true" : "false"}>
             <EditorialSteps
               title={t("platform.setup.beforeConnectTitle")}
               steps={beforeYouConnectSteps()}
             />
           </div>
-          <div
-            class={styles.panel}
-            data-shown={props.troubled}
-            aria-hidden={props.troubled ? "false" : "true"}
-          >
+          <div class={styles.panel} aria-hidden={props.troubled ? "false" : "true"}>
             <EditorialSteps
               title={t("platform.setup.checksTitle")}
               steps={troubleshootingChecks()}
@@ -394,8 +579,10 @@ export function PairServerView(props: PairServerViewProps) {
   );
 }
 
-function PairServer() {
-  const store = browserStorage();
+function PairServer(props: { onCancel?: () => void }) {
+  const cancel = createMemo(() => props.onCancel);
+  const mac = Boolean(untrack(cancel));
+  const store = mac ? null : browserStorage();
   const saved = readServerUrl(store);
   const changing = isChangeRequest(window.location.search);
   const resuming = saved !== null && !changing;
@@ -435,6 +622,11 @@ function PairServer() {
       return;
     }
     const { url } = parsed;
+    if (mac && !url.startsWith("https:")) {
+      setError(t("platform.serverUrl.httpsRequired"));
+      onSettled(focusInput);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -469,6 +661,7 @@ function PairServer() {
   });
 
   onSettled(() => {
+    if (mac) focusInput();
     if (!resuming || !saved) return;
     splash.wait();
     void connect(saved, { retryTransient: true });
@@ -478,7 +671,7 @@ function PairServer() {
     <>
       <Show when={view() === "update"}>
         <UpdateRequired
-          server={address()}
+          {...(!mac && { server: address() })}
           onChangeHost={() => {
             setView("form");
             onSettled(focusInput);
@@ -494,17 +687,19 @@ function PairServer() {
             error={error()}
             busy={busy()}
             troubled={troubled()}
-            cancellable={changing && saved !== null}
+            cancellable={mac || (changing && saved !== null)}
             onInput={(value) => {
               setAddress(value);
               setError(null);
             }}
             onConnect={() => void connect(address())}
-            onCancel={() => saved && void connect(saved)}
+            onCancel={() => (mac ? cancel()?.() : saved && void connect(saved))}
           />
         </main>
       </Show>
-      <SplashScreen phase={splash.phase()} error={null} onRetry={() => {}} onExited={() => {}} />
+      <Show when={!mac}>
+        <SplashScreen phase={splash.phase()} error={null} onRetry={() => {}} onExited={() => {}} />
+      </Show>
     </>
   );
 }

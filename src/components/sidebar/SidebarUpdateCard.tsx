@@ -194,25 +194,20 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       .join(" "),
   );
 
+  const nativeNotice = createMemo(() => props.notice?.startsWith("native-update-"));
   const showNativeDownloading = createMemo(
     () =>
-      Boolean(props.nativeBusy) &&
-      props.nativeStatus?.status === "installing" &&
-      (props.notice === "native-update-required" || props.notice === "native-update-ready"),
+      nativeNotice() && Boolean(props.nativeBusy) && props.nativeStatus?.status === "installing",
   );
 
-  const rawNativeError = createMemo(() =>
-    props.notice === "native-update-ready" || props.notice === "native-update-required"
-      ? (props.nativeError ?? null)
-      : null,
-  );
+  const rawNativeError = createMemo(() => (nativeNotice() ? (props.nativeError ?? null) : null));
 
   const retainedNativeError = createMemo<{
     notice: AppUpdateNotice;
     error: string;
   } | null>((prev = null) => {
     const notice = props.notice;
-    if (notice !== "native-update-ready" && notice !== "native-update-required") return null;
+    if (!notice || !nativeNotice()) return null;
     const current = rawNativeError();
     if (current) return { notice, error: current };
     if (isChecking() && prev?.notice === notice) return prev;

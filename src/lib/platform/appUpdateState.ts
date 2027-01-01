@@ -105,7 +105,7 @@ export type NativeChannelEvent =
   | { type: "sync"; status: NativeUpdateStatus }
   | { type: "start-check" }
   | { type: "end-check" }
-  | { type: "apply-check"; status: NativeUpdateStatus; manual: boolean }
+  | { type: "apply-check"; status: NativeUpdateStatus }
   | { type: "start-install" }
   | { type: "install-status"; status: NativeUpdateStatus }
   | { type: "finish-install"; status?: NativeUpdateStatus }
@@ -140,7 +140,17 @@ export function reduceNativeChannel(
   switch (event.type) {
     case "sync": {
       const nextStatus = preserveNativeStatus(prev.status, event.status, false);
-      if (event.status.status === "ready" && (prev.kind === "idle" || prev.kind === "error"))
+      if (
+        event.status.status === "error" &&
+        event.status.code === "install_failed" &&
+        (prev.kind === "installing" ||
+          (prev.kind === "error" && prev.status.status === "available"))
+      )
+        return prev;
+      if (
+        (event.status.status === "ready" || event.status.status === "available") &&
+        (prev.kind === "idle" || prev.kind === "error")
+      )
         return { kind: "idle", status: nextStatus, noticeError: null };
       return { ...prev, status: nextStatus };
     }
@@ -155,10 +165,6 @@ export function reduceNativeChannel(
       const nextStatus = preserveNativeStatus(prev.status, event.status, true);
       if (event.status.status !== "error")
         return { kind: "idle", status: nextStatus, noticeError: null };
-      if (!event.manual)
-        return prev.kind === "error"
-          ? { ...prev, status: nextStatus }
-          : { kind: "idle", status: nextStatus, noticeError: null };
       const fallback =
         event.status.code === "updater_unavailable"
           ? pt("platform.updates.updaterUnavailable")
@@ -248,29 +254,10 @@ export function resolveNativeVersion(status: NativeUpdateStatus): string | null 
   return null;
 }
 
-export function resolveNativeAvailableVersion(
-  shell: NativeShell | null,
-  nativeSupported: boolean,
-  currentAppVersion: string,
-  latestVersion: string | null,
-): string | null {
-  const shellVersion = shell?.appVersion?.trim() || null;
-  if (!shellVersion || nativeSupported || isIosShell(shell)) return null;
-  const target = higherVersion(currentAppVersion, latestVersion);
-  return target && isNewerVersion(target, shellVersion) ? target : null;
-}
-
-export function resolveNativeAutoCheckTarget(
-  shell: NativeShell | null,
-  nativeSupported: boolean,
-  currentAppVersion: string,
-  hostAppVersion: string | undefined,
-  latestVersion: string | null,
-): string | null {
-  const shellVersion = shell?.appVersion?.trim() || null;
-  if (!nativeSupported || !shellVersion) return null;
-  const target = higherVersion(higherVersion(currentAppVersion, hostAppVersion), latestVersion);
-  return target && isNewerVersion(target, shellVersion) ? target : null;
+export function resolveNativeAvailableVersion(status: NativeUpdateStatus): string | null {
+  return status.status === "available" || status.status === "installing"
+    ? status.version.trim() || null
+    : null;
 }
 
 export function isNativeChannelBusy(channel: NativeChannelState): boolean {
@@ -301,9 +288,9 @@ export function resolveActiveNotices(input: {
   const list: AppUpdateNotice[] = [];
   if (input.bundleState === "native-update-required") list.push("native-update-required");
   if (input.nativeStatus.status === "ready") list.push("native-update-ready");
+  if (input.nativeAvailableVersion !== null) list.push("native-update-available");
   if (input.bundleState === "update-ready") list.push("update-ready");
   if (input.releaseAvailable) list.push("release-available");
-  if (input.nativeAvailableVersion !== null) list.push("native-update-available");
   return list;
 }
 
@@ -333,16 +320,19 @@ export function resolveOfferKey(notice: AppUpdateNotice | null, current: UpdateV
   return notice ? `${notice}:${current[NOTICE_FIELD[notice]] ?? ""}` : null;
 }
 
-export function formatAboutVersion(serverVersion: string, shell: NativeShell | null): string {
-  const clientVersion = shell?.appVersion?.trim() || null;
-  if (clientVersion && clientVersion !== serverVersion) {
-    return pt("platform.updates.aboutServerAndClient", { serverVersion, clientVersion });
-  }
-  return pt("platform.updates.aboutServerOnly", { serverVersion });
+export function formatAppVersion(shell: NativeShell | null): string | null {
+  const version = shell?.appVersion?.trim();
+  if (!version) return null;
+  return isIosShell(shell)
+    ? pt("platform.updates.iosVersion", { version })
+    : pt("platform.updates.clientVersionTitle", { version });
 }
 
-export function updateDotTone(notice: AppUpdateNotice | null): "accent" | "warn" | null {
-  if (!notice) return null;
+export function updateDotTone(
+  notice: AppUpdateNotice | null,
+  hostUpdate = false,
+): "accent" | "warn" | null {
+  if (!notice && !hostUpdate) return null;
   return notice === "native-update-required" ? "warn" : "accent";
 }
 
@@ -449,11 +439,9 @@ export function sidebarUpdateSpec(
       title: version
         ? pt("platform.updates.clientVersionTitle", { version })
         : pt("platform.updates.updateClientTitle"),
-      detail: version
-        ? pt("platform.updates.macAvailableDetailVersion", { version })
-        : pt("platform.updates.macAvailableDetail"),
+      detail: pt("platform.updates.macAvailableDetail"),
       command: null,
-      action: primary("open-releases"),
+      action: primary(hasNativeUpdater(shell) ? "install-native-update" : "open-releases"),
       secondaryAction: changelog(version),
     };
   }
@@ -517,6 +505,7 @@ export function classifyManualCheckResult(input: {
   if (
     input.nextState === "native-update-required" ||
     input.nextState === "native-update-ready" ||
+    input.nextState === "native-update-available" ||
     input.nextState === "update-ready"
   ) {
     return { outcome: "offered" };

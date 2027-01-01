@@ -179,6 +179,14 @@
     "message": "Check that",
     "description": "Heading for troubleshooting checklist after a failed host pairing attempt"
   },
+  "platform.setup.chooseDetail": {
+    "message": "You can change hosts later in Settings.",
+    "description": "Explains where to switch hosts after Mac setup"
+  },
+  "platform.setup.chooseHost": {
+    "message": "Where should agents run?",
+    "description": "Heading on first launch when no host is configured on Mac"
+  },
   "platform.setup.connect": {
     "message": "Connect",
     "description": "Primary submit button label on the host pairing screen"
@@ -187,9 +195,25 @@
     "message": "Pair this device with the computer running ren.",
     "description": "Subtitle on the iOS host pairing setup screen"
   },
+  "platform.setup.localDetail": {
+    "message": "Set up ren to work with files on this Mac.",
+    "description": "Description of the local host choice on Mac"
+  },
   "platform.setup.localHint": {
     "message": "Make sure ren is running on this Mac, then retry.",
     "description": "Hint shown on macOS when the bundled client cannot attach to ren on localhost"
+  },
+  "platform.setup.localSteps": {
+    "message": "With Node 22.18 or later installed, run these commands in Terminal in order. Then choose Retry.",
+    "description": "Instructions before running the two local setup commands"
+  },
+  "platform.setup.otherComputer": {
+    "message": "Connect to another computer",
+    "description": "Open the secure remote host pairing form"
+  },
+  "platform.setup.remoteDetail": {
+    "message": "Use an existing Mac or Linux host over HTTPS.",
+    "description": "Description of the remote host choice on Mac"
   },
   "platform.setup.stepDeviceDetail": {
     "message": "Sign in to the same Tailscale network, then paste the address here.",
@@ -239,27 +263,13 @@
     "message": "Couldn't reach ren",
     "description": "Heading shown when ren cannot reach the server during startup"
   },
-  "platform.updates.aboutServerAndClient": {
-    "message": "ren server v{serverVersion}, ren client v{clientVersion}",
-    "description": "Version summary showing both server and client versions when they differ",
+  "platform.updates.aboutVersion": {
+    "message": "ren v{version}",
+    "description": "Version of the running workspace shown in About",
     "placeholders": {
-      "serverVersion": {
+      "version": {
         "type": "string",
-        "description": "Host ren server version"
-      },
-      "clientVersion": {
-        "type": "string",
-        "description": "Native ren client version"
-      }
-    }
-  },
-  "platform.updates.aboutServerOnly": {
-    "message": "ren server v{serverVersion}",
-    "description": "Version summary showing only the host ren server version",
-    "placeholders": {
-      "serverVersion": {
-        "type": "string",
-        "description": "Host ren server version"
+        "description": "Displayed version number"
       }
     }
   },
@@ -300,12 +310,12 @@
     "description": "Update card detail when the host has a newer web bundle without a version string"
   },
   "platform.updates.bundleReadyDetailVersion": {
-    "message": "ren server is on v{version}. Reload to finish.",
+    "message": "Reload to use ren v{version}.",
     "description": "Update card detail when the host has a newer web bundle version",
     "placeholders": {
       "version": {
         "type": "string",
-        "description": "Host version"
+        "description": "Displayed version number"
       }
     }
   },
@@ -326,36 +336,40 @@
     "description": "Error title when checking native client updates fails"
   },
   "platform.updates.clientReadyDetail": {
-    "message": "ren client downloaded. Threads keep running.",
+    "message": "Restart the app to finish. Threads keep running.",
     "description": "Update card detail when downloaded native client version is unknown"
   },
   "platform.updates.clientReadyDetailVersion": {
-    "message": "ren client v{version} downloaded. Threads keep running.",
+    "message": "Restart to use v{version}. Threads keep running.",
     "description": "Update card detail with downloaded native client version",
     "placeholders": {
       "version": {
         "type": "string",
-        "description": "Downloaded client version"
+        "description": "Displayed version number"
       }
     }
   },
   "platform.updates.clientReadyTitle": {
-    "message": "ren client ready",
+    "message": "Mac app ready",
     "description": "Update card title when a native client update is downloaded and ready to restart"
   },
   "platform.updates.clientRequiredDetail": {
-    "message": "ren server requires a newer ren client.",
+    "message": "Your host requires a newer Mac app.",
     "description": "Update card detail when the host requires a newer desktop native client"
   },
   "platform.updates.clientVersionTitle": {
-    "message": "ren client v{version}",
+    "message": "Mac app v{version}",
     "description": "Update card title naming an available native client version",
     "placeholders": {
       "version": {
         "type": "string",
-        "description": "Available client version"
+        "description": "Displayed version number"
       }
     }
+  },
+  "platform.updates.hostAvailable": {
+    "message": "Host update available",
+    "description": "Update indicator on the Settings button, Hosts tab and About result"
   },
   "platform.updates.installFailed": {
     "message": "Couldn't install the app update.",
@@ -370,33 +384,33 @@
     "description": "Error when the host returns a malformed release check response"
   },
   "platform.updates.iosRequiredDetail": {
-    "message": "ren server needs a newer app. You can use ren in Safari now.",
+    "message": "Your host requires a newer app. You can use ren in Safari now.",
     "description": "Immediate alternative when the iOS app is incompatible"
   },
   "platform.updates.iosRequiredTitle": {
     "message": "Newer iOS app needed",
     "description": "Warning when the host requires a newer iOS app"
   },
-  "platform.updates.macAvailableDetail": {
-    "message": "Quit and reopen ren to update.",
-    "description": "Update card detail when a newer macOS client is available without a version string"
-  },
-  "platform.updates.macAvailableDetailVersion": {
-    "message": "Quit and reopen ren to update, or download v{version}.",
-    "description": "Update card detail when a newer macOS client version is available",
+  "platform.updates.iosVersion": {
+    "message": "iOS app v{version}",
+    "description": "Secondary app version shown beside TestFlight in About",
     "placeholders": {
       "version": {
         "type": "string",
-        "description": "Available client version"
+        "description": "Displayed version number"
       }
     }
+  },
+  "platform.updates.macAvailableDetail": {
+    "message": "Threads keep running while the app restarts.",
+    "description": "Reassurance before the user installs a Mac update"
   },
   "platform.updates.noNewerBuild": {
     "message": "No newer app build is published yet.",
     "description": "Notice when a manual native client install finds no newer release"
   },
   "platform.updates.npmUnreachable": {
-    "message": "Couldn't check for ren server updates",
+    "message": "Couldn't check for host updates",
     "description": "Error title when release check cannot reach npm"
   },
   "platform.updates.restartFailed": {
@@ -404,21 +418,21 @@
     "description": "Fallback error when restarting the native app fails"
   },
   "platform.updates.serverUpdateTitle": {
-    "message": "ren server update",
+    "message": "Host update",
     "description": "Update card title when a ren server update is available without a version string"
   },
   "platform.updates.serverVersionTitle": {
-    "message": "ren server v{version}",
+    "message": "Host update · v{version}",
     "description": "Update card title naming an available ren server version",
     "placeholders": {
       "version": {
         "type": "string",
-        "description": "Available ren server version"
+        "description": "Displayed version number"
       }
     }
   },
   "platform.updates.updateClientTitle": {
-    "message": "Update ren client",
+    "message": "Update the Mac app",
     "description": "Update card title prompting desktop users to update the native client"
   },
   "platform.updates.updaterUnavailable": {

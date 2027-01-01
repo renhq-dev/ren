@@ -7,7 +7,7 @@ import {
 } from "../../lib/pending";
 import { createManualUpdateCheck, type AppUpdatesStore } from "../../lib/platform/appUpdates";
 import {
-  formatAboutVersion,
+  formatAppVersion,
   formatBuildTooltip,
   formatManualCheckError,
   isIosShell,
@@ -45,6 +45,7 @@ export interface AboutViewProps {
   whatsNew?: ReleaseMetadata | null | undefined;
   whatsNewLoader?: WhatsNewLoader | undefined;
   onShowUpdateInSidebar: () => void;
+  onOpenHosts: () => void;
   onWhatsNewViewed?: () => void;
 }
 
@@ -53,6 +54,7 @@ export default function AboutView(props: AboutViewProps) {
   const whatsNew = createMemo(() =>
     props.whatsNew !== undefined ? props.whatsNew : __REN_WHATS_NEW_META__,
   );
+  const onOpenHosts = createMemo(() => props.onOpenHosts);
   const onShowUpdateInSidebar = createMemo(() => props.onShowUpdateInSidebar);
   const onWhatsNewViewed = createMemo(() => props.onWhatsNewViewed);
   const whatsNewHeadingId = createUniqueId();
@@ -77,10 +79,12 @@ export default function AboutView(props: AboutViewProps) {
   const buildTooltip = createMemo(() =>
     formatBuildTooltip(appUpdates().current.bundleId, appUpdates().current.builtAt),
   );
-  const serverVersion = createMemo(
-    () => appUpdates().hostManifest()?.appVersion ?? appUpdates().current.appVersion,
+  const workspaceVersion = createMemo(() => appUpdates().current.appVersion);
+  const appVersion = createMemo(() => formatAppVersion(appUpdates().shell));
+  const [checkedHost, setCheckedHost] = createSignal(false);
+  const hostOffer = createMemo(
+    () => checkedHost() && !visuallyChecking() && appUpdates().remoteHostUpdate(),
   );
-  const versionLabel = createMemo(() => formatAboutVersion(serverVersion(), appUpdates().shell));
   const errorFeedback = createMemo<Extract<ManualCheckFeedback, { kind: "error" }> | null>(() => {
     const current = check.feedback();
     return current.kind === "error" ? current : null;
@@ -120,9 +124,8 @@ export default function AboutView(props: AboutViewProps) {
       onShowUpdateInSidebar()();
       return;
     }
-    if (outcome === "up-to-date" || outcome === "error") {
-      setPendingCheckFocus(true);
-    }
+    setCheckedHost(outcome === "offered");
+    if (outcome) setPendingCheckFocus(true);
   };
 
   const checkButtonRef = ownedRef<HTMLButtonElement>((el) => {
@@ -142,23 +145,24 @@ export default function AboutView(props: AboutViewProps) {
       <SettingsScroll>
         <div class={list.list}>
           <div class={list.groupCard}>
-            <div class={list.row}>
+            <div class={`${list.row} ${styles.versionRow}`}>
               <div class={list.body}>
-                <span class={list.title} translate="no">
-                  ren
-                </span>
                 <span
-                  class={`${list.subtitle} ${styles.build}`}
+                  class={`${list.title} ${styles.build}`}
                   data-selectable="true"
                   data-tooltip={buildTooltip()}
+                  translate="no"
                 >
-                  {versionLabel()}
+                  {t("platform.updates.aboutVersion", { version: workspaceVersion() })}
                 </span>
-                <Show when={ios()}>
-                  <span>
-                    <InlineExternalLink href={TESTFLIGHT_URL} muted>
-                      {t("platform.updates.actionOpenTestFlight")}
-                    </InlineExternalLink>
+                <Show when={appVersion() || ios()}>
+                  <span class={`${list.subtitle} ${styles.metadata}`}>
+                    {appVersion()}
+                    <Show when={ios()}>
+                      <InlineExternalLink href={TESTFLIGHT_URL} muted>
+                        {t("platform.updates.actionOpenTestFlight")}
+                      </InlineExternalLink>
+                    </Show>
                   </span>
                 </Show>
               </div>
@@ -200,6 +204,16 @@ export default function AboutView(props: AboutViewProps) {
                 </span>
               </Button>
             </div>
+            <Show when={hostOffer()}>
+              <div class={list.row}>
+                <span class={list.body} role="status">
+                  {t("platform.updates.hostAvailable")}
+                </span>
+                <Button variant="secondary" size="sm" onClick={() => onOpenHosts()()}>
+                  {t("chrome.notice.openHosts")}
+                </Button>
+              </div>
+            </Show>
           </div>
           <Show when={visibleError()}>
             {(err) => (
@@ -231,7 +245,7 @@ export default function AboutView(props: AboutViewProps) {
           >
             {(meta) => {
               const releaseDate = createMemo(() => formatWhatsNewDate(meta().date));
-              const versionSkewed = createMemo(() => meta().version !== serverVersion());
+              const versionSkewed = createMemo(() => meta().version !== workspaceVersion());
               const changelogHref = createMemo(() => changelogUrlForVersion(meta().version));
 
               return (

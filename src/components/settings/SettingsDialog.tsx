@@ -377,6 +377,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 isMobile={props.isMobile}
                 view={props.tab}
                 schedulesRunning={schedulesRunning()}
+                hostUpdate={props.appUpdates.remoteHostUpdate()}
                 hostScope={props.hostScope}
                 disabled={busy()}
                 onSelect={requestTab}

@@ -895,10 +895,17 @@ export const catalog: CompiledCatalog = {
   "platform.setup.checksTitle": "以下を確認してください",
   "platform.setup.checkTailscale":
     "このデバイスとホストの両方で Tailscale が同じネットワークに接続されていること。",
+  "platform.setup.chooseDetail": "ホストは後から設定で変更できます。",
+  "platform.setup.chooseHost": "エージェントをどこで実行しますか？",
   "platform.setup.connect": "接続",
   "platform.setup.detail": "ren が動作しているコンピュータとこのデバイスをペアリングします。",
+  "platform.setup.localDetail": "この Mac のファイルを扱えるように ren を設定します。",
   "platform.setup.localHint":
     "この Mac で ren が実行されていることを確認してから再試行してください。",
+  "platform.setup.localSteps":
+    "Node 22.18 以降をインストールし、ターミナルで次のコマンドを順に実行してから、再試行してください。",
+  "platform.setup.otherComputer": "ほかのコンピュータに接続",
+  "platform.setup.remoteDetail": "既存の Mac または Linux ホストに HTTPS で接続します。",
   "platform.setup.stepDeviceDetail":
     "同じ Tailscale ネットワークにサインインし、ここにアドレスを貼り付けます。",
   "platform.setup.stepDeviceTitle": "このデバイスで",
@@ -914,9 +921,7 @@ export const catalog: CompiledCatalog = {
   "platform.splash.unreachableDetail":
     "プライマリホストで ren が実行されていることを確認してから再試行してください。",
   "platform.splash.unreachableTitle": "ren に接続できませんでした",
-  "platform.updates.aboutServerAndClient":
-    "ren server v{serverVersion}、ren client v{clientVersion}",
-  "platform.updates.aboutServerOnly": "ren server v{serverVersion}",
+  "platform.updates.aboutVersion": "ren v{version}",
   "platform.updates.actionCopyCommand": "コマンドをコピー",
   "platform.updates.actionInstallAndRestart": "インストールして再起動",
   "platform.updates.actionOpenSafari": "Safari で開く",
@@ -926,34 +931,33 @@ export const catalog: CompiledCatalog = {
   "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "新機能",
   "platform.updates.bundleReadyDetail": "再読み込みして完了します。",
-  "platform.updates.bundleReadyDetailVersion":
-    "ren server は v{version} です。再読み込みして完了します。",
+  "platform.updates.bundleReadyDetailVersion": "再読み込みすると ren v{version} を使用できます。",
   "platform.updates.bundleReadyTitle": "アップデートの準備完了",
   "platform.updates.checkFailedTitle": "アップデートを確認できませんでした",
   "platform.updates.checkNativeFailed": "アプリのアップデートを確認できませんでした。",
   "platform.updates.checkNativeFailedTitle": "アプリのアップデートを確認できませんでした",
-  "platform.updates.clientReadyDetail":
-    "ren client をダウンロードしました。スレッドはそのまま動き続けます。",
+  "platform.updates.clientReadyDetail": "アプリを再起動して完了します。スレッドは動作し続けます。",
   "platform.updates.clientReadyDetailVersion":
-    "ren client v{version} をダウンロードしました。スレッドはそのまま動き続けます。",
-  "platform.updates.clientReadyTitle": "ren client の準備完了",
-  "platform.updates.clientRequiredDetail": "ren server にはより新しい ren client が必要です。",
-  "platform.updates.clientVersionTitle": "ren client v{version}",
+    "再起動すると v{version} を使用できます。スレッドは動作し続けます。",
+  "platform.updates.clientReadyTitle": "Mac アプリの準備完了",
+  "platform.updates.clientRequiredDetail":
+    "このホストには新しいバージョンの Mac アプリが必要です。",
+  "platform.updates.clientVersionTitle": "Mac アプリ v{version}",
+  "platform.updates.hostAvailable": "ホストのアップデートがあります",
   "platform.updates.installFailed": "アプリのアップデートをインストールできませんでした。",
   "platform.updates.invalidManifest": "バンドルマニフェストが無効です",
   "platform.updates.invalidReleaseCheck": "リリース確認の応答が無効です",
   "platform.updates.iosRequiredDetail":
-    "ren server にはより新しいアプリが必要です。Safari なら今すぐ ren を使えます。",
+    "このホストには新しいアプリが必要です。Safari で今すぐ ren を使用できます。",
   "platform.updates.iosRequiredTitle": "新しい iOS アプリが必要です",
-  "platform.updates.macAvailableDetail": "アップデートするには ren を終了して開き直してください。",
-  "platform.updates.macAvailableDetailVersion":
-    "アップデートするには ren を終了して開き直すか、v{version} をダウンロードしてください。",
+  "platform.updates.iosVersion": "iOS アプリ v{version}",
+  "platform.updates.macAvailableDetail": "アプリの再起動中もスレッドは動作し続けます。",
   "platform.updates.noNewerBuild": "より新しいアプリビルドはまだ公開されていません。",
-  "platform.updates.npmUnreachable": "ren server のアップデートを確認できませんでした",
+  "platform.updates.npmUnreachable": "ホストのアップデートを確認できませんでした",
   "platform.updates.restartFailed": "ren を再起動できませんでした。",
-  "platform.updates.serverUpdateTitle": "ren server のアップデート",
-  "platform.updates.serverVersionTitle": "ren server v{version}",
-  "platform.updates.updateClientTitle": "ren client をアップデート",
+  "platform.updates.serverUpdateTitle": "ホストの更新",
+  "platform.updates.serverVersionTitle": "ホストの更新 · v{version}",
+  "platform.updates.updateClientTitle": "Mac アプリをアップデート",
   "platform.updates.updaterUnavailable":
     "アプリアップデーターを利用できません。リリースページからダウンロードしてください。",
   "rightSidebar.actions.retry": "再試行",

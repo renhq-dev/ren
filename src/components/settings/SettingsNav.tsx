@@ -13,6 +13,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { HostGlyph } from "../ui/HostGlyph";
+import { StatusDot } from "../ui/StatusDot";
 import { LiveDot } from "../ui/LiveDot";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Select } from "../ui/Select";
@@ -43,15 +44,20 @@ function TabIcon(props: { tab: SettingsPage; size: number }) {
   return <Icon size={props.size} strokeWidth={props.size >= 17 ? 2 : 1.85} aria-hidden="true" />;
 }
 
-function ScheduleBadge(props: { tab: SettingsPage; running: boolean }) {
-  const label = createMemo(
-    () => props.tab === "schedules" && props.running && t("settings.schedules.liveBadge"),
+function TabBadge(props: { tab: SettingsPage; running: boolean; hostUpdate: boolean | undefined }) {
+  const host = createMemo(() => props.tab === "hosts" && props.hostUpdate);
+  const label = createMemo(() =>
+    host()
+      ? t("platform.updates.hostAvailable")
+      : props.tab === "schedules" && props.running && t("settings.schedules.liveBadge"),
   );
   return (
     <Show when={label()}>
       {(label) => (
         <span class={styles.mark} role="img" aria-label={label()} data-tooltip={label()}>
-          <LiveDot />
+          <Show when={host()} fallback={<LiveDot />}>
+            <StatusDot tone="accent" />
+          </Show>
         </span>
       )}
     </Show>
@@ -110,6 +116,7 @@ function HostScopePicker(props: {
 
 interface SettingsNavProps {
   schedulesRunning: boolean;
+  hostUpdate?: boolean;
   hostScope?: SettingsHostScope | null;
   onSelect: (tab: SettingsPage) => void;
 }
@@ -162,7 +169,7 @@ function RailGroup(props: RailProps & { group: "app" | "host"; tabStop: Settings
           >
             <TabIcon tab={tab} size={14} />
             <span class={styles.label}>{settingsTabLabel(tab)}</span>
-            <ScheduleBadge tab={tab} running={props.schedulesRunning} />
+            <TabBadge tab={tab} running={props.schedulesRunning} hostUpdate={props.hostUpdate} />
           </BaseButton>
         )}
       </For>
@@ -302,7 +309,7 @@ function IndexGroup(props: SettingsNavProps & { group: keyof typeof SETTINGS_GRO
               <span class={list.body}>
                 <span class={list.title}>{settingsTabLabel(tab)}</span>
               </span>
-              <ScheduleBadge tab={tab} running={props.schedulesRunning} />
+              <TabBadge tab={tab} running={props.schedulesRunning} hostUpdate={props.hostUpdate} />
               <Show when={tab === "about"}>
                 <span class={list.state} translate="no">{`v${__REN_VERSION__}`}</span>
               </Show>

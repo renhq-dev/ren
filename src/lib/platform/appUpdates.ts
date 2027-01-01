@@ -1,4 +1,5 @@
 import type { StoreAccessors } from "../storeAccessors";
+import { isLoopbackHost } from "./devServer";
 import { errorText } from "../errorText";
 import { createMemo, createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
 import { parseBundleManifest, type BundleManifest } from "./bundleManifest";
@@ -7,6 +8,7 @@ import {
   checkNativeUpdate,
   getNativeUpdateStatus,
   hasNativeUpdater,
+  installNativeUpdate as installApp,
   relaunchNativeApp,
   type NativeShell,
   type NativeUpdateStatus,
@@ -28,7 +30,6 @@ import {
   reduceNativeChannel,
   reduceReleaseChannel,
   resolveActiveNotices,
-  resolveNativeAutoCheckTarget,
   resolveNativeAvailableVersion,
   resolveNativeVersion,
   resolveOfferKey,
@@ -100,14 +101,14 @@ interface AppUpdatesOptions {
   current: BundleManifest;
   shell: NativeShell | null;
   autoCheck: boolean;
+  hostname?: string;
   fetchManifest?: ((options?: UpdateFetchOptions) => Promise<BundleManifest>) | undefined;
   fetchRelease?:
     | ((force: boolean, options?: UpdateFetchOptions) => Promise<ReleaseCheck>)
     | undefined;
   getNativeUpdateStatus?: (() => Promise<NativeUpdateStatus | null>) | undefined;
-  checkNativeUpdate?:
-    | ((options?: { automatic?: boolean }) => Promise<NativeUpdateStatus | null>)
-    | undefined;
+  checkNativeUpdate?: typeof checkNativeUpdate | undefined;
+  installNativeUpdate?: typeof installApp | undefined;
   relaunchNativeApp?: (() => Promise<void>) | undefined;
   now?: (() => number) | undefined;
   reload?: (() => void) | undefined;
@@ -126,13 +127,18 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     ((force: boolean, fetchOptions?: UpdateFetchOptions) =>
       fetchReleaseCheck(force, undefined, { ...fetchOptions, signal }));
   const nativeSupported = hasNativeUpdater(options.shell);
+  const localHost =
+    !isIosShell(options.shell) &&
+    isLoopbackHost(
+      options.hostname ?? (typeof window === "undefined" ? "localhost" : window.location.hostname),
+    );
   const readNativeStatus =
-    options.getNativeUpdateStatus ?? (nativeSupported ? () => getNativeUpdateStatus() : null);
+    options.getNativeUpdateStatus ??
+    (options.shell?.commands?.includes("native_update_status") ? getNativeUpdateStatus : null);
   const triggerNativeCheck =
-    options.checkNativeUpdate ??
-    (nativeSupported ? (opts?: { automatic?: boolean }) => checkNativeUpdate(opts) : null);
-  const relaunchNative =
-    options.relaunchNativeApp ?? (nativeSupported ? () => relaunchNativeApp() : null);
+    options.checkNativeUpdate ?? (nativeSupported ? checkNativeUpdate : null);
+  const triggerInstall = options.installNativeUpdate ?? (nativeSupported ? installApp : null);
+  const relaunchNative = options.relaunchNativeApp ?? relaunchNativeApp;
   const now = options.now ?? Date.now;
   let latestBundle: BundleChannelState = { kind: "idle" };
   let latestRelease: ReleaseChannelState = { kind: "idle", latestVersion: null };
@@ -200,7 +206,6 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   let dismissSeq = 0;
   let manifestSeq = 0;
   let appliedManifestSeq = 0;
-  let autoCheckedNativeVersion: string | null = null;
   let inFlight: Promise<CheckOutcome> | null = null;
   let lastAttemptAt: number | null = null;
 
@@ -217,12 +222,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       bundleId: host?.bundleId ?? null,
       releaseVersion,
       nativeVersion: resolveNativeVersion(native.status),
-      nativeAvailableVersion: resolveNativeAvailableVersion(
-        options.shell,
-        nativeSupported,
-        options.current.appVersion,
-        releaseVersion,
-      ),
+      nativeAvailableVersion: resolveNativeAvailableVersion(native.status),
     };
     const serverUpdateVersion = hasReleaseUpdate(
       options.current.appVersion,
@@ -234,12 +234,17 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     const active = resolveActiveNotices({
       bundleState: bundle.kind,
       nativeStatus: native.status,
-      releaseAvailable: !isIosShell(options.shell) && serverUpdateVersion !== null,
+      releaseAvailable: serverUpdateVersion !== null,
       nativeAvailableVersion: versions.nativeAvailableVersion,
     });
     return {
       state: active[0] ?? bundle.kind,
-      notice: active.find((notice) => !isNoticeDismissed(notice, dismissed, versions)) ?? null,
+      notice:
+        active.find(
+          (notice) =>
+            (notice !== "release-available" || localHost) &&
+            !isNoticeDismissed(notice, dismissed, versions),
+        ) ?? null,
       versions,
       serverUpdateVersion,
     };
@@ -259,38 +264,18 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     dispatchNative({ type: "sync", status: next });
   };
 
-  const requestNativeCheck = async (automatic = false): Promise<NativeUpdateStatus | null> => {
+  const requestNativeCheck = async (): Promise<NativeUpdateStatus | null> => {
     if (!triggerNativeCheck) return null;
     const seq = nativeActionSeq;
     dispatchNative({ type: "start-check" });
     try {
-      return await triggerNativeCheck(automatic ? { automatic: true } : undefined).catch((err) => ({
+      return await triggerNativeCheck().catch((err) => ({
         status: "error" as const,
         message: errorText(err, { fallback: pt("platform.updates.checkNativeFailed") }),
       }));
     } finally {
       if (seq === nativeActionSeq) dispatchNative({ type: "end-check" });
     }
-  };
-
-  const maybeAutoCheckNative = () => {
-    if (signal.aborted || !options.autoCheck || !triggerNativeCheck) return;
-    if (latestManualCheck.checking) return;
-    const target = resolveNativeAutoCheckTarget(
-      options.shell,
-      nativeSupported,
-      options.current.appVersion,
-      manifestOf(latestBundle)?.appVersion,
-      latestRelease.latestVersion,
-    );
-    if (!target || target === autoCheckedNativeVersion) return;
-    if (isNativeChannelBusy(latestNative) || latestNative.status.status === "ready") return;
-    autoCheckedNativeVersion = target;
-    const seq = ++nativeActionSeq;
-    void requestNativeCheck(true).then((result) => {
-      if (!result || seq !== nativeActionSeq) return;
-      dispatchNative({ type: "apply-check", status: result, manual: false });
-    });
   };
 
   const requestRelease = async (force: boolean): Promise<() => void> => {
@@ -359,7 +344,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     apply(outcome, true);
     applyRelease();
     if (nativeOutcome && nativeSeq === nativeActionSeq) {
-      dispatchNative({ type: "apply-check", status: nativeOutcome, manual: true });
+      dispatchNative({ type: "apply-check", status: nativeOutcome });
     }
     if (dismissSeq === startDismissSeq) {
       const releaseIsFailed = latestRelease.kind === "error";
@@ -376,7 +361,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   };
 
   const relaunchApp = async () => {
-    if (latestNative.kind === "installing" || !relaunchNative) return;
+    if (latestNative.kind === "installing") return;
     nativeActionSeq++;
     dispatchNative({ type: "start-install" });
     try {
@@ -391,50 +376,52 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   };
 
   const installNativeUpdate = async () => {
-    if (latestNative.kind === "installing" || !triggerNativeCheck || !relaunchNative) return;
+    if (latestNative.kind === "installing" || latestNative.status.status === "installing") return;
+    if (latestNative.status.status === "ready") {
+      await relaunchApp();
+      return;
+    }
+    if (!triggerNativeCheck || !triggerInstall) return;
     nativeActionSeq++;
+    let offer = latestNative.status;
     dispatchNative({ type: "start-install" });
     try {
-      if (latestNative.status.status === "ready") {
-        await relaunchNative();
-        dispatchNative({ type: "finish-install" });
-        return;
+      const checked = offer.status === "available" ? offer : await triggerNativeCheck();
+      if (checked?.status === "available") {
+        if (signal.aborted) return;
+        offer = checked;
+        dispatchNative({ type: "install-status", status: checked });
       }
-      const result = await triggerNativeCheck();
+      const result = checked?.status === "available" ? await triggerInstall() : checked;
       if (signal.aborted) return;
-      if (!result) {
-        dispatchNative({
-          type: "install-notice",
-          message: pt("platform.updates.updaterUnavailable"),
-        });
-        return;
-      }
-      dispatchNative({ type: "install-status", status: result });
-      if (result.status === "ready") {
-        await relaunchNative();
+      if (result?.status === "ready") {
+        if (checked?.status === "ready") await relaunchNative();
         dispatchNative({ type: "finish-install", status: result });
         return;
       }
-      if (result.status === "error") {
+      if (result?.status === "error") {
         const fallback =
           result.code === "updater_unavailable"
             ? pt("platform.updates.updaterUnavailable")
             : pt("platform.updates.installFailed");
         dispatchNative({
           type: "install-error",
-          status: result,
+          status: offer.status === "available" ? offer : result,
           message: result.message.trim() || fallback,
         });
         return;
       }
       dispatchNative({
         type: "install-notice",
-        status: result,
-        message: pt("platform.updates.noNewerBuild"),
+        status: result ?? offer,
+        message: result
+          ? pt("platform.updates.noNewerBuild")
+          : pt("platform.updates.updaterUnavailable"),
       });
     } catch (err) {
       dispatchNative({
         type: "install-error",
+        status: offer,
         message: errorText(err, { fallback: pt("platform.updates.installFailed") }),
       });
     }
@@ -467,7 +454,6 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
   const checkManifestNow = async () => {
     if (!options.autoCheck) return;
     apply(await request(true), false);
-    maybeAutoCheckNative();
   };
 
   const checkInBackground = async () => {
@@ -478,7 +464,6 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     apply(await request(true), false);
     (await release)();
     await native;
-    maybeAutoCheckNative();
   };
 
   return {
@@ -491,6 +476,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     error,
     latestVersion,
     serverUpdateVersion: () => view().serverUpdateVersion,
+    remoteHostUpdate: () => !localHost && view().serverUpdateVersion !== null,
     releaseFailed,
     nativeUpdateStatus,
     nativeVersion: () => view().versions.nativeVersion,

@@ -110,6 +110,54 @@ describe("ServerSetup", () => {
     expect(splash.textContent).toContain("probe failed: connect ECONNREFUSED 127.0.0.1:5173");
   });
 
+  it("shows Mac setup instructions only on request and pairs by HTTPS without starting a local host", async () => {
+    attachLocal.mockRejectedValue(
+      decodeSetupError({
+        code: "local_server_not_installed",
+        params: { installCommand: "install ren", serviceCommand: "start ren" },
+      }),
+    );
+    const replace = vi.fn();
+    vi.stubGlobal("location", { replace });
+    try {
+      localStorage.setItem(SERVER_URL_KEY, "https://other.example");
+      dispose = render(() => <ServerSetup screen="local" />, document.body);
+      const button = (label: string) =>
+        [...document.querySelectorAll("button")].find((el) => el.textContent.includes(label))!;
+      await vi.waitFor(() => expect(button("Use this Mac")).toBeDefined());
+      expect(document.querySelector("code")).toBeNull();
+      button("Use this Mac").click();
+      flushSync();
+      expect([...document.querySelectorAll("code")].map((el) => el.textContent)).toEqual([
+        "install ren",
+        "start ren",
+      ]);
+      button("Back").click();
+      flushSync();
+      button("Connect to another computer").click();
+      flushSync();
+      const input = document.querySelector("input")!;
+      expect(document.activeElement).toBe(input);
+      const submit = (address: string) => {
+        input.value = address;
+        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        flushSync();
+        document
+          .querySelector("form")!
+          .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+      };
+      submit("http://studio.local");
+      expect(probe).not.toHaveBeenCalled();
+      submit("https://studio.local:5181/");
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("https://studio.local:5181"));
+      expect(probe.mock.calls).toEqual([["https://studio.local:5181"]]);
+      expect(localStorage.getItem(SERVER_URL_KEY)).toBe("https://other.example");
+      expect(attachLocal.mock.calls).toEqual([[false]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("retries the saved Mac primary and returns to the local service only on request", async () => {
     document.body.innerHTML = '<div id="ren-boot-splash"><div class="ren-boot-anchor"></div></div>';
     const unavailable = decodeSetupError({
@@ -123,13 +171,19 @@ describe("ServerSetup", () => {
     const replace = vi.fn();
     vi.stubGlobal("location", { replace });
     try {
-      dispose = render(() => <ServerSetup screen="local" />, document.createElement("div"));
-      const buttons = () => document.querySelectorAll<HTMLButtonElement>("#ren-boot-splash button");
-      await vi.waitFor(() => expect(buttons()).toHaveLength(2));
+      dispose = render(() => <ServerSetup screen="local" />, document.body);
+      const buttons = () => document.querySelectorAll<HTMLButtonElement>("main button");
+      await vi.waitFor(() => expect(buttons()).toHaveLength(3));
+      buttons()[1]!.click();
+      flushSync();
+      expect(document.activeElement).toBe(document.querySelector("input"));
+      document.querySelector<HTMLButtonElement>("form button")!.click();
+      flushSync();
+      expect(attachLocal).toHaveBeenCalledOnce();
       buttons()[0]!.click();
       flushSync();
-      await vi.waitFor(() => expect(buttons()).toHaveLength(2));
-      buttons()[1]!.click();
+      await vi.waitFor(() => expect(buttons()[2]?.disabled).toBe(false));
+      buttons()[2]!.click();
       await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("http://127.0.0.1:5173"));
       expect(attachLocal.mock.calls).toEqual([[false], [false], [true]]);
     } finally {
@@ -265,12 +319,12 @@ describe("ServerSetup", () => {
       )
       .mockRejectedValueOnce(new Error("Unavailable"));
     const open = vi.spyOn(window, "open").mockReturnValue(null);
-    dispose = render(() => <ServerSetup screen="local" />, document.createElement("div"));
-    const buttons = () => document.querySelectorAll<HTMLButtonElement>("#ren-boot-splash button");
-    await vi.waitFor(() => expect(buttons()).toHaveLength(2));
+    dispose = render(() => <ServerSetup screen="local" />, document.body);
+    const buttons = () => document.querySelectorAll<HTMLButtonElement>("main button");
+    await vi.waitFor(() => expect(buttons()).toHaveLength(3));
     buttons()[0]!.click();
     expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
-    buttons()[1]!.click();
+    buttons()[2]!.click();
     expect(attachLocal).toHaveBeenLastCalledWith(true);
   });
 
@@ -279,7 +333,7 @@ describe("ServerSetup", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     dispose = render(() => <ServerSetup screen="local" />, document.body);
     await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("BUTTON"));
-    document.querySelector("button")!.click();
+    document.querySelector<HTMLButtonElement>("main button:focus")!.click();
     flushSync();
     expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
     expect(attachLocal).toHaveBeenCalledOnce();
