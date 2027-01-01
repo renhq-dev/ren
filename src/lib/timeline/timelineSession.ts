@@ -345,14 +345,22 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     });
   };
 
-  const resumeShown = (threadId: string, cached: CachedTimeline): boolean => {
-    const firstKey = untrack(items)[0]?.key;
+  const resumeShown = (session: LoadSession, cached: CachedTimeline | undefined) => {
+    const { threadId } = session;
+    const visible = untrack(items);
+    if (!visible.length) {
+      if (session.error === null && cached?.items.length !== 0) return false;
+      wait = null;
+      phase.resume();
+      return true;
+    }
+    if (!cached) return false;
+    const firstKey = visible[0]?.key;
     const start = cached.items.findIndex((item) => item.key === firstKey);
     if (start < 0) return false;
     adoptCache(threadId, cached);
     bufferedOlder = cached.items.slice(0, start);
     wait = null;
-
     let committed: TimelineItem[] = [];
     setItems((prev) => {
       committed = reconcileTimelineItems(prev, cached.items.slice(start));
@@ -361,7 +369,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     syncOlderAvailability();
     phase.resume();
     confirmOptimistic(threadId, committed);
-
     return true;
   };
 
@@ -443,8 +450,20 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     return committed;
   };
 
-  const showingReadyThread = (threadId: string) =>
-    untrack(ready) && !untrack(switching) && untrack(renderedThreadId) === threadId;
+  const landLive = (threadId: string, entries: readonly PendingLiveEntry[], snapshot?: boolean) => {
+    if (!untrack(ready) || untrack(switching) || untrack(renderedThreadId) !== threadId)
+      return undefined;
+    return view.landLive?.(
+      threadId,
+      entries.map(({ item }) => item),
+      snapshot,
+    );
+  };
+
+  const preserveReadingPosition = (update: () => void, config?: { flush?: boolean }) => {
+    if (!view.isStuck() && view.holdReadingAnchor) view.holdReadingAnchor(update, config);
+    else update();
+  };
 
   const flushPendingLive = (session: LoadSession) => {
     cancelSwitchHold();
@@ -456,12 +475,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const batchEntries = pendingLive;
     pendingLive = [];
     let nextStreamingKey: string | null | undefined;
-    const landed = showingReadyThread(session.threadId)
-      ? view.landLive?.(
-          session.threadId,
-          batchEntries.map(({ item }) => item),
-        )
-      : undefined;
+    const landed = landLive(session.threadId, batchEntries);
 
     commitItems(session, (prev) => {
       const applied = applyLiveBatch(prev, batchEntries);
@@ -723,11 +737,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       expandedOlder ||= previousExpansion;
       syncOlderAvailability();
       phase.stopLoading();
-    } else if (usableCache && returning && resumeShown(threadId, cached)) {
-      reportReady(threadId);
-    } else if (returning && !hasRows && (session.error !== null || cached?.items.length === 0)) {
-      wait = null;
-      phase.resume();
+    } else if (returning && resumeShown(session, cached)) {
       reportReady(threadId);
     } else if (usableCache) {
       if (untrack(stage.holding)) holdForStage(session, cached);
@@ -836,13 +846,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             reportedReadyThreadId !== threadId ||
             (untrack(items).length === 0 && session.error !== null)));
       const landed =
-        !wasInitial && candidates.length && showingReadyThread(threadId)
-          ? view.landLive?.(
-              threadId,
-              candidates.map(({ item }) => item),
-              true,
-            )
-          : undefined;
+        !wasInitial && candidates.length ? landLive(threadId, candidates, true) : undefined;
       confirmedEpoch = epoch;
       confirmedMaxSeq = snapMaxSeq;
       session.state = "ready";
@@ -904,9 +908,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         setHistoryVersion(`${threadId}:${epoch}:${snapMaxSeq}`);
         flush();
       };
-      if (!needsReveal && !view.isStuck() && view.holdReadingAnchor)
-        view.holdReadingAnchor(commitAndFlush);
-      else commitAndFlush();
+      if (needsReveal) commitAndFlush();
+      else preserveReadingPosition(commitAndFlush);
       setHydratingSnapshot(false);
 
       if (needsReveal) {
@@ -1032,7 +1035,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             const floor = currentTimelineFloor();
             commitPendingLive();
             const nextPending = inner.type !== "turn_failed" && Boolean(inner.nextTurnPending);
-            const settleTurn = () => {
+            preserveReadingPosition(() => {
               setTurnFloor(floor);
               setStreamingItemKey(null);
               setTurnCompletions((n) => n + 1);
@@ -1042,9 +1045,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
                 clearStartingIfSettled(threadId);
                 options.onTurnStatusChange(inner.type === "turn_failed" ? "error" : "idle");
               }
-            };
-            if (!view.isStuck() && view.holdReadingAnchor) view.holdReadingAnchor(settleTurn);
-            else settleTurn();
+            });
             refreshTail(false);
             return;
           }
@@ -1188,13 +1189,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       if (isTurnActive(s)) {
         if (id) options.optimistic()?.clearStarting(id);
       } else if (s) {
-        const settle = () => {
-          setStreamBusy(false);
-          setStreamingItemKey(null);
-        };
-        if (!view.isStuck() && view.holdReadingAnchor)
-          view.holdReadingAnchor(settle, { flush: false });
-        else settle();
+        preserveReadingPosition(
+          () => {
+            setStreamBusy(false);
+            setStreamingItemKey(null);
+          },
+          { flush: false },
+        );
       }
     },
   );
