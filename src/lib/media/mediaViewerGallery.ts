@@ -53,10 +53,6 @@ function isAllowedVideoSource(el: HTMLElement): boolean {
   return true;
 }
 
-function isZoomableVideo(el: Element | null | undefined): el is HTMLElement {
-  return Boolean(el && isAllowedVideoSource(el as HTMLElement));
-}
-
 export function imageZoomLabel(alt?: string | null): string {
   const label = alt?.trim();
   return label ? t("timeline.media.viewTarget", { label }) : t("timeline.media.viewImage");
@@ -82,7 +78,7 @@ export function resolveZoomableMedia(target: Element | null): HTMLElement | null
   const img = resolveZoomableImage(target);
   if (img) return img;
   const video = target.closest<HTMLElement>(GALLERY_VIDEO);
-  return isZoomableVideo(video) ? video : null;
+  return video && isAllowedVideoSource(video) ? video : null;
 }
 
 function isHtmlImage(node: HTMLElement): node is HTMLImageElement {

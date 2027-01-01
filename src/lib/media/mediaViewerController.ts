@@ -39,6 +39,15 @@ import { createMediaViewerGestures } from "./mediaViewerGestures";
 
 type MediaViewerPanDirection = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
+type ZoomAction = "in" | "out" | "fit";
+const zoomKeys = new Map<string, ZoomAction>([
+  ["+", "in"],
+  ["=", "in"],
+  ["-", "out"],
+  ["_", "out"],
+  ["0", "fit"],
+]);
+
 interface MediaViewerControllerInput {
   image: () => MediaViewerItem | null;
   items: () => readonly MediaViewerItem[] | undefined;
@@ -248,10 +257,8 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     { defer: true },
   );
 
-  const onWindowBlur = () => gestures.cancelActivePointers();
-
   window.addEventListener("resize", stage.invalidateStage);
-  window.addEventListener("blur", onWindowBlur);
+  window.addEventListener("blur", gestures.cancelActivePointers);
   const stopVisibility = onVisibilityChange((hidden) => {
     if (hidden) gestures.cancelActivePointers();
   });
@@ -262,7 +269,7 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     stage.pauseVideos();
     transitions.restoreConcealer();
     window.removeEventListener("resize", stage.invalidateStage);
-    window.removeEventListener("blur", onWindowBlur);
+    window.removeEventListener("blur", gestures.cancelActivePointers);
     stopVisibility();
     stopViewport();
   });
@@ -280,20 +287,15 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     commitView(next);
   };
 
-  const zoomIn = (animate = true) => {
-    if (!canZoom()) return;
-    gestures.zoomAtCenter(KEY_ZOOM_STEP, animate);
-  };
-
-  const zoomOut = (animate = true) => {
-    if (!canZoom()) return;
-    gestures.zoomAtCenter(1 / KEY_ZOOM_STEP, animate);
-  };
-
-  const resetZoom = (animate = true) => {
-    if (!canZoom()) return;
-    if (animate) glideTo(FIT_VIEW);
-    else commitImmediate(FIT_VIEW);
+  const zoom = (action: ZoomAction, animate: boolean) => {
+    if (!canZoom()) return false;
+    if (action === "fit") {
+      if (animate) glideTo(FIT_VIEW);
+      else commitImmediate(FIT_VIEW);
+    } else {
+      gestures.zoomAtCenter(action === "in" ? KEY_ZOOM_STEP : 1 / KEY_ZOOM_STEP, animate);
+    }
+    return true;
   };
 
   const canPan = (direction: MediaViewerPanDirection): boolean => {
@@ -307,13 +309,14 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
   };
 
   const panBy = (direction: MediaViewerPanDirection, animate = true) => {
-    if (!canZoom()) return;
+    if (!canZoom()) return false;
     const targetView = zoomSpring.isRunning() ? untrack(view) : pose.current;
-    if (!isZoomed(targetView)) return;
+    if (!isZoomed(targetView)) return false;
     const next = panByKey(targetView, direction, stage.viewport());
-    if (!next) return;
+    if (!next) return false;
     if (animate) glideTo(next);
     else commitImmediate(next);
+    return true;
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -326,63 +329,38 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
       untrack(closing)
     )
       return;
-    const target = e.target as HTMLElement | null;
-    const videoTarget = Boolean(target?.closest("video"));
-    const videoSlide = activeIsVideo();
+    const target = e.target instanceof Element ? e.target : null;
     if (e.key === " ") {
       if (target?.closest("button, a, input, textarea, select, video")) return;
       e.preventDefault();
       if (e.repeat) return;
-      if (videoSlide) {
-        const video = stage.activeVideoEl();
-        if (video) {
-          if (video.paused) void video.play().catch(() => {});
-          else video.pause();
-        }
+      if (!activeIsVideo()) {
+        requestClose();
         return;
       }
-      requestClose();
+      const video = stage.activeVideoEl();
+      if (video?.paused) void video.play().catch(() => {});
+      else video?.pause();
       return;
     }
-    if (videoTarget) return;
+    if (target?.closest("video")) return;
+    const { key } = e;
     if (
-      !videoSlide &&
       !e.shiftKey &&
-      !transitions.revealPending() &&
-      (e.key === "ArrowLeft" ||
-        e.key === "ArrowRight" ||
-        e.key === "ArrowUp" ||
-        e.key === "ArrowDown")
+      (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") &&
+      panBy(key, false)
     ) {
-      const targetView = zoomSpring.isRunning() ? untrack(view) : pose.current;
-      if (isZoomed(targetView)) {
-        stopMotion();
-        const next = panByKey(targetView, e.key, stage.viewport());
-        if (next) {
-          e.preventDefault();
-          transitions.restoreBackdrop();
-          commitView(next);
-          return;
-        }
-      }
+      e.preventDefault();
+      return;
     }
     if (!transitions.canChangeSlide()) return;
-    if (!e.shiftKey && e.key === "ArrowLeft" && activeItems().length > 1) {
+    if (!e.shiftKey && (key === "ArrowLeft" || key === "ArrowRight") && activeItems().length > 1) {
       e.preventDefault();
-      transitions.jumpToSlide(untrack(activeIndex) - 1);
+      transitions.jumpToSlide(untrack(activeIndex) + (key === "ArrowLeft" ? -1 : 1));
       return;
     }
-    if (!e.shiftKey && e.key === "ArrowRight" && activeItems().length > 1) {
-      e.preventDefault();
-      transitions.jumpToSlide(untrack(activeIndex) + 1);
-      return;
-    }
-    if (videoSlide || transitions.revealPending()) return;
-    if (e.key === "+" || e.key === "=") gestures.zoomAtCenter(KEY_ZOOM_STEP, false);
-    else if (e.key === "-" || e.key === "_") gestures.zoomAtCenter(1 / KEY_ZOOM_STEP, false);
-    else if (e.key === "0") commitImmediate(FIT_VIEW);
-    else return;
-    e.preventDefault();
+    const action = zoomKeys.get(key);
+    if (action && zoom(action, false)) e.preventDefault();
   };
 
   return {
@@ -401,22 +379,14 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     holdsPage,
     requestClose,
     stepSlide,
-    zoomIn,
-    zoomOut,
-    resetZoom,
+    zoom,
     canPan,
     panBy,
     overlayRef: stage.overlayEl,
     setOverlayEl: stage.setOverlayEl,
     setBackdropEl: stage.setBackdropEl,
     setTrackEl: stage.setTrackEl,
-    setActionsEl: (el: HTMLDivElement) => {
-      el.addEventListener("pointerdown", () => setChromeHidden(false));
-    },
-    setNavEl: (el: HTMLDivElement) => {
-      el.addEventListener("pointerdown", () => setChromeHidden(false));
-    },
-    setZoomEl: (el: HTMLDivElement) => {
+    bindControls: (el: HTMLDivElement) => {
       el.addEventListener("pointerdown", () => setChromeHidden(false));
     },
     bindStage: gestures.bindStage,

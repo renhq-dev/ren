@@ -10,6 +10,14 @@ const REMOTE_IMAGE_BG_TRIM_RATIO = 0.5;
 const REMOTE_IMAGE_TIMEOUT_MS = 20_000;
 const REMOTE_IMAGE_CACHE_LIMIT = 64;
 
+export function imageBlob({ bytes, mime }: { bytes: Uint8Array; mime: string }): Blob {
+  const data =
+    bytes.buffer instanceof ArrayBuffer
+      ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      : bytes.slice();
+  return new Blob([data], { type: mime });
+}
+
 interface RemoteImageEntry {
   url: string;
   bytes: number;
@@ -147,11 +155,9 @@ export function loadRemoteImage(
   )
     .then((result) => {
       if (result.kind !== "image") return null;
-      if (result.bytes.byteLength > REMOTE_IMAGE_CACHE_MAX_BYTES) return null;
-      const blob = new Blob([result.bytes as BlobPart], { type: result.mime });
-      const size = blob.size || result.bytes.byteLength;
+      const size = result.bytes.byteLength;
       if (size > REMOTE_IMAGE_CACHE_MAX_BYTES) return null;
-      const url = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(imageBlob(result));
       if (!cache.set(key, { url, bytes: size })) {
         if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
         return null;

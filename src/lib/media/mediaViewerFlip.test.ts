@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubFrames } from "../../test/domStubs";
 import { FakeAnimatable } from "../../test/waapi";
 import {
   createCarouselTrack,
@@ -293,40 +294,21 @@ describe("swipe, dismiss, and drag classification", () => {
   });
 });
 
-function fakeGate() {
-  const mk = () => {
-    const map = new Map<number, () => void>();
-    let n = 0;
-    return {
-      map,
-      add: (fn: () => void) => (map.set(++n, fn), n),
-      remove: (id: unknown) => void map.delete(id as number),
-      fire: () => {
-        for (const [id, fn] of map) {
-          map.delete(id);
-          fn();
-        }
-      },
-    };
-  };
-  const timers = mk();
-  const frames = mk();
-  const gate = createDecodeGate(
-    80,
-    { set: timers.add, clear: timers.remove },
-    { request: frames.add, cancel: frames.remove },
-  );
-  return { gate, timers, frames };
-}
-
 describe("decode gate and measure cache", () => {
-  it("waits for decode+rAF, falls back on timeout/rejection, cancels stale runs, and caches during gestures", async () => {
-    const { gate, timers, frames } = fakeGate();
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("waits one frame after decoding or failure and cancels stale requests", async () => {
+    vi.useFakeTimers();
+    const frames = stubFrames();
+    const gate = createDecodeGate();
     const ready = vi.fn();
     gate.run({ decode: () => Promise.resolve() }, ready);
     await Promise.resolve();
     expect(ready).not.toHaveBeenCalled();
-    frames.fire();
+    frames.flush();
     expect(ready).toHaveBeenCalledTimes(1);
 
     let rej!: (e: unknown) => void;
@@ -335,15 +317,41 @@ describe("decode gate and measure cache", () => {
     rej(new Error("EncodingError"));
     await Promise.resolve();
     await Promise.resolve();
-    frames.fire();
+    frames.flush();
     expect(rejected).toHaveBeenCalledTimes(1);
 
     const stale = vi.fn();
     gate.run({ decode: () => new Promise(() => {}) }, stale);
     gate.cancel();
-    expect(timers.map.size + frames.map.size).toBe(0);
+    expect(vi.getTimerCount() + frames.pending()).toBe(0);
     expect(stale).not.toHaveBeenCalled();
+  });
 
+  it("ignores a late decode after timeout and cancels a pending frame when replaced", async () => {
+    vi.useFakeTimers();
+    const frames = stubFrames();
+    const gate = createDecodeGate();
+    const ready = vi.fn();
+    const late = Promise.withResolvers<void>();
+    gate.run({ decode: () => late.promise }, ready);
+    vi.advanceTimersByTime(80);
+    expect(gate.pending()).toBe(true);
+    expect(frames.pending()).toBe(1);
+    frames.flush();
+    expect(ready).toHaveBeenCalledOnce();
+    expect(gate.pending()).toBe(false);
+    const stale = vi.fn();
+    gate.run({}, stale);
+    gate.run({}, ready);
+    late.resolve();
+    await late.promise;
+    frames.flush();
+    expect(stale).not.toHaveBeenCalled();
+    expect(ready).toHaveBeenCalledTimes(2);
+    expect(gate.pending()).toBe(false);
+  });
+
+  it("caches geometry only during a gesture", () => {
     let vw = 100;
     const measure = vi.fn(() => ({ vw }));
     const cache = createMeasureCache(measure);

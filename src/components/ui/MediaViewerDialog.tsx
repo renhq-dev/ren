@@ -90,6 +90,31 @@ const failureDetail = (failure: ImageFileFailure) => {
   return key ? t(key) : failure.message;
 };
 
+function ViewerButton(props: {
+  icon: typeof ArrowLeft;
+  label: string;
+  disabled: boolean;
+  onClick: (event: MouseEvent) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      icon
+      size="lg"
+      ref={glassSheenRef()}
+      class={styles.actionBtn}
+      style={{ "--button-lg": "40px" }}
+      disabled={props.disabled}
+      onClick={props.onClick}
+      aria-label={props.label}
+      data-tooltip={props.label}
+    >
+      <props.icon size={18} strokeWidth={2} />
+    </Button>
+  );
+}
+
 export default function MediaViewerDialog(props: MediaViewerProps) {
   const resetSave: { current?: () => void } = {};
 
@@ -220,16 +245,18 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
   const zoomed = createMemo(() => isZoomed(ctrl.view()));
   const canZoomIn = createMemo(() => showZoomControls() && ctrl.view().scale < MAX_ZOOM - 0.01);
   const canZoomOut = createMemo(() => showZoomControls() && zoomed());
-  const canPanLeft = createMemo(() => showZoomControls() && ctrl.canPan("ArrowLeft"));
-  const canPanUp = createMemo(() => showZoomControls() && ctrl.canPan("ArrowUp"));
-  const canPanDown = createMemo(() => showZoomControls() && ctrl.canPan("ArrowDown"));
-  const canPanRight = createMemo(() => showZoomControls() && ctrl.canPan("ArrowRight"));
-  const showPanControls = createMemo(
-    () =>
-      showZoomControls() &&
-      zoomed() &&
-      (canPanLeft() || canPanUp() || canPanDown() || canPanRight()),
-  );
+  const directions = (
+    [
+      { key: "ArrowLeft", label: () => t("ui.mediaViewer.panLeft"), icon: ArrowLeft },
+      { key: "ArrowUp", label: () => t("ui.mediaViewer.panUp"), icon: ArrowUp },
+      { key: "ArrowDown", label: () => t("ui.mediaViewer.panDown"), icon: ArrowDown },
+      { key: "ArrowRight", label: () => t("ui.mediaViewer.panRight"), icon: ArrowRight },
+    ] as const
+  ).map((direction) => {
+    const enabled = createMemo(() => showZoomControls() && ctrl.canPan(direction.key));
+    return { ...direction, enabled };
+  });
+  const showPanControls = createMemo(() => zoomed() && directions.some(({ enabled }) => enabled()));
   const zoomPercent = createMemo(() => Math.round(ctrl.view().scale * 100));
   const [liveStatus, setLiveStatus] = createSignal("");
   let panBarEl: HTMLDivElement | undefined;
@@ -373,7 +400,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
               onDismiss={() => setOpenError(null)}
             />
             <div
-              ref={ctrl.setActionsEl}
+              ref={ctrl.bindControls}
               class={`${styles.actions} ${hasMediaInfo() ? styles.fileBar : ""}`}
             >
               <Show when={hasMediaInfo()}>
@@ -454,42 +481,24 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
             </div>
 
             <Show when={hasGallery()}>
-              <div ref={ctrl.setNavEl} class={styles.nav}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  icon
-                  size="lg"
-                  ref={glassSheenRef()}
-                  class={styles.actionBtn}
-                  style={{ "--button-lg": "40px" }}
+              <div ref={ctrl.bindControls} class={styles.nav}>
+                <ViewerButton
+                  icon={ChevronLeft}
+                  label={prevLabel()}
                   disabled={!canPrev()}
                   onClick={() => ctrl.stepSlide(-1)}
-                  aria-label={prevLabel()}
-                  data-tooltip={prevLabel()}
-                >
-                  <ChevronLeft size={18} strokeWidth={2} />
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  icon
-                  size="lg"
-                  ref={glassSheenRef()}
-                  class={styles.actionBtn}
-                  style={{ "--button-lg": "40px" }}
+                />
+                <ViewerButton
+                  icon={ChevronRight}
+                  label={nextLabel()}
                   disabled={!canNext()}
                   onClick={() => ctrl.stepSlide(1)}
-                  aria-label={nextLabel()}
-                  data-tooltip={nextLabel()}
-                >
-                  <ChevronRight size={18} strokeWidth={2} />
-                </Button>
+                />
               </div>
             </Show>
 
             <Show when={showZoomControls()}>
-              <div ref={ctrl.setZoomEl} class={styles.bottomControls}>
+              <div ref={ctrl.bindControls} class={styles.bottomControls}>
                 <Show when={showPanControls()}>
                   <div
                     ref={(el) => {
@@ -499,84 +508,25 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     role="group"
                     aria-label={t("ui.mediaViewer.panGroup")}
                   >
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      icon
-                      size="lg"
-                      ref={glassSheenRef()}
-                      class={styles.actionBtn}
-                      style={{ "--button-lg": "40px" }}
-                      disabled={!canPanLeft()}
-                      onClick={(e) => ctrl.panBy("ArrowLeft", !isKeyboardActivation(e))}
-                      aria-label={t("ui.mediaViewer.panLeft")}
-                      data-tooltip={t("ui.mediaViewer.panLeft")}
-                    >
-                      <ArrowLeft size={18} strokeWidth={2} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      icon
-                      size="lg"
-                      ref={glassSheenRef()}
-                      class={styles.actionBtn}
-                      style={{ "--button-lg": "40px" }}
-                      disabled={!canPanUp()}
-                      onClick={(e) => ctrl.panBy("ArrowUp", !isKeyboardActivation(e))}
-                      aria-label={t("ui.mediaViewer.panUp")}
-                      data-tooltip={t("ui.mediaViewer.panUp")}
-                    >
-                      <ArrowUp size={18} strokeWidth={2} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      icon
-                      size="lg"
-                      ref={glassSheenRef()}
-                      class={styles.actionBtn}
-                      style={{ "--button-lg": "40px" }}
-                      disabled={!canPanDown()}
-                      onClick={(e) => ctrl.panBy("ArrowDown", !isKeyboardActivation(e))}
-                      aria-label={t("ui.mediaViewer.panDown")}
-                      data-tooltip={t("ui.mediaViewer.panDown")}
-                    >
-                      <ArrowDown size={18} strokeWidth={2} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      icon
-                      size="lg"
-                      ref={glassSheenRef()}
-                      class={styles.actionBtn}
-                      style={{ "--button-lg": "40px" }}
-                      disabled={!canPanRight()}
-                      onClick={(e) => ctrl.panBy("ArrowRight", !isKeyboardActivation(e))}
-                      aria-label={t("ui.mediaViewer.panRight")}
-                      data-tooltip={t("ui.mediaViewer.panRight")}
-                    >
-                      <ArrowRight size={18} strokeWidth={2} />
-                    </Button>
+                    <Keyed each={directions} by={(direction) => direction.key}>
+                      {(direction) => (
+                        <ViewerButton
+                          icon={direction().icon}
+                          label={direction().label()}
+                          disabled={!direction().enabled()}
+                          onClick={(e) => ctrl.panBy(direction().key, !isKeyboardActivation(e))}
+                        />
+                      )}
+                    </Keyed>
                   </div>
                 </Show>
                 <div class={styles.zoomBar} role="group" aria-label={t("ui.mediaViewer.zoomGroup")}>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    icon
-                    size="lg"
-                    ref={glassSheenRef()}
-                    class={styles.actionBtn}
-                    style={{ "--button-lg": "40px" }}
+                  <ViewerButton
+                    icon={ZoomOut}
+                    label={t("ui.mediaViewer.zoomOut")}
                     disabled={!canZoomOut()}
-                    onClick={(e) => ctrl.zoomOut(!isKeyboardActivation(e))}
-                    aria-label={t("ui.mediaViewer.zoomOut")}
-                    data-tooltip={t("ui.mediaViewer.zoomOut")}
-                  >
-                    <ZoomOut size={18} strokeWidth={2} />
-                  </Button>
+                    onClick={(e) => ctrl.zoom("out", !isKeyboardActivation(e))}
+                  />
                   <Button
                     type="button"
                     variant="secondary"
@@ -585,27 +535,18 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     class={styles.zoomReset}
                     style={{ "--button-lg": "40px" }}
                     disabled={!zoomed()}
-                    onClick={(e) => ctrl.resetZoom(!isKeyboardActivation(e))}
+                    onClick={(e) => ctrl.zoom("fit", !isKeyboardActivation(e))}
                     aria-label={t("ui.mediaViewer.resetZoomPercent", { percent: zoomPercent() })}
                     data-tooltip={t("ui.mediaViewer.resetZoom")}
                   >
                     {t("ui.mediaViewer.zoomPercent", { percent: zoomPercent() })}
                   </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    icon
-                    size="lg"
-                    ref={glassSheenRef()}
-                    class={styles.actionBtn}
-                    style={{ "--button-lg": "40px" }}
+                  <ViewerButton
+                    icon={ZoomIn}
+                    label={t("ui.mediaViewer.zoomIn")}
                     disabled={!canZoomIn()}
-                    onClick={(e) => ctrl.zoomIn(!isKeyboardActivation(e))}
-                    aria-label={t("ui.mediaViewer.zoomIn")}
-                    data-tooltip={t("ui.mediaViewer.zoomIn")}
-                  >
-                    <ZoomIn size={18} strokeWidth={2} />
-                  </Button>
+                    onClick={(e) => ctrl.zoom("in", !isKeyboardActivation(e))}
+                  />
                 </div>
               </div>
             </Show>

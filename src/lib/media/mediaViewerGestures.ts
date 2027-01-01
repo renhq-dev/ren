@@ -1,3 +1,4 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import { onCleanup, untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
 import type { ZoomSpringGlideOptions } from "./mediaViewerFlip";
@@ -16,7 +17,6 @@ import {
   TAP_SLOP_PX,
   targetSpringRect,
   transformSpringRect,
-  type Gesture,
   type SwipeGrab,
 } from "./mediaViewerGeometry";
 import {
@@ -47,7 +47,7 @@ import {
 import type { MediaViewerTransitions } from "./mediaViewerTransitions";
 
 type ActiveGesture =
-  | { kind: "idle" }
+  | { kind: "none" }
   | { kind: "ignore" }
   | {
       kind: "pending";
@@ -56,7 +56,6 @@ type ActiveGesture =
       startPose: PanState;
       moved: boolean;
       downOnImage: boolean;
-      pressRevealed: boolean;
       canChangeSlide: boolean;
     }
   | {
@@ -91,19 +90,9 @@ type ActiveGesture =
       dragOffset: number;
     };
 
-interface WebKitGestureEvent extends UIEvent {
-  scale: number;
-  clientX: number;
-  clientY: number;
-}
-
 const WHEEL_IDLE_MS = 120;
 const DOUBLE_TAP_MS = 300;
 const COAST_MIN_PX_MS = 0.1;
-
-function gestureKind(active: ActiveGesture): Gesture {
-  return active.kind === "idle" ? "none" : active.kind;
-}
 
 interface MediaViewerMotionHooks {
   stopMotion: () => PanState;
@@ -121,7 +110,7 @@ export function createMediaViewerGestures(
   const pointers = new Map<number, Point>();
   const velocityTracker = new VelocityTracker();
 
-  let activeGesture: ActiveGesture = { kind: "idle" };
+  let activeGesture: ActiveGesture = { kind: "none" };
   let pressRevealed = true;
   let lastTapTime = 0;
   let trackpad:
@@ -153,7 +142,7 @@ export function createMediaViewerGestures(
     cancelMove();
     finishTrackpad(false);
     pointers.clear();
-    activeGesture = { kind: "idle" };
+    activeGesture = { kind: "none" };
     stage.stageGeometry.release();
   };
 
@@ -275,7 +264,7 @@ export function createMediaViewerGestures(
   const cancelActivePointers = () => {
     finishTrackpad();
     clearTapTimer();
-    if (pointers.size === 0 && activeGesture.kind === "idle") return;
+    if (pointers.size === 0 && activeGesture.kind === "none") return;
     const ended = activeGesture;
     flushMove();
     clearForClose();
@@ -351,9 +340,9 @@ export function createMediaViewerGestures(
   const onPointerDown = (e: PointerEvent) => {
     if (untrack(runtime.closing)) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if ((e.target as HTMLElement | null)?.closest("button, video")) return;
+    if (e.target instanceof Element && e.target.closest("button, video")) return;
     try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      if (e.currentTarget instanceof Element) e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       void 0;
     }
@@ -365,7 +354,7 @@ export function createMediaViewerGestures(
     const videoSlide = runtime.activeIsVideo();
     const revealed =
       videoSlide || (!transitions.revealPending() && (pointers.size === 1 || pressRevealed));
-    const rawNext = gestureOnPointerDown(pointers.size, gestureKind(activeGesture), revealed);
+    const rawNext = gestureOnPointerDown(pointers.size, activeGesture.kind, revealed);
     const next = videoSlide && rawNext === "pinch" ? "ignore" : rawNext;
 
     if (next === "pinch") {
@@ -417,7 +406,6 @@ export function createMediaViewerGestures(
           startPose: pose,
           moved: false,
           downOnImage: !videoSlide && revealed && stage.isPointInsideImage(e.clientX, e.clientY),
-          pressRevealed: revealed,
           canChangeSlide: transitions.canChangeSlide(),
         };
         if (isZoomed(pose)) runtime.setDragging(true);
@@ -496,7 +484,7 @@ export function createMediaViewerGestures(
   const onPointerMove = (e: PointerEvent) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activeGesture.kind === "idle" || activeGesture.kind === "ignore") return;
+    if (activeGesture.kind === "none" || activeGesture.kind === "ignore") return;
     moveFrame ??= requestAnimationFrame(renderMove);
     if (pointers.size !== 1 || activeGesture.kind === "pinch") return;
     velocityTracker.add(e.clientX, e.clientY, performance.now());
@@ -523,10 +511,10 @@ export function createMediaViewerGestures(
       dx,
       dy,
       zoomed,
-      revealed: activeGesture.pressRevealed || activeGesture.canChangeSlide,
+      revealed: pressRevealed || activeGesture.canChangeSlide,
       hasMultiple: untrack(runtime.activeItems).length > 1,
     });
-    if (!activeGesture.pressRevealed && next !== "carousel") return;
+    if (!pressRevealed && next !== "carousel") return;
     if (runtime.activeIsVideo() && next !== "carousel") return;
 
     if (next === "pan") {
@@ -670,7 +658,7 @@ export function createMediaViewerGestures(
     }
 
     const ended = activeGesture;
-    activeGesture = { kind: "idle" };
+    activeGesture = { kind: "none" };
     runtime.setDragging(false);
     if (ended.kind === "swipe") finishSwipe(ended, !cancelled);
     else if (ended.kind === "carousel") finishCarousel(ended, !cancelled);
@@ -734,10 +722,17 @@ export function createMediaViewerGestures(
       runtime.activeIsVideo()
     )
       return;
-    const g = e as WebKitGestureEvent;
-    if (!(g.scale > 0)) return;
-    zoomAt(g.scale / trackpad.scale, g.clientX, g.clientY, runtime.setPose);
-    trackpad.scale = g.scale;
+    if (!isRecord(e)) return;
+    const { scale, clientX, clientY } = e;
+    if (
+      typeof scale !== "number" ||
+      !(scale > 0) ||
+      typeof clientX !== "number" ||
+      typeof clientY !== "number"
+    )
+      return;
+    zoomAt(scale / trackpad.scale, clientX, clientY, runtime.setPose);
+    trackpad.scale = scale;
   };
 
   const onWebkitGestureEnd = (e: Event) => {
@@ -760,7 +755,7 @@ export function createMediaViewerGestures(
   };
 
   return {
-    hasActiveGesture: () => activeGesture.kind !== "idle",
+    hasActiveGesture: () => activeGesture.kind !== "none",
     clearTapTimer,
     resetGesture,
     clearForClose,

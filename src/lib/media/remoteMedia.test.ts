@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearRemoteImageCache,
   extractLocalMediaPath,
+  imageBlob,
   loadRemoteImage,
   peekRemoteImage,
   pinRemoteImage,
@@ -26,6 +27,13 @@ function fakeReader(bytesByName: Record<string, number>): RenDaemonClient["readF
     };
   });
 }
+
+it("keeps only the image byte range when a file shares its buffer", async () => {
+  const bytes = Uint8Array.of(0, 1, 2, 3).subarray(1, 3);
+  const blob = imageBlob({ bytes, mime: "image/png" });
+  expect(blob.type).toBe("image/png");
+  expect(new Uint8Array(await blob.arrayBuffer())).toEqual(Uint8Array.of(1, 2));
+});
 
 describe("extractLocalMediaPath", () => {
   it("reads any absolute path on a remote host, not just this host's home and temp roots", () => {

@@ -407,79 +407,45 @@ interface Decodable {
   decode?: () => Promise<void>;
 }
 
-interface GateTimers {
-  set: (fn: () => void, ms: number) => unknown;
-  clear: (id: unknown) => void;
-}
+type DecodeWait =
+  | { kind: "decode"; timer: ReturnType<typeof setTimeout> }
+  | { kind: "frame"; frame: number };
 
-interface GateFrames {
-  request: (fn: () => void) => unknown;
-  cancel: (id: unknown) => void;
-}
-
-const DEFAULT_TIMERS: GateTimers = {
-  set: (fn, ms) => setTimeout(fn, ms),
-  clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
-};
-
-const DEFAULT_FRAMES: GateFrames = {
-  request: (fn) => requestAnimationFrame(fn),
-  cancel: (id) => cancelAnimationFrame(id as number),
-};
-
-export function createDecodeGate(
-  timeoutMs = DECODE_WAIT_MS,
-  timers: GateTimers = DEFAULT_TIMERS,
-  frames: GateFrames = DEFAULT_FRAMES,
-) {
-  let generation = 0;
-  let timer: unknown = null;
-  let frame: unknown = null;
-  let waiting = false;
+export function createDecodeGate() {
+  let wait: DecodeWait | null = null;
 
   const cancel = () => {
-    generation++;
-    waiting = false;
-    if (timer !== null) timers.clear(timer);
-    if (frame !== null) frames.cancel(frame);
-    timer = frame = null;
+    if (wait?.kind === "decode") clearTimeout(wait.timer);
+    if (wait?.kind === "frame") cancelAnimationFrame(wait.frame);
+    wait = null;
   };
 
-  return {
-    run(img: Decodable, ready: () => void) {
-      cancel();
-      const token = generation;
-      waiting = true;
-      const proceed = () => {
-        if (token !== generation || frame !== null) return;
-        if (timer !== null) timers.clear(timer);
-        timer = null;
-        frame = frames.request(() => {
-          if (token !== generation) return;
-          frame = null;
-          cancel();
-          ready();
-        });
-      };
-      const decoding = img.decode?.();
-      if (!decoding) {
-        proceed();
-        return;
-      }
-      timer = timers.set(proceed, timeoutMs);
-      void (async () => {
-        try {
-          await decoding;
-        } catch {
-          proceed();
-          return;
-        }
-        proceed();
-      })();
-    },
-    cancel,
-    pending: () => waiting,
+  const run = (img: Decodable, ready: () => void) => {
+    cancel();
+    const paint = () => {
+      const frame = requestAnimationFrame(() => {
+        if (wait !== scheduled) return;
+        wait = null;
+        ready();
+      });
+      const scheduled: DecodeWait = { kind: "frame", frame };
+      wait = scheduled;
+    };
+    const decoding = img.decode?.();
+    if (!decoding) {
+      paint();
+      return;
+    }
+    const proceed = () => {
+      if (wait !== request) return;
+      clearTimeout(request.timer);
+      paint();
+    };
+    const request = { kind: "decode", timer: setTimeout(proceed, DECODE_WAIT_MS) } as const;
+    wait = request;
+    void decoding.then(proceed, proceed);
   };
+  return { run, cancel, pending: () => wait !== null };
 }
 
 export function createMeasureCache<T>(measure: () => T) {

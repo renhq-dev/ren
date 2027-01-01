@@ -13,14 +13,14 @@ export interface ImageAttachment {
   uploaded: UploadedFileAttachment | null;
 }
 
-export function readImagePreview(file: Blob): Promise<string> {
+export function readImagePreview(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
       reject(
         new Error(
           t("composer.attachments.readImageFailed", {
-            name: (file as File).name || t("composer.attachments.imageFallbackName"),
+            name: file.name || t("composer.attachments.imageFallbackName"),
           }),
         ),
       );

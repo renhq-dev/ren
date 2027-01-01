@@ -1,3 +1,4 @@
+import { asRecord } from "@ren/protocol/ren/records";
 import { createByteLru } from "../byteLru";
 import {
   asHostId,
@@ -116,13 +117,8 @@ export function splitTokenLines(tokens: readonly CodeToken[]): CodeToken[][] {
 }
 
 export function classifyReadError(err: unknown): PreviewFailure {
-  const raw = (err as { message?: unknown } | null)?.message ?? err;
-  const message =
-    typeof raw === "string"
-      ? raw
-      : typeof raw === "number" || typeof raw === "boolean" || typeof raw === "bigint"
-        ? String(raw)
-        : "";
+  const raw = asRecord(err)?.message ?? err;
+  const message = typeof raw === "string" ? raw : "";
   if (/ENOENT|no such file/i.test(message)) return "missing";
   if (/too large/i.test(message)) return "too_large";
   if (/not a file|EISDIR|path is not a directory/i.test(message)) return "not_file";
