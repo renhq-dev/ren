@@ -41,7 +41,7 @@ async function checkSurfaces(page: Page, host: string, depth: number) {
       if (!depth && [thread, composer].some((el) => el.closest('[inert],[aria-hidden="true"]')))
         throw new Error("Thread still blocked");
       const surfaces = doc.querySelectorAll(
-        'main [data-timeline-scroll], main textarea, section[aria-label="Location"], [data-peek-body], [data-context-scope], [data-host-id]',
+        'main [data-timeline-scroll], main textarea, section[aria-label="Location"], [data-peek-body], [data-context-scope], [data-host-id]:not([data-settings-dialog] [data-host-row])',
       );
       for (const el of surfaces) {
         const expected = el.closest('[role="dialog"][aria-label^="Peek:"]') ? "" : host;
@@ -122,7 +122,12 @@ export const uiMonkeyChaosScenario: QaScenario = {
         await press("Meta+,", settings);
         await step(
           "hosts",
-          () => settings.locator('[data-settings-tab="hosts"]').click(),
+          async () => {
+            await settings.locator('[data-settings-tab="hosts"]').click();
+            await waitForVisible(
+              settings.locator(`[data-host-row][data-host-id="${peer}"]`, { hasText: "buildbox" }),
+            );
+          },
           settings,
         );
         await step(
@@ -185,7 +190,7 @@ export const uiMonkeyChaosScenario: QaScenario = {
                 () =>
                   mobile
                     ? page.locator('[data-focus-key="thread-title"]').click()
-                    : page
+                    : main
                         .getByRole("button", {
                           name: "Actions for Local host coordination",
                           exact: true,

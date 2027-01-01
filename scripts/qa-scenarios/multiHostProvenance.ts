@@ -166,7 +166,11 @@ export const multiHostProvenanceScenario: QaScenario = {
       (await childRow.getAttribute("aria-current")) === "page",
       "expected selected child",
     );
-    if (isMobile) await page.keyboard.press("Escape");
+    const sidebarDialog = page.getByRole("dialog", { name: "Right sidebar" });
+    if (await sidebarDialog.isVisible()) {
+      await page.keyboard.press("Escape");
+      await waitForHidden(sidebarDialog);
+    }
 
     const remoteLink = main.getByRole("button", { name: /remote fix/i });
     await remoteLink.click();
