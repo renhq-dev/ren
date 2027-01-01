@@ -20,7 +20,7 @@ export interface NewThreadDraft {
   text: string;
   hostId: string | null;
   hasExplicitHost?: boolean;
-  destination: NewThreadLocation | null;
+  location: NewThreadLocation | null;
   worktreeOptions: NewWorktreeOptions | null;
   folderId: string | null;
   hasExplicitFolder: boolean;
@@ -244,7 +244,7 @@ export function resolveHostSwitchPatch(
   return {
     hostId,
     hasExplicitHost: true,
-    destination: location,
+    location,
     worktreeOptions,
     createdWorkspaceId: null,
     ...NO_CHOICE,
@@ -262,7 +262,7 @@ export function resolveForkDraftPatch(
     harnessOrigin: "manual",
     hostId: sourceHostId,
     hasExplicitHost: true,
-    destination: resolveForkLocation(source, locations, sourceCatalog),
+    location: resolveForkLocation(source, locations, sourceCatalog),
     worktreeOptions: null,
     folderId: null,
     hasExplicitFolder: false,

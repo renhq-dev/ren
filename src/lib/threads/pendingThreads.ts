@@ -14,7 +14,7 @@ import { i18n } from "../i18n/runtime";
 import type { OptimisticStore } from "../composer/optimistic";
 import type { SidebarState } from "../sidebar/sidebar";
 import type { PendingLocationInfo } from "../locations/locationCatalog";
-import type { DraftDetails } from "../locations/newThreadSidebar";
+import type { DraftSidebarInfo } from "../locations/newThreadSidebar";
 
 export interface PendingThreadInput extends PendingLocationInfo {
   threadId: string;
@@ -26,7 +26,7 @@ export interface PendingThreadInput extends PendingLocationInfo {
   prompt: string;
   createdAt: string;
   capabilities?: Partial<RenAgent["capabilities"]> | null;
-  details?: DraftDetails | null;
+  sidebarInfo?: DraftSidebarInfo | null;
 }
 
 const DEFAULT_REWIND_HARNESSES = new Set(["claude", "codex", "opencode", "pi", "omp"]);

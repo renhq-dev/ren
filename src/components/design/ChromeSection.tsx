@@ -74,7 +74,7 @@ import {
 import { Button } from "../ui/Button";
 import { InlineEmpty } from "../ui/EmptyPane";
 import { Tabs } from "../ui/Tabs";
-import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
+import { emptyDraftSidebarMessage } from "../../lib/locations/newThreadSidebar";
 import { fakeClaudeKeyView, fakeKeyView } from "./AntigravitySpecimens";
 import { HostsSpecimen } from "./HostsSpecimen";
 import {
@@ -1300,7 +1300,9 @@ function RightSidebarSpecimen() {
           </div>
           <Show
             when={mode() !== "draft"}
-            fallback={<InlineEmpty class={panelStyles.empty}>{draftDetailsEmpty()}</InlineEmpty>}
+            fallback={
+              <InlineEmpty class={panelStyles.empty}>{emptyDraftSidebarMessage()}</InlineEmpty>
+            }
           >
             <PluginFeaturesContext
               value={{

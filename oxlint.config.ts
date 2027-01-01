@@ -86,7 +86,7 @@ function restrictApis(allow?: Api): NonNullable<OxlintOverride["rules"]> {
 }
 
 export const managedTooltipTags = ["AccountTag", "HostTag"];
-export const staticTooltips = { "src/components/rightSidebar/RightSidebarDetails.tsx": 1 };
+export const staticTooltips = { "src/components/rightSidebar/RightSidebarContent.tsx": 1 };
 const src = "src/**/*.{ts,tsx}";
 const server = "server/**/*.{ts,tsx}";
 const daemon = "packages/daemon/packages/*/src/**/ren/**/*.{ts,tsx}";

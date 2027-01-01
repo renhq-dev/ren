@@ -902,7 +902,7 @@ describe("createDaemonStore", () => {
 
     const onLocationCreated = vi.fn();
     await store.createThread({
-      destination: { kind: "worktree", projectId: "p1" },
+      location: { kind: "worktree", projectId: "p1" },
       worktreeOptions: { mode: "checkout-pr", prNumber: 42 },
       rawThreadId: "a-new",
       harnessModel: "claude/opus",
@@ -1313,7 +1313,7 @@ describe("createDaemonStore", () => {
       ]) {
         await expect(
           store.createThread({
-            destination: { kind: "workspace", workspaceId: locationId },
+            location: { kind: "workspace", workspaceId: locationId },
             hostId: serverId ?? "srv_mac",
             rawThreadId: "new",
             harnessModel: "claude/opus",
@@ -1331,7 +1331,7 @@ describe("createDaemonStore", () => {
       const prompt = "[@home](thread://a1) [@peer](thread://srv_linux:a2) `[@code](thread://a1)`";
       mockState.createAgent.mockResolvedValueOnce({ id: "new", current: () => null });
       await store.createThread({
-        destination: { kind: "workspace", workspaceId: key("ws-1") },
+        location: { kind: "workspace", workspaceId: key("ws-1") },
         rawThreadId: "new",
         harnessModel: "claude/opus",
         clientMessageId: "m1",
@@ -1355,7 +1355,7 @@ describe("createDaemonStore", () => {
       mockState.createAgent.mockResolvedValueOnce({ id: "new", current: () => null });
       const onLocationCreated = vi.fn();
       await store.createThread({
-        destination: {
+        location: {
           kind: "directory",
           directoryPath: "/repo",
           ...(serverId ? { serverId } : {}),
@@ -1400,7 +1400,7 @@ describe("createDaemonStore", () => {
       const listedOnCreate: boolean[] = [];
       holdLists();
       await store.createThread({
-        destination: { kind: "worktree", projectId: "p1" },
+        location: { kind: "worktree", projectId: "p1" },
         rawThreadId: "a-new",
         harnessModel: "claude/opus",
         clientMessageId: "m1",
@@ -1637,7 +1637,7 @@ describe("createDaemonStore", () => {
           { id: "a1", current: () => stale },
           (s) =>
             s.createThread({
-              destination: { kind: "workspace", workspaceId: key("ws-1") },
+              location: { kind: "workspace", workspaceId: key("ws-1") },
               rawThreadId: "a1",
               harnessModel: "claude/m",
               clientMessageId: "m1",

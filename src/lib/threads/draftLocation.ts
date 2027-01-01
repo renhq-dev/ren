@@ -145,14 +145,11 @@ export function createDraftLocation(options: DraftLocationOptions) {
   const defaultProjectSettled = createMemo(() => defaultProject()?.session === sessionId());
   const awaitingDefault = createMemo(
     () =>
-      !defaultProjectSettled() &&
-      !draft().destination &&
-      !draft().hasExplicitHost &&
-      !draft().hostId,
+      !defaultProjectSettled() && !draft().location && !draft().hasExplicitHost && !draft().hostId,
   );
   const activeHostId = createMemo(() => {
     const cur = draft();
-    if (cur.destination) return remoteHostId(locationHostId(cur.destination));
+    if (cur.location) return remoteHostId(locationHostId(cur.location));
     if (cur.hasExplicitHost || cur.hostId) return remoteHostId(cur.hostId);
     return defaultProject()?.pin?.hostId ?? null;
   });
@@ -175,7 +172,7 @@ export function createDraftLocation(options: DraftLocationOptions) {
     },
     () => [sessionId(), activeHostId() ?? ""].join("\0"),
   );
-  const chosenLocation = createMemo(() => draft().destination);
+  const chosenLocation = createMemo(() => draft().location);
   const draftLocation = createMemo<NewThreadLocation | null>(() => {
     if (chosenLocation()) return chosenLocation();
     if (!catalog().loaded || awaitingDefault()) return null;

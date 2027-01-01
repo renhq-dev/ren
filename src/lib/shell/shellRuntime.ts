@@ -9,7 +9,7 @@ import { bindThreadLinks, setThreadLinkHandler } from "../threads/threadLinks";
 import { createAppBoot } from "../boot";
 import { createBootBarrier } from "../bootBarrier";
 import { resolveTopBar } from "./layout";
-import { resolveDraftDetails } from "../locations/newThreadSidebar";
+import { resolveDraftSidebarInfo } from "../locations/newThreadSidebar";
 import { primaryHostConfigStore } from "../daemon/hostConfigStore";
 import { createAppUpdateLifecycle } from "./appUpdateLifecycle";
 import { canDictate } from "../voice/dictationAudio";
@@ -70,13 +70,13 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
     hasDraft: () =>
       newThread.newThreadOpen()
         ? !harnessBlocked() &&
-          resolveDraftDetails(
+          resolveDraftSidebarInfo(
             newThread.location(),
             newThread.catalog(),
             newThread.worktreeOptions(),
           ) !== null
         : newThread.selectedPending()?.phase !== "failed" &&
-          Boolean(newThread.selectedPending()?.input.details),
+          Boolean(newThread.selectedPending()?.input.sidebarInfo),
     hasEmptyDraft: () => newThread.newThreadOpen() && !harnessBlocked(),
     readyThreadId,
   });

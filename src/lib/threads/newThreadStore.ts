@@ -812,7 +812,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         (state && hasConfiguredProjectDefault(location, activeCatalog, state)));
     setPassiveFallback(false);
     editDraft({
-      destination: location,
+      location,
       worktreeOptions: nextWorktreeOptions,
       createdWorkspaceId: null,
       carriesOptions: baseCarries,

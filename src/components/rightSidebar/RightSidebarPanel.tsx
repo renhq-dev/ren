@@ -1,7 +1,7 @@
 import { useShell } from "../../lib/shell/shellContext";
 import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
+import { emptyDraftSidebarMessage } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import { chromeDragRegion } from "../../lib/platform/platform";
@@ -41,7 +41,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
       when={hasContent()}
       fallback={
         <Show when={props.showEmpty}>
-          <InlineEmpty class={styles.empty}>{draftDetailsEmpty()}</InlineEmpty>
+          <InlineEmpty class={styles.empty}>{emptyDraftSidebarMessage()}</InlineEmpty>
         </Show>
       }
     >

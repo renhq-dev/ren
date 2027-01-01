@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { draftWorktreeBase, resolveDraftDetails } from "./newThreadSidebar";
+import { draftWorktreeBase, resolveDraftSidebarInfo } from "./newThreadSidebar";
 import { buildNewThreadCatalog } from "./locationCatalog";
 import { makeProject } from "../../test/builders";
 
@@ -49,16 +49,16 @@ const catalog = buildNewThreadCatalog(
   [agent("a1", "wt1"), agent("a2", "main1")],
 );
 
-describe("resolveDraftDetails", () => {
+describe("resolveDraftSidebarInfo", () => {
   it("has no details until a location is chosen", () => {
-    expect(resolveDraftDetails(null, catalog, null)).toBeNull();
+    expect(resolveDraftSidebarInfo(null, catalog, null)).toBeNull();
     expect(
-      resolveDraftDetails({ kind: "workspace", workspaceId: "gone" }, catalog, null),
+      resolveDraftSidebarInfo({ kind: "workspace", workspaceId: "gone" }, catalog, null),
     ).toBeNull();
   });
 
   it("describes an existing worktree like a thread in it, so its live Git rows load from its folder", () => {
-    const draft = resolveDraftDetails({ kind: "workspace", workspaceId: "wt1" }, catalog, null);
+    const draft = resolveDraftSidebarInfo({ kind: "workspace", workspaceId: "wt1" }, catalog, null);
     expect(draft?.locationRecord?.id).toBe("wt1");
     expect(draft?.projectId).toBe("ren");
     expect(draft?.projectLabel).toBe("ren");
@@ -76,7 +76,11 @@ describe("resolveDraftDetails", () => {
   });
 
   it("describes the main checkout with its own branch and path", () => {
-    const draft = resolveDraftDetails({ kind: "workspace", workspaceId: "main1" }, catalog, null);
+    const draft = resolveDraftSidebarInfo(
+      { kind: "workspace", workspaceId: "main1" },
+      catalog,
+      null,
+    );
     expect(draft?.location).toMatchObject({
       kind: "main",
       branch: "main",
@@ -86,7 +90,7 @@ describe("resolveDraftDetails", () => {
   });
 
   it("shows a new worktree as the project and its base branch, never as a folder that exists", () => {
-    const draft = resolveDraftDetails({ kind: "worktree", projectId: "ren" }, catalog, {
+    const draft = resolveDraftSidebarInfo({ kind: "worktree", projectId: "ren" }, catalog, {
       mode: "branch-off",
       baseBranch: "develop",
     });
@@ -132,7 +136,7 @@ describe("resolveDraftDetails", () => {
   });
 
   it("shows a directory under its project, and only treats it as git when the project is", () => {
-    const plain = resolveDraftDetails(
+    const plain = resolveDraftSidebarInfo(
       { kind: "directory", projectId: "notes", directoryPath: "/Users/h/notes" },
       catalog,
       null,
@@ -143,7 +147,7 @@ describe("resolveDraftDetails", () => {
       isGit: false,
       rawCwd: "/Users/h/notes",
     });
-    const loose = resolveDraftDetails(
+    const loose = resolveDraftSidebarInfo(
       { kind: "directory", directoryPath: "/tmp/scratch" },
       catalog,
       null,

@@ -180,7 +180,7 @@ function NavRow(props: NavRowProps) {
   );
 }
 
-export function RightSidebarDetails(
+export function RightSidebarContent(
   props: RightSidebarProps & {
     local: boolean;
     root: Accessor<HTMLElement | undefined>;

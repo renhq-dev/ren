@@ -154,7 +154,7 @@ describe("pendingThreads & draft storage", () => {
     };
     const draft = {
       ...createEmptyNewThreadDraft(),
-      destination: target.location,
+      location: target.location,
       provider: target.provider,
     };
     const store = memoryStorage();

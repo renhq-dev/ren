@@ -51,7 +51,7 @@ import {
   HarnessSubagentRow,
   ThreadRow,
 } from "./ActivityRows";
-import { RightSidebarDetails } from "./RightSidebarDetails";
+import { RightSidebarContent } from "./RightSidebarContent";
 import SwarmSection from "./SwarmSection";
 import WorkflowSection from "./WorkflowSection";
 import PrWatchBackgroundRows from "./PrWatchBackgroundRows";
@@ -314,7 +314,7 @@ export function RightSidebar(props: RightSidebarProps) {
         if (!(next instanceof Node) || !rootEl?.contains(next)) setFocusInside(false);
       }}
     >
-      <RightSidebarDetails
+      <RightSidebarContent
         {...props}
         local={local()}
         root={() => rootEl}

@@ -31,7 +31,7 @@ import { must } from "../../test/assert";
 
 vi.mock("../locations/newThreadSidebar", async (importOriginal) => ({
   ...(await importOriginal<typeof NewThreadSidebarModule>()),
-  resolveDraftDetails: (location: { path: string } | null) =>
+  resolveDraftSidebarInfo: (location: { path: string } | null) =>
     location
       ? {
           location: { rawCwd: location.path, isGit: false, branch: null },
@@ -290,7 +290,7 @@ describe("locationGitStore & detailsView contract", () => {
       {
         threadId: string;
         phase: "worktree" | "failed";
-        input: { details: unknown; harnessId?: string; modelId?: string };
+        input: { sidebarInfo: unknown; harnessId?: string; modelId?: string };
       }[]
     >([]);
     const [selected, setSelected] = createSignal<string | null>(null);
@@ -410,7 +410,7 @@ describe("locationGitStore & detailsView contract", () => {
     const pending = {
       threadId: "srv_gpu:a",
       phase: "worktree" as const,
-      input: { details: sent, harnessId: "codex", modelId: "gpt-5" },
+      input: { sidebarInfo: sent, harnessId: "codex", modelId: "gpt-5" },
     };
     const showPending = () => {
       setDraftOpen(false);
@@ -611,7 +611,7 @@ describe("locationGitStore & detailsView contract", () => {
       ["local", "srv_gpu:remote"].map((threadId) => ({
         threadId,
         phase: "worktree",
-        input: { details: { location: { rawCwd: "/repo", isGit: true } } },
+        input: { sidebarInfo: { location: { rawCwd: "/repo", isGit: true } } },
       })),
     );
     flushSync();

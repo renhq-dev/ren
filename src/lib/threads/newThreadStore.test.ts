@@ -460,7 +460,7 @@ describe("newThreadStore", () => {
   it("reuses the stored thread and message IDs after a worktree was created before reload", async () => {
     const first = ctx.startThread("Fix it");
     flush();
-    expect(first.options.destination.kind).toBe("worktree");
+    expect(first.options.location.kind).toBe("worktree");
     first.options.onLocationCreated(asHostKey("w9"));
     first.reject(new Error("offline"));
     await settle();
@@ -471,7 +471,7 @@ describe("newThreadStore", () => {
     void ctx.store.composerDraft()!.onSubmit();
     flush();
     expect(must(ctx.calls[0]).options).toMatchObject({
-      destination: { kind: "workspace", workspaceId: "w9" },
+      location: { kind: "workspace", workspaceId: "w9" },
       rawThreadId: first.options.rawThreadId,
       clientMessageId: first.options.clientMessageId,
     });
@@ -500,7 +500,7 @@ describe("newThreadStore", () => {
     expect(ctx.store.selectedPending()).toMatchObject({ phase: "starting", error: null });
     expect(ctx.store.selectedPending()?.onRetry).toBeUndefined();
     expect(must(ctx.calls[1]).options).toMatchObject({
-      destination: { kind: "workspace", workspaceId: "w9" },
+      location: { kind: "workspace", workspaceId: "w9" },
       rawThreadId: first.options.rawThreadId,
       clientMessageId: first.options.clientMessageId,
     });
@@ -517,7 +517,7 @@ describe("newThreadStore", () => {
     const { options, resolve } = ctx.startThread("Ship it");
     expect(ctx.expandFolder.mock.calls).toEqual([["f1"]]);
     const id = options.rawThreadId;
-    expect(ctx.store.selectedPending()?.input.details).toMatchObject({ projectId: "p1" });
+    expect(ctx.store.selectedPending()?.input.sidebarInfo).toMatchObject({ projectId: "p1" });
     expect([ctx.store.effectiveSidebarState().agentFolders[id], ctx.store.sentThreadId()]).toEqual([
       "f1",
       id,
@@ -1863,7 +1863,7 @@ describe("newThreadStore", () => {
       void ctx.store.composerDraft()!.onSubmit();
       flush();
       expect(must(ctx.calls[0]).options).toMatchObject({
-        destination: { projectId: "p2" },
+        location: { projectId: "p2" },
         permissionId: "ask",
         systemPrompt: "Ask first.",
       });
@@ -1952,7 +1952,7 @@ describe("newThreadStore", () => {
     const first = must(ctx.calls[0]);
     const { rawThreadId, clientMessageId } = first.options;
     const key = toHostKey("srv_gpu", rawThreadId);
-    expect(first.options.destination).toMatchObject({
+    expect(first.options.location).toMatchObject({
       kind: "worktree",
       projectId: "p1",
       serverId: "srv_gpu",
@@ -1966,7 +1966,7 @@ describe("newThreadStore", () => {
     ctx.store.pendingFor(key)!.onRetry!();
     const retry = must(ctx.calls[1]);
     const expected = {
-      destination: { kind: "workspace", workspaceId: "srv_gpu:w1" },
+      location: { kind: "workspace", workspaceId: "srv_gpu:w1" },
       hostId: "srv_gpu",
       rawThreadId,
       clientMessageId,
@@ -2007,7 +2007,7 @@ describe("newThreadStore", () => {
     expect(ctx.store.newThreadHostId()).toBeNull();
     for (const key of ["srv_gpu:w1", must(preview.workspaceId)]) {
       expect(() => options.onLocationCreated(asHostKey(key))).toThrow(/location/i);
-      expect(loadNewThreadDraft().destination?.kind).toBe("worktree");
+      expect(loadNewThreadDraft().location?.kind).toBe("worktree");
       expect(ctx.store.selectedPending()?.input.locationId).toBeNull();
     }
   });
@@ -2804,7 +2804,7 @@ describe("newThreadStore", () => {
   };
   const pending = {
     ...createEmptyNewThreadDraft(),
-    destination: target.location,
+    location: target.location,
     provider: target.provider,
     pendingAgentId: "ag-1",
   };
@@ -2818,7 +2818,7 @@ describe("newThreadStore", () => {
     const remote = {
       ...pending,
       hostId: peer.hostId,
-      destination: peer.location,
+      location: peer.location,
       pendingAgentId: "srv_gpu:ag-1",
     };
     expect(canReusePendingSubmissionIds(remote, 0, peer)).toBe(true);
@@ -2842,7 +2842,7 @@ describe("newThreadStore", () => {
 
   it("rejects changed project identity even when the workspace or directory is unchanged", () => {
     for (const location of [target.location, { kind: "workspace" as const, workspaceId: "w1" }]) {
-      const saved = { ...pending, destination: { ...location, projectId: "p1" } };
+      const saved = { ...pending, location: { ...location, projectId: "p1" } };
       expect(
         canReusePendingSubmissionIds(saved, 0, {
           ...target,

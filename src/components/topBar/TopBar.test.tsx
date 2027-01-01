@@ -5,7 +5,7 @@ import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
+import type { DraftSidebarInfo } from "../../lib/locations/newThreadSidebar";
 import {
   describeWorktreeSetup,
   type WorktreeSetupSnapshot,
@@ -60,7 +60,7 @@ function mount(scene: {
   projectLabel?: string | null;
   newThreadOpen?: boolean;
   hasDraft?: boolean;
-  draft?: DraftDetails | null;
+  draft?: DraftSidebarInfo | null;
   rightSidebarSlot?: boolean;
   rightSidebarDockable?: boolean;
   harnessBlocked?: boolean;
@@ -84,7 +84,7 @@ function mount(scene: {
   const parent = scene.parent ?? null;
   const [newThreadOpen, setDraftOpen] = createSignal(scene.newThreadOpen ?? false);
   const [hasDraft, setHasDraft] = createSignal(scene.hasDraft ?? false);
-  const [draft, setDraft] = createSignal<DraftDetails | null>(scene.draft ?? null);
+  const [draft, setDraft] = createSignal<DraftSidebarInfo | null>(scene.draft ?? null);
   const [returnTarget, setReturnTarget] = createSignal<ReturnTarget | null>(
     scene.returnTarget === undefined
       ? parent
@@ -330,7 +330,7 @@ describe("TopBar & TopChrome", () => {
       worktreeBase: "main",
       location: null,
       workspace: null,
-    } as unknown as DraftDetails;
+    } as unknown as DraftSidebarInfo;
     const starting = { ...thread, status: "initializing" } as RenAgent;
     const scene = mount({ newThreadOpen: true, draft: carriedDraft });
     const rightSidebarBtn = host.querySelector<HTMLButtonElement>(
@@ -687,7 +687,7 @@ describe("TopBar & TopChrome", () => {
       worktreeBase: "main",
       location: null,
       locationRecord: null,
-    } as unknown as DraftDetails);
+    } as unknown as DraftSidebarInfo);
     flushSync();
     expect(buttons(2)).toEqual(["Terminals", "Open right sidebar"]);
     mobileBar.setDraft(null);

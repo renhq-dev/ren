@@ -18,7 +18,7 @@ import { errorText } from "../errorText";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
 import { resolvePendingLocation, type NewThreadCatalog } from "../locations/locationCatalog";
-import { resolveDraftDetails } from "../locations/newThreadSidebar";
+import { resolveDraftSidebarInfo } from "../locations/newThreadSidebar";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import type { SidebarStore } from "../sidebar/sidebarStore";
 import { parseForkOrigin, parseUserFiles } from "../timeline/timeline";
@@ -34,7 +34,7 @@ import {
 export interface CreateThreadOptions {
   rawThreadId: RawIdInput;
   hostId?: HostIdInput;
-  destination: NewThreadLocation;
+  location: NewThreadLocation;
   worktreeOptions?: NewWorktreeOptions | null;
   harnessModel: string;
   permissionId?: string | null;
@@ -116,7 +116,7 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
     prompt: text,
     createdAt,
     capabilities: resolvePendingCapabilities(harnessId, hostId, daemon.threads(), harnesses),
-    details: resolveDraftDetails(chosen, currentCatalog, chosenOptions),
+    sidebarInfo: resolveDraftSidebarInfo(chosen, currentCatalog, chosenOptions),
   };
   const optimisticMessage = {
     id: clientMessageId,
@@ -144,7 +144,7 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
       projectId,
       ...(chosen.label !== undefined ? { label: chosen.label } : {}),
     };
-    patchIfPending(threadId, { destination: target, createdWorkspaceId: locationId });
+    patchIfPending(threadId, { location: target, createdWorkspaceId: locationId });
     pendingThreads.patchPending(threadId, {
       phase: "starting",
       error: null,
@@ -191,7 +191,7 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
         throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
       }
       await daemon.createThread({
-        destination: target,
+        location: target,
         worktreeOptions: chosenOptions,
         ...(hostId ? { hostId } : {}),
         rawThreadId: rawId,
@@ -225,7 +225,7 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
     carriesOptions: false,
     hostId: draft.hostId ?? hostId,
     provider: draft.provider ?? harnessId,
-    destination: chosen,
+    location: chosen,
     pendingAgentId: threadId,
     pendingClientMessageId: clientMessageId,
     pendingHadImages: attached.length > 0,

@@ -20,7 +20,7 @@ import {
 } from "../../lib/settings/instructionsStore";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { DraftDetails, DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
+import type { DraftSidebarInfo, DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import {
   describeWorktreeSetup,
   type WorktreeSetupSnapshot,
@@ -994,7 +994,7 @@ describe("RightSidebar", () => {
       pathLabel: "New worktree",
     };
     const [loc, setLoc] = createSignal<ThreadLocationInfo>(draftLoc);
-    const draft: DraftDetails = {
+    const draft: DraftSidebarInfo = {
       location: draftLoc,
       locationRecord: null,
       projectId: "p1",
@@ -1960,7 +1960,7 @@ describe("RightSidebar", () => {
   });
 
   it("renders the empty draft hint when showEmpty is enabled, swaps cleanly to draft details, and omits empty state when showEmpty is false", async () => {
-    const [draft, setDraft] = createSignal<DraftDetails | null>(null);
+    const [draft, setDraft] = createSignal<DraftSidebarInfo | null>(null);
     const [showEmpty, setShowEmpty] = createSignal(true);
     const rightSidebar: RightSidebarState = {
       host: () => null,

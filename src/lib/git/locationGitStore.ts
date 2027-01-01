@@ -5,7 +5,7 @@ import { type HostInfo, hostIdFromKey, type HostId } from "../daemon/hostRef";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { resolveThreadLocation, type ThreadLocationInfo } from "../locations/location";
 import type { NewThreadCatalog } from "../locations/locationCatalog";
-import { resolveDraftDetails, type DraftDetails } from "../locations/newThreadSidebar";
+import { resolveDraftSidebarInfo, type DraftSidebarInfo } from "../locations/newThreadSidebar";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import {
   createLocationDiffStore,
@@ -204,7 +204,7 @@ interface LocationGitStoreOptions {
       input: {
         harnessId: string;
         modelId: string;
-        details?: DraftDetails | null;
+        sidebarInfo?: DraftSidebarInfo | null;
       };
     } | null;
     location: () => NewThreadLocation | null;
@@ -226,7 +226,7 @@ export interface DraftTarget {
 }
 
 interface DraftView {
-  details: DraftDetails | null;
+  sidebarInfo: DraftSidebarInfo | null;
   hostId: HostId | null;
 }
 
@@ -236,7 +236,7 @@ interface GitBase {
   known: boolean;
 }
 
-const NO_DRAFT: DraftView = { details: null, hostId: null };
+const NO_DRAFT: DraftView = { sidebarInfo: null, hostId: null };
 
 const focusedElement = () =>
   document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -263,7 +263,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     if (newThread.newThreadOpen()) {
       if (options.harnessBlocked?.()) return NO_DRAFT;
       return {
-        details: resolveDraftDetails(
+        sidebarInfo: resolveDraftSidebarInfo(
           newThread.location(),
           newThread.catalog(),
           newThread.worktreeOptions(),
@@ -273,9 +273,12 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     }
     const pending = pendingDraft();
     if (!pending) return NO_DRAFT;
-    return { details: pending.input.details ?? null, hostId: hostIdFromKey(pending.threadId) };
+    return {
+      sidebarInfo: pending.input.sidebarInfo ?? null,
+      hostId: hostIdFromKey(pending.threadId),
+    };
   });
-  const draft = createMemo(() => draftView().details);
+  const draft = createMemo(() => draftView().sidebarInfo);
   const newThreadHostId = createMemo(() => draftView().hostId);
   const draftTarget = createMemo<DraftTarget | null>(
     () => {

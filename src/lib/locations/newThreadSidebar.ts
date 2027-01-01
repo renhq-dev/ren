@@ -17,7 +17,7 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 
-export function draftDetailsEmpty(translator: Translator = i18n()): string {
+export function emptyDraftSidebarMessage(translator: Translator = i18n()): string {
   return translator.t("locations.draft.chooseToSeeDetails");
 }
 
@@ -29,7 +29,7 @@ export interface DraftWorktreeBase {
   value: string;
 }
 
-export interface DraftDetails {
+export interface DraftSidebarInfo {
   location: ThreadLocationInfo;
   locationRecord: RenWorkspace | null;
   projectId: string | null;
@@ -67,12 +67,12 @@ function projectRemote(catalog: NewThreadCatalog, projectId: string | null) {
   return null;
 }
 
-export function resolveDraftDetails(
+export function resolveDraftSidebarInfo(
   location: NewThreadLocation | null,
   catalog: NewThreadCatalog,
   worktreeOptions: NewWorktreeOptions | null,
   translator: Translator = i18n(),
-): DraftDetails | null {
+): DraftSidebarInfo | null {
   if (!location || !isLocationValid(location, catalog)) return null;
   const { projectId, projectLabel } = resolvePendingLocation(location, catalog);
   const locationRecord =

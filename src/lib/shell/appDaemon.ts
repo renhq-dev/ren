@@ -122,12 +122,12 @@ export function createAppDaemon(options: AppDaemonOptions) {
   const createThread = async (threadOptions: CreateThreadOptions): Promise<void> => {
     const conn = base.activeConnection();
     if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-    const { destination, hostId } = threadOptions;
-    const locationHost = base.remoteHostId(locationHostId(destination));
+    const { location, hostId } = threadOptions;
+    const locationHost = base.remoteHostId(locationHostId(location));
     const targetHostId = hostId ? base.remoteHostId(hostId) : locationHost;
     if (
-      destination.kind === "workspace" &&
-      (isPendingWorkspace(destination.workspaceId) || locationHost !== targetHostId)
+      location.kind === "workspace" &&
+      (isPendingWorkspace(location.workspaceId) || locationHost !== targetHostId)
     ) {
       throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
     }
@@ -154,26 +154,26 @@ export function createAppDaemon(options: AppDaemonOptions) {
     };
 
     let rawLocationId: RawId;
-    if (destination.kind === "workspace") {
-      rawLocationId = parseHostKey(destination.workspaceId).rawId;
+    if (location.kind === "workspace") {
+      rawLocationId = parseHostKey(location.workspaceId).rawId;
     } else {
-      const { projectId } = destination;
-      if (destination.kind === "worktree" && !projectId)
+      const { projectId } = location;
+      if (location.kind === "worktree" && !projectId)
         throw new Error(i18n().t("threads.create.chooseProject"));
-      if (destination.kind === "directory" && !destination.directoryPath)
+      if (location.kind === "directory" && !location.directoryPath)
         throw new Error(i18n().t("threads.create.chooseDirectory"));
-      const location = await targetApi.workspaces.create({
+      const createdLocation = await targetApi.workspaces.create({
         source:
-          destination.kind === "worktree"
-            ? buildWorktreeSource(destination.projectId, threadOptions.worktreeOptions)
+          location.kind === "worktree"
+            ? buildWorktreeSource(location.projectId, threadOptions.worktreeOptions)
             : {
                 kind: "directory",
-                path: destination.directoryPath,
+                path: location.directoryPath,
                 ...(projectId ? { projectId } : {}),
               },
       });
-      rawLocationId = asRawId(location.id);
-      const snap = location.current();
+      rawLocationId = asRawId(createdLocation.id);
+      const snap = createdLocation.current();
       if (snap && peer) peer.threadList.upsertLocalLocation(snap);
       else if (snap) base.upsertPrimaryLocation(conn.daemon, snap);
       threadOptions.onLocationCreated(toHostKey(targetHostId, rawLocationId, base.primaryHostId()));

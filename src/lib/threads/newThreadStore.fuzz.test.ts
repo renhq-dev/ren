@@ -102,13 +102,13 @@ function assertValidDraftShape(draft: NewThreadDraft, ctx: string): void {
     `invalid hostId: ${String(draft.hostId)}`,
   );
   assertInvariant(
-    draft.destination === null ||
-      (typeof draft.destination === "object" &&
-        (draft.destination.kind === "workspace" ||
-          draft.destination.kind === "worktree" ||
-          draft.destination.kind === "directory")),
+    draft.location === null ||
+      (typeof draft.location === "object" &&
+        (draft.location.kind === "workspace" ||
+          draft.location.kind === "worktree" ||
+          draft.location.kind === "directory")),
     ctx,
-    `invalid destination: ${JSON.stringify(draft.destination)}`,
+    `invalid location: ${JSON.stringify(draft.location)}`,
   );
   assertInvariant(
     draft.worktreeOptions === null ||
@@ -378,7 +378,7 @@ function randomValidDraft(rng: SeededPrng, forcePersistable: boolean): NewThread
   return {
     text,
     hostId,
-    destination: randomLocation(rng, hostId),
+    location: randomLocation(rng, hostId),
     worktreeOptions: randomWorktreeOptions(rng),
     folderId,
     hasExplicitFolder,
@@ -612,7 +612,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             pendingHadImages,
             pendingHadAttachments,
             hostId: draftHost,
-            destination: location,
+            location,
             provider,
           };
 

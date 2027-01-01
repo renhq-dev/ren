@@ -2,7 +2,7 @@ import { flush as flushSync, createEffect, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
+import type { DraftSidebarInfo } from "../../lib/locations/newThreadSidebar";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
@@ -69,7 +69,7 @@ const location: ThreadLocationInfo = {
   rawCwd: "/srv/peer/project",
 };
 
-const draft: DraftDetails = {
+const draft: DraftSidebarInfo = {
   location,
   locationRecord: null,
   projectId: null,

@@ -2,7 +2,7 @@ import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { LocationDiffStore } from "../git/locationDiff";
-import type { DraftDetails } from "../locations/newThreadSidebar";
+import type { DraftSidebarInfo } from "../locations/newThreadSidebar";
 import { createRightSidebarState } from "./rightSidebarState";
 import { createStageSwitch, STAGE_SETTLE_MS } from "../timeline/stageSwitch";
 import type { SidebarNode } from "../sidebar/sidebar";
@@ -74,7 +74,7 @@ function scene() {
       locationGit: {
         location: () => null,
         locationDiff,
-        draft: () => ({ projectLabel: `draft-${selectedId()}` }) as unknown as DraftDetails,
+        draft: () => ({ projectLabel: `draft-${selectedId()}` }) as unknown as DraftSidebarInfo,
         draftTarget: () => ({ provider: "claude", model: `model-${selectedId()}` }),
         host: host as never,
         remote: () => host() !== null,
