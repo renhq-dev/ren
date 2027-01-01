@@ -317,8 +317,8 @@ export default defineConfig({
     {
       files: [
         "server/**/*.{ts,tsx}",
-        "src/lib/{git,harnesses,media,prWatch,sidebar,usage,voice,workflows}/**/*.{ts,tsx}",
-        "src/components/{git,rightSidebar,terminals,thread,topBar}/**/*.{ts,tsx}",
+        "src/lib/{composer,git,harnesses,media,prWatch,settings,sidebar,terminals,usage,voice,workflows}/**/*.{ts,tsx}",
+        "src/components/{composer,git,rightSidebar,settings,sidebar,terminals,thread,timeline,topBar}/**/*.{ts,tsx}",
       ],
       excludeFiles: ["**/*.fixtures.{ts,tsx}"],
       rules: { "typescript/no-unsafe-type-assertion": "error" },
