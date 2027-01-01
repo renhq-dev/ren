@@ -61,8 +61,8 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   const initial = loadLayoutPrefs(undefined, leftMin);
   const [leftSidebarWidth, setLeftSidebarWidth] = createSignal(initial.leftWidth);
   const [leftSidebarOpen, setLeftSidebarOpen] = createSignal(initial.leftOpen);
-  const [rightSidebarOpen, setRightSidebarOpen] = createSignal(initial.detailsOpen);
-  const [rightSidebarWidth, setRightSidebarWidth] = createSignal(initial.detailsWidth);
+  const [rightSidebarOpen, setRightSidebarOpen] = createSignal(initial.rightSidebarOpen);
+  const [rightSidebarWidth, setRightSidebarWidth] = createSignal(initial.rightSidebarWidth);
   const [draggingPane, setDraggingPane] = createSignal<ShellSidebar | null>(null);
   const [dragLeftWidth, setDragLeftWidth] = createSignal<number | null>(null);
   const [leftSidebarGliding, setLeftSidebarGliding] = createSignal(false);
@@ -104,8 +104,8 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     () => ({
       leftWidth: leftSidebarWidth(),
       leftOpen: leftSidebarOpen(),
-      detailsOpen: rightSidebarOpen(),
-      detailsWidth: rightSidebarWidth(),
+      rightSidebarOpen: rightSidebarOpen(),
+      rightSidebarWidth: rightSidebarWidth(),
     }),
     (prefs) => {
       saveLayoutPrefs(prefs);
@@ -578,7 +578,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     activeDragCleanup?.();
     const defaults = defaultLayoutPrefs();
     if (pane === "left") setLeftSidebarWidth(defaults.leftWidth);
-    else setRightSidebarWidth(defaults.detailsWidth);
+    else setRightSidebarWidth(defaults.rightSidebarWidth);
   };
 
   const resizeLeftBy = (delta: number) =>

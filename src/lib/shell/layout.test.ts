@@ -27,7 +27,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("layout preferences", () => {
-  it("clamps sidebar and details widths within bounds", () => {
+  it("clamps left and right sidebar widths within bounds", () => {
     expect(clampLeftWidth(50)).toBe(LEFT_MIN);
     expect(clampLeftWidth(999)).toBe(LEFT_MAX);
     expect(clampLeftWidth(280.4)).toBe(280);
@@ -38,17 +38,28 @@ describe("layout preferences", () => {
     expect(clampRightSidebarWidth(Number.NaN)).toBe(RIGHT_SIDEBAR_MIN);
   });
 
-  it("caps resizable details width to preserve the full thread column", () => {
+  it("caps resizable right sidebar width to preserve the full thread column", () => {
     expect(maxRightSidebarWidthForViewport(920)).toBe(RIGHT_SIDEBAR_MIN);
     expect(maxRightSidebarWidthForViewport(1000)).toBe(318);
     expect(maxRightSidebarWidthForViewport(1400)).toBe(RIGHT_SIDEBAR_MAX);
   });
 
   it("round-trips valid preferences and clamps corrupted values", () => {
-    const store = memoryStorage();
-    const prefs = { leftWidth: 310, leftOpen: false, detailsOpen: false, detailsWidth: 340 };
-    saveLayoutPrefs(prefs, store);
-    expect(loadLayoutPrefs(store)).toEqual(prefs);
+    const stored = { leftWidth: 310, leftOpen: false, detailsOpen: false, detailsWidth: 340 };
+    const store = memoryStorage({ "ren.layout.v1": JSON.stringify(stored) });
+    const prefs = loadLayoutPrefs(store);
+    expect(prefs).toEqual({
+      leftWidth: 310,
+      leftOpen: false,
+      rightSidebarOpen: false,
+      rightSidebarWidth: 340,
+    });
+    saveLayoutPrefs({ ...prefs, rightSidebarOpen: true, rightSidebarWidth: 320 }, store);
+    expect(JSON.parse(store.getItem("ren.layout.v1") ?? "null")).toEqual({
+      ...stored,
+      detailsOpen: true,
+      detailsWidth: 320,
+    });
 
     const badStore = memoryStorage({
       "ren.layout.v1": JSON.stringify({ leftWidth: 9999, detailsWidth: 10 }),
@@ -56,7 +67,7 @@ describe("layout preferences", () => {
     expect(loadLayoutPrefs(badStore)).toEqual({
       ...defaultLayoutPrefs(),
       leftWidth: LEFT_MAX,
-      detailsWidth: RIGHT_SIDEBAR_MIN,
+      rightSidebarWidth: RIGHT_SIDEBAR_MIN,
     });
   });
 
@@ -66,19 +77,19 @@ describe("layout preferences", () => {
     expect(loadLayoutPrefs(store, MACOS_LEFT_MIN).leftWidth).toBe(MACOS_LEFT_MIN);
   });
 
-  it("opens details with default width when saved preferences leave it out", () => {
+  it("opens the right sidebar with default width when saved preferences leave it out", () => {
     const store = memoryStorage({
       "ren.layout.v1": JSON.stringify({ leftWidth: 300, leftOpen: false }),
     });
     expect(loadLayoutPrefs(store)).toEqual({
       leftWidth: 300,
       leftOpen: false,
-      detailsOpen: true,
-      detailsWidth: 280,
+      rightSidebarOpen: true,
+      rightSidebarWidth: 280,
     });
   });
 
-  it("docks details only when the thread keeps its full column", () => {
+  it("docks the right sidebar only when the thread keeps its full column", () => {
     expect(canDockRightSidebar(919)).toBe(false);
     expect(canDockRightSidebar(920)).toBe(true);
   });

@@ -17,8 +17,8 @@ const STORAGE_KEY = "ren.layout.v1";
 interface LayoutPrefs {
   leftWidth: number;
   leftOpen: boolean;
-  detailsOpen: boolean;
-  detailsWidth: number;
+  rightSidebarOpen: boolean;
+  rightSidebarWidth: number;
 }
 
 export function canDockRightSidebar(widthBesideLeftSidebar: number): boolean {
@@ -43,8 +43,8 @@ export function defaultLayoutPrefs(): LayoutPrefs {
   return {
     leftWidth: LEFT_DEFAULT,
     leftOpen: true,
-    detailsOpen: true,
-    detailsWidth: RIGHT_SIDEBAR_DEFAULT,
+    rightSidebarOpen: true,
+    rightSidebarWidth: RIGHT_SIDEBAR_DEFAULT,
   };
 }
 
@@ -61,12 +61,12 @@ export function loadLayoutPrefs(
         ? clampLeftWidth(parsed.leftWidth, leftMin)
         : defaults.leftWidth,
     leftOpen: typeof parsed.leftOpen === "boolean" ? parsed.leftOpen : defaults.leftOpen,
-    detailsOpen:
-      typeof parsed.detailsOpen === "boolean" ? parsed.detailsOpen : defaults.detailsOpen,
-    detailsWidth:
+    rightSidebarOpen:
+      typeof parsed.detailsOpen === "boolean" ? parsed.detailsOpen : defaults.rightSidebarOpen,
+    rightSidebarWidth:
       typeof parsed.detailsWidth === "number"
         ? clampRightSidebarWidth(parsed.detailsWidth)
-        : defaults.detailsWidth,
+        : defaults.rightSidebarWidth,
   };
 }
 
@@ -74,7 +74,16 @@ export function saveLayoutPrefs(
   prefs: LayoutPrefs,
   storage: Pick<Storage, "setItem"> | null = browserStorage(),
 ): void {
-  writeStoredJson(STORAGE_KEY, prefs, storage);
+  writeStoredJson(
+    STORAGE_KEY,
+    {
+      leftWidth: prefs.leftWidth,
+      leftOpen: prefs.leftOpen,
+      detailsOpen: prefs.rightSidebarOpen,
+      detailsWidth: prefs.rightSidebarWidth,
+    },
+    storage,
+  );
 }
 
 export interface TopBarInput {
