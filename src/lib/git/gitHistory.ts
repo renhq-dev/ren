@@ -10,6 +10,7 @@ import {
 import { createByteLru } from "../byteLru";
 import type { AdminClient, GitHistoryClient } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
+import type { StoreAccessors } from "../storeAccessors";
 import type { LocationDiffFile } from "./locationDiff";
 import { estimateDiffFilesBytes, MAX_DIFF_CACHE_BYTES } from "./diffBytes";
 import { ignoreWhitespace } from "./diffWhitespace";
@@ -27,7 +28,7 @@ export type GitCommit = Awaited<
 
 export type CommitFileRef = Pick<GitCommit, "sha"> & Pick<GitCommit["files"][number], "path">;
 
-export type GitHistoryStore = ReturnType<typeof createGitHistoryStore>;
+export type GitHistoryStore = StoreAccessors<ReturnType<typeof createGitHistoryStore>>;
 
 const MAX_CACHED_STATUSES = 32;
 const MAX_CACHED_FILES = 32;

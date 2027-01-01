@@ -527,13 +527,7 @@ export default defineConfig({
     },
     {
       files: ["server/**/*.{ts,tsx}", "src/**/*.{ts,tsx}"],
-      excludeFiles: [
-        "src/components/design/{ChromeSection,DesignSystemPage,InputsSection,PrWatchSpecimens,SetupSpecimens}.tsx",
-        "src/components/design/fixtures.ts",
-        "src/components/git/git.fixtures.ts",
-        "src/lib/daemon/{daemonRpc,hostRef}.ts",
-        "src/styles/cssInvariants/parse.ts",
-      ],
+      excludeFiles: ["src/lib/daemon/{daemonRpc,hostRef}.ts", "src/styles/cssInvariants/parse.ts"],
       rules: { "typescript/no-unsafe-type-assertion": "error" },
     },
     {

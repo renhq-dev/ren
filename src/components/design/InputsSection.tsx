@@ -35,8 +35,7 @@ import { SearchField } from "../ui/SearchField";
 import { Select } from "../ui/Select";
 import list from "../ui/SettingsList.module.css";
 import { Switch } from "../ui/Switch";
-import { TimelineSearchBar } from "../timeline/TimelineSearchBar";
-import type { TimelineSearch } from "../../lib/timeline/timelineSearch";
+import { TimelineSearchBar, type TimelineSearchView } from "../timeline/TimelineSearchBar";
 import { VOICE_ENGINE_LABELS } from "../../lib/voice/voiceConfig";
 import { AntigravityKeySpecimen, ClaudeKeySpecimen } from "./AntigravitySpecimens";
 import { MODEL_GROUPS, MODEL_OPTIONS, STRESS_PATH, ZONE_OPTIONS } from "./fixtures";
@@ -287,7 +286,7 @@ function FindBarSpecimen() {
   const [query, setQuery] = createSignal("radius");
   const [index, setIndex] = createSignal(2);
   const total = () => copy(12, 1284);
-  const state = createMemo(() =>
+  const state = createMemo<ReturnType<TimelineSearchView["state"]>>(() =>
     query()
       ? {
           phase: "ready",
@@ -296,13 +295,13 @@ function FindBarSpecimen() {
             query: query(),
             epoch: "design",
             truncated: false,
-            locations: [{ seq: 1, count: total() }],
+            locations: [{ seq: 1, role: "assistant", count: total() }],
           },
           active: { seq: 1, occurrence: index() % total() },
         }
       : { phase: "idle", error: null, results: null, active: null },
   );
-  const search = {
+  const search: TimelineSearchView = {
     query,
     state,
     setQuery: (next: string) => {
@@ -310,8 +309,9 @@ function FindBarSpecimen() {
       setIndex(0);
     },
     step: (by: number) => setIndex((i) => (i + by + total()) % total()),
+    retry: () => {},
     reset: () => {},
-  } as unknown as TimelineSearch;
+  };
 
   return (
     <div class={styles.findStage}>

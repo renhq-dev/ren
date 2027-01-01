@@ -5,20 +5,29 @@ import { t } from "../../lib/i18n/runtime";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import type { RightSidebarActions } from "../rightSidebar/RightSidebar";
 import { StatusDot } from "../ui/StatusDot";
 import rows from "../ui/MenuRows.module.css";
 import { IconBadge } from "../ui/IconBadge";
 import { AlertGlyph, FailedGlyph } from "../shared/StateGlyph";
 import { TopBarPopover } from "./TopBarPopover";
-import { RightSidebarContent } from "../rightSidebar/RightSidebarPanel";
+import {
+  RightSidebarContent,
+  type RightSidebarContentProps,
+} from "../rightSidebar/RightSidebarPanel";
 import styles from "./RightSidebarButton.module.css";
 
 export interface RightSidebarButtonProps {
-  layout: ShellLayout;
+  layout: Pick<
+    ShellLayout,
+    | "barPopover"
+    | "barPopoverMotion"
+    | "barPopoverByKeyboard"
+    | "barPopoverReturnFocus"
+    | "setBarPopoverOpen"
+  >;
   thread: RenAgent | null;
-  rightSidebar: RightSidebarState;
+  rightSidebar: RightSidebarContentProps["rightSidebar"];
   held: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
   onToggle?: ((e: MouseEvent) => void) | undefined;

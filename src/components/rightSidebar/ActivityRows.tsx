@@ -304,7 +304,7 @@ export interface WaitingRun {
 interface BackgroundRowsProps {
   items: readonly RenAgentBackgroundWorkItem[];
   endedIds?: ReadonlySet<string> | undefined;
-  activity: ThreadActivityStore;
+  activity: Pick<ThreadActivityStore, "stoppingIds" | "stopWork" | "stopError" | "clearStopError">;
   threadId: string | null;
   role?: RowRole;
   onOpenHeartbeat?: OpenHeartbeat | undefined;
@@ -515,7 +515,7 @@ interface BackgroundRowProps {
   onOpenHeartbeat: OpenHeartbeat | undefined;
   item: RenAgentBackgroundWorkItem;
   ended: boolean;
-  activity: ThreadActivityStore;
+  activity: Pick<ThreadActivityStore, "stoppingIds">;
   role: RowRole;
   nowMs: number;
   blocked: string | undefined;

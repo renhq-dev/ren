@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { observeSize } from "../../lib/motion/observeSize";
-import type { RenAgent } from "@ren/client";
+import type { RenAgent, RenWorkspace } from "@ren/client";
 import type { InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
@@ -28,7 +28,6 @@ import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import { InstructionsContext, type InstructionsStore } from "../../lib/settings/instructionsStore";
 import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
-import type { ShellLayout } from "../../lib/shell/shellLayout";
 import {
   buildSidebarSections,
   deleteSidebarFolder,
@@ -41,10 +40,7 @@ import {
 import type { HistoryClient } from "../../lib/threads/archiveHistory";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
-import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
-import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
-import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
 import { setUsagePin, setUsageUnpinned } from "../../lib/usage/usageSidebar";
 import { DictationStatus } from "../composer/DictationStatus";
@@ -60,14 +56,14 @@ import { describeWakePill, type WakeTarget } from "../../lib/threads/subscriptio
 import composer from "../composer/Composer.module.css";
 import slash from "../composer/SlashToken.module.css";
 import { NameDialogHost } from "../shell/NameDialog";
-import { RightSidebar } from "../rightSidebar/RightSidebar";
+import { RightSidebar, type RightSidebarProps } from "../rightSidebar/RightSidebar";
 import panelStyles from "../rightSidebar/RightSidebarPanel.module.css";
 import { QuickSwitcher } from "../sidebar/QuickSwitcher";
 import { SortPicker } from "../sidebar/SortPicker";
 import { ThreadList } from "../sidebar/ThreadList";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { UsageMenu } from "../sidebar/UsageMenu";
-import { RightSidebarButton } from "../topBar/RightSidebarButton";
+import { RightSidebarButton, type RightSidebarButtonProps } from "../topBar/RightSidebarButton";
 import chrome from "../topBar/TopChrome.module.css";
 import { ThreadTitleMenu } from "../topBar/ThreadTitleMenu";
 import {
@@ -84,6 +80,7 @@ import { fakeClaudeKeyView, fakeKeyView } from "./AntigravitySpecimens";
 import { HostsSpecimen } from "./HostsSpecimen";
 import {
   changedFiles,
+  EMPTY_SIDEBAR_ACTIVITY,
   HARNESS_CATALOG,
   SIDEBAR_STATE,
   SPECIMEN_SKILLS,
@@ -102,6 +99,30 @@ import { Caption, Section, Specimen, specimenSettings, useCopy, WidthFrame } fro
 import s from "./Specimen.module.css";
 import appStyles from "../../App.module.css";
 import styles from "./ChromeSection.module.css";
+
+const CLOSED_POPOVER: RightSidebarButtonProps["layout"] = {
+  barPopover: () => null,
+  barPopoverMotion: () => undefined,
+  barPopoverByKeyboard: () => false,
+  barPopoverReturnFocus: () => null,
+  setBarPopoverOpen: () => {},
+};
+
+const EMPTY_SIDEBAR: RightSidebarButtonProps["rightSidebar"] = {
+  activity: EMPTY_SIDEBAR_ACTIVITY,
+  draft: () => null,
+  draftTarget: () => null,
+  host: () => null,
+  remote: () => false,
+  view: {
+    location: () => null,
+    isGit: () => false,
+    baseRef: () => null,
+    changes: () => ({ kind: "clean" }),
+    error: () => null,
+    retry: () => {},
+  },
+};
 
 const SPECIMEN_SIDEBAR_ACTIONS = {
   onOpenSubagent: () => {},
@@ -468,23 +489,8 @@ function ThreadHeaderSpecimen() {
   );
   const hasTerminals = () => badge() === "open";
   const togglePanes = () => setPanes((current) => (current === "closed" ? "open" : "closed"));
-  const specimenLayout = {
-    toggleLeftSidebar: togglePanes,
-    toggleRightSidebar: togglePanes,
-    barPopover: () => null,
-    barPopoverMotion: () => undefined,
-    barPopoverByKeyboard: () => false,
-    barPopoverReturnFocus: () => null,
-    setBarPopoverOpen: () => {},
-  } as unknown as ShellLayout;
-  const specimenNavigation = {
-    openNewThread: () => {},
-  } as unknown as ThreadNavigation;
-  const specimenRightSidebar = {
-    activity: {
-      subagentTree: () => null,
-    },
-  } as unknown as RightSidebarState;
+  const specimenLayout = { ...CLOSED_POPOVER, toggleLeftSidebar: togglePanes };
+  const specimenNavigation = { openNewThread: () => {} };
 
   return (
     <div class={s.stack}>
@@ -611,7 +617,7 @@ function ThreadHeaderSpecimen() {
                           <RightSidebarButton
                             layout={specimenLayout}
                             thread={thread()}
-                            rightSidebar={specimenRightSidebar}
+                            rightSidebar={EMPTY_SIDEBAR}
                             held={false}
                             sameWorktreeThreads={[]}
                             docked={false}
@@ -630,7 +636,7 @@ function ThreadHeaderSpecimen() {
                         <RightSidebarButton
                           layout={specimenLayout}
                           thread={thread()}
-                          rightSidebar={specimenRightSidebar}
+                          rightSidebar={EMPTY_SIDEBAR}
                           held={false}
                           sameWorktreeThreads={[]}
                           docked={false}
@@ -665,7 +671,7 @@ function ThreadHeaderSpecimen() {
               <RightSidebarButton
                 layout={specimenLayout}
                 thread={thread()}
-                rightSidebar={specimenRightSidebar}
+                rightSidebar={EMPTY_SIDEBAR}
                 held={false}
                 sameWorktreeThreads={[]}
                 docked
@@ -806,10 +812,10 @@ function LeftSidebarSpecimen() {
     setSidebarState((prev) => ({ ...prev, sortMode: mode }));
   const specimenLayout = {
     toggleLeftSidebar: () => {},
-  } as unknown as ShellLayout;
+  };
   const specimenNavigation = {
     openNewThread: () => {},
-  } as unknown as ThreadNavigation;
+  };
 
   return (
     <WidthFrame>
@@ -1036,7 +1042,7 @@ const SPECIMEN_INSTRUCTIONS_STORE: InstructionsStore = {
   open: () => {},
 };
 
-const SPECIMEN_PR_ROWS: readonly PrWatchRow[] = [
+const SPECIMEN_PR_ROWS: PrWatchRow[] = [
   {
     key: "sam/ren#418",
     watchId: "pw_specimen",
@@ -1067,8 +1073,9 @@ const SPECIMEN_PR_ROWS: readonly PrWatchRow[] = [
   },
 ];
 
-const SPECIMEN_PR_WATCH_STORE = {
-  hostState: () => ({ snapshot: null, available: true }),
+const SPECIMEN_PR_WATCH_STORE: PrWatchStore = {
+  hostState: () => ({ snapshot: { watches: [] }, available: true }),
+  pending: () => false,
   watchById: () => null,
   stepState: () => null,
   wakeFor: () => null,
@@ -1077,7 +1084,7 @@ const SPECIMEN_PR_WATCH_STORE = {
   watchedPrs: () => SPECIMEN_PR_ROWS,
   statusFor: () => null,
   stop: async () => {},
-} as unknown as PrWatchStore;
+};
 
 const SPECIMEN_PRIMARY_HOST: HostInfo = {
   hostId: asHostId("srv_mac"),
@@ -1099,7 +1106,7 @@ const SPECIMEN_REMOTE_HOST: HostInfo = {
 
 const SPECIMEN_SUBSCRIPTIONS = {
   peers: [specimenNode("specimen-peer-captain", "Release captain", "working")],
-  quietSubagentIds: new Set(["specimen-sub-lint"]),
+  quietSubagentIds: new Set([asHostKey("specimen-sub-lint")]),
 };
 
 const SPECIMEN_BG_ITEMS = [
@@ -1196,7 +1203,7 @@ function RightSidebarSpecimen() {
           depth: 1,
           isCurrent: currentTreeId() === node.thread.id,
           isRoot: false,
-          quiet: SPECIMEN_SUBSCRIPTIONS.quietSubagentIds.has(node.thread.id),
+          quiet: SPECIMEN_SUBSCRIPTIONS.quietSubagentIds.has(asHostKey(node.thread.id)),
           hostLabel: index === 1 ? "GPU Box" : null,
         })),
         ...runningHarness.map((subagent) => ({
@@ -1219,31 +1226,13 @@ function RightSidebarSpecimen() {
       needsInput: true,
     };
   });
-  const activity = {
-    subagents: () => SPECIMEN_SUBAGENTS,
+  const activity: RightSidebarProps["activity"] = {
+    ...EMPTY_SIDEBAR_ACTIVITY,
     subscriptions: () => SPECIMEN_SUBSCRIPTIONS,
-    harnessSubagents: () => SPECIMEN_HARNESS_SUBAGENTS,
-    runningHarnessSubagents: () =>
-      SPECIMEN_HARNESS_SUBAGENTS.filter((sub) => sub.status === "running"),
     subagentTree,
-    bgKnown: () => true,
     bgItems: () => SPECIMEN_BG_ITEMS,
-    stoppingIds: () => ({}),
-    stopWork: async () => {},
-    stopError: () => null,
-    clearStopError: () => {},
-  } as unknown as ThreadActivityStore;
-  const headerLayout = {
-    barPopover: () => null,
-    barPopoverMotion: () => undefined,
-    barPopoverByKeyboard: () => false,
-    barPopoverReturnFocus: () => null,
-    setBarPopoverOpen: () => {},
-  } as unknown as ShellLayout;
-  const headerRightSidebar = {
-    activity,
-  } as unknown as RightSidebarState;
-  const location = () => {
+  };
+  const location = (): RenWorkspace => {
     const baseLocation = specimenLocation(copy("main", STRESS_BRANCH));
     return {
       ...baseLocation,
@@ -1255,7 +1244,7 @@ function RightSidebarSpecimen() {
         ...baseLocation.gitRuntime,
         aheadBehind: copy({ ahead: 3, behind: 5 }, { ahead: 128, behind: 46 }),
       },
-    } as typeof baseLocation;
+    };
   };
   const diffHostId = () => (isRemote() ? SPECIMEN_REMOTE_HOST.hostId : null);
   const view = createRightSidebarView({
@@ -1277,6 +1266,7 @@ function RightSidebarSpecimen() {
       ),
     },
   });
+  const headerRightSidebar = { ...EMPTY_SIDEBAR, activity, view, host, remote: isRemote };
   return (
     <div class={s.stack}>
       <div class={s.row}>
@@ -1299,7 +1289,7 @@ function RightSidebarSpecimen() {
           <div class={styles.rightSidebarHeader}>
             <TerminalsButton hasTerminals={false} onOpen={() => {}} />
             <RightSidebarButton
-              layout={headerLayout}
+              layout={CLOSED_POPOVER}
               thread={thread()}
               rightSidebar={headerRightSidebar}
               held={false}
@@ -1347,8 +1337,26 @@ function RightSidebarSpecimen() {
   );
 }
 
-const SPECIMEN_HISTORY_CLIENT = {
-  fetchAgentHistory: async ({ search }: { search?: string } = {}) => {
+function historyProject(branch: string) {
+  const cwd = "/Users/sam/Developer/ren";
+  return {
+    projectKey: "ren",
+    projectName: "ren",
+    workspaceName: branch,
+    checkout: {
+      cwd,
+      isGit: true,
+      currentBranch: branch,
+      remoteUrl: "https://github.com/sam/ren.git",
+      worktreeRoot: cwd,
+      isRenOwnedWorktree: false,
+      mainRepoRoot: null,
+    },
+  } as const;
+}
+
+const SPECIMEN_HISTORY_CLIENT: HistoryClient = {
+  fetchAgentHistory: async ({ search } = {}) => {
     const query = search?.trim().toLowerCase() ?? "";
     const all = [
       {
@@ -1359,13 +1367,9 @@ const SPECIMEN_HISTORY_CLIENT = {
           model: "claude-opus-4-1",
           archivedAt: "2026-12-25T16:00:00.000Z",
           updatedAt: "2026-12-25T16:00:00.000Z",
-          persistence: { sessionId: "sess-1" },
+          persistence: { provider: "claude", sessionId: "sess-1" },
         },
-        project: {
-          projectName: "ren",
-          workspaceName: "w476-tokens",
-          checkout: { currentBranch: "w476-tokens" },
-        },
+        project: historyProject("w476-tokens"),
       },
       {
         agent: {
@@ -1377,11 +1381,7 @@ const SPECIMEN_HISTORY_CLIENT = {
           updatedAt: "2026-12-23T11:30:00.000Z",
           persistence: null,
         },
-        project: {
-          projectName: "ren",
-          workspaceName: "main",
-          checkout: { currentBranch: "main" },
-        },
+        project: historyProject("main"),
       },
     ];
     const entries = query
@@ -1391,21 +1391,29 @@ const SPECIMEN_HISTORY_CLIENT = {
             .includes(query),
         )
       : all;
-    return { entries, pageInfo: { hasMore: false, nextCursor: null } };
+    return {
+      requestId: "design-archive",
+      entries,
+      pageInfo: { hasMore: false, nextCursor: null, prevCursor: null },
+    };
   },
-  listArchivedWorkspaces: async ({ query }: { query?: string } = {}) => {
+  listArchivedWorkspaces: async ({ query }) => {
     const q = query?.trim().toLowerCase() ?? "";
     const all = [
       {
         workspaceId: "wks-arch-1",
+        projectId: "ren",
         name: "brawny-tiger",
         branch: "w480-composer-polish",
         projectName: "ren",
         archivedAt: "2026-12-24T19:00:00.000Z",
-        agents: [{ id: "specimen-arch-1", title: "Polish PromptCard keyboard flow" }],
+        agents: [
+          { id: "specimen-arch-1", provider: "claude", title: "Polish PromptCard keyboard flow" },
+        ],
       },
       {
         workspaceId: "wks-arch-2",
+        projectId: "notes",
         name: "scratch-notes",
         branch: null,
         projectName: "notes",
@@ -1420,7 +1428,7 @@ const SPECIMEN_HISTORY_CLIENT = {
       : all;
     return { workspaces, hasMore: false };
   },
-  fetchRecentProviderSessions: async ({ query }: { query?: string } = {}) => {
+  fetchRecentProviderSessions: async ({ query } = {}) => {
     const q = query?.trim().toLowerCase() ?? "";
     const all = [
       {
@@ -1455,9 +1463,17 @@ const SPECIMEN_HISTORY_CLIENT = {
             .includes(q),
         )
       : all;
-    return { entries, providerErrors: [] };
+    return {
+      requestId: "design-sessions",
+      entries: entries.map((entry) => ({
+        ...entry,
+        firstPromptPreview: null,
+        lastPromptPreview: null,
+      })),
+      providerErrors: [],
+    };
   },
-} as unknown as HistoryClient;
+};
 
 function QuickSwitcherSpecimen() {
   const copy = useCopy();

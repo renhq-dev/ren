@@ -12,7 +12,7 @@ import type { ThreadActivityStore } from "./threadActivity";
 
 export function createSidebarActivity(options: {
   threadId: Accessor<string | null>;
-  activity: Accessor<ThreadActivityStore>;
+  activity: Accessor<Pick<ThreadActivityStore, "subagentTree" | "bgItems" | "bgKnown">>;
   hasBackgroundWork: Accessor<boolean>;
   runsPending: (hostId: string | null) => boolean;
   siblings: Accessor<readonly SidebarNode[]>;

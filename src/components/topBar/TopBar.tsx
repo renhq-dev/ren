@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import type { ShellLayout } from "../../lib/shell/shellLayout";
+import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -24,6 +26,9 @@ import styles from "../../App.module.css";
 import chrome from "./TopChrome.module.css";
 
 interface TopBarProps extends TopBarControlProps {
+  layout: TopBarControlProps["layout"] &
+    Pick<ShellLayout, "rightSidebarGliding" | "isMobile" | "leftSidebarVisible">;
+  navigation: Pick<ThreadNavigation, "openNewThread" | "selectThread">;
   bar: TopBarSlots | null;
   afterSwitch: (run: () => void) => void;
   pendingThread?: RenAgent | null;

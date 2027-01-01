@@ -15,7 +15,12 @@ import { UpdateGlyph } from "../shared/StateGlyph";
 import type { RightSidebarButtonProps } from "./RightSidebarButton";
 
 export interface TopBarControlProps extends Omit<RightSidebarButtonProps, "docked" | "onToggle"> {
-  navigation: ThreadNavigation;
+  layout: RightSidebarButtonProps["layout"] &
+    Pick<
+      ShellLayout,
+      "leftSidebarOpen" | "rightSidebarSlot" | "rightSidebarDockable" | "toggleLeftSidebar"
+    >;
+  navigation: Pick<ThreadNavigation, "openNewThread">;
   newThreadOpen: boolean;
   hasDraft?: boolean;
   hasRightSidebarContent: boolean;
@@ -66,7 +71,7 @@ export function NewThreadGlyph(props: { active: boolean }) {
 }
 
 export function LeftSidebarToggleButton(props: {
-  layout: ShellLayout;
+  layout: Pick<ShellLayout, "toggleLeftSidebar">;
   open: boolean;
   updateDot?: "accent" | "warn" | null | undefined;
 }) {
@@ -126,7 +131,7 @@ export function QuickSwitcherButton(props: { onOpen: (byKeyboard: boolean) => vo
 }
 
 export function NewThreadButton(props: {
-  navigation: ThreadNavigation;
+  navigation: Pick<ThreadNavigation, "openNewThread">;
   hasDraft?: boolean;
   class?: string | undefined;
   inert?: boolean;

@@ -23,7 +23,7 @@ import styles from "./RightSidebar.module.css";
 export function SidebarSetup(props: {
   setup: WorktreeSetupState | null;
   expanded: boolean;
-  store: WorktreeSetupStore | undefined;
+  store: Pick<WorktreeSetupStore, "starting" | "rerunError" | "dismiss" | "rerun"> | undefined;
   onOpen: RightSidebarActions["onOpenSetup"];
   recoverFocus: (departed: HTMLElement | undefined, prefer: HTMLElement | null) => void;
 }) {

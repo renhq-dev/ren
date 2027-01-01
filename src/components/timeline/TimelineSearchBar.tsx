@@ -31,10 +31,15 @@ import { SearchField } from "../ui/SearchField";
 import { measureTopOverlaysBottom } from "./timelineSearchView";
 import styles from "./TimelineSearchBar.module.css";
 
+export type TimelineSearchView = Pick<
+  TimelineSearch,
+  "query" | "state" | "setQuery" | "reset" | "step" | "retry"
+>;
+
 interface TimelineSearchBarProps {
   open: boolean;
   motion?: "none" | undefined;
-  search: TimelineSearch;
+  search: TimelineSearchView;
   onClose: () => void;
   barRef: (el: HTMLElement) => void;
   focusRef?: (focus: () => void) => void;

@@ -29,8 +29,10 @@ const SECTIONS = [
 
 type WorkbenchSectionId = (typeof SECTIONS)[number]["id"];
 
-const SECTION_SET = new Set<string>(SECTIONS.map((section) => section.id));
-const WIDTH_SET = new Set<string>(["full", "820", "390"]);
+function isSection(id: string | undefined): id is WorkbenchSectionId {
+  return SECTIONS.some((section) => section.id === id);
+}
+
 const WORKBENCH_QUERY_KEYS = [
   "design",
   "section",
@@ -73,17 +75,17 @@ function readInitialQuery(search: string): {
     ? rawOnly
         .split(",")
         .map((part) => part.trim())
-        .filter((part): part is WorkbenchSectionId => SECTION_SET.has(part))
+        .filter(isSection)
     : [];
   const rawSpecimen = params.get("specimen")?.trim().toLowerCase() ?? "";
   const rawWidth = params.get("width")?.trim() ?? "";
   const rawStress = params.get("stress")?.trim().toLowerCase() ?? "";
   const rawCopy = params.get("copy")?.trim().toLowerCase() ?? "";
   return {
-    section: SECTION_SET.has(rawSection) ? (rawSection as WorkbenchSectionId) : null,
+    section: isSection(rawSection) ? rawSection : null,
     only: onlyIds.length ? new Set(onlyIds) : null,
     specimen: rawSpecimen ? slugifySpecimen(rawSpecimen) || null : null,
-    width: WIDTH_SET.has(rawWidth) ? (rawWidth as WorkbenchWidth) : "full",
+    width: WIDTHS.find((width) => width.id === rawWidth)?.id ?? "full",
     stress: rawStress === "1" || rawStress === "true" || rawCopy === "stress",
   };
 }
@@ -183,9 +185,9 @@ export default function DesignSystemPage() {
     if (initial.specimen) {
       const target = stageEl.querySelector<HTMLElement>(`[data-specimen="${initial.specimen}"]`);
       if (target) {
-        const ownerSection = target.closest<HTMLElement>("[data-design-section]")?.dataset
-          .designSection as WorkbenchSectionId | undefined;
-        if (ownerSection) {
+        const ownerSection =
+          target.closest<HTMLElement>("[data-design-section]")?.dataset.designSection;
+        if (isSection(ownerSection)) {
           setActive(ownerSection);
           revealPill(ownerSection);
         }

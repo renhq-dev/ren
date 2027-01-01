@@ -7,12 +7,16 @@ import { chromeDragRegion } from "../../lib/platform/platform";
 import { t } from "../../lib/i18n/runtime";
 import { InlineEmpty } from "../ui/EmptyPane";
 import { LazyBoundary } from "../shared/LazyBoundary";
-import { RightSidebar, type RightSidebarActions } from "./RightSidebar";
+import { RightSidebar, type RightSidebarActions, type RightSidebarProps } from "./RightSidebar";
 import styles from "./RightSidebarPanel.module.css";
 
 export interface RightSidebarContentProps {
   thread: RenAgent | null;
-  rightSidebar: RightSidebarState;
+  rightSidebar: Pick<
+    RightSidebarState,
+    "selectedThreadId" | "host" | "remote" | "draft" | "draftTarget"
+  > &
+    Pick<RightSidebarProps, "activity" | "worktreeSetup" | "view">;
   held: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
   docked?: boolean;

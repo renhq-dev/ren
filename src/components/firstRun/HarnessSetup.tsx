@@ -41,6 +41,19 @@ function installSubtitle(command: string) {
   }
 }
 
+export type HarnessSetupStore = Pick<
+  HarnessesStore,
+  | "harnesses"
+  | "accounts"
+  | "details"
+  | "loadError"
+  | "actionError"
+  | "switching"
+  | "dismissError"
+  | "refresh"
+  | "setEnabled"
+>;
+
 interface HarnessSetupProps {
   hostLabel: string | null;
   onOpenHarnesses: (opener: HTMLElement) => void;
@@ -50,7 +63,7 @@ interface HarnessSetupProps {
 }
 
 function HarnessToggleRow(props: {
-  store: HarnessesStore;
+  store: Pick<HarnessSetupStore, "switching" | "details">;
   harness: Harness;
   onToggle: (on: boolean) => void;
 }) {
@@ -95,7 +108,7 @@ function HarnessToggleRow(props: {
   );
 }
 
-export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesStore }) {
+export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetupStore }) {
   const state = createMemo(() =>
     describeHarnessSetup(props.store.harnesses() ?? [], props.store.details()),
   );

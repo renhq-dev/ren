@@ -39,8 +39,21 @@ import { StatusDot } from "../ui/StatusDot";
 import styles from "../../App.module.css";
 
 interface LeftSidebarProps {
-  layout: ShellLayout;
-  navigation: ThreadNavigation;
+  layout: Pick<
+    ShellLayout,
+    | "isMobile"
+    | "leftSidebarPresent"
+    | "leftSidebarVisible"
+    | "leftSidebarOpen"
+    | "leftSidebarGliding"
+    | "mobileLeftSidebarMotion"
+    | "toggleLeftSidebar"
+    | "runWhenMainInteractive"
+  > & { refs: Pick<ShellLayout["refs"], "aside" | "paneScroll"> };
+  navigation: Pick<
+    ThreadNavigation,
+    "displayedSections" | "sidebarNodeMap" | "selectThread" | "openNewThread"
+  >;
   daemon: Pick<
     DaemonStore,
     | "selectedId"
@@ -51,7 +64,25 @@ interface LeftSidebarProps {
     | "alternateAccounts"
     | "hostPool"
   >;
-  sidebar: SidebarStore;
+  sidebar: Pick<
+    SidebarStore,
+    | "initialSettled"
+    | "collapsedFolders"
+    | "collapsedSections"
+    | "setSortMode"
+    | "setThreadPinned"
+    | "expandSection"
+    | "renameFolder"
+    | "moveFolder"
+    | "deleteFolder"
+    | "toggleFolderCollapsed"
+    | "toggleSectionCollapsed"
+    | "expandFolder"
+    | "state"
+    | "setUsagePinned"
+    | "reorderUsage"
+    | "setUsageHidden"
+  >;
   newThread: Pick<
     NewThreadStore,
     | "newThreadOpen"
@@ -60,8 +91,39 @@ interface LeftSidebarProps {
     | "pendingThreadIds"
     | "effectiveSidebarState"
   >;
-  usage: ReturnType<typeof createUsageStore>;
-  appUpdates: AppUpdatesStore;
+  usage: Pick<
+    ReturnType<typeof createUsageStore>,
+    | "reports"
+    | "loaded"
+    | "refreshingAll"
+    | "refreshingIds"
+    | "error"
+    | "nowMs"
+    | "setClockActive"
+    | "syncClock"
+    | "ensureFresh"
+    | "refreshAll"
+    | "refreshReport"
+  >;
+  appUpdates: Pick<
+    AppUpdatesStore,
+    | "remoteHostUpdate"
+    | "manualChecking"
+    | "nativeBusy"
+    | "notice"
+    | "hostUpdate"
+    | "shell"
+    | "latestVersion"
+    | "hostManifest"
+    | "nativeUpdateStatus"
+    | "nativeVersion"
+    | "nativeAvailableVersion"
+    | "nativeError"
+    | "reload"
+    | "relaunchApp"
+    | "installNativeUpdate"
+    | "dismiss"
+  >;
   updateFeedback: ManualCheckFeedback;
   postUpdateNotes?: ReleaseMetadata | null;
   onCheckForUpdates: () => void;

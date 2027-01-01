@@ -21,6 +21,7 @@ import {
   type StepItem,
 } from "../../lib/timeline/timeline";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
+import type { RightSidebarProps } from "../rightSidebar/RightSidebar";
 import designClip from "./design-clip.mp4";
 
 export const STRESS_PATH =
@@ -174,6 +175,16 @@ export const ZONE_OPTIONS: SelectOption[] = [
   "UTC",
 ].map((zone) => ({ value: zone, label: zone.replace(/_/g, " ") }));
 
+export const EMPTY_SIDEBAR_ACTIVITY: RightSidebarProps["activity"] = {
+  subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
+  bgItems: () => [],
+  bgKnown: () => true,
+  stoppingIds: () => ({}),
+  stopWork: async () => {},
+  stopError: () => null,
+  clearStopError: () => {},
+};
+
 const THREAD_ID = "a3f9c2d1-design-specimen";
 
 export function specimenThread(title: string): RenAgent {
@@ -184,10 +195,24 @@ export function specimenThread(title: string): RenAgent {
     provider: "claude",
     model: "claude-opus-4-1",
     cwd: "/Users/sam/Developer/ren",
+    createdAt: "2026-12-14T04:00:00.000Z",
+    updatedAt: "2026-12-14T04:00:00.000Z",
+    lastUserMessageAt: null,
+    capabilities: {
+      supportsStreaming: true,
+      supportsSessionPersistence: true,
+      supportsDynamicModes: false,
+      supportsMcpServers: true,
+      supportsReasoningStream: true,
+      supportsToolInvocations: true,
+    },
+    currentModeId: null,
+    availableModes: [],
+    persistence: null,
     requiresAttention: false,
     pendingPermissions: [],
     labels: {},
-  } as unknown as RenAgent;
+  };
 }
 
 export const SPECIMEN_HARNESS_SUBAGENTS: readonly HarnessSubagentInfo[] = (
@@ -218,15 +243,11 @@ const SENDER_ID = "b71e0a44-design-sender";
 
 export function senderThread(title: string): RenAgent {
   return {
+    ...specimenThread(title),
     id: SENDER_ID,
-    title,
-    status: "idle",
     provider: "gemini",
     model: "gemini-2.5-pro",
-    cwd: "/Users/sam/Developer/ren",
-    pendingPermissions: [],
-    labels: {},
-  } as unknown as RenAgent;
+  };
 }
 
 export const SIDEBAR_STATE: SidebarState = {
@@ -249,16 +270,29 @@ export function specimenLocation(branch: string): RenWorkspace {
   return {
     id: "w-design",
     name: "ren",
+    projectId: "ren",
+    projectDisplayName: "ren",
+    projectRootPath: "/Users/sam/Developer/ren",
     projectKind: "git",
+    workspaceKind: "checkout",
+    status: "done",
+    statusEnteredAt: null,
+    activityAt: null,
+    archivingAt: null,
     branch,
     workspaceDirectory: "/Users/sam/Developer/ren",
     gitRuntime: { currentBranch: branch, remoteUrl: "https://github.com/sam/ren.git" },
-  } as unknown as RenWorkspace;
+  };
 }
 
 const SPECIMEN_HOME = "/Users/sam";
 
-function specimenWorktree(id: string, projectId: string, slug: string, activityAt: string) {
+function specimenWorktree(
+  id: string,
+  projectId: string,
+  slug: string,
+  activityAt: string,
+): LocationRecord {
   return {
     id,
     projectId,
@@ -270,7 +304,7 @@ function specimenWorktree(id: string, projectId: string, slug: string, activityA
     gitRuntime: null,
     archivingAt: null,
     activityAt,
-  } as LocationRecord;
+  };
 }
 
 export function terminalLocationSections(stress: boolean): TerminalLocationSections {
@@ -302,11 +336,15 @@ export function terminalLocationSections(stress: boolean): TerminalLocationSecti
 }
 
 export function changedFiles(count: number): LocationDiffFile[] {
-  return Array.from(
-    { length: count },
-    (_, i) =>
-      ({ path: `src/file-${i}.ts`, additions: i + 1, deletions: i }) as unknown as LocationDiffFile,
-  );
+  return Array.from({ length: count }, (_, i) => ({
+    path: `src/file-${i}.ts`,
+    additions: i + 1,
+    deletions: i,
+    isNew: false,
+    isDeleted: false,
+    hunks: [],
+    status: "ok",
+  }));
 }
 
 export const INLINE_TOKENS_SAMPLE = `Start in [src/components/composer/](file:///Users/sam/Developer/ren/src/components/composer/) and check \`createDraftStore()\` in [Composer.tsx](file:///Users/sam/Developer/ren/src/components/composer/Composer.tsx#L120). Compare \`--bg-control\` with \`--bg-surface-3\` in [tokens.css](file:///Users/sam/Developer/ren/src/styles/tokens.css#L12-L40).
@@ -1049,7 +1087,7 @@ export function promptRequest(stressed: boolean): PromptRequest {
         destination: "localSettings",
       },
     ],
-  } as unknown as PromptRequest;
+  };
 }
 
 const WEEK_SECONDS = 604_800;

@@ -84,8 +84,20 @@ export interface RightSidebarProps {
   host?: HostInfo | null;
   remote?: boolean;
   view: RightSidebarView;
-  activity: ThreadActivityStore;
-  worktreeSetup?: WorktreeSetupStore | undefined;
+  activity: Pick<
+    ThreadActivityStore,
+    | "subagentTree"
+    | "subscriptions"
+    | "bgItems"
+    | "bgKnown"
+    | "stoppingIds"
+    | "stopWork"
+    | "stopError"
+    | "clearStopError"
+  >;
+  worktreeSetup?:
+    | Pick<WorktreeSetupStore, "state" | "folded" | "starting" | "rerunError" | "dismiss" | "rerun">
+    | undefined;
   sameWorktreeThreads: readonly SidebarNode[];
   worktreeBase?: DraftWorktreeBase | null;
   draftTarget?: DraftTarget | null;

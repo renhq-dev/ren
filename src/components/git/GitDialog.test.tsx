@@ -92,7 +92,7 @@ async function open(
   const onClose = vi.fn();
   const history = fixtureHistory(options.detached ? [] : [OWN, MIXED, BASE, SOLO], baseRef);
   if (options.cachedCommitFile) {
-    history.file = options.cachedCommitFile as typeof history.file;
+    history.file = options.cachedCommitFile;
   }
   diff.hostId = () => options.hostId ?? null;
   if (options.offline) {

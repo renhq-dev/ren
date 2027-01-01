@@ -102,6 +102,18 @@ describe("design workbench sections and URL state", () => {
     );
   });
 
+  it("selects the requested specimen’s section and falls back to full width for an unknown size", () => {
+    history.replaceState(
+      null,
+      "",
+      "/?design&only=buttons,inputs&section=buttons&specimen=select&width=invalid",
+    );
+    dispose = render(() => <DesignSystemPage />, host);
+
+    expect(specimenSettings.width()).toBe("full");
+    expect(host.querySelector('[data-nav="inputs"]')?.getAttribute("aria-current")).toBe("true");
+  });
+
   it("renders frozen workflows with accessible blocked controls on first render", () => {
     dispose = render(() => <WorkflowSpecimens />, host);
     expect(
@@ -116,9 +128,9 @@ describe("design workbench sections and URL state", () => {
 
     const stageSpecimen = host.querySelector<HTMLElement>('[data-specimen="stage-bar"]');
     expect(stageSpecimen?.textContent).not.toContain("28px corners");
-    const panesOpenTab = [...(stageSpecimen?.querySelectorAll('[role="radio"]') ?? [])].find(
-      (btn) => btn.textContent?.trim() === "Panes open",
-    ) as HTMLElement | undefined;
+    const panesOpenTab = [
+      ...(stageSpecimen?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
+    ].find((btn) => btn.textContent?.trim() === "Panes open");
     expect(panesOpenTab).toBeTruthy();
     panesOpenTab!.click();
     flushSync();
@@ -155,9 +167,9 @@ describe("design workbench sections and URL state", () => {
     expect(completedBtn?.getAttribute("aria-expanded")).toBe("true");
     expect(rightSpecimen?.textContent).toContain("Map every card radius");
 
-    const remoteTab = [...(rightSpecimen?.querySelectorAll('[role="radio"]') ?? [])].find(
-      (btn) => btn.textContent?.trim() === "Remote",
-    ) as HTMLElement | undefined;
+    const remoteTab = [
+      ...(rightSpecimen?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
+    ].find((btn) => btn.textContent?.trim() === "Remote");
     expect(remoteTab).toBeTruthy();
     remoteTab!.click();
     flushSync();

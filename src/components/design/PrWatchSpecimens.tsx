@@ -23,14 +23,7 @@ const log = (name: string): CheckBrief => ({
 const LONG =
   "Move the billing settings into their own tabs and keep every legacy deep link working";
 
-function event<K extends WakeEvent["kind"]>(
-  kind: K,
-  number: number,
-  title: string,
-  details: Omit<Extract<WakeEvent, { kind: K }>, "kind" | keyof EventRef>,
-): WakeEvent {
-  return { ...details, kind, repo: REPO, number, title } as unknown as WakeEvent;
-}
+const eventRef = (number: number, title: string): EventRef => ({ repo: REPO, number, title });
 
 const WAKE_ON = ["check_failed", "review_or_comment", "conflicts", "after_merge"];
 const PRS = [10, 4, 3, 12, 2].map(url);
@@ -92,12 +85,16 @@ function WakeThread() {
       minutes: 6,
       openKeys: [`${REPO}#4`],
       events: [
-        event("check_failed", 10, title("Break the tests"), {
+        {
+          ...eventRef(10, title("Break the tests")),
+          kind: "check_failed",
           headSha: null,
           check: log("test"),
           pending: 1,
-        }),
-        event("review_or_comment", 4, title("Rename the README heading"), {
+        },
+        {
+          ...eventRef(4, title("Rename the README heading")),
+          kind: "review_or_comment",
           type: "review",
           path: null,
           line: null,
@@ -108,34 +105,42 @@ function WakeThread() {
             "Keep the old heading as an anchor so existing links into the README don't break, and add a redirect note for the docs site, the changelog, and every onboarding page that still points at the old section title.",
           ),
           url: "https://github.com/acme/app/pull/4#pullrequestreview-1",
-        }),
-        event("ready_to_merge", 3, title("Add ready marker"), {
+        },
+        {
+          ...eventRef(3, title("Add ready marker")),
+          kind: "ready_to_merge",
           headSha: null,
           mergeState: "CLEAN",
-        }),
-      ],
+        },
+      ] satisfies WakeEvent[],
       reply: "#10 fails on a missing fixture, alice wants an anchor on #4, and #3 is ready.",
     },
     {
       key: "end",
       minutes: 0,
-      openKeys: [] as string[],
+      openKeys: [],
       events: [
-        event("after_merge", 12, title("Bump the cache"), {
+        {
+          ...eventRef(12, title("Bump the cache")),
+          kind: "after_merge",
           target: "deploy",
           sha: "4be19c0a",
           finished: [],
           failed: [{ name: "deploy", url: "https://github.com/acme/app/actions/runs/3" }],
           missing: [],
-        }),
-        event("merged_or_closed", 2, title("Smoke 2: peer watch"), {
+        },
+        {
+          ...eventRef(2, title("Smoke 2: peer watch")),
+          kind: "merged_or_closed",
           state: "merged",
           mergeCommitSha: null,
-        }),
-        event("watch_error", 10, title("Break the tests"), {
+        },
+        {
+          ...eventRef(10, title("Break the tests")),
+          kind: "watch_error",
           message: "Couldn't reach GitHub for 10 minutes.",
-        }),
-      ],
+        },
+      ] satisfies WakeEvent[],
       reply: "#12's deploy failed, #2 merged, and the watch on #10 hit a GitHub error.",
     },
   ]);

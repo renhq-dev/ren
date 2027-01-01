@@ -1,9 +1,7 @@
-import type { RenAgent } from "@ren/client";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
-import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import {
   describeWorktreeSetup,
   type WorktreeSetupSnapshot,
@@ -13,8 +11,7 @@ import type { NativeShell } from "../../lib/platform/platform";
 import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
-import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
-import { HarnessSetupView } from "../firstRun/HarnessSetup";
+import { HarnessSetupView, type HarnessSetupStore } from "../firstRun/HarnessSetup";
 import { HostSetupCardView } from "../firstRun/HostSetupCard";
 import { RightSidebar } from "../rightSidebar/RightSidebar";
 import rightSidebarPanelStyles from "../rightSidebar/RightSidebarPanel.module.css";
@@ -26,7 +23,7 @@ import { SignInTerminalFailureCard } from "../terminals/TerminalView";
 import { WorktreeSetupDialog } from "../thread/WorktreeSetupDialog";
 import { TimelineSignInCard } from "../timeline/TimelineMarkers";
 import { Button } from "../ui/Button";
-import { STRESS_PATH } from "./fixtures";
+import { EMPTY_SIDEBAR_ACTIVITY, specimenThread, STRESS_PATH } from "./fixtures";
 import { Caption, Specimen, useCopy } from "./Specimen";
 import s from "./Specimen.module.css";
 import statesStyles from "./StatesSection.module.css";
@@ -46,21 +43,21 @@ const harness = (id: string, label: string, patch: Partial<Harness> = {}): Harne
   ...patch,
 });
 
-const detail = (
-  status: "installed" | "not_installed",
-  installUrl: string | null = null,
-): HarnessDetail =>
-  ({
-    installation: { inspection: { status, version: "2.1.4" }, installUrl, canUpdate: false },
-    updateCheck: null,
-  }) as HarnessDetail;
+const detail = (status: "installed" | "not_installed", installUrl?: string): HarnessDetail => ({
+  installation: {
+    inspection: status === "installed" ? { status, version: "2.1.4" } : { status },
+    ...(installUrl ? { installUrl } : {}),
+    canUpdate: false,
+  },
+  updateCheck: null,
+});
 
 function createHarnessSpecimen(
   initial: readonly Harness[],
   details: ReadonlyMap<string, HarnessDetail>,
-): HarnessesStore {
+): HarnessSetupStore {
   const [harnesses, setHarnesses] = createSignal(initial);
-  const store: Partial<HarnessesStore> = {
+  return {
     harnesses,
     accounts: () => [],
     details: () => details,
@@ -79,7 +76,6 @@ function createHarnessSpecimen(
       );
     },
   };
-  return store as HarnessesStore;
 }
 
 const READY: RemoteAccessStatus = {
@@ -207,7 +203,7 @@ function HarnessSpecimens() {
     );
   const stores = { normal: blocked(false), stressed: blocked(true) };
   const hostLabel = () => copy<string | null>(null, LONG_HOST);
-  const view = (store: () => HarnessesStore) => (
+  const view = (store: () => HarnessSetupStore) => (
     <HarnessSetupView
       as="h3"
       store={store()}
@@ -390,26 +386,9 @@ function createWorktreeSetupSpecimen(
 }
 
 const SETUP_SPECIMEN_THREAD = {
+  ...specimenThread("Fix worktree race"),
   id: "specimen-setup-thread",
-  title: "Fix worktree race",
-  status: "idle",
-  provider: "claude",
-  model: "claude-opus-4-1",
-} as unknown as RenAgent;
-
-const SETUP_SPECIMEN_ACTIVITY = {
-  subagents: () => [],
-  harnessSubagents: () => [],
-  runningHarnessSubagents: () => [],
-  subagentTree: () => ({ hasTree: false, activeEntries: [], completedEntries: [] }),
-  subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
-  bgItems: () => [],
-  bgKnown: () => true,
-  stoppingIds: () => ({}),
-  stopWork: async () => {},
-  stopError: () => null,
-  clearStopError: () => {},
-} as unknown as ThreadActivityStore;
+};
 
 function createSetupSidebarView(pathLabel: string, branch: string): RightSidebarView {
   return {
@@ -596,7 +575,7 @@ function WorktreeSetupSpecimens() {
                   class={rightSidebarPanelStyles.scroll}
                   thread={SETUP_SPECIMEN_THREAD}
                   view={createSetupSidebarView(entry.name, entry.branch)}
-                  activity={SETUP_SPECIMEN_ACTIVITY}
+                  activity={EMPTY_SIDEBAR_ACTIVITY}
                   worktreeSetup={entry.setup}
                   sameWorktreeThreads={[]}
                   docked

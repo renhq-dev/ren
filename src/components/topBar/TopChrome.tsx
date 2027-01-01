@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, untrack } from "solid-js";
 import { glassSheen } from "../../lib/motion/glassSheen";
+import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
 import {
   createDesktopRightSidebarAvailability,
@@ -14,6 +15,10 @@ import { RightSidebarButton } from "./RightSidebarButton";
 import styles from "./TopChrome.module.css";
 
 interface TopChromeProps extends TopBarControlProps {
+  layout: TopBarControlProps["layout"] &
+    Pick<ShellLayout, "leftSidebarPresent" | "toggleRightSidebar"> & {
+      refs: Pick<ShellLayout["refs"], "chrome">;
+    };
   onOpenQuickSwitcher: (byKeyboard: boolean) => void;
   onClick: (e: MouseEvent) => void;
 }
