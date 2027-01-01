@@ -52,6 +52,7 @@ export interface LocalRoutesOptions {
   voiceFetch?: typeof fetch;
   releaseFetch?: typeof fetch;
   releaseCheckEnabled?: boolean;
+  managed?: boolean;
   voiceLiveConnect?: ConnectUpstream;
   allowedImageRoots?: readonly string[];
   openLocal?: LocalOpener | null;
@@ -124,12 +125,14 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
 
   const releaseCheckEnabled =
     options.serverMode !== "dev" &&
-    (options.releaseCheckEnabled ?? isPackageInstall(fileURLToPath(import.meta.url)));
+    (options.releaseCheckEnabled ??
+      (options.managed || isPackageInstall(fileURLToPath(import.meta.url))));
 
   const checkRelease =
     options.hostUpdate?.release ??
     createReleaseChecker({
       cacheFile: path.join(stateDir, "release-check.json"),
+      managed: options.managed === true,
       disabled: !releaseCheckEnabled || isReleaseCheckDisabled(env),
       ...(options.releaseFetch !== undefined ? { fetch: options.releaseFetch } : {}),
     });

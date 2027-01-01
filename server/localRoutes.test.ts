@@ -152,7 +152,11 @@ describe("release check route", () => {
 
   async function start(
     env: Record<string, string | undefined> = {},
-    opts: { releaseCheckEnabled?: boolean; serverMode?: "dev" | "terminal" | "service" } = {
+    opts: {
+      managed?: boolean;
+      releaseCheckEnabled?: boolean;
+      serverMode?: "dev" | "terminal" | "service";
+    } = {
       releaseCheckEnabled: true,
     },
   ) {
@@ -192,6 +196,31 @@ describe("release check route", () => {
     const failed = await ask("?force=1");
     expect([failed.status, await failed.json()]).toEqual([200, { ...body, error: "offline" }]);
     expect(npm).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks signed host metadata in a managed terminal and never caches unsigned releases", async () => {
+    const {
+      npm: request,
+      stateDir,
+      ask,
+    } = await start({}, { managed: true, serverMode: "terminal" });
+    request.mockResolvedValueOnce(
+      Response.json([{ tag_name: "v1.2.3", assets: [{ name: "host-latest.json" }] }]),
+    );
+    const result = await ask();
+    const manifest = "https://github.com/renhq-dev/ren/releases/download/v1.2.3/host-latest.json";
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      "https://api.github.com/repos/renhq-dev/ren/releases",
+      manifest,
+      manifest + ".sig",
+    ]);
+    expect(await result.json()).toMatchObject({
+      latestVersion: null,
+      error: expect.stringMatching(/signature/),
+    });
+    await expect(fsp.stat(path.join(stateDir, "release-check.json"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
   });
 
   it("rejects foreign origins and other methods, and stays off the network when turned off", async () => {

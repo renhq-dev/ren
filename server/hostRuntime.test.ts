@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { main } from "./cli.ts";
 import {
   activateRuntime,
   managedEnvironment,
@@ -60,6 +61,7 @@ beforeEach(async () => {
   state = path.join(home, "state");
   const env = {
     HOME: home,
+    SHELL: "/bin/sh",
     REN_STATE_DIR: state,
     XDG_DATA_HOME: path.join(home, "user data"),
     SYSTEMCTL_BIN: path.join(home, "systemctl"),
@@ -117,6 +119,67 @@ it("installs from a tarball directory once, tracks current across versions and k
     expect(calls).toContain(`--user ${cmd} ren-host.service`);
   await expect(fsp.stat(unit)).rejects.toMatchObject({ code: "ENOENT" });
   expect(checkOwner(state, await fixture(path.join(dir, "2.0.0"), "2.0.0"))).toBe(true);
+});
+
+it.each(["restart", "service restart"])(
+  "ren %s restarts the active Linux daemon after the edge and keeps terminals",
+  async (command) => {
+    await runService("install", ctx);
+    const active = await fixture(path.join(dir, "2.0.0"), "2.0.0");
+    await fsp.unlink(path.join(dir, "current"));
+    await fsp.symlink(active.version, path.join(dir, "current"));
+    await write(home, "login", '#!/bin/sh\necho "/tools/bin:$PATH"\n');
+    await write(
+      active.root,
+      "libexec/node",
+      `#!/bin/sh
+case "$PATH" in /tools/bin:*) ;; *) exit 1 ;; esac
+shift 2
+echo "$@" >> "$HOME/calls"
+if [ "$2" = status ]; then echo '{"localDaemon":"running"}'; fi
+`,
+    );
+    const code = await main(command.split(" "), {
+      entry: ctx.layout.entry,
+      platform: "linux",
+      io: ctx,
+      env: { ...ctx.env, SHELL: path.join(home, "login"), PATH: "/usr/bin:/bin" },
+    });
+    expect(code).toBe(0);
+    const daemonHome = path.join(state, "daemon");
+    expect(
+      (await fsp.readFile(path.join(home, "calls"), "utf8")).trim().split("\n").slice(-4),
+    ).toEqual([
+      `daemon status --json --home ${daemonHome}`,
+      "--user restart ren-host.service",
+      `daemon stop --keep-terminals --home ${daemonHome}`,
+      `daemon start --home ${daemonHome}`,
+    ]);
+  },
+);
+
+it("keeps the managed Linux daemon running if the edge fails to come back", async () => {
+  await write(
+    ctx.layout.root,
+    "libexec/node",
+    `#!/bin/sh
+echo "$@" >> "$HOME/calls"
+echo '{"localDaemon":"running"}'
+`,
+  );
+  await runService("install", ctx);
+  const offline = vi.fn(async () => new Response(null, { status: 503 }));
+  await expect(
+    runService("restart", {
+      ...ctx,
+      env: { ...ctx.env, REN_SERVICE_URL: "http://127.0.0.1:12345", SERVICE_READY_SECONDS: "0" },
+      fetch: offline,
+    }),
+  ).rejects.toThrow(/skipped daemon restart/);
+  expect(offline).toHaveBeenCalledOnce();
+  const calls = await fsp.readFile(path.join(home, "calls"), "utf8");
+  expect(calls).toContain("--user restart ren-host.service");
+  expect(calls).not.toContain("daemon stop");
 });
 
 it.each(["checkout", "npm"])("refuses to claim %s state during bootstrap", async (kind) => {

@@ -4,7 +4,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
-import { bootstrapRuntime } from "./hostRuntime.ts";
+import { bootstrapRuntime, managedEnvironment } from "./hostRuntime.ts";
 import { writeAtomic } from "./fsAtomic.ts";
 import {
   bin,
@@ -22,6 +22,7 @@ import {
   reachableHost,
   readVersion,
   readJsonFile,
+  resolveLayout,
   run,
   seconds,
   SERVICE_LABEL,
@@ -554,9 +555,8 @@ async function linuxService(command: (typeof SERVICE_COMMANDS)[number], ctx: Cli
   }
   if (command !== "install") {
     if (!installed) fail("Run ren service install first.");
-    const active = tryRealpath(path.join(dir, "current"));
-    if (!active || !checkOwner(state, { ...layout, root: active }))
-      fail("Missing managed runtime.");
+    const active = tryRealpath(path.join(dir, "current")) ?? fail("Missing managed runtime.");
+    if (!checkOwner(state, { ...layout, root: active })) fail("Missing managed runtime.");
     if (command === "uninstall") {
       await systemctl("disable", "--now", name);
       await fsp.unlink(unit);
@@ -564,7 +564,31 @@ async function linuxService(command: (typeof SERVICE_COMMANDS)[number], ctx: Cli
       out(`service: uninstalled ${name}; kept ${state} and ${dir}`);
       return;
     }
+    const current = resolveLayout(path.join(active, "bin/ren.mjs"), env);
+    if (current.mode !== "managed") fail("Missing managed runtime.");
+    const serviceEnv = await managedEnvironment({
+      layout: current,
+      platform: ctx.platform,
+      env: { ...env, REN_STATE_DIR: state, REN_SERVER_MODE: "service" },
+    });
+    const daemonHome = path.join(state, "daemon");
+    const wasRunning = (await daemonStatus(current, serviceEnv, daemonHome)).state === "running";
     await systemctl("restart", name);
+    if (wasRunning) {
+      const url =
+        env.REN_SERVICE_URL || field(readJsonFile(path.join(state, "owner.json")), "serviceUrl");
+      if (
+        url &&
+        !(await waitFor(() => serverUp(url, ctx.fetch), seconds(env, "SERVICE_READY_SECONDS", 30)))
+      )
+        fail(`ren server isn't answering at ${url}; skipped daemon restart`);
+      await restartDaemonKeepingTerminals(
+        { layout: current, err: ctx.err },
+        serviceEnv,
+        daemonHome,
+        "service",
+      );
+    }
     out(`service: restarted ${name}`);
     return;
   }

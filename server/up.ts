@@ -43,6 +43,7 @@ const CURRENT_ASSETS = ".deploy-current-assets";
 
 interface ServeOptions {
   hostUpdate?: HostUpdate;
+  managed: boolean;
   env?: Env;
   daemonUrl: string;
   port: number;
@@ -309,6 +310,7 @@ async function startOwnedHost(
       port,
       host,
       appDir: app,
+      managed: layout.mode === "managed",
       ...(layout.mode === "managed" && { env }),
       stateDir,
       serverMode,
@@ -355,6 +357,7 @@ export async function serve(options: ServeOptions, io: Io): Promise<() => Promis
   const { server, close } = createRenServer({
     ...(options.hostUpdate && { hostUpdate: options.hostUpdate }),
     ...(options.env && { env: options.env }),
+    managed: options.managed,
     appDir: options.appDir,
     stateDir: options.stateDir,
     daemonUrl: options.daemonUrl,
