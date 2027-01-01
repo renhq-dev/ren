@@ -576,7 +576,9 @@ export function Composer(props: ComposerProps) {
 
   useBootGate(
     "composer",
-    () => !isDraftMode() || !hasComposer() || inputLocked() || settings.optionsSettled(),
+    () =>
+      !hasComposer() ||
+      (dock.measured() && (!isDraftMode() || inputLocked() || settings.optionsSettled())),
   );
 
   untrack(() =>

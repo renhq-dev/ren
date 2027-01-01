@@ -30,6 +30,7 @@ export function createComposerDock(options: ComposerDockOptions) {
   const [outerEl, setOuterEl] = createSignal<HTMLDivElement | null>(null);
   const [columnEl, setColumnEl] = createSignal<HTMLDivElement | null>(null);
   const [columnWidth, setColumnWidth] = createSignal<number | null>(null);
+  const [heightMeasured, setHeightMeasured] = createSignal(false);
 
   let cachedPaddingEl: HTMLElement | null = null;
   let cachedPaddingTop: number | undefined;
@@ -56,6 +57,7 @@ export function createComposerDock(options: ComposerDockOptions) {
     const sync = () => {
       cancelResize();
       options.onHeightChange(measure(el, undefined, true));
+      setHeightMeasured(true);
       options.onSettle();
     };
     const scheduleSync = () => {
@@ -69,6 +71,7 @@ export function createComposerDock(options: ComposerDockOptions) {
     if (typeof ResizeObserver === "function") {
       ro = new ResizeObserver((entries) => {
         options.onHeightChange(measure(el, entries[0]?.borderBoxSize[0]?.blockSize));
+        setHeightMeasured(true);
       });
       ro.observe(el, { box: "border-box" });
     } else {
@@ -203,10 +206,13 @@ export function createComposerDock(options: ComposerDockOptions) {
     launchTop = rect && rect.height > 0 ? rect.top : null;
   };
 
+  const measured = createMemo(() => heightMeasured() && columnWidth() !== null);
+
   return {
     setOuterEl,
     setColumnEl,
     columnWidth,
+    measured,
     anchoredTop,
     isLifted,
     gliding,
