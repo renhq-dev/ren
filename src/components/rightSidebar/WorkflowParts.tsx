@@ -1,4 +1,5 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
+import Check from "@lucide/solid/icons/check";
 import ListTree from "@lucide/solid/icons/list-tree";
 import { createMemo, createUniqueId, For, Show, useContext } from "solid-js";
 import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
@@ -14,6 +15,7 @@ import {
   createWorkflowActionState,
   visibleWorkflowPhases,
   workerLabel,
+  workflowPillTone,
   workflowStatus,
   workflowTitle,
   workflowVerdict,
@@ -22,6 +24,7 @@ import {
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Shimmer } from "../ui/Shimmer";
 import { StateGlyph } from "../ui/StateGlyph";
@@ -53,6 +56,8 @@ export function WorkflowHeading(props: {
   tone?: string | undefined;
   elapsed?: number | undefined;
 }) {
+  const pillTone = createMemo(() => workflowPillTone(props.tone));
+  const isSuccess = createMemo(() => pillTone() === "success");
   return (
     <span class={styles.heading} data-tone={props.tone}>
       <ListTree size={14} strokeWidth={1.85} aria-hidden="true" />
@@ -67,9 +72,29 @@ export function WorkflowHeading(props: {
       </span>
       <Show when={props.label}>
         {(label) => (
-          <span class={styles.status} data-tooltip={label()} data-tooltip-overflow="true">
-            {label()}
-          </span>
+          <Show
+            when={pillTone()}
+            fallback={
+              <span class={styles.status} data-tooltip={label()} data-tooltip-overflow="true">
+                {label()}
+              </span>
+            }
+          >
+            {(tone) => (
+              <Pill size="xs" tone={tone()} class={styles.verdict}>
+                <Show when={isSuccess()}>
+                  <Check size={11} strokeWidth={2} aria-hidden="true" />
+                </Show>
+                <span
+                  class={styles.verdictLabel}
+                  data-tooltip={label()}
+                  data-tooltip-overflow="true"
+                >
+                  {label()}
+                </span>
+              </Pill>
+            )}
+          </Show>
         )}
       </Show>
       <Show when={Number.isFinite(props.elapsed)}>

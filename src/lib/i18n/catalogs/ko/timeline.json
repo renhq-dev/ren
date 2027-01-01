@@ -434,6 +434,7 @@
   "timeline.workflow.resume": "재개",
   "timeline.workflow.unavailable": "워크플로를 사용할 수 없음",
   "timeline.workflow.loading": "결과 로드 중…",
+  "timeline.workflow.rawResult": "원본 결과",
   "timeline.workflow.saved": {
     "plural": {
       "other": "{count}단계 중 {saved}단계 저장됨"

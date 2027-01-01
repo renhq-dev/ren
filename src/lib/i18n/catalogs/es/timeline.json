@@ -452,6 +452,7 @@
   "timeline.workflow.resume": "Reanudar",
   "timeline.workflow.unavailable": "Flujo de trabajo no disponible",
   "timeline.workflow.loading": "Cargando resultado…",
+  "timeline.workflow.rawResult": "Resultado sin procesar",
   "timeline.workflow.saved": {
     "plural": {
       "one": "{saved} de {count} paso guardado",

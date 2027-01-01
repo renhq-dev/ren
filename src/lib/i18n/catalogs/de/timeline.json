@@ -443,6 +443,7 @@
   "timeline.workflow.resume": "Fortsetzen",
   "timeline.workflow.unavailable": "Workflow nicht verfügbar",
   "timeline.workflow.loading": "Ergebnis wird geladen…",
+  "timeline.workflow.rawResult": "Rohergebnis",
   "timeline.workflow.saved": {
     "plural": {
       "one": "{saved} von {count} Schritt gespeichert",

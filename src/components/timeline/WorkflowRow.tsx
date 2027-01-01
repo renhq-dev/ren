@@ -15,8 +15,11 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   activeWorkflows,
+  formatWorkflowRawResult,
+  hasWorkflowRawResult,
   visibleWorkflowPhases,
   workflowPreview,
+  workflowRawResult,
   workflowTitle,
   workflowVerdict,
 } from "../../lib/workflows/workflow";
@@ -34,9 +37,11 @@ import styles from "../rightSidebar/Workflow.module.css";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
+import { Disclosure } from "../ui/Disclosure";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { scrollFadeRef, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
-import type { WorkflowRun } from "@ren/protocol/ren/workflows";
+import type { WorkflowDisplay, WorkflowRun } from "@ren/protocol/ren/workflows";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
 import { DiagnosticBlock } from "../ui/Callout";
@@ -71,18 +76,20 @@ export function QueuedWorkflow(props: Reference) {
   );
 }
 
-function OmittedResult(props: WorkflowProps) {
+function OmittedResult(props: WorkflowProps & { stripDisplay?: boolean }) {
   const ctx = useContext(WorkflowContext);
   const host = createMemo(() => hostIdFromKey(props.thread));
   const id = createMemo(() => props.run.id);
+  const stripDisplay = createMemo(() => Boolean(props.stripDisplay));
   const [attempt, retry] = createSignal(0);
   const result = createMemo(() => {
     attempt();
+    const strip = stripDisplay();
     const store = ctx.store();
     if (!store) return null;
     return store
       .result(host(), id())
-      .then((value) => JSON.stringify(value, null, 2))
+      .then((value) => formatWorkflowRawResult(value, strip))
       .catch(() => null);
   });
   return (
@@ -113,6 +120,59 @@ function JsonResult(props: { text: string; name: string }) {
   );
 }
 
+function WorkflowBadge(props: { badge: NonNullable<WorkflowDisplay["badge"]> }) {
+  const badge = createMemo(() => props.badge);
+  const feedback = createCopyFeedback();
+  const copied = createMemo(() => feedback.isCopied(""));
+  const copyLabel = createMemo(() =>
+    copied() ? t("common.actions.copied") : t("common.actions.copy"),
+  );
+  return (
+    <BaseButton
+      class={styles.badge}
+      data-copied={copied() ? "true" : ""}
+      aria-label={[copyLabel(), badge().text].join(" ")}
+      data-tooltip={copyLabel()}
+      onClick={() =>
+        void feedback.copy(badge().copy ?? badge().text, "", t("common.actions.copied"))
+      }
+    >
+      <span class={styles.badgeText} data-mono={badge().mono} translate="no">
+        {badge().text}
+      </span>
+      <CopyIcon copied={copied()} size={12} />
+    </BaseButton>
+  );
+}
+
+function RawResultDisclosure(props: WorkflowProps) {
+  const [open, setOpen] = createSignal(false);
+  const bodyId = createUniqueId();
+  const run = createMemo(() => props.run);
+  const rawText = createMemo(() => {
+    const raw = workflowRawResult(run());
+    return raw !== undefined ? JSON.stringify(raw, null, 2) : undefined;
+  });
+  return (
+    <div class={styles.rawSection}>
+      <BaseButton
+        class={styles.rawToggle}
+        aria-expanded={open() ? "true" : "false"}
+        aria-controls={open() ? bodyId : undefined}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <DisclosureChevron open={open()} />
+        <span>{t("timeline.workflow.rawResult")}</span>
+      </BaseButton>
+      <Disclosure open={open()} id={bodyId} class={styles.rawBody}>
+        <Show when={rawText()} fallback={<OmittedResult {...props} stripDisplay />}>
+          {(text) => <JsonResult text={text()} name={run().name} />}
+        </Show>
+      </Disclosure>
+    </div>
+  );
+}
+
 function diagnostic(run: WorkflowRun) {
   return run.error !== workflowPreview(run) ? run.error : undefined;
 }
@@ -122,82 +182,64 @@ function hasDetails(run: WorkflowRun) {
     visibleWorkflowPhases(run).length > 1 ||
     run.calls.length ||
     run.display?.items?.length ||
-    run.display?.badge ||
     diagnostic(run) ||
     run.status === "interrupted" ||
-    (!run.display && (run.result !== undefined || run.resultOmitted)),
+    hasWorkflowRawResult(run),
   );
 }
 
 function Result(props: WorkflowProps) {
   const run = createMemo(() => props.run);
   const display = createMemo(() => run().display);
-  const feedback = createCopyFeedback();
-  const copied = createMemo(() => feedback.isCopied(""));
-  const copyLabel = createMemo(() =>
-    copied() ? t("common.actions.copied") : t("common.actions.copy"),
-  );
+  const hasItems = createMemo(() => Boolean(display()?.items?.length));
+  const showRawDisclosure = createMemo(() => Boolean(display()) && hasWorkflowRawResult(run()));
   return (
     <div class={styles.body}>
-      <Show when={display()?.badge}>
-        {(badge) => (
-          <BaseButton
-            class={styles.badge}
-            data-copied={copied() ? "true" : ""}
-            aria-label={[copyLabel(), badge().text].join(" ")}
-            data-tooltip={copyLabel()}
-            onClick={() =>
-              void feedback.copy(badge().copy ?? badge().text, "", t("common.actions.copied"))
-            }
-          >
-            <span data-mono={badge().mono} translate="no">
-              {badge().text}
-            </span>
-            <CopyIcon copied={copied()} size={14} />
-          </BaseButton>
-        )}
-      </Show>
-      <For keyed={false} each={display()?.items}>
-        {(item) => {
-          const finding = createMemo(() => item().titleMono && item().detail);
-          const mono = createMemo(() => item().titleMono && !finding());
-          return (
-            <div class={styles.item}>
-              <Show when={item().tag}>
-                {(tag) => (
-                  <span class={styles.tag} data-tone={tag().tone}>
-                    {tag().label}
-                  </span>
-                )}
-              </Show>
-              <div class={styles.content}>
-                <div
-                  class={styles.itemTitle}
-                  data-mono={mono()}
-                  translate={mono() ? "no" : undefined}
-                >
-                  {finding() || item().title}
-                </div>
-                <Show when={!finding() && item().detail}>
-                  <div>{item().detail}</div>
-                </Show>
-                <Show when={finding() || item().meta}>
-                  <div class={styles.meta}>
-                    <Show when={finding()}>
-                      <span data-mono="true" translate="no">
-                        {item().title}
+      <Show when={hasItems()}>
+        <div class={styles.items}>
+          <For keyed={false} each={display()?.items}>
+            {(item) => {
+              const finding = createMemo(() => item().titleMono && item().detail);
+              const mono = createMemo(() => item().titleMono && !finding());
+              return (
+                <div class={styles.item}>
+                  <Show when={item().tag}>
+                    {(tag) => (
+                      <span class={styles.tag} data-tone={tag().tone}>
+                        {tag().label}
                       </span>
+                    )}
+                  </Show>
+                  <div class={styles.content}>
+                    <div
+                      class={styles.itemTitle}
+                      data-mono={mono()}
+                      translate={mono() ? "no" : undefined}
+                    >
+                      {finding() || item().title}
+                    </div>
+                    <Show when={!finding() && item().detail}>
+                      <div>{item().detail}</div>
                     </Show>
-                    <Show when={item().meta}>
-                      <span>{item().meta}</span>
+                    <Show when={finding() || item().meta}>
+                      <div class={styles.meta}>
+                        <Show when={finding()}>
+                          <span data-mono="true" translate="no">
+                            {item().title}
+                          </span>
+                        </Show>
+                        <Show when={item().meta}>
+                          <span>{item().meta}</span>
+                        </Show>
+                      </div>
                     </Show>
                   </div>
-                </Show>
-              </div>
-            </div>
-          );
-        }}
-      </For>
+                </div>
+              );
+            }}
+          </For>
+        </div>
+      </Show>
       <Show when={!display() && run().result !== undefined}>
         <JsonResult text={JSON.stringify(run().result, null, 2)} name={run().name} />
       </Show>
@@ -207,6 +249,9 @@ function Result(props: WorkflowProps) {
       <Show when={diagnostic(run())}>{(text) => <DiagnosticBlock>{text()}</DiagnosticBlock>}</Show>
       <WorkflowPhases run={run()} live={false} />
       <WorkflowWorkers {...props} />
+      <Show when={showRawDisclosure()}>
+        <RawResultDisclosure {...props} />
+      </Show>
       <Show when={run().status === "interrupted"}>
         <div class={styles.line}>
           <WorkflowAction {...props} />
@@ -303,34 +348,45 @@ export default function WorkflowRow(
           }}
         </Match>
         <Match when={terminal()}>
-          {(current) => (
-            <>
-              <MessageCard
-                bodyId={bodyId}
-                bodyHostId={host()}
-                expandable={hasDetails(current())}
-                persistentPreview
-                initialOpen={props.initialOpen}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-                toggleLabel={() =>
-                  [
-                    current().name,
-                    workflowTitle(current()),
-                    workflowVerdict(current().display?.verdict?.label, current().status),
-                  ]
-                    .filter(Boolean)
-                    .join(" ")
-                }
-                preview={workflowPreview(current())}
-                head={<RunHeading run={current()} />}
-                subhead={<WorkflowTitle run={current()} />}
-              >
-                <Result thread={thread() ?? ""} run={current()} />
-              </MessageCard>
-              <TurnFooter text="" align="right" timestamp={props.timestamp} />
-            </>
-          )}
+          {(current) => {
+            const badge = createMemo(() => current().display?.badge);
+            const hasSubhead = createMemo(() => Boolean(workflowTitle(current()) || badge()));
+            return (
+              <>
+                <MessageCard
+                  bodyId={bodyId}
+                  bodyHostId={host()}
+                  expandable={hasDetails(current())}
+                  persistentPreview
+                  initialOpen={props.initialOpen}
+                  arrival={props.arrival}
+                  holdPosition={props.holdPosition}
+                  toggleLabel={() =>
+                    [
+                      current().name,
+                      workflowTitle(current()),
+                      workflowVerdict(current().display?.verdict?.label, current().status),
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
+                  preview={workflowPreview(current())}
+                  head={<RunHeading run={current()} />}
+                  subhead={
+                    <Show when={hasSubhead()}>
+                      <div class={styles.titleRow}>
+                        <WorkflowTitle run={current()} />
+                        <Show when={badge()}>{(item) => <WorkflowBadge badge={item()} />}</Show>
+                      </div>
+                    </Show>
+                  }
+                >
+                  <Result thread={thread() ?? ""} run={current()} />
+                </MessageCard>
+                <TurnFooter text="" align="right" timestamp={props.timestamp} />
+              </>
+            );
+          }}
         </Match>
       </Switch>
     </div>

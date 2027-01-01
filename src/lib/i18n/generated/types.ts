@@ -2544,6 +2544,7 @@ export interface PlainMessageArgs {
   "timeline.workflow.loading": never;
   "timeline.workflow.offline": never;
   "timeline.workflow.pending": never;
+  "timeline.workflow.rawResult": never;
   "timeline.workflow.resume": never;
   "timeline.workflow.resumed": never;
   "timeline.workflow.running": never;

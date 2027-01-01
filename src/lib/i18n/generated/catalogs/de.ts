@@ -3001,6 +3001,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.loading": "Ergebnis wird geladen…",
   "timeline.workflow.offline": "Host offline",
   "timeline.workflow.pending": "ausstehend",
+  "timeline.workflow.rawResult": "Rohergebnis",
   "timeline.workflow.resume": "Fortsetzen",
   "timeline.workflow.resumed": "fortgesetzt",
   "timeline.workflow.running": "läuft",

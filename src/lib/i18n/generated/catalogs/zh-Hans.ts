@@ -2732,6 +2732,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.loading": "正在加载结果…",
   "timeline.workflow.offline": "主机离线",
   "timeline.workflow.pending": "待处理",
+  "timeline.workflow.rawResult": "原始结果",
   "timeline.workflow.resume": "继续",
   "timeline.workflow.resumed": "已继续",
   "timeline.workflow.running": "运行中",

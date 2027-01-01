@@ -2829,6 +2829,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.loading": "결과 로드 중…",
   "timeline.workflow.offline": "호스트 오프라인",
   "timeline.workflow.pending": "대기 중",
+  "timeline.workflow.rawResult": "원본 결과",
   "timeline.workflow.resume": "재개",
   "timeline.workflow.resumed": "재개됨",
   "timeline.workflow.running": "실행 중",

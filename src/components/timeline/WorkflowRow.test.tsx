@@ -219,7 +219,12 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   expect(document.body.textContent).toContain("2 fixes");
   expect(document.body.textContent).toContain("Key migration");
   const toggle = button("[aria-expanded]");
-  expect(document.querySelectorAll("button")).toHaveLength(1);
+  const badgeBtn = button("[data-copied]");
+  expect(document.querySelectorAll("button")).toHaveLength(2);
+  badgeBtn.click();
+  flushSync();
+  expect(copyText).toHaveBeenCalledWith("full sha");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
   const summary = [...document.querySelectorAll("div")].find((el) => el.textContent === "2 fixes");
   expect(summary).toBeDefined();
   toggle.focus();
@@ -232,9 +237,6 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
   expect(peer.invoke).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain("<img src=x>");
   expect(document.querySelector("img")).toBeNull();
-  button("[data-copied]").click();
-  flushSync();
-  expect(copyText).toHaveBeenCalledWith("full sha");
   const worker = button('[role="group"][aria-labelledby] [data-thread-id]');
   expect(worker.querySelector('[data-state-glyph="idle"]')).toBeTruthy();
   expect(worker.dataset.hostId).toBe("peer");
@@ -815,7 +817,55 @@ it("hides unreached pending stages on succeeded runs and omits empty disclosures
       { title: "Implement", status: "pending" },
       { title: "Review", status: "pending" },
     ],
-    display: { summary: "Infra only" },
+    display: { summary: "Infra only", badge: { text: "a2179d3", mono: true } },
   });
   expect(button("[aria-expanded]")).toBeNull();
+  expect(button("[data-copied]").textContent).toContain("a2179d3");
+});
+
+it("discloses extra raw result fields lazily without repeating display metadata", async () => {
+  const { peer, update } = mount("wake", {
+    status: "succeeded",
+    calls: [],
+    phases: [],
+    display: { verdict: { label: "passed", tone: "ok" }, summary: "All checks green." },
+    result: {
+      verdict: "PASS",
+      notes: ["Verified retry rollback."],
+      display: { verdict: { label: "passed", tone: "ok" }, summary: "All checks green." },
+    },
+  });
+  button("[aria-expanded]").click();
+  flushSync();
+  const rawToggle = [...document.querySelectorAll<HTMLButtonElement>("[aria-expanded]")].find(
+    (el) => el.textContent?.includes(t("timeline.workflow.rawResult")),
+  );
+  expect(rawToggle?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector("pre")).toBeNull();
+  rawToggle!.click();
+  flushSync();
+  expect(rawToggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(JSON.parse(document.querySelector("pre")!.textContent)).toEqual({
+    verdict: "PASS",
+    notes: ["Verified retry rollback."],
+  });
+
+  update({
+    result: { display: { verdict: { label: "passed", tone: "ok" }, summary: "All checks green." } },
+    resultOmitted: false,
+  });
+  expect(button("[aria-expanded]")).toBeNull();
+
+  update({ result: undefined, resultOmitted: true });
+  expect(peer.invoke).not.toHaveBeenCalled();
+  const omittedToggle = [...document.querySelectorAll<HTMLButtonElement>("[aria-expanded]")].find(
+    (el) => el.textContent?.includes(t("timeline.workflow.rawResult")),
+  );
+  omittedToggle!.click();
+  await vi.waitFor(() => expect(document.querySelector("pre")?.textContent).toContain("42"));
+  expect(peer.invoke).toHaveBeenLastCalledWith("ren-workflows", "get-history", {
+    runId: "r",
+    cursor: 87,
+    limit: 20,
+  });
 });

@@ -971,6 +971,7 @@
   "timeline.workflow.resume": "Resume",
   "timeline.workflow.unavailable": "Workflow unavailable",
   "timeline.workflow.loading": "Loading result…",
+  "timeline.workflow.rawResult": "Raw result",
   "timeline.workflow.saved": {
     "plural": {
       "one": "{saved} of {count} step saved",

@@ -2875,6 +2875,7 @@ export const catalog: CompiledCatalog = {
   "timeline.workflow.loading": "結果を読み込み中…",
   "timeline.workflow.offline": "ホストはオフラインです",
   "timeline.workflow.pending": "待機中",
+  "timeline.workflow.rawResult": "生の結果",
   "timeline.workflow.resume": "再開",
   "timeline.workflow.resumed": "再開",
   "timeline.workflow.running": "実行中",

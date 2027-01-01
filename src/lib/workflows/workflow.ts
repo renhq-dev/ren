@@ -148,3 +148,46 @@ export function workflowVerdict(label: string | undefined, status: WorkflowRun["
     label?.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase()) || workflowStatus(status)
   );
 }
+
+type WorkflowPillTone = "success" | "warn" | "danger" | "accent" | "neutral";
+
+const WORKFLOW_PILL_TONES: Readonly<Record<string, WorkflowPillTone>> = {
+  ok: "success",
+  succeeded: "success",
+  warn: "warn",
+  interrupted: "warn",
+  danger: "danger",
+  failed: "danger",
+  running: "accent",
+  neutral: "neutral",
+  stopped: "neutral",
+};
+
+export function workflowPillTone(tone: string | undefined): WorkflowPillTone | undefined {
+  return tone ? WORKFLOW_PILL_TONES[tone] : undefined;
+}
+
+function stripWorkflowDisplay(value: unknown): { value: unknown; hasExtra: boolean } {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    const entries = Object.entries(value).filter(([key]) => key !== "display");
+    if (entries.length === 0) return { value, hasExtra: false };
+    return { value: Object.fromEntries(entries), hasExtra: true };
+  }
+  return { value, hasExtra: value !== undefined };
+}
+
+export function workflowRawResult(run: WorkflowRun): unknown {
+  if (run.result === undefined) return undefined;
+  if (!run.display) return run.result;
+  const stripped = stripWorkflowDisplay(run.result);
+  return stripped.hasExtra ? stripped.value : undefined;
+}
+
+export function hasWorkflowRawResult(run: WorkflowRun): boolean {
+  return workflowRawResult(run) !== undefined || Boolean(run.resultOmitted);
+}
+
+export function formatWorkflowRawResult(value: unknown, stripDisplay: boolean): string {
+  const target = stripDisplay ? stripWorkflowDisplay(value).value : value;
+  return JSON.stringify(target, null, 2);
+}

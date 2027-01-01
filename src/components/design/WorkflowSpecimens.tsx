@@ -127,6 +127,47 @@ export function WorkflowSpecimens() {
           ],
           badge: { text: copy("a2179d3", long), copy: "a2179d3eb7a1", mono: true },
         },
+        result: { status: "READY", finalCommit: "a2179d3eb7a1", checks: ["Vitest passed"] },
+      }),
+      settled("review-pass", "succeeded", {
+        name: "review",
+        title: "Delivery fix re-review",
+        phase: "Review",
+        phases: [],
+        description: "Review delivery fixes",
+        calls: [
+          {
+            ...base.calls[0]!,
+            label: "Astra",
+            status: "succeeded",
+            summaryBadge: { label: "passed", tone: "ok" },
+          },
+        ],
+        display: {
+          verdict: { label: "passed", tone: "ok" },
+          summary: "Both scoped P2 findings are resolved across 3 files.",
+          badge: { text: "7820471..e3e8873", copy: "7820471..e3e8873", mono: true },
+          items: [
+            {
+              title: "Notes",
+              meta: "Astra",
+              detail:
+                "Failed unacknowledged direct sends remain retryable. Service steers respect Stop-held provider switches.",
+            },
+            {
+              title: "Unverified",
+              meta: "Astra",
+              detail: "Read-only source review without rerunning suites.",
+            },
+          ],
+        },
+        result: {
+          verdict: "PASS",
+          seatCount: 1,
+          findings: [],
+          notes: ["Astra: Both scoped P2 findings are resolved."],
+          unverified: ["Astra: Read-only source review without rerunning suites."],
+        },
       }),
       settled("review", "succeeded", {
         name: "review",

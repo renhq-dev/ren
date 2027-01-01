@@ -434,6 +434,7 @@
   "timeline.workflow.resume": "再開",
   "timeline.workflow.unavailable": "ワークフローを利用できません",
   "timeline.workflow.loading": "結果を読み込み中…",
+  "timeline.workflow.rawResult": "生の結果",
   "timeline.workflow.saved": {
     "plural": {
       "other": "{count} ステップ中 {saved} ステップを保存済み"

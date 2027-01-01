@@ -452,6 +452,7 @@
   "timeline.workflow.resume": "Reprendre",
   "timeline.workflow.unavailable": "Flux indisponible",
   "timeline.workflow.loading": "Chargement du résultat…",
+  "timeline.workflow.rawResult": "Résultat brut",
   "timeline.workflow.saved": {
     "plural": {
       "one": "{saved} étape sur {count} enregistrée",
