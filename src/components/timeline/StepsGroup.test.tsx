@@ -264,12 +264,15 @@ describe("StepsGroup", () => {
     const outside = document.createElement("input");
     document.body.appendChild(outside);
     try {
-      const unsteal = mountGroup([first], true);
-      outside.focus();
-      expect(document.activeElement).toBe(outside);
-      unsteal.setItems([first, read("r2")]);
-      flushSync();
-      expect(document.activeElement).toBe(outside);
+      for (const open of [false, true]) {
+        const unsteal = mountGroup([first], open);
+        outside.focus();
+        expect(document.activeElement).toBe(outside);
+        unsteal.setItems([first, read("r2")]);
+        flushSync();
+        expect(document.activeElement).toBe(outside);
+        resetHost();
+      }
     } finally {
       outside.remove();
     }

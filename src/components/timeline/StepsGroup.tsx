@@ -622,10 +622,11 @@ export function StepsGroup(props: StepsGroupProps) {
   });
 
   createEffect(
-    isSingle,
-    (single) => {
-      if (single || untrack(open) || !groupEl?.contains(document.activeElement)) return;
-      groupEl.querySelector("button")?.focus({ preventScroll: true });
+    () => !isSingle() && groupEl?.contains(document.activeElement),
+    (hadFocus) => {
+      if (hadFocus && !untrack(open)) {
+        groupEl?.querySelector("button")?.focus({ preventScroll: true });
+      }
     },
     { defer: true },
   );
