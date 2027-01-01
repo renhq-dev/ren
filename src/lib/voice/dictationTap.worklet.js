@@ -1,11 +1,9 @@
-const BATCH_FRAMES = 2048;
-
 registerProcessor(
   "ren-dictation-tap",
   class extends AudioWorkletProcessor {
     constructor() {
       super();
-      this.batch = new Float32Array(BATCH_FRAMES);
+      this.batch = new Float32Array(sampleRate === 16000 ? 640 : 2048);
       this.size = 0;
       this.port.onmessage = ({ data }) => {
         if (data.type !== "flush") return;

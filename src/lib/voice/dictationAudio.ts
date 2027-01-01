@@ -148,7 +148,7 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
 
   const isStopped = () => stopped;
   const open = async () => {
-    const ctx = new AudioContext();
+    let ctx = new AudioContext({ sampleRate: DICTATION_SAMPLE_RATE });
     context = ctx;
     ctx.resume().catch(() => {});
     const input = await navigator.mediaDevices.getUserMedia({
@@ -165,10 +165,18 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
     }
     stream = input;
     for (const track of input.getTracks()) track.addEventListener("ended", handlers.onEnded);
+    try {
+      source = ctx.createMediaStreamSource(input);
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === "NotSupportedError")) throw err;
+      void ctx.close().catch(() => {});
+      ctx = new AudioContext();
+      context = ctx;
+      source = ctx.createMediaStreamSource(input);
+    }
     await ctx.audioWorklet.addModule(tapWorkletUrl);
     if (isStopped()) return;
     tap = createWorkletTap(ctx, (samples) => handlers.onSamples(samples, ctx.sampleRate));
-    source = ctx.createMediaStreamSource(input);
     source.connect(tap.node);
     tap.node.connect(ctx.destination);
     await ctx.resume();

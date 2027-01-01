@@ -143,6 +143,16 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** `src/components/setup/ServerSetup.test.tsx`, `src/lib/platform/shellBridge.test.ts`, `src/lib/platform/wake.test.ts`, and the unit tests in `src-tauri/src/network.rs`, `src-tauri/src/navigation.rs`, `src-tauri/src/native/auth.rs`, `src-tauri/src/ios.rs`, and `src-tauri/src/recovery.rs`
 - **Removable when:** Every supported iOS `WKWebView` release reliably delivers `visibilitychange` on foreground, surfaces route/VPN transitions to WebSocket connections without leaving wedged sockets, and recovers terminated WebContent processes automatically.
 
+## Firefox
+
+### Microphone input at the device sample rate
+- **Symptom:** Firefox before 148 can throw `NotSupportedError` when a microphone stream and the 16 kHz dictation context use different rates.
+- **Upstream:** [Mozilla 1674892](https://bugzilla.mozilla.org/show_bug.cgi?id=1674892)
+- **Workaround:** Reconnect the same stream to a default-rate context and filter the audio before downsampling to 16 kHz.
+- **Files:** `src/lib/voice/dictationAudio.ts`
+- **Guard:** `src/lib/voice/dictation.test.ts`
+- **Removable when:** The Firefox floor reaches 148 and all supported engines accept microphone input at 16 kHz.
+
 ## Build & Dependencies
 
 ### Declaration order for the production CSS minifier

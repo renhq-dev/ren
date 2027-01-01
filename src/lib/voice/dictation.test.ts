@@ -120,7 +120,9 @@ describe("openMicrophone", () => {
     vi.restoreAllMocks();
   });
 
-  async function openFake({ answersFlush = true } = {}) {
+  async function openFake({ answersFlush = true, rate = 48000, rejectRate = false } = {}) {
+    vi.stubGlobal("sampleRate", rate);
+    const requested: (number | undefined)[] = [];
     let createProcessor!: () => TapProcessor;
     let processor!: TapProcessor;
     const track = { stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
@@ -133,7 +135,11 @@ describe("openMicrophone", () => {
     vi.stubGlobal(
       "AudioContext",
       class {
-        sampleRate = 48000;
+        sampleRate: number;
+        constructor(options?: AudioContextOptions) {
+          requested.push(options?.sampleRate);
+          this.sampleRate = rejectRate ? (options?.sampleRate ?? rate) : rate;
+        }
         destination = node;
         audioWorklet = {
           addModule: async (url: string) => {
@@ -145,7 +151,11 @@ describe("openMicrophone", () => {
         };
         resume = async () => {};
         close = close;
-        createMediaStreamSource = () => node;
+        createMediaStreamSource = () => {
+          if (rejectRate && this.sampleRate !== rate)
+            throw new DOMException("Rate mismatch", "NotSupportedError");
+          return node;
+        };
       },
     );
     vi.stubGlobal(
@@ -171,10 +181,17 @@ describe("openMicrophone", () => {
       },
     );
     const batches: Float32Array[] = [];
-    const microphone = openMicrophone({ onSamples: (s) => batches.push(s), onEnded: () => {} });
+    const microphone = openMicrophone({
+      onSamples: (s, sampleRate) => {
+        expect(sampleRate).toBe(rate);
+        batches.push(s);
+      },
+      onEnded: () => {},
+    });
     await microphone.ready;
     return {
       microphone,
+      requested,
       batches,
       track,
       close,
@@ -224,6 +241,7 @@ describe("openMicrophone", () => {
       "AudioContext",
       class {
         audioWorklet = { addModule };
+        createMediaStreamSource = () => ({ disconnect: vi.fn() });
         resume = async () => {};
         close = async () => {};
       },
@@ -253,6 +271,26 @@ describe("openMicrophone", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("delivers 16 kHz audio in 40 ms batches and flushes the remaining frames", async () => {
+    const capture = await openFake({ rate: 16000 });
+    expect(capture.requested).toEqual([16000]);
+    capture.render(768);
+    await capture.microphone.stop({ flush: true });
+    expect(capture.batches.map((batch) => batch.length)).toEqual([640, 128]);
+  });
+
+  it("reuses the microphone at the default rate when the browser rejects cross-rate capture", async () => {
+    const capture = await openFake({ rejectRate: true });
+    expect(capture.requested).toEqual([16000, undefined]);
+    expect(capture.close).toHaveBeenCalledOnce();
+    expect(capture.track.stop).not.toHaveBeenCalled();
+    capture.render(2048);
+    await capture.microphone.stop({ flush: true });
+    expect(capture.batches[0]?.length).toBe(2048);
+    expect(capture.close).toHaveBeenCalledTimes(2);
+    expect(capture.track.stop).toHaveBeenCalledOnce();
   });
 
   it("flushes tail on stop({flush:true}), drops on discard, and closes when worklet ignores flush", async () => {
