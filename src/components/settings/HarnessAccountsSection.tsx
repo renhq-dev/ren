@@ -120,7 +120,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
   const parentHarnessByAccountId = createMemo(() => buildParentHarnessByAccountId(props.accounts));
 
   const accountRemoval = createArmConfirm({
-    targetKey: () => (props.connected ? props.harnessId : null),
+    resetKey: () => (props.connected ? props.harnessId : null),
     onConfirm: async (accountId) => {
       const target = alternateAccounts().find((a) => a.id === accountId);
       if (!target) return;

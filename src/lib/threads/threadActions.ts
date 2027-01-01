@@ -91,9 +91,9 @@ export function createInterruptConfirm(options: {
   view: Accessor<string>;
   onConfirm: (action: InterruptingAction) => void;
 }) {
-  const confirm = createArmConfirm({
-    targetKey: () => (options.running() ? options.view() : null),
-    onConfirm: (action) => options.onConfirm(action as InterruptingAction),
+  const confirm = createArmConfirm<InterruptingAction>({
+    resetKey: () => (options.running() ? options.view() : null),
+    onConfirm: options.onConfirm,
   });
   return {
     isArmed: (action: InterruptingAction) => confirm.isArmed(action),

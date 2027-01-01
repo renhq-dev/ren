@@ -7,26 +7,31 @@ export const DEFAULT_ARM_TIMEOUT_MS = 4000;
 
 const cancelledArmEscapes = new WeakSet<KeyboardEvent>();
 
-interface ArmConfirmOptions {
-  targetKey?: Accessor<string | null>;
-  onConfirm: (key: string) => void | Promise<void>;
-  onCancel?: (key: string) => void;
+interface ArmConfirmOptions<K extends string> {
+  targetKey?: Accessor<K | null>;
+  resetKey?: Accessor<string | boolean | null>;
+  onConfirm: (key: K) => void | Promise<void>;
+  onCancel?: (key: K) => void;
   timeoutMs?: number;
 }
 
 export type ArmConfirm = ReturnType<typeof createArmConfirm>;
 
-export function createArmConfirm(options: ArmConfirmOptions) {
-  let currentArmedKey: string | null = null;
-  const [armedKey, setArmedKey] = createSignal<string | null>(null);
+function hasClosest(
+  target: EventTarget | null | undefined,
+): target is EventTarget & Pick<Element, "closest"> {
+  return !!target && "closest" in target && typeof target.closest === "function";
+}
+
+export function createArmConfirm<K extends string = string>(options: ArmConfirmOptions<K>) {
+  let currentArmedKey: K | null = null;
+  const [armedKey, setArmedKey] = createSignal<K | null>(null);
   const currentTarget = createMemo(() => options.targetKey?.() ?? null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressingArmed = false;
 
-  const updateArmedKey = (next: string | null) => {
-    currentArmedKey = next;
-    setArmedKey(next);
-  };
+  const isArmedTarget = (node: EventTarget | null | undefined) =>
+    hasClosest(node) && node.closest<HTMLElement>("[data-arm]")?.dataset.arm === currentArmedKey;
 
   const releasePress = () => {
     pressingArmed = false;
@@ -34,8 +39,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     document.removeEventListener("pointercancel", releasePress, true);
   };
   const onPointerDown = (e: PointerEvent) => {
-    const pressed = (e.target as Element | null)?.closest<HTMLElement>("[data-arm]");
-    pressingArmed = pressed?.dataset.arm === currentArmedKey;
+    pressingArmed = isArmedTarget(e.target);
     if (!pressingArmed) {
       disarm();
       return;
@@ -43,20 +47,14 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     document.addEventListener("pointerup", releasePress, true);
     document.addEventListener("pointercancel", releasePress, true);
   };
-  const isArmedTarget = (node: EventTarget | null, key: string | null) =>
-    key !== null &&
-    typeof (node as Element | null)?.closest === "function" &&
-    (node as Element).closest<HTMLElement>("[data-arm]")?.dataset.arm === key;
   const onKeyDown = (e: KeyboardEvent) => {
     if (isImeKeyEvent(e)) return;
     if (e.key === "Enter") {
       if (!e.repeat) return;
-      const key = currentArmedKey;
-      const target = e.target as Element | null;
       if (
-        typeof target?.closest !== "function" ||
-        isArmedTarget(target, key) ||
-        isArmedTarget(document.activeElement, key)
+        !hasClosest(e.target) ||
+        isArmedTarget(e.target) ||
+        isArmedTarget(document.activeElement)
       ) {
         e.preventDefault();
         e.stopPropagation();
@@ -76,7 +74,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
   };
   const cancel = () => {
     const key = currentArmedKey;
-    const focusedArmed = isArmedTarget(document.activeElement, key);
+    const focusedArmed = isArmedTarget(document.activeElement);
     disarm();
     if (key !== null && focusedArmed) options.onCancel?.(key);
   };
@@ -93,7 +91,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
   };
 
   createEffect(
-    currentTarget,
+    options.resetKey ?? currentTarget,
     (next) => {
       if (next !== currentArmedKey) disarm();
     },
@@ -101,9 +99,10 @@ export function createArmConfirm(options: ArmConfirmOptions) {
   );
   onCleanup(clearListeners);
 
-  const arm = (key: string) => {
+  const arm = (key: K) => {
     disarm();
-    updateArmedKey(key);
+    currentArmedKey = key;
+    setArmedKey(() => key);
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown, true);
     timer = setTimeout(cancel, options.timeoutMs ?? DEFAULT_ARM_TIMEOUT_MS);
@@ -126,17 +125,7 @@ export function createArmConfirm(options: ArmConfirmOptions) {
     arm,
     disarm,
     blur: (e?: FocusEvent) => {
-      if (pressingArmed) return;
-      const key = currentArmedKey;
-      const next = e?.relatedTarget as Element | null | undefined;
-      if (
-        key !== null &&
-        typeof next?.closest === "function" &&
-        next.closest<HTMLElement>("[data-arm]")?.dataset.arm === key
-      ) {
-        return;
-      }
-      disarm();
+      if (!pressingArmed && !isArmedTarget(e?.relatedTarget)) disarm();
     },
   };
 }

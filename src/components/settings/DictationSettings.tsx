@@ -156,7 +156,7 @@ function DaemonDictation(props: {
 }) {
   const store = untrack(() => props.store);
   const deletion = createArmConfirm({
-    targetKey: () => (props.connected ? "connected" : "disconnected"),
+    resetKey: () => props.connected,
     onConfirm: (id) => {
       const model = store.models()?.find((entry) => entry.id === id);
       if (!model) return;

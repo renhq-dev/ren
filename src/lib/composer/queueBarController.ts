@@ -352,7 +352,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   });
 
   const removal = createArmConfirm({
-    targetKey: scope,
+    resetKey: scope,
     onConfirm: (messageId) => {
       const actionKind = rowMenuEl?.contains(document.activeElement) ? "menu" : "remove";
       armFocusAction(messageId, actionKind);

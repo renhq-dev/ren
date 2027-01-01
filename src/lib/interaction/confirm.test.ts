@@ -126,6 +126,21 @@ describe("createArmConfirm", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("requires a fresh confirmation for the same row after reconnecting", () => {
+    const [connected, setConnected] = createSignal(true);
+    const { confirm, onConfirm } = mount({ resetKey: connected });
+    confirm.press("model");
+    flush();
+    setConnected(false);
+    flush();
+    setConnected(true);
+    flush();
+    confirm.press("model");
+    expect(onConfirm).not.toHaveBeenCalled();
+    confirm.press("model");
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith("model");
+  });
+
   it("disarms by itself after 4 seconds, counted from the last press", () => {
     const { confirm } = mount();
     confirm.press("a");

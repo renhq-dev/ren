@@ -134,9 +134,6 @@
       "literal": 6,
       "template": 1
     },
-    "src/components/settings/DictationSettings.tsx": {
-      "prop:targetKey:literal": 2
-    },
     "src/components/settings/GeneralSettings.tsx": {
       "prop:predictions:literal": 1,
       "prop:titles:literal": 1
