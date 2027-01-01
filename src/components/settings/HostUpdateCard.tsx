@@ -58,7 +58,7 @@ export function HostUpdateCard(props: {
     if (waiting()) return t("platform.updates.waitingTitle");
     if (phase() === "applying") return t("platform.updates.applying");
     if (reload()) return t("platform.updates.bundleReadyTitle");
-    return t("platform.updates.serverVersionTitle", { version: version() });
+    return t("platform.updates.hostVersionTitle", { version: version() });
   });
   const detail = createMemo(() => {
     if (armed()) return warning();

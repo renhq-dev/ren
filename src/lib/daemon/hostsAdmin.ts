@@ -168,7 +168,7 @@ export function describeVersionDrift(
 }
 
 const HOST_ERROR_KEYS = {
-  server_id_mismatch: "locations.host.error.serverIdMismatch",
+  server_id_mismatch: "locations.host.error.hostIdMismatch",
   self_host: "locations.host.error.selfHost",
   duplicate_host: "locations.host.error.duplicateHost",
   unsupported_capability: "locations.host.error.unsupportedCapability",

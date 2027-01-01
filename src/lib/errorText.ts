@@ -162,8 +162,8 @@ type LegacyPatternKey =
   | "errors.common.notConnected"
   | "errors.common.requestTimedOut"
   | "errors.common.timedOut"
-  | "errors.daemon.localSpeechUnavailable"
-  | "errors.daemon.speechUnavailable";
+  | "errors.host.localSpeechUnavailable"
+  | "errors.host.speechUnavailable";
 
 const LEGACY_PATTERNS: Readonly<Record<string, LegacyPatternKey>> = {
   "Connection lost": "errors.common.connectionLost",
@@ -171,8 +171,8 @@ const LEGACY_PATTERNS: Readonly<Record<string, LegacyPatternKey>> = {
   "Not connected": "errors.common.notConnected",
   "Request timed out": "errors.common.requestTimedOut",
   "Timed out": "errors.common.timedOut",
-  "Local speech models are unavailable on this daemon": "errors.daemon.localSpeechUnavailable",
-  "Speech is unavailable on this daemon": "errors.daemon.speechUnavailable",
+  "Local speech models are unavailable on this daemon": "errors.host.localSpeechUnavailable",
+  "Speech is unavailable on this daemon": "errors.host.speechUnavailable",
 };
 
 type ClassifiedError =
@@ -357,17 +357,17 @@ const EDGE_ERROR_KEYS = {
   "edge.remote_access_invalid": "errors.edge.remoteAccessInvalid",
   "edge.restart_unavailable": "errors.edge.restartUnavailable",
   "edge.unsupported_media_type": "errors.edge.unsupportedMediaType",
-  "edge.voice_config_invalid": "errors.edge.voiceConfigInvalid",
-  "edge.voice_config_save_failed": "errors.edge.voiceConfigSaveFailed",
-  "edge.voice_test_failed": "errors.edge.voiceTestFailed",
-  "edge.voice_test_invalid": "errors.edge.voiceTestInvalid",
+  "edge.voice_config_invalid": "errors.dictation.configInvalid",
+  "edge.voice_config_save_failed": "errors.dictation.configSaveFailed",
+  "edge.voice_test_failed": "errors.dictation.testFailed",
+  "edge.voice_test_invalid": "errors.dictation.testInvalid",
 } as const satisfies Record<EdgeErrorCode, string>;
 
 const DAEMON_CODE_KEYS = {
-  daemon_connection_lost: "errors.daemon.connectionLost",
-  daemon_request_timeout: "errors.daemon.requestTimeout",
-  auth_failed: "errors.daemon.authFailed",
-  self_host: "errors.daemon.selfHost",
+  daemon_connection_lost: "errors.host.connectionLost",
+  daemon_request_timeout: "errors.host.requestTimeout",
+  auth_failed: "errors.host.authFailed",
+  self_host: "errors.host.selfHost",
 } as const satisfies Record<KnownDaemonErrorCode, string>;
 
 function presentVoiceLiveError(
@@ -378,32 +378,32 @@ function presentVoiceLiveError(
 ): string {
   switch (reason) {
     case "voice.add_api_key_first":
-      return translator.t("errors.voiceLive.addApiKeyFirst");
+      return translator.t("errors.dictation.addApiKeyFirst");
     case "voice.choose_gemini_first":
-      return translator.t("errors.voiceLive.chooseGeminiFirst");
+      return translator.t("errors.dictation.chooseGeminiFirst");
     case "voice.gemini_key_rejected":
-      return translator.t("errors.voiceLive.geminiKeyRejected");
+      return translator.t("errors.dictation.geminiKeyRejected");
     case "voice.gemini_quota":
-      return translator.t("errors.voiceLive.geminiQuota");
+      return translator.t("errors.dictation.geminiQuota");
     case "voice.gemini_rate_limit":
-      return translator.t("errors.voiceLive.geminiRateLimit");
+      return translator.t("errors.dictation.geminiRateLimit");
     case "voice.gemini_slow":
-      return translator.t("errors.voiceLive.geminiSlow");
+      return translator.t("errors.dictation.geminiSlow");
     case "voice.gemini_timeout":
-      return translator.t("errors.voiceLive.geminiTimeout");
+      return translator.t("errors.dictation.geminiTimeout");
     case "voice.gemini_unreachable":
-      return translator.t("errors.voiceLive.geminiUnreachable");
+      return translator.t("errors.dictation.geminiUnreachable");
     case "voice.model_cannot_stream": {
       const model = typeof params?.model === "string" ? params.model : "";
       const fallbackModel = typeof params?.fallbackModel === "string" ? params.fallbackModel : "";
       return model && fallbackModel
-        ? translator.t("errors.voiceLive.modelCannotStream", { model, fallbackModel })
+        ? translator.t("errors.dictation.modelCannotStream", { model, fallbackModel })
         : rawMessage || translator.t("errors.common.generic");
     }
     case "voice.model_cannot_stream_default": {
       const model = typeof params?.model === "string" ? params.model : "";
       return model
-        ? translator.t("errors.voiceLive.modelCannotStreamDefault", { model })
+        ? translator.t("errors.dictation.modelCannotStreamDefault", { model })
         : rawMessage || translator.t("errors.common.generic");
     }
     case "voice.session_ended_code": {
@@ -412,17 +412,17 @@ function presentVoiceLiveError(
           ? String(params.closeCode)
           : "";
       return closeCode
-        ? translator.t("errors.voiceLive.sessionEndedCode", { closeCode })
+        ? translator.t("errors.dictation.sessionEndedCode", { closeCode })
         : rawMessage || translator.t("errors.common.generic");
     }
     case "voice.session_ended_detail": {
       const detail = typeof params?.detail === "string" ? params.detail : "";
       return detail
-        ? translator.t("errors.voiceLive.sessionEndedDetail", { detail })
+        ? translator.t("errors.dictation.sessionEndedDetail", { detail })
         : rawMessage || translator.t("errors.common.generic");
     }
     case "voice.settings_read_failed":
-      return translator.t("errors.voiceLive.settingsReadFailed");
+      return translator.t("errors.dictation.settingsReadFailed");
     default:
       return reason satisfies never;
   }

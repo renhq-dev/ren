@@ -260,7 +260,7 @@ describe("providers.subscribe renewal", () => {
 
     await setLocale("en-XA", "en");
     try {
-      expect(info.title).toBe(t("locations.daemon.subagentFallback"));
+      expect(info.title).toBe(t("locations.host.subagentFallback"));
       expect(info.title).not.toBe("Subagent");
     } finally {
       await setLocale("en", "en");
@@ -269,7 +269,7 @@ describe("providers.subscribe renewal", () => {
 
     const custom = createTranslator({
       locale: "ja",
-      catalog: { "locations.daemon.subagentFallback": "サブエージェント" },
+      catalog: { "locations.host.subagentFallback": "サブエージェント" },
     });
     expect(
       toHarnessSubagentInfo(

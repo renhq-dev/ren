@@ -131,7 +131,7 @@ function FolderRow<T extends FileTreeFileMeta>(
             {countLabel()}
           </span>
           <span class={styles.srOnly}>
-            {t("git.fileTree.folderCountSr", { files: countSrLabel() })}
+            {t("git.fileTree.directoryCountSr", { files: countSrLabel() })}
           </span>
         </Show>
       </BaseButton>

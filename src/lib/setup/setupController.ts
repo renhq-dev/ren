@@ -307,7 +307,7 @@ export function createServerPairing(
     }
     const { url } = parsed;
     if (mac && !url.startsWith("https:")) {
-      setError(t("platform.serverUrl.httpsRequired"));
+      setError(t("platform.hostUrl.httpsRequired"));
       onSettled(focusInput);
       return;
     }

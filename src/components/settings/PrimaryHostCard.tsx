@@ -401,7 +401,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             </span>
             <div class={list.body}>
               <span class={list.title}>
-                {t("platform.updates.serverVersionTitle", { version: version() })}
+                {t("platform.updates.hostVersionTitle", { version: version() })}
               </span>
               <span class={list.subtitle}>
                 <Localized

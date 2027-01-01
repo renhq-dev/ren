@@ -86,7 +86,7 @@
   "settings.dictation.gemini.test": "Probar",
   "settings.dictation.gemini.testNote": "Comprueba la clave y el modelo sin grabar",
   "settings.dictation.gemini.testPassed": "Conectado a {model} en {ms} ms",
-  "settings.dictation.loadVoiceFailed": "No se pudo cargar la configuración de voz. {error}",
+  "settings.dictation.loadFailed": "No se pudo cargar la configuración de voz. {error}",
   "settings.dictation.loading": "Cargando dictado por voz",
   "settings.dictation.loadsOffline": "El dictado por voz carga al conectarse",
   "settings.dictation.modelDownloading": "{size}, {percent}% descargado",

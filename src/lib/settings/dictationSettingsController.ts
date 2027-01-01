@@ -214,7 +214,7 @@ export function createDictationSettingsController(props: {
 
   const voiceLoadError = () => {
     const err = voice.loadError();
-    return err ? t("settings.dictation.loadVoiceFailed", { error: err }) : null;
+    return err ? t("settings.dictation.loadFailed", { error: err }) : null;
   };
 
   const changeFields = (patch: GeminiFieldsEdit) => change(editGeminiFields(edit(), patch));

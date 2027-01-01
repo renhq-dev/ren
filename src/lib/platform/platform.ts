@@ -129,20 +129,20 @@ function allowsPlainHttp(hostname: string): boolean {
 
 export function parseServerUrl(raw: string): ServerUrlResult {
   const text = raw.trim();
-  if (!text) return { error: pt("platform.serverUrl.empty") };
+  if (!text) return { error: pt("platform.hostUrl.empty") };
   const candidate = /^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`;
   let url: URL;
   try {
     url = new URL(candidate);
   } catch {
-    return { error: pt("platform.serverUrl.invalidScheme") };
+    return { error: pt("platform.hostUrl.invalidScheme") };
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
-    return { error: pt("platform.serverUrl.invalidScheme") };
+    return { error: pt("platform.hostUrl.invalidScheme") };
   if (!url.hostname || url.username || url.password)
-    return { error: pt("platform.serverUrl.invalidScheme") };
+    return { error: pt("platform.hostUrl.invalidScheme") };
   if (url.protocol === "http:" && !allowsPlainHttp(url.hostname))
-    return { error: pt("platform.serverUrl.httpsRequired") };
+    return { error: pt("platform.hostUrl.httpsRequired") };
   return { url: url.origin };
 }
 
@@ -188,7 +188,7 @@ export function blockedNavigationText(server: string, target: string): string {
       return raw;
     }
   };
-  return pt("platform.serverUrl.redirected", { server: host(server), target: host(target) });
+  return pt("platform.hostUrl.redirected", { server: host(server), target: host(target) });
 }
 
 export function setupUrl(shell: NativeShell): string {

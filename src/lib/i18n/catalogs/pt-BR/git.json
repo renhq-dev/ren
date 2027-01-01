@@ -45,7 +45,7 @@
   "git.diff.regionAria": "Diff",
   "git.diff.regionForPathAria": "Diff de {path}",
   "git.diff.renamedPath": "{from} → {to}",
-  "git.fileTree.folderCountSr": ", {files}",
+  "git.fileTree.directoryCountSr": ", {files}",
   "git.nav.tabCountAria": "{label}, {count}",
   "git.order.bucket.core": "Principais",
   "git.order.bucket.supporting": "Auxiliares",

@@ -125,7 +125,7 @@
       }
     }
   },
-  "git.fileTree.folderCountSr": {
+  "git.fileTree.directoryCountSr": {
     "message": ", {files}",
     "description": "Screen-reader suffix announcing the number of files inside a collapsed folder",
     "placeholders": {

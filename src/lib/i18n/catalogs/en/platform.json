@@ -18,11 +18,37 @@
   "platform.host.tools": "Install command-line tools",
   "platform.host.toolsDetail": "Add the ren command to your local bin directory. It follows the active host version.",
   "platform.host.verifying": "Verifying and unpacking ren server…",
-  "platform.localServer.macOnly": {
+  "platform.hostUrl.empty": {
+    "message": "Enter your host's address.",
+    "description": "Validation error when submitting an empty host address"
+  },
+  "platform.hostUrl.httpsRequired": {
+    "message": "Use https:// for Tailscale or remote addresses.",
+    "description": "Validation error when plain http is used for a non-local address"
+  },
+  "platform.hostUrl.invalidScheme": {
+    "message": "Enter a valid host address, like https://your-host.ts.net:5173.",
+    "description": "Validation error when the entered host address is malformed or uses an unsupported scheme"
+  },
+  "platform.hostUrl.redirected": {
+    "message": "{server} redirected to {target}. Enter the address ren runs on.",
+    "description": "Error shown when a configured host redirects the webview to another origin",
+    "placeholders": {
+      "server": {
+        "type": "string",
+        "description": "Configured host"
+      },
+      "target": {
+        "type": "string",
+        "description": "Redirect destination host"
+      }
+    }
+  },
+  "platform.localHost.macOnly": {
     "message": "Only ren.app can attach to ren on this Mac.",
     "description": "Error shown if local server attachment is invoked outside the macOS native client"
   },
-  "platform.localServer.notRunning": {
+  "platform.localHost.notRunning": {
     "message": "ren server isn't running on {address}. In Terminal, run {installCommand} (needs Node 22.18+), then {serviceCommand}.",
     "description": "Recovery guidance when macOS ren.app cannot attach to a running ren server on localhost",
     "placeholders": {
@@ -40,7 +66,7 @@
       }
     }
   },
-  "platform.localServer.startFailed": {
+  "platform.localHost.startFailed": {
     "message": "ren server didn't start on {address}. In Terminal, run ren restart, or check ren service status.",
     "description": "Recovery guidance when macOS ren.app cannot start an already-installed local ren server",
     "placeholders": {
@@ -50,7 +76,7 @@
       }
     }
   },
-  "platform.localServer.unsupportedPlatform": {
+  "platform.localHost.unsupportedPlatform": {
     "message": "ren only attaches to ren server on this Mac.",
     "description": "Error returned if local_server command is called on a non-macOS build"
   },
@@ -96,7 +122,7 @@
       }
     }
   },
-  "platform.probe.notRenServer": {
+  "platform.probe.notRenHost": {
     "message": "{host} isn't running ren.",
     "description": "Error returned when a probed host responds without valid ren server metadata",
     "placeholders": {
@@ -143,32 +169,6 @@
   "platform.remoteAccess.unreachable": {
     "message": "Couldn't reach ren.",
     "description": "Error when loading or updating remote access status cannot reach ren"
-  },
-  "platform.serverUrl.empty": {
-    "message": "Enter your host's address.",
-    "description": "Validation error when submitting an empty host address"
-  },
-  "platform.serverUrl.httpsRequired": {
-    "message": "Use https:// for Tailscale or remote addresses.",
-    "description": "Validation error when plain http is used for a non-local address"
-  },
-  "platform.serverUrl.invalidScheme": {
-    "message": "Enter a valid host address, like https://your-host.ts.net:5173.",
-    "description": "Validation error when the entered host address is malformed or uses an unsupported scheme"
-  },
-  "platform.serverUrl.redirected": {
-    "message": "{server} redirected to {target}. Enter the address ren runs on.",
-    "description": "Error shown when a configured host redirects the webview to another origin",
-    "placeholders": {
-      "server": {
-        "type": "string",
-        "description": "Configured host"
-      },
-      "target": {
-        "type": "string",
-        "description": "Redirect destination host"
-      }
-    }
   },
   "platform.setup.addressLabel": {
     "message": "Host address",
@@ -403,6 +403,20 @@
     "message": "Host update available",
     "description": "Update indicator on the Settings button, Hosts tab and About result"
   },
+  "platform.updates.hostUpdateTitle": {
+    "message": "Host update",
+    "description": "Update card title when a ren server update is available without a version string"
+  },
+  "platform.updates.hostVersionTitle": {
+    "message": "Host update – v{version}",
+    "description": "Update card title naming an available ren server version",
+    "placeholders": {
+      "version": {
+        "type": "string",
+        "description": "Displayed version number"
+      }
+    }
+  },
   "platform.updates.installFailed": {
     "message": "Couldn't install the app update.",
     "description": "Fallback error when installing a native client update fails"
@@ -465,20 +479,6 @@
     "plural": {
       "one": "{count} schedule",
       "other": "{count} schedules"
-    }
-  },
-  "platform.updates.serverUpdateTitle": {
-    "message": "Host update",
-    "description": "Update card title when a ren server update is available without a version string"
-  },
-  "platform.updates.serverVersionTitle": {
-    "message": "Host update – v{version}",
-    "description": "Update card title naming an available ren server version",
-    "placeholders": {
-      "version": {
-        "type": "string",
-        "description": "Displayed version number"
-      }
     }
   },
   "platform.updates.stopWork": {

@@ -206,7 +206,7 @@
       }
     }
   },
-  "settings.dictation.loadVoiceFailed": {
+  "settings.dictation.loadFailed": {
     "message": "Couldn't load dictation settings. {error}",
     "description": "Error banner when loading voice dictation configuration fails",
     "placeholders": {

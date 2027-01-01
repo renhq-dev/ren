@@ -93,15 +93,15 @@ export class MicrophoneError extends Error {
 export function describeMicrophoneError(err: unknown): string {
   const { name, message } = err instanceof Error ? err : { name: "", message: String(err) };
   if (name === "NotAllowedError" || name === "SecurityError") {
-    return t("composer.voice.micBlocked");
+    return t("composer.dictation.micBlocked");
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") {
-    return t("composer.voice.micNotFound");
+    return t("composer.dictation.micNotFound");
   }
   if (name === "NotReadableError" || name === "AbortError") {
-    return t("composer.voice.micInUse");
+    return t("composer.dictation.micInUse");
   }
-  return message || t("composer.voice.micStartFailed");
+  return message || t("composer.dictation.micStartFailed");
 }
 
 function stopTracks(stream: MediaStream): void {

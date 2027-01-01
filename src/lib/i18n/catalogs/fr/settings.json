@@ -86,7 +86,7 @@
   "settings.dictation.gemini.test": "Tester",
   "settings.dictation.gemini.testNote": "Vérifie la clé et le modèle sans enregistrer",
   "settings.dictation.gemini.testPassed": "Connecté à {model} en {ms} ms",
-  "settings.dictation.loadVoiceFailed": "Impossible de charger les réglages vocaux. {error}",
+  "settings.dictation.loadFailed": "Impossible de charger les réglages vocaux. {error}",
   "settings.dictation.loading": "Chargement de la dictée vocale",
   "settings.dictation.loadsOffline": "La dictée vocale charge une fois connecté",
   "settings.dictation.modelDownloading": "{size}, {percent} % téléchargé",

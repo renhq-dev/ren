@@ -86,7 +86,7 @@
   "settings.dictation.gemini.test": "測試",
   "settings.dictation.gemini.testNote": "不錄音即可測試金鑰與模型",
   "settings.dictation.gemini.testPassed": "已於 {ms} 毫秒內連線至 {model}",
-  "settings.dictation.loadVoiceFailed": "無法載入語音設定。{error}",
+  "settings.dictation.loadFailed": "無法載入語音設定。{error}",
   "settings.dictation.loading": "正在載入語音聽寫",
   "settings.dictation.loadsOffline": "連線後將載入語音聽寫",
   "settings.dictation.modelDownloading": "{size}，已下載 {percent}%",

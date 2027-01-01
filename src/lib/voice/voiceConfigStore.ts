@@ -22,7 +22,7 @@ function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
   if (body.ok === true && typeof body.model === "string" && typeof body.latencyMs === "number") {
     return { ok: true, model: body.model, latencyMs: body.latencyMs };
   }
-  const error = typeof body.error === "string" ? body.error : t("composer.voice.testFailed");
+  const error = typeof body.error === "string" ? body.error : t("composer.dictation.testFailed");
   return isGeminiFailureCode(body.code)
     ? { ok: false, error, code: body.code }
     : { ok: false, error };
@@ -78,11 +78,11 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
       const result: VoiceConfigView | string = response.ok
         ? response.data
         : response.kind === "network"
-          ? t("composer.voice.unreachable")
+          ? t("composer.dictation.unreachable")
           : response.kind === "http"
             ? (formatVoiceHttpError(response) ??
-              t("composer.voice.hostAnswered", { status: response.status }))
-            : t("composer.voice.unreadableSettings");
+              t("composer.dictation.hostAnswered", { status: response.status }))
+            : t("composer.dictation.unreadableSettings");
       if (seq !== loadSeq) return;
       if (typeof result === "string") {
         setLoadError(result);
@@ -111,10 +111,10 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
     if (response.kind === "http") {
       throw new Error(
         formatVoiceHttpError(response) ??
-          t("composer.voice.saveFailedStatus", { status: response.status }),
+          t("composer.dictation.saveFailedStatus", { status: response.status }),
       );
     }
-    throw new Error(t("composer.voice.readSavedFailed"));
+    throw new Error(t("composer.dictation.readSavedFailed"));
   };
 
   const test = async (request: VoiceTestRequest): Promise<VoiceTestResult> => {
@@ -131,16 +131,17 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
       parse: parseVoiceTestResult,
     });
     if (response.ok) return response.data;
-    if (response.kind === "network") return { ok: false, error: t("composer.voice.unreachable") };
+    if (response.kind === "network")
+      return { ok: false, error: t("composer.dictation.unreachable") };
     if (response.kind === "http") {
       return {
         ok: false,
         error:
           formatVoiceHttpError(response) ??
-          t("composer.voice.testFailedStatus", { status: response.status }),
+          t("composer.dictation.testFailedStatus", { status: response.status }),
       };
     }
-    return { ok: false, error: t("composer.voice.testFailed") };
+    return { ok: false, error: t("composer.dictation.testFailed") };
   };
 
   const dispose = (options.onWake ?? onWake)(() => void load());

@@ -86,7 +86,7 @@
   "settings.dictation.gemini.test": "Testen",
   "settings.dictation.gemini.testNote": "Prüft Schlüssel und Modell ohne Aufnahme",
   "settings.dictation.gemini.testPassed": "In {ms} ms mit {model} verbunden",
-  "settings.dictation.loadVoiceFailed": "Spracheinstellungen konnten nicht geladen werden. {error}",
+  "settings.dictation.loadFailed": "Spracheinstellungen konnten nicht geladen werden. {error}",
   "settings.dictation.loading": "Sprachdiktierfunktion wird geladen",
   "settings.dictation.loadsOffline": "Sprachdiktierfunktion lädt nach Verbindung",
   "settings.dictation.modelDownloading": "{size}, {percent}% heruntergeladen",

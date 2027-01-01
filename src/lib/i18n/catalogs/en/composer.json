@@ -201,12 +201,101 @@
       }
     }
   },
+  "composer.dictation.choice.off": "Off",
   "composer.dictation.connectionLost": "Dictation stopped because the connection was lost. That take wasn't inserted.",
   "composer.dictation.discard": "Discard",
   "composer.dictation.discardLabel": "Discard dictation",
+  "composer.dictation.engine.gemini": "Gemini Live",
+  "composer.dictation.engine.host": "Host",
   "composer.dictation.finish": "Finish dictation",
   "composer.dictation.groupLabel": "Dictation",
+  "composer.dictation.hostAnswered": {
+    "message": "Couldn't load dictation settings ({status}).",
+    "description": "Fallback HTTP error message when loading dictation settings fails",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "composer.dictation.hostDictationDisableFailed": {
+    "message": "Couldn't turn host dictation off. {error}",
+    "description": "Error when disabling host dictation fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "composer.dictation.hostDictationEnableFailed": {
+    "message": "Couldn't turn host dictation on. {error}",
+    "description": "Error when enabling host dictation fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "composer.dictation.invalidApiKey": "API keys can't contain spaces.",
+  "composer.dictation.invalidModel": "Model names use letters, numbers, and . _ : / - only.",
+  "composer.dictation.keyFromEnv": {
+    "message": "Using {envVar} from the environment",
+    "description": "Status indicating the Gemini API key comes from an environment variable",
+    "placeholders": {
+      "envVar": {
+        "type": "string",
+        "description": "Environment variable name"
+      }
+    }
+  },
+  "composer.dictation.keyRemovedOnSave": "Removed when you save",
+  "composer.dictation.keySaved": "Saved",
+  "composer.dictation.keySavedWithHint": {
+    "message": "Saved ({hint})",
+    "description": "Status indicating a saved API key with its redacted suffix hint",
+    "placeholders": {
+      "hint": {
+        "type": "string",
+        "description": "Redacted key suffix hint"
+      }
+    }
+  },
+  "composer.dictation.liveCanceled": "Live dictation was canceled.",
+  "composer.dictation.liveLost": "Live dictation stopped because the connection to ren was lost. That take wasn't inserted.",
+  "composer.dictation.liveQuotaFallback": "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.",
+  "composer.dictation.liveUnreachable": "Couldn't reach ren for live dictation.",
+  "composer.dictation.micBlocked": "Microphone access is blocked. Allow microphone access in your browser or system settings, then retry.",
+  "composer.dictation.micInUse": "The microphone couldn't start. Close other apps using it, then retry.",
+  "composer.dictation.micNotFound": "No microphone found. Connect one, then retry.",
+  "composer.dictation.micStartFailed": "The microphone couldn't start.",
+  "composer.dictation.readSavedFailed": "Couldn't read the saved dictation settings.",
   "composer.dictation.recordingTime": "Recording time",
+  "composer.dictation.saveFailedStatus": {
+    "message": "Couldn't save dictation settings ({status}).",
+    "description": "Fallback HTTP error message when saving dictation settings fails",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "composer.dictation.testFailed": "The test failed.",
+  "composer.dictation.testFailedStatus": {
+    "message": "The test failed ({status}).",
+    "description": "Fallback HTTP error message when testing dictation settings fails",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "composer.dictation.unreachable": "Couldn't reach ren.",
+  "composer.dictation.unreadableSettings": "The host sent settings ren can't read.",
   "composer.drop.hint": "Drop files or images to attach",
   "composer.error.alreadySending": "A message is already sending.",
   "composer.error.loadOptions": {
@@ -933,94 +1022,5 @@
   "composer.toolbar.waitingForUploads": "Waiting for uploads",
   "composer.transfer.cancelSettings": "Cancel new settings",
   "composer.transfer.cancelSwitch": "Cancel switch",
-  "composer.transfer.choose": "Choose",
-  "composer.voice.choice.off": "Off",
-  "composer.voice.engine.gemini": "Gemini Live",
-  "composer.voice.engine.host": "Host",
-  "composer.voice.hostAnswered": {
-    "message": "Couldn't load dictation settings ({status}).",
-    "description": "Fallback HTTP error message when loading dictation settings fails",
-    "placeholders": {
-      "status": {
-        "type": "number",
-        "description": "HTTP status code"
-      }
-    }
-  },
-  "composer.voice.hostDictationDisableFailed": {
-    "message": "Couldn't turn host dictation off. {error}",
-    "description": "Error when disabling host dictation fails",
-    "placeholders": {
-      "error": {
-        "type": "string",
-        "description": "Underlying error message"
-      }
-    }
-  },
-  "composer.voice.hostDictationEnableFailed": {
-    "message": "Couldn't turn host dictation on. {error}",
-    "description": "Error when enabling host dictation fails",
-    "placeholders": {
-      "error": {
-        "type": "string",
-        "description": "Underlying error message"
-      }
-    }
-  },
-  "composer.voice.invalidApiKey": "API keys can't contain spaces.",
-  "composer.voice.invalidModel": "Model names use letters, numbers, and . _ : / - only.",
-  "composer.voice.keyFromEnv": {
-    "message": "Using {envVar} from the environment",
-    "description": "Status indicating the Gemini API key comes from an environment variable",
-    "placeholders": {
-      "envVar": {
-        "type": "string",
-        "description": "Environment variable name"
-      }
-    }
-  },
-  "composer.voice.keyRemovedOnSave": "Removed when you save",
-  "composer.voice.keySaved": "Saved",
-  "composer.voice.keySavedWithHint": {
-    "message": "Saved ({hint})",
-    "description": "Status indicating a saved API key with its redacted suffix hint",
-    "placeholders": {
-      "hint": {
-        "type": "string",
-        "description": "Redacted key suffix hint"
-      }
-    }
-  },
-  "composer.voice.liveCanceled": "Live dictation was canceled.",
-  "composer.voice.liveLost": "Live dictation stopped because the connection to ren was lost. That take wasn't inserted.",
-  "composer.voice.liveQuotaFallback": "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.",
-  "composer.voice.liveUnreachable": "Couldn't reach ren for live dictation.",
-  "composer.voice.micBlocked": "Microphone access is blocked. Allow microphone access in your browser or system settings, then retry.",
-  "composer.voice.micInUse": "The microphone couldn't start. Close other apps using it, then retry.",
-  "composer.voice.micNotFound": "No microphone found. Connect one, then retry.",
-  "composer.voice.micStartFailed": "The microphone couldn't start.",
-  "composer.voice.readSavedFailed": "Couldn't read the saved dictation settings.",
-  "composer.voice.saveFailedStatus": {
-    "message": "Couldn't save dictation settings ({status}).",
-    "description": "Fallback HTTP error message when saving dictation settings fails",
-    "placeholders": {
-      "status": {
-        "type": "number",
-        "description": "HTTP status code"
-      }
-    }
-  },
-  "composer.voice.testFailed": "The test failed.",
-  "composer.voice.testFailedStatus": {
-    "message": "The test failed ({status}).",
-    "description": "Fallback HTTP error message when testing dictation settings fails",
-    "placeholders": {
-      "status": {
-        "type": "number",
-        "description": "HTTP status code"
-      }
-    }
-  },
-  "composer.voice.unreachable": "Couldn't reach ren.",
-  "composer.voice.unreadableSettings": "The host sent settings ren can't read."
+  "composer.transfer.choose": "Choose"
 }

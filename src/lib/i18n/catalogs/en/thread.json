@@ -107,9 +107,9 @@
   "thread.peek.openShort": "Open",
   "thread.peek.openThread": "Open thread",
   "thread.peek.readOnly": "Read-only",
-  "thread.peek.restore": "Resume thread",
-  "thread.peek.restoreErrorTitle": "Couldn't resume thread",
-  "thread.peek.restoring": "Resuming thread",
+  "thread.peek.resume": "Resume thread",
+  "thread.peek.resumeErrorTitle": "Couldn't resume thread",
+  "thread.peek.resuming": "Resuming thread",
   "thread.peek.subagentDialogLabel": {
     "message": "Subagent: {title}",
     "description": "Accessible dialog label when viewing a subagent transcript",

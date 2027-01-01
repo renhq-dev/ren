@@ -31,10 +31,10 @@ const GEMINI_KEY_ENV = "GEMINI_API_KEY";
 export const GEMINI_BILLING_URL = "https://aistudio.google.com/billing";
 export const VOICE_ENGINE_LABELS: Readonly<Record<VoiceEngine, string>> = {
   get host() {
-    return getActiveTranslator().t("composer.voice.engine.host");
+    return getActiveTranslator().t("composer.dictation.engine.host");
   },
   get gemini() {
-    return getActiveTranslator().t("composer.voice.engine.gemini");
+    return getActiveTranslator().t("composer.dictation.engine.gemini");
   },
 };
 export const MAX_VOICE_CONFIG_BODY_BYTES = 16384;
@@ -289,10 +289,12 @@ export function voiceDraftProblems(draft: VoiceDraft): {
   return {
     model:
       draft.model.trim() && !isValidVoiceModel(draft.model)
-        ? tr.t("composer.voice.invalidModel")
+        ? tr.t("composer.dictation.invalidModel")
         : null,
     apiKey:
-      draft.apiKey.trim() && !validKey(draft.apiKey) ? tr.t("composer.voice.invalidApiKey") : null,
+      draft.apiKey.trim() && !validKey(draft.apiKey)
+        ? tr.t("composer.dictation.invalidApiKey")
+        : null,
   };
 }
 
@@ -314,14 +316,15 @@ export function describeVoiceKey(view: VoiceConfigView, draft: VoiceDraft): stri
   const saved = view.gemini;
   const tr = getActiveTranslator();
   if (draft.apiKey.trim()) return null;
-  if (draft.clearKey && saved.source === "saved") return tr.t("composer.voice.keyRemovedOnSave");
+  if (draft.clearKey && saved.source === "saved")
+    return tr.t("composer.dictation.keyRemovedOnSave");
   if (saved.source === "saved") {
     return saved.hint
-      ? tr.t("composer.voice.keySavedWithHint", { hint: saved.hint })
-      : tr.t("composer.voice.keySaved");
+      ? tr.t("composer.dictation.keySavedWithHint", { hint: saved.hint })
+      : tr.t("composer.dictation.keySaved");
   }
   if (saved.source === "env") {
-    return tr.t("composer.voice.keyFromEnv", { envVar: GEMINI_KEY_ENV });
+    return tr.t("composer.dictation.keyFromEnv", { envVar: GEMINI_KEY_ENV });
   }
   return null;
 }

@@ -75,7 +75,7 @@ export function parseCloneRequest(
     repo: ref.repo,
     targetDirectory: parseDirectoryPath(
       input.targetDirectory,
-      translator.t("locations.onboarding.destinationDirectory"),
+      translator.t("locations.onboarding.cloneDirectory"),
       translator,
       "targetDirectory",
     ),

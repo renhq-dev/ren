@@ -306,7 +306,7 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
       });
       expect(localizedRl.daemon.startDictationStream.mock.calls.length).toBe(0);
       expect(localizedRl.onError.mock.calls[0]?.[0]).toBe(
-        i18n().t("errors.voiceLive.geminiRateLimit"),
+        i18n().t("errors.dictation.geminiRateLimit"),
       );
 
       const localizedFb = setup();
@@ -322,7 +322,7 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
       });
       await flush();
       expect(localizedFb.onError.mock.calls[0]?.[0]).toBe(
-        `${i18n().t("errors.voiceLive.geminiQuota")} ${i18n().t("errors.common.notConnected")}`,
+        `${i18n().t("errors.dictation.geminiQuota")} ${i18n().t("errors.common.notConnected")}`,
       );
     } finally {
       await setLocale("en");

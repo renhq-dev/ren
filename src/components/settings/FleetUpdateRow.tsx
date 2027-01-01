@@ -57,7 +57,7 @@ export function FleetUpdateRow(props: {
     const { currentVersion, version } = update();
     return currentVersion
       ? t("settings.hosts.updateVersions", { current: currentVersion, target: version })
-      : t("platform.updates.serverVersionTitle", { version });
+      : t("platform.updates.hostVersionTitle", { version });
   });
   return (
     <div

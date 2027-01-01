@@ -59,7 +59,7 @@ describe("shellBridge structured setup errors", () => {
 
   it("keeps shell recovery commands and localhost address untranslated and preserves transient detection in non-English locales", () => {
     restoreTranslator = registerPlatformTranslator((key, params) => {
-      if (key === "platform.localServer.notRunning") {
+      if (key === "platform.localHost.notRunning") {
         return `${String(params?.address)} で起動していません: ${String(params?.installCommand)} / ${String(params?.serviceCommand)}`;
       }
       if (key === "platform.probe.unreachable") {

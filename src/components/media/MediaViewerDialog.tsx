@@ -231,7 +231,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
     ctrl.isActiveVideo() ? t("ui.mediaViewer.saveVideo") : t("ui.mediaViewer.saveImage"),
   );
   const saveTooltip = createMemo(() =>
-    save.busy() ? undefined : save.done() ? t("composer.voice.keySaved") : saveLabel(),
+    save.busy() ? undefined : save.done() ? t("composer.dictation.keySaved") : saveLabel(),
   );
   const prevLabel = createMemo(() =>
     hasMixedGallery() ? t("ui.mediaViewer.previousItem") : t("ui.mediaViewer.previousImage"),

@@ -86,7 +86,7 @@
   "settings.dictation.gemini.test": "테스트",
   "settings.dictation.gemini.testNote": "녹음 없이 키와 모델을 확인합니다",
   "settings.dictation.gemini.testPassed": "{ms}ms 만에 {model}에 연결됨",
-  "settings.dictation.loadVoiceFailed": "음성 설정을 불러올 수 없습니다. {error}",
+  "settings.dictation.loadFailed": "음성 설정을 불러올 수 없습니다. {error}",
   "settings.dictation.loading": "음성 받아쓰기 불러오는 중",
   "settings.dictation.loadsOffline": "연결되면 음성 받아쓰기를 불러옵니다",
   "settings.dictation.modelDownloading": "{size}, {percent}% 다운로드됨",

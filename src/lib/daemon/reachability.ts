@@ -87,7 +87,7 @@ export function describeUnreachable(
       command,
       hint: command
         ? translator.t("locations.reachability.startHint")
-        : translator.t("locations.reachability.daemonHint"),
+        : translator.t("locations.reachability.hostHint"),
     };
   }
   return { title: translator.t("locations.reachability.unreachable"), command: null, hint: null };

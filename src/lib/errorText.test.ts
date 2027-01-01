@@ -160,7 +160,7 @@ describe("errorText", () => {
         { code: "quota", reason: "voice.gemini_quota", message: "raw" },
         { translator: pseudoTranslator },
       ),
-    ).toBe(pseudoTranslator.t("errors.voiceLive.geminiQuota"));
+    ).toBe(pseudoTranslator.t("errors.dictation.geminiQuota"));
 
     expect(
       errorText({ code: "DAEMON_REQUEST_TIMEOUT", message: "raw" }, { translator: enTranslator }),
@@ -170,7 +170,7 @@ describe("errorText", () => {
         { code: "DAEMON_CONNECTION_LOST", message: "raw" },
         { translator: pseudoTranslator },
       ),
-    ).toBe(pseudoTranslator.t("errors.daemon.connectionLost"));
+    ).toBe(pseudoTranslator.t("errors.host.connectionLost"));
 
     expect(
       errorText(

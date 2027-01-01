@@ -217,7 +217,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
           {(thread) => (
             <MessagePane
               title={
-                props.restoreError ? t("thread.peek.restoreErrorTitle") : t("threads.link.archived")
+                props.restoreError ? t("thread.peek.resumeErrorTitle") : t("threads.link.archived")
               }
               detail={props.restoreError ?? t("thread.peek.archivedDetail")}
               error={Boolean(props.restoreError)}
@@ -227,8 +227,8 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                 disabled={restoreDisabled()}
                 onClick={() => void onRestore()(thread())}
               >
-                <BusyLabel busy={props.restoring} label={t("thread.peek.restoring")}>
-                  {t("thread.peek.restore")}
+                <BusyLabel busy={props.restoring} label={t("thread.peek.resuming")}>
+                  {t("thread.peek.resume")}
                 </BusyLabel>
               </PaneAction>
             </MessagePane>

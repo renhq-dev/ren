@@ -182,7 +182,7 @@ describe("createVoiceConfigStore", () => {
     await setLocale("en-XA");
     try {
       await expect(store.save({ engine: "gemini" })).rejects.toThrow(
-        i18n().t("errors.edge.voiceConfigInvalid"),
+        i18n().t("errors.dictation.configInvalid"),
       );
     } finally {
       await setLocale("en");

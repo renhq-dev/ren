@@ -441,8 +441,8 @@ export function sidebarUpdateSpec(
   return {
     tone: "accent",
     title: version
-      ? pt("platform.updates.serverVersionTitle", { version })
-      : pt("platform.updates.serverUpdateTitle"),
+      ? pt("platform.updates.hostVersionTitle", { version })
+      : pt("platform.updates.hostUpdateTitle"),
     detail: null,
     command: UPDATE_COMMAND,
     action: primary("copy-command"),

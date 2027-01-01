@@ -190,7 +190,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     onBoot: () => setInitialLoaded(true),
     onBootError: (err) => {
       if (err instanceof DaemonRpcError) {
-        setError(errorText(err, { fallback: i18n().t("locations.daemon.error.couldNotConnect") }));
+        setError(errorText(err, { fallback: i18n().t("locations.host.error.couldNotConnect") }));
         setConnState("error");
       }
     },
@@ -374,7 +374,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   ): Promise<ForkContextAttachment> => {
     const target = resolveThreadTarget(threadId);
     const { attachment } = await target.daemon.buildAgentForkContext(target.rawId, boundary);
-    if (!attachment) throw new Error(i18n().t("locations.daemon.error.historyDidNotLoad"));
+    if (!attachment) throw new Error(i18n().t("locations.host.error.historyDidNotLoad"));
     return attachment;
   };
 

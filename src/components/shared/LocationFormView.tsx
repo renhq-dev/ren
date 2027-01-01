@@ -296,7 +296,7 @@ function LocationFormView(props: LocationFormViewProps) {
         ? "parentDirectory"
         : "directoryName";
     }
-    return err.startsWith(t("locations.onboarding.destinationDirectory")) ||
+    return err.startsWith(t("locations.onboarding.cloneDirectory")) ||
       err.startsWith("Directory") ||
       err.startsWith("Checkout path ") ||
       err.startsWith("No directory at ") ||

@@ -103,7 +103,7 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
       );
     }
     case "https_required":
-      return new SetupCommandError(pt("platform.serverUrl.httpsRequired"), {
+      return new SetupCommandError(pt("platform.hostUrl.httpsRequired"), {
         code,
         transient,
         params,
@@ -126,7 +126,7 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
     }
     case "not_ren_server": {
       const host = params?.host;
-      return new SetupCommandError(host ? pt("platform.probe.notRenServer", { host }) : message, {
+      return new SetupCommandError(host ? pt("platform.probe.notRenHost", { host }) : message, {
         code,
         transient,
         params,
@@ -145,7 +145,7 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
       const serviceCommand = params?.serviceCommand;
       return new SetupCommandError(
         port && installCommand && serviceCommand
-          ? pt("platform.localServer.notRunning", {
+          ? pt("platform.localHost.notRunning", {
               address: `localhost:${port}`,
               installCommand,
               serviceCommand,
@@ -159,7 +159,7 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
       const port = params?.port;
       return new SetupCommandError(
         port
-          ? pt("platform.localServer.startFailed", {
+          ? pt("platform.localHost.startFailed", {
               address: `localhost:${port}`,
             })
           : message,
@@ -167,7 +167,7 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
       );
     }
     case "local_server_unsupported":
-      return new SetupCommandError(pt("platform.localServer.unsupportedPlatform"), {
+      return new SetupCommandError(pt("platform.localHost.unsupportedPlatform"), {
         code,
         transient,
         params,
@@ -215,7 +215,7 @@ export async function probeServer(url: string): Promise<void> {
       params: { host, status },
     });
   }
-  throw new SetupCommandError(pt("platform.probe.notRenServer", { host }), {
+  throw new SetupCommandError(pt("platform.probe.notRenHost", { host }), {
     code: "not_ren_server",
     transient: false,
     params: { host },
@@ -253,7 +253,7 @@ export async function manageLocalHost(
 
 export async function attachLocalServer(useLocal = false): Promise<string> {
   if (!hasIpc()) {
-    throw new SetupCommandError(pt("platform.localServer.macOnly"), {
+    throw new SetupCommandError(pt("platform.localHost.macOnly"), {
       code: "local_server_unsupported",
       transient: false,
     });

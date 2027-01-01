@@ -14,9 +14,9 @@ import {
 
 const RESPONSE_TIMEOUT_MS = 30_000;
 export const LIVE_CHUNK_SAMPLES = VOICE_LIVE_SAMPLE_RATE / 10;
-export const liveUnreachableMessage = (): string => t("composer.voice.liveUnreachable");
-export const liveLostMessage = (): string => t("composer.voice.liveLost");
-const liveCanceledMessage = (): string => t("composer.voice.liveCanceled");
+export const liveUnreachableMessage = (): string => t("composer.dictation.liveUnreachable");
+export const liveLostMessage = (): string => t("composer.dictation.liveLost");
+const liveCanceledMessage = (): string => t("composer.dictation.liveCanceled");
 
 type SocketFactory = (url: string) => WebSocket;
 

@@ -86,7 +86,7 @@
   "settings.dictation.gemini.test": "テスト",
   "settings.dictation.gemini.testNote": "録音せずにキーとモデルを確認します",
   "settings.dictation.gemini.testPassed": "{model} に {ms} ms で接続しました",
-  "settings.dictation.loadVoiceFailed": "音声設定を読み込めませんでした。{error}",
+  "settings.dictation.loadFailed": "音声設定を読み込めませんでした。{error}",
   "settings.dictation.loading": "音声入力を読み込み中",
   "settings.dictation.loadsOffline": "接続すると音声入力が読み込まれます",
   "settings.dictation.modelDownloading": "{size}、{percent}% ダウンロード済み",

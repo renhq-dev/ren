@@ -1,23 +1,23 @@
 export interface PlatformMessageArgs {
   "startup.reload": never;
-  "platform.serverUrl.empty": never;
-  "platform.serverUrl.invalidScheme": never;
-  "platform.serverUrl.httpsRequired": never;
-  "platform.serverUrl.redirected": { readonly server: string; readonly target: string };
+  "platform.hostUrl.empty": never;
+  "platform.hostUrl.invalidScheme": never;
+  "platform.hostUrl.httpsRequired": never;
+  "platform.hostUrl.redirected": { readonly server: string; readonly target: string };
   "platform.probe.invalidAddress": { readonly server: string };
   "platform.probe.invalidScheme": { readonly server: string };
   "platform.probe.unreachable": { readonly host: string };
   "platform.probe.httpStatus": { readonly host: string; readonly status: string };
-  "platform.probe.notRenServer": { readonly host: string };
+  "platform.probe.notRenHost": { readonly host: string };
   "platform.probe.redirectBlocked": { readonly host: string };
-  "platform.localServer.notRunning": {
+  "platform.localHost.notRunning": {
     readonly address: string;
     readonly installCommand: string;
     readonly serviceCommand: string;
   };
-  "platform.localServer.startFailed": { readonly address: string };
-  "platform.localServer.macOnly": never;
-  "platform.localServer.unsupportedPlatform": never;
+  "platform.localHost.startFailed": { readonly address: string };
+  "platform.localHost.macOnly": never;
+  "platform.localHost.unsupportedPlatform": never;
   "platform.native.saveMediaUnavailable": never;
   "platform.native.relaunchUnavailable": never;
   "platform.updates.checkFailedTitle": never;
@@ -49,8 +49,8 @@ export interface PlatformMessageArgs {
   "platform.updates.actionReleases": never;
   "platform.updates.clientVersionTitle": { readonly version: string };
   "platform.updates.macAvailableDetail": never;
-  "platform.updates.serverVersionTitle": { readonly version: string };
-  "platform.updates.serverUpdateTitle": never;
+  "platform.updates.hostVersionTitle": { readonly version: string };
+  "platform.updates.hostUpdateTitle": never;
   "platform.updates.actionCopyCommand": never;
   "platform.remoteAccess.unreachable": never;
   "platform.remoteAccess.outdated": never;

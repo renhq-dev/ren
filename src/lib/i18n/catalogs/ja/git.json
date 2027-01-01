@@ -43,7 +43,7 @@
   "git.diff.regionAria": "差分",
   "git.diff.regionForPathAria": "{path} の差分",
   "git.diff.renamedPath": "{from} → {to}",
-  "git.fileTree.folderCountSr": "、{files}",
+  "git.fileTree.directoryCountSr": "、{files}",
   "git.nav.tabCountAria": "{label}、{count}",
   "git.order.bucket.core": "主要",
   "git.order.bucket.supporting": "補助",

@@ -21,7 +21,7 @@ export const VOICE_CHOICE_LABELS: Readonly<Record<VoiceChoice, string>> = {
     return VOICE_ENGINE_LABELS.gemini;
   },
   get off() {
-    return t("composer.voice.choice.off");
+    return t("composer.dictation.choice.off");
   },
 };
 
@@ -75,8 +75,8 @@ export async function runVoiceSave(
         ok: false,
         problem: t(
           enabled
-            ? "composer.voice.hostDictationEnableFailed"
-            : "composer.voice.hostDictationDisableFailed",
+            ? "composer.dictation.hostDictationEnableFailed"
+            : "composer.dictation.hostDictationDisableFailed",
           { error: errorText(err) },
         ),
       };

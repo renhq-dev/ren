@@ -5,12 +5,63 @@
   "errors.common.notConnected": "Not connected",
   "errors.common.requestTimedOut": "Request timed out.",
   "errors.common.timedOut": "Timed out",
-  "errors.daemon.authFailed": "Authentication rejected. Check the host's credentials or connection.",
-  "errors.daemon.connectionLost": "Connection to ren server was lost.",
-  "errors.daemon.localSpeechUnavailable": "Local speech models are unavailable.",
-  "errors.daemon.requestTimeout": "Request timed out.",
-  "errors.daemon.selfHost": "This connection reaches the primary host.",
-  "errors.daemon.speechUnavailable": "Speech is unavailable.",
+  "errors.dictation.addApiKeyFirst": "Add a Gemini API key first.",
+  "errors.dictation.chooseGeminiFirst": "Choose Gemini Live in Settings first.",
+  "errors.dictation.configInvalid": "Invalid dictation settings",
+  "errors.dictation.configSaveFailed": "Couldn't save dictation settings.",
+  "errors.dictation.geminiKeyRejected": "Gemini rejected the API key. Check the key and retry.",
+  "errors.dictation.geminiQuota": "Your Gemini API key is out of credit. Add credit in Google AI Studio, or switch Voice dictation to Host.",
+  "errors.dictation.geminiRateLimit": "Gemini rate limit reached. Retry shortly.",
+  "errors.dictation.geminiSlow": "Gemini isn't keeping up. Retry shortly.",
+  "errors.dictation.geminiTimeout": "Gemini took too long to answer. Retry.",
+  "errors.dictation.geminiUnreachable": "Couldn't reach Gemini. Check your connection and retry.",
+  "errors.dictation.modelCannotStream": {
+    "message": "{model} can't stream live. Try {fallbackModel}.",
+    "description": "Error when a custom Gemini model does not support live audio streaming",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Configured Gemini model name"
+      },
+      "fallbackModel": {
+        "type": "string",
+        "description": "Recommended default Gemini model name"
+      }
+    }
+  },
+  "errors.dictation.modelCannotStreamDefault": {
+    "message": "Gemini can't stream live with {model}.",
+    "description": "Error when the default Gemini model does not support live audio streaming",
+    "placeholders": {
+      "model": {
+        "type": "string",
+        "description": "Default Gemini model name"
+      }
+    }
+  },
+  "errors.dictation.sessionEndedCode": {
+    "message": "Gemini stopped transcribing (code {closeCode}). Retry.",
+    "description": "Error when the Gemini live WebSocket closes with a numeric close code",
+    "placeholders": {
+      "closeCode": {
+        "type": "string",
+        "description": "WebSocket close code"
+      }
+    }
+  },
+  "errors.dictation.sessionEndedDetail": {
+    "message": "Gemini stopped transcribing: {detail}",
+    "description": "Error when the Gemini live WebSocket closes with a detail message",
+    "placeholders": {
+      "detail": {
+        "type": "string",
+        "description": "Sanitized upstream close reason"
+      }
+    }
+  },
+  "errors.dictation.settingsReadFailed": "Couldn't read dictation settings.",
+  "errors.dictation.testFailed": "Couldn't test the Gemini connection. Retry.",
+  "errors.dictation.testInvalid": "Invalid test request",
   "errors.edge.badRequest": "Bad request",
   "errors.edge.forbidden": "Forbidden",
   "errors.edge.internalError": "Internal error",
@@ -39,61 +90,10 @@
   "errors.edge.remoteAccessInvalid": "Invalid remote access request",
   "errors.edge.restartUnavailable": "Local background service restart isn't available here.",
   "errors.edge.unsupportedMediaType": "Expected application/json",
-  "errors.edge.voiceConfigInvalid": "Invalid dictation settings",
-  "errors.edge.voiceConfigSaveFailed": "Couldn't save dictation settings.",
-  "errors.edge.voiceTestFailed": "Couldn't test the Gemini connection. Retry.",
-  "errors.edge.voiceTestInvalid": "Invalid test request",
-  "errors.voiceLive.addApiKeyFirst": "Add a Gemini API key first.",
-  "errors.voiceLive.chooseGeminiFirst": "Choose Gemini Live in Settings first.",
-  "errors.voiceLive.geminiKeyRejected": "Gemini rejected the API key. Check the key and retry.",
-  "errors.voiceLive.geminiQuota": "Your Gemini API key is out of credit. Add credit in Google AI Studio, or switch Voice dictation to Host.",
-  "errors.voiceLive.geminiRateLimit": "Gemini rate limit reached. Retry shortly.",
-  "errors.voiceLive.geminiSlow": "Gemini isn't keeping up. Retry shortly.",
-  "errors.voiceLive.geminiTimeout": "Gemini took too long to answer. Retry.",
-  "errors.voiceLive.geminiUnreachable": "Couldn't reach Gemini. Check your connection and retry.",
-  "errors.voiceLive.modelCannotStream": {
-    "message": "{model} can't stream live. Try {fallbackModel}.",
-    "description": "Error when a custom Gemini model does not support live audio streaming",
-    "placeholders": {
-      "model": {
-        "type": "string",
-        "description": "Configured Gemini model name"
-      },
-      "fallbackModel": {
-        "type": "string",
-        "description": "Recommended default Gemini model name"
-      }
-    }
-  },
-  "errors.voiceLive.modelCannotStreamDefault": {
-    "message": "Gemini can't stream live with {model}.",
-    "description": "Error when the default Gemini model does not support live audio streaming",
-    "placeholders": {
-      "model": {
-        "type": "string",
-        "description": "Default Gemini model name"
-      }
-    }
-  },
-  "errors.voiceLive.sessionEndedCode": {
-    "message": "Gemini stopped transcribing (code {closeCode}). Retry.",
-    "description": "Error when the Gemini live WebSocket closes with a numeric close code",
-    "placeholders": {
-      "closeCode": {
-        "type": "string",
-        "description": "WebSocket close code"
-      }
-    }
-  },
-  "errors.voiceLive.sessionEndedDetail": {
-    "message": "Gemini stopped transcribing: {detail}",
-    "description": "Error when the Gemini live WebSocket closes with a detail message",
-    "placeholders": {
-      "detail": {
-        "type": "string",
-        "description": "Sanitized upstream close reason"
-      }
-    }
-  },
-  "errors.voiceLive.settingsReadFailed": "Couldn't read dictation settings."
+  "errors.host.authFailed": "Authentication rejected. Check the host's credentials or connection.",
+  "errors.host.connectionLost": "Connection to ren server was lost.",
+  "errors.host.localSpeechUnavailable": "Local speech models are unavailable.",
+  "errors.host.requestTimeout": "Request timed out.",
+  "errors.host.selfHost": "This connection reaches the primary host.",
+  "errors.host.speechUnavailable": "Speech is unavailable."
 }

@@ -1,7 +1,4 @@
 {
-  "locations.daemon.error.couldNotConnect": "Couldn't connect",
-  "locations.daemon.error.historyDidNotLoad": "This thread's history didn't load.",
-  "locations.daemon.subagentFallback": "Subagent",
   "locations.draft.baseBranch": "Base branch",
   "locations.draft.branch": "Branch",
   "locations.draft.chooseToSeeDetails": "Choose a location to see its details",
@@ -307,9 +304,11 @@
     }
   },
   "locations.host.buildDrift": "Build differs from primary",
+  "locations.host.error.couldNotConnect": "Couldn't connect",
   "locations.host.error.duplicateHost": "Another entry already connects to the same host. Remove the duplicate.",
+  "locations.host.error.historyDidNotLoad": "This thread's history didn't load.",
+  "locations.host.error.hostIdMismatch": "Host identity changed. Verify the host and replace its connection.",
   "locations.host.error.selfHost": "This connection reaches the primary host. Remove it or replace the connection.",
-  "locations.host.error.serverIdMismatch": "Host identity changed. Verify the host and replace its connection.",
   "locations.host.error.settingsUnavailable": "Host settings are unavailable.",
   "locations.host.error.unsupportedCapability": "Update ren on the remote host to connect it. Retrying automatically.",
   "locations.host.fact.error": "Error",
@@ -436,6 +435,7 @@
       }
     }
   },
+  "locations.host.subagentFallback": "Subagent",
   "locations.host.validation.invalid": "Use ssh://user@host, host:port, or a wss:// URL without spaces.",
   "locations.host.validation.required": "Enter a host address or SSH target.",
   "locations.host.versionAhead": "Newer than primary",
@@ -443,7 +443,7 @@
   "locations.kind.directory": "Directory",
   "locations.kind.main": "Main checkout",
   "locations.kind.worktree": "Worktree",
-  "locations.onboarding.destinationDirectory": "Clone directory",
+  "locations.onboarding.cloneDirectory": "Clone directory",
   "locations.onboarding.error.addProjectFailed": "Couldn't add the project.",
   "locations.onboarding.error.alreadyExists": {
     "message": "{path} already exists.",
@@ -535,7 +535,7 @@
   "locations.picker.chooseLocation": "Choose location",
   "locations.profiles.error.deletedElsewhere": "This profile was deleted on another device.",
   "locations.projects.error.baseBranchRequired": "Base branch is required.",
-  "locations.reachability.daemonHint": "Start ren on the primary host and retry.",
+  "locations.reachability.hostHint": "Start ren on the primary host and retry.",
   "locations.reachability.startHint": "Check that ren is running on the primary host, then retry.",
   "locations.reachability.unreachable": "Couldn't reach ren",
   "locations.reachability.unreachableAt": {

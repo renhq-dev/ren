@@ -172,12 +172,12 @@ export function toHarnessSubagentInfo(
     return { ...base, title: explicitTitle };
   }
   if (translator) {
-    return { ...base, title: translator.t("locations.daemon.subagentFallback") };
+    return { ...base, title: translator.t("locations.host.subagentFallback") };
   }
   return {
     ...base,
     get title() {
-      return i18n().t("locations.daemon.subagentFallback");
+      return i18n().t("locations.host.subagentFallback");
     },
   };
 }
