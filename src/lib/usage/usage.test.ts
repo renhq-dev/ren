@@ -688,6 +688,42 @@ describe("usage multi-account and multi-host identity", () => {
     expect(merged[0]?.loginErrors).toBeUndefined();
     expect(merged[0]?.lastSuccessful).toBeUndefined();
 
+    const expiredPrimaryClaude: UsageReportEntry = {
+      id: PERSONAL_ID,
+      sourceId: "claude",
+      providerId: "claude",
+      sourceLabel: "Claude",
+      account: {},
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: {
+          kind: "expired",
+          expiresAt: "2026-12-14T03:00:00.000Z",
+          refreshedBy: "claude",
+        },
+      },
+    };
+    const healthyPeerClaude: UsageReportEntry = {
+      ...personal,
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      successfulAt: "2026-12-14T04:05:01.000Z",
+    };
+    const mergedClaude = mergeMultiHostUsageReports(
+      [expiredPrimaryClaude],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [healthyPeerClaude] }],
+      { parentHarnessByAccountId },
+    );
+    expect(mergedClaude).toHaveLength(1);
+    expect(mergedClaude[0]).toMatchObject({
+      id: PERSONAL_ID,
+      providerId: "claude",
+      account: { label: "sam@personal.test" },
+      report: { status: "available" },
+    });
+    expect(mergedClaude[0]?.hostId).toBeUndefined();
+    expect(mergedClaude[0]?.hostLabel).toBeUndefined();
+
     const primaryDeferred: UsageReportEntry = {
       ...peerAvailable,
       refreshDeferred: { reason: "rate limited", retryAt: "2026-12-14T04:10:00.000Z" },

@@ -580,10 +580,6 @@ export async function discoverWithStatus(
     const harness = { pi: "Pi", claude: "Claude", keychain: "Claude" }[input.route.store];
     const provider = input.route.store === "keychain" ? "claude" : input.route.store;
     const fallback = { key: hashAccountKey(JSON.stringify(input.route)), harness, provider, input };
-    if (credentials.expires !== undefined && credentials.expires <= (lookup.now ?? Date.now)()) {
-      accounts.push(fallback);
-      continue;
-    }
     const login = loginKey(input);
     const identified = (profile: ClaudeAccountIdentity): UsageAccount => ({
       key: profile.key,
@@ -593,10 +589,13 @@ export async function discoverWithStatus(
       input: { ...input, accountKey: profile.key },
     });
     const offline = scope.kind === "session" && Boolean(scope.offline);
+    const expired =
+      credentials.expires !== undefined && credentials.expires <= (lookup.now ?? Date.now)();
     const profile = await discoverProfile({
       credentials,
       login,
       offline,
+      expired,
       lookup,
       fetchApi,
     });
@@ -616,12 +615,14 @@ async function discoverProfile({
   credentials,
   login,
   offline,
+  expired,
   lookup,
   fetchApi,
 }: {
   credentials: ClaudeCredentialRecord;
   login: string;
   offline: boolean;
+  expired: boolean;
   lookup: ClaudeCredentialLookup;
   fetchApi: typeof fetch;
 }): Promise<ClaudeAccountIdentity | null> {
@@ -629,19 +630,27 @@ async function discoverProfile({
   const localKey = localAccountKey(credentials.oauth);
   if (localKey) {
     const cached = await cachedProfile(credentials.oauth.accessToken, now());
-    const known = knownIdentities.get(login);
+    const known = knownIdentities.get(login)?.identity;
     const label =
       (cached && !("status" in cached) && cached.key === localKey ? cached.label : undefined) ??
       (known?.key === localKey ? known.label : undefined);
     return { key: localKey, ...(label ? { label } : {}) };
   }
-  if (offline) {
+  if (offline || expired) {
     const cached = await cachedProfile(credentials.oauth.accessToken, now());
-    if (cached && !("status" in cached)) {
-      knownIdentities.set(login, cached);
+    if (cached) {
+      if ("status" in cached) return null;
+      knownIdentities.set(login, {
+        identity: cached,
+        tokenHash: hashAccountKey(credentials.oauth.accessToken),
+      });
       return cached;
     }
-    return null;
+    if (offline) return null;
+    const known = knownIdentities.get(login);
+    return known?.tokenHash === hashAccountKey(credentials.oauth.accessToken)
+      ? known.identity
+      : null;
   }
   try {
     const profile = await readProfile(
@@ -652,12 +661,15 @@ async function discoverProfile({
       lookup.random,
     );
     if ("status" in profile) return null;
-    knownIdentities.set(login, profile);
+    knownIdentities.set(login, {
+      identity: profile,
+      tokenHash: hashAccountKey(credentials.oauth.accessToken),
+    });
     return profile;
   } catch {
     // Keep the login visible, as the account it last belonged to so its report keeps its
     // identity while the profile API is rate limited or down; fetching usage reports the failure.
-    return knownIdentities.get(login) ?? null;
+    return knownIdentities.get(login)?.identity ?? null;
   }
 }
 
@@ -1157,7 +1169,7 @@ const PROFILE_CACHE_LIMIT = 128;
 const profileCache = new Map<string, { at: number; result: Promise<ClaudeIdentity> }>();
 // The account each login last resolved to, by login. Discovery answers with it when the profile
 // API cannot be asked, so a refreshed token does not turn the account into a new report.
-const knownIdentities = new Map<string, ClaudeAccountIdentity>();
+const knownIdentities = new Map<string, { identity: ClaudeAccountIdentity; tokenHash: string }>();
 
 interface VerifyLoginAccount {
   oauth: ClaudeCredentialRecord["oauth"];
@@ -1188,7 +1200,7 @@ async function verifyLoginAccount({
     : await cachedProfile(token, now());
   if (!profile) return { ok: true };
   if ("status" in profile) return { ok: false, status: profile.status };
-  knownIdentities.set(login, profile);
+  knownIdentities.set(login, { identity: profile, tokenHash: hashAccountKey(token) });
   if (accountKey && profile.key !== accountKey)
     throw new Error(
       "This Claude login now belongs to a different account. Refresh the usage list.",
