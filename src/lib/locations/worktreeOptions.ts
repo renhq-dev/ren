@@ -1,3 +1,4 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import type { RenWorkspaceCreateOptions } from "@ren/client";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -22,17 +23,20 @@ const INVALID_BRANCH_NAME =
 
 const cleanText = (raw: unknown) => (typeof raw === "string" ? raw.trim() : "");
 
-export function normalizeWorktreeOptions(raw: unknown): NewWorktreeOptions | null {
-  if (!raw || typeof raw !== "object") return null;
-  const rec = raw as Record<string, unknown>;
+function isPrNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+export function normalizeWorktreeOptions(rec: unknown): NewWorktreeOptions | null {
+  if (!isRecord(rec)) return null;
   if (rec.mode === "checkout-branch") {
     const branch = cleanText(rec.branch);
     return branch ? { mode: "checkout-branch", branch } : null;
   }
   if (rec.mode === "checkout-pr") {
     const { prNumber } = rec;
-    if (!Number.isSafeInteger(prNumber) || (prNumber as number) <= 0) return null;
-    return { mode: "checkout-pr", prNumber: prNumber as number };
+    if (!isPrNumber(prNumber)) return null;
+    return { mode: "checkout-pr", prNumber };
   }
   if (rec.mode !== "branch-off") return null;
   const branchName = cleanText(rec.branchName);
@@ -60,34 +64,21 @@ export function parseWorktreeForm(
   translator: Translator = i18n(),
 ): { options: NewWorktreeOptions | null; error: null } | { options: null; error: string } {
   const fail = (error: string) => ({ options: null, error });
-  if (form.mode === "checkout-branch") {
-    const branch = form.branch.trim();
-    if (!branch) return fail(translator.t("locations.worktree.error.branchRequired"));
-    if (INVALID_BRANCH_NAME.test(branch)) {
-      return fail(translator.t("locations.worktree.error.invalidBranch", { branch }));
-    }
-    return { options: { mode: "checkout-branch", branch }, error: null };
-  }
   if (form.mode === "checkout-pr") {
     const digits = form.prNumber.trim().match(/^#?(\d+)$/)?.[1];
     const prNumber = Number(digits);
-    if (!Number.isSafeInteger(prNumber) || prNumber <= 0) {
+    if (!isPrNumber(prNumber)) {
       return fail(translator.t("locations.worktree.error.invalidPrNumber"));
     }
     return { options: { mode: "checkout-pr", prNumber }, error: null };
   }
-  const branchName = form.branchName.trim();
-  if (branchName && INVALID_BRANCH_NAME.test(branchName)) {
-    return fail(translator.t("locations.worktree.error.invalidBranch", { branch: branchName }));
+  const checkout = form.mode === "checkout-branch";
+  const branch = (checkout ? form.branch : form.branchName).trim();
+  if (checkout && !branch) return fail(translator.t("locations.worktree.error.branchRequired"));
+  if (INVALID_BRANCH_NAME.test(branch)) {
+    return fail(translator.t("locations.worktree.error.invalidBranch", { branch }));
   }
-  return {
-    options: normalizeWorktreeOptions({
-      mode: "branch-off",
-      branchName,
-      baseBranch: form.baseBranch,
-    }),
-    error: null,
-  };
+  return { options: normalizeWorktreeOptions(form), error: null };
 }
 
 export function buildWorktreeSource(

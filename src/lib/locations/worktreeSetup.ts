@@ -1,3 +1,4 @@
+import { asRecord, isRecord } from "@ren/protocol/ren/records";
 import type { StoreAccessors } from "../storeAccessors";
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { WorktreeSetupSnapshot } from "../daemon/client";
@@ -57,47 +58,19 @@ export function parseBlockedSetupConfig(
   } catch {
     return { ok: false };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { ok: false };
-  }
-  const worktree = (parsed as Record<string, unknown>).worktree;
-  if (worktree === undefined) return { ok: true, commands: [] };
-  if (!worktree || typeof worktree !== "object" || Array.isArray(worktree)) {
-    return { ok: true, commands: [] };
-  }
-  const { setup, terminals } = worktree as Record<string, unknown>;
-  const commands: string[] = [];
-  if (typeof setup === "string") {
-    if (setup.trim().length > 0) commands.push(setup);
-  } else if (Array.isArray(setup)) {
-    for (const item of setup) {
-      if (typeof item === "string" && item.trim().length > 0) commands.push(item);
-    }
-  }
+  if (!isRecord(parsed)) return { ok: false };
+  const { setup, terminals } = asRecord(parsed.worktree) ?? {};
+  const steps: readonly unknown[] = Array.isArray(setup) ? setup : [setup];
+  const commands = steps.filter(
+    (step): step is string => typeof step === "string" && step.trim() !== "",
+  );
   if (Array.isArray(terminals)) {
     for (const entry of terminals) {
-      if (!entry || typeof entry !== "object") continue;
-      const command = (entry as Record<string, unknown>).command;
-      if (typeof command === "string" && command.trim().length > 0) {
-        commands.push(command.trim());
-      }
+      const command = asRecord(entry)?.command;
+      if (typeof command === "string" && command.trim()) commands.push(command.trim());
     }
   }
   return { ok: true, commands };
-}
-
-function formatBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): string | null {
-  if (!source) return null;
-  const repo = source.headRepository.trim() || null;
-  const num = typeof source.number === "number" ? `#${source.number}` : null;
-  if (repo && num) return `${repo} ${num}`;
-  return repo ?? num;
-}
-
-function formatCompactBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): string | null {
-  if (!source) return null;
-  if (typeof source.number === "number") return `#${source.number}`;
-  return source.headRepository.trim() || null;
 }
 
 export function describeWorktreeSetup(
@@ -110,22 +83,23 @@ export function describeWorktreeSetup(
   const { commands } = snapshot.detail;
   const base = {
     status,
-    badge: null as string | null,
-    compactBadge: null as string | null,
-    previewCommand: null as string | null,
+    badge: null,
+    compactBadge: null,
+    previewCommand: null,
     commands,
-    blockedCommands: [] as readonly string[],
+    blockedCommands: [],
     error,
     canRun: false,
   };
   if (status === "running") {
     if (commands.length === 0 && !context.reran) return null;
-    const current = commands.find((c) => c.status === "running") ?? commands.at(-1);
+    const current =
+      (commands.find((c) => c.status === "running") ?? commands.at(-1))?.command ?? null;
     return {
       ...base,
       title: translator.t("locations.setup.runningTitle"),
-      detail: current?.command ?? null,
-      previewCommand: current?.command ?? null,
+      detail: current,
+      previewCommand: current,
     };
   }
   if (status === "completed") {
@@ -137,7 +111,9 @@ export function describeWorktreeSetup(
     };
   }
   if (status === "blocked") {
-    const sourceBadge = formatBlockedSource(snapshot.blockedSource);
+    const source = snapshot.blockedSource;
+    const number = typeof source?.number === "number" ? `#${source.number}` : null;
+    const sourceBadge = [source?.headRepository.trim(), number].filter(Boolean).join(" ") || null;
     const blockedCommands =
       commands.length > 0
         ? commands.map((command) => command.command)
@@ -146,7 +122,7 @@ export function describeWorktreeSetup(
       ...base,
       title: translator.t("locations.setup.blockedTitle"),
       badge: sourceBadge,
-      compactBadge: formatCompactBlockedSource(snapshot.blockedSource),
+      compactBadge: number ?? sourceBadge,
       detail: sourceBadge
         ? translator.t("locations.setup.blockedExternalForkDetail")
         : translator.t("locations.setup.blockedDetail"),
@@ -281,7 +257,7 @@ export function createWorktreeSetupStore(options: {
         },
         (err: unknown) => {
           if (inspectToken !== token || options.worktreeId() !== worktreeId) return;
-          const raw = (err as { message?: unknown } | null)?.message ?? err;
+          const raw = asRecord(err)?.message ?? err;
           const message = typeof raw === "string" ? raw : "";
           if (MISSING_FILE_RE.test(message)) {
             setBlockedConfig({ kind: "ready", commands: [] });

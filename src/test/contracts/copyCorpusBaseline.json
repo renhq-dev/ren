@@ -766,7 +766,6 @@
       "prop:action:literal": 3
     },
     "src/lib/locations/worktreeSetup.ts": {
-      "return:template": 2,
       "template": 1
     },
     "src/lib/media/directoryPreview.ts": {
