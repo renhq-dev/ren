@@ -936,3 +936,4 @@ a2929f2b4f2a6317d86f20ac9aaff286d56e7c41	adapt	Keep queued messages claimed whil
 b1f48a0e69716ea7dadd4e40042a76928f56392e	take	fix(server): deliver queued questions after agent commands (#15577)	Deliver queued questions after agent commands.
 b33d0026603f19c91ce62dbf6a946dfdc6c728b1	take	fix(server): skip untracked patches once the diff budget is full (#15635)	Skip untracked patches once the diff budget is full.
 09552fb03248786e8cb78567753fcd0dafcdc27f	adapt	fix(server): let plugins create No project workspaces and list their agents (#14087)	Enable projectlessWorkspaces for all plugin workers, retiring the ren swarm/workflow-only override in plugin-process.ts.
+367868652d5fdf155e7a15c119d82c98caa6f831	adapt	perf(server): reduce SQLite write amplification during agent updates (#15625)	Reduce SQLite write amplification on common agent updates while omitting removed Hub owner_daemon_id/owner_execution_id columns.
