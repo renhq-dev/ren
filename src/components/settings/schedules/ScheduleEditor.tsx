@@ -82,19 +82,19 @@ interface ScheduleEditorProps {
 const FIELD_IDS: Record<ScheduleDraftField, string> = {
   prompt: "schedule-prompt",
   cwd: "schedule-project",
-  provider: "schedule-harness",
+  harnessId: "schedule-harness",
   expression: "schedule-expression",
   timeZone: "schedule-time-zone",
 };
 
-const HARNESS_LABEL_ID = `${FIELD_IDS.provider}-label`;
+const HARNESS_LABEL_ID = `${FIELD_IDS.harnessId}-label`;
 
 const FIELD_ORDER: readonly ScheduleDraftField[] = [
   "cwd",
   "prompt",
   "expression",
   "timeZone",
-  "provider",
+  "harnessId",
 ];
 
 const LOCATIONS = [
@@ -138,7 +138,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     setDraft((current) => {
       const next = pick(current);
       return schedule
-        ? { ...next, options: initial.options, systemPrompt: initial.systemPrompt }
+        ? { ...next, options: initial.options, instructions: initial.instructions }
         : next;
     });
 
@@ -249,7 +249,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
     const field = FIELD_ORDER.find((key) => errors()[key]);
     if (!field) return;
     const target =
-      field === "provider"
+      field === "harnessId"
         ? (formEl?.querySelector<HTMLElement>(`[aria-labelledby="${HARNESS_LABEL_ID}"] button`) ??
           formEl?.querySelector<HTMLElement>(`#${FIELD_IDS[field]}`))
         : formEl?.querySelector<HTMLElement>(`#${FIELD_IDS[field]}`);
@@ -485,16 +485,16 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                 menuLabel={t("settings.schedules.fields.profile")}
                 icon={(option) => (
                   <ModelIcon
-                    brand={resolveModelBrand(option.profile.model, option.profile.provider)}
+                    brand={resolveModelBrand(option.profile.model, option.profile.harnessId)}
                     label={resolveModelIconLabel(
                       props.harnessCatalog,
-                      option.profile.provider,
+                      option.profile.harnessId,
                       option.profile.model,
                     )}
                     size={16}
                   />
                 )}
-                tag={(option) => <AccountTag harnessId={option.profile.provider} />}
+                tag={(option) => <AccountTag harnessId={option.profile.harnessId} />}
                 onChange={(_id, option) => {
                   const catalog = props.harnessCatalog;
                   pickBundle((current) => pickScheduleProfile(current, option.profile, catalog));
@@ -507,7 +507,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
             editor="schedule"
             catalog={props.harnessCatalog}
             draft={draft()}
-            error={shownError("provider")}
+            error={shownError("harnessId")}
             onSelect={selectHarness}
             onModel={(model) =>
               setDraft((current) => pickScheduleModel(current, model, props.harnessCatalog))

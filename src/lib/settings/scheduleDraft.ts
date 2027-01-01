@@ -66,17 +66,17 @@ export interface ScheduleDraft {
   prompt: string;
   cwd: string;
   usesWorktree: boolean;
-  provider: string;
+  harnessId: string;
   model: string;
-  thinkingOptionId: string;
+  reasoningId: string;
   permissionId: string;
   options: Record<string, unknown> | null;
-  systemPrompt: string;
+  instructions: string;
   expression: string;
   timeZone: string;
 }
 
-export type ScheduleDraftField = "prompt" | "cwd" | "provider" | "expression" | "timeZone";
+export type ScheduleDraftField = "prompt" | "cwd" | "harnessId" | "expression" | "timeZone";
 
 export function draftFromSchedule(schedule: Schedule, fallbackTimeZone: string): ScheduleDraft {
   const { cadence } = schedule;
@@ -85,12 +85,12 @@ export function draftFromSchedule(schedule: Schedule, fallbackTimeZone: string):
     prompt: schedule.prompt,
     cwd: normalizePosixPath(schedule.cwd),
     usesWorktree: schedule.usesWorktree,
-    provider: schedule.provider,
+    harnessId: schedule.harnessId,
     model: schedule.model ?? "",
-    thinkingOptionId: schedule.thinkingOptionId ?? "",
-    permissionId: schedule.modeId ?? "",
+    reasoningId: schedule.reasoningId ?? "",
+    permissionId: schedule.permissionId ?? "",
     options: schedule.options,
-    systemPrompt: schedule.systemPrompt,
+    instructions: schedule.instructions,
     expression: cadence.type === "cron" ? cadence.expression : "",
     timeZone: cadence.type === "cron" ? (cadence.timezone ?? "UTC") : fallbackTimeZone,
   };
@@ -101,42 +101,42 @@ export function pickScheduleHarness(
   harnessId: string,
   catalog?: readonly HarnessCatalogEntry[],
 ): ScheduleDraft {
-  if (draft.provider === harnessId) return draft;
-  const prevParent = resolveParentHarness(draft.provider) ?? draft.provider.trim().toLowerCase();
+  if (draft.harnessId === harnessId) return draft;
+  const prevParent = resolveParentHarness(draft.harnessId) ?? draft.harnessId.trim().toLowerCase();
   const nextParent = resolveParentHarness(harnessId) ?? harnessId.trim().toLowerCase();
   if (prevParent && prevParent === nextParent) {
-    const entry = catalog?.find((item) => item.provider === harnessId) ?? null;
+    const entry = catalog?.find((item) => item.harnessId === harnessId) ?? null;
     const keptModel =
       !draft.model || !entry || entry.models.some((m) => m.id === draft.model) ? draft.model : "";
     const resolvedModel = keptModel
       ? (entry?.models.find((m) => m.id === keptModel) ?? null)
       : pickDefaultModel(entry?.models ?? []);
     const keptReasoning =
-      !draft.thinkingOptionId ||
+      !draft.reasoningId ||
       !entry ||
-      (resolvedModel?.thinkingOptions.some((t) => t.id === draft.thinkingOptionId) ?? false)
-        ? draft.thinkingOptionId
+      (resolvedModel?.reasoningOptions.some((t) => t.id === draft.reasoningId) ?? false)
+        ? draft.reasoningId
         : "";
     const keptPermissions =
-      !draft.permissionId || !entry || entry.modes.some((m) => m.id === draft.permissionId)
+      !draft.permissionId || !entry || entry.permissions.some((m) => m.id === draft.permissionId)
         ? draft.permissionId
         : "";
     return {
       ...draft,
-      provider: harnessId,
+      harnessId,
       model: keptModel,
-      thinkingOptionId: keptReasoning,
+      reasoningId: keptReasoning,
       permissionId: keptPermissions,
     };
   }
   return {
     ...draft,
-    provider: harnessId,
+    harnessId,
     model: "",
-    thinkingOptionId: "",
+    reasoningId: "",
     permissionId: "",
     options: null,
-    systemPrompt: "",
+    instructions: "",
   };
 }
 
@@ -146,10 +146,10 @@ export function pickScheduleModel(
   catalog: readonly HarnessCatalogEntry[],
 ): ScheduleDraft {
   if (draft.model === model) return draft;
-  const models = catalog.find((entry) => entry.provider === draft.provider)?.models ?? [];
+  const models = catalog.find((entry) => entry.harnessId === draft.harnessId)?.models ?? [];
   const option = model ? models.find((m) => m.id === model) : pickDefaultModel(models);
-  const keeps = option?.thinkingOptions.some((t) => t.id === draft.thinkingOptionId) ?? false;
-  return { ...draft, model, thinkingOptionId: keeps ? draft.thinkingOptionId : "" };
+  const keeps = option?.reasoningOptions.some((t) => t.id === draft.reasoningId) ?? false;
+  return { ...draft, model, reasoningId: keeps ? draft.reasoningId : "" };
 }
 
 export function pickScheduleProfile(
@@ -160,12 +160,12 @@ export function pickScheduleProfile(
   const applied = resolveProfileApplication(profile, catalog);
   return {
     ...draft,
-    provider: applied.provider,
+    harnessId: applied.harnessId,
     model: applied.modelId ?? "",
-    thinkingOptionId: applied.thinkingOptionId ?? "",
+    reasoningId: applied.reasoningId ?? "",
     permissionId: applied.permissionId ?? "",
     options: applied.options,
-    systemPrompt: applied.systemPrompt ?? "",
+    instructions: applied.instructions ?? "",
   };
 }
 
@@ -174,13 +174,13 @@ export function matchScheduleProfile(
   profiles: readonly Profile[],
 ): Profile | null {
   return matchProfile(profiles, {
-    provider: draft.provider || null,
+    harnessId: draft.harnessId || null,
     modelId: draft.model || null,
-    thinkingOptionId: draft.thinkingOptionId || null,
+    reasoningId: draft.reasoningId || null,
     permissionId: draft.permissionId || null,
     options: draft.options ?? {},
-    checkSystemPrompt: true,
-    systemPrompt: draft.systemPrompt,
+    checkInstructions: true,
+    instructions: draft.instructions,
   });
 }
 
@@ -195,12 +195,12 @@ export function newScheduleDraft(options: {
     prompt: "",
     cwd: normalizePosixPath(options.cwd),
     usesWorktree: false,
-    provider: options.catalog[0]?.provider ?? "",
+    harnessId: options.catalog[0]?.harnessId ?? "",
     model: "",
-    thinkingOptionId: "",
+    reasoningId: "",
     permissionId: "",
     options: null,
-    systemPrompt: "",
+    instructions: "",
     expression: DEFAULT_SCHEDULE_EXPRESSION,
     timeZone: options.timeZone,
   };
@@ -215,7 +215,7 @@ const comparable = (draft: ScheduleDraft) => ({
   cwd: normalizePosixPath(draft.cwd),
   expression: normalizeCronExpression(draft.expression),
   options: optionsKey(draft.options),
-  systemPrompt: draft.systemPrompt.trim(),
+  instructions: draft.instructions.trim(),
 });
 
 function isScheduleCadenceUnchanged(initial: ScheduleDraft, draft: ScheduleDraft): boolean {
@@ -233,7 +233,7 @@ export function validateScheduleDraft(
   const errors: Partial<Record<ScheduleDraftField, string>> = {};
   if (!draft.prompt.trim()) errors.prompt = translator.t("schedules.validation.enterPrompt");
   if (!draft.cwd.trim()) errors.cwd = translator.t("schedules.validation.chooseProject");
-  if (!draft.provider) errors.provider = translator.t("schedules.validation.chooseHarness");
+  if (!draft.harnessId) errors.harnessId = translator.t("schedules.validation.chooseHarness");
   if (initial && isScheduleCadenceUnchanged(initial, draft)) return errors;
   const cron = validateCronExpression(draft.expression, translator);
   if (cron) errors.expression = cron;
@@ -248,14 +248,8 @@ export function isScheduleDraftDirty(initial: ScheduleDraft, draft: ScheduleDraf
 }
 
 export function buildScheduleCreate(draft: ScheduleDraft): ScheduleCreateInput {
-  const {
-    provider: harnessId,
-    model,
-    thinkingOptionId: reasoningId,
-    permissionId,
-    options,
-  } = draft;
-  const systemPrompt = draft.systemPrompt.trim();
+  const { harnessId, model, reasoningId, permissionId, options } = draft;
+  const instructions = draft.instructions.trim();
   return {
     name: draft.name.trim() || null,
     prompt: draft.prompt.trim(),
@@ -274,7 +268,7 @@ export function buildScheduleCreate(draft: ScheduleDraft): ScheduleCreateInput {
         ...(reasoningId ? { thinkingOptionId: reasoningId } : {}),
         ...(permissionId ? { modeId: permissionId } : {}),
         ...(options && Object.keys(options).length > 0 ? { providerOptions: options } : {}),
-        ...(systemPrompt ? { systemPrompt } : {}),
+        ...(instructions ? { systemPrompt: instructions } : {}),
       },
     },
   };
@@ -293,16 +287,16 @@ export function buildScheduleUpdate(
     input.cadence = { type: "cron", expression: after.expression, timezone: after.timeZone };
   }
   const config: NonNullable<ScheduleUpdateInput["newAgentConfig"]> = {};
-  const switched = after.provider !== before.provider;
-  if (switched) config.provider = after.provider;
-  for (const key of ["model", "thinkingOptionId"] as const) {
-    if (switched || after[key] !== before[key]) config[key] = after[key] || null;
-  }
+  const switched = after.harnessId !== before.harnessId;
+  if (switched) config.provider = after.harnessId;
+  if (switched || after.model !== before.model) config.model = after.model || null;
+  if (switched || after.reasoningId !== before.reasoningId)
+    config.thinkingOptionId = after.reasoningId || null;
   if (switched || after.permissionId !== before.permissionId)
     config.modeId = after.permissionId || null;
   if (switched || after.options !== before.options) config.providerOptions = draft.options;
-  if (switched || after.systemPrompt !== before.systemPrompt) {
-    config.systemPrompt = after.systemPrompt || null;
+  if (switched || after.instructions !== before.instructions) {
+    config.systemPrompt = after.instructions || null;
   }
   if (after.cwd !== before.cwd) config.cwd = after.cwd;
   if (after.usesWorktree !== before.usesWorktree) {

@@ -67,7 +67,7 @@ function ScheduleRow(props: {
 }) {
   const isOff = () => props.schedule.status !== "active";
   const identity = createMemo(() =>
-    resolveHarnessIdentity(props.schedule.provider, props.catalog, props.alternateAccounts),
+    resolveHarnessIdentity(props.schedule.harnessId, props.catalog, props.alternateAccounts),
   );
   const cadence = () => describeCadenceInZone(props.schedule.cadence, props.time);
   const hasUpcoming = () =>
@@ -83,12 +83,12 @@ function ScheduleRow(props: {
       <ModelIcon
         brand={resolveModelBrand(
           props.schedule.model,
-          props.schedule.provider,
+          props.schedule.harnessId,
           identity().parentHarnessByAccountId,
         )}
         label={resolveModelIconLabel(
           props.catalog,
-          props.schedule.provider,
+          props.schedule.harnessId,
           props.schedule.model,
           identity().parentHarnessByAccountId,
         )}

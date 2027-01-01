@@ -403,7 +403,7 @@ export function ScheduleReadout(props: {
 export function ScheduleDetail(props: ScheduleDetailProps) {
   const store = untrack(() => props.store);
   const identity = createMemo(() =>
-    resolveHarnessIdentity(props.schedule.provider, props.harnessCatalog, props.alternateAccounts),
+    resolveHarnessIdentity(props.schedule.harnessId, props.harnessCatalog, props.alternateAccounts),
   );
   const choices = createMemo(() =>
     describeProfileChoices(props.schedule, props.harnessCatalog, {
@@ -466,12 +466,12 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
                   <ModelIcon
                     brand={resolveModelBrand(
                       props.schedule.model,
-                      props.schedule.provider,
+                      props.schedule.harnessId,
                       identity().parentHarnessByAccountId,
                     )}
                     label={resolveModelIconLabel(
                       props.harnessCatalog,
-                      props.schedule.provider,
+                      props.schedule.harnessId,
                       props.schedule.model,
                       identity().parentHarnessByAccountId,
                     )}

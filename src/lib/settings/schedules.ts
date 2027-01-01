@@ -29,12 +29,12 @@ export interface Schedule extends ReturnType<typeof scheduleReadout> {
   revision: string;
   name: string;
   title: string;
-  provider: string;
+  harnessId: string;
   model: string | undefined;
-  thinkingOptionId: string | undefined;
-  modeId: string | undefined;
+  reasoningId: string | undefined;
+  permissionId: string | undefined;
   options: Record<string, unknown> | null;
-  systemPrompt: string;
+  instructions: string;
   cwd: string;
   path: string;
   locationName: string;
@@ -153,12 +153,12 @@ export function toSchedule(stored: StoredSchedule): Schedule | null {
     revision: stored.updatedAt,
     name: stored.name?.trim() ?? "",
     title: stored.name?.trim() || stored.prompt.replace(/\s+/g, " ").trim(),
-    provider: config.provider,
+    harnessId: config.provider,
     model: config.model,
-    thinkingOptionId: config.thinkingOptionId,
-    modeId: config.modeId,
+    reasoningId: config.thinkingOptionId,
+    permissionId: config.modeId,
     options: config.providerOptions ?? null,
-    systemPrompt: config.systemPrompt ?? "",
+    instructions: config.systemPrompt ?? "",
     cwd: config.cwd,
     path,
     locationName: fileBaseName(path),

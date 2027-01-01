@@ -103,53 +103,53 @@ const cron = (expression: string, timezone?: string): Cadence => ({
 
 const catalog: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
-    defaultModeId: "default",
+    defaultPermissionId: "default",
     models: [
       {
         id: "opus",
         label: "Opus",
         isDefault: true,
-        thinkingOptions: [
+        reasoningOptions: [
           { id: "low", label: "Low" },
           { id: "high", label: "High" },
         ],
-        defaultThinkingOptionId: "low",
+        defaultReasoningId: "low",
       },
-      { id: "haiku", label: "Haiku", thinkingOptions: [{ id: "low", label: "Low" }] },
+      { id: "haiku", label: "Haiku", reasoningOptions: [{ id: "low", label: "Low" }] },
     ],
-    modes: [
+    permissions: [
       { id: "default", label: "Ask" },
       { id: "bypassPermissions", label: "Full access" },
     ],
   },
   {
-    provider: "codex",
+    harnessId: "codex",
     label: "Codex",
-    models: [{ id: "gpt", label: "GPT", thinkingOptions: [] }],
-    modes: [{ id: "full", label: "Full access" }],
+    models: [{ id: "gpt", label: "GPT", reasoningOptions: [] }],
+    permissions: [{ id: "full", label: "Full access" }],
   },
 ];
 const neon: Profile = {
   id: "neon",
   name: "Neon",
-  provider: "claude",
+  harnessId: "claude",
   model: "opus",
-  thinkingOptionId: "high",
-  modeId: "bypassPermissions",
+  reasoningId: "high",
+  permissionId: "bypassPermissions",
 };
 const draftOf = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
   name: "Flake patrol",
   prompt: "Check overnight CI",
   cwd: "/Users/me/code/ren",
   usesWorktree: false,
-  provider: "claude",
+  harnessId: "claude",
   model: "opus",
-  thinkingOptionId: "high",
+  reasoningId: "high",
   permissionId: "bypassPermissions",
   options: null,
-  systemPrompt: "",
+  instructions: "",
   expression: "0 9 * * 1-5",
   timeZone: "America/New_York",
   ...over,
@@ -524,20 +524,20 @@ describe("schedule projects, drafts, and payloads", () => {
       }),
     ).toEqual(draftOf({ name: "", prompt: "" }));
     expect(
-      pickScheduleHarness(draftOf({ options: { fast: true }, systemPrompt: "Be brief" }), "codex"),
-    ).toMatchObject({ provider: "codex", model: "", options: null, systemPrompt: "" });
-    expect(
-      pickScheduleModel(draftOf({ thinkingOptionId: "low" }), "haiku", catalog).thinkingOptionId,
-    ).toBe("low");
-    expect(pickScheduleModel(draftOf(), "haiku", catalog).thinkingOptionId).toBe("");
+      pickScheduleHarness(draftOf({ options: { fast: true }, instructions: "Be brief" }), "codex"),
+    ).toMatchObject({ harnessId: "codex", model: "", options: null, instructions: "" });
+    expect(pickScheduleModel(draftOf({ reasoningId: "low" }), "haiku", catalog).reasoningId).toBe(
+      "low",
+    );
+    expect(pickScheduleModel(draftOf(), "haiku", catalog).reasoningId).toBe("");
 
     const tuned: Profile = {
       ...neon,
       id: "tuned",
       options: { fast: true },
-      systemPrompt: "Be brief",
+      instructions: "Be brief",
     };
-    const applied = pickScheduleProfile(draftOf({ provider: "codex" }), tuned, catalog);
+    const applied = pickScheduleProfile(draftOf({ harnessId: "codex" }), tuned, catalog);
     expect(matchScheduleProfile(applied, [tuned])).toBe(tuned);
 
     const every = toSchedule(stored({ cadence: { type: "every", everyMs: 7 * 60_000 } }))!;
@@ -553,13 +553,32 @@ describe("schedule projects, drafts, and payloads", () => {
     expect(isScheduleDraftDirty(draftOf(), draftOf({ usesWorktree: true }))).toBe(true);
   });
 
+  it("preserves stored harness settings when editing a schedule and clears reasoning on request", () => {
+    const config = {
+      provider: "claude-work",
+      cwd: "/repo",
+      isolation: "worktree",
+      model: "opus",
+      thinkingOptionId: "high",
+      modeId: "plan",
+      providerOptions: { fast: true },
+      systemPrompt: "Be brief",
+    };
+    const draft = draftFromSchedule(schedule({ target: newAgent(config) }), "UTC");
+    expect(buildScheduleCreate(draft).target).toEqual({ type: "new-agent", config });
+    expect(buildScheduleUpdate("s1", draft, { ...draft, reasoningId: "" })).toEqual({
+      id: "s1",
+      newAgentConfig: { thinkingOptionId: null },
+    });
+  });
+
   it("builds minimal create/update payloads without runOnCreate", () => {
     const created = buildScheduleCreate(
       draftOf({
         name: "  ",
         prompt: " Check CI \n",
         options: { fast: true },
-        systemPrompt: " Be brief ",
+        instructions: " Be brief ",
       }),
     );
     expect(created).toEqual({
@@ -594,7 +613,7 @@ describe("schedule projects, drafts, and payloads", () => {
       prompt: "New",
       newAgentConfig: { isolation: "worktree" },
     });
-    const tuned = draftOf({ options: { fast: true }, systemPrompt: "Be brief" });
+    const tuned = draftOf({ options: { fast: true }, instructions: "Be brief" });
     expect(buildScheduleUpdate("s1", draftOf(), tuned)).toEqual({
       id: "s1",
       newAgentConfig: { providerOptions: { fast: true }, systemPrompt: "Be brief" },

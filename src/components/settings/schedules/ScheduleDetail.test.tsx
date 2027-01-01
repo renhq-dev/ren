@@ -25,12 +25,12 @@ const schedule = {
   nextRunAt: null,
   expiresAt: null,
   maxRuns: null,
-  provider: "claude",
+  harnessId: "claude",
   model: "opus",
-  thinkingOptionId: undefined,
-  modeId: undefined,
+  reasoningId: undefined,
+  permissionId: undefined,
   options: null,
-  systemPrompt: "",
+  instructions: "",
   cwd: "/repo",
   path: "/repo",
   place: "repo",
@@ -352,13 +352,13 @@ describe("ScheduleDetail Model fact", () => {
           time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
           harnessCatalog={[
             {
-              provider: "claude-alt",
+              harnessId: "claude-alt",
               label: "Claude Code (Alternate)",
-              parentProvider: "claude",
+              parentHarnessId: "claude",
               models: [
-                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, reasoningOptions: [] },
               ],
-              modes: [],
+              permissions: [],
             },
           ]}
           hostId={null}
@@ -380,7 +380,7 @@ describe("ScheduleDetail Model fact", () => {
       [{ id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true }],
       { disabledBaseHarnesses: ["claude"] },
     );
-    const fact = modelFact({ provider: "claude-alt", model: "claude-opus-5-5" });
+    const fact = modelFact({ harnessId: "claude-alt", model: "claude-opus-5-5" });
     expect(fact.querySelector("svg")!.nextElementSibling!.textContent).toBe("Opus 5.5");
     expect(fact.textContent).toContain("Opus 5.5");
     expect(fact.textContent).toContain("Claude Code");
@@ -392,18 +392,18 @@ describe("ScheduleDetail Model fact", () => {
     dispose = render(
       () => (
         <ScheduleDetail
-          schedule={{ ...schedule, provider: "claude-remote", model: "claude-opus-5-5" }}
+          schedule={{ ...schedule, harnessId: "claude-remote", model: "claude-opus-5-5" }}
           store={store}
           time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
           harnessCatalog={[
             {
-              provider: "claude-remote",
+              harnessId: "claude-remote",
               label: "Claude Code (Remote)",
-              parentProvider: "claude",
+              parentHarnessId: "claude",
               models: [
-                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, reasoningOptions: [] },
               ],
-              modes: [],
+              permissions: [],
             },
           ]}
           alternateAccounts={[
