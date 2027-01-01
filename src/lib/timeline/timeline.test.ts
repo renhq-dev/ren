@@ -7,7 +7,6 @@ import {
   insertForkOriginDividers,
   parseForkOrigin,
   parseUserFiles,
-  shouldRefetchOnEvent,
   toTimelineItem,
   userVideoSrc,
   type RawTimelinePageEntry,
@@ -122,12 +121,6 @@ describe("timeline reducer & reconciliation", () => {
     );
     expect(done).toMatchObject([{ status: "completed", detail: { command: "pnpm test" } }]);
 
-    expect(
-      ["turn_completed", "replacement", "rewind", "subscription_restored"].every(
-        shouldRefetchOnEvent,
-      ),
-    ).toBe(true);
-    expect(shouldRefetchOnEvent("timeline")).toBe(false);
     expect(isVisibleMessageItem(a)).toBe(true);
     expect(
       isVisibleMessageItem(toTimelineItem({ type: "assistant_message", text: "  " }, "e:5")),

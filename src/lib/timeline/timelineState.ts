@@ -117,7 +117,7 @@ export interface PendingLiveEntry extends TimelineCursor {
 export interface LoadSession {
   threadId: string;
   isCurrent: () => boolean;
-  state: "creating" | "subscribing" | "subscribed";
+  state: "creating" | "subscribing" | "pending" | "retry" | "ready";
   landing: "waiting" | "arrived" | "extended";
   live: boolean;
   error: string | null;
@@ -258,7 +258,6 @@ export function computeTimelineFloor(
   confirmedMaxSeq: number,
   items: readonly TimelineItem[],
   pendingLive: readonly PendingLiveEntry[],
-  earlyEvents: readonly PendingLiveEntry[],
 ): TimelineTurnFloor | null {
   let floorEpoch = confirmedEpoch;
   let floorSeq = confirmedMaxSeq;
@@ -274,7 +273,6 @@ export function computeTimelineFloor(
   };
   for (const item of items) scanItem(item);
   for (const entry of pendingLive) scanItem(entry.item);
-  for (const entry of earlyEvents) scanItem(entry.item);
   return floorEpoch && floorSeq >= 0 ? { epoch: floorEpoch, seq: floorSeq } : null;
 }
 

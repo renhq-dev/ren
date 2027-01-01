@@ -1026,20 +1026,30 @@ describe("timeline recovery", () => {
     },
   );
 
-  it("stays quiet when an ordinary refetch fails on a thread that is up to date", async () => {
-    const t = mount(nextThread());
-    await loadInitial(t, [user(1, "kept")]);
-    must(t.subs[0]).emit({ type: "turn_completed" });
-    t.requests.at(-1)!.fail(new Error("Timed out"));
-    await settle();
-    expect([t.session.loadError(), isBehind(t), t.texts()]).toEqual([null, false, ["1:kept"]]);
+  it.each(["turn_completed", "turn_failed", "turn_canceled"] as const)(
+    "refreshes once on %s and stays quiet if the current thread is already up to date",
+    async (type) => {
+      const t = mount(nextThread());
+      await loadInitial(t, [user(1, "kept")]);
+      t.live(2, { type: "assistant_message", text: "response" });
+      expect(t.requests).toHaveLength(1);
+      must(t.subs[0]).emit({ type });
+      expect(t.requests).toHaveLength(2);
+      t.requests.at(-1)!.fail(new Error("Timed out"));
+      await settle();
+      expect([t.session.loadError(), isBehind(t), t.texts()]).toEqual([
+        null,
+        false,
+        ["1:kept", "2:response"],
+      ]);
 
-    t.resync();
-    expect(isBehind(t)).toBe(true);
-    t.requests.at(-1)!.fail(new Error("Timed out"));
-    await settle();
-    expect([t.session.loadError(), isBehind(t)]).toEqual(["Timed out", true]);
-  });
+      t.resync();
+      expect(isBehind(t)).toBe(true);
+      t.requests.at(-1)!.fail(new Error("Timed out"));
+      await settle();
+      expect([t.session.loadError(), isBehind(t)]).toEqual(["Timed out", true]);
+    },
+  );
 
   it("keeps failed hold on subscription error despite late snapshot, re-surfaces same-message retry failures, and handles cold-fail detach", async () => {
     const thread = nextThread();

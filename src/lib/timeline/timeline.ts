@@ -172,19 +172,6 @@ export interface RawTimelinePageResult<TThread = unknown> extends Pick<
   entries: readonly RawTimelinePageEntry[];
 }
 
-const REFETCH_EVENT_TYPES = new Set([
-  "replacement",
-  "rewind",
-  "subscription_restored",
-  "turn_completed",
-  "turn_failed",
-  "turn_canceled",
-]);
-
-export function shouldRefetchOnEvent(eventType: string | undefined): boolean {
-  return typeof eventType === "string" && REFETCH_EVENT_TYPES.has(eventType);
-}
-
 function parseUploadedFile(att: FileAttachment): UserFileRef | null {
   const { id, path, size } = att;
   const mimeType = att.mimeType.toLowerCase();

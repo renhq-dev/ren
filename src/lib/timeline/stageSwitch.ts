@@ -8,6 +8,7 @@ type Stage =
 
 export interface StageGate {
   holding: Accessor<boolean>;
+  canCommit: Accessor<boolean>;
   whenOpen: (run: () => void) => void;
   commit: (threadId: string) => void;
 }
@@ -34,6 +35,7 @@ const EMPTY_STAGE: Stage = { kind: "none", threadId: null };
 
 export const OPEN_STAGE_GATE: StageGate = {
   holding: () => false,
+  canCommit: () => true,
   whenOpen: (run) => run(),
   commit: () => {},
 };
@@ -138,6 +140,7 @@ export function createStageSwitch(options: StageSwitchOptions) {
 
   const gate: StageGate = {
     holding,
+    canCommit,
     whenOpen: (run) => {
       if (untrack(canCommit)) run();
       else waiting.push({ target: untrack(target), run });
