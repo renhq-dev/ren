@@ -926,3 +926,4 @@ a965da827fa4797482eda0d5d0600351f16dbf0c	skip	feat(app): give each host its own 
 bbbb4227cbb204cd536fd271bc7fc213af1ac738	skip	fix(cli): show full permission IDs and require <req_id> or --all (#15736)	permit CLI commands are removed
 d28303a83c5b5f31599ad9023d6bf2a1510c82b6	skip	docs(changelog): add 0.23.3 release notes	Paseo changelogs are not vendored
 1fa35614e14b05f0b959873708618f52c7325dbe	skip	chore(release): update nix npm-deps hash for 0.23.3	No Nix npm dependency hash in ren
+b98ac94bf01c07119c0ca12486d8d9a265cb0e53	take	fix(server): resubscribe to a loaded Codex thread after reload (#15326)	Resubscribe to loaded Codex threads on shared app-server after reload.
