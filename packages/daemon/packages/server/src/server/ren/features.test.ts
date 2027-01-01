@@ -12,6 +12,7 @@ import type {
   AgentStreamEvent,
 } from "../agent/agent-sdk-types.js";
 import { Session } from "../session.js";
+import { readAllHomeAgentRecords } from "../test-utils/agent-storage.js";
 import { DaemonClient } from "../test-utils/daemon-client.js";
 import { createTestAgentClient } from "../test-utils/fake-agent-client.js";
 import { callMcp } from "../test-utils/ren/mcp.js";
@@ -608,7 +609,7 @@ describe("native ren features", () => {
       .toBe("sidebar eta");
 
     const helpers = async () =>
-      (await daemon.daemon.agentStorage.listActive({ includeArchived: true })).filter(
+      (await readAllHomeAgentRecords(daemon.renHome)).filter(
         (record) => record.metadata?.["ren.helper"] === "thread-titles",
       );
     expect(await helpers()).toHaveLength(1);

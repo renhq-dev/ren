@@ -6,13 +6,15 @@ import { WorkspaceCreateRequestSchema } from "@ren/protocol/messages";
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import type { AgentManager, ManagedAgent } from "../agent/agent-manager.js";
 import type { AgentSession } from "../agent/agent-sdk-types.js";
-import type { AgentStorage, StoredAgentRecord } from "../agent/agent-storage.js";
+import { MAX_AGENT_QUERY_LIMIT, type StoredAgentRecord } from "../agent/agent-storage.js";
 import { createHostResolver } from "../agent/host-operations/index.js";
 import { createRenToolCatalog, type RenToolHostDependencies } from "../agent/tools/ren-tools.js";
 import {
   createDaemonTestContext,
   type DaemonTestContext,
 } from "../test-utils/daemon-test-context.js";
+import { asAgentStorage } from "../test-utils/session-stubs.js";
+import { TestAgentStorage } from "../test-utils/agent-storage.js";
 import { WorkspaceArchiveOperations } from "../workspace-archive-operations.js";
 import {
   createPersistedWorkspaceRecord,
@@ -189,10 +191,7 @@ describe("singleton agents and local workspace reuse", () => {
       },
     } as unknown as AgentManager;
 
-    const agentStorage = {
-      get: async () => null,
-      listActive: async () => [],
-    } as unknown as AgentStorage;
+    const agentStorage = asAgentStorage({ get: async () => null });
 
     const singletonAgents = createSingletonAgentCoordinator({ agentManager, agentStorage });
     const makeCatalog = (callerAgentId: string) =>
@@ -292,10 +291,10 @@ describe("singleton agents and local workspace reuse", () => {
           }
         },
       },
-      agentStorage: {
+      agentStorage: asAgentStorage({
         get: async (id: string) => stored.get(id) ?? null,
-        listActive: async () => [...stored.values()],
-      },
+        records: () => [...stored.values()],
+      }),
     });
 
     const reusedStored = await coordinator.acquireOrCreate({
@@ -397,6 +396,43 @@ describe("singleton agents and local workspace reuse", () => {
     expect(afterRotation).toEqual({ reused: true, value: "cap-live-3" });
   });
 
+  it("retires every archived owner across pages and leaves other keys and the winner alone", async () => {
+    const cwd = await tempDir();
+    const agentStorage = new TestAgentStorage(cwd, createTestLogger());
+    const retired = new Set<string>();
+    const coordinator = createSingletonAgentCoordinator({
+      agentStorage,
+      agentManager: {
+        listAgents: () => [],
+        updateAgentMetadata: async (id) => {
+          retired.add(id);
+        },
+      },
+    });
+    const archivedAt = "2027-01-01T00:00:00.000Z";
+    const owners = Array.from({ length: MAX_AGENT_QUERY_LIMIT + 1 }, (_, i) => `old-${i}`);
+    for (const id of [...owners, "other", "winner"]) {
+      await agentStorage.upsert({
+        id,
+        provider: "codex",
+        cwd,
+        workspaceId: "wks_local",
+        createdAt: archivedAt,
+        updatedAt: archivedAt,
+        lastStatus: "closed",
+        archivedAt: id === "winner" ? null : archivedAt,
+        labels: { [SINGLETON_KEY_LABEL]: id === "other" ? "unrelated" : "captain" },
+        metadata: {},
+      });
+    }
+    await coordinator.acquireOrCreate({
+      key: "captain",
+      reuse: async (match) => match.id,
+      create: async (_, register) => register("winner"),
+    });
+    expect(retired).toEqual(new Set(owners));
+  });
+
   it("defers implicit top-level workspace creation and preserves parent subscription bindings on reuse", async () => {
     const cwd = await tempDir();
     const existing = makeManagedAgent("cap-existing", cwd, {
@@ -424,7 +460,7 @@ describe("singleton agents and local workspace reuse", () => {
         updateAgentMetadata: async () => {},
         getAgentWaitingOn: () => 0,
       },
-      agentStorage: { get: async () => null, listActive: async () => [] },
+      agentStorage: asAgentStorage({ get: async () => null }),
       listActiveWorkspaces: async () => [makeWorkspace("wks_local", cwd)],
       providerSnapshotManager: {
         hasProvider: () => true,
@@ -531,7 +567,7 @@ describe("singleton agents and local workspace reuse", () => {
         listAgents: () => [],
         getAgent: () => null,
       },
-      agentStorage: { get: async () => null, listActive: async () => [] },
+      agentStorage: asAgentStorage({ get: async () => null }),
       providerSnapshotManager: { hasProvider: () => true },
       reuseDirectoryWorkspace,
       createDirectoryWorkspace: async (dir: string) => makeWorkspace("wks_fresh", dir),
@@ -598,7 +634,7 @@ describe("singleton agents and local workspace reuse", () => {
         listAgents: () => [bgCaller],
         getAgent: (id: string) => (id === bgCaller.id ? bgCaller : null),
       },
-      agentStorage: { get: async () => null, listActive: async () => [] },
+      agentStorage: asAgentStorage({ get: async () => null }),
       workspaceRegistry: {
         get: async (id: string) => (id === bgWorkspace.workspaceId ? bgWorkspace : null),
         listActive: async () => [...workspaces, bgWorkspace],

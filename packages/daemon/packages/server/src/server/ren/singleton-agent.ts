@@ -1,7 +1,12 @@
 import { SINGLETON_KEY_LABEL } from "@ren/protocol/ren/singleton";
 import type { AgentManager, ManagedAgent } from "../agent/agent-manager.js";
 import type { AgentMode, AgentProvider } from "../agent/agent-sdk-types.js";
-import type { AgentStorage, StoredAgentRecord } from "../agent/agent-storage.js";
+import {
+  MAX_AGENT_QUERY_LIMIT,
+  type AgentQueryPosition,
+  type AgentStorage,
+  type StoredAgentRecord,
+} from "../agent/agent-storage.js";
 
 type AgentStatus = StoredAgentRecord["lastStatus"];
 
@@ -56,7 +61,7 @@ export interface SingletonAgentCoordinator {
 
 export interface SingletonAgentCoordinatorDeps {
   agentManager: Pick<AgentManager, "listAgents" | "updateAgentMetadata">;
-  agentStorage: Pick<AgentStorage, "get" | "listActive">;
+  agentStorage: Pick<AgentStorage, "get" | "listActive" | "queryRows">;
 }
 
 function isLiveStatus(status: AgentStatus): boolean {
@@ -157,12 +162,19 @@ export function createSingletonAgentCoordinator(
         toRetire.add(agent.id);
       }
     }
-    const allStored = await deps.agentStorage.listActive({ includeArchived: true });
-    for (const record of allStored) {
-      if (record.id !== winnerId && record.labels[SINGLETON_KEY_LABEL] === key) {
-        toRetire.add(record.id);
+    let after: AgentQueryPosition | undefined;
+    do {
+      const batch = await deps.agentStorage.queryRows({
+        filter: { archived: "include", labels: { [SINGLETON_KEY_LABEL]: key } },
+        order: { kind: "sort", specs: [{ key: "created_at", direction: "desc" }] },
+        limit: MAX_AGENT_QUERY_LIMIT,
+        after,
+      });
+      for (const { id } of batch.rows) {
+        if (id !== winnerId) toRetire.add(id);
       }
-    }
+      after = batch.endPosition ?? undefined;
+    } while (after);
     for (const id of toRetire) {
       try {
         await deps.agentManager.updateAgentMetadata(id, {

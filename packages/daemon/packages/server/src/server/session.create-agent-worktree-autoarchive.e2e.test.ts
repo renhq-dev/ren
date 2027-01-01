@@ -15,7 +15,7 @@ import {
 import type { CreateAgentOptions } from "./test-utils/index.js";
 import type { CreateAgentWorktreeTarget } from "./messages.js";
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
-import { withHomeAgentStorage } from "./test-utils/agent-storage.js";
+import { readAllHomeAgentRecords } from "./test-utils/agent-storage.js";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import { listLinkedWorktrees } from "./test-utils/list-worktrees.js";
 
@@ -405,7 +405,7 @@ test("agent.create.request fails cleanly when worktree creation cannot resolve t
 
 /** Every stored agent id, whatever its cwd. */
 async function storedAgentIds(): Promise<string[]> {
-  const records = await withHomeAgentStorage(ctx.daemon.renHome, (storage) => storage.listAll());
+  const records = await readAllHomeAgentRecords(ctx.daemon.renHome);
   return records.map((record) => record.id);
 }
 

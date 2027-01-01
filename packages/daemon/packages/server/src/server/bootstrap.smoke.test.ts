@@ -24,7 +24,7 @@ import {
   createPersistedWorkspaceRecord,
 } from "./workspace-registry.js";
 import { parseStoredAgentRecord, type StoredAgentRecord } from "./agent/agent-storage.js";
-import { withHomeAgentStorage } from "./test-utils/agent-storage.js";
+import { readAllHomeAgentRecords, withHomeAgentStorage } from "./test-utils/agent-storage.js";
 import { ensureAgentLoaded, loadAgentHistory } from "./agent/agent-loading.js";
 import { AgentManagerShuttingDownError } from "./agent/agent-manager.js";
 import { ownerRequest } from "./test-utils/owner-request.js";
@@ -989,15 +989,17 @@ test("disabled recovery closes stale active records without resuming sessions", 
         ? { ...record, lastStatus: "closed" as const }
         : record,
     );
+    const sortedExpected = expected.sort((a, b) => a.id.localeCompare(b.id));
+    expect(await handle.daemon.agentStorage.countAll()).toBe(sortedExpected.length);
     expect(
-      (await handle.daemon.agentStorage.listAll()).sort((a, b) => a.id.localeCompare(b.id)),
-    ).toEqual(expected.sort((a, b) => a.id.localeCompare(b.id)));
+      Array.from(
+        (await handle.daemon.agentStorage.getMany(records.map((record) => record.id))).values(),
+      ).sort((a, b) => a.id.localeCompare(b.id)),
+    ).toEqual(sortedExpected);
     // A fresh reader proves the repaired states were written, rather than projected only in memory.
     expect(
-      (await withHomeAgentStorage(renHome, (storage) => storage.listAll())).sort((a, b) =>
-        a.id.localeCompare(b.id),
-      ),
-    ).toEqual(expected);
+      (await readAllHomeAgentRecords(renHome)).sort((a, b) => a.id.localeCompare(b.id)),
+    ).toEqual(sortedExpected);
     expect(handle.daemon.agentManager.listAgents()).toEqual([]);
     expect(sessionsCreated).toBe(0);
     expect(sessionsResumed).toBe(0);
