@@ -844,4 +844,113 @@ describe("Markdown inline images", () => {
     expect(Number(frame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(900 / 1600, 4);
     expect(img.getAttribute("width")).toBe("600");
   });
+
+  it("caches and restores natural dimensions for remote StandaloneImage across cache trim and isolates hosts", async () => {
+    vi.useFakeTimers();
+    let blobSeq = 0;
+    const createObjectURL = vi.fn(() => `blob:remote-dims-${++blobSeq}`);
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+
+    let pendingResolve: ((value: unknown) => void) | null = null;
+    const readFileImpl = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          pendingResolve = resolve;
+        }),
+    );
+
+    dispose = render(
+      () => (
+        <StandaloneImage
+          src="/remote/dir/chart.png"
+          alt="Remote chart"
+          hostId="srv_alpha"
+          readFile={readFileImpl as unknown as RenDaemonClient["readFile"]}
+        />
+      ),
+      host,
+    );
+
+    pendingResolve!({
+      kind: "image" as const,
+      bytes: new Uint8Array([137, 80, 78, 71]),
+      mime: "image/png",
+      size: 4,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const firstImg = host.querySelector("img")!;
+    setImageDims(firstImg, 800, 400);
+    firstImg.dispatchEvent(new Event("load"));
+    flushSync();
+    expect(getCachedImageDims("remote:srv_alpha\0/remote/dir/chart.png")).toEqual({
+      w: 800,
+      h: 400,
+    });
+    expect(getCachedImageDims("remote:srv_beta\0/remote/dir/chart.png")).toBeNull();
+
+    dispose();
+    dispose = null;
+    clearRemoteImageCache();
+
+    dispose = render(
+      () => (
+        <>
+          <StandaloneImage
+            src="/remote/dir/chart.png"
+            alt="Remote chart revisit"
+            hostId="srv_alpha"
+            readFile={readFileImpl as unknown as RenDaemonClient["readFile"]}
+          />
+          <StandaloneImage
+            src="/remote/dir/chart.png"
+            alt="Other host chart"
+            hostId="srv_beta"
+            readFile={readFileImpl as unknown as RenDaemonClient["readFile"]}
+          />
+        </>
+      ),
+      host,
+    );
+
+    const frames = host.querySelectorAll<HTMLElement>("[data-image-state]");
+    expect(frames[0]?.dataset.imageState).toBe("loading");
+    expect(frames[0]?.dataset.sized).toBe("true");
+    expect(frames[0]?.style.width).toBe("800px");
+    expect(frames[0]?.style.aspectRatio).toBe("800 / 400");
+
+    expect(frames[1]?.dataset.imageState).toBe("loading");
+    expect(frames[1]?.dataset.sized).toBeUndefined();
+    expect(frames[1]?.style.width).toBe("");
+  });
+
+  it("marks standalone frames with data-sized when loaded dims exist before a failure", async () => {
+    vi.useFakeTimers();
+    dispose = render(
+      () => <StandaloneImage src="data:image/png;base64,AAAA" alt="Ephemeral" />,
+      host,
+    );
+    const frame = host.querySelector<HTMLElement>("[data-image-state]")!;
+    const img = host.querySelector("img")!;
+    expect(frame.dataset.sized).toBeUndefined();
+    setImageDims(img, 500, 300);
+    img.dispatchEvent(new Event("load"));
+    flushSync();
+    expect(frame.dataset.sized).toBe("true");
+  });
+
+  it("updates StandaloneVideo reserved aspect ratio immediately when src changes", () => {
+    setCachedImageDims("https://example.com/wide.mp4", 1920, 1080);
+    setCachedImageDims("https://example.com/tall.mp4", 720, 1280);
+    const [src, setSrc] = createSignal("https://example.com/wide.mp4");
+
+    dispose = render(() => <StandaloneVideo src={src()} caption="Clip" />, host);
+    const videoFrame = host.querySelector("video")!.parentElement!;
+    expect(videoFrame.style.aspectRatio).toBe("1920 / 1080");
+
+    setSrc("https://example.com/tall.mp4");
+    flushSync();
+    expect(videoFrame.style.aspectRatio).toBe("720 / 1280");
+    expect(Number(videoFrame.style.getPropertyValue("--media-ratio"))).toBeCloseTo(720 / 1280, 4);
+  });
 });

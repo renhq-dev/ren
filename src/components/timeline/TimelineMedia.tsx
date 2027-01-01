@@ -1,6 +1,7 @@
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 import Download from "@lucide/solid/icons/download";
 import Play from "@lucide/solid/icons/play";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import { formatBytes } from "../../lib/composer/queue";
 import { isAbsoluteFsPath } from "../../lib/links";
@@ -103,8 +104,9 @@ export function UserImage(props: TimelineImageProps & { path: string }) {
 }
 
 function createVideoDims(src: () => string) {
-  const [dims, setDims] = createSignal<ImageDims>(
-    untrack(() => getCachedImageDims(src()) ?? VIDEO_FALLBACK_DIMS),
+  const [dims, setDims] = createKeyedSignal<ImageDims, string>(
+    src,
+    (current) => getCachedImageDims(current) ?? VIDEO_FALLBACK_DIMS,
   );
   const onLoadedMetadata = (e: Event & { currentTarget: HTMLVideoElement }) => {
     const { videoWidth: w, videoHeight: h } = e.currentTarget;
@@ -143,7 +145,8 @@ function VideoSave(props: { src: string; label: string }) {
 }
 
 export function StandaloneVideo(props: { src: string; caption: string; arrive?: boolean }) {
-  const { dims, onLoadedMetadata } = createVideoDims(() => props.src);
+  const src = createMemo(() => props.src);
+  const { dims, onLoadedMetadata } = createVideoDims(src);
   const [arriving, setArriving] = createSignal(untrack(() => Boolean(props.arrive)));
   const settle = (e: AnimationEvent) => {
     if (e.target === e.currentTarget) setArriving(false);

@@ -7,7 +7,8 @@ import { CrashDetails, LoadingPane, MessagePane, PaneAction } from "./States";
 
 interface LazyBoundaryProps {
   title: string;
-  label: string;
+  label?: string;
+  inline?: boolean | undefined;
   stageClass?: string | undefined;
   header?: JSX.Element;
   children: JSX.Element;
@@ -51,10 +52,12 @@ export function LazyBoundary(props: LazyBoundaryProps) {
     >
       <Loading
         fallback={
-          <>
-            {props.header}
-            <LoadingPane label={props.label} class={props.stageClass} />
-          </>
+          props.inline ? undefined : (
+            <>
+              {props.header}
+              <LoadingPane label={props.label ?? ""} class={props.stageClass} />
+            </>
+          )
         }
       >
         <InitialWait startedAt={startedAt}>{props.children}</InitialWait>

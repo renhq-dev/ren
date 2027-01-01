@@ -87,7 +87,7 @@ export function ImageFrame(props: ImageFrameProps) {
     return w && h ? { w, h } : null;
   });
   const cachedDims = createMemo(() =>
-    contain() || hasAuthoredSize() || isBlocked() ? null : getCachedImageDims(image.canonicalSrc()),
+    contain() || hasAuthoredSize() || isBlocked() ? null : getCachedImageDims(image.dimsKey()),
   );
   const [loadedDims, setLoadedDims] = createKeyedSignal<ImageDims | null, string>(
     () => props.src,
@@ -138,10 +138,7 @@ export function ImageFrame(props: ImageFrameProps) {
   const statusAttr = createMemo(() => (isBlocked() ? "error" : image.status()));
   const sizedAttr = createMemo(() => {
     if (isBlocked()) return undefined;
-    if (inline()) {
-      return (image.isError() ? canReserveErrorBox() : Boolean(exactDims())) ? "true" : undefined;
-    }
-    return cachedDims() ? "true" : undefined;
+    return (image.isError() ? canReserveErrorBox() : Boolean(exactDims())) ? "true" : undefined;
   });
   const isManualRetrying = createMemo(() => image.isManualRetrying());
   const retry = (e?: MouseEvent) => {
@@ -177,7 +174,7 @@ export function ImageFrame(props: ImageFrameProps) {
   const syncNaturalDims = (el: HTMLImageElement) => {
     if (untrack(contain)) return;
     if (!untrack(hasAuthoredSize)) {
-      setLoadedDims(syncLoadedImageStyle(el, untrack(image.canonicalSrc)));
+      setLoadedDims(syncLoadedImageStyle(el, untrack(image.dimsKey)));
       return;
     }
     if (!untrack(authoredDims) && el.naturalWidth > 0 && el.naturalHeight > 0) {

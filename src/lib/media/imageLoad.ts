@@ -139,6 +139,11 @@ export function createImageLoad(input: CreateImageLoadInput) {
   });
 
   const sourceKey = createMemo(() => `${hostId() ?? ""}\0${remotePath() ?? ""}\0${canonicalSrc()}`);
+  const dimsKey = createMemo(() => {
+    const host = hostId();
+    const path = remotePath();
+    return host && path ? `remote:${host}\0${path}` : canonicalSrc();
+  });
 
   const [state, setState] = createSignal((): ImageLoadState => {
     sourceKey();
@@ -471,6 +476,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     status: () => state().status,
     reveal,
     canonicalSrc,
+    dimsKey,
     displaySrc,
     imgMountKey,
     remotePath,

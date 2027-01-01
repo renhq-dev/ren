@@ -41,10 +41,7 @@ export function MessageSegmentView(props: MessageSegmentViewProps) {
     <Switch>
       <Match when={visual()}>
         {(seg) => (
-          <LazyBoundary
-            title={t("timeline.visual.loadErrorTitle")}
-            label={t("timeline.visual.loading")}
-          >
+          <LazyBoundary inline title={t("timeline.visual.loadErrorTitle")}>
             <VisualFrame
               title={seg().title}
               path={seg().path}

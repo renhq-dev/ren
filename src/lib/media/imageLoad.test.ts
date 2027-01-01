@@ -594,4 +594,33 @@ describe("createImageLoad", () => {
       src: "/local-image?path=%2Ftmp%2Fa.png",
     });
   });
+
+  it("derives host-scoped dimsKey values for remote images and canonicalSrc for local images", () => {
+    const keys = createRoot((dispose) => {
+      const local = createImageLoad({ src: () => "/local-image?path=%2Ftmp%2Fshot.png&_r=2" });
+      const remoteA = createImageLoad({
+        src: () => "/tmp/shot.png",
+        hostId: () => "srv_a",
+      });
+      const remoteB = createImageLoad({
+        src: () => "/tmp/shot.png",
+        hostId: () => "srv_b",
+      });
+      const res = {
+        local: local.dimsKey(),
+        remoteA: remoteA.dimsKey(),
+        remoteB: remoteB.dimsKey(),
+        remoteACanonical: remoteA.canonicalSrc(),
+      };
+      dispose();
+      return res;
+    });
+
+    expect(keys.local).toBe("/local-image?path=%2Ftmp%2Fshot.png");
+    expect(keys.remoteACanonical).toBe("");
+    expect(keys.remoteA).toBe("remote:srv_a\0/tmp/shot.png");
+    expect(keys.remoteB).toBe("remote:srv_b\0/tmp/shot.png");
+    expect(keys.remoteA).not.toBe(keys.remoteB);
+    expect(keys.remoteA).not.toBe(keys.local);
+  });
 });
