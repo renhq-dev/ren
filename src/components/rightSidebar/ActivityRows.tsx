@@ -1,6 +1,6 @@
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { createMemo, createSignal, dynamicComponent, Show } from "solid-js";
-import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { ThreadBackgroundWorkItem } from "../../lib/daemon/domain";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Network from "@lucide/solid/icons/network";
 import ListTree from "@lucide/solid/icons/list-tree";
@@ -302,7 +302,7 @@ export interface WaitingRun {
 }
 
 interface BackgroundRowsProps {
-  items: readonly RenAgentBackgroundWorkItem[];
+  items: readonly ThreadBackgroundWorkItem[];
   endedIds?: ReadonlySet<string> | undefined;
   activity: Pick<ThreadActivityStore, "stoppingIds" | "stopWork" | "stopError" | "clearStopError">;
   threadId: string | null;
@@ -398,7 +398,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
 
 function RunWaitingRow(props: {
   run: WaitingRun;
-  item: RenAgentBackgroundWorkItem;
+  item: ThreadBackgroundWorkItem;
   ended: boolean;
   role: RowRole;
   nowMs: number;
@@ -513,7 +513,7 @@ const BG_ICONS = {
 interface BackgroundRowProps {
   threadId: string | null;
   onOpenHeartbeat: OpenHeartbeat | undefined;
-  item: RenAgentBackgroundWorkItem;
+  item: ThreadBackgroundWorkItem;
   ended: boolean;
   activity: Pick<ThreadActivityStore, "stoppingIds">;
   role: RowRole;

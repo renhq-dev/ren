@@ -1,6 +1,6 @@
 import { useShell } from "../../lib/shell/shellContext";
 import { createMemo, Show, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { emptyDraftSidebarMessage } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
@@ -12,7 +12,7 @@ import { RightSidebar, type RightSidebarActions, type RightSidebarProps } from "
 import styles from "./RightSidebarPanel.module.css";
 
 export interface RightSidebarContentProps {
-  thread: RenAgent | null;
+  thread: Thread | null;
   rightSidebar: Pick<
     RightSidebarState,
     "selectedThreadId" | "host" | "remote" | "draft" | "draftTarget"

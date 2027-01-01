@@ -6,7 +6,7 @@ import * as tooltip from "../../lib/interaction/tooltip";
 import { TooltipHost } from "../shell/TooltipHost";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import type { Thread, ThreadBackgroundWorkItem } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import {
@@ -56,7 +56,7 @@ const makeChild = (
     model: "gpt-6.3-astra",
     createdAt: "2026-12-19T09:00:00.000Z",
     activeTurn: status === "working" ? { startedAt: "2026-12-19T09:00:00.000Z" } : undefined,
-  } as RenAgent,
+  } as Thread,
   location: null,
   parentId: asHostKey("p"),
   contextLabel: null,
@@ -66,7 +66,7 @@ const makeChild = (
   children: [],
 });
 
-const makeTask = (id: string, description: string, canStop = true): RenAgentBackgroundWorkItem => ({
+const makeTask = (id: string, description: string, canStop = true): ThreadBackgroundWorkItem => ({
   id,
   kind: "shell",
   description,
@@ -112,7 +112,7 @@ describe("WaitingMenu stability", () => {
     const pr1 = makePr(101, "Alpha PR", 5, "In review");
     const pr2 = makePr(102, "Beta PR", 6, "Checks running");
     const [prRows, setPrRows] = createSignal<PrWatchRow[]>([pr1, pr2]);
-    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([
+    const [bgItems, setBgItems] = createSignal<ThreadBackgroundWorkItem[]>([
       makeTask("bg1", "Build bundle"),
       {
         id: prWatchWorkItemId(pr1),
@@ -296,7 +296,7 @@ describe("WaitingMenu stability", () => {
       makeChild("c1", "Alpha"),
       makeChild("c2", "Beta"),
     ]);
-    const [bg, setBg] = createSignal<RenAgentBackgroundWorkItem[]>([makeTask("b1", "build")]);
+    const [bg, setBg] = createSignal<ThreadBackgroundWorkItem[]>([makeTask("b1", "build")]);
     const [stopError, setStopError] = createSignal<string | null>(null);
     const peek = vi.fn();
     const openSubagent = vi.fn();
@@ -433,7 +433,7 @@ describe("WaitingMenu stability", () => {
     expect(checklist.getAttribute("aria-expanded")).toBe("false");
   });
 
-  async function openTasks(tasks: RenAgentBackgroundWorkItem[]) {
+  async function openTasks(tasks: ThreadBackgroundWorkItem[]) {
     const [open, setOpen] = createSignal(true);
     const [bgItems, setBgItems] = createSignal(tasks);
     const [offline, setOffline] = createSignal(false);
@@ -643,14 +643,14 @@ describe("WaitingMenu stability", () => {
   });
 
   it("recovers keyboard focus inside WaitingMenu when a focused stop button finishes, and keeps Tab dismissal working at zero enabled actions", async () => {
-    const task1: RenAgentBackgroundWorkItem = {
+    const task1: ThreadBackgroundWorkItem = {
       id: "bg1",
       kind: "terminal",
       description: "Build task 1",
       canStop: true,
       startedAt: new Date(Date.now() - 5000).toISOString(),
     };
-    const task2: RenAgentBackgroundWorkItem = {
+    const task2: ThreadBackgroundWorkItem = {
       id: "bg2",
       kind: "terminal",
       description: "Build task 2",

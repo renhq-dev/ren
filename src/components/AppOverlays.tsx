@@ -1,6 +1,6 @@
 import { createMemo, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
-import type { RenAgentPermissionResponse } from "@ren/client";
+import type { ThreadPermissionResponse } from "../lib/daemon/domain";
 import { dismissActionFailure } from "../lib/actionFailure";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
 import { t } from "../lib/i18n/runtime";
@@ -297,7 +297,7 @@ export function AppOverlays() {
   const respondToPeekPermission = async (
     id: string,
     requestId: string,
-    response: RenAgentPermissionResponse,
+    response: ThreadPermissionResponse,
   ) => {
     const client = daemon.getClientForThread(id);
     if (!client) throw new Error(t("errors.common.hostOffline"));

@@ -1,6 +1,6 @@
 import { sameValue } from "../../lib/sameValue";
 import { createMemo, Show, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { Keyed, ofKind } from "../../lib/keyed";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import {
@@ -49,7 +49,7 @@ interface TranscriptProps {
   cwd: string | null;
   hostId: string | null;
   client: RoutedRenDaemonClient | null;
-  threads: readonly RenAgent[];
+  threads: readonly Thread[];
   frameEl: () => HTMLDivElement | undefined;
 }
 
@@ -246,7 +246,7 @@ export interface SubagentViewProps {
   parentThreadId: string;
   subagent: HarnessSubagentInfo;
   cwd: string | null;
-  threads: readonly RenAgent[];
+  threads: readonly Thread[];
   onTimeline: HarnessSubagentStore["onTimeline"];
   onRecover: () => void;
 }

@@ -12,7 +12,7 @@ import type { Profile } from "../../lib/harnesses/profiles";
 import { createSettingsController } from "../../lib/settings/settingsController";
 import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
 import { createAppUpdatesStore, type AppUpdatesStore } from "../../lib/platform/appUpdates";
-import type { HostSummary } from "@ren/client";
+import type { HostSummary } from "../../lib/daemon/domain";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
 import list from "../ui/SettingsList.module.css";

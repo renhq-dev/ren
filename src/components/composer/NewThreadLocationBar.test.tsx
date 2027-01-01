@@ -1,4 +1,4 @@
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../../lib/daemon/domain";
 import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -40,7 +40,7 @@ const grouped = buildNewThreadCatalog(
       projectRootPath: "/Users/h/fresh",
       projectKind: "git",
     },
-  ] as unknown as RenProject[],
+  ] as unknown as Project[],
   [
     {
       id: "root",
@@ -71,7 +71,7 @@ const grouped = buildNewThreadCatalog(
     projectRootPath: `/Users/h/${w.projectId}`,
     name: w.id,
     ...w,
-  })) as unknown as RenWorkspace[],
+  })) as unknown as Location[],
   [
     {
       id: "a1",
@@ -81,7 +81,7 @@ const grouped = buildNewThreadCatalog(
     },
     { id: "a2", workspaceId: "root", updatedAt: "2026-12-13T10:00:00.000Z" },
     { id: "a3", workspaceId: "notes-root", updatedAt: "2026-12-13T09:00:00.000Z" },
-  ] as unknown as RenAgent[],
+  ] as unknown as Thread[],
 );
 
 let dispose: (() => void) | null = null;
@@ -277,8 +277,8 @@ describe("NewThreadLocationBar", () => {
             projectRootPath: "/Users/h/ren",
             projectKind: "git",
           },
-        ] as unknown as RenProject[],
-        [root] as unknown as RenWorkspace[],
+        ] as unknown as Project[],
+        [root] as unknown as Location[],
         [],
       );
       mount(
@@ -361,7 +361,7 @@ describe("NewThreadLocationBar", () => {
         projectKind: "git",
       });
       const list = buildNewThreadCatalog(
-        [project("ren"), project("fresh")] as unknown as RenProject[],
+        [project("ren"), project("fresh")] as unknown as Project[],
         [],
         [],
       );
@@ -1646,7 +1646,7 @@ describe("NewThreadLocationBar", () => {
           projectRootPath: "/Users/h/dormant",
           projectKind: "non_git",
         },
-      ] as unknown as RenProject[];
+      ] as unknown as Project[];
       const baseWorkspaces = [
         {
           id: "alpha-root",
@@ -1693,12 +1693,12 @@ describe("NewThreadLocationBar", () => {
           workspaceKind: "directory",
           workspaceDirectory: "/Users/h/beta",
         },
-      ] as unknown as RenWorkspace[];
+      ] as unknown as Location[];
       const initialCatalog = buildNewThreadCatalog(baseProjects, baseWorkspaces, [
         { id: "t1", workspaceId: "alpha-wt1", updatedAt: "2026-12-13T12:00:00.000Z" },
         { id: "t2", workspaceId: "alpha-wt2", updatedAt: "2026-12-13T11:00:00.000Z" },
         { id: "t3", workspaceId: "beta-root", updatedAt: "2026-12-13T10:00:00.000Z" },
-      ] as unknown as RenAgent[]);
+      ] as unknown as Thread[]);
       const mutatedCatalog = buildNewThreadCatalog(
         baseProjects,
         [
@@ -1712,14 +1712,14 @@ describe("NewThreadLocationBar", () => {
             name: "dormant",
             workspaceKind: "directory",
             workspaceDirectory: "/Users/h/dormant",
-          } as unknown as RenWorkspace,
+          } as unknown as Location,
         ],
         [
           { id: "t1", workspaceId: "alpha-wt1", updatedAt: "2026-12-13T12:00:00.000Z" },
           { id: "t2", workspaceId: "alpha-wt2", updatedAt: "2026-12-13T14:00:00.000Z" },
           { id: "t3", workspaceId: "beta-root", updatedAt: "2026-12-13T15:00:00.000Z" },
           { id: "t4", workspaceId: "dormant-root", updatedAt: "2026-12-13T16:00:00.000Z" },
-        ] as unknown as RenAgent[],
+        ] as unknown as Thread[],
       );
       const [catalog, setCatalog] = createSignal(initialCatalog);
       const [loc, setLoc] = createSignal<NewThreadLocation | null>(null);
@@ -1888,7 +1888,7 @@ describe("NewThreadLocationBar", () => {
         projectRootPath: "/Users/h/beta",
         projectKind: "non_git",
       },
-    ] as unknown as RenProject[];
+    ] as unknown as Project[];
     const baseWorkspaces = [
       {
         id: "alpha-root",
@@ -1910,15 +1910,15 @@ describe("NewThreadLocationBar", () => {
         workspaceKind: "directory",
         workspaceDirectory: "/Users/h/beta",
       },
-    ] as unknown as RenWorkspace[];
+    ] as unknown as Location[];
     const primaryInitial = buildNewThreadCatalog(baseProjects, baseWorkspaces, [
       { id: "t1", workspaceId: "alpha-root", updatedAt: "2026-12-13T12:00:00.000Z" },
       { id: "t2", workspaceId: "beta-root", updatedAt: "2026-12-13T11:00:00.000Z" },
-    ] as unknown as RenAgent[]);
+    ] as unknown as Thread[]);
     const primarySwapped = buildNewThreadCatalog(baseProjects, baseWorkspaces, [
       { id: "t1", workspaceId: "alpha-root", updatedAt: "2026-12-13T12:00:00.000Z" },
       { id: "t2", workspaceId: "beta-root", updatedAt: "2026-12-13T15:00:00.000Z" },
-    ] as unknown as RenAgent[]);
+    ] as unknown as Thread[]);
     const emptyRemote = buildNewThreadCatalog([], [], [], "srv_gpu", false);
     const stagedProjectsRemote = buildNewThreadCatalog(
       [
@@ -1934,7 +1934,7 @@ describe("NewThreadLocationBar", () => {
           projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
         },
-      ] as unknown as RenProject[],
+      ] as unknown as Project[],
       [],
       [],
       "srv_gpu",
@@ -1954,7 +1954,7 @@ describe("NewThreadLocationBar", () => {
           projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
         },
-      ] as unknown as RenProject[],
+      ] as unknown as Project[],
       [
         {
           id: "demo-a-wt",
@@ -1978,11 +1978,11 @@ describe("NewThreadLocationBar", () => {
           workspaceKind: "directory",
           workspaceDirectory: "/srv/demo-b",
         },
-      ] as unknown as RenWorkspace[],
+      ] as unknown as Location[],
       [
         { id: "g1", workspaceId: "demo-a-wt", updatedAt: "2026-12-13T11:00:00.000Z" },
         { id: "g2", workspaceId: "demo-b-root", updatedAt: "2026-12-13T12:00:00.000Z" },
-      ] as unknown as RenAgent[],
+      ] as unknown as Thread[],
       "srv_gpu",
       true,
     );
@@ -2000,7 +2000,7 @@ describe("NewThreadLocationBar", () => {
           projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
         },
-      ] as unknown as RenProject[],
+      ] as unknown as Project[],
       [
         {
           id: "demo-a-wt",
@@ -2024,11 +2024,11 @@ describe("NewThreadLocationBar", () => {
           workspaceKind: "directory",
           workspaceDirectory: "/srv/demo-b",
         },
-      ] as unknown as RenWorkspace[],
+      ] as unknown as Location[],
       [
         { id: "g1", workspaceId: "demo-a-wt", updatedAt: "2026-12-13T16:00:00.000Z" },
         { id: "g2", workspaceId: "demo-b-root", updatedAt: "2026-12-13T12:00:00.000Z" },
-      ] as unknown as RenAgent[],
+      ] as unknown as Thread[],
       "srv_gpu",
       true,
     );

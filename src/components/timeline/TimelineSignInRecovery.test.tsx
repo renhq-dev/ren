@@ -1,5 +1,5 @@
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext, type HarnessScope } from "../../lib/harnesses/harnessScopeContext";
 import type { TimelineItem } from "../../lib/timeline/timeline";
@@ -53,7 +53,7 @@ function mountRow(options: {
     id: "t1",
     provider: options.provider ?? "claude-alt",
     status: "idle",
-  } as RenAgent;
+  } as Thread;
   const host = document.createElement("div");
   document.body.append(host);
   dispose = render(

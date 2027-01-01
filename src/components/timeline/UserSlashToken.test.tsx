@@ -1,7 +1,7 @@
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { must } from "../../test/assert";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import type { SkillEntry } from "../../lib/composer/skills";
 import { findRowRanges } from "../../lib/timeline/searchHighlight";
 import { buildSearchPattern } from "../../lib/timeline/timelineSearch";
@@ -22,7 +22,7 @@ const THREAD = {
   provider: "codex",
   status: "idle",
   cwd: "/Users/sam/ren",
-} as unknown as RenAgent;
+} as unknown as Thread;
 
 const SKILLS: SkillEntry[] = [
   { name: "review", description: "Review diff", argumentHint: "", kind: "command" },

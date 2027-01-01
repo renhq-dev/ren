@@ -13,7 +13,7 @@ import {
   useContext,
   type Accessor,
 } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { useBootGate } from "../../lib/bootBarrier";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { shouldCollapseList } from "../../lib/collapsibleList";
@@ -75,7 +75,7 @@ export interface RightSidebarActions {
 }
 
 export interface RightSidebarProps {
-  thread: RenAgent | null;
+  thread: Thread | null;
   selectedThreadId?: string | null | undefined;
   host?: HostInfo | null;
   remote?: boolean;

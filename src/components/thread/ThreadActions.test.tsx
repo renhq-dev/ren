@@ -1,5 +1,5 @@
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { flush, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,7 +50,7 @@ describe("ThreadActions Move to", () => {
   const mount = (
     pinnedIds: string[],
     options: {
-      status?: RenAgent["status"];
+      status?: Thread["status"];
       pendingState?: ThreadPendingState;
       showArchiveShortcut?: boolean;
       canPeek?: boolean;
@@ -90,7 +90,7 @@ describe("ThreadActions Move to", () => {
               id: "t1",
               labels: { [PARENT_AGENT_ID_LABEL]: options.parent },
               status: options.status ?? "idle",
-            } as RenAgent
+            } as Thread
           }
           sidebarState={state()}
           pendingState={options.pendingState}
@@ -264,7 +264,7 @@ describe("ThreadActions Move to", () => {
   });
 
   it("re-registers power menu and clears each thread's own shown error across batched switches", () => {
-    const [thread, setThread] = createSignal({ id: "t1", status: "idle" } as RenAgent);
+    const [thread, setThread] = createSignal({ id: "t1", status: "idle" } as Thread);
     const firstError = { pending: null, error: "First failed" };
     const secondError = { pending: null, error: "Second failed" };
     const [errors, setErrors] = createSignal<Record<string, { pending: null; error: string }>>({
@@ -303,7 +303,7 @@ describe("ThreadActions Move to", () => {
 
     flush(() => {
       setErrors({ t1: firstError, t2: secondError });
-      setThread({ id: "t2", status: "idle" } as RenAgent);
+      setThread({ id: "t2", status: "idle" } as Thread);
     });
     expect(events).toEqual([
       "register:t1",
@@ -381,7 +381,7 @@ describe("ThreadActions Move to", () => {
     dispose = render(
       () => (
         <ThreadActions
-          thread={{ id: "t1", status: "idle" } as RenAgent}
+          thread={{ id: "t1", status: "idle" } as Thread}
           sidebarState={DEFAULT_SIDEBAR_STATE}
           actions={actions}
           onClose={() => {}}
@@ -428,10 +428,10 @@ describe("ThreadActions Move to", () => {
   });
 
   it("pins menu structure across starting settle and detach changes, and pins FolderMenuRows order across cross-client folder sync", () => {
-    const [thread, setThread] = createSignal<RenAgent>({
+    const [thread, setThread] = createSignal<Thread>({
       id: "t1",
       status: "initializing",
-    } as RenAgent);
+    } as Thread);
     const [pendingState, setPendingState] = createSignal<ThreadPendingState | undefined>(
       "starting",
     );
@@ -480,7 +480,7 @@ describe("ThreadActions Move to", () => {
       id: "t1",
       status: "idle",
       labels: { "ren.parent-agent-id": "parent-1" },
-    } as unknown as RenAgent);
+    } as unknown as Thread);
     flush();
     expect(menuLabels()).toEqual(["Pin", "Move toWork"]);
 
@@ -504,11 +504,11 @@ describe("ThreadActions Move to", () => {
     expect(folderLabels()).toEqual(["Inbox", "Work Renamed", "Personal Renamed"]);
 
     dispose();
-    const [detachThread, setDetachThread] = createSignal<RenAgent>({
+    const [detachThread, setDetachThread] = createSignal<Thread>({
       id: "t2",
       status: "idle",
       labels: { "ren.parent-agent-id": "parent-1" },
-    } as unknown as RenAgent);
+    } as unknown as Thread);
     dispose = render(
       () => (
         <ThreadActions
@@ -522,7 +522,7 @@ describe("ThreadActions Move to", () => {
     );
     expect(menuLabels()).toContain("Detach");
     const archiveBefore = button("Archive");
-    setDetachThread({ id: "t2", status: "idle", labels: {} } as unknown as RenAgent);
+    setDetachThread({ id: "t2", status: "idle", labels: {} } as unknown as Thread);
     flush();
     expect(menuLabels()).toContain("Detach");
     expect(button("Detach").getAttribute("aria-disabled")).toBe("true");
@@ -531,11 +531,11 @@ describe("ThreadActions Move to", () => {
     expect(runPower).not.toHaveBeenCalled();
 
     dispose();
-    const [attachThread, setAttachThread] = createSignal<RenAgent>({
+    const [attachThread, setAttachThread] = createSignal<Thread>({
       id: "t3",
       status: "idle",
       labels: {},
-    } as unknown as RenAgent);
+    } as unknown as Thread);
     dispose = render(
       () => (
         <ThreadActions
@@ -552,7 +552,7 @@ describe("ThreadActions Move to", () => {
       id: "t3",
       status: "idle",
       labels: { "ren.parent-agent-id": "parent-1" },
-    } as unknown as RenAgent);
+    } as unknown as Thread);
     expect(menuLabels()).not.toContain("Detach");
   });
 });

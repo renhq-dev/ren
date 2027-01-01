@@ -2,7 +2,7 @@ import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
 import type { JSX } from "@solidjs/web";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import type { DraftSidebarInfo } from "../../lib/locations/newThreadSidebar";
@@ -26,7 +26,7 @@ const thread = {
   status: "idle",
   labels: {},
   pendingPermissions: [],
-} as unknown as RenAgent;
+} as unknown as Thread;
 const sidebarActions = { onOpenSubagent: () => {}, onOpenGit: () => {}, onOpenFiles: () => {} };
 
 let host: HTMLDivElement;
@@ -55,8 +55,8 @@ afterEach(() => {
 function mount(scene: {
   isMobile?: boolean;
   leftSidebarVisible?: boolean;
-  thread?: RenAgent | null;
-  pendingThread?: RenAgent | null;
+  thread?: Thread | null;
+  pendingThread?: Thread | null;
   projectLabel?: string | null;
   newThreadOpen?: boolean;
   hasDraft?: boolean;
@@ -230,7 +230,7 @@ it("un-frosts phone corner pill capsules on titled threads and keeps them froste
 
 function mountChrome(
   scene: {
-    thread?: RenAgent;
+    thread?: Thread;
     rightSidebarSlot?: boolean;
     rightSidebarDockable?: boolean;
     newThreadOpen?: boolean;
@@ -331,7 +331,7 @@ describe("TopBar & TopChrome", () => {
       location: null,
       workspace: null,
     } as unknown as DraftSidebarInfo;
-    const starting = { ...thread, status: "initializing" } as RenAgent;
+    const starting = { ...thread, status: "initializing" } as Thread;
     const scene = mount({ newThreadOpen: true, draft: carriedDraft });
     const rightSidebarBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Open right sidebar"]',
@@ -438,7 +438,7 @@ describe("TopBar & TopChrome", () => {
 
     calls.selectThread.mockImplementationOnce(() => {
       scene.setReturnTarget(null);
-      scene.setSelected({ ...thread, id: "origin", title: "Captain" } as RenAgent);
+      scene.setSelected({ ...thread, id: "origin", title: "Captain" } as Thread);
     });
     const back = host.querySelector<HTMLButtonElement>('button[aria-label="Back to Captain"]')!;
     expect(back.parentElement).toBe(titleBtn.parentElement);
@@ -699,7 +699,7 @@ describe("TopBar & TopChrome", () => {
     const withUsage = {
       ...thread,
       lastUsage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 84_000 },
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const [popover, setPopover] = createSignal<"title" | "rightSidebar" | "context" | null>(null);
     mount({
       isMobile: false,

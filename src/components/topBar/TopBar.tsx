@@ -1,7 +1,7 @@
 import { useShell } from "../../lib/shell/shellContext";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { chromeDragRegion } from "../../lib/platform/platform";
@@ -21,7 +21,7 @@ import styles from "../../App.module.css";
 import chrome from "./TopChrome.module.css";
 
 interface TopBarProps {
-  pendingThread: RenAgent | null;
+  pendingThread: Thread | null;
   parentTitle: string | null;
   notice?: JSX.Element;
   onWheelForward?: ((e: WheelEvent) => void) | null;

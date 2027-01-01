@@ -2,7 +2,7 @@ import { makeToolCall } from "../../test/builders";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { asHostKey } from "../../lib/daemon/hostRef";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { flush as flushSync, flush, createRoot, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,7 +95,7 @@ function makeClient(items: (threadId: string) => readonly AgentTimelineItem[]) {
 function mount(opts: {
   client: RoutedRenDaemonClient;
   threadId: string;
-  status?: () => RenAgent["status"];
+  status?: () => Thread["status"];
   waiting?: () => WaitingActivity | null;
   bottomInset?: () => number;
   embedded?: boolean;
@@ -114,7 +114,7 @@ function mount(opts: {
         embedded={opts.embedded}
         client={opts.client}
         threadId={opts.threadId}
-        thread={{ status: opts.status?.() ?? "idle" } as RenAgent}
+        thread={{ status: opts.status?.() ?? "idle" } as Thread}
         waitingActivity={opts.waiting?.() ?? null}
         optimistic={opts.optimistic}
         onReadyChange={opts.onReadyChange}
@@ -309,7 +309,7 @@ describe("Timeline bottom space and node stability", () => {
   });
 
   it("applies dock clearance, renders dedicated bottom TurnStatusRow, keeps workingSlot 2-state, and updates aria-live without timer", async () => {
-    const [status, setStatus] = createSignal<RenAgent["status"]>("running");
+    const [status, setStatus] = createSignal<Thread["status"]>("running");
     const [waiting, setWaiting] = createSignal<WaitingActivity | null>(null);
     const [bottomInset, setBottomInset] = createSignal(108);
     const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
@@ -522,7 +522,7 @@ describe("Timeline bottom space and node stability", () => {
 
   it("keeps the exact same TurnStatusRow DOM node across ackSend, server user echo, and first tool call", async () => {
     const optimistic = createOptimisticStore();
-    const [status, setStatus] = createSignal<RenAgent["status"]>("idle");
+    const [status, setStatus] = createSignal<Thread["status"]>("idle");
     const client = makeClient(() => [{ type: "user_message", text: "Older", messageId: "u0" }]);
     mount({ client, threadId: "t-1", status, optimistic });
     await vi.waitFor(() => expect(host.textContent).toContain("Older"));
@@ -562,16 +562,16 @@ describe("Timeline bottom space and node stability", () => {
   });
 
   it("balances workingSlot using real resolveWaitingActivity across ordinary replies, error-tail turn_failed, and running-subagent completion", async () => {
-    const [status, setStatus] = createSignal<RenAgent["status"]>("running");
+    const [status, setStatus] = createSignal<Thread["status"]>("running");
     const [subagents, setSubagents] = createSignal<SidebarNode[]>([]);
-    const makeNode = (s: RenAgent["status"], children: SidebarNode[]): SidebarNode => {
+    const makeNode = (s: Thread["status"], children: SidebarNode[]): SidebarNode => {
       const thread = {
         id: "t-1",
         title: "parent",
         status: s,
         provider: "codex",
         model: "gpt-6.3-astra",
-      } as RenAgent;
+      } as Thread;
       const ownStatus = getThreadStatusKind(thread);
       return {
         thread,
@@ -635,7 +635,7 @@ describe("Timeline bottom space and node stability", () => {
         status: "running",
         provider: "codex",
         model: "gpt-6.3-astra",
-      } as RenAgent,
+      } as Thread,
       location: null,
       parentId: asHostKey("t-1"),
       contextLabel: null,

@@ -3,7 +3,7 @@ import { rowText } from "./builders";
 import { fakeRoutedClient } from "./fakeDaemon";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, vi } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../lib/daemon/domain";
 import { isTurnActive } from "../lib/daemon/threads";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../lib/daemon/daemon";
 import type {
@@ -55,7 +55,7 @@ export function mount(
     isCachedReady?: (threadId: string, page: CachedTimeline) => boolean;
     beforeWrite?: () => void;
     measure?: (items: readonly TimelineItem[]) => Promise<void>;
-    status?: (threadId: string | null) => RenAgent["status"] | null;
+    status?: (threadId: string | null) => Thread["status"] | null;
     connState?: () => DaemonConnState;
     hasBooted?: () => boolean;
     settled?: (threadId: string) => boolean;

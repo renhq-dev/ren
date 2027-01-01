@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
+import type { HostAdd, HostSummary, HostUpdate } from "../../lib/daemon/domain";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import HostsSettings, { type HostsSettingsData } from "../settings/HostsSettings";
 import { DialogHeader } from "../ui/DialogHeader";

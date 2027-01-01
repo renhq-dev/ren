@@ -3,7 +3,7 @@ import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscrip
 import { WAKE_PILL_RESERVE } from "./WakePill";
 import type { ComposerHandle } from "../../lib/shell/stageControls";
 import { createMemo, onCleanup, Show, useContext, untrack } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../../lib/daemon/domain";
 import Upload from "@lucide/solid/icons/upload";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { t } from "../../lib/i18n/runtime";
@@ -39,8 +39,8 @@ export type { ComposerHandle };
 
 export interface ComposerProps extends ComposerControllerProps {
   newThread: ReturnType<NewThreadStore["composerDraft"]>;
-  threads: readonly RenAgent[];
-  locations: readonly RenWorkspace[];
+  threads: readonly Thread[];
+  locations: readonly Location[];
   unreadThreadIds: ReadonlySet<string>;
   workingThreadIds: ReadonlySet<string>;
   waitingThreadIds?: ReadonlySet<string>;

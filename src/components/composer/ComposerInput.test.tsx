@@ -2,7 +2,7 @@ import type { ComposerInputHandle } from "../../lib/composer/composerController"
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../../lib/daemon/domain";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { createSkills, type SkillEntry } from "../../lib/composer/skills";
 import slash from "./SlashToken.module.css";
@@ -46,8 +46,8 @@ afterEach(() => {
 const mount = (
   entries: SkillEntry[] = [],
   initialText = "",
-  threads: RenAgent[] = [],
-  locations: RenWorkspace[] = [],
+  threads: Thread[] = [],
+  locations: Location[] = [],
   options: {
     listSkills?: () => Promise<SkillEntry[]>;
     readSentPrompts?: ReadSentPrompts;
@@ -116,7 +116,7 @@ it("pastes a newly available thread and file and submits through replacement cal
   const onCommit = vi.fn();
   const onFiles = vi.fn();
   const onSubmit = vi.fn();
-  view.setInputs({ threads: [{ id, title: "Review" } as RenAgent], onCommit, onFiles, onSubmit });
+  view.setInputs({ threads: [{ id, title: "Review" } as Thread], onCommit, onFiles, onSubmit });
   flush();
   const insert = vi.spyOn(document, "execCommand").mockImplementation((_command, _ui, value) => {
     view.textarea.value = value ?? "";
@@ -443,7 +443,7 @@ describe("ComposerInput mention list", () => {
       name: "ren",
       projectDisplayName: "ren",
       branch: "main",
-    } as RenWorkspace;
+    } as Location;
     const untitled = (id: string) =>
       ({
         id,
@@ -452,7 +452,7 @@ describe("ComposerInput mention list", () => {
         status: "idle",
         workspaceId: "ws-1",
         cwd: "/ren",
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const view = mount(
       [],
       "",
@@ -482,7 +482,7 @@ describe("ComposerInput mention keys", () => {
       name: "ren",
       projectDisplayName: "ren",
       branch: "main",
-    } as RenWorkspace;
+    } as Location;
     const agent = (id: string, title: string) =>
       ({
         id,
@@ -491,7 +491,7 @@ describe("ComposerInput mention keys", () => {
         status: "idle",
         workspaceId: "ws-1",
         cwd: "/ren",
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const view = mount(
       [],
       "",
@@ -542,7 +542,7 @@ describe("ComposerInput mention keys", () => {
       name: "ren",
       projectDisplayName: "ren",
       branch: "main",
-    } as RenWorkspace;
+    } as Location;
     const agent = (id: string, title: string) =>
       ({
         id,
@@ -551,7 +551,7 @@ describe("ComposerInput mention keys", () => {
         status: "idle",
         workspaceId: "ws-1",
         cwd: "/ren",
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const view = mount(
       [],
       "",
@@ -685,7 +685,7 @@ describe("ComposerInput mention keys", () => {
         name: project,
         projectDisplayName: project,
         branch: "main",
-      }) as RenWorkspace;
+      }) as Location;
     const agent = (id: string, workspaceId: string) =>
       ({
         id,
@@ -694,7 +694,7 @@ describe("ComposerInput mention keys", () => {
         status: "idle",
         workspaceId,
         cwd: `/${workspaceId}`,
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const view = mount(
       [],
       "",
@@ -737,7 +737,7 @@ describe("ComposerInput mention keys", () => {
       name: "ren",
       projectDisplayName: "ren",
       branch: "main",
-    } as RenWorkspace;
+    } as Location;
     const agent = (id: string, title: string) =>
       ({
         id,
@@ -746,7 +746,7 @@ describe("ComposerInput mention keys", () => {
         status: "idle",
         workspaceId: "ws-1",
         cwd: "/ren",
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const view = mount([], "", [agent("aaaa1111-0000-4000-8000-000000000001", "Alpha")], [ws]);
     view.textarea.focus();
     view.textarea.value = "@";
@@ -802,7 +802,7 @@ describe("ComposerInput mention highlight", () => {
         status: "idle",
         workspaceId: "ws-1",
         cwd: "/ren",
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const view = mount(
       [],
       "",
@@ -810,7 +810,7 @@ describe("ComposerInput mention highlight", () => {
         agent("aaaa1111-0000-4000-8000-000000000001", "Adam"),
         agent("bbbb2222-0000-4000-8000-000000000002", "Alpha"),
       ],
-      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as RenWorkspace],
+      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as Location],
     );
     const type = (value: string) => {
       view.textarea.value = value;
@@ -841,12 +841,12 @@ describe("ComposerInput mention dismissal", () => {
       status: "idle",
       workspaceId: "ws-1",
       cwd: "/ren",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const view = mount(
       [],
       "",
       [thread],
-      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as RenWorkspace],
+      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as Location],
     );
     const type = (value: string) => {
       view.textarea.value = value;
@@ -891,12 +891,12 @@ describe("ComposerInput mention dismissal", () => {
       status: "idle",
       workspaceId: "ws-1",
       cwd: "/ren",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const view = mount(
       [],
       "",
       [thread],
-      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as RenWorkspace],
+      [{ id: "ws-1", name: "ren", projectDisplayName: "ren" } as Location],
     );
     view.textarea.focus();
     view.textarea.value = "@zzz";

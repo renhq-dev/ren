@@ -8,7 +8,7 @@ import {
   Show,
 } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
@@ -89,7 +89,7 @@ function mountThread(initial: string, api = client) {
         client={threadId() === "offline" ? null : api}
         hostOffline={threadId() === "offline" ? "Host offline" : null}
         threadId={threadId()}
-        thread={{ status: "idle" } as RenAgent}
+        thread={{ status: "idle" } as Thread}
         creating={false}
         creatingStatus={null}
         optimistic={createOptimisticStore()}
@@ -303,7 +303,7 @@ it("stays silent on bare visibilitychange and still catches up on subscription_r
       <Timeline
         client={localClient}
         threadId="loaded"
-        thread={{ status: "idle" } as RenAgent}
+        thread={{ status: "idle" } as Thread}
         creating={false}
         creatingStatus={null}
         optimistic={createOptimisticStore()}
@@ -475,7 +475,7 @@ it("binds the bottom anchor once and survives sibling search effects landing ahe
           <Timeline
             client={client}
             threadId="loaded"
-            thread={{ status: "idle" } as RenAgent}
+            thread={{ status: "idle" } as Thread}
             creating={false}
             creatingStatus={null}
             optimistic={createOptimisticStore()}

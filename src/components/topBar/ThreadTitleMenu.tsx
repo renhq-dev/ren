@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import { crossHostLabel } from "../../lib/daemon/hostRef";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
@@ -21,7 +21,7 @@ import styles from "./ThreadTitleMenu.module.css";
 const TITLE_MENU_FOCUS = [MENU_ITEMS];
 
 interface ThreadTitleMenuProps {
-  thread: RenAgent;
+  thread: Thread;
   projectLabel?: string | null | undefined;
   isSubagent: boolean;
   parentTitle?: string | null;

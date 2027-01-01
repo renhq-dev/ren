@@ -1,6 +1,6 @@
 import { flush as flushSync, createEffect, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftSidebarInfo } from "../../lib/locations/newThreadSidebar";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
@@ -264,7 +264,7 @@ describe("RightSidebarButton", () => {
               setBarPopoverOpen: (_name: string, next: boolean) => setOpen(next),
             } as unknown as ShellLayout
           }
-          thread={{ id: "t1" } as RenAgent}
+          thread={{ id: "t1" } as Thread}
           rightSidebar={{
             host: () => null,
             remote: () => false,
@@ -329,7 +329,7 @@ describe("RightSidebarButton", () => {
       status: "idle",
       labels: {},
       pendingPermissions: [],
-    } as unknown as RenAgent;
+    } as unknown as Thread;
 
     dispose?.();
     dispose = render(

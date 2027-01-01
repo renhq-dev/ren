@@ -1,7 +1,7 @@
 import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
-import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import type { Thread, ThreadBackgroundWorkItem } from "../../lib/daemon/domain";
 import { t } from "../../lib/i18n/runtime";
 import { PEER_RECONNECT_NOTICE_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
@@ -41,7 +41,7 @@ const thread = {
   status: "idle",
   provider: "claude",
   model: "claude-fable-5-2",
-} as unknown as RenAgent;
+} as unknown as Thread;
 
 const baseLoc: ThreadLocationInfo = {
   kind: "worktree",
@@ -143,7 +143,7 @@ it("does not revisit the row style when a subagent snapshot is refreshed", () =>
 
 function mount(
   opts: {
-    thread?: () => RenAgent | null;
+    thread?: () => Thread | null;
     selectedThreadId?: () => string | null;
     loc?: Partial<ThreadLocationInfo> | (() => Partial<ThreadLocationInfo>);
     changes?: () => ChangesLine;
@@ -465,7 +465,7 @@ describe("RightSidebar", () => {
       canStop: true,
     };
     const provider = { ...item, id: "provider:heartbeat:h1", description: "Wait", canStop: false };
-    const [bgItems, setItems] = createSignal<RenAgentBackgroundWorkItem[]>([item, provider]);
+    const [bgItems, setItems] = createSignal<ThreadBackgroundWorkItem[]>([item, provider]);
     const onOpenHeartbeat = vi.fn();
     const stopWork = vi.fn();
     mount({ freezeOrder: true, activity: { bgItems, stopWork }, onOpenHeartbeat });
@@ -985,7 +985,7 @@ describe("RightSidebar", () => {
   });
 
   it("preserves the PR worktreeBase icon and disabled rows across RightSidebarContent Draft -> Creating -> Ready", async () => {
-    const [currentThread, setCurrentThread] = createSignal<RenAgent | null>(null);
+    const [currentThread, setCurrentThread] = createSignal<Thread | null>(null);
     const [newThreadOpen, setNewThreadOpen] = createSignal(true);
     const draftLoc: ThreadLocationInfo = {
       ...baseLoc,
@@ -1122,7 +1122,7 @@ describe("RightSidebar", () => {
       open,
     });
     await store.reload();
-    const [current, setCurrent] = createSignal<RenAgent | null>(null);
+    const [current, setCurrent] = createSignal<Thread | null>(null);
     mount({
       thread: current,
       draftTarget: { provider: "claude", model: "claude-fable-5-2" },
@@ -1425,7 +1425,7 @@ describe("RightSidebar", () => {
     const onSelectThread = vi.fn();
     const onPeekThread = vi.fn();
     const onAct = vi.fn();
-    const [current, setCurrent] = createSignal<RenAgent | null>(thread);
+    const [current, setCurrent] = createSignal<Thread | null>(thread);
     const rootNode: SidebarNode = {
       thread,
       location: null,
@@ -1587,7 +1587,7 @@ describe("RightSidebar", () => {
       makeNode("sib-a", "Alpha", "idle"),
       makeNode("sib-b", "Beta", "idle"),
     ]);
-    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([
+    const [bgItems, setBgItems] = createSignal<ThreadBackgroundWorkItem[]>([
       {
         id: "bg-1",
         kind: "shell",
@@ -1842,7 +1842,7 @@ describe("RightSidebar", () => {
       makeNode("sib-a", "Alpha", "idle"),
       makeNode("sib-b", "Beta", "idle"),
     ]);
-    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([
+    const [bgItems, setBgItems] = createSignal<ThreadBackgroundWorkItem[]>([
       {
         id: "bg-1",
         kind: "shell",

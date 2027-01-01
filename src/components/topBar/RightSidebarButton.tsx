@@ -1,5 +1,5 @@
 import { createMemo, Match, Switch } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import PanelRight from "@lucide/solid/icons/panel-right";
 import { t } from "../../lib/i18n/runtime";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
@@ -26,7 +26,7 @@ export interface RightSidebarButtonProps {
     | "barPopoverReturnFocus"
     | "setBarPopoverOpen"
   >;
-  thread: RenAgent | null;
+  thread: Thread | null;
   rightSidebar: RightSidebarContentProps["rightSidebar"];
   held: boolean;
   sameWorktreeThreads: readonly SidebarNode[];

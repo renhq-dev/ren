@@ -1,6 +1,6 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createMemo, Errored, For, Match, Show, Switch, untrack, useContext } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { reportActionFailure } from "../../lib/actionFailure";
 import { t } from "../../lib/i18n/runtime";
@@ -83,8 +83,8 @@ export interface TimelineRowProps {
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
   client?: RoutedRenDaemonClient | null;
-  threads?: readonly RenAgent[] | undefined;
-  mentionThreads?: readonly Pick<RenAgent, "id">[];
+  threads?: readonly Thread[] | undefined;
+  mentionThreads?: readonly Pick<Thread, "id">[];
   skills?: readonly SkillEntry[] | null;
   isTurnStart?: boolean;
   isTurnEnd?: boolean;

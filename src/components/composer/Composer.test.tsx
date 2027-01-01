@@ -4,8 +4,8 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/inputGuards";
-import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
-import type { RenAgent } from "@ren/client";
+import { DaemonConnectionError } from "../../lib/daemon/client";
+import type { Thread } from "../../lib/daemon/domain";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { createComposerDock } from "../../lib/composer/composerDock";
@@ -77,8 +77,8 @@ afterEach(() => {
 
 function mountComposer(
   opts: {
-    thread?: RenAgent | null;
-    threads?: RenAgent[];
+    thread?: Thread | null;
+    threads?: Thread[];
     client?: RoutedRenDaemonClient;
     optimistic?: ReturnType<typeof createOptimisticStore>;
     draft?: ComposerProps["newThread"];
@@ -144,7 +144,7 @@ describe("Composer", () => {
           model: "haiku",
           cwd: "/repo",
           status: running() ? "running" : "idle",
-        } as RenAgent;
+        } as Thread;
       },
       get draft() {
         return draft();
@@ -187,7 +187,7 @@ describe("Composer", () => {
         status: "running",
         thinkingOptionId: "persistent",
         effectiveThinkingOptionId: "persistent",
-      } as RenAgent,
+      } as Thread,
     });
     const input = container.querySelector("textarea")!;
     const queueButton = () =>
@@ -234,9 +234,9 @@ describe("Composer", () => {
       cwd: "/repo",
       pendingPermissions: [],
       labels: {},
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const [draft, setDraft] = createSignal<ComposerProps["newThread"]>(null);
-    const [thread, setThread] = createSignal<RenAgent | null>(null);
+    const [thread, setThread] = createSignal<Thread | null>(null);
     const [creating, setCreating] = createSignal(false);
     const submit = vi.fn(
       () => (
@@ -403,7 +403,7 @@ describe("Composer", () => {
   );
 
   it("handles pending harness switch cancel/send/mid-switch lock, missing permissions Choose focus, and queued switch behind prompts", async () => {
-    const mkThread = (patch: Partial<RenAgent> = {}) =>
+    const mkThread = (patch: Partial<Thread> = {}) =>
       ({
         id: "t1",
         provider: "claude",
@@ -415,7 +415,7 @@ describe("Composer", () => {
         pendingPermissions: [],
         labels: {},
         ...patch,
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const strip = () => host!.querySelector('[role="status"][data-tooltip]')?.textContent ?? null;
     const pick = (tab: string, model: string) => {
       host!.querySelector<HTMLButtonElement>('form button[data-picker-trigger="model"]')!.click();
@@ -482,7 +482,7 @@ describe("Composer", () => {
             actions: [{ id: "allow", label: "Allow", behavior: "allow", variant: "primary" }],
           },
         ],
-      } as unknown as Partial<RenAgent>),
+      } as unknown as Partial<Thread>),
       catalog: [entry("claude", "Claude"), entry("codex", "Codex")],
     });
     pick("Codex", "Codex M");
@@ -502,7 +502,7 @@ describe("Composer", () => {
       cwd: "/repo",
       pendingPermissions: [],
       labels: {},
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const el = mountComposer({
       thread,
       catalog: [entry("claude", "Claude")] as unknown as ComposerProps["harnessCatalog"],
@@ -574,7 +574,7 @@ describe("Composer", () => {
       pendingPermissions: [
         { id: "p-held", provider: "claude", name: "AskUserQuestion", kind: "question", input },
       ],
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const el = mountComposer({ thread, client, held });
     const answer = await vi.waitFor(() => {
       const field = el.querySelector<HTMLInputElement>('input[aria-label^="Other answer"]');
@@ -608,7 +608,7 @@ describe("Composer", () => {
       cwd: "/repo",
       pendingPermissions: [],
       labels: {},
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const handles: Parameters<NonNullable<ComposerProps["handleRef"]>>[0][] = [];
     const onHeightChange = vi.fn();
     mountComposer({ thread, onHeightChange, handleRef: (handle) => handles.push(handle) });
@@ -643,7 +643,7 @@ describe("Composer", () => {
         status: "idle",
         pendingPermissions: [],
         labels: {},
-      } as unknown as RenAgent,
+      } as unknown as Thread,
       handleRef: (value) => {
         if (value) handle = value;
       },
@@ -678,7 +678,7 @@ describe("Composer", () => {
           status: "idle",
           pendingPermissions: [],
           labels: {},
-        } as unknown as RenAgent;
+        } as unknown as Thread;
       },
       handleRef: (value) => {
         if (value) handle = value;
@@ -708,7 +708,7 @@ describe("Composer", () => {
       pendingPermissions: [],
       labels: {},
       lastUsage: { contextWindowMaxTokens: 200_000, contextWindowUsedTokens: 90_000 },
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     mountComposer({ thread, catalog: [entry("claude", "Claude")] });
     expect(host!.querySelector('button[aria-label^="Context:"]')).toBeNull();
   });
@@ -725,7 +725,7 @@ describe("Composer", () => {
         pendingPermissions: [],
         labels: {},
         ...patch,
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const child = thread({ id: "child", title: "QA sweep" });
     const parent = thread({
       id: "parent",
@@ -773,7 +773,7 @@ describe("Composer", () => {
         labels: {},
         archivedAt: null,
         ...patch,
-      } as unknown as RenAgent;
+      } as unknown as Thread;
       const el = mountComposer({
         thread,
         latestReply: { threadId: "t-prediction", turnKey: "ep-1:4" },
@@ -802,7 +802,7 @@ describe("Composer", () => {
       cwd: "/repo",
       pendingPermissions: [],
       labels: {},
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const animations: {
       keyframes: Keyframe[];
       onfinish: (() => void) | null;
@@ -826,7 +826,7 @@ describe("Composer", () => {
     const [draft, setDraft] = createSignal<ComposerProps["newThread"]>(
       newThreadDraft(() => new Promise<void>(() => {})),
     );
-    const [thread, setThread] = createSignal<RenAgent | null>(null);
+    const [thread, setThread] = createSignal<Thread | null>(null);
     const [creating, setCreating] = createSignal(false);
     const [lift, setLift] = createSignal(240);
     let arm: (() => void) | null = null;
@@ -936,11 +936,11 @@ describe("Composer", () => {
       cwd: "/repo",
       pendingPermissions: [],
       labels: {},
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const [draft, setDraft] = createSignal<ComposerProps["newThread"]>(
       newThreadDraft(() => new Promise<void>(() => {})),
     );
-    const [thread, setThread] = createSignal<RenAgent | null>(null);
+    const [thread, setThread] = createSignal<Thread | null>(null);
     const [creating, setCreating] = createSignal(false);
     const [anchor, setAnchor] = createSignal<{ top: number; lift: number } | null>({
       top: 420,
@@ -1028,7 +1028,7 @@ describe("Composer", () => {
       cwd: "/repo",
       pendingPermissions: [],
       labels: {},
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const el = mountComposer({
       thread,
       catalog: [entry("claude", "Claude"), entry("codex", "Codex")],
@@ -1157,7 +1157,7 @@ describe("Composer", () => {
       pendingPermissions: [],
       labels: {},
       archivedAt: null,
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const el = mountComposer({
       thread,
       catalog: [entry("claude", "Claude")],
@@ -1242,7 +1242,7 @@ describe("Composer", () => {
       cwd: "/repo",
       pendingPermissions: [],
       labels: {},
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const onHeightChange = vi.fn();
     mountComposer({ thread, onHeightChange });
     expect(onHeightChange).not.toHaveBeenCalled();
@@ -1360,10 +1360,10 @@ describe("Composer", () => {
         cwd: "/repo",
         pendingPermissions: [],
         labels: {},
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const t1 = mkThread("t-flush-1", "First");
     const t2 = mkThread("t-flush-2", "Other");
-    const [thread, setThread] = createSignal<RenAgent | null>(t1);
+    const [thread, setThread] = createSignal<Thread | null>(t1);
     const onHeightChange = vi.fn();
     let handle: Parameters<NonNullable<ComposerProps["handleRef"]>>[0] = null;
 
@@ -1485,7 +1485,7 @@ describe("Composer", () => {
       status: "idle",
       title: "Fitness",
       cwd: "/repo",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
 
     const container = mountComposer({
       thread,
@@ -1566,7 +1566,7 @@ describe("Composer", () => {
       status: "idle",
       title: "Focus check",
       cwd: "/repo",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
 
     const container = mountComposer({
       thread,
@@ -1646,7 +1646,7 @@ describe("Composer", () => {
       status: "idle",
       title: "Locale thread",
       cwd: "/repo",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
 
     const container = mountComposer({
       thread,
@@ -1707,7 +1707,7 @@ describe("Composer", () => {
       status: "idle",
       title: "Dictation dismiss check",
       cwd: "/repo",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
 
     const prevSecure = Object.getOwnPropertyDescriptor(window, "isSecureContext");
     const prevMediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
@@ -1814,7 +1814,7 @@ describe("Composer", () => {
       status: "idle",
       title: "Visual draft",
       cwd: "/repo",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const alphaId = "00010000-0000-4000-8000-0000000000aa";
     const alphaThread = {
       id: alphaId,
@@ -1823,8 +1823,8 @@ describe("Composer", () => {
       status: "idle",
       title: "Alpha",
       cwd: "/repo",
-    } as unknown as RenAgent;
-    const [thread, setThread] = createSignal<RenAgent | null>(active);
+    } as unknown as Thread;
+    const [thread, setThread] = createSignal<Thread | null>(active);
     const [held, setHeld] = createSignal(false);
     const [connState, setConnState] = createSignal<"connected" | "reconnecting" | "error">(
       "connected",
@@ -1897,7 +1897,7 @@ describe("Composer", () => {
       expect(handle!.appendDraft("t-draft", "blocked while held")).toBe(false);
       setHeld(false);
 
-      setThread({ ...active, archivedAt: "2026-01-01T00:00:00Z" } as unknown as RenAgent);
+      setThread({ ...active, archivedAt: "2026-01-01T00:00:00Z" } as unknown as Thread);
       flush();
       expect(handle!.canAppendDraft("t-draft", "blocked when archived")).toBe(false);
       expect(handle!.appendDraft("t-draft", "blocked when archived")).toBe(false);

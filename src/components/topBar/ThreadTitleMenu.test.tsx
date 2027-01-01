@@ -1,7 +1,7 @@
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setLocale } from "../../lib/i18n/runtime";
@@ -39,7 +39,7 @@ describe("ThreadTitleMenu", () => {
     dispose = render(
       () => (
         <ThreadTitleMenu
-          thread={{ id: "t1", status: "idle", title: "Fix focus" } as RenAgent}
+          thread={{ id: "t1", status: "idle", title: "Fix focus" } as Thread}
           isSubagent={false}
           sidebarState={DEFAULT_SIDEBAR_STATE}
           actions={actions}
@@ -113,7 +113,7 @@ describe("ThreadTitleMenu", () => {
     dispose = render(
       () => (
         <ThreadTitleMenu
-          thread={{ id: "retry", status: "idle", title: "retry-spec" } as RenAgent}
+          thread={{ id: "retry", status: "idle", title: "retry-spec" } as Thread}
           isSubagent
           parentTitle="oauth-tests"
           sidebarState={DEFAULT_SIDEBAR_STATE}
@@ -158,7 +158,7 @@ describe("ThreadTitleMenu", () => {
             value={{ ...defaultHostRuntime, hostLabel: (hostId) => hostId ?? "MBP" }}
           >
             <ThreadTitleMenu
-              thread={{ id, status: "idle", title: "profile" } as RenAgent}
+              thread={{ id, status: "idle", title: "profile" } as Thread}
               isSubagent
               parentTitle="animation"
               returnTarget={{ id: parentId, title: "animation", source: "parent" }}
@@ -203,7 +203,7 @@ describe("ThreadTitleMenu", () => {
     dispose = render(
       () => (
         <ThreadTitleMenu
-          thread={{ id: "retry", status: "idle", title: "retry-spec" } as RenAgent}
+          thread={{ id: "retry", status: "idle", title: "retry-spec" } as Thread}
           isSubagent
           parentTitle="oauth-tests"
           returnTarget={returnTarget()}
@@ -267,7 +267,7 @@ describe("ThreadTitleMenu", () => {
     dispose = render(
       () => (
         <ThreadTitleMenu
-          thread={{ id: "t1", status: "idle", title: "Refactor daemon sync" } as RenAgent}
+          thread={{ id: "t1", status: "idle", title: "Refactor daemon sync" } as Thread}
           projectLabel="ren"
           isSubagent={Boolean(parentTitle())}
           parentTitle={parentTitle()}

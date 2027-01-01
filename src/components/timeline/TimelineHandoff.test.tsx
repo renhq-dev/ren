@@ -1,7 +1,7 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { toTimelineItem } from "../../lib/timeline/timeline";
@@ -74,13 +74,13 @@ describe("Timeline new-thread handoff", () => {
       ),
     });
     const [creating, setCreating] = createSignal(true);
-    const [status, setStatus] = createSignal<RenAgent["status"]>("initializing");
+    const [status, setStatus] = createSignal<Thread["status"]>("initializing");
     dispose = render(
       () => (
         <Timeline
           client={client}
           threadId="t1"
-          thread={{ status: status() } as RenAgent}
+          thread={{ status: status() } as Thread}
           creating={creating()}
           creatingStatus={creating() ? { kind: "creating_worktree" } : null}
           optimistic={optimistic}
@@ -116,13 +116,13 @@ describe("Timeline new-thread handoff", () => {
 
   it("keeps the quiet entrance when create finishes without a pre-seeded optimistic message", async () => {
     const [creating, setCreating] = createSignal(true);
-    const [status, setStatus] = createSignal<RenAgent["status"]>("initializing");
+    const [status, setStatus] = createSignal<Thread["status"]>("initializing");
     dispose = render(
       () => (
         <Timeline
           client={client}
           threadId="t2"
-          thread={{ status: status() } as RenAgent}
+          thread={{ status: status() } as Thread}
           creating={creating()}
           creatingStatus={creating() ? { kind: "creating_worktree" } : null}
           connState="connected"
@@ -177,13 +177,13 @@ describe("Timeline new-thread handoff", () => {
       ),
     });
     const [creating, setCreating] = createSignal(true);
-    const [status, setStatus] = createSignal<RenAgent["status"]>("initializing");
+    const [status, setStatus] = createSignal<Thread["status"]>("initializing");
     dispose = render(
       () => (
         <Timeline
           client={slowClient}
           threadId="t3"
-          thread={{ status: status() } as RenAgent}
+          thread={{ status: status() } as Thread}
           creating={creating()}
           creatingStatus={creating() ? { kind: "creating_worktree" } : null}
           optimistic={optimistic}
@@ -270,14 +270,14 @@ describe("Timeline new-thread handoff", () => {
       id: "t4",
       status: "initializing",
       capabilities: { supportsRewindConversation: true },
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const realThread = {
       id: "t4",
       status: "idle",
       capabilities: { supportsRewindConversation: true },
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const [creating, setCreating] = createSignal(true);
-    const [threads, setThreads] = createSignal<RenAgent[]>([]);
+    const [threads, setThreads] = createSignal<Thread[]>([]);
     dispose = render(
       () => (
         <Timeline

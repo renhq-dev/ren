@@ -2,7 +2,7 @@ import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenProject } from "@ren/client";
+import type { Project } from "../../lib/daemon/domain";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import {
@@ -24,7 +24,7 @@ vi.mock("../../lib/harnesses/harnesses", () => ({
   hostHarnessCatalog: () => ({ getCached: () => [], load: async () => null }),
 }));
 
-const ren = (): RenProject => ({
+const ren = (): Project => ({
   projectId: "p1",
   projectDisplayName: "ren",
   projectRootPath: "/ren",
@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 function mount(remote = false) {
-  const [projects, setProjects] = createSignal<RenProject[]>([ren()]);
+  const [projects, setProjects] = createSignal<Project[]>([ren()]);
   const [connState, setConnState] = createSignal<DaemonConnState>("connected");
   const listed = vi.fn();
   const configReads = vi.fn();
@@ -259,7 +259,7 @@ describe("ProjectsSettings", () => {
       projectDisplayName: "gpu-lab",
       projectRootPath: "/lab",
       projectKind: "git",
-    } as RenProject;
+    } as Project;
     for (let i = 0; i < 5; i++) {
       push!({
         type: "project.update",
@@ -514,7 +514,7 @@ describe("ProjectsSettings", () => {
     const prevScrollIntoView = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = scrollIntoView;
     try {
-      const [list, setList] = createSignal<RenProject[]>([
+      const [list, setList] = createSignal<Project[]>([
         ren(),
         {
           ...ren(),

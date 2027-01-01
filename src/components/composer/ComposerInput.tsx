@@ -11,7 +11,7 @@ import {
   untrack,
   useContext,
 } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../../lib/daemon/domain";
 import ArrowRightToLine from "@lucide/solid/icons/arrow-right-to-line";
 import { t } from "../../lib/i18n/runtime";
 import { predictionActionForKey, submitModeForKey } from "../../lib/composer/composerKeys";
@@ -87,8 +87,8 @@ interface ComposerInputProps extends DraftContent {
   hostId?: string | null;
   draftMode: boolean;
   focusKey: number;
-  threads: readonly RenAgent[];
-  locations: readonly RenWorkspace[];
+  threads: readonly Thread[];
+  locations: readonly Location[];
   unreadThreadIds: ReadonlySet<string>;
   workingThreadIds: ReadonlySet<string>;
   waitingThreadIds?: ReadonlySet<string> | undefined;

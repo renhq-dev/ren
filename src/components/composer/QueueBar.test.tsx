@@ -1,7 +1,7 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createRoot, createRenderEffect, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueueBarController } from "../../lib/composer/queueBarController";
 import type { QueueExit } from "../../lib/composer/queueRows";
@@ -9,7 +9,7 @@ import { collectMediaViewerGallery } from "../../lib/media/mediaViewerGallery";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
 import { stubMatchMedia } from "../../test/domStubs";
 
-const item = (id: string): RenAgentQueueItem => ({
+const item = (id: string): ThreadQueueItem => ({
   id,
   seq: 1,
   enqueuedAt: "2026-12-14T00:00:00.000Z",
@@ -20,7 +20,7 @@ const item = (id: string): RenAgentQueueItem => ({
 });
 
 const queueOf = (
-  items: () => RenAgentQueueItem[],
+  items: () => ThreadQueueItem[],
   patch: Partial<QueueBarProps["queue"]> = {},
 ): QueueBarProps["queue"] => ({
   items,
@@ -144,7 +144,7 @@ describe("QueueBar while a prompt is pending", () => {
 
 describe("QueueBar message from an archived sender", () => {
   it("shows the sender's title when the queued message has none", async () => {
-    const queued: RenAgentQueueItem = {
+    const queued: ThreadQueueItem = {
       ...item("q1"),
       sender: { kind: "agent_message", agentId: "s1" },
     };
@@ -290,7 +290,7 @@ describe("QueueBar Remove", () => {
   it("opens queued message menu with instantOpen and closes immediately on confirmed withdrawal", () => {
     vi.useFakeTimers();
     try {
-      const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1")]);
+      const [items, setItems] = createSignal<ThreadQueueItem[]>([item("q1")]);
       const withdraw = vi.fn(async (id: string) => {
         setItems((prev) => prev.filter((entry) => entry.id !== id));
       });
@@ -384,7 +384,7 @@ describe("QueueBar Remove", () => {
 
 describe("QueueBar queued switch", () => {
   it("names the target model beside the harness and tags the alternate account once", () => {
-    const queued: RenAgentQueueItem = {
+    const queued: ThreadQueueItem = {
       ...item("s1"),
       providerSwitch: { provider: "claude-alt", model: "claude-opus-5-5" },
     };
@@ -457,7 +457,7 @@ describe("QueueBar floating expanded deck", () => {
   });
 
   it("locks the outer slot height on expand and clears it on collapse and auto-collapse", () => {
-    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a"), item("b"), item("c")]);
+    const [items, setItems] = createSignal<ThreadQueueItem[]>([item("a"), item("b"), item("c")]);
     dispose = render(
       () => (
         <QueueBar
@@ -522,7 +522,7 @@ describe("QueueBar floating expanded deck", () => {
   });
 
   it("restores focus on keyboard Collapse stack and hands focus to the next row or composer on removal without stealing external focus", async () => {
-    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a"), item("b")]);
+    const [items, setItems] = createSignal<ThreadQueueItem[]>([item("a"), item("b")]);
     const main = document.createElement("main");
     const composer = document.createElement("textarea");
     const other = document.createElement("button");
@@ -596,7 +596,7 @@ describe("QueueBar floating expanded deck", () => {
   it("hands off focus when narrow menu removal finishes synchronously and when async withdrawal blurs a disabled button", async () => {
     vi.useFakeTimers();
     try {
-      const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a"), item("b")]);
+      const [items, setItems] = createSignal<ThreadQueueItem[]>([item("a"), item("b")]);
       const main = document.createElement("main");
       const composer = document.createElement("textarea");
       const slot = document.createElement("div");
@@ -677,7 +677,7 @@ describe("QueueBar floating expanded deck", () => {
   });
 
   it("clears pending focus ownership when withdrawal fails internally so later dispatch does not steal focus", async () => {
-    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a")]);
+    const [items, setItems] = createSignal<ThreadQueueItem[]>([item("a")]);
     const main = document.createElement("main");
     const composer = document.createElement("textarea");
     const slot = document.createElement("div");
@@ -725,7 +725,7 @@ describe("QueueBar floating expanded deck", () => {
 describe("QueueBar media attachment chips", () => {
   it("renders local queued videos as playable media viewer chips alongside images and falls back on remote threads", () => {
     const [threadId, setThreadId] = createSignal("t1");
-    const queued: RenAgentQueueItem = {
+    const queued: ThreadQueueItem = {
       ...item("q-media"),
       text: "Check these",
       attachments: [
@@ -799,8 +799,8 @@ describe("QueueBar media attachment chips", () => {
 describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm announcement", () => {
   it("blocks held-Enter cascade on Send now while keeping neighbor focus handoff", async () => {
     stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
-    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1"), item("q2")]);
-    const sendNow = vi.fn(async (target: RenAgentQueueItem) => {
+    const [items, setItems] = createSignal<ThreadQueueItem[]>([item("q1"), item("q2")]);
+    const sendNow = vi.fn(async (target: ThreadQueueItem) => {
       setItems((prev) => prev.filter((entry) => entry.id !== target.id));
     });
     dispose = render(
@@ -1043,7 +1043,7 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
   });
 
   it("keeps Send now and Edit slots mounted and disabled when the lead item enters dispatching", () => {
-    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1"), item("q2")]);
+    const [items, setItems] = createSignal<ThreadQueueItem[]>([item("q1"), item("q2")]);
     dispose = render(
       () => (
         <QueueBar

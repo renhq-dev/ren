@@ -1,4 +1,4 @@
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../lib/daemon/domain";
 import type { AgentTimelineItem, ToolCallTimelineItem } from "@ren/protocol/agent-types";
 import type { ModelOption } from "../lib/harnesses/models";
 import type {
@@ -10,7 +10,7 @@ import type {
 
 const AT = "2026-12-14T10:00:00.000Z";
 
-export const makeThread = (id: string, overrides: Partial<RenAgent> = {}): RenAgent =>
+export const makeThread = (id: string, overrides: Partial<Thread> = {}): Thread =>
   ({
     id,
     title: id,
@@ -21,12 +21,9 @@ export const makeThread = (id: string, overrides: Partial<RenAgent> = {}): RenAg
     labels: {},
     pendingPermissions: [],
     ...overrides,
-  }) as RenAgent;
+  }) as Thread;
 
-export const makeProject = (
-  projectId: string,
-  overrides: Partial<RenProject> = {},
-): RenProject => ({
+export const makeProject = (projectId: string, overrides: Partial<Project> = {}): Project => ({
   projectId,
   projectDisplayName: projectId,
   projectRootPath: `/Users/h/${projectId}`,
@@ -34,7 +31,7 @@ export const makeProject = (
   ...overrides,
 });
 
-export const makeLocation = (id: string, overrides: Partial<RenWorkspace> = {}): RenWorkspace =>
+export const makeLocation = (id: string, overrides: Partial<Location> = {}): Location =>
   ({
     id,
     name: id,
@@ -46,7 +43,7 @@ export const makeLocation = (id: string, overrides: Partial<RenWorkspace> = {}):
     workspaceDirectory: `/Users/h/worktrees/${id}`,
     branch: id,
     ...overrides,
-  }) as RenWorkspace;
+  }) as Location;
 
 export const makeModel = (id: string, label = id): ModelOption => ({
   id,

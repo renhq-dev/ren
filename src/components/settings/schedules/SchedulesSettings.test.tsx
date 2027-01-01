@@ -1,4 +1,4 @@
-import type { RenProject } from "@ren/client";
+import type { Project } from "../../../lib/daemon/domain";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sortSchedules, type Schedule } from "../../../lib/settings/schedules";
@@ -47,7 +47,7 @@ afterEach(() => {
 
 function mountSchedules(
   initial: readonly Schedule[],
-  opts: { hostId?: string | null; projects?: readonly RenProject[] } = {},
+  opts: { hostId?: string | null; projects?: readonly Project[] } = {},
 ) {
   const [schedules, setSchedules] = createSignal<readonly Schedule[] | null>(
     sortSchedules(initial),
@@ -272,7 +272,7 @@ describe("SchedulesSettings stable ordering and error placement", () => {
       projectRootPath: "/Users/alice/notes",
       projectDisplayName: "notes",
       projectKind: "directory",
-    } as RenProject;
+    } as Project;
     const { view: mounted } = mountSchedules([noteSchedule], { projects: [project] });
 
     const row = mounted.container.querySelector<HTMLButtonElement>(

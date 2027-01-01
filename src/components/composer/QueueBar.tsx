@@ -1,6 +1,6 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createMemo, Errored, Show, useContext } from "solid-js";
-import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import type { Thread, ThreadQueueItem } from "../../lib/daemon/domain";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import Clock from "@lucide/solid/icons/clock";
 import Ellipsis from "@lucide/solid/icons/ellipsis";
@@ -72,18 +72,18 @@ export interface QueueBarProps extends AccessorValues<
   QueueBarOptions,
   "client" | "clientEpoch" | "threadId" | "connState"
 > {
-  threads: readonly RenAgent[];
+  threads: readonly Thread[];
   locked?: boolean;
   queue: QueueBarQueue;
   harnessCatalog?: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
 }
 
-function isDispatching(item: RenAgentQueueItem): boolean {
+function isDispatching(item: ThreadQueueItem): boolean {
   return item.state === "dispatching";
 }
 
-function queueCue(item: RenAgentQueueItem): string {
+function queueCue(item: ThreadQueueItem): string {
   if (isDispatching(item)) return t("composer.queue.sending");
   return item.held ? t("composer.queue.held") : t("composer.queue.afterTurn");
 }

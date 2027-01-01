@@ -1,7 +1,7 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
 import { createMemo, createSignal, lazy, Match, Show, Switch, untrack, useContext } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
@@ -73,9 +73,9 @@ interface ThreadPeekDialogProps extends Omit<
   host?: HostInfo | null;
   stageThreadId?: string | null;
   lookup: ThreadLookup;
-  threads: readonly RenAgent[];
+  threads: readonly Thread[];
   isMobile: boolean;
-  summarize: (thread: RenAgent) => ThreadPeekSummary;
+  summarize: (thread: Thread) => ThreadPeekSummary;
   harness?: PeekHarnessBridge;
   canOpen: (threadId: string) => boolean;
   onOpen: (threadId: string) => void;
@@ -123,13 +123,13 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     peek.open() ? peek.previousEntry() : last,
   );
   const onRestore = createMemo(() => props.onRestore);
-  const [restores, setRestores] = createSignal<readonly RenAgent[]>([]);
+  const [restores, setRestores] = createSignal<readonly Thread[]>([]);
   const restoring = createMemo(() => restores().find((thread) => thread.id === displayThreadId()));
   const [restoreError, setRestoreError] = createKeyedSignal<string | null, PeekEntry | null>(
     displayEntry,
     () => null,
   );
-  const restore = async (thread: RenAgent) => {
+  const restore = async (thread: Thread) => {
     const entry = peek.entry();
     if (entry?.kind !== "thread" || entry.threadId !== thread.id || restoring()) return;
     setRestoreError(null);
@@ -155,7 +155,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     offline: () => props.scope.offlineNotice(),
     lookup: () => props.lookup,
   });
-  const target = createMemo<RenAgent | null>((prev) => {
+  const target = createMemo<Thread | null>((prev) => {
     const pending = restoring();
     if (pending) return pending;
     const liveListed = listed();

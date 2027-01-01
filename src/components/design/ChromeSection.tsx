@@ -1,7 +1,7 @@
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { observeSize } from "../../lib/motion/observeSize";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../../lib/daemon/domain";
 import type { InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
@@ -708,7 +708,7 @@ function makeLeftSidebarThread(
     requiresAttention?: boolean;
     updatedAt: string;
   },
-): RenAgent {
+): Thread {
   return {
     ...specimenThread(title),
     id,
@@ -732,7 +732,7 @@ function LeftSidebarSpecimen() {
     Partial<Record<SidebarSectionKey, boolean>>
   >({});
 
-  const threads = createMemo<RenAgent[]>(() => [
+  const threads = createMemo<Thread[]>(() => [
     makeLeftSidebarThread(
       "specimen-ls-pinned-1",
       copy("Sync workbench specimens", STRESS_THREAD_TITLE),
@@ -1231,7 +1231,7 @@ function RightSidebarSpecimen() {
     subagentTree,
     bgItems: () => SPECIMEN_BG_ITEMS,
   };
-  const location = (): RenWorkspace => {
+  const location = (): Location => {
     const baseLocation = specimenLocation(copy("main", STRESS_BRANCH));
     return {
       ...baseLocation,

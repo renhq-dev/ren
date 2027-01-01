@@ -1,7 +1,7 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, untrack, useContext } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import ArrowsToAxis from "@lucide/solid/icons/arrows-to-axis-horizontal";
 import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
 import Info from "@lucide/solid/icons/info";
@@ -352,7 +352,7 @@ export function ForkChapterRule(
     origin: ForkOrigin;
     threadId?: string | null | undefined;
     hostId?: string | null | undefined;
-    threads?: readonly RenAgent[] | undefined;
+    threads?: readonly Thread[] | undefined;
   },
 ) {
   const primaryHostId = useContext(HostRuntimeContext).primaryHostId;

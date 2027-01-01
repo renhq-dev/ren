@@ -1,4 +1,4 @@
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../../lib/daemon/domain";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -12,7 +12,7 @@ import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { ThreadList } from "./ThreadList";
 import { stubMatchMedia } from "../../test/domStubs";
 
-const makeThread = (id: string, title: string): RenAgent =>
+const makeThread = (id: string, title: string): Thread =>
   ({
     id,
     title,
@@ -23,8 +23,8 @@ const makeThread = (id: string, title: string): RenAgent =>
     updatedAt: "2026-12-14T04:00:00.000Z",
     labels: {},
     pendingPermissions: [],
-  }) as unknown as RenAgent;
-const workspace = { id: "w1", name: "login-fix", projectDisplayName: "acme-app" } as RenWorkspace;
+  }) as unknown as Thread;
+const workspace = { id: "w1", name: "login-fix", projectDisplayName: "acme-app" } as Location;
 const noopActions: ThreadActionHandlers = {
   rename: async () => {},
   togglePin: () => {},
@@ -63,7 +63,7 @@ const press = (key: string) =>
 function mountList(
   o: {
     initialState?: SidebarState;
-    threads?: RenAgent[];
+    threads?: Thread[];
     creatingThreadIds?: ReadonlySet<string>;
     pendingThreadIds?: ReadonlySet<string>;
     selectedId?: string | null;
@@ -97,7 +97,7 @@ function mountList(
   const [pendingThreadIds, setPendingThreadIds] = createSignal<ReadonlySet<string> | undefined>(
     o.pendingThreadIds,
   );
-  const [threads, setThreads] = createSignal<RenAgent[]>(
+  const [threads, setThreads] = createSignal<Thread[]>(
     o.threads ?? [makeThread("t1", "Inbox task")],
   );
   const sections = () => buildSidebarSections(threads(), [workspace], state());
@@ -1201,7 +1201,7 @@ describe("ThreadList contract", () => {
     const child = {
       ...makeThread("child", "Child task"),
       labels: { "ren.parent-agent-id": "root" },
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     mountList({
       threads: [root, child],
       selectedId: "child",

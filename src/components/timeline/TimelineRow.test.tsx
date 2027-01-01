@@ -4,7 +4,7 @@ import { prepareForkAttachment } from "../../lib/threads/threadActions";
 import { flush as flushSync, createSignal, For } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
@@ -242,7 +242,7 @@ it("keeps primary draft links distinct from peer-authored links in a remote time
   store.startSend({ id: "m", threadId, item, startWorking: true });
   flushSync();
   const [row, setRow] = createSignal(store.messagesFor(threadId)[0]!.item);
-  const threads = [{ id: "abc" }, { id: "gpu:abc" }] as RenAgent[];
+  const threads = [{ id: "abc" }, { id: "gpu:abc" }] as Thread[];
   dispose = render(() => <TimelineRow item={row()} hostId="gpu" threads={threads} />, host);
   const ids = () =>
     [...host.querySelectorAll<HTMLElement>("[data-thread-id]")].map(
@@ -329,7 +329,7 @@ it("preserves explicit primary, peer and absent origins on authored links", () =
 });
 
 describe("ForkChapterRule and forked Turn 1", () => {
-  const makeThread = (id: string, extra: Partial<RenAgent> = {}): RenAgent =>
+  const makeThread = (id: string, extra: Partial<Thread> = {}): Thread =>
     ({
       id,
       title: "Stream cache latency",
@@ -339,7 +339,7 @@ describe("ForkChapterRule and forked Turn 1", () => {
       pendingPermissions: [],
       labels: {},
       ...extra,
-    }) as unknown as RenAgent;
+    }) as unknown as Thread;
 
   it("renders a static ForkChapterRule above Turn 1 without a Chat history chip and links only live same-host threads", () => {
     const follow = vi.fn();

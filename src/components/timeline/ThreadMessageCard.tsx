@@ -1,6 +1,6 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createMemo, Show, useContext } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { crossHostLabel, senderOrigin, toHostKey } from "../../lib/daemon/hostRef";
 import {
   resolveModelBrand,
@@ -36,7 +36,7 @@ interface ThreadMessageCardProps extends MessageCardRowProps {
   draftThreadId?: string | null | undefined;
   connected?: boolean | undefined;
   client?: RoutedRenDaemonClient | null | undefined;
-  threads?: readonly RenAgent[] | undefined;
+  threads?: readonly Thread[] | undefined;
   catalog: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
 }

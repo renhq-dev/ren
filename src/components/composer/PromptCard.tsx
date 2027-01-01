@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
-import type { RenAgentPermissionResponse } from "@ren/client";
+import type { ThreadPermissionResponse } from "../../lib/daemon/domain";
 import { isFocusLost } from "../../lib/interaction/focusHandoff";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
@@ -94,7 +94,7 @@ function PromptBody(props: PromptBodyProps) {
   let submitting = false;
   const respond = async (
     key: string,
-    response: RenAgentPermissionResponse,
+    response: ThreadPermissionResponse,
     byKeyboard = false,
     trigger?: HTMLElement | null,
   ) => {

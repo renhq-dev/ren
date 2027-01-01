@@ -1,4 +1,4 @@
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../../lib/daemon/domain";
 import { Errored } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const queueOf = (items: () => RenAgentQueueItem[]): QueueBarProps["queue"] => ({
+const queueOf = (items: () => ThreadQueueItem[]): QueueBarProps["queue"] => ({
   items,
   animateIn: () => false,
   intents: new Map<string, QueueExit>(),
@@ -38,7 +38,7 @@ const queueOf = (items: () => RenAgentQueueItem[]): QueueBarProps["queue"] => ({
 
 describe("QueueBar QueuedPrWake failure", () => {
   it("keeps the queued row intact when QueuedPrWake fails to render", async () => {
-    const queued: RenAgentQueueItem = {
+    const queued: ThreadQueueItem = {
       id: "pr-watch:pw_a:1",
       seq: 1,
       enqueuedAt: "2026-12-14T00:00:00.000Z",

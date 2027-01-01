@@ -4,7 +4,7 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { ownedRef } from "../../lib/ownedRef";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, onCleanup, Show, Switch, useContext } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { t } from "../../lib/i18n/runtime";
 import Archive from "@lucide/solid/icons/archive";
@@ -66,7 +66,7 @@ export type { ThreadActionHandlers };
 export type ThreadPendingState = "starting" | "failed";
 
 interface ThreadActionsProps {
-  thread: RenAgent;
+  thread: Thread;
   sidebarState: SidebarState;
   isSubagent?: boolean;
   pendingState?: ThreadPendingState | undefined;

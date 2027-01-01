@@ -1,4 +1,4 @@
-import type { RenAgent, RenAgentQueueItem, RenWorkspace } from "@ren/client";
+import type { Thread, ThreadQueueItem, Location } from "../../lib/daemon/domain";
 import type { LocationDiffFile } from "../../lib/git/locationDiff";
 import { resolveTargetDisplay, type HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { HarnessOption } from "../../lib/harnesses/options";
@@ -187,7 +187,7 @@ export const EMPTY_SIDEBAR_ACTIVITY: RightSidebarProps["activity"] = {
 
 const THREAD_ID = "a3f9c2d1-design-specimen";
 
-export function specimenThread(title: string): RenAgent {
+export function specimenThread(title: string): Thread {
   return {
     id: THREAD_ID,
     title,
@@ -241,7 +241,7 @@ export const SPECIMEN_HARNESS_SUBAGENTS: readonly HarnessSubagentInfo[] = (
 
 const SENDER_ID = "b71e0a44-design-sender";
 
-export function senderThread(title: string): RenAgent {
+export function senderThread(title: string): Thread {
   return {
     ...specimenThread(title),
     id: SENDER_ID,
@@ -266,7 +266,7 @@ export const SIDEBAR_STATE: SidebarState = {
   providerPrefs: {},
 };
 
-export function specimenLocation(branch: string): RenWorkspace {
+export function specimenLocation(branch: string): Location {
   return {
     id: "w-design",
     name: "ren",
@@ -560,7 +560,7 @@ export const THREAD_MESSAGE_FINISHED: TimelineItem = {
   threadMessage: { event: "errored", senderId: null, senderTitle: "Release checklist", text: "" },
 };
 
-export function queueItems(senderTitle: string, stress: boolean): RenAgentQueueItem[] {
+export function queueItems(senderTitle: string, stress: boolean): ThreadQueueItem[] {
   const other = "0d5c9e1f-6a7b-4c3d-8e2f-1a2b3c4d5e6f";
   const otherTitle = stress
     ? "Rebuild the entire specimen page with stress fixtures for every section"

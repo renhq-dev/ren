@@ -2,7 +2,7 @@ import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal, flush, untrack } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { cacheTimeline } from "../../lib/timeline/timelineCache";
@@ -39,8 +39,8 @@ const archived = {
   labels: {},
   pendingPermissions: [],
   archivedAt: "2026-12-18T09:00:00.000Z",
-} as unknown as RenAgent;
-const liveThread = (patch: Partial<RenAgent> = {}): RenAgent =>
+} as unknown as Thread;
+const liveThread = (patch: Partial<Thread> = {}): Thread =>
   ({
     id: ID,
     title: "Live peek thread",
@@ -50,7 +50,7 @@ const liveThread = (patch: Partial<RenAgent> = {}): RenAgent =>
     pendingPermissions: [],
     archivedAt: null,
     ...patch,
-  }) as unknown as RenAgent;
+  }) as unknown as Thread;
 const fakeTimelineClient = (
   items: readonly Record<string, unknown>[] = [],
 ): RoutedRenDaemonClient => {
@@ -108,15 +108,15 @@ const openButton = (root: ParentNode) =>
     (b) =>
       b.getAttribute("aria-label") === "Open thread" || b.textContent?.trim() === "Open thread",
   ) ?? null;
-const bashPrompt = (): Partial<RenAgent> => ({
+const bashPrompt = (): Partial<Thread> => ({
   status: "running",
   pendingPermissions: [
     { id: "p1", kind: "tool", name: "Bash", title: "Run", description: "pnpm test" },
-  ] as unknown as RenAgent["pendingPermissions"],
+  ] as unknown as Thread["pendingPermissions"],
 });
 
 async function openPeek(
-  found: RenAgent | null,
+  found: Thread | null,
   opts: {
     client?: RoutedRenDaemonClient | null;
     isMobile?: boolean;
@@ -130,14 +130,14 @@ async function openPeek(
     canOpen?: boolean;
     onOpen?: (id: string) => void;
     onRespond?: (threadId: string, requestId: string) => Promise<void>;
-    onRestore?: (thread: RenAgent) => Promise<void>;
-    summary?: ThreadPeekSummary | ((t: RenAgent) => ThreadPeekSummary);
+    onRestore?: (thread: Thread) => Promise<void>;
+    summary?: ThreadPeekSummary | ((t: Thread) => ThreadPeekSummary);
     harnessCatalog?: () => readonly HarnessCatalogEntry[];
     alternateAccounts?: AlternateAccount[];
     outerCatalog?: readonly HarnessCatalogEntry[];
   } = {},
 ) {
-  const [readFound, setThread] = createSignal<RenAgent | null>(found);
+  const [readFound, setThread] = createSignal<Thread | null>(found);
   const request = vi.fn();
   const scope: Parameters<typeof ThreadPeekDialog>[0]["scope"] = {
     client: () => opts.client ?? null,
@@ -1129,9 +1129,9 @@ describe("ThreadPeekDialog", () => {
   });
 
   it("re-requests an unlisted thread after lookup.reset(), including during an in-flight fetch", async () => {
-    const first = Promise.withResolvers<RenAgent | null>();
-    const second = Promise.withResolvers<RenAgent | null>();
-    const third = Promise.withResolvers<RenAgent | null>();
+    const first = Promise.withResolvers<Thread | null>();
+    const second = Promise.withResolvers<Thread | null>();
+    const third = Promise.withResolvers<Thread | null>();
     const queue = [first.promise, second.promise, third.promise];
     const fetchThread = vi.fn(() => queue.shift() ?? Promise.resolve(null));
     const lookup = createThreadLookup(fetchThread);

@@ -58,10 +58,14 @@ export type {
 };
 
 export type {
-  FetchAgentHistoryEntry,
-  FetchRecentProviderSessionEntry,
+  ConnectionState,
+  FetchAgentHistoryEntry as ThreadHistoryEntry,
+  FetchRecentProviderSessionEntry as RecentHarnessSessionEntry,
   TerminalStreamEvent,
 } from "@ren/client/internal/daemon-client";
+
+export { DaemonConnectionError, DaemonRpcError, ProjectRemoveBlockedError };
+export { ProjectAddError } from "@ren/client/internal/daemon-client";
 
 export type HistoryClient = Pick<
   DaemonClient,

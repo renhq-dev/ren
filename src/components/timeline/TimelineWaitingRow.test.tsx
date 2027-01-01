@@ -6,7 +6,7 @@ import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import type { Thread, ThreadBackgroundWorkItem } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveTooltipContent } from "../../lib/interaction/tooltip";
 import { must } from "../../test/assert";
@@ -43,7 +43,7 @@ function makeClient(
       item: { type: "user_message", text: "Fan out", messageId: "u1" },
     },
   ],
-  status: RenAgent["status"] = "idle",
+  status: Thread["status"] = "idle",
 ) {
   return fakeRoutedClient({
     agents: {
@@ -72,7 +72,7 @@ const child = (id: string, title: string): SidebarNode => ({
     provider: "codex",
     model: "gpt-6.3-astra",
     createdAt: `2026-12-19T09:0${id.length}:00.000Z`,
-  } as RenAgent,
+  } as Thread,
   location: null,
   parentId: asHostKey("p"),
   contextLabel: null,
@@ -81,7 +81,7 @@ const child = (id: string, title: string): SidebarNode => ({
   latestActivityAt: "2026-12-19T09:00:00.000Z",
   children: [],
 });
-const task = (id: string, description: string, canStop = true): RenAgentBackgroundWorkItem => ({
+const task = (id: string, description: string, canStop = true): ThreadBackgroundWorkItem => ({
   id,
   kind: "shell",
   description,
@@ -94,9 +94,9 @@ function mount(initial: {
   children?: SidebarNode[];
   peers?: SidebarNode[];
   harness?: HarnessSubagentInfo[];
-  bg?: RenAgentBackgroundWorkItem[];
+  bg?: ThreadBackgroundWorkItem[];
   prRows?: PrWatchRow[];
-  threadStatus?: RenAgent["status"];
+  threadStatus?: Thread["status"];
   entries?: readonly Record<string, unknown>[];
   turnStartedAt?: string;
 }) {
@@ -169,7 +169,7 @@ function mount(initial: {
               ...(initial.turnStartedAt
                 ? { activeTurn: { startedAt: initial.turnStartedAt } }
                 : {}),
-            } as RenAgent
+            } as Thread
           }
           waitingActivity={resolveWaitingActivity(node(), harness(), bg(), peers())}
           waitingActions={{ activity, threadId, peek, openSubagent }}
@@ -445,7 +445,7 @@ describe("Timeline waiting row", () => {
       rank: 6,
       summary: [],
     };
-    const watch: RenAgentBackgroundWorkItem = {
+    const watch: ThreadBackgroundWorkItem = {
       id: prWatchWorkItemId(pr),
       kind: "monitor",
       description: "Watch PR",
@@ -527,7 +527,7 @@ describe("Timeline waiting row", () => {
     });
     try {
       const sub = child("c1", "v0224 review");
-      sub.thread.activeTurn = { startedAt: "2026-12-19T10:00:28.000Z" } as RenAgent["activeTurn"];
+      sub.thread.activeTurn = { startedAt: "2026-12-19T10:00:28.000Z" } as Thread["activeTurn"];
       mount({
         threadStatus: "running",
         children: [sub],
@@ -663,7 +663,7 @@ describe("Timeline waiting row", () => {
       child("c1", "worker one"),
       child("c2", "worker two"),
     ]);
-    const [bg, setBg] = createSignal<RenAgentBackgroundWorkItem[]>([task("b1", "build")]);
+    const [bg, setBg] = createSignal<ThreadBackgroundWorkItem[]>([task("b1", "build")]);
     const peers = () =>
       children().map((n) => ({ threadId: n.thread.id, name: n.thread.title ?? "", node: n }));
     const activity: ThreadActivityStore = {
@@ -695,7 +695,7 @@ describe("Timeline waiting row", () => {
         <Timeline
           client={client}
           threadId="p"
-          thread={{ status: "idle" } as RenAgent}
+          thread={{ status: "idle" } as Thread}
           waitingActivity={resolveWaitingActivity(parentNode(), [], bg(), peers())}
           waitingActions={{ activity, threadId: "p", peek: vi.fn(), openSubagent: vi.fn() }}
           connState="connected"

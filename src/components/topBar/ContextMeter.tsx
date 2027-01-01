@@ -1,5 +1,5 @@
 import { createMemo, onSettled, Show, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { resolveContextUsage } from "../../lib/threads/activeWork";
 import { t } from "../../lib/i18n/runtime";
 import { TopBarPopover } from "./TopBarPopover";
@@ -10,7 +10,7 @@ const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 const DETAILS_FIRST = ["[data-context-details]"];
 
 interface ContextMeterProps {
-  lastUsage: RenAgent["lastUsage"] | null | undefined;
+  lastUsage: Thread["lastUsage"] | null | undefined;
   open: boolean;
   motion?: "none" | undefined;
   byKeyboard?: boolean | undefined;

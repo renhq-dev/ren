@@ -1,7 +1,7 @@
 import { makeToolItem } from "../../test/builders";
 import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   resetRegisteredAlternateAccounts,
@@ -27,7 +27,7 @@ const QUOTA_ERROR: TimelineItem = {
   text: "[System Error] You have exhausted your quota on this model.",
   timestamp: "2026-12-18T11:59:30.000Z",
 };
-const agent = (patch: Partial<RenAgent> = {}) =>
+const agent = (patch: Partial<Thread> = {}) =>
   ({
     id: "a",
     provider: "antigravity",
@@ -37,7 +37,7 @@ const agent = (patch: Partial<RenAgent> = {}) =>
     createdAt: "2026-12-18T09:00:00.000Z",
     updatedAt: "2026-12-18T09:30:00.000Z",
     ...patch,
-  }) as RenAgent;
+  }) as Thread;
 const report = (usedPct: number, resetsAt: string): UsageReportEntry => ({
   id: "antigravity:1",
   sourceId: "antigravity",
@@ -72,7 +72,7 @@ afterEach(() => {
 
 function mountAgy(
   options: {
-    thread?: RenAgent;
+    thread?: Thread;
     connected?: () => boolean;
     hasKey?: boolean;
     mode?: AntigravityKeyMode;
@@ -85,7 +85,7 @@ function mountAgy(
     key: (options.hasKey ?? true) ? "AIzaSyKEY1234" : null,
     mode: options.mode ?? "subscription",
   };
-  const [threads, setThreads] = createSignal<readonly RenAgent[]>([options.thread ?? agent()]);
+  const [threads, setThreads] = createSignal<readonly Thread[]>([options.thread ?? agent()]);
   const [items, setItems] = createSignal<readonly TimelineItem[]>([options.item ?? QUOTA_ERROR]);
   const setItem = (next: TimelineItem | null) => setItems(next ? [next] : []);
   const timelineItems = () => {
@@ -288,7 +288,7 @@ describe("out-of-quota tail (personal Claude)", () => {
       workspaceId: "ws-1",
       ...(options.createdAt ? { createdAt: options.createdAt } : {}),
     });
-    const [threads, setThreads] = createSignal<readonly RenAgent[]>([thread]);
+    const [threads, setThreads] = createSignal<readonly Thread[]>([thread]);
     const [items, setItems] = createSignal<readonly TimelineItem[]>(options.items ?? [claudeError]);
     const timelineItems = () => {
       const current = threads().find((t) => t.id === "c1");

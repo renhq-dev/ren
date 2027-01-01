@@ -1,5 +1,5 @@
 import { flush as flushSync, createSignal, untrack } from "solid-js";
-import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
+import type { HostAdd, HostSummary, HostUpdate } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFleetUpdates } from "../../lib/daemon/fleetUpdates";
 import type { PluginHosts } from "../../lib/daemon/pluginHosts";

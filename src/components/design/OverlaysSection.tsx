@@ -60,7 +60,7 @@ import { Tabs, type TabItem } from "../ui/Tabs";
 import { SettingsIndex, SettingsRail } from "../settings/SettingsNav";
 import { settingsTabLabel, type SettingsView } from "../../lib/settings/settingsTabs";
 import { RewindDialog, type RewindTarget } from "../timeline/RewindDialog";
-import type { RenArchiveWarning } from "@ren/client";
+import type { ArchiveWarning } from "../../lib/daemon/domain";
 import { ArchiveWarningDialogHost } from "../thread/ArchiveWarningDialog";
 import { requestArchiveConfirm } from "../../lib/threads/archiveConfirm";
 import {
@@ -110,7 +110,7 @@ const REWIND_TARGET: RewindTarget = {
   modes: ["conversation", "files", "both"],
 };
 
-const ARCHIVE_DEMO_WARNINGS: readonly RenArchiveWarning[] = [
+const ARCHIVE_DEMO_WARNINGS: readonly ArchiveWarning[] = [
   {
     code: "worktree.uncommitted_changes",
     message: "",

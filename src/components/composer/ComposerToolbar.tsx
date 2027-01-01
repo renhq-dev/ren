@@ -1,5 +1,5 @@
 import { createMemo, Show } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import ListPlus from "@lucide/solid/icons/list-plus";
 import Mic from "@lucide/solid/icons/mic";
@@ -44,7 +44,7 @@ type ComposerDictation = ReturnType<typeof createComposerDictation>;
 interface ComposerToolbarProps {
   toolbarRef: (el: HTMLDivElement) => void;
   client: RoutedRenDaemonClient | null;
-  thread: RenAgent | null;
+  thread: Thread | null;
   wakePill: WakePillState | null;
   threadId: string | null;
   harnessCatalog: readonly HarnessCatalogEntry[];

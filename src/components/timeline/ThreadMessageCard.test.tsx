@@ -1,6 +1,6 @@
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../../lib/daemon/domain";
 import { marked } from "marked";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
@@ -130,7 +130,7 @@ describe("thread message on a remote thread", () => {
       provider: "claude",
       model: "opus",
       cwd: "/home/peer",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const fetchAgent = vi.fn(async () => null);
     const client = fakeRoutedClient({ fetchAgent });
 
