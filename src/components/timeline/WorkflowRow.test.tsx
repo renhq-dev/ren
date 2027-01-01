@@ -140,6 +140,12 @@ function mount(
   };
 }
 
+async function mountWake(changes: Partial<WorkflowRun>) {
+  const view = mount("wake", changes);
+  await vi.waitUntil(() => button("[aria-expanded]"));
+  return view;
+}
+
 it("keeps a historical launch outside Steps and readable through settlement and pruning", async () => {
   const validated = {
     ...launch,
@@ -198,13 +204,13 @@ it("recognizes a text-only MCP launch without promoting validation or another se
   ]);
 });
 
-it("discloses plain text, copies the full badge and peeks at the peer worker", () => {
+it("discloses plain text, copies the full badge and peeks at the peer worker", async () => {
   const follow = vi.fn();
   cleanup.push(
     setThreadLinkHandler({ follow, describe: vi.fn(), resolve: vi.fn() }),
     bindThreadLinks(document),
   );
-  const { reveal, peer } = mount("wake", {
+  const { reveal, peer } = await mountWake({
     status: "succeeded",
     title: "Key migration",
     calls: [{ ...base.calls[0]!, status: "succeeded" }],
@@ -251,7 +257,7 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", (
 });
 
 it("renders arbitrary JSON and pages through omitted results only on inspection", async () => {
-  const { peer, update } = mount("wake", { status: "succeeded", resultOmitted: true });
+  const { peer, update } = await mountWake({ status: "succeeded", resultOmitted: true });
   expect(peer.invoke).not.toHaveBeenCalled();
   button("[aria-expanded]").click();
   await vi.waitFor(() => expect(document.querySelector("pre")?.textContent).toContain("42"));
@@ -284,7 +290,7 @@ it("keeps an armed stop focused through snapshots and cancels it with Escape", (
 
 it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s", async (mode) => {
   const { peer, reveal } = mount(mode, { status: "interrupted", calls: [] });
-  const toggle = button("[aria-expanded]");
+  const toggle = await vi.waitUntil(() => button("[aria-expanded]"));
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   toggle.click();
   flushSync();
@@ -311,8 +317,8 @@ it("removes superseded interruptions and hides the empty section", () => {
   expect(document.querySelector("section")).toBeNull();
 });
 
-it("keeps the result header free of launch and phase data for JSON and empty outcomes", () => {
-  const { update } = mount("wake", {
+it("keeps the result header free of launch and phase data for JSON and empty outcomes", async () => {
+  const { update } = await mountWake({
     status: "succeeded",
     phase: "Scan imports",
     result: { count: 14 },
@@ -793,8 +799,8 @@ it("switches long stage lists to a compact fraction and keeps static summary too
   expect(staticCard.querySelector("[data-arm]")).toBeTruthy();
 });
 
-it("hides unreached pending stages on succeeded runs and omits empty disclosures", () => {
-  const { update } = mount("wake", {
+it("hides unreached pending stages on succeeded runs and omits empty disclosures", async () => {
+  const { update } = await mountWake({
     status: "succeeded",
     calls: [{ ...base.calls[0]!, status: "succeeded" }],
     display: { summary: "1 batch reviewed" },
@@ -824,7 +830,7 @@ it("hides unreached pending stages on succeeded runs and omits empty disclosures
 });
 
 it("discloses extra raw result fields lazily without repeating display metadata", async () => {
-  const { peer, update } = mount("wake", {
+  const { peer, update } = await mountWake({
     status: "succeeded",
     calls: [],
     phases: [],

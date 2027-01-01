@@ -41,7 +41,7 @@
     "lint:unused": "knip",
     "static": "node scripts/run-parallel.mjs static",
     "verify": "node scripts/run-parallel.mjs verify",
-    "test": "vitest run --project node --project dom",
+    "test": "vitest run --project node --project \"dom*\"",
     "test:scripts": "vitest run --project scripts",
     "test:daemon": "node scripts/test-daemon.mjs",
     "paseo": "node scripts/paseo.mjs",

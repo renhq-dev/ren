@@ -120,17 +120,16 @@ describe("PaneAction and BusyLabel", () => {
       document.body,
     );
     const labelSpan = document.body.querySelector("span > span")!;
+    const status = () => labelSpan.parentElement!.querySelector('[role="status"]');
     expect(labelSpan.getAttribute("aria-hidden")).toBeNull();
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
     flush();
     expect(labelSpan.getAttribute("aria-hidden")).toBe("true");
-    expect(document.body.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe(
-      "Restoring thread",
-    );
+    expect(status()?.getAttribute("aria-label")).toBe("Restoring thread");
     setBusy(false);
     flush();
     expect(labelSpan.getAttribute("aria-hidden")).toBeNull();
-    expect(document.body.querySelector('[role="status"]')).toBeNull();
+    expect(status()).toBeNull();
     expect(document.body.querySelector('[data-shown="false"]')).not.toBeNull();
     vi.advanceTimersByTime(COPY_ICON_EXIT_MS);
     flush();

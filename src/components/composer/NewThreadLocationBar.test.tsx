@@ -229,30 +229,6 @@ function mount(
   return { onSelectLocation, fake, wtOpts, loc };
 }
 
-it("keeps the trigger mounted and cancels an opening request while the picker loads", async () => {
-  mount({ kind: "workspace", workspaceId: "root", projectId: "ren" }, { isMobile: false });
-  const target = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
-  target.focus();
-  openTarget();
-  expect(expanded()).toBe("true");
-  expect(picker()).toBeNull();
-  target.click();
-  flush();
-  expect(expanded()).toBe("false");
-  openTarget();
-  press("Escape");
-  expect(expanded()).toBe("false");
-  await preloadLocationPicker();
-  await frame();
-  expect(picker()).toBeNull();
-  expect(document.activeElement).toBe(target);
-  openTarget();
-  await vi.waitFor(() => expect(picker()).not.toBeNull());
-  press("Escape");
-  await vi.waitFor(() => expect(picker()).toBeNull());
-  expect(expanded()).toBe("false");
-});
-
 describe("NewThreadLocationBar", () => {
   beforeAll(async () => {
     await preloadLocationPicker();

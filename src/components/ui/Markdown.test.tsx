@@ -102,7 +102,7 @@ describe("Markdown streaming wide table focus", () => {
       ),
       document.body,
     );
-    const root = document.body.firstElementChild!;
+    const root = document.querySelector('[data-selectable="true"]')!;
     expect(root.querySelector("[data-word]")).toBeNull();
     const link = root.querySelector("a")!;
     const img = root.querySelector("img")!;

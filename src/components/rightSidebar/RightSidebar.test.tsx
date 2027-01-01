@@ -234,6 +234,7 @@ const section = (label: string) => host.querySelector(`section[aria-label="${lab
 describe("RightSidebar", () => {
   it("keeps both subagent sections on the presented host during a held switch and passes the docked row as the keyboard return target", async () => {
     const [selectedId, select] = createSignal("srv_a:t1");
+    const [ready, setReady] = createSignal(false);
     let stage: StageSwitch;
     const onOpenSubagent = vi.fn();
     const scope = (id: () => string) => {
@@ -293,7 +294,7 @@ describe("RightSidebar", () => {
       return (
         <InvokedSubagentContext value={invoked}>
           <RightSidebarPanel
-            thread={{ ...thread, id: presentedId() }}
+            thread={ready() ? { ...thread, id: presentedId() } : null}
             rightSidebar={{
               host: () => null,
               remote: () => true,
@@ -322,6 +323,8 @@ describe("RightSidebar", () => {
     dispose = render(() => <Scene />, host);
     const aside = host.querySelector("aside")!;
     aside.focus();
+    setReady(true);
+    flush();
     await vi.waitUntil(() => section("Subagents"));
     expect(aside.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).not.toBe(aside);

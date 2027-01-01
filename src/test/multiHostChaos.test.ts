@@ -442,17 +442,23 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
     .daemon.fetchAgent(remote.id)
     .catch((error: unknown) => error);
   await expect.poll(() => socket.readableLength, peerWait).toBeGreaterThan(0);
-  wire.drop();
-  expect(await pending).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
-  await expect.poll(() => pool.hostInfoFor(peer.id)?.status, peerWait).toBe("offline");
-  expectRetained();
-  expect(release).toHaveBeenCalled();
-  expect(nested()).toEqual([child.id]);
-  expect(ids()).toEqual(beforeDrop);
-  await expect(app.buildForkContext(key, { portable: true })).rejects.toThrow(/offline/i);
-  await peer.archive(retired.id);
-  await peer.stop();
-  await expect.poll(ids, { timeout: PEER_GRACE_MS + 2000 }).toEqual([local.id, child.id].sort());
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    wire.drop();
+    expect(await pending).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
+    await expect.poll(() => pool.hostInfoFor(peer.id)?.status, peerWait).toBe("offline");
+    expectRetained();
+    expect(release).toHaveBeenCalled();
+    expect(nested()).toEqual([child.id]);
+    expect(ids()).toEqual(beforeDrop);
+    await expect(app.buildForkContext(key, { portable: true })).rejects.toThrow(/offline/i);
+    await peer.archive(retired.id);
+    await peer.stop();
+    await vi.advanceTimersByTimeAsync(PEER_GRACE_MS);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(ids()).toEqual([local.id, child.id].sort());
   expectRetained();
   expect(scope.offlineNotice()).toBeTruthy();
   expect(tree().held).toMatchObject([{ thread: { id: child.id }, parentId: key }]);

@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { Plugin } from "vite";
 import solid from "@solidjs/vite-plugin";
@@ -5,6 +7,9 @@ import { configDefaults, defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 import { createCatalogPlugin } from "./scripts/i18n/catalogs.mjs";
 import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
+
+const stateDir = mkdtempSync(path.join(os.tmpdir(), "ren-vitest-"));
+process.once("exit", () => rmSync(stateDir, { recursive: true, force: true }));
 
 const SRC = path.join(import.meta.dirname, "src") + path.sep;
 const HEAVY_SCRIPT_TESTS = [
@@ -37,6 +42,33 @@ function registerLazyImports(): Plugin {
   };
 }
 
+const LOCATION_TESTS = ["src/components/setup/ServerSetup.test.tsx"];
+
+function domProject(
+  name: string,
+  pool: "threads" | "vmThreads",
+  include: string[],
+  exclude: string[] = [],
+) {
+  return {
+    extends: true as const,
+    plugins: [solid(), registerLazyImports()],
+    test: {
+      name,
+      pool,
+      include,
+      exclude: [...configDefaults.exclude, ...exclude],
+      environment: "jsdom",
+      setupFiles: [
+        "src/test/solidDiagnostics.ts",
+        "src/test/i18nSetup.ts",
+        "src/test/lazyImports.ts",
+        "src/test/resizeObserver.ts",
+      ],
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [whatsNewPlugin, catalogPlugin],
   define: {
@@ -51,6 +83,7 @@ export default defineConfig({
   },
   test: {
     env: {
+      REN_STATE_DIR: stateDir,
       NODE_COMPILE_CACHE:
         process.env.NODE_COMPILE_CACHE ??
         path.join(import.meta.dirname, "node_modules/.cache/vitest-node"),
@@ -81,10 +114,16 @@ export default defineConfig({
         },
         test: {
           name: "node",
+          isolate: false,
+          sequence: { setupFiles: "list" },
           include: ["{src,server,scripts}/**/*.test.ts"],
           exclude: [...configDefaults.exclude, ...HEAVY_SCRIPT_TESTS],
-          setupFiles: ["src/test/solidDiagnostics.ts", "src/test/i18nSetup.ts"],
-          server: { deps: { inline: [/solid-js/, /@solidjs\//] } },
+          setupFiles: [
+            "src/test/resetNode.ts",
+            "src/test/solidDiagnostics.ts",
+            "src/test/i18nSetup.ts",
+          ],
+          server: { deps: { inline: [/solid-js/, /@solidjs\//, "marked", "dompurify"] } },
         },
       },
       {
@@ -94,22 +133,8 @@ export default defineConfig({
           include: HEAVY_SCRIPT_TESTS,
         },
       },
-      {
-        extends: true,
-        plugins: [solid(), registerLazyImports()],
-        test: {
-          name: "dom",
-          pool: "threads",
-          include: ["src/**/*.test.tsx"],
-          environment: "jsdom",
-          setupFiles: [
-            "src/test/solidDiagnostics.ts",
-            "src/test/i18nSetup.ts",
-            "src/test/lazyImports.ts",
-            "src/test/resizeObserver.ts",
-          ],
-        },
-      },
+      domProject("dom", "vmThreads", ["src/**/*.test.tsx"], LOCATION_TESTS),
+      domProject("dom-location", "threads", LOCATION_TESTS),
     ],
   },
 });

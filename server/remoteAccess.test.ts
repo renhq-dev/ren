@@ -4,7 +4,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SANDBOX_DNS_NAME, seedHostStubs, writeHostStubs } from "../scripts/sandbox/host-stubs.ts";
 import type { TailscaleState } from "../scripts/sandbox/types.ts";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
@@ -124,17 +124,23 @@ describe("reading remote access", () => {
     "reaps a stuck status command and skips the serve query after timeout",
     { timeout: 3000 },
     async () => {
-      const { request } = await start("ready", {}, { TAILSCALE_SECONDS: "0.5" });
+      const { request } = await start("ready", {}, { TAILSCALE_SECONDS: "2" });
       const log = path.join(dir, "queries");
       await script(
         "tailscale",
-        `echo "$1 $$" >> "${log}"
-if [ "$1" = status ]; then
-  trap '' TERM
-  exec sleep 5
-fi`,
+        `trap '' TERM
+echo "$1 $$" >> "${log}"
+if [ "$1" = status ]; then exec sleep 5; fi`,
       );
-      expect((await request("GET", {})).status).toBe(502);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const response = request("GET", {});
+        await vi.waitUntil(() => fs.existsSync(log), { timeout: 1500 });
+        await vi.advanceTimersByTimeAsync(2250);
+        expect((await response).status).toBe(502);
+      } finally {
+        vi.useRealTimers();
+      }
       const queries = (await fsp.readFile(log, "utf8")).trim();
       const pid = Number(queries.split(/\s+/)[1]);
       expect(queries).toBe(`status ${pid}`);

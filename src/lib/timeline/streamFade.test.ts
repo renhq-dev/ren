@@ -164,12 +164,8 @@ describe("createBlockPatcher", () => {
     ]).toEqual([true, true]);
 
     const pre = dom!.window.document.createElement("div");
-    createBlockPatcher(
-      pre,
-      "block",
-      "fade",
-      "chrome",
-    )(["<pre><code>alpha beta</code></pre>"], false);
+    const prePatch = createBlockPatcher(pre, "block", "fade", "chrome");
+    prePatch(["<pre><code>alpha beta</code></pre>"], false);
     expect(pre.querySelector("pre > code")!.classList.contains("fade")).toBe(false);
 
     const list = dom!.window.document.createElement("div");
@@ -182,6 +178,9 @@ describe("createBlockPatcher", () => {
       looseItems[0] === firstItems[0],
       must(looseItems[2]).classList.contains("chrome"),
     ]).toEqual([true, true]);
+    patch.dispose();
+    prePatch.dispose();
+    listPatch.dispose();
   });
 
   it("staggers one burst across blocks and counts a nested file chip once", () => {

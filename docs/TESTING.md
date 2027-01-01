@@ -22,7 +22,7 @@ If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MA
 [Check](../.github/workflows/check.yml) validates PR titles or pushed commits and prepares the daemon cache. After that, `verify` builds the web app, the test matrix runs node, dom and scripts (including offline Paseo checks), and eligible daemon shards and the accessibility scan run in parallel. The Node 22 pack job [smoke-tests](../scripts/smoke-pack.mjs) both tarballs with the verified web build. [Rust](../.github/workflows/rust.yml) splits macOS and iOS checks for native changes outside Markdown and changes to that workflow.
 
 - Reproduce the CI accessibility scan with `pnpm run a11y -- --built --concurrency 2` (or isolate a slice with `--shard <index>/<total>`).
-- `pnpm run test:daemon` defaults to `protocol client plugin server cli`. CI groups core suites with `plugins`, shards `server providers` together and runs `e2e` separately. Use `pnpm run test:daemon server providers --shard 1/3` to reproduce one shard. Use `--all` for syncs and releases.
+- `pnpm run test:daemon` defaults to `protocol client plugin server cli`. CI groups core suites with `plugins` and runs three shards each for `server providers` and `e2e`. Reproduce one with `pnpm run test:daemon e2e --shard 1/3`. Daemon code, workspace or lockfile changes, setup, daemon scripts and daemon job edits trigger these jobs. Use `--all` for syncs and releases.
 - Locally `pnpm run verify` builds the daemon, runs static checks and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, node, dom and accessibility scans. Run scripts and daemon suites separately.
 
 ## Primary: Headless WebKit (`pnpm run qa:webkit`)
@@ -97,11 +97,13 @@ Use Chrome DevTools MCP for traces or interactive debugging only. Use isolated `
 
 ## Vitest
 
+- Vitest overrides inherited `REN_STATE_DIR` with a temporary directory for the run. Supply a fixture path when a test needs its own state.
+- Node workers reset modules, timers and Vitest stubs before each file. Dispose resources and cancel pending work. Check order independence with `pnpm run test --sequence.shuffle` and replay with `--sequence.seed=<seed>`.
 - Seeded frontend fuzz cases run in Vitest. Replay `runSeeded` failures with `pnpm vitest run <file> -t "<test name>"` and the reported seed. Run daemon fuzz cases with `pnpm run test:daemon protocol client server` or [isolate a file](../packages/daemon/UPSTREAM.md#porting-upstream-fixes). Native fuzz cases run under `cargo test`.
 - Build threads, projects, locations, and models with `src/test/builders.ts`, and stub browser APIs with `src/test/domStubs.ts`.
 - The `node` project uses the development client builds of `solid-js` and `@solidjs/web`. Run `pnpm run test --disableConsoleIntercept` to expose Solid warnings that Vitest can hide. Use the installed `solid-js` reactivity diagnostics guide to interpret them.
 - Set up reactive test subjects in `createRoot`, return the controls and disposer, and drive writes outside the root callback. Use `flush()` from `solid-js` before synchronous assertions or timer advances that depend on staged writes. Keep writes for a single interaction together. Dispose each root after use.
-- The `dom` project runs jsdom in worker threads. Before each suite, `src/test/lazyImports.ts` preloads the literal dynamic imports into `src/` registered by the loaded source modules, including nested imports. Avoid per-file preloads. After releasing a gated `vi.mock` factory, `await import()` it before waiting on the UI.
+- Run `pnpm vitest run --project "dom*"` for all jsdom tests. `dom` reuses threads with a fresh VM per file. `dom-location` uses isolated threads for tests that replace `window.location`. Before each suite, `src/test/lazyImports.ts` preloads the literal dynamic imports into `src/` registered by the loaded source modules, including nested imports. Avoid per-file preloads. After releasing a gated `vi.mock` factory, `await import()` it before waiting on the UI.
 - Drive debounces, holds, and frames with fake timers (`advanceTimersByTimeAsync`, `advanceTimersToNextFrame`), never real timers inside `vi.waitFor`'s 1 s window.
 
 ### Multi-host

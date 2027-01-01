@@ -196,7 +196,7 @@ describe("Select keyboard", () => {
     expect(emptyListbox).not.toBeNull();
     expect(search.getAttribute("aria-controls")).toBe(emptyListbox.id);
     expect(emptyListbox.querySelectorAll('[role="option"]')).toHaveLength(0);
-    const status = document.querySelector<HTMLElement>('[role="status"]')!;
+    const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
     expect(status.textContent).toBe("No matches");
     expect(emptyListbox.contains(status)).toBe(false);
 

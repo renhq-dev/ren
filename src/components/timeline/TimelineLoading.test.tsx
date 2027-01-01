@@ -55,6 +55,7 @@ const refetches: Record<string, () => Promise<unknown>> = {
       makeTimelineEntry(1, { type: "assistant_message", text: "Long reply\n\n".repeat(60) }),
     ]),
   arriving: () => arrival.promise,
+  unavailable: () => arrival.promise,
   "sender-loading": () => arrival.promise,
 };
 const subscriptions: { id: string; emit: (event: unknown) => void }[] = [];
@@ -178,7 +179,7 @@ it("removes a stale reply jump when loading, error or offline panes replace the 
   };
   await vi.waitFor(expectReply);
   vi.useFakeTimers();
-  setThreadId("arriving");
+  setThreadId("unavailable");
   await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + SWITCH_LEAVE_MS);
   expect(loadingPane()).not.toBeNull();
   expect(jump()).toBeNull();

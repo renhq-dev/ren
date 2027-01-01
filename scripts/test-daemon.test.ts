@@ -37,16 +37,18 @@ describe("test-daemon suite selection", () => {
     ]);
   });
 
-  it("validates --shard and retains e2e worker concurrency on sharded runs", () => {
-    const selected = selectSuites(["e2e", "--shard", "1/2"]);
-    expect(selected.shard).toBe("1/2");
+  it.each(["1/3", "2/3", "3/3"])("retains e2e worker concurrency on shard %s", (shard) => {
+    const selected = selectSuites(["e2e", "--shard", shard]);
     expect(selected.suites.map(({ name }) => name)).toEqual(["e2e"]);
     expect(suiteVitestArgs(selected.suites[0], selected.shard)).toEqual([
       "--fileParallelism",
       "--maxWorkers=4",
       ".e2e.test.ts",
-      "--shard=1/2",
+      `--shard=${shard}`,
     ]);
+  });
+
+  it("validates --shard", () => {
     expect(selectSuites(["e2e", "--shard=2/2"]).shard).toBe("2/2");
     expect(() => selectSuites(["--shard", "1/2"])).toThrow(/single suite/);
     expect(() => selectSuites(["e2e", "--shard", "3/2"])).toThrow(/invalid --shard/);

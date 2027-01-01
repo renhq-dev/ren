@@ -1,3 +1,6 @@
+import { statSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildAllowedDevHosts,
@@ -14,7 +17,7 @@ import {
   selectContentEncoding,
 } from "./devServer.ts";
 import { matchOriginFormPath, parseOriginFormUrl } from "./httpUtils.ts";
-import { formatHost, parsePort, reachableHost, resolveStateDir } from "./layout.ts";
+import { formatHost, parsePort, reachableHost, resolveStateDir, stateDirOf } from "./layout.ts";
 
 describe("selectContentEncoding", () => {
   it("prefers br over gzip when both are supported with equal priority", () => {
@@ -112,6 +115,13 @@ describe("buildAllowedDevHosts", () => {
 });
 
 describe("resolveStateDir", () => {
+  it("runs server tests against temporary state unless the test supplies a directory", () => {
+    const state = stateDirOf(process.env);
+    expect(path.dirname(state)).toBe(path.resolve(os.tmpdir()));
+    expect(statSync(state).isDirectory()).toBe(true);
+    expect(stateDirOf({ ...process.env, REN_STATE_DIR: "/fixture" })).toBe("/fixture");
+  });
+
   it("prefers REN_STATE_DIR, then XDG_STATE_HOME/ren, then ~/.local/state/ren", () => {
     const home = "/Users/dev";
     expect(resolveStateDir({}, home)).toBe("/Users/dev/.local/state/ren");
