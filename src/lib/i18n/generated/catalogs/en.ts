@@ -1547,11 +1547,14 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fields.keepConnectionPlaceholder": "Leave blank to keep current connection",
   "settings.hosts.fields.label": "Label",
   "settings.hosts.fields.labelPlaceholder": "Optional display name",
+  "settings.hosts.idle": "Idle",
+  "settings.hosts.lastKnown": "Last known · {status}",
   "settings.hosts.lead":
     "Computers running ren. Connect another Mac or server to run threads and projects there.",
   "settings.hosts.loadingDetails": "Loading host details",
   "settings.hosts.loadingRemote": "Loading remote hosts",
   "settings.hosts.notReady": "Not ready",
+  "settings.hosts.peersFirst": "Peers first, primary host last",
   "settings.hosts.primaryLead":
     "Choose which host’s folders and pins appear in your sidebar. Threads stay on the host where they started.",
   "settings.hosts.primaryStatus.dev": "Dev on {host}",
@@ -1594,9 +1597,12 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.waiting": "Waiting for the remote host to connect and accept control",
   "settings.hosts.tailscale": "Tailscale",
   "settings.hosts.thisMac": "This Mac",
+  "settings.hosts.updateAll": "Update all",
   "settings.hosts.updateFailed": "Couldn't update the host.",
   "settings.hosts.updateNamedFailed": "Couldn't update “{host}”. {error}",
+  "settings.hosts.updateVersions": "v{current} → v{target}",
   "settings.hosts.useThisMac": "Use this Mac",
+  "settings.hosts.waitingFor": "Updating when idle · Waiting on {work}",
   "settings.instructions.add.emptyDetail":
     "Every available harness and model already has instructions.",
   "settings.instructions.add.emptyTitle": "Everything added",

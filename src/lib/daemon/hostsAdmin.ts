@@ -195,6 +195,7 @@ export function buildHostFacts(
   daemon: readonly HostFact[] = [],
   peer?: PeerHealth,
   translator: Translator = i18n(),
+  drift?: string | null,
 ): HostFact[] {
   const status = describeHostStatus(host, nowMs, translator);
   const retry = formatRetryCountdown(retryDeadline(host), nowMs, translator);
@@ -260,6 +261,12 @@ export function buildHostFacts(
       value: host.version,
       mono: true,
     });
+  }
+  if (drift) {
+    const index = facts.findIndex((fact) => fact.id === "version");
+    const version = facts[index];
+    if (version)
+      facts[index] = { ...version, tooltip: [drift, version.tooltip].filter(Boolean).join("\n") };
   }
   const error = describeHostError(host.error, translator);
   if (error) {

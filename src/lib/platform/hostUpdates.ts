@@ -54,6 +54,29 @@ function parseStatus(raw: unknown): HostUpdateStatus | null {
   return { canSelfUpdate: raw.canSelfUpdate, work, pending };
 }
 
+export type FleetUpdateRequest = HostUpdateAction | "update-all";
+
+export interface FleetUpdate {
+  id: string;
+  currentVersion: string | null;
+  version: string;
+  work: BlockingWork | null;
+  phase: "idle" | "busy" | "waiting" | "applying" | "manual" | "unavailable";
+  online: boolean;
+  sending: boolean;
+  error: string | null;
+  act(request: FleetUpdateRequest): Promise<void>;
+}
+
+export interface FleetUpdates {
+  row(id: string | null): FleetUpdate | null | undefined;
+  primary(): string | null;
+  multiple(): boolean;
+  available(): boolean;
+  connected(): boolean;
+  refresh(offersOnly?: boolean): void;
+}
+
 export interface HostUpdateView {
   version: string;
   phase: "checking" | "idle" | "busy" | "waiting" | "applying" | "reload" | "unavailable";

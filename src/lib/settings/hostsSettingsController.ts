@@ -43,7 +43,8 @@ import type { RegisterCloseGuard } from "./settingsDirtyGuard";
 import { createSettingsDirtyForm, createSettingsDrilldown } from "./settingsListPage";
 import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 import { daemonFacts } from "./systemAdmin";
-import { getSystemStore } from "./systemStore";
+import type { FleetUpdates } from "../platform/hostUpdates";
+import { getSystemStore, updateAllHosts } from "./systemStore";
 
 type HostsPage =
   | { kind: "list" }
@@ -246,6 +247,8 @@ export function createEditHostController(options: EditHostControllerOptions) {
       options.hosts().nowMs(),
       daemonFacts(system()?.summary() ?? null),
       options.hosts().health(options.host()),
+      undefined,
+      options.hosts().drift(options.host()),
     ),
   );
 
@@ -334,6 +337,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
 }
 
 interface HostsSettingsControllerOptions {
+  fleet?: () => FleetUpdates | undefined;
   data: () => HostsSettingsData;
   primaryClient: () => RenDaemonClient | null;
   connected: () => boolean;
@@ -586,6 +590,45 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   };
 
   const showAddHost = createMemo(() => page().kind === "list");
+  const fleet = createMemo(() => options.fleet?.());
+  const primaryUpdate = createMemo(() => {
+    const store = fleet();
+    return store?.row(store.primary());
+  });
+  const peerUpdate = (host: HostSummary) => {
+    if (!host.enabled || !host.serverId || host.serverId === fleet()?.primary()) return null;
+    return fleet()?.row(host.serverId);
+  };
+  const targets = createMemo(() => {
+    if (!options.connected()) return [];
+    const peers = options
+      .data()
+      .hosts.filter((h) => h.status === "online" && !toggling().has(h.registrationId))
+      .map(peerUpdate);
+    return [...peers, primaryUpdate()].flatMap((update) =>
+      update?.online && !update.sending && (update.phase === "idle" || update.phase === "busy")
+        ? [update]
+        : [],
+    );
+  });
+  const updateAll = createAction(async () => {
+    const selected = targets();
+    if (selected.length >= 2) await updateAllHosts(selected, fleet()?.primary() ?? null);
+  });
+  const showUpdateAll = createMemo(() => targets().length >= 2 || updateAll.busy());
+  createInterval(
+    () => {
+      if (document.visibilityState === "visible") fleet()?.refresh(true);
+    },
+    3000,
+    { when: () => showAddHost() && !!fleet() },
+  );
+  createEffect(
+    () => showAddHost() && fleet(),
+    (store) => {
+      if (store) store.refresh();
+    },
+  );
 
   return {
     page,
@@ -597,6 +640,10 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     nowMs,
     remoteAccess,
     primaryStore,
+    primaryUpdate,
+    peerUpdate,
+    showUpdateAll,
+    updateAll,
     findHost,
     hostClient: (host: HostSummary) => snapshot(host)?.sessionClient ?? null,
     health,

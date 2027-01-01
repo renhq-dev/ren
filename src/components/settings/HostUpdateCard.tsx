@@ -11,7 +11,7 @@ import { Spinner } from "../ui/Spinner";
 import { StatusDot } from "../ui/StatusDot";
 import styles from "./HostUpdateCard.module.css";
 
-function describeWork(work: HostUpdateView["work"]) {
+export function describeWork(work: HostUpdateView["work"]) {
   if (!work?.blocking) return "";
   const items: string[] = [];
   if (work.activeWorkflows)

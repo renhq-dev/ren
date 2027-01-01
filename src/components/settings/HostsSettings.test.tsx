@@ -1,6 +1,8 @@
 import { flush as flushSync, createSignal, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFleetUpdates } from "../../lib/daemon/fleetUpdates";
+import type { PluginHosts } from "../../lib/daemon/pluginHosts";
 import { fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -89,6 +91,7 @@ function mountHosts(
   extra: {
     primary?: RenDaemonClient;
     peer?: RenDaemonClient;
+    fleet?: PluginHosts;
     locationsReady?: () => boolean;
     shell?: NativeShell | null;
     serverUpdateVersion?: string;
@@ -167,22 +170,26 @@ function mountHosts(
     onRemoveHost: removeHost,
     peerSnapshot: (host) => pool.peerSnapshot(host, connected()),
   };
-  view = mountSettings((onReg) => (
-    <>
-      <NameDialogHost sheet={false} />
-      <HostsSettings
-        data={data}
-        primaryClient={extra.primary ?? null}
-        current={BUNDLE_MANIFEST}
-        shell={extra.shell ?? null}
-        serverUpdateVersion={extra.serverUpdateVersion ?? null}
-        connected={connected()}
-        isMobile={false}
-        onRegisterCloseGuard={onReg}
-        onRequestDialogClose={() => {}}
-      />
-    </>
-  ));
+  view = mountSettings((onReg) => {
+    const fleet = extra.fleet && createFleetUpdates(extra.fleet);
+    return (
+      <>
+        <NameDialogHost sheet={false} />
+        <HostsSettings
+          data={data}
+          fleet={fleet}
+          primaryClient={extra.primary ?? null}
+          current={BUNDLE_MANIFEST}
+          shell={extra.shell ?? null}
+          serverUpdateVersion={extra.serverUpdateVersion ?? null}
+          connected={connected()}
+          isMobile={false}
+          onRegisterCloseGuard={onReg}
+          onRequestDialogClose={() => {}}
+        />
+      </>
+    );
+  });
   container = view.container;
   return {
     addHost,
@@ -200,6 +207,157 @@ const button = (name: string) =>
   [...container.querySelectorAll("button")].find((el) => el.textContent?.trim() === name);
 
 describe("HostsSettings contract", () => {
+  it("waits for peer persistence before updating the primary and never sends to checkout or manual hosts", async () => {
+    const idle = {
+      activeAgents: 0,
+      activeWorkflows: 0,
+      activeSwarms: 0,
+      activeSchedules: 0,
+      incompatibleTerminals: 0,
+      blocking: false,
+    };
+    const work = { ...idle, activeAgents: 2, blocking: true };
+    const ack = Promise.withResolvers<void>();
+    const actions: unknown[] = [];
+    const host = (serverId: string, ownerKind = "managed") => {
+      const { client, admin } = fakeClient("0.23.2");
+      const status = {
+        ownerKind,
+        currentVersion: "0.6.0",
+        latestVersion: "0.7.0",
+        pending: null,
+        work: serverId === "srv_mac" ? work : idle,
+        canSelfUpdate: ownerKind === "managed",
+      };
+      admin.invokePluginRpc.mockImplementation(async (plugin, method, body) => {
+        if (method === "status") return status;
+        actions.push([serverId, plugin, method, body]);
+        if (serverId === "srv_gpu") await ack.promise;
+        return {
+          ...status,
+          pending: {
+            targetVersion: "0.7.0",
+            state: "pending",
+            mode: method === "apply-now" ? "now" : "when-idle",
+            requestedAt: "request",
+            lastError: null,
+          },
+        };
+      });
+      return { serverId, client: client.admin };
+    };
+    const hosts = [
+      host("srv_mac"),
+      host("srv_gpu"),
+      host("dev", "checkout"),
+      host("terminal", "npm"),
+    ];
+    mountHosts(
+      [
+        PEER_ONLINE,
+        ...["dev", "terminal"].map((id) => ({
+          ...PEER_ONLINE,
+          registrationId: id,
+          serverId: id,
+          label: id,
+        })),
+      ],
+      {
+        fleet: { hosts: () => hosts, primaryHostId: () => "srv_mac" },
+      },
+    );
+    await vi.waitFor(() => expect(button("Update all")).toBeDefined());
+    expect(actions).toEqual([]);
+    expect(container.querySelector('[data-fleet-update][data-host-id="dev"]')).toBeNull();
+    expect(container.querySelector('[data-host-id="terminal"] code')?.textContent).toBe(
+      "ren update",
+    );
+    button("Update all")!.click();
+    await vi.waitFor(() =>
+      expect(actions).toEqual([
+        ["srv_gpu", "ren-host-update", "apply-now", { targetVersion: "0.7.0" }],
+      ]),
+    );
+    expect(container.querySelector('[data-fleet-update="applying"]')).toBeNull();
+    ack.resolve();
+    await vi.waitFor(() =>
+      expect(actions[1]).toEqual([
+        "srv_mac",
+        "ren-host-update",
+        "when-idle",
+        { targetVersion: "0.7.0" },
+      ]),
+    );
+    expect(actions).toHaveLength(2);
+    expect(
+      container.querySelector('[data-self-host] [data-fleet-update="waiting"]'),
+    ).not.toBeNull();
+    expect(button("Update all")).toBeUndefined();
+  });
+
+  it("requires confirmation before interrupting a busy peer and retains its disabled row across a disconnect", async () => {
+    const { client, admin } = fakeClient("0.23.2");
+    const work = {
+      activeAgents: 1,
+      activeWorkflows: 0,
+      activeSwarms: 0,
+      activeSchedules: 0,
+      incompatibleTerminals: 0,
+      blocking: true,
+    };
+    const status = {
+      ownerKind: "managed",
+      currentVersion: "0.6.0",
+      latestVersion: "0.7.0",
+      work,
+      canSelfUpdate: true,
+      pending: null,
+    };
+    const calls: string[] = [];
+    admin.invokePluginRpc.mockImplementation(async (_, method) => {
+      if (method !== "status") calls.push(method);
+      return { ...status, work: { ...status.work } };
+    });
+    work.activeAgents = 0;
+    work.blocking = false;
+    const onlineHosts = [{ serverId: "srv_gpu", client: client.admin }];
+    const [online, setOnline] = createSignal(true);
+    const { setHosts } = mountHosts([PEER_ONLINE], {
+      fleet: {
+        hosts: () => (online() ? onlineHosts : []),
+        primaryHostId: () => "srv_mac",
+        registeredPeers: () => ["srv_gpu"],
+      },
+    });
+    const now = () => container.querySelector<HTMLButtonElement>("[data-fleet-update] [data-arm]")!;
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-fleet-update="idle"]')).toBeTruthy(),
+    );
+    work.activeAgents = 1;
+    work.blocking = true;
+    container.querySelector<HTMLButtonElement>('[data-fleet-update="idle"] button')!.click();
+    await vi.waitFor(() => expect(now()).toBeTruthy());
+    expect(calls).toEqual([]);
+    now().click();
+    flushSync();
+    expect(now().dataset.armed).toBe("true");
+    expect(calls).toEqual([]);
+    setOnline(false);
+    setHosts([{ ...PEER_ONLINE, status: "offline" }]);
+    flushSync();
+    await vi.waitFor(() => expect(isDisabled(now())).toBe(true));
+    now().click();
+    expect(calls).toEqual([]);
+    setOnline(true);
+    setHosts([PEER_ONLINE]);
+    await vi.waitFor(() => expect(isDisabled(now())).toBe(false));
+    now().click();
+    flushSync();
+    expect(calls).toEqual([]);
+    now().click();
+    await vi.waitFor(() => expect(calls).toEqual(["apply-now"]));
+  });
+
   it("switches the Mac app to the selected secure edge without changing the host registration", async () => {
     const shell: NativeShell = {
       platform: "macos",
@@ -442,7 +600,7 @@ describe("HostsSettings contract", () => {
     expect(removeHost).toHaveBeenCalledWith("reg_1");
   });
 
-  it("shows how the primary host runs, flags older remote hosts, and drills into diagnostics and back", async () => {
+  it("shows how the primary host runs, keeps ordinary version differences out of the list, and drills into diagnostics and back", async () => {
     const primary = fakeClient("0.22.3");
     await getSystemStore(primary.client).load();
     const { view: hosts } = mountHosts(undefined, { primary: primary.client });
@@ -453,7 +611,7 @@ describe("HostsSettings contract", () => {
     );
     expect(card.textContent).toContain("v0.22.3, 56cba74c");
     expect(card.textContent).not.toContain("Daemon");
-    expect(container.querySelector('[data-host-row="reg_gpu"]')?.textContent).toContain(
+    expect(container.querySelector('[data-host-row="reg_gpu"]')?.textContent).not.toContain(
       "v0.21.4, older",
     );
 
@@ -503,12 +661,13 @@ describe("HostsSettings contract", () => {
     const primaryCardText = container.querySelector("[data-self-host]")?.textContent ?? "";
     expect(primaryCardText).not.toMatch(/sidebars managed|managed by a remote host/i);
     expect(container.querySelector("[data-use-local-sidebar]")).toBeNull();
-    expect(container.querySelector("[data-host-row]")?.textContent).toContain("abcdef01");
+    expect(container.querySelector("[data-host-row]")?.textContent).not.toContain("abcdef01");
     hosts.click("[data-host-row] button:not([role=switch])");
     await settle();
     const fact = (label: string) =>
       [...container.querySelectorAll("dt")].find((el) => el.textContent === label)
         ?.nextElementSibling?.textContent;
+    expect(fact("Version")).toContain("abcdef01");
     expect(fact("Host connection")).toBe("Online");
     expect(fact("Client connection")).toBe("Connected");
     expect(fact("Threads")).toBe("Ready");

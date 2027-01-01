@@ -1,5 +1,5 @@
 import type { StoreAccessors } from "../storeAccessors";
-import { createHostUpdates } from "./hostUpdates";
+import { createHostUpdates, type FleetUpdates } from "./hostUpdates";
 import { isLoopbackHost } from "./devServer";
 import { errorText } from "../errorText";
 import { createMemo, createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
@@ -100,6 +100,7 @@ type CheckOutcome = { seq: number; manifest: BundleManifest } | { seq: number; e
 export type AppUpdatesStore = StoreAccessors<ReturnType<typeof createAppUpdatesStore>>;
 
 interface AppUpdatesOptions {
+  fleet?: FleetUpdates | undefined;
   current: BundleManifest;
   shell: NativeShell | null;
   autoCheck: boolean;
@@ -129,6 +130,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     options.fetchRelease ??
     ((force: boolean, fetchOptions?: UpdateFetchOptions) =>
       fetchReleaseCheck(force, undefined, { ...fetchOptions, signal }));
+  const { fleet } = options;
   const nativeSupported = hasNativeUpdater(options.shell);
   const localHost =
     !isIosShell(options.shell) &&
@@ -245,7 +247,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       notice:
         active.find(
           (notice) =>
-            (notice !== HOST_NOTICE || localHost) &&
+            (notice !== HOST_NOTICE || (localHost && !fleet?.multiple())) &&
             !isNoticeDismissed(notice, dismissed, versions),
         ) ?? null,
       versions,
@@ -291,7 +293,10 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
     );
-    if (hostUpdates && !signal.aborted && seq === releaseSeq) await hostUpdates.refresh();
+    if (!signal.aborted && seq === releaseSeq) {
+      if (force) fleet?.refresh();
+      await hostUpdates?.refresh();
+    }
     return () => {
       if (force) manualReleasePending--;
       if (signal.aborted || seq !== releaseSeq) return;
@@ -475,6 +480,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     const pending = hostUpdates?.pending();
     if (
       pending &&
+      !fleet?.multiple() &&
       (pending.state !== "failed" || pending.targetVersion !== dismissed().releaseVersion)
     )
       return HOST_NOTICE;
@@ -507,7 +513,13 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     error,
     latestVersion,
     serverUpdateVersion: () => view().serverUpdateVersion,
-    remoteHostUpdate: () => !localHost && view().serverUpdateVersion !== null,
+    ...(fleet && { fleet }),
+    remoteHostUpdate: () =>
+      fleet?.available() ||
+      (fleet?.connected() !== false &&
+        (!localHost || fleet?.multiple() === true) &&
+        fleet?.row(fleet.primary()) === undefined &&
+        view().serverUpdateVersion !== null),
     releaseFailed,
     nativeUpdateStatus,
     nativeVersion: () => view().versions.nativeVersion,

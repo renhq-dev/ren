@@ -1,6 +1,8 @@
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createAppUpdatesStore } from "../../lib/platform/appUpdates";
+import { createFleetUpdates } from "../../lib/daemon/fleetUpdates";
 import type { ManualCheckFeedback } from "../../lib/platform/appUpdateState";
 import { makeThread } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -187,6 +189,45 @@ describe("LeftSidebar", () => {
     row.blur();
     release();
     await vi.waitFor(() => expect(document.activeElement).toBe(main));
+  });
+
+  it("tracks the connected peer offer on the Settings gear and keeps fleet actions out of the sidebar", async () => {
+    const props = createLeftSidebarProps();
+    const [online, setOnline] = createSignal(true);
+    const client = {
+      invokePluginRpc: vi.fn(async () => ({
+        ownerKind: "npm",
+        canSelfUpdate: false,
+        currentVersion: "0.6.0",
+        latestVersion: "0.7.0",
+        pending: null,
+        work: null,
+      })),
+      observePluginRpc: vi.fn(),
+      subscribeConnectionStatus: vi.fn(),
+    };
+    dispose = render(() => {
+      const fleet = createFleetUpdates({
+        hosts: () => (online() ? [{ serverId: "peer", client }] : []),
+        primaryHostId: () => "primary",
+        registeredPeers: () => ["peer"],
+      });
+      const appUpdates = createAppUpdatesStore({
+        current: { appVersion: "0.6.0", bundleId: "current", builtAt: "today", minNativeApi: 1 },
+        shell: null,
+        autoCheck: false,
+        hostname: "studio.local",
+        fleet,
+      });
+      return <LeftSidebar {...props} appUpdates={appUpdates} />;
+    }, host);
+    const dot = () => host.querySelector('[data-focus-key="settings"] [data-status-dot]');
+    await vi.waitFor(() => expect(dot()).not.toBeNull());
+    expect(host.querySelector("[data-sidebar-update]")).toBeNull();
+    expect(client.invokePluginRpc).toHaveBeenCalledExactlyOnceWith("ren-host-update", "status", {});
+    setOnline(false);
+    flushSync();
+    expect(dot()).toBeNull();
   });
 
   it("announces a remote host update on Settings without showing a sidebar action", () => {

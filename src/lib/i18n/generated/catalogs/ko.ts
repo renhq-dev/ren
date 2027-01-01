@@ -1508,11 +1508,15 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fields.keepConnectionPlaceholder": "현재 연결을 유지하려면 비워 두세요",
   "settings.hosts.fields.label": "레이블",
   "settings.hosts.fields.labelPlaceholder": "표시 이름(선택 사항)",
+  "settings.hosts.idle": "대기 중",
+  "settings.hosts.lastKnown": "마지막 상태 · {status}",
   "settings.hosts.lead":
     "ren을 실행하는 컴퓨터입니다. 다른 Mac이나 서버를 연결하여 그곳에서 스레드와 프로젝트를 실행하세요.",
   "settings.hosts.loadingDetails": "호스트 세부 정보 불러오는 중",
   "settings.hosts.loadingRemote": "원격 호스트 불러오는 중",
   "settings.hosts.notReady": "준비 안 됨",
+  "settings.hosts.peersFirst":
+    "원격 호스트를 먼저 업데이트하고 기본 호스트를 마지막에 업데이트합니다",
   "settings.hosts.primaryLead":
     "사이드바에 폴더와 고정 항목을 표시할 호스트를 선택하세요. 스레드는 시작한 호스트에 그대로 유지됩니다.",
   "settings.hosts.primaryStatus.dev": "{host}에서 개발 모드로 실행 중",
@@ -1555,9 +1559,12 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.waiting": "원격 호스트가 연결되어 제어를 수락하기를 기다리는 중",
   "settings.hosts.tailscale": "Tailscale",
   "settings.hosts.thisMac": "이 Mac",
+  "settings.hosts.updateAll": "모두 업데이트",
   "settings.hosts.updateFailed": "호스트를 업데이트할 수 없습니다.",
   "settings.hosts.updateNamedFailed": "“{host}”을(를) 업데이트할 수 없습니다. {error}",
+  "settings.hosts.updateVersions": "v{current} → v{target}",
   "settings.hosts.useThisMac": "이 Mac 사용",
+  "settings.hosts.waitingFor": "작업 완료 후 업데이트 · 완료 대기 중 · {work}",
   "settings.instructions.add.emptyDetail": "사용 가능한 모든 하네스와 모델에 이미 지침이 있습니다.",
   "settings.instructions.add.emptyTitle": "모두 추가됨",
   "settings.instructions.add.harnessesNote":

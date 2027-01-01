@@ -120,6 +120,7 @@ import { SwarmContext, createSwarmStore } from "./lib/swarm/swarmStore";
 import { WorkflowContext } from "./lib/workflows/workflowContext";
 import { createWorkflowStore } from "./lib/workflows/workflowStore";
 import { HostConnectionContext } from "./lib/daemon/hostConnectivity";
+import { createFleetUpdates } from "./lib/daemon/fleetUpdates";
 import { createPluginHosts } from "./lib/daemon/pluginHosts";
 import { PrWatchContext } from "./lib/prWatch/prWatchContext";
 import {
@@ -593,6 +594,7 @@ export default function App() {
   });
 
   const updates = createAppUpdateLifecycle({
+    fleet: createFleetUpdates(pluginHosts),
     current: __REN_BUNDLE_MANIFEST__,
     version: __REN_VERSION__,
     whatsNew: __REN_WHATS_NEW_META__,

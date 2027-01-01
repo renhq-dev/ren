@@ -1,3 +1,4 @@
+import { FleetUpdateRow } from "./FleetUpdateRow";
 import { HostUpdateCard } from "./HostUpdateCard";
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
 import ArrowUpCircle from "@lucide/solid/icons/circle-arrow-up";
@@ -16,7 +17,7 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { requestName } from "../../lib/interaction/namePrompt";
 import { createServerMode } from "../../lib/daemon/reachability";
 import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdateState";
-import type { HostUpdateView } from "../../lib/platform/hostUpdates";
+import type { FleetUpdate, HostUpdateView } from "../../lib/platform/hostUpdates";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { changelogUrlForVersion } from "../../lib/platform/changelog";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
@@ -122,6 +123,8 @@ interface PrimaryHostCardProps {
   current: BundleManifest;
   shell: NativeShell | null;
   serverUpdateVersion: string | null;
+  fleetUpdate?: FleetUpdate | null | undefined;
+  updatingAll?: boolean;
   hostUpdate?: HostUpdateView | null | undefined;
   remoteAccessStatus?: RemoteAccessStatus | null;
   onOpenRemoteAccess?: () => void;
@@ -147,8 +150,16 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
     setHostError(false);
     void macHostSettings(true).catch(() => setHostError(true));
   };
-  const hostUpdate = createMemo(() => props.hostUpdate);
-  const commandVersion = createMemo(() => (hostUpdate() ? null : props.serverUpdateVersion));
+  const fleetUpdate = createMemo(() => props.fleetUpdate);
+  const hostUpdate = createMemo(() =>
+    fleetUpdate() === undefined || (!fleetUpdate() && props.hostUpdate?.phase === "reload")
+      ? props.hostUpdate
+      : null,
+  );
+  const applying = () => fleetUpdate()?.phase === "applying" || hostUpdate()?.phase === "applying";
+  const commandVersion = createMemo(() =>
+    hostUpdate() || fleetUpdate() !== undefined ? null : props.serverUpdateVersion,
+  );
   const serverMode = createServerMode(() => props.connected);
   const summary = () => props.store?.summary() ?? null;
   const hostname = createMemo(() => props.host?.hostname || summary()?.hostname);
@@ -156,6 +167,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const daemon = createMemo(() => describeDaemon(summary()));
   const metadata = createMemo(() => {
     const name = hostname();
+    if (fleetUpdate()) return props.host?.customLabel && name !== hostLabel() ? name : null;
     const details = daemon()?.text ?? props.host?.serverId;
     return name && props.host?.customLabel && name !== hostLabel() && details
       ? i18n().format.list([name, details], { type: "unit", style: "short" })
@@ -232,7 +244,12 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const onRestart = createMemo(() => (localServiceRestart() ? triggerLocalRestart : undefined));
 
   return (
-    <div ref={glideSettingsRowsRef()} class={`${list.groupCard} ${styles.card}`} data-self-host="">
+    <div
+      ref={glideSettingsRowsRef()}
+      class={`${list.groupCard} ${styles.card}`}
+      data-self-host=""
+      data-host-id=""
+    >
       <div class={`${list.row} ${styles.header}`}>
         <span class={styles.glyph}>
           <HostGlyph tone={props.connected ? "online" : "offline"} size={15} />
@@ -269,12 +286,14 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 />
               )}
             </Show>
-            <span
-              class={`${styles.version} ${parts.mono}`}
-              data-selectable="true"
-              data-tooltip={buildTooltip()}
-              translate="no"
-            >{`v${__REN_VERSION__}`}</span>
+            <Show when={!fleetUpdate()}>
+              <span
+                class={`${styles.version} ${parts.mono}`}
+                data-selectable="true"
+                data-tooltip={buildTooltip()}
+                translate="no"
+              >{`v${__REN_VERSION__}`}</span>
+            </Show>
           </span>
           <Show
             when={!isLoading()}
@@ -338,6 +357,16 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
         </Button>
       </div>
+      <Show when={fleetUpdate()}>
+        {(item) => (
+          <FleetUpdateRow
+            update={item()}
+            hostId={null}
+            label={hostLabel()}
+            disabled={!props.connected || !!props.updatingAll}
+          />
+        )}
+      </Show>
       <Show when={hostUpdate()}>
         {(update) => (
           <div class={list.row}>
@@ -396,7 +425,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           >
             <BaseButton
               class={list.row}
-              disabled={props.switching || hostUpdate()?.phase === "applying"}
+              disabled={props.switching || applying()}
               onClick={openManagement}
             >
               <span class={styles.glyph}>
@@ -461,7 +490,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
       <HostSystemActions
         store={activeStore()}
         hostKey="primary"
-        disabled={hostUpdate()?.phase === "applying"}
+        disabled={applying()}
         onRestart={onRestart()}
         restartTooltip={restartTooltip()}
         onDiagnostics={props.onDiagnostics}

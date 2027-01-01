@@ -1533,11 +1533,14 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fields.keepConnectionPlaceholder": "現在の接続を維持する場合は空欄のまま",
   "settings.hosts.fields.label": "ラベル",
   "settings.hosts.fields.labelPlaceholder": "任意の表示名",
+  "settings.hosts.idle": "待機中",
+  "settings.hosts.lastKnown": "前回の状態 · {status}",
   "settings.hosts.lead":
     "ren を実行しているコンピュータです。別の Mac やサーバーを接続して、そこでスレッドやプロジェクトを実行できます。",
   "settings.hosts.loadingDetails": "ホスト詳細を読み込み中",
   "settings.hosts.loadingRemote": "リモートホストを読み込み中",
   "settings.hosts.notReady": "未準備",
+  "settings.hosts.peersFirst": "リモートホストから順に更新し、最後にプライマリホストを更新します",
   "settings.hosts.primaryLead":
     "サイドバーに表示するフォルダとピン留め項目のホストを選びます。スレッドは作成したホストに残ります。",
   "settings.hosts.primaryStatus.dev": "{host} で開発モード実行中",
@@ -1583,9 +1586,12 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.waiting": "リモートホストの接続と管理の承認を待機中",
   "settings.hosts.tailscale": "Tailscale",
   "settings.hosts.thisMac": "このMac",
+  "settings.hosts.updateAll": "すべて更新",
   "settings.hosts.updateFailed": "ホストを更新できませんでした。",
   "settings.hosts.updateNamedFailed": "「{host}」を更新できませんでした。{error}",
+  "settings.hosts.updateVersions": "v{current} → v{target}",
   "settings.hosts.useThisMac": "このMacを使用",
+  "settings.hosts.waitingFor": "作業完了後に更新 · 完了待ち · {work}",
   "settings.instructions.add.emptyDetail":
     "利用可能なすべてのハーネスとモデルに指示が設定済みです。",
   "settings.instructions.add.emptyTitle": "すべて追加済み",

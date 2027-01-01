@@ -1351,10 +1351,13 @@ export interface PlainMessageArgs {
   "settings.hosts.fields.keepConnectionPlaceholder": never;
   "settings.hosts.fields.label": never;
   "settings.hosts.fields.labelPlaceholder": never;
+  "settings.hosts.idle": never;
+  "settings.hosts.lastKnown": { readonly status: string };
   "settings.hosts.lead": never;
   "settings.hosts.loadingDetails": never;
   "settings.hosts.loadingRemote": never;
   "settings.hosts.notReady": never;
+  "settings.hosts.peersFirst": never;
   "settings.hosts.primaryLead": never;
   "settings.hosts.primaryStatus.dev": { readonly host: string };
   "settings.hosts.primaryStatus.running": { readonly host: string };
@@ -1388,9 +1391,12 @@ export interface PlainMessageArgs {
   "settings.hosts.sidebar.waiting": never;
   "settings.hosts.tailscale": never;
   "settings.hosts.thisMac": never;
+  "settings.hosts.updateAll": never;
   "settings.hosts.updateFailed": never;
   "settings.hosts.updateNamedFailed": { readonly error: string; readonly host: string };
+  "settings.hosts.updateVersions": { readonly current: string; readonly target: string };
   "settings.hosts.useThisMac": never;
+  "settings.hosts.waitingFor": { readonly work: string };
   "settings.instructions.add.emptyDetail": never;
   "settings.instructions.add.emptyTitle": never;
   "settings.instructions.add.harnessesNote": never;

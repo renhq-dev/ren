@@ -6,7 +6,8 @@ import { hostDisplayLabel } from "../../lib/daemon/hostRef";
 import { describeHostError, describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
-import type { HostUpdateView } from "../../lib/platform/hostUpdates";
+import { FleetUpdateRow } from "./FleetUpdateRow";
+import type { FleetUpdates, HostUpdateView } from "../../lib/platform/hostUpdates";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import type { NativeShell } from "../../lib/platform/platform";
 import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
@@ -68,6 +69,7 @@ interface HostsSettingsProps
   current: BundleManifest;
   shell: NativeShell | null;
   serverUpdateVersion: string | null;
+  fleet?: FleetUpdates | undefined;
   hostUpdate?: HostUpdateView | null | undefined;
   isMobile: boolean;
   entryPage?: HostsEntryPage | null;
@@ -357,6 +359,7 @@ function EditHostView(
 export default function HostsSettings(props: HostsSettingsProps) {
   const ctrl = createHostsSettingsController({
     data: () => props.data,
+    fleet: () => props.fleet,
     primaryClient: () => props.primaryClient,
     connected: () => props.connected,
     entryPage: () => props.entryPage,
@@ -447,7 +450,26 @@ export default function HostsSettings(props: HostsSettingsProps) {
               </p>
 
               <section class={styles.section} aria-label={primaryHostLabel()}>
-                <SectionHeader as="h3">{primaryHostLabel()}</SectionHeader>
+                <SectionHeader
+                  as="h3"
+                  action={
+                    <Show when={ctrl.showUpdateAll()}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-description={t("settings.hosts.peersFirst")}
+                        data-tooltip={t("settings.hosts.peersFirst")}
+                        disabled={ctrl.updateAll.busy() || !props.connected}
+                        pending={ctrl.updateAll.slow()}
+                        onClick={() => void ctrl.updateAll.start()}
+                      >
+                        {t("settings.hosts.updateAll")}
+                      </Button>
+                    </Show>
+                  }
+                >
+                  {primaryHostLabel()}
+                </SectionHeader>
                 <PrimaryHostCard
                   host={props.data.primaryHost}
                   picker={picker()}
@@ -462,6 +484,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
                   shell={props.shell}
                   serverUpdateVersion={props.serverUpdateVersion}
                   hostUpdate={props.hostUpdate}
+                  fleetUpdate={ctrl.primaryUpdate()}
+                  updatingAll={ctrl.updateAll.busy()}
                   remoteAccessStatus={ctrl.remoteAccess.status()}
                   onOpenRemoteAccess={ctrl.openRemoteAccess}
                   onDiagnostics={ctrl.openDiagnostics}
@@ -506,55 +530,72 @@ export default function HostsSettings(props: HostsSettingsProps) {
                               null;
                             const showWord = () =>
                               status().tone !== "online" && status().tone !== "disabled" && !note();
-                            const drift = () => ctrl.drift(host());
+                            const update = createMemo(() => ctrl.peerUpdate(host()));
                             const name = () => hostDisplayLabel(host());
                             const busy = () => ctrl.toggling().has(host().registrationId);
                             const enabled = () =>
                               ctrl.toggling().get(host().registrationId) ?? host().enabled;
                             return (
-                              <SplitRow
-                                off={!enabled()}
-                                rowData={{ "data-host-row": host().registrationId }}
-                                onClick={() => ctrl.openEdit(host().registrationId)}
-                                control={
-                                  <Toggle
-                                    class={split.control}
-                                    checked={enabled()}
-                                    disabled={!props.connected || busy()}
-                                    aria-label={t("settings.hosts.enableAria", { host: name() })}
-                                    onChange={(next) => void ctrl.toggleHost(host(), next)}
-                                  />
-                                }
-                              >
-                                <span class={styles.statusSlot}>
-                                  <HostGlyph tone={status().tone} size={15} />
-                                </span>
-                                <span class={list.body}>
-                                  <span class={list.title} translate="no">
-                                    {name()}
+                              <>
+                                <SplitRow
+                                  off={!enabled()}
+                                  rowData={{
+                                    "data-host-row": host().registrationId,
+                                    "data-host-id": host().serverId ?? host().registrationId,
+                                  }}
+                                  onClick={() => ctrl.openEdit(host().registrationId)}
+                                  control={
+                                    <Toggle
+                                      class={split.control}
+                                      checked={enabled()}
+                                      disabled={!props.connected || busy()}
+                                      aria-label={t("settings.hosts.enableAria", { host: name() })}
+                                      onChange={(next) => void ctrl.toggleHost(host(), next)}
+                                    />
+                                  }
+                                >
+                                  <span class={styles.statusSlot}>
+                                    <HostGlyph tone={status().tone} size={15} />
+                                  </span>
+                                  <span class={list.body}>
+                                    <span class={list.title} translate="no">
+                                      {name()}
+                                    </span>
+                                    <span
+                                      class={`${list.subtitle} ${list.subtitleTruncate} ${parts.mono} ${showWord() ? `${list.subtitleClamp2} ${styles.target}` : ""}`}
+                                      data-tooltip={host().targetDescription}
+                                      data-tooltip-overflow="true"
+                                      translate="no"
+                                    >
+                                      {host().targetDescription}
+                                    </span>
+                                    <Show when={note()}>
+                                      {(msg) => <span class={styles.errorNote}>{msg()}</span>}
+                                    </Show>
                                   </span>
                                   <span
-                                    class={`${list.subtitle} ${list.subtitleTruncate} ${parts.mono} ${showWord() ? `${list.subtitleClamp2} ${styles.target}` : ""}`}
-                                    data-tooltip={host().targetDescription}
-                                    data-tooltip-overflow="true"
-                                    translate="no"
+                                    class={showWord() ? styles.stateText : styles.srOnly}
+                                    data-tone={status().tone}
                                   >
-                                    {host().targetDescription}
+                                    {status().label}
                                   </span>
-                                  <Show when={drift()}>
-                                    {(text) => <span class={list.subtitle}>{text()}</span>}
-                                  </Show>
-                                  <Show when={note()}>
-                                    {(msg) => <span class={styles.errorNote}>{msg()}</span>}
-                                  </Show>
-                                </span>
-                                <span
-                                  class={showWord() ? styles.stateText : styles.srOnly}
-                                  data-tone={status().tone}
-                                >
-                                  {status().label}
-                                </span>
-                              </SplitRow>
+                                </SplitRow>
+                                <Show when={update()}>
+                                  {(item) => (
+                                    <FleetUpdateRow
+                                      update={item()}
+                                      label={name()}
+                                      hostId={item().id}
+                                      disabled={
+                                        !props.connected ||
+                                        busy() ||
+                                        ctrl.updateAll.busy() ||
+                                        host().status !== "online"
+                                      }
+                                    />
+                                  )}
+                                </Show>
+                              </>
                             );
                           }}
                         </Keyed>

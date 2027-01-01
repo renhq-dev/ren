@@ -17,9 +17,11 @@ import {
 import { createInterval } from "../platform/clock";
 import { NATIVE_UPDATE_EVENT, nativeShell } from "../platform/platform";
 import { onWake } from "../platform/wake";
+import type { FleetUpdates } from "../platform/hostUpdates";
 import type { ShellLayout } from "./shellLayout";
 
 interface AppUpdateLifecycleOptions {
+  fleet?: FleetUpdates;
   current: BundleManifest;
   version: string;
   whatsNew: ReleaseMetadata | null;
@@ -52,6 +54,7 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
   } = options;
 
   const appUpdates = createAppUpdatesStore({
+    fleet: options.fleet,
     current,
     shell: nativeShell(),
     autoCheck,

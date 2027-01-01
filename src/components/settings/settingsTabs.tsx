@@ -180,6 +180,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
         primaryClient={deps.primaryClient}
         current={deps.appUpdates.current}
         shell={deps.appUpdates.shell}
+        fleet={deps.appUpdates.fleet}
         serverUpdateVersion={deps.appUpdates.serverUpdateVersion()}
         hostUpdate={deps.appUpdates.hostUpdate()}
         connected={deps.primaryConnected}

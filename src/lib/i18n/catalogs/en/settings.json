@@ -678,6 +678,17 @@
   "settings.hosts.thisMac": "This Mac",
   "settings.hosts.useThisMac": "Use this Mac",
   "settings.hosts.primaryLead": "Choose which host’s folders and pins appear in your sidebar. Threads stay on the host where they started.",
+  "settings.hosts.idle": "Idle",
+  "settings.hosts.lastKnown": {
+    "message": "Last known · {status}",
+    "placeholders": {
+      "status": {
+        "type": "string",
+        "description": "Most recent update status before disconnecting"
+      }
+    }
+  },
+  "settings.hosts.peersFirst": "Peers first, primary host last",
   "settings.hosts.lead": "Computers running ren. Connect another Mac or server to run threads and projects there.",
   "settings.hosts.loadingDetails": "Loading host details",
   "settings.hosts.loadingRemote": "Loading remote hosts",
@@ -802,6 +813,7 @@
   "settings.hosts.sidebar.title": "Manage sidebar folders",
   "settings.hosts.sidebar.useLocal": "Use local sidebar",
   "settings.hosts.sidebar.waiting": "Waiting for the remote host to connect and accept control",
+  "settings.hosts.updateAll": "Update all",
   "settings.hosts.updateFailed": "Couldn't update the host.",
   "settings.hosts.updateNamedFailed": {
     "message": "Couldn't update “{host}”. {error}",
@@ -814,6 +826,28 @@
       "error": {
         "type": "string",
         "description": "Underlying error message"
+      }
+    }
+  },
+  "settings.hosts.updateVersions": {
+    "message": "v{current} → v{target}",
+    "placeholders": {
+      "current": {
+        "type": "string",
+        "description": "Installed version"
+      },
+      "target": {
+        "type": "string",
+        "description": "Requested or available version"
+      }
+    }
+  },
+  "settings.hosts.waitingFor": {
+    "message": "Updating when idle · Waiting on {work}",
+    "placeholders": {
+      "work": {
+        "type": "string",
+        "description": "Localized summary of blocking work"
       }
     }
   },

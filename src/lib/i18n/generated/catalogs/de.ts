@@ -1607,11 +1607,14 @@ export const catalog: CompiledCatalog = {
     "Leer lassen, um aktuelle Verbindung zu behalten",
   "settings.hosts.fields.label": "Bezeichnung",
   "settings.hosts.fields.labelPlaceholder": "Optionaler Anzeigename",
+  "settings.hosts.idle": "Inaktiv",
+  "settings.hosts.lastKnown": "Letzter Stand · {status}",
   "settings.hosts.lead":
     "Computer, auf denen ren läuft. Verbinde einen weiteren Mac oder Server, um dort Threads und Projekte auszuführen.",
   "settings.hosts.loadingDetails": "Host-Details werden geladen",
   "settings.hosts.loadingRemote": "Entfernte Hosts werden geladen",
   "settings.hosts.notReady": "Nicht bereit",
+  "settings.hosts.peersFirst": "Zuerst die Remote-Hosts, zuletzt der primäre Host",
   "settings.hosts.primaryLead":
     "Wähle, von welchem Host die Ordner und angehefteten Threads in der Seitenleiste stammen. Threads bleiben auf dem Host, auf dem sie gestartet wurden.",
   "settings.hosts.primaryStatus.dev": "Dev auf {host}",
@@ -1659,9 +1662,12 @@ export const catalog: CompiledCatalog = {
     "Wartet darauf, dass sich der Remote-Host verbindet und die Kontrolle übernimmt",
   "settings.hosts.tailscale": "Tailscale",
   "settings.hosts.thisMac": "Dieser Mac",
+  "settings.hosts.updateAll": "Alle aktualisieren",
   "settings.hosts.updateFailed": "Host konnte nicht aktualisiert werden.",
   "settings.hosts.updateNamedFailed": "„{host}“ konnte nicht aktualisiert werden. {error}",
+  "settings.hosts.updateVersions": "v{current} → v{target}",
   "settings.hosts.useThisMac": "Diesen Mac verwenden",
+  "settings.hosts.waitingFor": "Update im Leerlauf · Warten auf {work}",
   "settings.instructions.add.emptyDetail":
     "Jedes verfügbare Harness und Modell hat bereits Anweisungen.",
   "settings.instructions.add.emptyTitle": "Alles hinzugefügt",

@@ -211,8 +211,25 @@ export function createTerminalsStore(options: {
   primaryHostLabel: Accessor<string>;
   multiHost: Accessor<boolean>;
 }) {
+  const remoteEntries = () =>
+    options.remoteHosts().map(({ hostId, client }) => ({ key: hostId, client }));
+  const remoteChanges = createMemo<{ clients: Map<string, RenDaemonClient>; removed: string[] }>(
+    (previous) => {
+      const clients = new Map(remoteEntries().map(({ key, client }) => [key, client]));
+      const removed = previous
+        ? [...previous.clients.keys()].filter((id) => clients.get(id) !== previous.clients.get(id))
+        : [];
+      return { clients, removed };
+    },
+  );
   const [lists, setLists] = createSignal<ReadonlyMap<string | null, readonly TerminalInfo[]>>(
-    new Map(),
+    (previous = new Map<string | null, readonly TerminalInfo[]>()) => {
+      const { removed } = remoteChanges();
+      if (!removed.length) return previous;
+      const next = new Map(previous);
+      for (const id of removed) next.delete(id);
+      return next;
+    },
   );
   const [session, setSession] = createSignal<TerminalSession>({ kind: "closed" });
   const [creation, setCreation] = createSignal<PendingCreate | null>(null);
@@ -491,21 +508,10 @@ export function createTerminalsStore(options: {
     },
   );
 
-  observeHosts(
-    () => options.remoteHosts().map(({ hostId, client }) => ({ key: hostId, client })),
-    ({ key, client }) => {
-      const release = subscribeWithRenewal(client.admin, (lost) => observeList(client, key, lost), {
-        onLost: () => setLists((prev) => (prev.has(key) ? prev : new Map(prev).set(key, []))),
-      });
-      return () => {
-        release();
-        setLists((prev) => {
-          const next = new Map(prev);
-          next.delete(key);
-          return next;
-        });
-      };
-    },
+  observeHosts(remoteEntries, ({ key, client }) =>
+    subscribeWithRenewal(client.admin, (lost) => observeList(client, key, lost), {
+      onLost: () => setLists((prev) => (prev.has(key) ? prev : new Map(prev).set(key, []))),
+    }),
   );
 
   const waitingForRemote = () => {

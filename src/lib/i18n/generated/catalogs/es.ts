@@ -1646,11 +1646,14 @@ export const catalog: CompiledCatalog = {
     "Déjalo vacío para mantener la conexión actual",
   "settings.hosts.fields.label": "Etiqueta",
   "settings.hosts.fields.labelPlaceholder": "Nombre visible opcional",
+  "settings.hosts.idle": "Sin actividad",
+  "settings.hosts.lastKnown": "Último estado · {status}",
   "settings.hosts.lead":
     "Equipos que ejecutan ren. Conecta otro Mac o servidor para ejecutar hilos y proyectos allí.",
   "settings.hosts.loadingDetails": "Cargando detalles del host",
   "settings.hosts.loadingRemote": "Cargando hosts remotos",
   "settings.hosts.notReady": "Sin preparar",
+  "settings.hosts.peersFirst": "Primero los hosts remotos y al final el principal",
   "settings.hosts.primaryLead":
     "Elige qué equipo muestra sus carpetas e hilos fijados en la barra lateral. Los hilos permanecen en el equipo donde se iniciaron.",
   "settings.hosts.primaryStatus.dev": "Desarrollo en {host}",
@@ -1696,9 +1699,13 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.waiting": "Esperando a que el host remoto se conecte y acepte el control",
   "settings.hosts.tailscale": "Tailscale",
   "settings.hosts.thisMac": "Este Mac",
+  "settings.hosts.updateAll": "Actualizar todos",
   "settings.hosts.updateFailed": "No se pudo actualizar el host.",
   "settings.hosts.updateNamedFailed": "No se pudo actualizar «{host}». {error}",
+  "settings.hosts.updateVersions": "v{current} → v{target}",
   "settings.hosts.useThisMac": "Usar este Mac",
+  "settings.hosts.waitingFor":
+    "Actualización al quedar inactivo · Esperando a que termine la actividad · {work}",
   "settings.instructions.add.emptyDetail":
     "Todos los harnesses y modelos disponibles ya tienen instrucciones.",
   "settings.instructions.add.emptyTitle": "Todo añadido",

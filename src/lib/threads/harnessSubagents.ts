@@ -183,11 +183,15 @@ export function createHarnessSubagentStore(options: {
   reconnect: () => void;
 }) {
   const [byThread, setByThread] = createSignal<HarnessSubagentsByThread>(new Map());
-  const [readyTracker, setReadyTracker] = createSignal<HarnessSubagentTracker | null>(null);
   const [failedHosts, setFailedHosts] = createSignal<ReadonlySet<string | null>>(
     new Set<string | null>(),
   );
   const [attempt, setAttempt] = createSignal(0);
+  const source = createMemo(() => [options.client(), options.clientEpoch(), attempt()] as const);
+  const [readyTracker, setReadyTracker] = createSignal<HarnessSubagentTracker | null>(() => {
+    source();
+    return null;
+  });
   const [restoredHosts, setRestoredHosts] = createSignal<ReadonlySet<string | null> | null>(null);
   const connected = createMemo(() => options.connState() === "connected");
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
@@ -239,58 +243,54 @@ export function createHarnessSubagentStore(options: {
     if (!online && untrack(readyTracker)) setRestoredHosts(new Set<string | null>());
   });
 
-  createEffect(
-    () => [options.client(), options.clientEpoch(), attempt()] as const,
-    ([client]) => {
-      if (!client) return undefined;
+  createEffect(source, ([client]) => {
+    if (!client) return undefined;
 
-      let active = true;
-      const tracker = createHarnessSubagentTracker({
-        initial: untrack(byThread),
-        list: (threadId) => client.listProviderSubagents(threadId),
-        onChange: setByThread,
-      });
-      const subscription = client.subscribeProviderSubagents(
-        (event) => {
-          if (untrack(threadsById).has(event.parentAgentId)) tracker.apply(event);
+    let active = true;
+    const tracker = createHarnessSubagentTracker({
+      initial: untrack(byThread),
+      list: (threadId) => client.listProviderSubagents(threadId),
+      onChange: setByThread,
+    });
+    const subscription = client.subscribeProviderSubagents(
+      (event) => {
+        if (untrack(threadsById).has(event.parentAgentId)) tracker.apply(event);
+      },
+      (event) => {
+        for (const handler of timelineHandlers) handler(event);
+      },
+      {
+        onRestored: (hostId) => {
+          if (!active) return;
+          tracker.resync(untrack(trackedThreadIds).filter((id) => hostIdFromKey(id) === hostId));
+          markRestored(hostId);
+          if (clearFailed(hostId) && hostId === null) setReadyTracker(tracker);
         },
-        (event) => {
-          for (const handler of timelineHandlers) handler(event);
+        onFailed: (hostId) => {
+          if (!active) return;
+          markFailed(hostId);
         },
-        {
-          onRestored: (hostId) => {
-            if (!active) return;
-            tracker.resync(untrack(trackedThreadIds).filter((id) => hostIdFromKey(id) === hostId));
-            markRestored(hostId);
-            if (clearFailed(hostId) && hostId === null) setReadyTracker(tracker);
-          },
-          onFailed: (hostId) => {
-            if (!active) return;
-            markFailed(hostId);
-          },
-        },
-      );
-      const isActive = () => active;
-      void (async () => {
-        try {
-          await subscription.ready;
-          if (isActive()) setReadyTracker(tracker);
-        } catch {
-          if (!isActive()) return;
-          markFailed(null);
-        }
-      })();
+      },
+    );
+    const isActive = () => active;
+    void (async () => {
+      try {
+        await subscription.ready;
+        if (isActive()) setReadyTracker(tracker);
+      } catch {
+        if (!isActive()) return;
+        markFailed(null);
+      }
+    })();
 
-      return () => {
-        active = false;
-        tracker.dispose();
-        subscription.release();
-        setReadyTracker(null);
-        setRestoredHosts(null);
-        setFailedHosts(new Set<string | null>());
-      };
-    },
-  );
+    return () => {
+      active = false;
+      tracker.dispose();
+      subscription.release();
+      setRestoredHosts(null);
+      setFailedHosts(new Set<string | null>());
+    };
+  });
 
   const subscription = (threadId: string | null): HarnessSubagentSubscription => {
     const hostId = hostIdFromKey(threadId);

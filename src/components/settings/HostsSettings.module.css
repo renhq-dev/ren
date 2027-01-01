@@ -61,3 +61,75 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+
+.update {
+  flex-wrap: wrap;
+  padding-inline-start: calc(var(--space-3) + 18px + var(--gap-row));
+  padding-block: var(--space-3);
+}
+
+.update[data-host-id]:not([data-host-id=""]) {
+  padding-block-start: var(--space-1);
+}
+
+.update[data-host-id]:not([data-host-id=""])::before {
+  display: none;
+}
+
+.updateBody {
+  display: flex;
+  flex: 1 1 210px;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--gap-list);
+}
+
+.updateBody [data-warning] {
+  color: var(--danger-text);
+}
+
+.release,
+.updateActions,
+.command {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.release,
+.updateActions {
+  flex-wrap: wrap;
+}
+
+.release > span {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.command {
+  flex-basis: 100%;
+}
+
+.updateActions {
+  --button-pad-x: var(--space-2);
+}
+
+.updateActions > button {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+}
+
+@media (max-width: 767px) {
+  .update {
+    row-gap: var(--space-3);
+  }
+
+  .updateActions {
+    row-gap: var(--space-4);
+  }
+}

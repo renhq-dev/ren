@@ -307,7 +307,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
         >
           <IconBadge
             badge={hostUpdateLabel() ? <StatusDot tone="accent" /> : null}
-            mark={appUpdates.remoteHostUpdate()}
+            mark={!!hostUpdateLabel()}
           >
             <Settings size={18} strokeWidth={2} />
           </IconBadge>

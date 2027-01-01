@@ -1660,11 +1660,14 @@ export const catalog: CompiledCatalog = {
     "Laissez vide pour conserver la connexion actuelle",
   "settings.hosts.fields.label": "Libellé",
   "settings.hosts.fields.labelPlaceholder": "Nom d’affichage facultatif",
+  "settings.hosts.idle": "Inactif",
+  "settings.hosts.lastKnown": "Dernier état connu · {status}",
   "settings.hosts.lead":
     "Ordinateurs exécutant ren. Connectez un autre Mac ou serveur pour y exécuter des fils et des projets.",
   "settings.hosts.loadingDetails": "Chargement des détails de l’hôte",
   "settings.hosts.loadingRemote": "Chargement des hôtes distants",
   "settings.hosts.notReady": "En attente",
+  "settings.hosts.peersFirst": "Les hôtes distants d’abord, puis l’hôte principal",
   "settings.hosts.primaryLead":
     "Choisissez l’hôte dont les dossiers et les fils épinglés apparaissent dans la barre latérale. Les fils restent sur leur hôte d’origine.",
   "settings.hosts.primaryStatus.dev": "Dev sur {host}",
@@ -1711,9 +1714,12 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.waiting": "En attente de connexion et d’acceptation par l’hôte distant",
   "settings.hosts.tailscale": "Tailscale",
   "settings.hosts.thisMac": "Ce Mac",
+  "settings.hosts.updateAll": "Tout mettre à jour",
   "settings.hosts.updateFailed": "Impossible de mettre à jour l’hôte.",
   "settings.hosts.updateNamedFailed": "Impossible de mettre à jour « {host} ». {error}",
+  "settings.hosts.updateVersions": "v{current} → v{target}",
   "settings.hosts.useThisMac": "Utiliser ce Mac",
+  "settings.hosts.waitingFor": "Mise à jour dès la fin des tâches · En attente · {work}",
   "settings.instructions.add.emptyDetail":
     "Chaque harness et modèle disponible dispose déjà d’instructions.",
   "settings.instructions.add.emptyTitle": "Tout est ajouté",

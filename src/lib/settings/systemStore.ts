@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import type { FleetUpdate } from "../platform/hostUpdates";
 import { fetchAutoPick, type AutoPluginId } from "./autoModel";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
@@ -48,6 +49,12 @@ const FEATURE_ERROR_KEYS = {
     off: "settings.system.error.turnOffPromptPredictions",
   },
 } as const;
+
+export async function updateAllHosts(targets: readonly FleetUpdate[], primaryId: string | null) {
+  const peers = targets.filter((host) => host.id !== primaryId);
+  await Promise.allSettled(peers.map((host) => host.act("update-all")));
+  await targets.find((host) => host.id === primaryId)?.act("update-all");
+}
 
 export function createSystemStore(client: RenDaemonClient) {
   const hostConfig = getHostConfigStore(client);

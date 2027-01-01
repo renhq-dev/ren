@@ -45,8 +45,21 @@ export function createUsageStore(options: UsageStoreOptions) {
   const [primaryReports, setPrimaryReports] = createSignal<UsageReportEntry[]>(
     sortUsageReports(cached.primary),
   );
+  const readSubscriptionPeers = () => {
+    if (!options.peerEpoch) return options.getPeers?.() ?? [];
+    options.peerEpoch();
+    return untrack(() => options.getPeers?.() ?? []);
+  };
+
   const [peerUsageById, setPeerUsageById] = createSignal<ReadonlyMap<string, PeerUsage>>(
-    cached.peers,
+    (previous = cached.peers) => {
+      const active = new Set(readSubscriptionPeers().map((peer) => peer.serverId));
+      const retained = new Map(previous);
+      for (const id of previous.keys()) {
+        if (!active.has(id) && !options.isPeerExpected?.(id)) retained.delete(id);
+      }
+      return retained.size === previous.size ? previous : retained;
+    },
   );
   const [listed, setListed] = createSignal(cached.primary.length > 0);
   const loaded = () =>
@@ -294,12 +307,6 @@ export function createUsageStore(options: UsageStoreOptions) {
     },
   );
 
-  const readSubscriptionPeers = () => {
-    if (!options.peerEpoch) return options.getPeers?.() ?? [];
-    options.peerEpoch();
-    return untrack(() => options.getPeers?.() ?? []);
-  };
-
   const stopPeerChanges = observeHosts(
     () =>
       readSubscriptionPeers().map((peer) => ({ key: peer.serverId, client: peer.client, peer })),
@@ -327,24 +334,12 @@ export function createUsageStore(options: UsageStoreOptions) {
     },
   );
 
-  createEffect(
-    () => {
-      const activeIds = new Set(readSubscriptionPeers().map((peer) => peer.serverId));
-      const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
-      const current = untrack(peerUsageById);
-      return [...current.keys()].filter(isGone);
-    },
-    (gone) => {
-      if (!gone.length) return;
-      for (const id of gone) peerFetchedAt.delete(id);
-      const peers = setPeerUsageById((current) => {
-        const next = new Map(current);
-        for (const id of gone) next.delete(id);
-        return next;
-      });
-      if (!untrack(listed)) saveUsageCache({ primary: [], peers });
-    },
-  );
+  createEffect(peerUsageById, (peers, previous = cached.peers) => {
+    const gone = [...previous.keys()].filter((id) => !peers.has(id));
+    if (!gone.length) return;
+    for (const id of gone) peerFetchedAt.delete(id);
+    if (!untrack(listed)) saveUsageCache({ primary: [], peers });
+  });
 
   createEffect(
     () => (listed() ? { primary: primaryReports(), peers: peerUsageById() } : null),
