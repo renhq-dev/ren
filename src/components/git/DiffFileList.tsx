@@ -1,9 +1,13 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, type Accessor } from "solid-js";
 import { diffOrderMode } from "../../lib/git/diffOrder";
-import { diffLayoutMode, type createOrderedDiffTree } from "../../lib/git/fileTree";
+import {
+  diffLayoutMode,
+  resolveTreeScope,
+  type createOrderedDiffTree,
+} from "../../lib/git/fileTree";
 import { rovingTabIndexRef, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -64,6 +68,14 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
     return sections.map((section) => ({ ...section, hideHeader: section.id === "core" }));
   });
 
+  const listSections = createMemo<readonly FileTreeSection<T>[]>(() => {
+    const data = ordered();
+    return data.grouped
+      ? data.groups
+      : [{ id: resolveTreeScope(data, diffOrderMode()), files: data.files }];
+  });
+  const isSelected = createKeyMatcher(() => (isMobile() ? null : props.selectedPath));
+  const isTabbable = createKeyMatcher(() => props.tabbablePath);
   const renderFile = (entry: Accessor<T>) => {
     const tip = createMemo(() => fileTooltip()?.(entry()));
     return (
@@ -74,8 +86,8 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
         additions={entry().additions}
         deletions={entry().deletions}
         tag={fileTag()(entry())}
-        selected={!isMobile() && entry().path === props.selectedPath}
-        tabbable={entry().path === props.tabbablePath}
+        selected={isSelected(entry().path)}
+        tabbable={isTabbable(entry().path)}
         drill={isMobile()}
         onSelect={() => onSelectFile()(entry().path)}
       />
@@ -114,33 +126,28 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
               });
             }}
           >
-            <Show
-              when={ordered().grouped}
-              fallback={
-                <Keyed each={ordered().files} by={(entry) => entry.path}>
-                  {renderFile}
-                </Keyed>
-              }
-            >
-              <Keyed each={ordered().groups} by={(group) => group.id}>
-                {(group) => (
-                  <div class={styles.groupList} role="group" aria-label={group().label}>
-                    <Show when={!hideCore() || group().id !== "core"}>
-                      <SectionHeader
-                        class={`${styles.group} ${styles.fileGroup}`}
-                        aria-hidden="true"
-                        meta={String(group().files.length)}
-                      >
-                        {group().label}
-                      </SectionHeader>
-                    </Show>
-                    <Keyed each={group().files} by={(entry) => entry.path}>
-                      {renderFile}
-                    </Keyed>
-                  </div>
-                )}
-              </Keyed>
-            </Show>
+            <Keyed each={listSections()} by={(group) => group.id}>
+              {(group) => (
+                <div
+                  class={styles.groupList}
+                  role={group().label ? "group" : "none"}
+                  aria-label={group().label}
+                >
+                  <Show when={group().label && (!hideCore() || group().id !== "core")}>
+                    <SectionHeader
+                      class={`${styles.group} ${styles.fileGroup}`}
+                      aria-hidden="true"
+                      meta={String(group().files.length)}
+                    >
+                      {group().label}
+                    </SectionHeader>
+                  </Show>
+                  <Keyed each={group().files} by={(entry) => entry.path}>
+                    {renderFile}
+                  </Keyed>
+                </div>
+              )}
+            </Keyed>
           </div>
         }
       >

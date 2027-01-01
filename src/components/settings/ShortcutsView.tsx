@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import {
   formatShortcut,
   isMac,
@@ -35,28 +35,34 @@ export default function ShortcutsView() {
                           </Show>
                         </span>
                         <span class={styles.keys}>
-                          <For each={shortcutRuns(formatShortcut(row, mac))}>
+                          <For keyed={false} each={shortcutRuns(formatShortcut(row, mac))}>
                             {(run) => (
                               <span class={styles.run}>
-                                <For each={run}>
-                                  {(part) => (
-                                    <Switch>
-                                      <Match when={"joiner" in part ? part : undefined}>
-                                        {(joiner) => (
-                                          <span class={styles.joiner}>{joiner().joiner}</span>
-                                        )}
-                                      </Match>
-                                      <Match when={"caps" in part ? part : undefined}>
-                                        {(combo) => (
+                                <For keyed={false} each={run()}>
+                                  {(part) => {
+                                    const caps = createMemo(() => {
+                                      const value = part();
+                                      return "caps" in value ? value.caps : null;
+                                    });
+                                    const joiner = createMemo(() => {
+                                      const value = part();
+                                      return "joiner" in value ? value.joiner : null;
+                                    });
+                                    return (
+                                      <Show
+                                        when={caps()}
+                                        fallback={<span class={styles.joiner}>{joiner()}</span>}
+                                      >
+                                        {(keys) => (
                                           <span class={styles.combo}>
-                                            <For each={combo().caps}>
-                                              {(cap) => <Kbd size="md">{cap}</Kbd>}
+                                            <For keyed={false} each={keys()}>
+                                              {(cap) => <Kbd size="md">{cap()}</Kbd>}
                                             </For>
                                           </span>
                                         )}
-                                      </Match>
-                                    </Switch>
-                                  )}
+                                      </Show>
+                                    );
+                                  }}
                                 </For>
                               </span>
                             )}

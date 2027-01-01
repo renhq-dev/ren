@@ -56,7 +56,7 @@ describe("focusablesInScope", () => {
     dispose = render(
       () => (
         <main>
-          <Show when={queue()[0]} keyed>
+          <Show when={queue()[0]}>
             {(message) => (
               <FloatingNotice
                 danger
@@ -77,7 +77,7 @@ describe("focusablesInScope", () => {
                   />
                 }
               >
-                {message}
+                {message()}
               </FloatingNotice>
             )}
           </Show>
@@ -91,12 +91,14 @@ describe("focusablesInScope", () => {
       document.body.querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!;
     const composer = document.body.querySelector<HTMLTextAreaElement>("textarea")!;
 
-    dismissBtn().focus();
+    const first = dismissBtn();
+    first.focus();
     dismissBtn().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     await Promise.resolve();
 
     expect(document.body.textContent).toContain("Second failure");
-    expect(document.activeElement).toBe(dismissBtn());
+    expect(dismissBtn()).toBe(first);
+    expect(document.activeElement).toBe(first);
 
     const repeatEnter = new KeyboardEvent("keydown", {
       key: "Enter",

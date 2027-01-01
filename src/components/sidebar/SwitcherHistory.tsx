@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import {
   createMemo,
   createSignal,
+  For,
   Match,
   onSettled,
   Show,
@@ -26,7 +27,7 @@ import {
   type ArchiveHost,
   type RecentSession,
 } from "../../lib/threads/archiveHistory";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import {
   formatBaseHarnessLabel,
   modelIconLabel,
@@ -373,21 +374,24 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     </Show>
   );
 
+  const isActive = createKeyMatcher(() => activeOption()?.key);
+  const isPending = createKeyMatcher(pendingKey);
   const renderOption = (option: Accessor<HistoryOption>) => {
     const key = () => option().key;
-    const active = () => activeOption()?.key === key();
-    const pending = () => pendingKey() === key();
-    const error = () => {
+    const active = () => isActive(key());
+    const pending = () => isPending(key());
+    const error = createMemo(() => {
       const current = failure();
       return current?.key === key() ? current.message : null;
-    };
-    const details = () =>
+    });
+    const details = createMemo(() =>
       (option().displayDetails?.() ?? option().details).filter((detail): detail is string =>
         Boolean(detail),
-      );
+      ),
+    );
     const accountTag = () => (option().harnessId ? resolveAccountTag(option().harnessId) : null);
     const actionLabel = () => option().action();
-    const described = () =>
+    const described = createMemo(() =>
       describeHistoryOption(
         {
           action: actionLabel(),
@@ -400,7 +404,8 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
         },
         formatRelativeTime(option().timestamp),
         i18n(),
-      );
+      ),
+    );
     const descriptionId = () => `${props.optionId(key())}-description`;
     return (
       <BaseButton
@@ -443,9 +448,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             <HostTag label={option().hostLabel} />
           </span>
           <span class={styles.historyMeta}>
-            <Keyed each={details()} by={(detail) => detail}>
+            <For keyed={false} each={details()}>
               {(detail) => <span class={styles.historyDetail}>{detail()}</span>}
-            </Keyed>
+            </For>
             <span class={styles.historyTime}>{formatRelativeTime(option().timestamp)}</span>
           </span>
           <Show when={option().unavailableReason}>

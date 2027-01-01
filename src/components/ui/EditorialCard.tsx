@@ -169,10 +169,10 @@ interface EditorialPoint {
 export function EditorialPoints(props: { points: readonly EditorialPoint[] }) {
   return (
     <ul class={styles.points}>
-      <For each={props.points}>
+      <For keyed={false} each={props.points}>
         {(point) => (
           <li class={styles.point}>
-            <Show when={point.icon}>
+            <Show when={point().icon}>
               {(icon) => {
                 const Icon = dynamic(icon);
                 return (
@@ -186,9 +186,9 @@ export function EditorialPoints(props: { points: readonly EditorialPoint[] }) {
               }}
             </Show>
             <span class={styles.pointText}>
-              <span class={styles.pointTitle}>{point.title}</span>
-              <Show when={point.detail}>
-                <span class={styles.pointDetail}>{point.detail}</span>
+              <span class={styles.pointTitle}>{point().title}</span>
+              <Show when={point().detail}>
+                <span class={styles.pointDetail}>{point().detail}</span>
               </Show>
             </span>
           </li>
@@ -217,14 +217,14 @@ export function EditorialSteps(props: {
         </p>
       </Show>
       <ol class={styles.steps} aria-labelledby={props.title ? titleId : undefined}>
-        <For each={props.steps}>
+        <For keyed={false} each={props.steps}>
           {(step) => (
             <li class={styles.step}>
               <span class={styles.pointText}>
-                <Show when={step.title}>
-                  <span class={styles.pointTitle}>{step.title}</span>
+                <Show when={step().title}>
+                  <span class={styles.pointTitle}>{step().title}</span>
                 </Show>
-                <span>{step.detail}</span>
+                <span>{step().detail}</span>
               </span>
             </li>
           )}

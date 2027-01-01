@@ -56,21 +56,22 @@ function focusHeading(heading: HTMLElement) {
 }
 
 export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
+  const text = createMemo(() => props.text);
+  const filePath = createMemo(() => props.target.path);
+  const origin = createMemo(() => props.target.origin, {
+    equals: (a, b) => a.kind === b.kind && fileReadHostId(a) === fileReadHostId(b),
+  });
   const doc = createMemo(() =>
-    renderMarkdownDocument(props.text, {
-      filePath: props.target.path,
-      origin: props.target.origin,
-    }),
+    renderMarkdownDocument(text(), { filePath: filePath(), origin: origin() }),
   );
-  const fileIdentity = createMemo(() =>
-    previewCacheKey(props.target.path, fileReadHostId(props.target.origin)),
-  );
-  const remoteHostId = createMemo(() =>
-    props.target.origin.kind === "remote" ? props.target.origin.hostId : null,
-  );
+  const fileIdentity = createMemo(() => previewCacheKey(filePath(), fileReadHostId(origin())));
+  const remoteHostId = createMemo(() => {
+    const source = origin();
+    return source.kind === "remote" ? source.hostId : null;
+  });
   const fragment = createMemo(() => props.target.fragment ?? null);
   const regionLabel = createMemo(() =>
-    t("timeline.preview.markdownRegion", { name: fileBaseName(props.target.path) }),
+    t("timeline.preview.markdownRegion", { name: fileBaseName(filePath()) }),
   );
   let scroller: HTMLDivElement | undefined;
   let fadeHandle: ScrollFadeHandle | null = null;
@@ -123,7 +124,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
       e.stopPropagation();
       const file = {
         path: filePath,
-        origin: props.target.origin,
+        origin: origin(),
       };
       if (isImageFilePath(filePath)) {
         props.onOpenMediaViewer(imageFileGallery(file));
@@ -174,12 +175,12 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
         <div class={styles.doc}>
           <Show when={doc().frontmatter.length > 0}>
             <dl class={styles.frontmatter} aria-label={t("timeline.preview.metadataLabel")}>
-              <For each={doc().frontmatter}>
+              <For keyed={false} each={doc().frontmatter}>
                 {(entry) => (
                   <div class={styles.metaEntry}>
-                    <dt class={styles.metaKey}>{entry.key}</dt>
+                    <dt class={styles.metaKey}>{entry().key}</dt>
                     <dd class={styles.metaValue} translate="no">
-                      {entry.value}
+                      {entry().value}
                     </dd>
                   </div>
                 )}

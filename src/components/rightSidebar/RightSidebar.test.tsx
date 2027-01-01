@@ -1318,6 +1318,7 @@ describe("RightSidebar", () => {
 
   it("pins a single completion under focus, then collapses two and resets on thread change", () => {
     const [done, setDone] = createSignal(["completed"]);
+    const [running, setRunning] = createSignal<string[]>([]);
     const onSelectThread = vi.fn();
     const onPeekThread = vi.fn();
     const onAct = vi.fn();
@@ -1358,6 +1359,13 @@ describe("RightSidebar", () => {
               quiet: false,
               hostLabel: null,
             },
+            ...running().map((id) => ({
+              kind: "harness" as const,
+              key: "harness:t1:" + id,
+              parentThreadId: thread.id,
+              subagent: { ...sub("running"), id },
+              depth: 1,
+            })),
           ],
           completedEntries: done().map((id) => ({
             kind: "harness" as const,
@@ -1407,9 +1415,33 @@ describe("RightSidebar", () => {
     expect(controlledList).not.toBeNull();
     const harnessBtn = findRow("Subagent completed")!;
     expect(controlledList?.contains(harnessBtn)).toBe(true);
-    expect(harnessBtn).toBeDefined();
+    expect(harnessBtn).toBe(single);
 
-    harnessBtn.click();
+    const expandedToggle = toggle();
+    setRunning(["a"]);
+    flush();
+    expect(toggle()).toBe(expandedToggle);
+    expect(findRow("Subagent completed")).toBe(harnessBtn);
+    const badge = [...section("Subagents")!.querySelectorAll("span")].find(
+      (el) => el.textContent?.includes("1") && !el.children.length,
+    )!;
+    setRunning(["a", "b"]);
+    flush();
+    expect(badge.isConnected).toBe(true);
+    expect(badge.textContent).toContain("2");
+    setRunning([]);
+    flush();
+    expect(toggle()).toBe(expandedToggle);
+    expect(findRow("Subagent completed")).toBe(harnessBtn);
+    setDone(["completed"]);
+    flush();
+    expect(findRow("Subagent completed")).toBe(harnessBtn);
+    setDone(["completed", "canceled"]);
+    flush();
+    toggle().click();
+    flush();
+    expect(findRow("Subagent completed")).toBe(single);
+    single.click();
     expect(onAct).toHaveBeenCalledWith("completed");
     expect(onSelectThread).not.toHaveBeenCalled();
 

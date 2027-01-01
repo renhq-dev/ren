@@ -42,8 +42,8 @@ const COMMAND_DOT_TONE: Partial<Record<string, StatusDotTone>> = {
   completed: "success",
 };
 
-function statusMeta(state: WorktreeSetupState) {
-  if (state.status === "running") {
+function statusMeta(status: WorktreeSetupState["status"], state: () => WorktreeSetupState) {
+  if (status === "running") {
     return (
       <Pill size="xs" tone="accent">
         <LiveDot />
@@ -51,30 +51,30 @@ function statusMeta(state: WorktreeSetupState) {
       </Pill>
     );
   }
-  if (state.status === "completed") {
+  if (status === "completed") {
     return (
       <Pill size="xs" tone="success">
         {t("rightSidebar.location.setupFinished")}
       </Pill>
     );
   }
-  if (state.status === "failed" && state.badge) {
+  if (status === "failed" && state().badge) {
     return (
       <Pill size="xs" tone="danger">
-        {state.badge}
+        {state().badge}
       </Pill>
     );
   }
-  if (state.status === "blocked" && state.compactBadge) {
+  if (status === "blocked" && state().compactBadge) {
     return (
       <Pill
         size="xs"
         tone="warn"
         class={styles.headerPill}
         translate="no"
-        data-tooltip={state.badge ?? undefined}
+        data-tooltip={state().badge ?? undefined}
       >
-        <span class={styles.headerPillText}>{state.compactBadge}</span>
+        <span class={styles.headerPillText}>{state().compactBadge}</span>
       </Pill>
     );
   }
@@ -105,7 +105,8 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
       onClose={() => onClose()()}
     >
       {(state) => {
-        const isBlocked = () => state().status === "blocked";
+        const status = createMemo(() => state().status);
+        const isBlocked = createMemo(() => status() === "blocked");
         const blockedConfig = () => props.setup.blockedConfig();
         const blockedCommands = () => state().blockedCommands;
         const subtitle = createMemo(() => {
@@ -118,7 +119,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
             <ReadingHeader
               title={state().title}
               subtitle={subtitle()}
-              meta={statusMeta(state())}
+              meta={statusMeta(status(), state)}
               closeLabel={t("thread.worktreeSetup.closeLabel")}
               onClose={() => onClose()()}
             />
@@ -190,7 +191,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
                   </Show>
 
                   <Show when={!isBlocked()}>
-                    <Show when={state().status === "failed" && state().detail}>
+                    <Show when={status() === "failed" && state().detail}>
                       <p class={styles.detail}>{state().detail}</p>
                     </Show>
                     <Show when={state().commands.length > 0}>
@@ -252,9 +253,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
                     </Show>
                     <Show
                       when={
-                        state().status === "running" &&
-                        state().commands.length === 0 &&
-                        !state().error
+                        status() === "running" && state().commands.length === 0 && !state().error
                       }
                     >
                       <p class={styles.detail} role="status">

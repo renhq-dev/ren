@@ -75,9 +75,14 @@ describe("HarnessAccountsSection live announcements", () => {
     expect(status()?.getAttribute("aria-live")).toBe("polite");
     expect(status()?.textContent).toContain("Setting up");
 
+    const region = status()!;
+    const dot = region.querySelector("[data-live-dot]");
+    expect(dot).not.toBeNull();
     setAccountStates(new Map([["claude-work", { kind: "checking_sign_in" }]]));
     flushSync();
     expect(status()?.textContent).toContain("Checking sign-in");
+    expect(status()).toBe(region);
+    expect(region.querySelector("[data-live-dot]")).toBe(dot);
 
     setAccountStates(
       new Map([["claude-work", { kind: "error", message: "Sign-in token expired" }]]),

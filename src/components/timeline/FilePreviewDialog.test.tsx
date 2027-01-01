@@ -699,6 +699,30 @@ describe("FilePreviewDialog markdown preview", () => {
     );
   });
 
+  it("keeps markdown headings and metadata mounted on same-file fragment changes", async () => {
+    const [fragment, setFragment] = createSignal<string | null>(null);
+    mountMarkdown({
+      get target() {
+        return {
+          path: "/Users/me/ren/docs/ARCHITECTURE.md",
+          line: null,
+          endLine: null,
+          origin: { kind: "local" as const },
+          fragment: fragment(),
+        };
+      },
+    });
+    const heading = () => document.querySelector<HTMLElement>('[data-md-heading="processes"]');
+    await vi.waitFor(() => expect(heading()).not.toBeNull());
+    const original = heading();
+    const metadata = document.querySelector("dl dd");
+    expect(metadata).not.toBeNull();
+    setFragment("processes");
+    flushSync();
+    expect(heading()).toBe(original);
+    expect(document.querySelector("dl dd")).toBe(metadata);
+  });
+
   it("defaults line-range .md citations to Source with highlighted lines and switches to Preview", async () => {
     mountMarkdown({
       target: {

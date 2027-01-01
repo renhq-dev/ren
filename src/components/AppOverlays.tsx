@@ -448,7 +448,7 @@ export function AppOverlays() {
       <NameDialogHost sheet={app.layout.isMobile()} />
       <ArchiveWarningDialogHost sheet={app.layout.isMobile()} />
       <Portal>
-        <Show when={copiedNoticePresence.value()} keyed>
+        <Show when={copiedNoticePresence.value()}>
           {(message) => (
             <div class={styles.copyOverlay}>
               <FloatingNotice
@@ -456,7 +456,7 @@ export function AppOverlays() {
                 animated={copiedNoticePresence.animated()}
                 inert={copiedNoticePresence.exiting()}
               >
-                {message}
+                {message()}
               </FloatingNotice>
             </div>
           )}

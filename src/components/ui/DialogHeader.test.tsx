@@ -80,7 +80,8 @@ describe("DialogHeader title stack", () => {
       ),
       document.body,
     );
-    const heading = () => document.body.querySelector("h2")!.parentElement!;
+    const title = document.body.querySelector("h2")!;
+    const heading = () => title.parentElement!;
     expect(document.body.textContent).toBe("BackQueue fixbuildboxworker / main");
     expect(heading().querySelector("[data-host]")).not.toBeNull();
     expect(document.body.querySelector("p div, p p")).toBeNull();
@@ -95,6 +96,11 @@ describe("DialogHeader title stack", () => {
     setHost(null);
     flush();
     expect(document.body.textContent).toBe("BackQueue fix");
+    expect(document.querySelector("h2")).toBe(title);
+    setHost("other");
+    flush();
+    expect(document.querySelector("h2")).toBe(title);
+    expect(heading().textContent).toContain("other");
   });
 
   it("keeps the subtitle under the breadcrumb trail while drilled in", () => {

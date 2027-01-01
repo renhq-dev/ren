@@ -78,24 +78,18 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
     if (kind === "setup_running") return t("locations.setup.runningTitle");
     return undefined;
   });
-  const badgeTooltipTone = createMemo<"warn" | "danger" | undefined>(() => {
+  const badgeTone = createMemo<"warn" | "danger" | undefined>(() => {
     const kind = badgeKind();
     if (kind === "setup_failed") return "danger";
     if (kind === "subagent_needs_input" || kind === "setup_blocked") return "warn";
     return undefined;
   });
+  const hasBadge = createMemo(() => badgeKind() !== null);
   const badge = createMemo(() => {
-    const kind = badgeKind();
-    if (kind === "subagent_needs_input" || kind === "setup_blocked") {
-      return <AlertGlyph size={10} strokeWidth={3.1} />;
-    }
-    if (kind === "setup_failed") return <FailedGlyph size={10} />;
-    if (kind === "subagent_working" || kind === "setup_running") return <LiveDot />;
-    return null;
-  });
-  const badgeIsMark = createMemo(() => {
-    const kind = badgeKind();
-    return kind === "subagent_needs_input" || kind === "setup_failed" || kind === "setup_blocked";
+    const tone = badgeTone();
+    if (tone === "warn") return <AlertGlyph size={10} strokeWidth={3.1} />;
+    if (tone === "danger") return <FailedGlyph size={10} />;
+    return hasBadge() ? <LiveDot /> : null;
   });
   const actions = createMemo<RightSidebarActions>(() => {
     const {
@@ -163,12 +157,12 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
       }
       triggerTooltip={t("chrome.topBar.toggleRightSidebar")}
       triggerTooltipDetail={badgeTooltipDetail()}
-      triggerTooltipTone={badgeTooltipTone()}
+      triggerTooltipTone={badgeTone()}
       triggerIcon
       triggerFocusKey="right-sidebar"
       triggerRef={(el) => (triggerEl = el)}
       trigger={
-        <IconBadge badge={badge()} mark={badgeIsMark()}>
+        <IconBadge badge={badge()} mark={Boolean(badgeTone())}>
           <PanelRight size={20} strokeWidth={1.75} />
         </IconBadge>
       }

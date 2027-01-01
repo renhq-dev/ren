@@ -405,7 +405,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 </div>
               </Show>
 
-              <Show when={app.notices.failure.value()} keyed>
+              <Show when={app.notices.failure.value()}>
                 {(message) => (
                   <div
                     ref={topOverlays.createObserver(app.notices.failure.visible)}
@@ -436,7 +436,7 @@ export function AppMainStage(props: AppMainStageProps) {
                         />
                       }
                     >
-                      {message}
+                      {message()}
                     </FloatingNotice>
                   </div>
                 )}

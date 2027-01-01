@@ -38,7 +38,6 @@ import {
 } from "../../lib/sidebar/threadDrag";
 import {
   captureRowRemovalFallback,
-  isThreadPeekable,
   nodeKey,
   resolveThreadBucket,
   resolveThreadListDragGhost,
@@ -228,12 +227,14 @@ export function ThreadList(props: ThreadListProps) {
 
   const isSortMenuOpen = createMemo(() => openMenu()?.kind === "sort");
 
-  const visibility = createMemo(() =>
-    resolveSidebarVisibility({
-      pinned: sections().pinned.length,
-      folders: sections().folders.length,
-      inbox: sections().inbox.length,
-    }),
+  const visibility = createMemo(
+    () =>
+      resolveSidebarVisibility({
+        pinned: sections().pinned.length,
+        folders: sections().folders.length,
+        inbox: sections().inbox.length,
+      }),
+    { equals: (a, b) => a.pinned === b.pinned && a.folders === b.folders && a.inbox === b.inbox },
   );
 
   const activeDrag = createMemo(() => {
@@ -292,13 +293,12 @@ export function ThreadList(props: ThreadListProps) {
     ),
   );
 
-  const selectedRootId = createMemo(() =>
-    props.draftActive ? null : resolveRootThreadId(props.nodeById, props.selectedId),
-  );
+  const currentThreadId = createMemo(() => (props.draftActive ? null : props.selectedId));
+  const selectedRootId = createMemo(() => resolveRootThreadId(props.nodeById, currentThreadId()));
   const isSelectedThread = createKeyMatcher(selectedRootId);
+  const isCurrentThread = createKeyMatcher(currentThreadId);
   const isPeekableThread = (id: string) =>
-    isThreadPeekable(id, props.selectedId, props.draftActive, props.pendingThreadIds) &&
-    !props.creatingThreadIds?.has(id);
+    !isCurrentThread(id) && !props.pendingThreadIds?.has(id) && !props.creatingThreadIds?.has(id);
 
   const sortOn = createMemo(() => visibility().sortOn);
   const newFolderOn = createMemo(() => visibility().newFolderOn);

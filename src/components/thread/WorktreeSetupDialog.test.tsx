@@ -265,6 +265,21 @@ describe("WorktreeSetupDialog", () => {
     const el = dialog()!;
     expect(el.textContent).toContain("Setting up worktree…");
     expect(el.textContent).toContain("Resolving packages...");
+    const live = el.querySelector("[data-live-dot]");
+    expect(live).not.toBeNull();
+    setSnapshot(
+      (prev) =>
+        prev && {
+          ...prev,
+          detail: {
+            ...prev.detail,
+            commands: prev.detail.commands.map((command) => ({ ...command, log: "Downloading" })),
+          },
+        },
+    );
+    flush();
+    expect(el.textContent).toContain("Downloading");
+    expect(el.querySelector("[data-live-dot]")).toBe(live);
 
     setSnapshot({
       status: "completed",

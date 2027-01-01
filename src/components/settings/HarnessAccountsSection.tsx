@@ -368,7 +368,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                             : t("settings.harnesses.accounts.removeWarningCustom")}
                         </span>
                       </Match>
-                      <Match when={progress()} keyed>
+                      <Match when={progress()}>
                         {(label) => (
                           <span
                             class={`${list.subtitle} ${styles.accountLive}`}
@@ -378,7 +378,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                             <span class={styles.accountLiveSlot} aria-hidden="true">
                               <LiveDot />
                             </span>
-                            <span>{label}</span>
+                            <span>{label()}</span>
                           </span>
                         )}
                       </Match>

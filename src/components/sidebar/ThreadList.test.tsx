@@ -484,7 +484,7 @@ describe("ThreadList contract", () => {
     const onReorderFolder = vi.fn();
     const onSelect = vi.fn();
     const onPeek = vi.fn();
-    const { setState, setCreatingThreadIds, setPendingThreadIds } = mountList({
+    const { setState, setThreads, setCreatingThreadIds, setPendingThreadIds } = mountList({
       initialState: {
         ...DEFAULT_SIDEBAR_STATE,
         folders: [
@@ -581,6 +581,19 @@ describe("ThreadList contract", () => {
     flushSync();
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
     expect(t1Row.getAttribute("data-drag-source")).toBe("dragging");
+    const lead = document.querySelector("[data-drag-lead]")!;
+    const glyph = lead.querySelector("[data-state-glyph]")!;
+    setThreads((threads) =>
+      threads.map((t) => (t.id === "t1" ? { ...t, title: "Updated", status: "running" } : t)),
+    );
+    flushSync();
+    expect(lead.isConnected).toBe(true);
+    expect(lead.textContent).toContain("Updated");
+    expect(glyph.isConnected).toBe(true);
+    const dot = glyph.querySelector("[data-live-dot]")!;
+    setThreads((threads) => [...threads]);
+    flushSync();
+    expect(dot.isConnected).toBe(true);
     expect(listEl().querySelector('[data-folder-id="f2"]')?.getAttribute("data-drop-active")).toBe(
       "true",
     );

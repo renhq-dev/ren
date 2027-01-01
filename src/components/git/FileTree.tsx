@@ -18,7 +18,7 @@ import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputG
 import { selectionSnapRef } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { formatFileCount, formatGitCount, type DiffStats } from "../../lib/git/locationDiff";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { BaseButton } from "../ui/BaseButton";
 import { DiffCounts } from "../ui/DiffCounts";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -69,7 +69,8 @@ export interface FileTreeProps<T extends FileTreeFileMeta> {
 interface TreeBranchProps<T extends FileTreeFileMeta> {
   tree: FileTreeProps<T>;
   nodes: readonly FileTreeNode<T>[];
-  tabbableKey: string | null;
+  isTabbable: (key: string) => boolean;
+  isSelected: (path: string) => boolean;
 }
 
 interface TreeRowProps<T extends FileTreeFileMeta> extends Omit<TreeBranchProps<T>, "nodes"> {
@@ -82,10 +83,11 @@ function FolderRow<T extends FileTreeFileMeta>(
 ) {
   const groupId = `${createUniqueId()}-group`;
   const nodeKey = createMemo(() => props.node.key);
+  const level = createMemo(() => props.node.depth + 1);
   const onFocusKey = createMemo(() => props.tree.onFocusKey);
   const onToggleFolder = createMemo(() => props.tree.onToggleFolder);
   const isCollapsed = createMemo(() => props.tree.collapsed.has(nodeKey()));
-  const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
+  const tabbable = createMemo(() => props.isTabbable(nodeKey()));
   const countLabel = createMemo(() => formatGitCount(props.node.fileCount));
   const countSrLabel = createMemo(() => formatFileCount(props.node.fileCount));
   const toggle = () => {
@@ -101,7 +103,7 @@ function FolderRow<T extends FileTreeFileMeta>(
         role="treeitem"
         aria-expanded={isCollapsed() ? "false" : "true"}
         aria-owns={isCollapsed() ? undefined : groupId}
-        aria-level={props.node.depth + 1}
+        aria-level={level()}
         aria-setsize={props.setSize}
         aria-posinset={props.posInSet}
         tabindex={tabbable() ? 0 : -1}
@@ -139,7 +141,8 @@ function FolderRow<T extends FileTreeFileMeta>(
           <TreeNodes
             nodes={props.node.children}
             tree={props.tree}
-            tabbableKey={props.tabbableKey}
+            isTabbable={props.isTabbable}
+            isSelected={props.isSelected}
           />
         </div>
       </Show>
@@ -152,11 +155,12 @@ function TreeFileRow<T extends FileTreeFileMeta>(
 ) {
   const file = () => props.node.file;
   const nodeKey = createMemo(() => props.node.key);
+  const level = createMemo(() => props.node.depth + 1);
   const nodePath = createMemo(() => props.node.path);
   const onFocusKey = createMemo(() => props.tree.onFocusKey);
   const onSelectFile = createMemo(() => props.tree.onSelectFile);
-  const selected = createMemo(() => !props.tree.isMobile && nodePath() === props.tree.selectedPath);
-  const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
+  const selected = createMemo(() => props.isSelected(nodePath()));
+  const tabbable = createMemo(() => props.isTabbable(nodeKey()));
   const hasCounts = createMemo(() => file().additions > 0 || file().deletions > 0);
   const tag = createMemo(() =>
     props.tree.fileTag ? props.tree.fileTag(file()) : (file().tag ?? null),
@@ -168,7 +172,7 @@ function TreeFileRow<T extends FileTreeFileMeta>(
   const tooltipOverflow = createMemo(() => (!file().oldPath ? "true" : undefined));
   const rowClass = createMemo(
     () =>
-      `${split.railRow} ${styles.fileRow} ${props.node.depth === 0 ? styles.rootFileRow : ""} ${selected() ? `${split.railRowActive} ${styles.fileRowActive}` : ""}`,
+      `${split.railRow} ${styles.fileRow} ${level() === 1 ? styles.rootFileRow : ""} ${selected() ? `${split.railRowActive} ${styles.fileRowActive}` : ""}`,
   );
   const select = () => {
     onFocusKey()(nodeKey());
@@ -181,7 +185,7 @@ function TreeFileRow<T extends FileTreeFileMeta>(
       ref={selectionSnapRef(selected)}
       role="treeitem"
       aria-selected={props.tree.isMobile ? undefined : selected() ? "true" : "false"}
-      aria-level={props.node.depth + 1}
+      aria-level={level()}
       aria-setsize={props.setSize}
       aria-posinset={props.posInSet}
       tabindex={tabbable() ? 0 : -1}
@@ -275,6 +279,8 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
   const tabbableKey = createMemo(() =>
     resolveTreeTabbableKey(navItems(), props.focusedKey, props.selectedPath, selectedAncestors()),
   );
+  const isTabbable = createKeyMatcher(tabbableKey);
+  const isSelected = createKeyMatcher(() => (props.isMobile ? null : props.selectedPath));
   const follow = createMemo(() => props.follow);
   const drill = createMemo(() => props.drill);
   const back = createMemo(() => props.back);
@@ -358,33 +364,31 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
       aria-label={props.ariaLabel}
       onKeyDown={handleKeyDown}
     >
-      <Show
-        when={builtSections().length > 1 || Boolean(builtSections()[0]?.label)}
-        fallback={
-          <Show when={builtSections()[0]}>
-            {(section) => (
-              <TreeNodes nodes={section().nodes} tree={props} tabbableKey={tabbableKey()} />
-            )}
-          </Show>
-        }
-      >
-        <Keyed each={builtSections()} by={(section) => section.id}>
-          {(section) => (
-            <div class={styles.section} role="group" aria-label={section().label}>
-              <Show when={section().label && !section().hideHeader}>
-                <SectionHeader
-                  class={styles.sectionHeader}
-                  aria-hidden="true"
-                  meta={formatGitCount(section().files.length)}
-                >
-                  {section().label}
-                </SectionHeader>
-              </Show>
-              <TreeNodes nodes={section().nodes} tree={props} tabbableKey={tabbableKey()} />
-            </div>
-          )}
-        </Keyed>
-      </Show>
+      <Keyed each={builtSections()} by={(section) => section.id}>
+        {(section) => (
+          <div
+            class={styles.section}
+            role={section().label ? "group" : "none"}
+            aria-label={section().label}
+          >
+            <Show when={section().label && !section().hideHeader}>
+              <SectionHeader
+                class={styles.sectionHeader}
+                aria-hidden="true"
+                meta={formatGitCount(section().files.length)}
+              >
+                {section().label}
+              </SectionHeader>
+            </Show>
+            <TreeNodes
+              nodes={section().nodes}
+              tree={props}
+              isTabbable={isTabbable}
+              isSelected={isSelected}
+            />
+          </div>
+        )}
+      </Keyed>
     </div>
   );
 }

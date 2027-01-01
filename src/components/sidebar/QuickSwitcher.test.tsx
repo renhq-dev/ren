@@ -572,6 +572,36 @@ describe("QuickSwitcher search", () => {
   const openArchive = () =>
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
 
+  it("keeps matching worktree and thread details distinct while navigating archive results", async () => {
+    const archivedAt = "2026-12-14T10:00:00Z";
+    const client = archiveClient(archivedAt);
+    client.listArchivedWorkspaces.mockResolvedValue({
+      workspaces: [
+        {
+          workspaceId: "ws",
+          name: "Example",
+          projectName: "Queue",
+          archivedAt,
+          agents: [{ id: "a", title: "Queue" }],
+        },
+      ],
+      hasMore: false,
+    });
+    const { input } = await mountSwitcher({ history: { client } });
+    openArchive();
+    await vi.waitFor(() => expect(archiveOptions()).toHaveLength(2));
+    const row = must(archiveOptions()[1]);
+    const details = () =>
+      [...row.querySelectorAll("span")].filter((el) => el.textContent === "Queue");
+    const original = details();
+    expect(original).toHaveLength(2);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    flushSync();
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(details()[0]).toBe(original[0]);
+    expect(details()[1]).toBe(original[1]);
+  });
+
   it.each(["resume", "restore"])(
     "keeps peer identity through keyboard %s across colliding IDs",
     async (action) => {

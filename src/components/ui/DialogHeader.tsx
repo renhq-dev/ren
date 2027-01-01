@@ -63,19 +63,6 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   );
 
   const twoLine = () => subtitle.toArray().length > 0;
-  const title = () => (
-    <h2 class={styles.title} data-tooltip={props.title} data-tooltip-overflow="true">
-      {props.titleContent ?? props.title}
-    </h2>
-  );
-  const heading = () => (
-    <Show when={meta.toArray().length > 0} fallback={title()}>
-      <div class={styles.heading}>
-        {title()}
-        {meta()}
-      </div>
-    </Show>
-  );
   const subtitleText = (part: JSX.Element) =>
     typeof part === "string" && part.trim() ? part : undefined;
   const subtitleLine = () => (
@@ -116,16 +103,19 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
           fallback={
             <>
               {props.leading}
-              <Show when={twoLine()} fallback={heading()}>
-                <div class={styles.titles}>
-                  {heading()}
-                  {subtitleLine()}
+              <div class={twoLine() ? styles.titles : styles.contents}>
+                <div class={meta.toArray().length > 0 ? styles.heading : styles.contents}>
+                  <h2 class={styles.title} data-tooltip={props.title} data-tooltip-overflow="true">
+                    {props.titleContent ?? props.title}
+                  </h2>
+                  {meta()}
                 </div>
-              </Show>
+                <Show when={twoLine()}>{subtitleLine()}</Show>
+              </div>
             </>
           }
         >
-          <div class={twoLine() ? styles.titles : styles.trailOnly}>
+          <div class={twoLine() ? styles.titles : styles.contents}>
             <nav class={styles.trail} aria-label={t("ui.dialogHeader.breadcrumbAriaLabel")}>
               <For keyed={false} each={props.trail}>
                 {(crumb, index) => {

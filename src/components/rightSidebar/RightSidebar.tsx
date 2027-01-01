@@ -186,30 +186,16 @@ export function RightSidebar(props: RightSidebarProps) {
     () => subagentEntries().length === 0 && visibleCompletedEntries().length > 0,
   );
   const offline = useActivityFreeze(() => hostIdFromKey(threadId()));
+  const needsInput = createMemo(() => subagentView().needsInputCount > 0);
   const subagentHeaderMeta = createMemo(() => {
     const view = subagentView();
-    if (view.needsInputCount > 0) {
-      return (
-        <span class={styles.sectionMetaWarn}>
-          {t("rightSidebar.subagents.needsInputCount", { count: view.needsInputCount })}
-        </span>
-      );
-    }
-    if (view.workingCount > 0) {
-      return (
-        <span class={offline() ? undefined : styles.sectionMetaAccent}>
-          {t("rightSidebar.subagents.workingCount", { count: view.workingCount })}
-        </span>
-      );
-    }
+    if (view.needsInputCount > 0)
+      return t("rightSidebar.subagents.needsInputCount", { count: view.needsInputCount });
+    if (view.workingCount > 0)
+      return t("rightSidebar.subagents.workingCount", { count: view.workingCount });
     return undefined;
   });
   const actions = createMemo(() => props.actions);
-  const completedRows = () => (
-    <Keyed each={visibleCompletedEntries()} by={(entry) => entry.key}>
-      {(entry) => harnessRow(entry, 0)}
-    </Keyed>
-  );
   const harnessRow = (
     entry: Accessor<SubagentTreeModel["completedEntries"][number]>,
     depth?: number,
@@ -231,6 +217,11 @@ export function RightSidebar(props: RightSidebarProps) {
       />
     );
   };
+  const completedRows = (
+    <Keyed each={visibleCompletedEntries()} by={(entry) => entry.key}>
+      {(entry) => harnessRow(entry, 0)}
+    </Keyed>
+  );
   createEffect(
     threadId,
     () => {
@@ -301,116 +292,111 @@ export function RightSidebar(props: RightSidebarProps) {
 
       <Show when={hasSubagentRows()}>
         <section class={styles.section} aria-label={t("rightSidebar.section.subagents")}>
-          <Show
-            when={completedOnly()}
-            fallback={
-              <>
-                <SectionHeader class={styles.subagentsHeader} meta={subagentHeaderMeta()}>
-                  {t("rightSidebar.section.subagents")}
-                </SectionHeader>
-                <Keyed each={subagentEntries()} by={(entry) => entry.key}>
-                  {(entry) => {
-                    const threadEntry = () => ofKind(entry(), "thread");
-                    const harnessEntry = () => ofKind(entry(), "harness");
-                    return (
-                      <Switch>
-                        <Match when={threadEntry()}>
-                          {(t) => (
-                            <ThreadRow
-                              node={t().node}
-                              depth={t().depth}
-                              active={
-                                activeTreeThreadId() !== null
-                                  ? t().node.thread.id === activeTreeThreadId()
-                                  : t().isCurrent
-                              }
-                              quiet={t().quiet}
-                              hostLabel={t().hostLabel}
-                              onDirectSelect={actions().onSelectThread}
-                              onPeek={actions().onPeekThread}
-                            />
-                          )}
-                        </Match>
-                        <Match when={harnessEntry()}>{(h) => harnessRow(h)}</Match>
-                      </Switch>
-                    );
-                  }}
-                </Keyed>
-
-                <Show when={visibleCompletedEntries().length > 0}>
-                  <div class={styles.completedWrap}>
-                    <Show
-                      when={collapsibleCompleted()}
-                      fallback={
-                        <>
-                          <SectionHeader as="h3" class={styles.completedHeader}>
-                            {t("rightSidebar.subagents.completed")}
-                          </SectionHeader>
-                          {completedRows()}
-                        </>
+          <Show when={!completedOnly()}>
+            <SectionHeader
+              class={styles.subagentsHeader}
+              meta={
+                <Show when={subagentHeaderMeta()}>
+                  {(label) => (
+                    <span
+                      class={
+                        needsInput()
+                          ? styles.sectionMetaWarn
+                          : offline()
+                            ? undefined
+                            : styles.sectionMetaAccent
                       }
                     >
-                      <BaseButton
-                        class={styles.completedToggle}
-                        aria-expanded={completedOpen() ? "true" : "false"}
-                        aria-controls={completedOpen() ? completedListId : undefined}
-                        onClick={() => setCompletedOpen((open) => !open)}
-                      >
-                        <span class={styles.completedToggleLead}>
-                          <span>{t("rightSidebar.subagents.completed")}</span>
-                          <DisclosureChevron open={completedOpen()} />
-                        </span>
-                        <span class={styles.completedCount}>
-                          {visibleCompletedEntries().length}
-                        </span>
-                      </BaseButton>
-                      <Disclosure
-                        id={completedListId}
-                        open={completedOpen()}
-                        class={styles.completedList}
-                      >
-                        {completedRows()}
-                      </Disclosure>
-                    </Show>
-                  </div>
+                      {label()}
+                    </span>
+                  )}
                 </Show>
-              </>
-            }
-          >
-            <Show
-              when={collapsibleCompleted()}
-              fallback={
-                <>
-                  <SectionHeader
-                    class={styles.subagentsHeader}
-                    meta={t("rightSidebar.subagents.completed")}
-                  >
-                    {t("rightSidebar.section.subagents")}
-                  </SectionHeader>
-                  {completedRows()}
-                </>
               }
             >
-              <BaseButton
-                class={`${styles.completedToggle} ${styles.subagentsToggle}`}
-                aria-expanded={completedOpen() ? "true" : "false"}
-                aria-controls={completedOpen() ? completedListId : undefined}
-                onClick={() => setCompletedOpen((open) => !open)}
+              {t("rightSidebar.section.subagents")}
+            </SectionHeader>
+            <Keyed each={subagentEntries()} by={(entry) => entry.key}>
+              {(entry) => {
+                const threadEntry = () => ofKind(entry(), "thread");
+                const harnessEntry = () => ofKind(entry(), "harness");
+                return (
+                  <Switch>
+                    <Match when={threadEntry()}>
+                      {(t) => (
+                        <ThreadRow
+                          node={t().node}
+                          depth={t().depth}
+                          active={
+                            activeTreeThreadId() !== null
+                              ? t().node.thread.id === activeTreeThreadId()
+                              : t().isCurrent
+                          }
+                          quiet={t().quiet}
+                          hostLabel={t().hostLabel}
+                          onDirectSelect={actions().onSelectThread}
+                          onPeek={actions().onPeekThread}
+                        />
+                      )}
+                    </Match>
+                    <Match when={harnessEntry()}>{(h) => harnessRow(h)}</Match>
+                  </Switch>
+                );
+              }}
+            </Keyed>
+          </Show>
+          <Show when={visibleCompletedEntries().length > 0}>
+            <div class={completedOnly() ? styles.completedList : styles.completedWrap}>
+              <Show
+                when={collapsibleCompleted()}
+                fallback={
+                  <Show
+                    when={completedOnly()}
+                    fallback={
+                      <SectionHeader as="h3" class={styles.completedHeader}>
+                        {t("rightSidebar.subagents.completed")}
+                      </SectionHeader>
+                    }
+                  >
+                    <SectionHeader
+                      class={styles.subagentsHeader}
+                      meta={t("rightSidebar.subagents.completed")}
+                    >
+                      {t("rightSidebar.section.subagents")}
+                    </SectionHeader>
+                  </Show>
+                }
               >
-                <span class={styles.completedToggleLead}>
-                  <span>{t("rightSidebar.section.subagents")}</span>
-                  <DisclosureChevron open={completedOpen()} />
-                </span>
-                <span class={styles.completedCount}>
-                  {t("rightSidebar.subagents.completedCount", {
-                    count: visibleCompletedEntries().length,
-                  })}
-                </span>
-              </BaseButton>
-              <Disclosure id={completedListId} open={completedOpen()} class={styles.completedList}>
-                {completedRows()}
+                <BaseButton
+                  class={`${styles.completedToggle} ${completedOnly() ? styles.subagentsToggle : ""}`}
+                  aria-expanded={completedOpen() ? "true" : "false"}
+                  aria-controls={completedOpen() ? completedListId : undefined}
+                  onClick={() => setCompletedOpen((open) => !open)}
+                >
+                  <span class={styles.completedToggleLead}>
+                    <span>
+                      {completedOnly()
+                        ? t("rightSidebar.section.subagents")
+                        : t("rightSidebar.subagents.completed")}
+                    </span>
+                    <DisclosureChevron open={completedOpen()} />
+                  </span>
+                  <span class={styles.completedCount}>
+                    {completedOnly()
+                      ? t("rightSidebar.subagents.completedCount", {
+                          count: visibleCompletedEntries().length,
+                        })
+                      : visibleCompletedEntries().length}
+                  </span>
+                </BaseButton>
+              </Show>
+              <Disclosure
+                id={completedListId}
+                open={!collapsibleCompleted() || completedOpen()}
+                class={styles.completedList}
+              >
+                {completedRows}
               </Disclosure>
-            </Show>
+            </div>
           </Show>
         </section>
       </Show>

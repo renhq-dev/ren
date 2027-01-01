@@ -896,9 +896,12 @@ describe("TopBar & TopChrome", () => {
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Setting up worktree…");
     expect(btn().getAttribute("data-tooltip-tone")).toBeNull();
 
+    const dot = btn().querySelector("[data-live-dot]");
+    expect(dot).not.toBeNull();
     setTree({ hasTree: true, needsInput: false, activeCount: 1 });
     flushSync();
     expect(btn().getAttribute("data-tooltip-detail")).toBe("Active subagents");
+    expect(btn().querySelector("[data-live-dot]")).toBe(dot);
 
     setSnapshot({
       status: "blocked",

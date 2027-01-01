@@ -5,6 +5,7 @@ import Folder from "@lucide/solid/icons/folder";
 import FolderOpen from "@lucide/solid/icons/folder-open";
 import Pin from "@lucide/solid/icons/pin";
 import type { SidebarDragSnapshot } from "../../lib/sidebar/threadDrag";
+import { ofKind } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
 import type { ThreadListDragGhostContent } from "../../lib/sidebar/threadListHelpers";
 import { HostTag } from "../ui/HostTag";
@@ -23,6 +24,9 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
   const onGhostEl = createMemo(() => props.onGhostEl);
 
   const activeDrag = createMemo(() => (props.dragState.phase === "idle" ? null : props.dragState));
+  const thread = createMemo(() => ofKind(props.ghostContent, "thread"));
+  const folder = createMemo(() => ofKind(props.ghostContent, "folder"));
+  const indent = createMemo(() => activeDrag()?.rect.indent ?? 0);
   const folderDropLine = createMemo(() =>
     props.dragState.phase === "dragging" && props.dragState.target?.kind === "folder-slot"
       ? props.dragState.target
@@ -92,54 +96,50 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                 height: `${drag().rect.height}px`,
               }}
             >
-              <Show when={props.ghostContent} keyed>
-                {(content) => {
-                  const c = content;
-                  if (c.kind === "thread") {
-                    const indent = createMemo(() => drag().rect.indent ?? 0);
-                    return (
-                      <>
-                        <span class={styles.dragGhostClip}>
-                          <span
-                            class={styles.dragGhostLead}
-                            data-drag-lead=""
-                            style={{
-                              transform: `translate3d(${indent()}px, 0, 0)`,
-                              "padding-right": `${indent()}px`,
-                            }}
-                          >
-                            <StateGlyph
-                              kind={c.node.effectiveStatus}
-                              model={c.node.thread.model}
-                              harness={c.node.thread.provider}
-                            />
-                            <span class={styles.titleWrap}>
-                              <span class={styles.dragGhostName}>{c.name}</span>
-                            </span>
-                          </span>
+              <Show when={thread()}>
+                {(content) => (
+                  <>
+                    <span class={styles.dragGhostClip}>
+                      <span
+                        class={styles.dragGhostLead}
+                        data-drag-lead=""
+                        style={{
+                          transform: `translate3d(${indent()}px, 0, 0)`,
+                          "padding-right": `${indent()}px`,
+                        }}
+                      >
+                        <StateGlyph
+                          kind={content().node.effectiveStatus}
+                          model={content().node.thread.model}
+                          harness={content().node.thread.provider}
+                        />
+                        <span class={styles.titleWrap}>
+                          <span class={styles.dragGhostName}>{content().name}</span>
                         </span>
-                        <Show when={c.hostLabel}>
-                          {(host) => <HostTag compact label={host()} class={styles.hostTag} />}
-                        </Show>
-                      </>
-                    );
-                  }
-                  return (
-                    <>
-                      <span class={styles.folderIcon} aria-hidden="true">
-                        <Show
-                          when={c.collapsed}
-                          fallback={<FolderOpen size={15} strokeWidth={1.85} />}
-                        >
-                          <Folder size={15} strokeWidth={1.85} />
-                        </Show>
                       </span>
-                      <span class={styles.folderLabel}>
-                        <span class={styles.folderName}>{c.name}</span>
-                      </span>
-                    </>
-                  );
-                }}
+                    </span>
+                    <Show when={content().hostLabel}>
+                      {(host) => <HostTag compact label={host()} class={styles.hostTag} />}
+                    </Show>
+                  </>
+                )}
+              </Show>
+              <Show when={folder()}>
+                {(content) => (
+                  <>
+                    <span class={styles.folderIcon} aria-hidden="true">
+                      <Show
+                        when={content().collapsed}
+                        fallback={<FolderOpen size={15} strokeWidth={1.85} />}
+                      >
+                        <Folder size={15} strokeWidth={1.85} />
+                      </Show>
+                    </span>
+                    <span class={styles.folderLabel}>
+                      <span class={styles.folderName}>{content().name}</span>
+                    </span>
+                  </>
+                )}
               </Show>
             </div>
           </Portal>

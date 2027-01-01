@@ -350,6 +350,11 @@ describe("AppOverlays", () => {
       const notice = document.querySelector<HTMLElement>('[role="status"][data-floating-notice]');
       expect(notice?.textContent?.trim()).toBe("Copied");
 
+      overlays.showCopiedNotice("Branch copied", 1500);
+      flush();
+      expect(notice?.isConnected).toBe(true);
+      expect(notice?.textContent?.trim()).toBe("Branch copied");
+
       await vi.advanceTimersByTimeAsync(1500);
       expect(overlays.copiedNotice()).toBeNull();
       await vi.advanceTimersByTimeAsync(300);

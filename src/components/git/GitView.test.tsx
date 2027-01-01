@@ -395,101 +395,117 @@ describe("GitView changes pane", () => {
     expect(headingText(stageTitle())).toBe("AGENTS.md 2 additions, 1 deletion");
   });
 
-  it("preserves keyboard focus when live diff updates flip between flat and grouped, without stealing focus from View", () => {
-    const [uncommitted, setUncommitted] = createSignal<readonly LocationDiffFile[]>([
-      fixtureFile("src/a.ts"),
-      fixtureFile("src/b.ts"),
-      fixtureFile("src/c.ts"),
-    ]);
-    const [view, setView] = createSignal<ChangesView>({ tab: "changes", path: null, sha: null });
-    const baseDiff = fixtureDiff({ uncommitted: [], branch: [], baseRef: null });
-    const liveDiff = {
-      ...baseDiff,
-      files: uncommitted,
-      uncommitted: { ...baseDiff.uncommitted, files: uncommitted },
-    };
-    dispose = render(
-      () => (
-        <GitView
-          view={view()}
-          diff={liveDiff}
-          history={fixtureHistory([])}
-          branch="feature"
-          ahead={0}
-          behind={0}
-          isMobile={false}
-          stageRef={() => {}}
-          onViewChange={setView}
-          onClose={() => {}}
-        />
-      ),
-      host,
-    );
+  it.each(["tree", "list"] as const)(
+    "preserves %s rows and keyboard focus across live regrouping without stealing focus from View",
+    (layout) => {
+      setDiffLayoutMode(layout);
+      flushSync();
+      const [uncommitted, setUncommitted] = createSignal<readonly LocationDiffFile[]>([
+        fixtureFile("src/a.ts"),
+        fixtureFile("src/b.ts"),
+        fixtureFile("src/c.ts"),
+      ]);
+      const [view, setView] = createSignal<ChangesView>({ tab: "changes", path: null, sha: null });
+      const baseDiff = fixtureDiff({ uncommitted: [], branch: [], baseRef: null });
+      const liveDiff = {
+        ...baseDiff,
+        files: uncommitted,
+        uncommitted: { ...baseDiff.uncommitted, files: uncommitted },
+      };
+      dispose = render(
+        () => (
+          <GitView
+            view={view()}
+            diff={liveDiff}
+            history={fixtureHistory([])}
+            branch="feature"
+            ahead={0}
+            behind={0}
+            isMobile={false}
+            stageRef={() => {}}
+            onViewChange={setView}
+            onClose={() => {}}
+          />
+        ),
+        host,
+      );
 
-    const row = (key: string) =>
-      host.querySelector<HTMLElement>(`[aria-label="Changed files"] [data-key="${key}"]`)!;
+      const row = (key: string) =>
+        host.querySelector<HTMLElement>(`[aria-label="Changed files"] [data-key="${key}"]`)!;
 
-    const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]")!;
+      const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]")!;
 
-    row("src/b.ts").click();
-    flushSync();
-    row("src/b.ts").focus();
-    expect(document.activeElement).toBe(row("src/b.ts"));
+      const original = row("src/b.ts");
+      original.click();
+      flushSync();
+      row("src/b.ts").focus();
+      expect(document.activeElement).toBe(row("src/b.ts"));
 
-    setUncommitted([
-      fixtureFile("src/a.ts"),
-      fixtureFile("src/b.ts"),
-      fixtureFile("src/c.ts"),
-      fixtureFile("README.md"),
-    ]);
-    flushSync();
-    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
-    expect(refreshBtn()).not.toBeNull();
-    refreshBtn().click();
-    flushSync();
-    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(2);
-    expect(document.activeElement).toBe(row("src/b.ts"));
+      setUncommitted([
+        fixtureFile("src/a.ts"),
+        fixtureFile("src/b.ts"),
+        fixtureFile("src/c.ts"),
+        fixtureFile("README.md"),
+      ]);
+      flushSync();
+      expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(
+        0,
+      );
+      expect(refreshBtn()).not.toBeNull();
+      refreshBtn().click();
+      flushSync();
+      expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(
+        2,
+      );
+      expect(row("src/b.ts")).toBe(original);
+      expect(document.activeElement).toBe(original);
 
-    row("src/b.ts").dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
-    );
-    flushSync();
-    expect(document.activeElement).toBe(row("src/c.ts"));
-    expect(headingText(stageTitle())).toBe("src/c.ts 2 additions, 1 deletion");
+      row("src/b.ts").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+      flushSync();
+      expect(document.activeElement).toBe(row("src/c.ts"));
+      expect(headingText(stageTitle())).toBe("src/c.ts 2 additions, 1 deletion");
 
-    setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")]);
-    flushSync();
-    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(2);
-    refreshBtn().click();
-    flushSync();
-    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
-    expect(document.activeElement).toBe(row("src/c.ts"));
+      setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")]);
+      flushSync();
+      expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(
+        2,
+      );
+      refreshBtn().click();
+      flushSync();
+      expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(
+        0,
+      );
+      expect(document.activeElement).toBe(row("src/c.ts"));
+      expect(row("src/b.ts")).toBe(original);
 
-    setUncommitted([
-      fixtureFile("src/a.ts"),
-      fixtureFile("src/b.ts"),
-      fixtureFile("src/c.ts"),
-      fixtureFile("README.md"),
-    ]);
-    flushSync();
-    refreshBtn().click();
-    flushSync();
-    const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
-    viewTrigger.focus();
-    viewTrigger.click();
-    flushSync();
-    menuOption("Path").click();
-    flushSync();
-    expect(document.activeElement).toBe(viewTrigger);
+      setUncommitted([
+        fixtureFile("src/a.ts"),
+        fixtureFile("src/b.ts"),
+        fixtureFile("src/c.ts"),
+        fixtureFile("README.md"),
+      ]);
+      flushSync();
+      refreshBtn().click();
+      flushSync();
+      const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+      viewTrigger.focus();
+      viewTrigger.click();
+      flushSync();
+      menuOption("Path").click();
+      flushSync();
+      expect(document.activeElement).toBe(viewTrigger);
 
-    row("src/b.ts").focus();
-    setDiffLayoutMode("list");
-    flushSync();
-    expect(document.activeElement).toBe(row("src/b.ts"));
-    setDiffLayoutMode("tree");
-    flushSync();
-    expect(document.activeElement).toBe(row("src/b.ts"));
-  });
+      row("src/b.ts").focus();
+      setDiffLayoutMode("list");
+      flushSync();
+      expect(document.activeElement).toBe(row("src/b.ts"));
+      setDiffLayoutMode("tree");
+      flushSync();
+      expect(document.activeElement).toBe(row("src/b.ts"));
+    },
+  );
 
   it("preserves focus across live directory splits, keeps collapse stable on Smart regroup, syncs tab stop from List, uses mobile roving tabindex, and avoids folder-key collisions", () => {
     const [uncommitted, setUncommitted] = createSignal<readonly LocationDiffFile[]>([
