@@ -148,28 +148,32 @@ const LATEST_JUMP_HYSTERESIS_PX = 32;
 
 export function createReplyClearance(
   replyKey: Accessor<string | null>,
+  overlayHeight: Accessor<number>,
   scrollEl: Accessor<HTMLElement>,
   columnEl: Accessor<HTMLElement>,
   clearanceEl: Accessor<HTMLElement>,
   replyTop: () => number | null,
 ) {
   const [reserved, setReserved] = createSignal(false);
-  createEffect(replyKey, (key) => {
-    if (!key) {
-      setReserved(false);
-      return undefined;
-    }
-    const scroll = scrollEl();
-    const clearance = clearanceEl();
-    return observeSize([scroll, columnEl(), clearance], () => {
-      const top = replyTop();
-      const baseBottom = clearance.offsetTop + clearance.offsetHeight;
-      setReserved(
-        top !== null &&
-          baseBottom - scroll.clientHeight - top > REPLY_TOP_GAP_PX + REPLY_JUMP_HYSTERESIS_PX,
-      );
-    });
-  });
+  createEffect(
+    () => [replyKey(), overlayHeight()] as const,
+    ([key]) => {
+      if (!key) {
+        setReserved(false);
+        return undefined;
+      }
+      const scroll = scrollEl();
+      const clearance = clearanceEl();
+      return observeSize([scroll, columnEl(), clearance], () => {
+        const top = replyTop();
+        const baseBottom = clearance.offsetTop + clearance.offsetHeight;
+        setReserved(
+          top !== null &&
+            baseBottom - scroll.clientHeight - top > REPLY_TOP_GAP_PX + REPLY_JUMP_HYSTERESIS_PX,
+        );
+      });
+    },
+  );
   return reserved;
 }
 

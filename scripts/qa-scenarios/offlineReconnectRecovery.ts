@@ -3,6 +3,7 @@ import type { QaScenario } from "./types.ts";
 import {
   assertScenario,
   isMobileViewport,
+  SCENARIO_TIMEOUT,
   selectSidebarThread,
   waitForHidden,
   waitForVisible,
@@ -68,9 +69,43 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
     await waitForVisible(textarea);
     await textarea.fill(draftText);
 
+    const scroll = main.locator("[data-timeline-scroll]").first();
+    const reply = scroll.locator("[data-timeline-key]").last();
+    const jump = main.getByRole("button", { name: "Top of last reply" });
+    if (name === "desktop") {
+      await waitForVisible(scroll.getByRole("figure"));
+      const height = await scroll.evaluate(
+        (el, row) => {
+          const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top;
+          const padding = parseFloat(
+            el.ownerDocument.defaultView!.getComputedStyle(el).scrollPaddingTop,
+          );
+          return Math.round(el.scrollHeight - el.scrollTop - top + padding);
+        },
+        await reply.elementHandle(),
+      );
+      await page.setViewportSize({ width: viewport.width, height });
+      await waitForHidden(jump);
+    }
+
     const reconnect = disconnect();
     const reconnectNotice = page.getByText(/Reconnecting…|Disconnected/);
     await waitForVisible(reconnectNotice);
+
+    if (name === "desktop") {
+      await waitForVisible(jump);
+      await page.waitForFunction(
+        ({ el, row, button }) =>
+          el.scrollHeight - el.clientHeight - el.scrollTop <= 2 &&
+          row.getBoundingClientRect().bottom <= button.getBoundingClientRect().top,
+        {
+          el: await scroll.elementHandle(),
+          row: await reply.elementHandle(),
+          button: await jump.elementHandle(),
+        },
+        { timeout: SCENARIO_TIMEOUT },
+      );
+    }
 
     await waitForVisible(main.getByText("Replaced the per-token array copy"));
     const draftDuringDrop = await textarea.inputValue();
@@ -86,6 +121,10 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
     }
 
     await waitForHidden(reconnectNotice);
+    if (name === "desktop") {
+      await waitForHidden(jump);
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    }
 
     const draftAfterReconnect = await textarea.inputValue();
     assertScenario(
