@@ -8,6 +8,7 @@ import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/client";
 import type { HostScope } from "../../lib/harnesses/hostScope";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
+import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import {
   attachEdgeFade,
@@ -31,7 +32,13 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 
 type PeekScope = Pick<
   HostScope<RoutedRenDaemonClient>,
-  "client" | "epoch" | "catalog" | "alternateAccounts" | "hostLabel" | "offlineNotice"
+  | "client"
+  | "epoch"
+  | "catalog"
+  | "alternateAccounts"
+  | "hostLabel"
+  | "offlineNotice"
+  | "offlineBusy"
 >;
 
 export interface ThreadPeekViewProps {
@@ -65,10 +72,19 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const offlineNotice = createMemo(
     () => previewConnectionNotice(props.connState) ?? props.scope.offlineNotice(),
   );
+  const reconnecting = createMemo(() => props.connState === "reconnecting");
+  const showReconnect = createDelayedPending(reconnecting, RECONNECT_NOTICE_DELAY_MS);
+  const transcriptNotice = createMemo(() =>
+    reconnecting() && !showReconnect() ? null : offlineNotice(),
+  );
+  const danger = createMemo(() => props.connState === "error");
+  const busy = createMemo(() =>
+    props.connState === "connected" ? props.scope.offlineBusy() : !danger(),
+  );
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
   const notice = createMemo(() => {
     const handle = timeline();
-    return handle && !handle.offlinePaneOpen() ? offlineNotice() : null;
+    return handle && !handle.offlinePaneOpen() ? transcriptNotice() : null;
   });
   const connected = () => !offlineNotice();
   const onRestore = createMemo(() => props.onRestore);
@@ -137,7 +153,9 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
               <Show when={notice()}>
                 {(message) => (
                   <div class={styles.notice}>
-                    <FloatingNotice>{message()}</FloatingNotice>
+                    <FloatingNotice busy={busy()} danger={danger()}>
+                      {message()}
+                    </FloatingNotice>
                   </div>
                 )}
               </Show>
@@ -159,7 +177,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                     thread={thread()}
                     connState={props.scope.offlineNotice() ? "reconnecting" : props.connState}
                     handleRef={setTimeline}
-                    hostOffline={offlineNotice()}
+                    hostOffline={transcriptNotice()}
                     bottomInset={0}
                     onReadyChange={props.onReadyChange}
                     onAtBottomChange={(next) => {

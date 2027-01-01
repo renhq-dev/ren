@@ -14,6 +14,8 @@ import type {
   HarnessSubagentInfo,
   RoutedRenDaemonClient,
 } from "../../lib/daemon/daemon";
+import { t } from "../../lib/i18n/runtime";
+import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createSkillCache } from "../../lib/composer/skills";
 import {
@@ -93,6 +95,10 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   host.remove();
+  if (vi.isFakeTimers()) {
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+  }
   vi.unstubAllGlobals();
 });
 
@@ -118,6 +124,7 @@ async function openPeek(
     hostLabel?: string | null;
     stageThreadId?: string;
     hostOffline?: string | null;
+    offlineBusy?: () => boolean;
     connState?: () => DaemonConnState;
     canOpen?: boolean;
     onOpen?: (id: string) => void;
@@ -138,6 +145,7 @@ async function openPeek(
     alternateAccounts: () => opts.alternateAccounts ?? [],
     hostLabel: () => opts.hostLabel ?? null,
     offlineNotice: () => opts.hostOffline ?? null,
+    offlineBusy: opts.offlineBusy ?? (() => false),
   };
   let peek!: ReturnType<typeof createThreadPeek>;
   dispose = render(() => {
@@ -242,26 +250,79 @@ describe("ThreadPeekDialog", () => {
         true,
       );
       const hostOffline = "GPU Box is offline";
+      const [offlineBusy, setBusy] = createSignal(false);
       const { body, header, setThread } = await openPeek(liveThread({ id, ...bashPrompt() }), {
         id,
         isMobile,
         connState,
         hostOffline,
+        offlineBusy,
         hostLabel: "GPU Box",
         stageThreadId: "local",
       });
       await vi.waitFor(() => expect(body.textContent).toContain("Cached message"));
       expect(header.querySelector("[data-status-dot]")).toBeTruthy();
       expect(body.textContent?.split(hostOffline)).toHaveLength(2);
-      expect(body.querySelector("[data-floating-notice]")?.textContent).toBe(hostOffline);
+      const notice = () => body.querySelector("[data-floating-notice]");
+      expect(notice()?.textContent).toBe(hostOffline);
+      expect(notice()?.querySelector("[data-spinner]")).toBeNull();
+      setBusy(true);
+      flush();
+      expect(notice()?.querySelector("[data-spinner]")).toBeTruthy();
       setThread(null);
       flush();
       expect(body.textContent).toContain("Cached message");
-      setConn("reconnecting");
+      setConn("error");
       flush();
       expect(body.textContent).not.toContain(hostOffline);
-      expect(body.querySelector("[data-floating-notice]")?.textContent).toMatch(/reconnect/i);
+      expect(notice()?.getAttribute("role")).toBe("alert");
+      expect(notice()?.querySelector("[data-spinner]")).toBeNull();
       expect(body.textContent).toContain("Cached message");
+    },
+  );
+
+  it.each([false, true])(
+    "guards prompts immediately and delays primary reconnect feedback (empty transcript %s)",
+    async (empty) => {
+      vi.useFakeTimers();
+      const id = "primary-peek-" + String(empty);
+      const [connState, setConn] = createSignal<DaemonConnState>("connected");
+      const client = fakeTimelineClient(
+        empty ? [] : [{ type: "user_message", text: "Saved message", messageId: "saved" }],
+      );
+      const { body } = await openPeek(liveThread({ id, ...bashPrompt() }), {
+        id,
+        connState,
+        client,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      vi.advanceTimersToNextFrame();
+      const allow = [...body.querySelectorAll("button")].find(
+        (button) => button.textContent?.trim() === t("composer.prompt.action.allow"),
+      )!;
+      expect(allow.disabled).toBe(false);
+      expect(body.textContent?.includes("Saved message")).toBe(!empty);
+      setConn("reconnecting");
+      flush();
+      expect(allow.disabled).toBe(true);
+      await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS - 1);
+      expect(body.textContent).not.toContain(t("chrome.notice.reconnecting"));
+      setConn("connected");
+      flush();
+      expect(allow.disabled).toBe(false);
+      await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS);
+      expect(body.textContent).not.toContain(t("chrome.notice.reconnecting"));
+      setConn("reconnecting");
+      flush();
+      await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS);
+      expect(body.textContent?.split(t("chrome.notice.reconnecting"))).toHaveLength(2);
+      const notice = body.querySelector("[data-floating-notice]");
+      expect(notice?.getAttribute("role")).toBe(empty ? undefined : "status");
+      expect(Boolean(notice?.querySelector("[data-spinner]"))).toBe(!empty);
+      expect(body.textContent?.includes("Saved message")).toBe(!empty);
+      setConn("connected");
+      flush();
+      expect(body.textContent).not.toContain(t("chrome.notice.reconnecting"));
     },
   );
 
@@ -809,6 +870,7 @@ describe("ThreadPeekDialog", () => {
       alternateAccounts: () => [],
       hostLabel: () => null,
       offlineNotice: () => null,
+      offlineBusy: () => false,
     };
     let peek!: ReturnType<typeof createThreadPeek>;
     dispose = render(() => {
@@ -894,6 +956,7 @@ describe("ThreadPeekDialog", () => {
       alternateAccounts: () => [],
       hostLabel: () => "GPU Box",
       offlineNotice: () => null,
+      offlineBusy: () => false,
     };
     let peek!: ReturnType<typeof createThreadPeek>;
     dispose = render(() => {
@@ -966,6 +1029,7 @@ describe("ThreadPeekDialog", () => {
         alternateAccounts: () => [],
         hostLabel: () => null,
         offlineNotice: () => null,
+        offlineBusy: () => false,
       };
       let peek!: ReturnType<typeof createThreadPeek>;
       dispose = render(() => {
@@ -1070,6 +1134,7 @@ describe("ThreadPeekDialog", () => {
             alternateAccounts: () => [],
             hostLabel: () => null,
             offlineNotice: () => null,
+            offlineBusy: () => false,
           }}
           connState="connected"
           threads={[]}
@@ -1126,6 +1191,7 @@ describe("ThreadPeekDialog", () => {
             alternateAccounts: () => [],
             hostLabel: () => null,
             offlineNotice: () => null,
+            offlineBusy: () => false,
           }}
           connState={connState()}
           threads={[]}
