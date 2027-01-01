@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createRenApi, type RenAgent, type RenWorkspace } from "@ren/client";
 import { DaemonClient, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
+import type { FrameCodec } from "@ren/protocol/frame-transport";
 import { createWebDeflateRawCodec } from "@ren/protocol/web-frame-codec";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
@@ -436,14 +437,20 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     clientEpoch() + hostPool.peerEpochFor(hostId);
 
   const openConnection = (): DaemonConnection => {
-    const codec = createWebDeflateRawCodec();
+    let frameCodecs: FrameCodec[] | undefined;
     const livenessHeartbeatIntervalMs = resolveLivenessHeartbeatIntervalMs();
     const daemon = new DaemonClient({
       url: defaultDaemonWsUrl(),
       clientId: crypto.randomUUID(),
       clientType: "browser",
       connectTimeoutMs: BROWSER_CONNECT_TIMEOUT_MS,
-      frameCodecs: codec ? [codec] : [],
+      get frameCodecs() {
+        if (!frameCodecs) {
+          const codec = createWebDeflateRawCodec();
+          frameCodecs = codec ? [codec] : [];
+        }
+        return frameCodecs;
+      },
       ...(livenessHeartbeatIntervalMs !== undefined ? { livenessHeartbeatIntervalMs } : {}),
       reconnect: {
         enabled: true,
