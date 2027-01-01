@@ -1,4 +1,5 @@
 import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { createListReconciler } from "../sameValue";
 import { isLanguageLoaded, tokenize, type CodeToken, type Language } from "./highlight";
 
 interface CodeLineFadeState {
@@ -42,47 +43,11 @@ interface CodeLinesState {
   lines: CodeToken[][];
 }
 
-function sameCodeLine(a: readonly CodeToken[], b: readonly CodeToken[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const left = a[i];
-    const right = b[i];
-    if (!left || !right || left.kind !== right.kind || left.text !== right.text) return false;
-  }
-  return true;
-}
-
-export function reconcileCodeTokenLines(
-  prev: readonly CodeToken[][],
-  next: CodeToken[][],
-): CodeToken[][] {
-  if (prev.length === 0) return next;
-  let changed = prev.length !== next.length;
-  const out = next.map((line, i) => {
-    const prior = prev.at(i);
-    if (prior && sameCodeLine(prior, line)) return prior;
-    changed = true;
-    return line;
-  });
-  return changed ? out : (prev as CodeToken[][]);
-}
-
-function splitPlainCodeLines(code: string): CodeToken[][] {
-  if (!code) return [];
-  const lines: CodeToken[][] = [];
-  let start = 0;
-  while (start < code.length) {
-    const nl = code.indexOf("\n", start);
-    if (nl === -1) {
-      lines.push([{ kind: null, text: code.slice(start) }]);
-      break;
-    }
-    lines.push([{ kind: null, text: code.slice(start, nl + 1) }]);
-    start = nl + 1;
-  }
-  return lines;
-}
+export const reconcileCodeTokenLines = createListReconciler<CodeToken[]>(
+  (a, b) =>
+    a.length === b.length &&
+    a.every(({ kind, text }, i) => kind === b[i]?.kind && text === b[i].text),
+);
 
 export function computeCodeLines(
   prev: CodeLinesState | undefined,
@@ -93,17 +58,16 @@ export function computeCodeLines(
   if (language === null && prev?.language === null && prev.code && code.startsWith(prev.code)) {
     const lastNewline = prev.code.lastIndexOf("\n");
     if (lastNewline !== -1) {
-      const completeCount = countCodeLines(prev.code.slice(0, lastNewline + 1));
-      const tailLines = splitPlainCodeLines(code.slice(lastNewline + 1));
+      const complete = prev.code.endsWith("\n") ? prev.lines : prev.lines.slice(0, -1);
+      const tailLines = splitCodeTokenLines(tokenize(null, code.slice(lastNewline + 1)));
       return {
         language,
         code,
-        lines: [...prev.lines.slice(0, completeCount), ...tailLines],
+        lines: [...complete, ...tailLines],
       };
     }
   }
-  const nextLines =
-    language === null ? splitPlainCodeLines(code) : splitCodeTokenLines(tokenize(language, code));
+  const nextLines = splitCodeTokenLines(tokenize(language, code));
   return {
     language,
     code,

@@ -1,3 +1,4 @@
+import { createListReconciler } from "../sameValue";
 import { workflowLaunch } from "./daemonTools";
 import { parseMessageSegments } from "./segments";
 import {
@@ -365,19 +366,4 @@ function sameBlock(a: TimelineBlock, b: TimelineBlock): boolean {
   return b.kind === "steps" && sameItems(a.items, b.items) && sameItems(a.toolImages, b.toolImages);
 }
 
-export function reconcileTimelineBlocks<T extends readonly TimelineBlock[]>(
-  prev: T,
-  next: TimelineBlock[],
-): T | TimelineBlock[] {
-  if (prev.length === 0) return next;
-  const previous = new Map<TimelineItem | string, TimelineBlock>();
-  for (const block of prev) previous.set(blockIdentity(block), block);
-  let changed = prev.length !== next.length;
-  const out = next.map((block, index) => {
-    const candidate = previous.get(blockIdentity(block));
-    const current = candidate && sameBlock(candidate, block) ? candidate : block;
-    if (prev[index] !== current) changed = true;
-    return current;
-  });
-  return changed ? out : prev;
-}
+export const reconcileTimelineBlocks = createListReconciler(sameBlock, blockIdentity);

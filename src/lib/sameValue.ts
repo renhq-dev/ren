@@ -14,9 +14,27 @@ export function sameValue(a: unknown, b: unknown): boolean {
   const bKeys = Object.keys(b);
   if (aKeys.length !== bKeys.length) return false;
   for (const k of aKeys) {
-    if (!Object.prototype.hasOwnProperty.call(b, k) || !sameValue(a[k], b[k])) {
+    if (!Object.hasOwn(b, k) || !sameValue(a[k], b[k])) {
       return false;
     }
   }
   return true;
+}
+
+export function createListReconciler<T extends object>(
+  same: (a: T, b: T) => boolean,
+  key?: (item: T) => unknown,
+) {
+  return <P extends readonly T[]>(prev: P, next: T[]): P | T[] => {
+    if (prev.length === 0) return next;
+    const byKey = key && new Map(prev.map((item) => [key(item), item]));
+    let changed = prev.length !== next.length;
+    const items = next.map((item, index) => {
+      const old = byKey ? byKey.get(key(item)) : prev[index];
+      const current = old && same(old, item) ? old : item;
+      if (current !== prev[index]) changed = true;
+      return current;
+    });
+    return changed ? items : prev;
+  };
 }

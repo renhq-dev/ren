@@ -2,6 +2,7 @@ import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { crossHostLabel, parseHostKey, toHostKey, type HostId } from "../daemon/hostRef";
 import { t } from "../i18n/runtime";
+import { createListReconciler, sameValue } from "../sameValue";
 import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
 import { createOpenSnapshot } from "../interaction/stableOrder";
 import { pathBasename } from "../locations/location";
@@ -704,25 +705,7 @@ export function parseUserMessageMentions(
   );
 }
 
-function sameUserMessageSegment(a: UserMessageSegment | undefined, b: UserMessageSegment): boolean {
-  if (a?.kind !== b.kind) return false;
-  return a.kind === "mention"
-    ? b.kind === "mention" && a.label === b.label && a.threadId === b.threadId
-    : b.kind !== "mention" && a.text === b.text;
-}
-
-export function reconcileUserMessageSegments<T extends readonly UserMessageSegment[]>(
-  prev: T,
-  next: readonly UserMessageSegment[],
-): T | UserMessageSegment[] {
-  if (prev.length === next.length && next.every((seg, i) => sameUserMessageSegment(prev[i], seg))) {
-    return prev;
-  }
-  return next.map((seg, i) => {
-    const old = prev[i];
-    return old && sameUserMessageSegment(old, seg) ? old : seg;
-  });
-}
+export const reconcileUserMessageSegments = createListReconciler<UserMessageSegment>(sameValue);
 
 export function formatUserMessageSegmentsText(segments: readonly UserMessageSegment[]): string {
   return segments.map((s) => (s.kind === "mention" ? s.label : s.text)).join("");

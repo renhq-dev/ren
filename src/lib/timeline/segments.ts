@@ -1,5 +1,6 @@
 import { Lexer, type Token, type Tokens } from "marked";
-import { fileBaseName, parseFileHref, resolveVideoSrc } from "../links";
+import { fileBaseName, parseFileHref, resolveVideoSrc, safeDecode } from "../links";
+import { createListReconciler, sameValue } from "../sameValue";
 
 export type MarkdownCodeSegment =
   | { kind: "markdown"; key: string; text: string }
@@ -27,13 +28,6 @@ const TILDE_FENCE_OPEN_RE = /^ {0,3}(~{3,})[ \t]*([^\r\n]*)$/;
 const LIST_FENCE_RE = /^(?=[ \t]|[-+*\d])[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*(?:`{3,}|~{3,})/;
 const VISUAL_LINE_RE = /^\[([^\]]+)\]\(file:\/\/(\/[^)\s]+\.html)\s+"visual"\)\s*$/;
 
-function decodeFilePath(raw: string): string {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
 const IMAGE_LINE_RE = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)\s*$/;
 const LINK_LINE_RE = /^\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)\s*$/;
 const BARE_URL_LINE_RE = /^<?(https?:\/\/[^\s<>]+)>?$/;
@@ -226,7 +220,6 @@ function parseSegments(
   const lines = text.split("\n");
   const segments: MessageSegment[] = [];
   let mdBuffer: string[] = [];
-  let segIndex = 0;
   let endsUnsettled = false;
   let context: string[] = [];
   let hasListContext = false;
@@ -237,7 +230,7 @@ function parseSegments(
     context = [];
     hasListContext = false;
     if (joined) {
-      segments.push({ kind: "markdown", key: `md:${segIndex++}`, text: joined });
+      segments.push({ kind: "markdown", key: `md:${segments.length}`, text: joined });
     }
   };
 
@@ -292,7 +285,7 @@ function parseSegments(
       flushMarkdown();
       segments.push({
         kind: "code",
-        key: `code:${segIndex++}`,
+        key: `code:${segments.length}`,
         lang: fence.lang,
         code: dedentCode(codeLines, columnsOf(indentOf(line))).join("\n"),
       });
@@ -307,9 +300,9 @@ function parseSegments(
         flushMarkdown();
         segments.push({
           kind: "visual",
-          key: `visual:${segIndex++}:${visualMatch[2]}`,
+          key: `visual:${segments.length}:${visualMatch[2]}`,
           title: visualMatch[1],
-          path: decodeFilePath(visualMatch[2]),
+          path: safeDecode(visualMatch[2]),
         });
         i++;
         continue;
@@ -320,7 +313,7 @@ function parseSegments(
         flushMarkdown();
         segments.push({
           kind: "video",
-          key: `video:${segIndex++}:${videoMatch.href}`,
+          key: `video:${segments.length}:${videoMatch.href}`,
           caption: videoMatch.caption,
           src: videoMatch.src,
         });
@@ -333,7 +326,7 @@ function parseSegments(
         flushMarkdown();
         segments.push({
           kind: "image",
-          key: `img:${segIndex++}:${imageMatch[2]}`,
+          key: `img:${segments.length}:${imageMatch[2]}`,
           alt: imageMatch[1],
           src: imageMatch[2],
         });
@@ -383,44 +376,7 @@ export function renderMarkdownSegments(
   return out;
 }
 
-function sameSegment(a: MessageSegment, b: MessageSegment): boolean {
-  if (a.kind !== b.kind || a.key !== b.key) return false;
-  if (a.kind === "visual" && b.kind === "visual") {
-    return a.path === b.path && a.title === b.title;
-  }
-  if (a.kind === "code" && b.kind === "code") {
-    return a.lang === b.lang && a.code === b.code;
-  }
-  if (a.kind === "image" && b.kind === "image") {
-    return a.alt === b.alt && a.src === b.src;
-  }
-  if (a.kind === "video" && b.kind === "video") {
-    return a.caption === b.caption && a.src === b.src;
-  }
-  if (a.kind === "markdown" && b.kind === "markdown") {
-    return a.text === b.text;
-  }
-  return false;
-}
-
-export function reconcileSegments(
-  prev: MessageSegment[],
-  next: MessageSegment[],
-): MessageSegment[] {
-  if (prev.length === 0) return next;
-  const prevByKey = new Map<string, MessageSegment>();
-  for (const seg of prev) prevByKey.set(seg.key, seg);
-
-  let changed = prev.length !== next.length;
-  const out = next.map((seg, i) => {
-    const existing = prevByKey.get(seg.key);
-    if (existing && sameSegment(existing, seg)) {
-      if (prev[i] !== existing) changed = true;
-      return existing;
-    }
-    changed = true;
-    return seg;
-  });
-
-  return changed ? out : prev;
-}
+export const reconcileSegments = createListReconciler<MessageSegment>(
+  sameValue,
+  (item) => item.key,
+);
