@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseVoiceLiveServerMessage } from "./voiceLiveProtocol";
+import { parseDictationLiveServerMessage } from "./dictationLiveProtocol";
 
-describe("parseVoiceLiveServerMessage", () => {
+describe("parseDictationLiveServerMessage", () => {
   it("keeps a known failure code on an error, parses additive reason/params, and drops unknown values", () => {
     expect(
-      parseVoiceLiveServerMessage(
+      parseDictationLiveServerMessage(
         JSON.stringify({
           type: "error",
           message: "No credit",
@@ -19,7 +19,7 @@ describe("parseVoiceLiveServerMessage", () => {
       reason: "voice.gemini_quota",
     });
     expect(
-      parseVoiceLiveServerMessage(
+      parseDictationLiveServerMessage(
         JSON.stringify({
           type: "error",
           message: "Slow down",
@@ -34,7 +34,7 @@ describe("parseVoiceLiveServerMessage", () => {
       reason: "voice.gemini_rate_limit",
     });
     expect(
-      parseVoiceLiveServerMessage(
+      parseDictationLiveServerMessage(
         JSON.stringify({
           type: "error",
           message: "Model refused",
@@ -49,7 +49,7 @@ describe("parseVoiceLiveServerMessage", () => {
       params: { model: "gemini-x", fallbackModel: "gemini-transcribe-live-1" },
     });
     expect(
-      parseVoiceLiveServerMessage(
+      parseDictationLiveServerMessage(
         JSON.stringify({
           type: "error",
           message: "Odd",

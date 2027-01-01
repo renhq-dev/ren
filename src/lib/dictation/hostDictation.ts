@@ -1,12 +1,15 @@
 import { primaryHostConfig } from "../daemon/hostConfigStore";
 import { canDictate } from "./dictationAudio";
-import { voiceChoice } from "./voiceConfig";
-import { getVoiceConfigStore } from "./voiceConfigStore";
+import { dictationChoice } from "./dictationConfig";
+import { getDictationConfigStore } from "./dictationConfigStore";
 
 export function dictationOff(): boolean {
-  const voice = getVoiceConfigStore();
+  const dictationConfig = getDictationConfigStore();
   const hostDictation = primaryHostConfig()?.features?.dictation.enabled ?? null;
-  return voice.engineKnown() && voiceChoice(voice.config().engine, hostDictation) === "off";
+  return (
+    dictationConfig.engineKnown() &&
+    dictationChoice(dictationConfig.config().engine, hostDictation) === "off"
+  );
 }
 
 export function dictationAvailable(): boolean {

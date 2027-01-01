@@ -9,12 +9,12 @@ import {
 } from "./dictation";
 import type { AudioCaptureHandlers } from "./dictationAudio";
 import {
-  createVoiceLiveEngine,
+  createDictationLiveEngine,
   LIVE_CHUNK_SAMPLES,
   liveLostMessage,
   liveUnreachableMessage,
-  voiceLiveUrl,
-} from "./voiceLiveClient";
+  dictationLiveUrl,
+} from "./dictationLiveClient";
 import { must } from "../../test/assert";
 
 class FakeSocket extends EventTarget {
@@ -76,7 +76,7 @@ function setup({ host = true } = {}) {
     onNotice,
     onQuota,
     live: () =>
-      createVoiceLiveEngine({
+      createDictationLiveEngine({
         url: () => "ws://ren.test/api/voice-live",
         socket: (u) => {
           const s = new FakeSocket(u);
@@ -117,7 +117,7 @@ function setup({ host = true } = {}) {
   };
 }
 
-describe("voiceLiveClient & Gemini Live dictation", () => {
+describe("dictationLiveClient & Gemini Live dictation", () => {
   it("closes a silent take immediately while connecting and ignores a late ready", async () => {
     const t = setup();
     const opening = t.dictation.start(t.anchor);
@@ -331,10 +331,10 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
 
   it("builds WS URL from page scheme and settles pending open/finish on cancel/release", async () => {
     expect([
-      voiceLiveUrl({ protocol: "https:", host: "ren.ts.net" }),
-      voiceLiveUrl({ protocol: "http:", host: "127.0.0.1:5173" }),
+      dictationLiveUrl({ protocol: "https:", host: "ren.ts.net" }),
+      dictationLiveUrl({ protocol: "http:", host: "127.0.0.1:5173" }),
     ]).toEqual(["wss://ren.ts.net/api/voice-live", "ws://127.0.0.1:5173/api/voice-live"]);
-    const engine = createVoiceLiveEngine({
+    const engine = createDictationLiveEngine({
       url: () => "ws://ren.test/api/voice-live",
       socket: (u) => new FakeSocket(u) as unknown as WebSocket,
     });

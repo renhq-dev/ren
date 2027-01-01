@@ -7,30 +7,31 @@ import {
   createDictationAnchor,
   previewDictation,
   spliceDictationText,
-} from "../../lib/voice/dictation";
-import { dictationAvailable } from "../../lib/voice/hostDictation";
+} from "../../lib/dictation/dictation";
+import { dictationAvailable } from "../../lib/dictation/hostDictation";
 import { ignoreHeldKey } from "../../lib/interaction/inputGuards";
 import { attachOverlay } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
-import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
-import { createVoiceLiveEngine } from "../../lib/voice/voiceLiveClient";
+import { getDictationConfigStore } from "../../lib/dictation/dictationConfigStore";
+import { createDictationLiveEngine } from "../../lib/dictation/dictationLiveClient";
 import type { DictationView } from "./DictationBar";
 
 export function createComposerDictation(input: ComposerDictationInput) {
-  const voice = getVoiceConfigStore();
+  const dictationConfig = getDictationConfigStore();
   let byKeyboard = false;
 
   const ready = () =>
-    !input.locked() && (voice.geminiActive() || (!input.offline() && Boolean(input.client())));
+    !input.locked() &&
+    (dictationConfig.geminiActive() || (!input.offline() && Boolean(input.client())));
 
-  const liveEngine = createVoiceLiveEngine();
+  const liveEngine = createDictationLiveEngine();
   const dictation = createDictation({
     client: input.client,
-    live: () => (voice.geminiActive() ? liveEngine : null),
+    live: () => (dictationConfig.geminiActive() ? liveEngine : null),
     onTranscript: (transcript, anchor) => {
-      if (voice.config().gemini.outOfCredit) void voice.load();
+      if (dictationConfig.config().gemini.outOfCredit) void dictationConfig.load();
       if (input.locked() || anchor.targetKey !== input.sessionKey()) return;
       const spliced = spliceDictationText(input.draft(), anchor, transcript);
       if (!spliced) {
@@ -52,7 +53,7 @@ export function createComposerDictation(input: ComposerDictationInput) {
       input.field()?.focus();
     },
     onNotice: () => input.onError(null),
-    onQuota: () => void voice.load(),
+    onQuota: () => void dictationConfig.load(),
   });
 
   const active = createMemo(() => dictation.phase() !== "idle");

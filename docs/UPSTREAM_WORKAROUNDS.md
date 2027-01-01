@@ -165,8 +165,8 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Symptom:** Firefox before 148 can throw `NotSupportedError` when a microphone stream and the 16 kHz dictation context use different rates.
 - **Upstream:** [Mozilla 1674892](https://bugzilla.mozilla.org/show_bug.cgi?id=1674892)
 - **Workaround:** Reconnect the same stream to a default-rate context and filter the audio before downsampling to 16 kHz.
-- **Files:** `src/lib/voice/dictationAudio.ts`
-- **Guard:** `src/lib/voice/dictation.test.ts`
+- **Files:** `src/lib/dictation/dictationAudio.ts`
+- **Guard:** `src/lib/dictation/dictation.test.ts`
 - **Removable when:** The Firefox floor reaches 148 and all supported engines accept microphone input at 16 kHz.
 
 ## Build & Dependencies

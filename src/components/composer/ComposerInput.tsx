@@ -26,7 +26,7 @@ import { focusNativeComposer } from "../../lib/platform/platform";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { DraftContent } from "../../lib/composer/draftStore";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
-import type { previewDictation } from "../../lib/voice/dictation";
+import type { previewDictation } from "../../lib/dictation/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
 import { toHostKey } from "../../lib/daemon/hostRef";
 import { ignoreHeldKey, isImeKeyEvent } from "../../lib/interaction/inputGuards";

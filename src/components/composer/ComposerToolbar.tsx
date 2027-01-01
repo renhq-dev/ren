@@ -13,7 +13,7 @@ import type { createThreadStop } from "../../lib/threads/threadActions";
 import type { createDraftEditor } from "../../lib/composer/draftStore";
 import type { createComposerSettings } from "../../lib/composer/composerSettings";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { dictationAvailable } from "../../lib/voice/hostDictation";
+import { dictationAvailable } from "../../lib/dictation/hostDictation";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { type OptionsToolbarMode, toolbarOptions } from "../../lib/harnesses/options";

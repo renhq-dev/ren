@@ -7,7 +7,7 @@ import oxlint from "../../../oxlint.config.ts";
 import { overrideProblems } from "../../../scripts/lib/oxlint-coverage";
 import { createLocalRoutes } from "../../../server/localRoutes";
 import { EDGE_ROUTES, EDGE_WS_ROUTES } from "../../lib/platform/edgeContract";
-import { VOICE_LIVE_PATH } from "../../lib/voice/voiceLiveProtocol";
+import { DICTATION_LIVE_PATH } from "../../lib/dictation/dictationLiveProtocol";
 import {
   isNode,
   lineAt,
@@ -71,7 +71,7 @@ describe("Edge routes and configuration parity", () => {
         findEdgeRouteParityProblems(local.routes, contractRoutes),
         "Every HTTP route and method registered by createLocalRoutes() must match EDGE_ROUTES in src/lib/platform/edgeContract.ts with zero drift",
       ).toEqual([]);
-      expect(VOICE_LIVE_PATH).toBe(EDGE_WS_ROUTES.voiceLive.path);
+      expect(DICTATION_LIVE_PATH).toBe(EDGE_WS_ROUTES.voiceLive.path);
     } finally {
       local.close();
     }

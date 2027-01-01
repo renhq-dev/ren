@@ -413,7 +413,7 @@
     "src/lib/visuals/visualShadowPolicy.ts": {
       "template": 1
     },
-    "src/lib/voice/voiceConfig.ts": {
+    "src/lib/dictation/dictationConfig.ts": {
       "prop:error:literal": 1,
       "return:template": 1
     }

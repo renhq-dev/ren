@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { i18n, setLocale } from "../i18n/runtime";
-import { redactVoiceConfig } from "./voiceConfig";
-import { createVoiceConfigStore } from "./voiceConfigStore";
+import { redactDictationConfig } from "./dictationConfig";
+import { createDictationConfigStore } from "./dictationConfigStore";
 import type { WakeSource } from "../platform/wake";
 import { must } from "../../test/assert";
 
-const view = redactVoiceConfig({ engine: "gemini", gemini: { apiKey: "AIzaTESTKEY0SUMA" } });
+const view = redactDictationConfig({ engine: "gemini", gemini: { apiKey: "AIzaTESTKEY0SUMA" } });
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -21,12 +21,12 @@ function fakeWake() {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-describe("createVoiceConfigStore", () => {
+describe("createDictationConfigStore", () => {
   it("reports a missing route or an HTML reply as a load error, then recovers in the foreground", async () => {
     const app = fakeWake();
     let reply = () => new Response("Not found", { status: 404 });
     const fetch = vi.fn(async () => reply());
-    const store = createVoiceConfigStore({ fetch: fetch, onWake: app.onWake });
+    const store = createDictationConfigStore({ fetch: fetch, onWake: app.onWake });
     await settle();
     expect(store.loaded()).toBe(true);
     expect(store.engineKnown()).toBe(false);
@@ -57,7 +57,7 @@ describe("createVoiceConfigStore", () => {
       if (fail === "404") return new Response("Not found", { status: 404 });
       return json(200, view);
     });
-    const store = createVoiceConfigStore({ fetch: fetch, onWake: app.onWake });
+    const store = createDictationConfigStore({ fetch: fetch, onWake: app.onWake });
     await settle();
     fail = "network";
     app.wake();
@@ -78,7 +78,7 @@ describe("createVoiceConfigStore", () => {
     const app = fakeWake();
     let reply: () => Promise<Response> = async () => json(500, { error: "boom" });
     const fetch = vi.fn(() => reply());
-    const store = createVoiceConfigStore({ fetch: fetch, onWake: app.onWake });
+    const store = createDictationConfigStore({ fetch: fetch, onWake: app.onWake });
     await settle();
     expect(store.loaded()).toBe(true);
     expect(store.loadError()).toBe("boom");
@@ -116,7 +116,7 @@ describe("createVoiceConfigStore", () => {
       if (init?.method === "PUT") return json(200, { ...view, engine: "host" });
       return json(200, view);
     });
-    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
+    const store = createDictationConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     await store.save({ engine: "host" });
     expect(must(calls[1])[0]).toBe("/api/voice-config");
@@ -135,7 +135,7 @@ describe("createVoiceConfigStore", () => {
         return json(200, { ok: false, error: "Gemini rejected the API key" });
       return json(200, view);
     });
-    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
+    const store = createDictationConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     await expect(store.save({ engine: "gemini" })).rejects.toThrow("Invalid voice settings");
     expect(await store.test({})).toEqual({ ok: false, error: "Gemini rejected the API key" });
@@ -153,7 +153,7 @@ describe("createVoiceConfigStore", () => {
         gemini: { ...view.gemini, ...(outOfCredit ? { outOfCredit: true } : {}) },
       });
     });
-    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
+    const store = createDictationConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     expect(store.config().gemini.outOfCredit).toBeUndefined();
     expect(await store.test({})).toEqual({ ok: false, error: "Out of credit", code: "quota" });
@@ -177,7 +177,7 @@ describe("createVoiceConfigStore", () => {
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     });
-    const store = createVoiceConfigStore({ fetch, onWake: fakeWake().onWake });
+    const store = createDictationConfigStore({ fetch, onWake: fakeWake().onWake });
     await settle();
     await setLocale("en-XA");
     try {

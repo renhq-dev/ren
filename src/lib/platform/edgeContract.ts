@@ -5,7 +5,7 @@ import { SERVER_MODES, type ServerMode } from "./devServer.ts";
 import type { ReleaseCheck } from "./releaseCheck.ts";
 import type { RemoteAccessAction, RemoteAccessResult, RemoteAccessStatus } from "./remoteAccess.ts";
 
-export type VoiceEngine = "host" | "gemini";
+export type DictationEngine = "host" | "gemini";
 export type GeminiFailureCode = "quota" | "rate-limit";
 
 export const EDGE_ERROR_CODE_HEADER = "x-ren-error-code";
@@ -37,7 +37,7 @@ const EDGE_ERROR_CODES = [
 
 export type EdgeErrorCode = (typeof EDGE_ERROR_CODES)[number];
 
-const VOICE_LIVE_ERROR_REASONS = [
+const DICTATION_LIVE_ERROR_REASONS = [
   "voice.add_api_key_first",
   "voice.choose_gemini_first",
   "voice.gemini_key_rejected",
@@ -53,7 +53,7 @@ const VOICE_LIVE_ERROR_REASONS = [
   "voice.settings_read_failed",
 ] as const;
 
-export type VoiceLiveErrorReason = (typeof VOICE_LIVE_ERROR_REASONS)[number];
+export type DictationLiveErrorReason = (typeof DICTATION_LIVE_ERROR_REASONS)[number];
 
 export type EdgeErrorParams = Readonly<Record<string, string | number>>;
 
@@ -64,8 +64,8 @@ export function parseEdgeErrorCode(value: unknown): EdgeErrorCode | null {
   return EDGE_ERROR_CODES.find((code) => code === value) ?? null;
 }
 
-export function parseVoiceLiveErrorReason(value: unknown): VoiceLiveErrorReason | null {
-  return VOICE_LIVE_ERROR_REASONS.find((reason) => reason === value) ?? null;
+export function parseDictationLiveErrorReason(value: unknown): DictationLiveErrorReason | null {
+  return DICTATION_LIVE_ERROR_REASONS.find((reason) => reason === value) ?? null;
 }
 
 export function parseEdgeErrorParams(value: unknown): EdgeErrorParams | undefined {
@@ -90,29 +90,29 @@ export interface GeminiUpdate {
   model?: string;
 }
 
-export interface VoiceConfigUpdate {
-  engine?: VoiceEngine;
+export interface DictationConfigUpdate {
+  engine?: DictationEngine;
   gemini?: GeminiUpdate;
 }
 
-type VoiceKeySource = "saved" | "env" | "none";
+type DictationKeySource = "saved" | "env" | "none";
 
 export interface GeminiView {
   configured: boolean;
-  source: VoiceKeySource;
+  source: DictationKeySource;
   hint?: string;
   model: string;
   outOfCredit?: true;
 }
 
-export interface VoiceConfigView {
-  engine: VoiceEngine;
+export interface DictationConfigView {
+  engine: DictationEngine;
   gemini: GeminiView;
 }
 
-export type VoiceTestRequest = GeminiUpdate;
+export type DictationTestRequest = GeminiUpdate;
 
-export type VoiceTestResult =
+export type DictationTestResult =
   | { ok: true; model: string; latencyMs: number }
   | { ok: false; error: string; code?: GeminiFailureCode };
 
@@ -215,9 +215,9 @@ export interface EdgeJsonRouteMap {
   releaseCheck: JsonRoute<ReleaseCheck, undefined, ReleaseCheckQuery>;
   remoteAccessStatus: JsonRoute<RemoteAccessStatus>;
   remoteAccessAction: JsonRoute<RemoteAccessResult, RemoteAccessActionRequest>;
-  voiceConfigGet: JsonRoute<VoiceConfigView>;
-  voiceConfigPut: JsonRoute<VoiceConfigView, VoiceConfigUpdate>;
-  voiceConfigTest: JsonRoute<VoiceTestResult, VoiceTestRequest>;
+  voiceConfigGet: JsonRoute<DictationConfigView>;
+  voiceConfigPut: JsonRoute<DictationConfigView, DictationConfigUpdate>;
+  voiceConfigTest: JsonRoute<DictationTestResult, DictationTestRequest>;
   openLocal: JsonRoute<OpenLocalResponse, OpenLocalRequest>;
 }
 

@@ -11,7 +11,7 @@ import Plus from "@lucide/solid/icons/plus";
 import Settings from "@lucide/solid/icons/settings";
 import Square from "@lucide/solid/icons/square";
 import { createRightSidebarView } from "../../lib/git/locationGitStore";
-import { WAVEFORM_BARS } from "../../lib/voice/dictation";
+import { WAVEFORM_BARS } from "../../lib/dictation/dictation";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { splitDraftMentions, type DraftMentionBinding } from "../../lib/composer/mentionWire";
 import { findSkillTokens } from "../../lib/composer/skills";

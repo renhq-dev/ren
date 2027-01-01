@@ -94,7 +94,7 @@ function findErrorMessageHelpers(file: string, code: string): number[] {
 
 const RAW_ERROR_ALLOWED: readonly { file: string; count: number; reason: string }[] = [
   {
-    file: "src/lib/voice/voiceChoice.ts",
+    file: "src/lib/dictation/dictationChoice.ts",
     count: 1,
     reason: "ren's own server words the dictation settings error",
   },

@@ -492,7 +492,7 @@ export default defineConfig({
       rules: { "solid/no-innerhtml": "off" },
     },
     {
-      files: ["src/lib/voice/dictationAudio.ts", "src/lib/voice/dictationTap.worklet.js"],
+      files: ["src/lib/dictation/dictationAudio.ts", "src/lib/dictation/dictationTap.worklet.js"],
       rules: { "unicorn/require-post-message-target-origin": "off" },
     },
     {

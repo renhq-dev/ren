@@ -6,17 +6,17 @@ import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "../platfor
 import { onWake, type WakeSource } from "../platform/wake";
 import { asRecord } from "@ren/protocol/ren/records";
 import {
-  DEFAULT_VOICE_CONFIG_VIEW,
+  DEFAULT_DICTATION_CONFIG_VIEW,
   isGeminiFailureCode,
-  parseVoiceConfigView,
-  type VoiceConfigUpdate,
-  type VoiceConfigView,
-  type VoiceTestRequest,
-  type VoiceTestResult,
+  parseDictationConfigView,
+  type DictationConfigUpdate,
+  type DictationConfigView,
+  type DictationTestRequest,
+  type DictationTestResult,
   usesGemini,
-} from "./voiceConfig";
+} from "./dictationConfig";
 
-function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
+function parseDictationTestResult(raw: unknown): DictationTestResult | null {
   const body = asRecord(raw);
   if (!body) return null;
   if (body.ok === true && typeof body.model === "string" && typeof body.latencyMs === "number") {
@@ -28,14 +28,14 @@ function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
     : { ok: false, error };
 }
 
-export type VoiceConfigStore = StoreAccessors<ReturnType<typeof createVoiceConfigStore>>;
+export type DictationConfigStore = StoreAccessors<ReturnType<typeof createDictationConfigStore>>;
 
-interface VoiceConfigStoreOptions {
+interface DictationConfigStoreOptions {
   fetch?: EdgeFetcher;
   onWake?: WakeSource;
 }
 
-function formatVoiceHttpError<T>(
+function formatDictationHttpError<T>(
   response: Extract<EdgeCallResult<T>, { ok: false; kind: "http" }>,
 ): string | null {
   if (response.errorCode) {
@@ -48,16 +48,16 @@ function formatVoiceHttpError<T>(
   return response.errorMessage;
 }
 
-export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
+export function createDictationConfigStore(options: DictationConfigStoreOptions = {}) {
   const fetcher = options.fetch;
-  const [config, setConfig] = createSignal<VoiceConfigView>(DEFAULT_VOICE_CONFIG_VIEW);
+  const [config, setConfig] = createSignal<DictationConfigView>(DEFAULT_DICTATION_CONFIG_VIEW);
   const [engineKnown, setEngineKnown] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   let loadSeq = 0;
   let inflight: Promise<void> | null = null;
 
-  const apply = (view: VoiceConfigView) => {
+  const apply = (view: DictationConfigView) => {
     loadSeq += 1;
     setConfig(view);
     setEngineKnown(true);
@@ -73,14 +73,14 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
         cache: "no-store",
         acceptJson: true,
         fetcher,
-        parse: parseVoiceConfigView,
+        parse: parseDictationConfigView,
       });
-      const result: VoiceConfigView | string = response.ok
+      const result: DictationConfigView | string = response.ok
         ? response.data
         : response.kind === "network"
           ? t("composer.dictation.unreachable")
           : response.kind === "http"
-            ? (formatVoiceHttpError(response) ??
+            ? (formatDictationHttpError(response) ??
               t("composer.dictation.hostAnswered", { status: response.status }))
             : t("composer.dictation.unreadableSettings");
       if (seq !== loadSeq) return;
@@ -96,12 +96,12 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
     return inflight;
   };
 
-  const save = async (update: VoiceConfigUpdate): Promise<VoiceConfigView> => {
+  const save = async (update: DictationConfigUpdate): Promise<DictationConfigView> => {
     const response = await callEdgeRoute("voiceConfigPut", {
       body: update,
       acceptJson: true,
       fetcher,
-      parse: parseVoiceConfigView,
+      parse: parseDictationConfigView,
     });
     if (response.ok) {
       apply(response.data);
@@ -110,25 +110,25 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
     if (response.kind === "network") throw response.error;
     if (response.kind === "http") {
       throw new Error(
-        formatVoiceHttpError(response) ??
+        formatDictationHttpError(response) ??
           t("composer.dictation.saveFailedStatus", { status: response.status }),
       );
     }
     throw new Error(t("composer.dictation.readSavedFailed"));
   };
 
-  const test = async (request: VoiceTestRequest): Promise<VoiceTestResult> => {
+  const test = async (request: DictationTestRequest): Promise<DictationTestResult> => {
     const result = await runTest(request);
     if (result.ok || result.code === "quota") void load();
     return result;
   };
 
-  const runTest = async (request: VoiceTestRequest): Promise<VoiceTestResult> => {
+  const runTest = async (request: DictationTestRequest): Promise<DictationTestResult> => {
     const response = await callEdgeRoute("voiceConfigTest", {
       body: request,
       acceptJson: true,
       fetcher,
-      parse: parseVoiceTestResult,
+      parse: parseDictationTestResult,
     });
     if (response.ok) return response.data;
     if (response.kind === "network")
@@ -137,7 +137,7 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
       return {
         ok: false,
         error:
-          formatVoiceHttpError(response) ??
+          formatDictationHttpError(response) ??
           t("composer.dictation.testFailedStatus", { status: response.status }),
       };
     }
@@ -160,9 +160,9 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
   };
 }
 
-let shared: VoiceConfigStore | null = null;
+let shared: DictationConfigStore | null = null;
 
-export function getVoiceConfigStore(): VoiceConfigStore {
-  shared ??= createRoot(() => createVoiceConfigStore());
+export function getDictationConfigStore(): DictationConfigStore {
+  shared ??= createRoot(() => createDictationConfigStore());
   return shared;
 }

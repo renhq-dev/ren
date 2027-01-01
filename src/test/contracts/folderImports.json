@@ -47,6 +47,7 @@
       "lib/timeline"
     ],
     "lib/daemon": ["lib/i18n", "lib/platform"],
+    "lib/dictation": ["lib/composer", "lib/daemon", "lib/i18n", "lib/platform"],
     "lib/git": ["lib/daemon", "lib/i18n", "lib/locations", "lib/platform"],
     "lib/harnesses": ["lib/daemon", "lib/i18n", "lib/platform"],
     "lib/i18n": ["lib/platform"],
@@ -66,19 +67,20 @@
     "lib/settings": [
       "lib/composer",
       "lib/daemon",
+      "lib/dictation",
       "lib/harnesses",
       "lib/i18n",
       "lib/interaction",
       "lib/locations",
       "lib/platform",
       "lib/sidebar",
-      "lib/threads",
-      "lib/voice"
+      "lib/threads"
     ],
     "lib/setup": ["lib/i18n", "lib/platform"],
     "lib/shell": [
       "lib/composer",
       "lib/daemon",
+      "lib/dictation",
       "lib/git",
       "lib/harnesses",
       "lib/i18n",
@@ -96,7 +98,6 @@
       "lib/timeline",
       "lib/usage",
       "lib/visuals",
-      "lib/voice",
       "lib/workflows"
     ],
     "lib/sidebar": [
@@ -138,7 +139,6 @@
     ],
     "lib/usage": ["lib/daemon", "lib/harnesses", "lib/i18n", "lib/platform", "lib/timeline"],
     "lib/visuals": ["lib/daemon", "lib/i18n", "lib/platform", "lib/timeline"],
-    "lib/voice": ["lib/composer", "lib/daemon", "lib/i18n", "lib/platform"],
     "lib/workflows": ["lib/daemon", "lib/i18n"]
   }
 }

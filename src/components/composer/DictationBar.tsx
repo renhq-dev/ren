@@ -7,7 +7,7 @@ import {
   ignoreHeldKey,
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
-import { formatDictationTime, type DictationPhase } from "../../lib/voice/dictation";
+import { formatDictationTime, type DictationPhase } from "../../lib/dictation/dictation";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { createEnterPhase, createPresenceValue } from "../../lib/motion/presence";

@@ -14,7 +14,7 @@ import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
 import { createAppUpdatesStore, type AppUpdatesStore } from "../../lib/platform/appUpdates";
 import type { HostSummary } from "../../lib/daemon/domain";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
+import { DEFAULT_DICTATION_CONFIG_VIEW } from "../../lib/dictation/dictationConfig";
 import list from "../ui/SettingsList.module.css";
 import {
   SettingsDialog,
@@ -63,10 +63,10 @@ const harnessStore = fakeStore({
   refresh: async () => {},
   open: () => () => {},
 });
-const voiceStore = fakeStore({
+const dictationStore = fakeStore({
   loaded: () => true,
   engineKnown: () => true,
-  config: () => DEFAULT_VOICE_CONFIG_VIEW,
+  config: () => DEFAULT_DICTATION_CONFIG_VIEW,
 });
 
 let systemStoreFor: (client: RenDaemonClient) => object = () => systemStore;
@@ -74,9 +74,9 @@ vi.mock("../../lib/settings/systemStore", async (load) => ({
   ...(await load<object>()),
   getSystemStore: (client: RenDaemonClient) => systemStoreFor(client),
 }));
-vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
+vi.mock("../../lib/dictation/dictationConfigStore", async (load) => ({
   ...(await load<object>()),
-  getVoiceConfigStore: () => voiceStore,
+  getDictationConfigStore: () => dictationStore,
 }));
 vi.mock("../../lib/harnesses/harnessesStore", async (load) => ({
   ...(await load<object>()),
@@ -216,14 +216,14 @@ const step = async (run: () => void) => {
   run();
   await settle();
 };
-const editVoice = () =>
+const editDictation = () =>
   step(() =>
     must(
-      dialog().querySelectorAll<HTMLElement>('input[name="voice-engine"]')[0],
-      "voice-engine radio",
+      dialog().querySelectorAll<HTMLElement>('input[name="dictation-engine"]')[0],
+      "dictation-engine radio",
     ).click(),
   );
-const openVoice = () =>
+const openDictation = () =>
   step(() => dialog().querySelector<HTMLElement>("[data-dictation]")!.click());
 
 async function open(
@@ -457,8 +457,8 @@ describe("SettingsDialog", () => {
 
   it("guards dirty edits before leaving by sidebar click, arrow key, Escape, or Close", async () => {
     const { settings } = await open(false, "general");
-    await openVoice();
-    await editVoice();
+    await openDictation();
+    await editDictation();
     for (const run of [
       () => row("projects").click(),
       () => {
@@ -481,8 +481,8 @@ describe("SettingsDialog", () => {
     await step(() => button("Discard").click());
     expect([settings.open(), title()]).toEqual([true, "Profiles"]);
     await step(() => row("general").click());
-    await openVoice();
-    await editVoice();
+    await openDictation();
+    await editDictation();
     await step(() => button("Close settings").click());
     await step(() => button("Discard").click());
     expect(settings.open()).toBe(false);
@@ -491,17 +491,17 @@ describe("SettingsDialog", () => {
 
   it("visibly locks Close, the sidebar, and Escape while a save is in flight", async () => {
     let finish!: () => void;
-    const voice = voiceStore as {
+    const dictationConfig = dictationStore as {
       save?: () => Promise<void>;
       setDictationEnabled?: () => Promise<void>;
     };
     const system = systemStore as { setDictationEnabled?: () => Promise<void> };
     const hold = () => new Promise<void>((resolve) => (finish = resolve));
-    voice.save = hold;
+    dictationConfig.save = hold;
     system.setDictationEnabled = hold;
     const { settings } = await open(false, "general");
-    await openVoice();
-    await editVoice();
+    await openDictation();
+    await editDictation();
     await step(() => button("Save").click());
     expect([
       isDisabled(button("Close settings")),
@@ -515,7 +515,7 @@ describe("SettingsDialog", () => {
       isDisabled(button("Close settings")),
       (row("projects") as HTMLButtonElement).disabled,
     ]).toEqual([false, false]);
-    delete voice.save;
+    delete dictationConfig.save;
     delete system.setDictationEnabled;
     expect(errors).toEqual([]);
   });
@@ -769,8 +769,8 @@ describe("SettingsDialog", () => {
 
     settings.setTab("general");
     await settle();
-    await openVoice();
-    await editVoice();
+    await openDictation();
+    await editDictation();
     await step(() => key("Escape"));
     expect([settings.tab(), title()]).toEqual(["general", "Voice dictation"]);
     await step(() => button("Discard").click());

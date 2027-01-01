@@ -10,18 +10,21 @@ import {
 import type { SpeechModel } from "../../lib/settings/systemAdmin";
 import type { SystemStore } from "../../lib/settings/systemStore";
 import {
-  applyVoiceConfigUpdate,
+  applyDictationConfigUpdate,
   GEMINI_BILLING_URL,
-  parseVoiceConfigUpdate,
-  redactVoiceConfig,
-  type StoredVoiceConfig,
-} from "../../lib/voice/voiceConfig";
-import { createVoiceConfigStore, type VoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+  parseDictationConfigUpdate,
+  redactDictationConfig,
+  type StoredDictationConfig,
+} from "../../lib/dictation/dictationConfig";
+import {
+  createDictationConfigStore,
+  type DictationConfigStore,
+} from "../../lib/dictation/dictationConfigStore";
 import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
 const KEY = "AIzaTESTKEY0SUMA";
 const OUT_OF_CREDIT = "Gemini's API key is out of credit. Add credit in Google AI Studio.";
-const SAVED: StoredVoiceConfig = { engine: "gemini", gemini: { apiKey: KEY } };
+const SAVED: StoredDictationConfig = { engine: "gemini", gemini: { apiKey: KEY } };
 const server = {
   outOfCredit: false,
   testReply: {} as Record<string, unknown>,
@@ -43,15 +46,15 @@ const fetchMock = async (url: string, init?: RequestInit) => {
     return json(server.testReply);
   }
   if (init?.method === "PUT") {
-    server.writes.push("voice");
+    server.writes.push("dictation");
     if (server.failPut)
       return new Response(JSON.stringify({ error: "Couldn't write voice.json." }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
       });
-    server.stored = applyVoiceConfigUpdate(
+    server.stored = applyDictationConfigUpdate(
       server.stored,
-      parseVoiceConfigUpdate(JSON.parse(typeof init.body === "string" ? init.body : "{}"))!,
+      parseDictationConfigUpdate(JSON.parse(typeof init.body === "string" ? init.body : "{}"))!,
     );
   } else {
     server.loads += 1;
@@ -61,10 +64,10 @@ const fetchMock = async (url: string, init?: RequestInit) => {
         headers: { "Content-Type": "application/json" },
       });
   }
-  return json(redactVoiceConfig(server.stored, {}, server.outOfCredit));
+  return json(redactDictationConfig(server.stored, {}, server.outOfCredit));
 };
 
-let voice: VoiceConfigStore;
+let dictationConfig: DictationConfigStore;
 const host = { refuse: null as string | null, flag: null as boolean | null };
 const hostConfig: HostConfigStore = createHostConfigStore({
   config: {
@@ -131,9 +134,9 @@ const systemStore = fakeStore({
   setDictationEnabled,
   deleteModel,
 }) as unknown as SystemStore;
-vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
+vi.mock("../../lib/dictation/dictationConfigStore", async (load) => ({
   ...(await load<object>()),
-  getVoiceConfigStore: () => voice,
+  getDictationConfigStore: () => dictationConfig,
 }));
 vi.mock("../../lib/settings/systemStore", async (load) => ({
   ...(await load<object>()),
@@ -141,7 +144,7 @@ vi.mock("../../lib/settings/systemStore", async (load) => ({
 }));
 
 const { default: DictationSettings } = await import("./DictationSettings");
-const { dictationOff } = await import("../../lib/voice/hostDictation");
+const { dictationOff } = await import("../../lib/dictation/hostDictation");
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 const settle = async () => {
   for (let i = 0; i < 5; i++) await tick();
@@ -150,7 +153,7 @@ let view: MountedSettings | null = null;
 afterEach(() => {
   view?.close();
   view = null;
-  voice.dispose();
+  dictationConfig.dispose();
   setPrimaryHostConfigStore(null);
   hostConfig.clear();
   host.flag = null;
@@ -163,12 +166,12 @@ afterEach(() => {
   deleteModel.mockClear();
 });
 
-const open = async (outOfCredit: boolean, stored: StoredVoiceConfig = SAVED) => {
+const open = async (outOfCredit: boolean, stored: StoredDictationConfig = SAVED) => {
   setPrimaryHostConfigStore(hostConfig);
   server.outOfCredit = outOfCredit;
   server.stored = stored;
   server.loads = 0;
-  voice = createVoiceConfigStore({ fetch: fetchMock, onWake: () => () => {} });
+  dictationConfig = createDictationConfigStore({ fetch: fetchMock, onWake: () => () => {} });
   await tick();
   return (view = mountSettings((onRegisterCloseGuard) => (
     <DictationSettings
@@ -183,13 +186,14 @@ const open = async (outOfCredit: boolean, stored: StoredVoiceConfig = SAVED) => 
 const btn = (el: HTMLElement, text: string) =>
   [...el.querySelectorAll("button")].find((b) => b.textContent === text);
 const choices = (el: HTMLElement) => [
-  ...el.querySelectorAll<HTMLInputElement>('input[name="voice-engine"]'),
+  ...el.querySelectorAll<HTMLInputElement>('input[name="dictation-engine"]'),
 ];
 const toggle = (el: HTMLElement, text: string) =>
   [...el.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) =>
     b.textContent?.startsWith(text),
   )!;
-const modelField = (el: HTMLElement) => el.querySelector<HTMLInputElement>("#voice-gemini-model");
+const modelField = (el: HTMLElement) =>
+  el.querySelector<HTMLInputElement>("#dictation-gemini-model");
 const billingLinks = (el: HTMLElement) =>
   [...el.querySelectorAll<HTMLAnchorElement>("a")].filter((a) => a.href === GEMINI_BILLING_URL);
 
@@ -243,12 +247,12 @@ describe("DictationSettings", () => {
     expect(unknown.container.textContent).toContain("Falls back to Host");
     expect(unknown.container.textContent).not.toContain("No key yet");
     view?.close();
-    voice.dispose();
+    dictationConfig.dispose();
 
     const saved = await open(false, { engine: "gemini" });
     expect(saved.container.textContent).toContain("No key yet, so dictation uses Host");
     view?.close();
-    voice.dispose();
+    dictationConfig.dispose();
 
     setHostFlag(false);
     flushSync();
@@ -283,7 +287,7 @@ describe("DictationSettings", () => {
       server.writes,
       container.textContent?.includes("Couldn't write voice.json."),
       container.textContent?.includes("Unsaved"),
-    ]).toEqual([["host:false", "voice"], true, true]);
+    ]).toEqual([["host:false", "dictation"], true, true]);
     btn(container, "Discard")!.click();
     await tick();
     expect(choices(container)[0]?.checked).toBe(true);
@@ -293,7 +297,7 @@ describe("DictationSettings", () => {
     setHostFlag(true);
     flushSync();
     const { container } = await open(false, SAVED);
-    const key = container.querySelector<HTMLInputElement>("#voice-gemini-key")!;
+    const key = container.querySelector<HTMLInputElement>("#dictation-gemini-key")!;
     expect(modelField(container)).toBeNull();
     toggle(container, "Advanced").click();
     await tick();
@@ -305,15 +309,15 @@ describe("DictationSettings", () => {
     model.dispatchEvent(new Event("input", { bubbles: true }));
     await tick();
     expect([key.getAttribute("aria-describedby"), model.getAttribute("aria-describedby")]).toEqual([
-      "voice-gemini-key-error voice-gemini-key-hint",
-      "voice-gemini-model-error",
+      "dictation-gemini-key-error dictation-gemini-key-hint",
+      "dictation-gemini-model-error",
     ]);
     must(choices(container)[2], "choice 2").click();
     await tick();
     btn(container, "Save")!.click();
     await settle();
     expect([server.writes, server.stored.engine, btn(container, "Save"), dictationOff()]).toEqual([
-      ["host:false", "voice"],
+      ["host:false", "dictation"],
       "host",
       undefined,
       true,
@@ -327,7 +331,7 @@ describe("DictationSettings", () => {
     });
     expect(modelField(custom.container)?.value).toBe("gemini-live-custom");
     view?.close();
-    voice.dispose();
+    dictationConfig.dispose();
 
     setHostFlag(true);
     flushSync();

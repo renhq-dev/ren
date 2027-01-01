@@ -12,12 +12,12 @@ import {
 import { getSystemStore, type SystemStore } from "../../lib/settings/systemStore";
 import {
   DEFAULT_GEMINI_MODEL,
-  describeVoiceKey,
+  describeDictationKey,
   GEMINI_BILLING_URL,
-  VOICE_ENGINE_LABELS,
-  type VoiceChoice,
-} from "../../lib/voice/voiceConfig";
-import { VOICE_CHOICE_LABELS, VOICE_CHOICES } from "../../lib/voice/voiceChoice";
+  DICTATION_ENGINE_LABELS,
+  type DictationChoice,
+} from "../../lib/dictation/dictationConfig";
+import { DICTATION_CHOICE_LABELS, DICTATION_CHOICES } from "../../lib/dictation/dictationChoice";
 import { InlineAction, InlineExternalLink } from "../ui/InlineLink";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Pill";
@@ -200,7 +200,7 @@ function GeminiForm(props: GeminiFormProps) {
     advancedOpen,
     toggleAdvanced,
   } = createGeminiFormController(props);
-  const fieldId = (name: string) => `voice-gemini-${name}`;
+  const fieldId = (name: string) => `dictation-gemini-${name}`;
   return (
     <div class={styles.body}>
       <div class={form.field}>
@@ -266,7 +266,7 @@ function GeminiForm(props: GeminiFormProps) {
         <Switch
           fallback={
             <p id={fieldId("key-hint")} class={`${form.hint} ${styles.hint}`}>
-              {describeVoiceKey(props.view, props.draft) ?? keyGuidance()}
+              {describeDictationKey(props.view, props.draft) ?? keyGuidance()}
             </p>
           }
         >
@@ -275,7 +275,7 @@ function GeminiForm(props: GeminiFormProps) {
               <span class={styles.warn}>
                 {props.hostFallback
                   ? t("settings.dictation.gemini.noKeyFallback", {
-                      hostEngine: VOICE_ENGINE_LABELS.host,
+                      hostEngine: DICTATION_ENGINE_LABELS.host,
                     })
                   : t("settings.dictation.gemini.noKeyDisabled")}
               </span>
@@ -286,7 +286,7 @@ function GeminiForm(props: GeminiFormProps) {
               <span class={parts.danger}>
                 {props.hostFallback
                   ? t("settings.dictation.gemini.outOfCredit", {
-                      hostEngine: VOICE_CHOICE_LABELS.host,
+                      hostEngine: DICTATION_CHOICE_LABELS.host,
                     })
                   : t("settings.dictation.gemini.outOfCreditDisabled")}
               </span>
@@ -385,7 +385,7 @@ interface DictationSettingsProps extends AdminSettingsProps {
 function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
   const {
     store,
-    voice,
+    dictationConfig,
     keepHostBodyOpen,
     setKeepHostBodyOpen,
     saveError,
@@ -403,7 +403,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
     save,
     engineNote,
     unavailable,
-    voiceLoadError,
+    dictationLoadError,
     changeFields,
   } = createDictationSettingsController(props);
   useTrailStep({
@@ -413,16 +413,16 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
     confirming: leaving.confirming,
   });
 
-  const engineTitle = (id: VoiceChoice) =>
+  const engineTitle = (id: DictationChoice) =>
     id === "gemini" ? (
       <span class={styles.engineTitle}>
-        {VOICE_CHOICE_LABELS[id]}{" "}
+        {DICTATION_CHOICE_LABELS[id]}{" "}
         <Pill size="xs" tone="accent">
           {t("settings.dictation.recommended")}
         </Pill>
       </span>
     ) : (
-      VOICE_CHOICE_LABELS[id]
+      DICTATION_CHOICE_LABELS[id]
     );
 
   return (
@@ -430,25 +430,29 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
       <HostBanner store={store} connected={props.connected} sources={["config", "models"]} />
       <ErrorBanner
         class={parts.banner}
-        message={voiceLoadError()}
+        message={dictationLoadError()}
         action={t("settings.actions.retry")}
-        onAction={() => void voice.load()}
+        onAction={() => void dictationConfig.load()}
       />
       <SettingsScroll>
         <Show when={ready()}>
           <div class={parts.form}>
             <div class={form.field}>
-              <span class={form.label} id="voice-engine-label">
+              <span class={form.label} id="dictation-engine-label">
                 {t("settings.dictation.engineLabel")}
               </span>
-              <div class={styles.engines} role="radiogroup" aria-labelledby="voice-engine-label">
-                <For keyed={(choice) => choice} each={VOICE_CHOICES}>
+              <div
+                class={styles.engines}
+                role="radiogroup"
+                aria-labelledby="dictation-engine-label"
+              >
+                <For keyed={(choice) => choice} each={DICTATION_CHOICES}>
                   {(id) => (
                     <ChoiceRow
                       type="radio"
                       card
                       keepOpen={id() === "host" && keepHostBodyOpen()}
-                      name="voice-engine"
+                      name="dictation-engine"
                       checked={shown() === id()}
                       disabled={saving() || unavailable(id())}
                       label={engineTitle(id())}
@@ -465,8 +469,8 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
                         </Match>
                         <Match when={id() === "gemini"}>
                           <GeminiForm
-                            voice={voice}
-                            view={voice.config()}
+                            dictationConfig={dictationConfig}
+                            view={dictationConfig.config()}
                             draft={draft()}
                             busy={saving()}
                             hostFallback={hostDictation() !== false}

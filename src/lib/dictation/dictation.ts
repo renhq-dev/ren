@@ -15,9 +15,9 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { findSkillTokens, type SkillEntry } from "../composer/skills";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
-import type { EdgeErrorParams, VoiceLiveErrorReason } from "../platform/edgeContract";
+import type { EdgeErrorParams, DictationLiveErrorReason } from "../platform/edgeContract";
 import { onVisibilityChange } from "../platform/wake";
-import type { GeminiFailureCode } from "./voiceConfig";
+import type { GeminiFailureCode } from "./dictationConfig";
 
 export const DICTATION_FORMAT = `audio/pcm;rate=${DICTATION_SAMPLE_RATE};bits=16`;
 
@@ -36,7 +36,7 @@ const NO_SPACE_BEFORE_RE = /^(?:[\s,.;:!?…%)\]}>”’]|["'`](?:$|[\s,.;:!?)])
 
 export type DictationPhase = "idle" | "starting" | "recording" | "transcribing";
 
-interface DictationDraft extends Pick<DraftContent, "text"> {
+interface DictationInput extends Pick<DraftContent, "text"> {
   mentions: Readonly<DraftContent["mentions"]>;
 }
 
@@ -70,7 +70,7 @@ type DictationEngineKind = "host" | "live";
 
 export class DictationFailure extends Error {
   readonly code: GeminiFailureCode | undefined;
-  readonly reason: VoiceLiveErrorReason | undefined;
+  readonly reason: DictationLiveErrorReason | undefined;
   readonly params: EdgeErrorParams | undefined;
   readonly resolveMessage: (() => string) | undefined;
 
@@ -102,11 +102,11 @@ export interface DictationStream {
   release: () => void;
 }
 
-export type DictationEngine = (events: DictationStreamEvents) => DictationStream;
+export type DictationStreamFactory = (events: DictationStreamEvents) => DictationStream;
 
 interface DictationOptions {
   client: () => DictationClient | null;
-  live?: () => DictationEngine | null;
+  live?: () => DictationStreamFactory | null;
   onTranscript: (transcript: string, anchor: DictationAnchor) => void;
   onError: (message: string) => void;
   onNotice?: (message: string) => void;
@@ -132,7 +132,7 @@ interface DictationSession {
   sent: number;
 }
 
-function daemonDictationEngine(client: DictationClient): DictationEngine {
+function hostDictationEngine(client: DictationClient): DictationStreamFactory {
   return (events) => {
     const id = crypto.randomUUID();
     let seq = 0;
@@ -234,7 +234,7 @@ export function formatDictationTime(seconds: number): string {
 
 export function createDictationAnchor(
   targetKey: string,
-  draft: DictationDraft,
+  draft: DictationInput,
   selection: TextRange,
 ): DictationAnchor {
   return {
@@ -249,7 +249,7 @@ function resolveRange(anchor: DictationAnchor, text: string): TextRange {
 }
 
 export function spliceDictationText(
-  draft: DictationDraft,
+  draft: DictationInput,
   anchor: DictationAnchor,
   transcript: string,
 ): SplicedDictation | null {
@@ -280,7 +280,7 @@ export function spliceDictationText(
 }
 
 export function previewDictation(
-  draft: DictationDraft,
+  draft: DictationInput,
   anchor: DictationAnchor,
   spoken: string,
   skills: readonly SkillEntry[] | null = null,
@@ -394,7 +394,7 @@ export function createDictation(options: DictationOptions) {
     current.source = { kind: "fallback", error: err };
     current.sent = 0;
     current.accepted = false;
-    current.stream = daemonDictationEngine(client)(current.events);
+    current.stream = hostDictationEngine(client)(current.events);
     failed.release();
     setEngine("host");
     setPartial("");
@@ -431,11 +431,11 @@ export function createDictation(options: DictationOptions) {
     if (offset > 0) current.queued = queued.slice(Math.min(offset, queued.length));
   };
 
-  const pickEngine = (): { kind: DictationEngineKind; engine: DictationEngine } | null => {
+  const pickEngine = (): { kind: DictationEngineKind; engine: DictationStreamFactory } | null => {
     const live = options.live?.() ?? null;
     if (live) return { kind: "live", engine: live };
     const client = options.client();
-    return client ? { kind: "host", engine: daemonDictationEngine(client) } : null;
+    return client ? { kind: "host", engine: hostDictationEngine(client) } : null;
   };
 
   const start = async (startAnchor: DictationAnchor) => {

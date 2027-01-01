@@ -1,36 +1,38 @@
 import { t } from "../i18n/runtime";
 import {
   DictationFailure,
-  type DictationEngine,
+  type DictationStreamFactory,
   type DictationStream,
   type DictationStreamEvents,
 } from "./dictation";
-import type { GeminiFailureCode } from "./voiceConfig";
+import type { GeminiFailureCode } from "./dictationConfig";
 import {
-  parseVoiceLiveServerMessage,
-  VOICE_LIVE_PATH,
-  VOICE_LIVE_SAMPLE_RATE,
-} from "./voiceLiveProtocol";
+  parseDictationLiveServerMessage,
+  DICTATION_LIVE_PATH,
+  DICTATION_LIVE_SAMPLE_RATE,
+} from "./dictationLiveProtocol";
 
 const RESPONSE_TIMEOUT_MS = 30_000;
-export const LIVE_CHUNK_SAMPLES = VOICE_LIVE_SAMPLE_RATE / 10;
+export const LIVE_CHUNK_SAMPLES = DICTATION_LIVE_SAMPLE_RATE / 10;
 export const liveUnreachableMessage = (): string => t("composer.dictation.liveUnreachable");
 export const liveLostMessage = (): string => t("composer.dictation.liveLost");
 const liveCanceledMessage = (): string => t("composer.dictation.liveCanceled");
 
 type SocketFactory = (url: string) => WebSocket;
 
-interface VoiceLiveOptions {
+interface DictationLiveOptions {
   url?: () => string;
   socket?: SocketFactory;
 }
 
-export function voiceLiveUrl(loc: Pick<Location, "protocol" | "host"> = location): string {
-  return `${loc.protocol === "https:" ? "wss:" : "ws:"}//${loc.host}${VOICE_LIVE_PATH}`;
+export function dictationLiveUrl(loc: Pick<Location, "protocol" | "host"> = location): string {
+  return `${loc.protocol === "https:" ? "wss:" : "ws:"}//${loc.host}${DICTATION_LIVE_PATH}`;
 }
 
-export function createVoiceLiveEngine(options: VoiceLiveOptions = {}): DictationEngine {
-  const makeUrl = options.url ?? (() => voiceLiveUrl());
+export function createDictationLiveEngine(
+  options: DictationLiveOptions = {},
+): DictationStreamFactory {
+  const makeUrl = options.url ?? (() => dictationLiveUrl());
   const makeSocket = options.socket ?? ((url: string) => new WebSocket(url));
   return (events) => openLiveStream(makeUrl, makeSocket, events);
 }
@@ -80,7 +82,7 @@ function openLiveStream(
 
   const onMessage = (event: MessageEvent) => {
     if (phase.kind === "done" || typeof event.data !== "string") return;
-    const message = parseVoiceLiveServerMessage(event.data);
+    const message = parseDictationLiveServerMessage(event.data);
     if (!message) return;
     const current = phase;
     if (message.type === "error") {

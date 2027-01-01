@@ -19,7 +19,7 @@ import type { LanguagePreference } from "../../lib/i18n/locales";
 import type * as I18nRuntime from "../../lib/i18n/runtime";
 import type { I18nSwitchResult } from "../../lib/i18n/runtime";
 import { bindSurface, surface } from "../../lib/surface";
-import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
+import { DEFAULT_DICTATION_CONFIG_VIEW } from "../../lib/dictation/dictationConfig";
 import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
 const systemStore = (
@@ -49,19 +49,19 @@ const systemStore = (
     savingPredictions: () => false,
     ...extra,
   });
-const voiceStore = fakeStore({
+const dictationStore = fakeStore({
   loaded: () => true,
   engineKnown: () => true,
-  config: () => DEFAULT_VOICE_CONFIG_VIEW,
+  config: () => DEFAULT_DICTATION_CONFIG_VIEW,
 });
 const stores = new Map<unknown, object>();
 vi.mock("../../lib/settings/systemStore", async (load) => ({
   ...(await load<object>()),
   getSystemStore: (c: unknown) => stores.get(c) ?? systemStore(),
 }));
-vi.mock("../../lib/voice/voiceConfigStore", async (load) => ({
+vi.mock("../../lib/dictation/dictationConfigStore", async (load) => ({
   ...(await load<object>()),
-  getVoiceConfigStore: () => voiceStore,
+  getDictationConfigStore: () => dictationStore,
 }));
 const [mockPendingPreference, setMockPendingPreference] = createRoot(() =>
   createSignal<LanguagePreference | null>(null),

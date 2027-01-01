@@ -3,33 +3,36 @@ import type {
   GeminiFailureCode,
   GeminiUpdate,
   GeminiView,
-  VoiceConfigUpdate,
-  VoiceConfigView,
-  VoiceEngine,
-  VoiceTestRequest,
-  VoiceTestResult,
+  DictationConfigUpdate,
+  DictationConfigView,
+  DictationEngine,
+  DictationTestRequest,
+  DictationTestResult,
 } from "../platform/edgeContract.ts";
 import { asRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 
 export type {
   GeminiFailureCode,
-  VoiceConfigUpdate,
-  VoiceConfigView,
-  VoiceEngine,
-  VoiceTestRequest,
-  VoiceTestResult,
+  DictationConfigUpdate,
+  DictationConfigView,
+  DictationEngine,
+  DictationTestRequest,
+  DictationTestResult,
 };
 
-const VOICE_ENGINES: readonly VoiceEngine[] = ["host", "gemini"];
-export type VoiceChoice = VoiceEngine | "off";
+const DICTATION_ENGINES: readonly DictationEngine[] = ["host", "gemini"];
+export type DictationChoice = DictationEngine | "off";
 
-export function voiceChoice(engine: VoiceEngine, hostDictation: boolean | null): VoiceChoice {
+export function dictationChoice(
+  engine: DictationEngine,
+  hostDictation: boolean | null,
+): DictationChoice {
   return engine === "host" && hostDictation === false ? "off" : engine;
 }
 export const DEFAULT_GEMINI_MODEL = "gemini-transcribe-live-1";
 const GEMINI_KEY_ENV = "GEMINI_API_KEY";
 export const GEMINI_BILLING_URL = "https://aistudio.google.com/billing";
-export const VOICE_ENGINE_LABELS: Readonly<Record<VoiceEngine, string>> = {
+export const DICTATION_ENGINE_LABELS: Readonly<Record<DictationEngine, string>> = {
   get host() {
     return getActiveTranslator().t("composer.dictation.engine.host");
   },
@@ -37,41 +40,41 @@ export const VOICE_ENGINE_LABELS: Readonly<Record<VoiceEngine, string>> = {
     return getActiveTranslator().t("composer.dictation.engine.gemini");
   },
 };
-export const MAX_VOICE_CONFIG_BODY_BYTES = 16384;
-const MAX_VOICE_KEY_LENGTH = 512;
+export const MAX_DICTATION_CONFIG_BODY_BYTES = 16384;
+const MAX_DICTATION_KEY_LENGTH = 512;
 
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
 const KEY_RE = /^[\x21-\x7e]+$/;
 const HINT_MIN_KEY_LENGTH = 8;
 
-type StoredGeminiConfig = Partial<VoiceTarget>;
+type StoredGeminiConfig = Partial<DictationTarget>;
 
-export interface StoredVoiceConfig {
-  engine: VoiceEngine;
+export interface StoredDictationConfig {
+  engine: DictationEngine;
   gemini?: StoredGeminiConfig;
 }
 
-const DEFAULT_VOICE_CONFIG: StoredVoiceConfig = { engine: "host" };
+const DEFAULT_DICTATION_CONFIG: StoredDictationConfig = { engine: "host" };
 
 export function isGeminiFailureCode(value: unknown): value is GeminiFailureCode {
   return value === "quota" || value === "rate-limit";
 }
 
-export interface VoiceTarget {
+export interface DictationTarget {
   apiKey: string;
   model: string;
 }
 
-export type VoiceEnv = Readonly<Record<string, string | undefined>>;
+export type DictationEnv = Readonly<Record<string, string | undefined>>;
 
-function isVoiceEngine(value: unknown): value is VoiceEngine {
-  return typeof value === "string" && (VOICE_ENGINES as readonly string[]).includes(value);
+function isDictationEngine(value: unknown): value is DictationEngine {
+  return typeof value === "string" && (DICTATION_ENGINES as readonly string[]).includes(value);
 }
 
 function validKey(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const key = value.trim();
-  return key && key.length <= MAX_VOICE_KEY_LENGTH && KEY_RE.test(key) ? key : undefined;
+  return key && key.length <= MAX_DICTATION_KEY_LENGTH && KEY_RE.test(key) ? key : undefined;
 }
 
 function validModel(value: unknown): string | undefined {
@@ -91,11 +94,11 @@ function storedGemini(raw: unknown): StoredGeminiConfig | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-export function normalizeStoredVoiceConfig(raw: unknown): StoredVoiceConfig {
+export function normalizeStoredDictationConfig(raw: unknown): StoredDictationConfig {
   const rec = asRecord(raw);
-  if (!rec) return { ...DEFAULT_VOICE_CONFIG };
-  const out: StoredVoiceConfig = {
-    engine: isVoiceEngine(rec.engine) ? rec.engine : DEFAULT_VOICE_CONFIG.engine,
+  if (!rec) return { ...DEFAULT_DICTATION_CONFIG };
+  const out: StoredDictationConfig = {
+    engine: isDictationEngine(rec.engine) ? rec.engine : DEFAULT_DICTATION_CONFIG.engine,
   };
   const gemini = storedGemini(rec.gemini);
   if (gemini) out.gemini = gemini;
@@ -128,12 +131,12 @@ function parseGeminiFields(raw: unknown): GeminiUpdate | null {
   return out;
 }
 
-export function parseVoiceConfigUpdate(body: unknown): VoiceConfigUpdate | null {
+export function parseDictationConfigUpdate(body: unknown): DictationConfigUpdate | null {
   const rec = asRecord(body);
   if (!rec) return null;
   if (Object.keys(rec).some((key) => key !== "engine" && key !== "gemini")) return null;
-  if (rec.engine !== undefined && !isVoiceEngine(rec.engine)) return null;
-  const out: VoiceConfigUpdate = {};
+  if (rec.engine !== undefined && !isDictationEngine(rec.engine)) return null;
+  const out: DictationConfigUpdate = {};
   if (rec.engine !== undefined) out.engine = rec.engine;
   if (rec.gemini !== undefined) {
     const gemini = parseGeminiFields(rec.gemini);
@@ -143,11 +146,11 @@ export function parseVoiceConfigUpdate(body: unknown): VoiceConfigUpdate | null 
   return out;
 }
 
-export function applyVoiceConfigUpdate(
-  current: StoredVoiceConfig,
-  update: VoiceConfigUpdate,
-): StoredVoiceConfig {
-  const next: StoredVoiceConfig = { engine: update.engine ?? current.engine };
+export function applyDictationConfigUpdate(
+  current: StoredDictationConfig,
+  update: DictationConfigUpdate,
+): StoredDictationConfig {
+  const next: StoredDictationConfig = { engine: update.engine ?? current.engine };
   const gemini: StoredGeminiConfig = { ...current.gemini };
   for (const field of ["apiKey", "model"] as const) {
     const value = update.gemini?.[field];
@@ -156,18 +159,18 @@ export function applyVoiceConfigUpdate(
     else gemini[field] = value;
   }
   if (Object.keys(gemini).length > 0) next.gemini = gemini;
-  return normalizeStoredVoiceConfig(next);
+  return normalizeStoredDictationConfig(next);
 }
 
-export function voiceKeyHint(key: string | undefined | null): string | undefined {
+export function dictationKeyHint(key: string | undefined | null): string | undefined {
   return key && key.length >= HINT_MIN_KEY_LENGTH ? `…${key.slice(-4)}` : undefined;
 }
 
-export function redactVoiceConfig(
-  stored: StoredVoiceConfig,
-  env: VoiceEnv = {},
+export function redactDictationConfig(
+  stored: StoredDictationConfig,
+  env: DictationEnv = {},
   outOfCredit = false,
-): VoiceConfigView {
+): DictationConfigView {
   const saved = stored.gemini?.apiKey;
   const fallback = saved ? undefined : validKey(env[GEMINI_KEY_ENV]);
   const key = saved ?? fallback;
@@ -176,18 +179,19 @@ export function redactVoiceConfig(
     source: saved ? "saved" : fallback ? "env" : "none",
     model: stored.gemini?.model ?? DEFAULT_GEMINI_MODEL,
   };
-  const hint = voiceKeyHint(key);
+  const hint = dictationKeyHint(key);
   if (hint) gemini.hint = hint;
   if (outOfCredit && key) gemini.outOfCredit = true;
   return { engine: stored.engine, gemini };
 }
 
-export const DEFAULT_VOICE_CONFIG_VIEW: VoiceConfigView = redactVoiceConfig(DEFAULT_VOICE_CONFIG);
+export const DEFAULT_DICTATION_CONFIG_VIEW: DictationConfigView =
+  redactDictationConfig(DEFAULT_DICTATION_CONFIG);
 
-export function parseVoiceConfigView(raw: unknown): VoiceConfigView | null {
+export function parseDictationConfigView(raw: unknown): DictationConfigView | null {
   const rec = asRecord(raw);
   const gemini = asRecord(rec?.gemini);
-  if (!rec || !isVoiceEngine(rec.engine)) return null;
+  if (!rec || !isDictationEngine(rec.engine)) return null;
   if (!gemini || typeof gemini.configured !== "boolean") return null;
   const view: GeminiView = {
     configured: gemini.configured,
@@ -199,24 +203,24 @@ export function parseVoiceConfigView(raw: unknown): VoiceConfigView | null {
   return { engine: rec.engine, gemini: view };
 }
 
-export function usesGemini(view: VoiceConfigView): boolean {
+export function usesGemini(view: DictationConfigView): boolean {
   return view.engine === "gemini" && view.gemini.configured;
 }
 
-export function parseVoiceTestRequest(body: unknown): VoiceTestRequest | null {
+export function parseDictationTestRequest(body: unknown): DictationTestRequest | null {
   const fields = parseGeminiFields(body ?? {});
   if (!fields) return null;
-  const out: VoiceTestRequest = {};
+  const out: DictationTestRequest = {};
   if (fields.apiKey !== undefined) out.apiKey = fields.apiKey;
   if (fields.model) out.model = fields.model;
   return out;
 }
 
-export function resolveVoiceTarget(
-  stored: StoredVoiceConfig,
-  env: VoiceEnv,
-  override: VoiceTestRequest = {},
-): VoiceTarget | { error: string } {
+export function resolveDictationTarget(
+  stored: StoredDictationConfig,
+  env: DictationEnv,
+  override: DictationTestRequest = {},
+): DictationTarget | { error: string } {
   const saved =
     override.apiKey === undefined ? stored.gemini?.apiKey : override.apiKey || undefined;
   const apiKey = saved ?? validKey(env[GEMINI_KEY_ENV]);
@@ -224,20 +228,20 @@ export function resolveVoiceTarget(
   return { apiKey, model: override.model ?? stored.gemini?.model ?? DEFAULT_GEMINI_MODEL };
 }
 
-function isValidVoiceModel(value: string): boolean {
+function isValidDictationModel(value: string): boolean {
   return MODEL_RE.test(value.trim());
 }
 
-export type VoiceEdit = Partial<VoiceDraft>;
+export type DictationEdit = Partial<DictationDraft>;
 
-export const NO_VOICE_EDIT: VoiceEdit = {};
+export const NO_DICTATION_EDIT: DictationEdit = {};
 
 export type GeminiFieldsEdit = {
-  [K in Exclude<keyof VoiceEdit, "engine">]?: VoiceEdit[K] | undefined;
+  [K in Exclude<keyof DictationEdit, "engine">]?: DictationEdit[K] | undefined;
 };
 
-export function editGeminiFields(edit: VoiceEdit, patch: GeminiFieldsEdit): VoiceEdit {
-  const next: VoiceEdit = { ...edit };
+export function editGeminiFields(edit: DictationEdit, patch: GeminiFieldsEdit): DictationEdit {
+  const next: DictationEdit = { ...edit };
   if ("apiKey" in patch) {
     if (patch.apiKey === undefined) delete next.apiKey;
     else next.apiKey = patch.apiKey;
@@ -253,12 +257,12 @@ export function editGeminiFields(edit: VoiceEdit, patch: GeminiFieldsEdit): Voic
   return next;
 }
 
-export interface VoiceDraft extends VoiceTarget {
-  engine: VoiceEngine;
+export interface DictationDraft extends DictationTarget {
+  engine: DictationEngine;
   clearKey: boolean;
 }
 
-export function voiceDraft(view: VoiceConfigView, edit: VoiceEdit): VoiceDraft {
+export function dictationDraft(view: DictationConfigView, edit: DictationEdit): DictationDraft {
   return {
     engine: edit.engine ?? view.engine,
     apiKey: edit.apiKey ?? "",
@@ -267,8 +271,11 @@ export function voiceDraft(view: VoiceConfigView, edit: VoiceEdit): VoiceDraft {
   };
 }
 
-export function voiceUpdateFrom(view: VoiceConfigView, edit: VoiceEdit): VoiceConfigUpdate {
-  const out: VoiceConfigUpdate = {};
+export function dictationUpdateFrom(
+  view: DictationConfigView,
+  edit: DictationEdit,
+): DictationConfigUpdate {
+  const out: DictationConfigUpdate = {};
   if (edit.engine !== undefined && edit.engine !== view.engine) out.engine = edit.engine;
   const gemini: GeminiUpdate = {};
   const typed = edit.apiKey?.trim();
@@ -280,7 +287,7 @@ export function voiceUpdateFrom(view: VoiceConfigView, edit: VoiceEdit): VoiceCo
   return out;
 }
 
-export function voiceDraftProblems(draft: VoiceDraft): {
+export function dictationDraftProblems(draft: DictationDraft): {
   model: string | null;
   apiKey: string | null;
 } {
@@ -288,7 +295,7 @@ export function voiceDraftProblems(draft: VoiceDraft): {
   const tr = getActiveTranslator();
   return {
     model:
-      draft.model.trim() && !isValidVoiceModel(draft.model)
+      draft.model.trim() && !isValidDictationModel(draft.model)
         ? tr.t("composer.dictation.invalidModel")
         : null,
     apiKey:
@@ -298,13 +305,13 @@ export function voiceDraftProblems(draft: VoiceDraft): {
   };
 }
 
-export function voiceDraftProblem(draft: VoiceDraft): string | null {
-  const problems = voiceDraftProblems(draft);
+export function dictationDraftProblem(draft: DictationDraft): string | null {
+  const problems = dictationDraftProblems(draft);
   return problems.model ?? problems.apiKey;
 }
 
-export function voiceTestRequest(draft: VoiceDraft): VoiceTestRequest {
-  const request: VoiceTestRequest = {};
+export function dictationTestRequest(draft: DictationDraft): DictationTestRequest {
+  const request: DictationTestRequest = {};
   const typed = draft.apiKey.trim();
   if (typed) request.apiKey = typed;
   else if (draft.clearKey) request.apiKey = "";
@@ -312,7 +319,10 @@ export function voiceTestRequest(draft: VoiceDraft): VoiceTestRequest {
   return request;
 }
 
-export function describeVoiceKey(view: VoiceConfigView, draft: VoiceDraft): string | null {
+export function describeDictationKey(
+  view: DictationConfigView,
+  draft: DictationDraft,
+): string | null {
   const saved = view.gemini;
   const tr = getActiveTranslator();
   if (draft.apiKey.trim()) return null;
@@ -331,7 +341,10 @@ export function describeVoiceKey(view: VoiceConfigView, draft: VoiceDraft): stri
 
 type GeminiKeyStatus = "no-key" | "out-of-credit";
 
-export function geminiKeyStatus(view: VoiceConfigView, draft: VoiceDraft): GeminiKeyStatus | null {
+export function geminiKeyStatus(
+  view: DictationConfigView,
+  draft: DictationDraft,
+): GeminiKeyStatus | null {
   if (draft.apiKey.trim() || draft.clearKey) return null;
   if (!view.gemini.configured) return "no-key";
   return view.gemini.outOfCredit ? "out-of-credit" : null;

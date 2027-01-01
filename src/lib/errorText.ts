@@ -3,10 +3,10 @@ import type { Translator } from "./i18n/messages.ts";
 import {
   parseEdgeErrorCode,
   parseEdgeErrorParams,
-  parseVoiceLiveErrorReason,
+  parseDictationLiveErrorReason,
   type EdgeErrorCode,
   type EdgeErrorParams,
-  type VoiceLiveErrorReason,
+  type DictationLiveErrorReason,
 } from "./platform/edgeContract.ts";
 
 let readActiveErrorTranslator: (() => Translator) | null = null;
@@ -184,8 +184,8 @@ type ClassifiedError =
       readonly rawMessage: string;
     }
   | {
-      readonly kind: "voice_live";
-      readonly reason: VoiceLiveErrorReason;
+      readonly kind: "dictation_live";
+      readonly reason: DictationLiveErrorReason;
       readonly params?: EdgeErrorParams;
       readonly rawMessage: string;
     }
@@ -294,12 +294,12 @@ function matchLegacySdk(text: string): readonly LegacySdkSegment[] | null {
 export function classifyError(err: unknown, options: ClassifyErrorOptions = {}): ClassifiedError {
   const rawMessage = extractRawText(err, options.stripRequestFailed === true);
   if (isRecord(err)) {
-    const voiceReason = parseVoiceLiveErrorReason(err.reason);
-    if (voiceReason) {
+    const dictationReason = parseDictationLiveErrorReason(err.reason);
+    if (dictationReason) {
       const params = parseEdgeErrorParams(err.params);
       return {
-        kind: "voice_live",
-        reason: voiceReason,
+        kind: "dictation_live",
+        reason: dictationReason,
         ...(params ? { params } : {}),
         rawMessage,
       };
@@ -370,8 +370,8 @@ const DAEMON_CODE_KEYS = {
   self_host: "errors.host.selfHost",
 } as const satisfies Record<KnownDaemonErrorCode, string>;
 
-function presentVoiceLiveError(
-  reason: VoiceLiveErrorReason,
+function presentDictationLiveError(
+  reason: DictationLiveErrorReason,
   params: EdgeErrorParams | undefined,
   translator: Translator,
   rawMessage: string,
@@ -469,9 +469,14 @@ export function presentClassifiedError(
       return active
         ? active.t(EDGE_ERROR_KEYS[classified.code])
         : classified.rawMessage || (options.fallback ?? "");
-    case "voice_live":
+    case "dictation_live":
       return active
-        ? presentVoiceLiveError(classified.reason, classified.params, active, classified.rawMessage)
+        ? presentDictationLiveError(
+            classified.reason,
+            classified.params,
+            active,
+            classified.rawMessage,
+          )
         : classified.rawMessage || (options.fallback ?? "");
     case "daemon_code":
       return active

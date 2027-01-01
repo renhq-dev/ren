@@ -11,10 +11,10 @@ import {
   type BundleManifest,
 } from "../src/lib/platform/bundleManifest.ts";
 import {
-  MAX_VOICE_CONFIG_BODY_BYTES,
-  parseVoiceConfigUpdate,
-  parseVoiceTestRequest,
-} from "../src/lib/voice/voiceConfig.ts";
+  MAX_DICTATION_CONFIG_BODY_BYTES,
+  parseDictationConfigUpdate,
+  parseDictationTestRequest,
+} from "../src/lib/dictation/dictationConfig.ts";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import { parseRemoteAccessAction } from "../src/lib/platform/remoteAccess.ts";
 import {
@@ -295,8 +295,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       method: EDGE_ROUTES.voiceConfigPut.method,
       origin: "strict",
       locality: "any",
-      maxBytes: MAX_VOICE_CONFIG_BODY_BYTES,
-      parse: parseVoiceConfigUpdate,
+      maxBytes: MAX_DICTATION_CONFIG_BODY_BYTES,
+      parse: parseDictationConfigUpdate,
       invalidMessage: "Invalid voice settings",
       invalidCode: "edge.voice_config_invalid",
       handle: async ({ res, body }) => {
@@ -315,8 +315,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       method: EDGE_ROUTES.voiceConfigTest.method,
       origin: "strict",
       locality: "any",
-      maxBytes: MAX_VOICE_CONFIG_BODY_BYTES,
-      parse: parseVoiceTestRequest,
+      maxBytes: MAX_DICTATION_CONFIG_BODY_BYTES,
+      parse: parseDictationTestRequest,
       invalidMessage: "Invalid test request",
       invalidCode: "edge.voice_test_invalid",
       handle: async ({ res, body }) => {

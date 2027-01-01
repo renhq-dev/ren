@@ -3,13 +3,16 @@ import type { RenDaemonClient } from "../daemon/client";
 import { getHostConfigStore, setPrimaryHostConfigStore } from "../daemon/hostConfigStore";
 import { dictationAvailable, dictationOff } from "./hostDictation";
 
-const voice = vi.hoisted(() => ({ engine: "host" as "host" | "gemini", engineKnown: true }));
+const dictationConfig = vi.hoisted(() => ({
+  engine: "host" as "host" | "gemini",
+  engineKnown: true,
+}));
 
 vi.mock("./dictationAudio", () => ({ canDictate: () => true }));
-vi.mock("./voiceConfigStore", () => ({
-  getVoiceConfigStore: () => ({
-    engineKnown: () => voice.engineKnown,
-    config: () => ({ engine: voice.engine }),
+vi.mock("./dictationConfigStore", () => ({
+  getDictationConfigStore: () => ({
+    engineKnown: () => dictationConfig.engineKnown,
+    config: () => ({ engine: dictationConfig.engine }),
   }),
 }));
 
@@ -29,8 +32,8 @@ function makeHostConfig(enabled: boolean) {
 
 afterEach(() => {
   setPrimaryHostConfigStore(null);
-  voice.engine = "host";
-  voice.engineKnown = true;
+  dictationConfig.engine = "host";
+  dictationConfig.engineKnown = true;
 });
 
 describe("dictationAvailable", () => {
@@ -45,7 +48,7 @@ describe("dictationAvailable", () => {
   });
 
   it("keeps the mic for Gemini Live whatever the daemon flag says", async () => {
-    voice.engine = "gemini";
+    dictationConfig.engine = "gemini";
     const primary = makeHostConfig(false);
     setPrimaryHostConfigStore(primary);
     await primary.refresh();
@@ -54,7 +57,7 @@ describe("dictationAvailable", () => {
 
   it("keeps the mic until both the flag and the voice settings are known", async () => {
     expect(dictationAvailable()).toBe(true);
-    voice.engineKnown = false;
+    dictationConfig.engineKnown = false;
     const primary = makeHostConfig(false);
     setPrimaryHostConfigStore(primary);
     await primary.refresh();

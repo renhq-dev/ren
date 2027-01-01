@@ -1,9 +1,9 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n/runtime";
-import { liveQuotaFallbackMessage, type DictationAnchor } from "../../lib/voice/dictation";
-import type * as DictationModule from "../../lib/voice/dictation";
-import type * as DictationAudioModule from "../../lib/voice/dictationAudio";
+import { liveQuotaFallbackMessage, type DictationAnchor } from "../../lib/dictation/dictation";
+import type * as DictationModule from "../../lib/dictation/dictation";
+import type * as DictationAudioModule from "../../lib/dictation/dictationAudio";
 import type { DraftMentionBinding } from "../../lib/composer/mentionWire";
 import type { RenDaemonClient } from "../../lib/daemon/client";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
@@ -24,7 +24,7 @@ const fake = vi.hoisted(() => ({
   setNotice: (_resolver: (() => string) | null) => {},
 }));
 
-vi.mock("../../lib/voice/dictation", async (importOriginal) => {
+vi.mock("../../lib/dictation/dictation", async (importOriginal) => {
   const actual = await importOriginal<typeof DictationModule>();
   const { createSignal: signal } = await import("solid-js");
   return {
@@ -62,13 +62,13 @@ vi.mock("../../lib/voice/dictation", async (importOriginal) => {
     },
   };
 });
-vi.mock("../../lib/voice/dictationAudio", async (importOriginal) => ({
+vi.mock("../../lib/dictation/dictationAudio", async (importOriginal) => ({
   ...(await importOriginal<typeof DictationAudioModule>()),
   canDictate: () => true,
 }));
 vi.mock("../../lib/interaction/overlay", () => ({ attachOverlay: vi.fn() }));
-vi.mock("../../lib/voice/voiceConfigStore", () => ({
-  getVoiceConfigStore: () => ({
+vi.mock("../../lib/dictation/dictationConfigStore", () => ({
+  getDictationConfigStore: () => ({
     geminiActive: () => false,
     engineKnown: () => true,
     config: () => ({ engine: "host", gemini: {} }),

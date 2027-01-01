@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBootBarrier } from "../../lib/bootBarrier";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
-import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
-import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+import { DEFAULT_DICTATION_CONFIG_VIEW } from "../../lib/dictation/dictationConfig";
+import { getDictationConfigStore } from "../../lib/dictation/dictationConfigStore";
 import { must } from "../../test/assert";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
 import HostSetupCard, { HostSetupCardView } from "./HostSetupCard";
@@ -122,7 +122,7 @@ describe("HostSetupCard", () => {
       }
       if (url.includes("/api/voice-config")) {
         return Promise.resolve(
-          new Response(JSON.stringify(DEFAULT_VOICE_CONFIG_VIEW), {
+          new Response(JSON.stringify(DEFAULT_DICTATION_CONFIG_VIEW), {
             status: 200,
             headers: { "content-type": "application/json" },
           }),
@@ -131,7 +131,7 @@ describe("HostSetupCard", () => {
       return Promise.reject(new Error(`Unexpected fetch ${url}`));
     });
 
-    void getVoiceConfigStore().load();
+    void getDictationConfigStore().load();
     const barrier = createBootBarrier(() => true);
     const root = document.createElement("div");
     document.body.append(root);
@@ -153,7 +153,7 @@ describe("HostSetupCard", () => {
 
     await vi.waitFor(() => {
       expect(getRemoteAccessStore().status()).not.toBeNull();
-      expect(getVoiceConfigStore().loaded()).toBe(true);
+      expect(getDictationConfigStore().loaded()).toBe(true);
     });
     flushSync();
 

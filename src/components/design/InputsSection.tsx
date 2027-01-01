@@ -37,7 +37,7 @@ import list from "../ui/SettingsList.module.css";
 import { Switch } from "../ui/Switch";
 import type { TimelineSearchView } from "../../lib/timeline/searchBarController";
 import { TimelineSearchBar } from "../timeline/TimelineSearchBar";
-import { VOICE_ENGINE_LABELS } from "../../lib/voice/voiceConfig";
+import { DICTATION_ENGINE_LABELS } from "../../lib/dictation/dictationConfig";
 import { AntigravityKeySpecimen, ClaudeKeySpecimen } from "./AntigravitySpecimens";
 import { MODEL_GROUPS, MODEL_OPTIONS, STRESS_PATH, ZONE_OPTIONS } from "./fixtures";
 import { Caption, Section, Specimen, useCopy, WidthFrame } from "./Specimen";
@@ -537,7 +537,7 @@ export function InputsSection() {
             card
             name="design-engine"
             checked={engine() === "host"}
-            label={VOICE_ENGINE_LABELS.host}
+            label={DICTATION_ENGINE_LABELS.host}
             description="Transcribes locally on the primary host after you finish speaking"
             data-a11y-state="choice-card-unselected"
             onChange={() => setEngine("host")}
@@ -547,7 +547,7 @@ export function InputsSection() {
             card
             name="design-engine"
             checked={engine() === "gemini"}
-            label={VOICE_ENGINE_LABELS.gemini}
+            label={DICTATION_ENGINE_LABELS.gemini}
             description={copy(
               "Streams your words to Gemini Live as you speak, using your key",
               STRESS_PATH,

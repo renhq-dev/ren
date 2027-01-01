@@ -18,8 +18,8 @@ import {
   type HostSetupItem,
   type HostSetupStep,
 } from "../../lib/threads/hostSetup";
-import { voiceChoice } from "../../lib/voice/voiceConfig";
-import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+import { dictationChoice } from "../../lib/dictation/dictationConfig";
+import { getDictationConfigStore } from "../../lib/dictation/dictationConfigStore";
 import { glideSettingsRows } from "../settings/settingsGlide";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -192,14 +192,17 @@ export default function HostSetupCard(
   },
 ) {
   const access = getRemoteAccessStore();
-  const voice = getVoiceConfigStore();
+  const dictationConfig = getDictationConfigStore();
   const onMounted = createMemo(() => props.onMounted);
   const hostConfigSettled = () => {
     const store = primaryHostConfigStore();
     return !store || store.loaded() || Boolean(store.error());
   };
   const settled = createMemo(
-    () => Boolean(access.status() || access.loadError()) && voice.loaded() && hostConfigSettled(),
+    () =>
+      Boolean(access.status() || access.loadError()) &&
+      dictationConfig.loaded() &&
+      hostConfigSettled(),
   );
 
   useBootGate("host-setup", () => props.needsProject || settled());
@@ -214,9 +217,9 @@ export default function HostSetupCard(
   });
 
   const dictationOff = createMemo(() =>
-    voice.engineKnown()
-      ? voiceChoice(
-          voice.config().engine,
+    dictationConfig.engineKnown()
+      ? dictationChoice(
+          dictationConfig.config().engine,
           primaryHostConfig()?.features?.dictation.enabled ?? null,
         ) === "off"
       : null,

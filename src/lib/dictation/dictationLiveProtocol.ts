@@ -1,20 +1,20 @@
-import type { GeminiFailureCode } from "./voiceConfig";
+import type { GeminiFailureCode } from "./dictationConfig";
 import {
   EDGE_WS_ROUTES,
   parseEdgeErrorParams,
-  parseVoiceLiveErrorReason,
+  parseDictationLiveErrorReason,
   type EdgeErrorParams,
-  type VoiceLiveErrorReason,
+  type DictationLiveErrorReason,
 } from "../platform/edgeContract.ts";
 import { asRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 
-export const VOICE_LIVE_PATH = EDGE_WS_ROUTES.voiceLive.path;
-export const VOICE_LIVE_SAMPLE_RATE = 16000;
-export const VOICE_LIVE_AUDIO_FORMAT = `audio/pcm;rate=${VOICE_LIVE_SAMPLE_RATE}`;
-const MAX_VOICE_LIVE_TEXT = 100000;
-const MAX_VOICE_LIVE_ERROR = 300;
+export const DICTATION_LIVE_PATH = EDGE_WS_ROUTES.voiceLive.path;
+export const DICTATION_LIVE_SAMPLE_RATE = 16000;
+export const DICTATION_LIVE_AUDIO_FORMAT = `audio/pcm;rate=${DICTATION_LIVE_SAMPLE_RATE}`;
+const MAX_DICTATION_LIVE_TEXT = 100000;
+const MAX_DICTATION_LIVE_ERROR = 300;
 
-export type VoiceLiveServerMessage =
+export type DictationLiveServerMessage =
   | { type: "ready" }
   | { type: "partial"; text: string }
   | { type: "final"; text: string }
@@ -22,11 +22,11 @@ export type VoiceLiveServerMessage =
       type: "error";
       message: string;
       code?: GeminiFailureCode;
-      reason?: VoiceLiveErrorReason;
+      reason?: DictationLiveErrorReason;
       params?: EdgeErrorParams;
     };
 
-type VoiceLiveClientMessage = { type: "finish" } | { type: "cancel" };
+type DictationLiveClientMessage = { type: "finish" } | { type: "cancel" };
 
 function parseJson(raw: string): Record<string, unknown> | null {
   try {
@@ -36,17 +36,17 @@ function parseJson(raw: string): Record<string, unknown> | null {
   }
 }
 
-export function parseVoiceLiveServerMessage(raw: string): VoiceLiveServerMessage | null {
+export function parseDictationLiveServerMessage(raw: string): DictationLiveServerMessage | null {
   const rec = parseJson(raw);
   if (!rec) return null;
   if (rec.type === "ready") return { type: "ready" };
   if ((rec.type === "partial" || rec.type === "final") && typeof rec.text === "string") {
-    return { type: rec.type, text: rec.text.slice(0, MAX_VOICE_LIVE_TEXT) };
+    return { type: rec.type, text: rec.text.slice(0, MAX_DICTATION_LIVE_TEXT) };
   }
   if (rec.type === "error" && typeof rec.message === "string") {
-    const message = rec.message.slice(0, MAX_VOICE_LIVE_ERROR);
+    const message = rec.message.slice(0, MAX_DICTATION_LIVE_ERROR);
     const code = rec.code === "quota" || rec.code === "rate-limit" ? rec.code : null;
-    const reason = parseVoiceLiveErrorReason(rec.reason);
+    const reason = parseDictationLiveErrorReason(rec.reason);
     const params = reason ? parseEdgeErrorParams(rec.params) : undefined;
     return {
       type: "error",
@@ -59,7 +59,7 @@ export function parseVoiceLiveServerMessage(raw: string): VoiceLiveServerMessage
   return null;
 }
 
-export function parseVoiceLiveClientMessage(raw: string): VoiceLiveClientMessage | null {
+export function parseDictationLiveClientMessage(raw: string): DictationLiveClientMessage | null {
   const rec = parseJson(raw);
   return rec?.type === "finish" || rec?.type === "cancel" ? { type: rec.type } : null;
 }
@@ -80,5 +80,5 @@ export function joinTranscript(parts: readonly string[]): string {
         : "";
     out += glue + part;
   }
-  return out.replace(/\s+/g, " ").trim().slice(0, MAX_VOICE_LIVE_TEXT);
+  return out.replace(/\s+/g, " ").trim().slice(0, MAX_DICTATION_LIVE_TEXT);
 }

@@ -23,10 +23,10 @@ import { nativeShell } from "../../lib/platform/platform";
 import { summarizePromptPredictions, summarizeThreadTitles } from "../../lib/settings/systemAdmin";
 import { getSystemStore } from "../../lib/settings/systemStore";
 import { setSurface, surface, type Surface } from "../../lib/surface";
-import { VOICE_CHOICE_LABELS } from "../../lib/voice/voiceChoice";
-import { voiceChoice } from "../../lib/voice/voiceConfig";
+import { DICTATION_CHOICE_LABELS } from "../../lib/dictation/dictationChoice";
+import { dictationChoice } from "../../lib/dictation/dictationConfig";
 import { usePageCloseGuard } from "../../lib/settings/settingsDirtyGuard";
-import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
+import { getDictationConfigStore } from "../../lib/dictation/dictationConfigStore";
 import { AccountTag } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -130,7 +130,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
       setLanguageError(result.error);
     }
   };
-  const voice = getVoiceConfigStore();
+  const dictationConfig = getDictationConfigStore();
   const entry = untrack(() => props.entryPage);
   const [page, setPage] = createSignal<GeneralPage>(entry ?? "list");
   if (entry) {
@@ -141,9 +141,12 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
   let viewEl: HTMLDivElement | undefined;
 
   const dictationLabel = createMemo(() => {
-    if (!voice.loaded() || !voice.engineKnown()) return null;
-    const chosen = voiceChoice(voice.config().engine, store()?.dictation()?.enabled ?? null);
-    return VOICE_CHOICE_LABELS[chosen];
+    if (!dictationConfig.loaded() || !dictationConfig.engineKnown()) return null;
+    const chosen = dictationChoice(
+      dictationConfig.config().engine,
+      store()?.dictation()?.enabled ?? null,
+    );
+    return DICTATION_CHOICE_LABELS[chosen];
   });
 
   const titlesAutoPick = createAutoPick(

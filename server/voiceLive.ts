@@ -1,21 +1,24 @@
 import type http from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type ServerOptions, type WebSocket as WsSocket } from "ws";
-import type { EdgeErrorParams, VoiceLiveErrorReason } from "../src/lib/platform/edgeContract.ts";
+import type {
+  EdgeErrorParams,
+  DictationLiveErrorReason,
+} from "../src/lib/platform/edgeContract.ts";
 import {
   DEFAULT_GEMINI_MODEL,
   type GeminiFailureCode,
-  resolveVoiceTarget,
-  type StoredVoiceConfig,
-  type VoiceEnv,
-} from "../src/lib/voice/voiceConfig.ts";
+  resolveDictationTarget,
+  type StoredDictationConfig,
+  type DictationEnv,
+} from "../src/lib/dictation/dictationConfig.ts";
 import {
   joinTranscript,
-  parseVoiceLiveClientMessage,
-  VOICE_LIVE_AUDIO_FORMAT,
-  VOICE_LIVE_PATH,
-  type VoiceLiveServerMessage,
-} from "../src/lib/voice/voiceLiveProtocol.ts";
+  parseDictationLiveClientMessage,
+  DICTATION_LIVE_AUDIO_FORMAT,
+  DICTATION_LIVE_PATH,
+  type DictationLiveServerMessage,
+} from "../src/lib/dictation/dictationLiveProtocol.ts";
 import { parseJson } from "./json.ts";
 import { matchOriginFormPath, rejectUpgrade } from "./httpUtils.ts";
 import {
@@ -102,7 +105,9 @@ export function geminiSetup(model: string): string {
 
 function geminiAudio(pcm: Buffer): string {
   return JSON.stringify({
-    realtimeInput: { audio: { data: pcm.toString("base64"), mimeType: VOICE_LIVE_AUDIO_FORMAT } },
+    realtimeInput: {
+      audio: { data: pcm.toString("base64"), mimeType: DICTATION_LIVE_AUDIO_FORMAT },
+    },
   });
 }
 
@@ -142,7 +147,7 @@ const KEY_REFUSED_RE = /api key|permission denied|unauthenticated|credential/i;
 interface UpstreamFailure {
   message: string;
   code?: GeminiFailureCode;
-  reason: VoiceLiveErrorReason;
+  reason: DictationLiveErrorReason;
   params?: EdgeErrorParams;
 }
 
@@ -197,8 +202,8 @@ function describeUpstreamClose(
 }
 
 interface VoiceLiveOptions {
-  read: () => Promise<StoredVoiceConfig>;
-  env: VoiceEnv;
+  read: () => Promise<StoredDictationConfig>;
+  env: DictationEnv;
   connect?: ConnectUpstream;
   onOutcome?: (outcome: GeminiFailureCode | "ok", apiKey: string) => void;
 }
@@ -209,7 +214,7 @@ interface VoiceLive {
 }
 
 export function isVoiceLivePath(rawUrl: string | undefined): boolean {
-  return matchOriginFormPath(rawUrl, VOICE_LIVE_PATH);
+  return matchOriginFormPath(rawUrl, DICTATION_LIVE_PATH);
 }
 
 function rawDataToBuffer(data: RawData): Buffer {
@@ -249,7 +254,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     let hadActivity = false;
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-    const send = (message: VoiceLiveServerMessage) => {
+    const send = (message: DictationLiveServerMessage) => {
       if (client.readyState !== client.OPEN) return;
       if (client.bufferedAmount > MAX_CLIENT_BUFFERED_BYTES) {
         client.terminate();
@@ -286,7 +291,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       message: string,
       detail?: {
         code?: GeminiFailureCode | undefined;
-        reason?: VoiceLiveErrorReason | undefined;
+        reason?: DictationLiveErrorReason | undefined;
         params?: EdgeErrorParams | undefined;
       },
     ) => {
@@ -379,7 +384,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
         setTimer("idle", IDLE_MS, finish);
         return;
       }
-      const message = parseVoiceLiveClientMessage(data.toString("utf8"));
+      const message = parseDictationLiveClientMessage(data.toString("utf8"));
       if (message?.type === "cancel") teardown();
       else if (message?.type === "finish") {
         if (phase === "connecting") complete();
@@ -408,7 +413,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
           fail("Choose Gemini Live in Settings first.", { reason: "voice.choose_gemini_first" });
           return;
         }
-        const target = resolveVoiceTarget(stored, options.env);
+        const target = resolveDictationTarget(stored, options.env);
         if ("error" in target) {
           fail(target.error, { reason: "voice.add_api_key_first" });
           return;

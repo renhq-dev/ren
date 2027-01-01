@@ -1,11 +1,15 @@
 import { expect, it } from "vitest";
 import { runSeeded } from "../../test/prng";
-import { normalizeStoredVoiceConfig, parseVoiceConfigView, redactVoiceConfig } from "./voiceConfig";
+import {
+  normalizeStoredDictationConfig,
+  parseDictationConfigView,
+  redactDictationConfig,
+} from "./dictationConfig";
 import {
   joinTranscript,
-  parseVoiceLiveClientMessage,
-  parseVoiceLiveServerMessage,
-} from "./voiceLiveProtocol";
+  parseDictationLiveClientMessage,
+  parseDictationLiveServerMessage,
+} from "./dictationLiveProtocol";
 
 it("normalizes voice state and bounds partial, final and malformed frames", () =>
   runSeeded("voice", 0xc410, (rng) => {
@@ -26,21 +30,21 @@ it("normalizes voice state and bounds partial, final and malformed frames", () =
         "model-1",
       ]);
     for (let i = 0; i < 200; i++) {
-      const stored = normalizeStoredVoiceConfig({
+      const stored = normalizeStoredDictationConfig({
         engine: atom(),
         gemini: { model: atom(), apiKey: atom() },
       });
-      expect(normalizeStoredVoiceConfig(stored)).toEqual(stored);
-      const view = redactVoiceConfig(stored);
-      expect(parseVoiceConfigView(view)).toEqual(view);
+      expect(normalizeStoredDictationConfig(stored)).toEqual(stored);
+      const view = redactDictationConfig(stored);
+      expect(parseDictationConfigView(view)).toEqual(view);
       expect(view.gemini).not.toHaveProperty("apiKey");
       const type = rng.pick(["ready", "finish", "cancel", "partial", "final", "error", "toString"]);
       const text = rng.bool(0.03) ? "z".repeat(100010) : atom();
       const raw = JSON.stringify({ type, text, message: text, reason: atom(), params: atom() });
       const truncated = rng.bool();
       const frame = truncated ? raw.slice(0, rng.int(raw.length)) : raw;
-      const message = parseVoiceLiveServerMessage(frame);
-      expect(parseVoiceLiveClientMessage(frame)).toEqual(
+      const message = parseDictationLiveServerMessage(frame);
+      expect(parseDictationLiveClientMessage(frame)).toEqual(
         !truncated && (type === "finish" || type === "cancel") ? { type } : null,
       );
       let expected = null;

@@ -1,19 +1,19 @@
 import fsp from "node:fs/promises";
 import {
-  applyVoiceConfigUpdate,
+  applyDictationConfigUpdate,
   DEFAULT_GEMINI_MODEL,
   type GeminiFailureCode,
-  normalizeStoredVoiceConfig,
-  redactVoiceConfig,
-  resolveVoiceTarget,
-  type StoredVoiceConfig,
-  type VoiceConfigUpdate,
-  type VoiceConfigView,
-  type VoiceEnv,
-  type VoiceTarget,
-  type VoiceTestRequest,
-  type VoiceTestResult,
-} from "../src/lib/voice/voiceConfig.ts";
+  normalizeStoredDictationConfig,
+  redactDictationConfig,
+  resolveDictationTarget,
+  type StoredDictationConfig,
+  type DictationConfigUpdate,
+  type DictationConfigView,
+  type DictationEnv,
+  type DictationTarget,
+  type DictationTestRequest,
+  type DictationTestResult,
+} from "../src/lib/dictation/dictationConfig.ts";
 import {
   isInsideSurrogatePair,
   isRecord,
@@ -131,7 +131,7 @@ function upstreamError(body: string): { message: string; status?: string } {
   return { message: "" };
 }
 
-function describeStatus(target: VoiceTarget, httpStatus: number, body: string): VoiceError {
+function describeStatus(target: DictationTarget, httpStatus: number, body: string): VoiceError {
   const upstream = upstreamError(body);
   const code = classifyGeminiFailure({ ...upstream, httpStatus });
   if (code === "quota") return new VoiceError(GEMINI_QUOTA_MESSAGE, code);
@@ -174,7 +174,7 @@ export function supportsLive(body: string): boolean {
 
 interface VoiceServiceOptions {
   file: string;
-  env: VoiceEnv;
+  env: DictationEnv;
   fetch?: typeof fetch;
   testTimeoutMs?: number;
 }
@@ -195,18 +195,18 @@ export function createVoiceService(options: VoiceServiceOptions) {
       depletedKeys.delete(apiKey);
     }
   };
-  const redact = (stored: StoredVoiceConfig) => {
-    const target = resolveVoiceTarget(stored, options.env);
+  const redact = (stored: StoredDictationConfig) => {
+    const target = resolveDictationTarget(stored, options.env);
     const outOfCredit = !("error" in target) && depletedKeys.has(target.apiKey);
-    return redactVoiceConfig(stored, options.env, outOfCredit);
+    return redactDictationConfig(stored, options.env, outOfCredit);
   };
 
-  const readStrict = async (): Promise<StoredVoiceConfig> => {
+  const readStrict = async (): Promise<StoredDictationConfig> => {
     let raw: string;
     try {
       raw = await fsp.readFile(options.file, "utf8");
     } catch (err) {
-      if (isRecord(err) && err.code === "ENOENT") return normalizeStoredVoiceConfig(null);
+      if (isRecord(err) && err.code === "ENOENT") return normalizeStoredDictationConfig(null);
       throw new Error(
         `Couldn't read voice settings: ${err instanceof Error ? err.message : String(err)}`,
         { cause: err },
@@ -216,20 +216,20 @@ export function createVoiceService(options: VoiceServiceOptions) {
     if (!isRecord(parsed)) {
       throw new Error("Voice settings file is corrupted and wasn't overwritten.");
     }
-    return normalizeStoredVoiceConfig(parsed);
+    return normalizeStoredDictationConfig(parsed);
   };
 
-  const read = (): Promise<StoredVoiceConfig> =>
-    readStrict().catch(() => normalizeStoredVoiceConfig(null));
+  const read = (): Promise<StoredDictationConfig> =>
+    readStrict().catch(() => normalizeStoredDictationConfig(null));
 
-  const update = (patch: VoiceConfigUpdate): Promise<VoiceConfigView> =>
+  const update = (patch: DictationConfigUpdate): Promise<DictationConfigView> =>
     serialize(async () => {
-      const next = applyVoiceConfigUpdate(await readStrict(), patch);
+      const next = applyDictationConfigUpdate(await readStrict(), patch);
       await writeJsonAtomic(options.file, next, 0o600);
       return redact(next);
     });
 
-  const fetchModel = async (target: VoiceTarget, signal?: AbortSignal): Promise<string> => {
+  const fetchModel = async (target: DictationTarget, signal?: AbortSignal): Promise<string> => {
     let res: Response;
     try {
       res = await doFetch(`${GEMINI_BASE}/models/${encodeURIComponent(target.model)}`, {
@@ -256,10 +256,10 @@ export function createVoiceService(options: VoiceServiceOptions) {
   };
 
   const test = async (
-    request: VoiceTestRequest,
+    request: DictationTestRequest,
     signal?: AbortSignal,
-  ): Promise<VoiceTestResult> => {
-    const target = resolveVoiceTarget(await read(), options.env, request);
+  ): Promise<DictationTestResult> => {
+    const target = resolveDictationTarget(await read(), options.env, request);
     if ("error" in target) return { ok: false, error: target.error };
     const started = performance.now();
     try {
