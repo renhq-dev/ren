@@ -190,6 +190,7 @@ describe("scrollAnchor", () => {
     expect(h.anchor.mode()).toBe("follow");
     h.setScrollHeight(2000);
     h.triggerResize();
+    h.flushFrame(16);
     expect(h.scrollEl.scrollTop).toBe(1500);
     h.anchor.grace(1000);
     h.anchor.wheel(-40);
@@ -198,6 +199,7 @@ describe("scrollAnchor", () => {
     h.scrollEl.emit("scroll");
     h.setScrollHeight(2600);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.lastChange()]).toEqual([
       1200,
       { stuck: false, distance: 900, pill: true },
@@ -231,6 +233,7 @@ describe("scrollAnchor", () => {
     h.scrollEl.emit("scroll");
     h.setScrollHeight(2025);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.anchor.mode(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual(["reading", 1498, 0]);
 
     h.scrollEl.scrollTop = 1524;
@@ -273,9 +276,11 @@ describe("scrollAnchor", () => {
     h.setClientWidth(600);
     h.setScrollHeight(2160);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.anchor.mode(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual(["follow", 1660, 0]);
     h.setScrollHeight(2200);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.anchor.mode(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual(["follow", 1700, 0]);
   });
 
@@ -417,6 +422,7 @@ describe("scrollAnchor", () => {
     expect(h.anchor.mode()).toBe("follow");
     h.setScrollHeight(2070);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1100, 0]);
 
     vi.advanceTimersByTime(16);
@@ -784,7 +790,40 @@ describe("scrollAnchor", () => {
     h.setScrollHeight(2320);
     h.anchor.follow();
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.anchor.mode(), h.pendingRafs()]).toEqual([1720, "reading", 0]);
+    h.anchor.dispose();
+  });
+
+  it("defers ResizeObserver layout reads and scroll writes to the next animation frame and skips no-op writes", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.flushFrame(16);
+    const writes = vi.spyOn(h.scrollEl, "scrollTop", "set");
+
+    h.anchor.grace(300);
+    h.setScrollHeight(2100);
+    const readsBefore = h.layoutReads();
+    h.triggerResize();
+    h.triggerResize();
+    expect([h.layoutReads(), writes.mock.calls.length, h.pendingRafs()]).toEqual([
+      readsBefore,
+      0,
+      1,
+    ]);
+    h.flushFrame(16);
+    expect([h.scrollEl.scrollTop, writes.mock.calls.length, h.pendingRafs()]).toEqual([1600, 1, 0]);
+
+    h.anchor.write();
+    expect(writes).toHaveBeenCalledTimes(1);
+
+    h.setScrollHeight(2200);
+    h.triggerResize();
+    expect([writes.mock.calls.length, h.pendingRafs()]).toEqual([1, 1]);
+    h.anchor.wheel(-40);
+    expect([h.anchor.mode(), h.pendingRafs()]).toEqual(["reading", 0]);
+    h.flushFrame(16);
+    expect([h.scrollEl.scrollTop, writes.mock.calls.length]).toEqual([1600, 1]);
+    writes.mockRestore();
     h.anchor.dispose();
   });
 
@@ -822,25 +861,30 @@ describe("scrollAnchor", () => {
     h.anchor.grace(300);
     h.setScrollHeight(2100);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1600, 0]);
     vi.advanceTimersByTime(400);
 
     h.setReducedMotion(true);
     h.setScrollHeight(2200);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1700, 0]);
     h.setReducedMotion(false);
 
     h.setScrollHeight(2202);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1702, 0]);
 
     h.setScrollHeight(2202 + 800);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([2502, 0]);
 
     h.setScrollHeight(2600);
     h.triggerResize();
+    h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([2100, 0]);
 
     h.setScrollHeight(2200);
@@ -977,6 +1021,7 @@ describe("scrollAnchor", () => {
     expect(shrink.scrollEl.scrollTop).toBeLessThan(1700);
     shrink.setScrollHeight(2200);
     shrink.triggerResize();
+    shrink.flushFrame(16);
     expect([shrink.scrollEl.scrollTop, shrink.pendingRafs(), shrink.anchor.mode()]).toEqual([
       1700,
       0,

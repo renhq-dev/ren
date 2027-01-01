@@ -231,6 +231,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let lastTouchY = 0;
   const activeTouchIds = new Set<number>();
   let initRaf = 0;
+  let resizeRaf = 0;
+  let resizeQueuedAt = 0;
   let chaseValue = scrollEl.scrollTop;
   let chaseOffset = 0;
   let chaseVelocity = 0;
@@ -266,6 +268,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     clearSmooth();
     setTop(scrollEl.scrollTop);
   };
+  const cancelResizeRaf = () => {
+    if (!resizeRaf) return;
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = 0;
+  };
   const cancelChase = () => {
     if (chaseRaf) cancelAnimationFrame(chaseRaf);
     chaseRaf = 0;
@@ -280,21 +287,30 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     lastScrollTop = top;
   };
   const snapBottom = (target = maxScrollTop(readMetrics(scrollEl))) => {
+    cancelResizeRaf();
     clearSmooth();
     cancelChase();
     deferredFollow = false;
-    setFollowTop(target);
+    if (scrollEl.scrollTop !== target) setFollowTop(target);
+    else lastScrollTop = scrollEl.scrollTop;
     report(0);
   };
-  const stepChase = (now: number) => {
+  const stepChase = (now: number, initial?: ScrollMetrics) => {
     chaseRaf = 0;
     if (!chasing || !isEnabled() || !isFollowing() || touchActive) {
       cancelChase();
       return;
     }
-    const cur = readMetrics(scrollEl);
+    if (!initial && keepBottomOnResize()) return;
+    const cur = initial ?? readMetrics(scrollEl);
     const target = maxScrollTop(cur);
-    if (target <= cur.scrollTop || target < chaseTarget - 0.5) {
+    if (
+      now < graceUntil ||
+      prefersReducedMotion() ||
+      target <= cur.scrollTop ||
+      target - cur.scrollTop > cur.clientHeight * 1.5 ||
+      target < chaseTarget - 0.5
+    ) {
       snapBottom(target);
       return;
     }
@@ -332,14 +348,15 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       snapBottom(target);
       return;
     }
-    setFollowTop(Math.max(0, Math.min(chaseValue, target)));
+    const nextTop = Math.max(0, Math.min(chaseValue, target));
+    if (Math.abs(nextTop - cur.scrollTop) >= 0.5) setFollowTop(nextTop);
     chaseRaf = requestAnimationFrame(stepChase);
   };
-  const chaseBottom = () => {
+  const chaseBottom = (frameNow?: number) => {
     const cur = readMetrics(scrollEl);
     const target = maxScrollTop(cur);
     const delta = target - cur.scrollTop;
-    const now = performance.now();
+    const now = frameNow ?? performance.now();
     const glide = activeGlide();
     if (
       glide &&
@@ -369,11 +386,16 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       chaseVelocity = 0;
       chaseOffset = cur.scrollTop - target;
       chasing = true;
-      chaseLastMs = now;
+      chaseLastMs =
+        frameNow !== undefined && resizeQueuedAt > 0 ? Math.min(frameNow, resizeQueuedAt) : now;
     } else if (target !== chaseTarget) {
       chaseOffset = chaseValue - target;
     }
     chaseTarget = target;
+    if (frameNow !== undefined && !chaseRaf) {
+      stepChase(frameNow, cur);
+      return;
+    }
     if (!chaseRaf) chaseRaf = requestAnimationFrame(stepChase);
   };
   const grace = (ms = 300) => {
@@ -394,6 +416,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     return true;
   };
   const exitToReading = (distance: number) => {
+    cancelResizeRaf();
     clearSmooth();
     cancelChase();
     deferredFollow = false;
@@ -511,6 +534,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     ) {
       exitToReading(distance);
     } else {
+      if (!isFollowing()) cancelResizeRaf();
       report(distance);
     }
   };
@@ -658,7 +682,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
   };
 
-  const onResize = () => {
+  const onResize = (frameNow?: number) => {
     if (!isEnabled()) return;
     if (keepBottomOnResize()) return;
     if (isFollowing()) {
@@ -666,12 +690,26 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         deferredFollow = true;
         return;
       }
-      chaseBottom();
+      chaseBottom(frameNow);
       return;
     }
     const cur = readMetrics(scrollEl);
     lastScrollTop = cur.scrollTop;
     report(distanceFromBottom(cur));
+  };
+  const scheduleResize = () => {
+    if (!isEnabled()) return;
+    if (touchActive && isFollowing()) {
+      deferredFollow = true;
+      return;
+    }
+    if (resizeRaf || chaseRaf) return;
+    resizeQueuedAt = performance.now();
+    resizeRaf = requestAnimationFrame((now) => {
+      resizeRaf = 0;
+      onResize(now);
+      resizeQueuedAt = 0;
+    });
   };
 
   const onVisibility = (hidden: boolean) => {
@@ -712,11 +750,12 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   scrollEl.addEventListener("scroll", onScroll, passive);
   scrollEl.addEventListener("scrollend", onScrollEnd, passive);
 
-  const ro = new ResizeObserver(onResize);
+  const ro = new ResizeObserver(scheduleResize);
   ro.observe(contentEl);
   ro.observe(scrollEl);
 
   const reset = () => {
+    cancelResizeRaf();
     clearSmooth();
     cancelChase();
     clearTouch();
@@ -781,6 +820,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     atLatest: isFollowing,
     mode: () => mode,
     holdOffset(update, { flush: shouldFlush = true } = {}) {
+      cancelResizeRaf();
       clearSmooth();
       cancelChase();
       const beforeH = scrollEl.scrollHeight;
@@ -815,6 +855,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       }
       const cur = readMetrics(scrollEl);
       lastScrollTop = cur.scrollTop;
+      cancelResizeRaf();
       report(distanceFromBottom(cur));
     },
     holdToggle(update, { isLast = false, flush: shouldFlush = true } = {}) {
@@ -829,6 +870,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         snapBottom();
         return;
       }
+      cancelResizeRaf();
       clearSmooth();
       cancelChase();
       const beforeTop = scrollEl.scrollTop;
@@ -841,7 +883,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       report(dist);
     },
     wheel: onWheel,
-    sync: onResize,
+    sync: () => {
+      cancelResizeRaf();
+      onResize();
+    },
     settle: () => {
       if (isFollowing()) {
         if (touchActive) deferredFollow = true;

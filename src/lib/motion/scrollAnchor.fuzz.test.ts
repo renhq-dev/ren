@@ -412,6 +412,7 @@ describe("scrollAnchor stateful fuzz", () => {
                   const pinnedTop = h.scrollEl.scrollTop;
                   h.appendBlock(90);
                   h.triggerResize();
+                  h.flushFrame(16);
                   assertInvariant(
                     h.anchor.mode() === "reading" &&
                       Math.abs(h.scrollEl.scrollTop - pinnedTop) <= 0.5,
