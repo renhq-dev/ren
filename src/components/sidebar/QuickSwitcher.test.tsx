@@ -139,6 +139,26 @@ describe("QuickSwitcher progressive results", () => {
     expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(active);
   });
 
+  it("never writes the previous session's filter into a reopened search field", async () => {
+    const [open, setOpen] = createSignal(true);
+    const { type } = await mountSwitcher({
+      items,
+      get open() {
+        return open();
+      },
+    });
+    type("Child 42");
+    flushSync();
+    setOpen(false);
+    flushSync();
+    const writes = vi.spyOn(HTMLInputElement.prototype, "value", "set");
+    setOpen(true);
+    flushSync();
+    const field = document.querySelector<HTMLInputElement>('input[role="combobox"]');
+    expect(field?.value).toBe("");
+    expect(writes).not.toHaveBeenCalledWith("Child 42");
+  });
+
   it("cancels in-flight chunks on query replacement, history navigation and reopening", async () => {
     const frames = stubFrames();
     const [open, setOpen] = createSignal(true);

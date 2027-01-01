@@ -1,8 +1,9 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createSignal, flush } from "solid-js";
+import { createRoot, createRenderEffect, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgentQueueItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueueBarController } from "../../lib/composer/queueBarController";
 import type { QueueExit } from "../../lib/composer/queueRows";
 import { collectMediaViewerGallery } from "../../lib/media/mediaViewerGallery";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
@@ -47,6 +48,42 @@ afterEach(() => {
 });
 
 describe("QueueBar while a prompt is pending", () => {
+  it("resets expansion, menu and image errors in the first render of another thread", () => {
+    const [threadId, setThreadId] = createSignal("one");
+    const rows = [item("a"), item("b")];
+    const queue = queueOf(() => rows);
+    const frames: unknown[] = [];
+    const ctrl = createRoot((stop) => {
+      dispose = stop;
+      const bar = createQueueBarController({
+        threadId,
+        client: () => null,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        locked: () => false,
+        queue: () => queue,
+        ghostClass: "",
+      });
+      createRenderEffect(
+        () => [threadId(), bar.deck().mode, bar.rowMenu()?.id, bar.brokenImages()],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return bar;
+    });
+    flush();
+    ctrl.expandDeck(false);
+    ctrl.toggleRowMenu("a", document.createElement("button"), false);
+    ctrl.markBrokenImage("a");
+    flush();
+    expect(frames.at(-1)).toEqual(["one", "expanded", "a", { a: true }]);
+    frames.length = 0;
+    setThreadId("two");
+    flush();
+    expect(frames).toEqual([["two", "collapsed", undefined, {}]]);
+  });
+
   it("collapses the deck and offers no way to fan it out until the prompt is answered", () => {
     const [locked, setLocked] = createSignal(false);
     const items = [item("a"), item("b"), item("c")];

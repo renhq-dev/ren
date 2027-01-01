@@ -25,6 +25,7 @@ const MEDIA_VIEWER_URL_VALUE = "lightbox";
 
 type ImageErrorRetryKind = "idle" | "manual" | "auto";
 type ImageReveal = "pending" | "fade" | "shown";
+const INITIAL_REVEAL: ImageReveal = "pending";
 
 type ImageLoadState = { reloadKey: number; attempt: number } & (
   | { status: "loading"; attempt: 0 }
@@ -114,14 +115,39 @@ export function createImageLoad(input: CreateImageLoadInput) {
   const delays = input.delaysMs ?? IMAGE_RETRY_DELAYS_MS;
   const wakeSource = input.wakeSource ?? onWake;
 
-  const [state, setState] = createSignal<ImageLoadState>({
-    status: "loading",
-    attempt: 0,
-    reloadKey: 0,
+  const hostId = createMemo(() => input.hostId?.() || null);
+  const remotePath = createMemo(() => {
+    const explicit = input.remotePath?.();
+    if (explicit) return explicit;
+    const host = hostId();
+    if (!host) return null;
+    return extractLocalMediaPath(input.src());
   });
-  const [reveal, setReveal] = createSignal<ImageReveal>("pending");
-  const [blobSrc, setBlobSrc] = createSignal<string | null>(null);
+  const isRemote = createMemo(() => Boolean(hostId() && remotePath()));
 
+  const canonicalSrc = createMemo(() => {
+    if (isRemote()) return "";
+    const raw = input.src();
+    const host = hostId();
+    const resolved = resolveImageUrl(raw, {
+      kind: "media",
+      remote: Boolean(host),
+      allowBlob: Boolean(input.allowBlob?.()),
+    });
+    if (host && isLocalImageUrl(resolved)) return "";
+    return stripImageRetryParam(resolved);
+  });
+
+  const sourceKey = createMemo(() => `${hostId() ?? ""}\0${remotePath() ?? ""}\0${canonicalSrc()}`);
+
+  const [state, setState] = createSignal((): ImageLoadState => {
+    sourceKey();
+    return { status: "loading", attempt: 0, reloadKey: 0 };
+  });
+  const [reveal, setReveal] = createSignal((): ImageReveal => {
+    sourceKey();
+    return INITIAL_REVEAL;
+  });
   let timerId: ReturnType<typeof setTimeout> | null = null;
   let unbindWake: (() => void) | null = null;
   let disposed = false;
@@ -276,50 +302,17 @@ export function createImageLoad(input: CreateImageLoadInput) {
     }
   };
 
-  const reset = () => {
-    if (disposed) return;
-    stopTimer();
-    stopWake();
-    setState({ status: "loading", attempt: 0, reloadKey: 0 });
-  };
-
   onCleanup(() => {
     disposed = true;
     stopTimer();
     stopWake();
   });
 
-  const hostId = createMemo(() => input.hostId?.() || null);
-  const remotePath = createMemo(() => {
-    const explicit = input.remotePath?.();
-    if (explicit) return explicit;
-    const host = hostId();
-    if (!host) return null;
-    return extractLocalMediaPath(input.src());
-  });
-  const isRemote = createMemo(() => Boolean(hostId() && remotePath()));
-
-  const canonicalSrc = createMemo(() => {
-    if (isRemote()) return "";
-    const raw = input.src();
-    const host = hostId();
-    const resolved = resolveImageUrl(raw, {
-      kind: "media",
-      remote: Boolean(host),
-      allowBlob: Boolean(input.allowBlob?.()),
-    });
-    if (host && isLocalImageUrl(resolved)) return "";
-    return stripImageRetryParam(resolved);
-  });
-
-  const sourceKey = createMemo(() => `${hostId() ?? ""}\0${remotePath() ?? ""}\0${canonicalSrc()}`);
-
   createEffect(
     sourceKey,
     () => {
-      setBlobSrc(null);
-      setReveal("pending");
-      reset();
+      stopTimer();
+      stopWake();
     },
     { defer: true },
   );
@@ -338,6 +331,13 @@ export function createImageLoad(input: CreateImageLoadInput) {
     return isImageFetchActive(s) ? s.reloadKey : null;
   });
 
+  const [blobSrc, setBlobSrc] = createSignal<string | null>(() => {
+    const host = hostId();
+    const path = remotePath();
+    activeFetchReloadKey();
+    return host && path ? peekRemoteImage(host, path) : null;
+  });
+
   createEffect(
     () => {
       const key = activeFetchReloadKey();
@@ -349,12 +349,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     (source) => {
       if (!source) return undefined;
       const { host, path, reader } = source;
-      const cached = host && path ? peekRemoteImage(host, path) : null;
-      if (cached) {
-        setBlobSrc(cached);
-        return undefined;
-      }
-      setBlobSrc(null);
+      if (host && path && peekRemoteImage(host, path)) return undefined;
       let alive = true;
       if (host && path && reader) {
         void loadRemoteImage(host, path, reader).then((url) => {

@@ -4,6 +4,7 @@ import { fakeRoutedClient } from "./fakeDaemon";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
+import { isTurnActive } from "../lib/daemon/threads";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../lib/daemon/daemon";
 import type {
   RawTimelinePageResult,
@@ -142,6 +143,7 @@ export function mount(
         sentThreadId: () => null,
         hasBooted: () => true,
         reachable: () => true,
+        turnActive: () => isTurnActive(mountOptions.status?.(threadId())),
         settled: () => settled(threadId() ?? ""),
       });
     }

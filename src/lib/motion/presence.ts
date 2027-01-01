@@ -1,12 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createRenderEffect,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 
 export const PRESENCE_EXIT_MS = 160;
 export const MODAL_EXIT_MS = 190;
@@ -89,13 +81,13 @@ export function createPresence(
   open: () => boolean,
   exitMs: number | (() => number) = PRESENCE_EXIT_MS,
 ): PresenceState {
-  const controller = createPresenceController(untrack(open));
-  createEffect(
-    () => [open(), resolveExitMs(exitMs)] as const,
-    ([isOpen, ms]) => controller.setOpen(isOpen, ms),
-  );
-  onCleanup(controller.dispose);
-  return controller;
+  const presence = createPresenceValue(() => open() || null, exitMs);
+  return {
+    mounted: () => presence.value() !== null,
+    visible: presence.visible,
+    exiting: presence.exiting,
+    animated: presence.animated,
+  };
 }
 
 export function createDisclosurePresence(open: () => boolean) {
@@ -111,38 +103,37 @@ export function createPresenceValue<T>(
   exitMs: number | (() => number) = PRESENCE_EXIT_MS,
   resetKey?: () => unknown,
 ): PresenceValueState<T> {
-  const initial = untrack(source) ?? null;
-  const [cached, setCached] = createSignal<{ value: T | null }>({ value: initial });
-  const controller = createPresenceController(initial !== null);
-  let prevKey = resetKey && untrack(resetKey);
-
-  createEffect(
-    () => [source() ?? null, resetKey?.(), resolveExitMs(exitMs)] as const,
-    ([current, nextKey, ms]) => {
-      const keyChanged = nextKey !== prevKey;
-      prevKey = nextKey;
-
-      if (keyChanged || current !== null) setCached({ value: current });
-      if (keyChanged) controller.reset(current !== null);
-      else controller.setOpen(current !== null, ms);
-    },
-  );
-
-  createEffect(
-    controller.mounted,
-    (isMounted) => {
-      if (!isMounted) setCached({ value: null });
-    },
-    { defer: true },
-  );
-
-  onCleanup(controller.dispose);
-
+  type Frame = { key: unknown; value: T | null; phase: PresencePhase; delay: number };
+  const [frame, setFrame] = createSignal((prev?: Frame): Frame => {
+    const key = resetKey?.();
+    const value = source() ?? null;
+    const reset = !prev || key !== prev.key;
+    if (value !== null) {
+      const phase = reset || prev.phase === "instant" ? "instant" : "open";
+      return { key, value, phase, delay: 0 };
+    }
+    if (!reset && prev.value !== null) {
+      const delay = resolveExitMs(exitMs);
+      if (delay > 0) {
+        if (prev.phase === "exiting") return prev;
+        return { ...prev, phase: "exiting", delay };
+      }
+    }
+    return { key, value: null, phase: "closed", delay: 0 };
+  });
+  createEffect(frame, ({ key, delay }) => {
+    if (!delay) return undefined;
+    const timer = setTimeout(
+      () => setFrame({ key, value: null, phase: "closed", delay: 0 }),
+      delay,
+    );
+    return () => clearTimeout(timer);
+  });
   return {
-    value: () => (controller.mounted() ? cached().value : null),
-    visible: controller.visible,
-    exiting: controller.exiting,
-    animated: controller.animated,
+    value: () => frame().value,
+    visible: () => frame().phase === "instant" || frame().phase === "open",
+    exiting: () => frame().phase === "exiting",
+    animated: () => frame().phase === "open",
   };
 }
 
@@ -158,28 +149,14 @@ export function createEnterPhase(options: {
   visible: Accessor<boolean>;
   immediate: () => boolean;
 }): Accessor<boolean> {
-  let isEntered = false;
-  const [entered, setEntered] = createSignal(false, { ownedWrite: true });
-  const updateEntered = (next: boolean) => {
-    isEntered = next;
-    setEntered(next);
-  };
-  const mounted = createMemo(() => options.mounted());
-  const visible = createMemo(() => options.visible());
-  createRenderEffect(
-    () => [mounted(), visible()] as const,
-    ([isMounted, isVisible]) => {
-      if (!isMounted) {
-        updateEntered(false);
-        return undefined;
-      }
-      if (!isVisible || isEntered) return undefined;
-      if (untrack(options.immediate)) {
-        updateEntered(true);
-        return undefined;
-      }
-      return afterFirstPaint(() => updateEntered(true));
-    },
+  const mounted = createMemo(options.mounted);
+  const visible = createMemo(options.visible);
+  const [entered, setEntered] = createSignal<boolean>(
+    (prev = false) => mounted() && (prev || (visible() && options.immediate())),
+  );
+  createEffect(
+    () => mounted() && visible() && !entered(),
+    (waiting) => (waiting ? afterFirstPaint(() => setEntered(true)) : undefined),
   );
   return () => visible() && entered();
 }

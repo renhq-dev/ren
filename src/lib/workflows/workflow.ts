@@ -1,5 +1,5 @@
 import type { WorkflowCall, WorkflowRun } from "@ren/protocol/ren/workflows";
-import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { createMemo, createSignal, type Accessor } from "solid-js";
 import { shouldCollapseList } from "../collapsibleList";
 import { t } from "../i18n/runtime";
 
@@ -97,30 +97,19 @@ export function createWorkflowOpenState(options: {
     scope();
     return new Map();
   });
-  const [initialOpen, setInitialOpen] = createSignal<ReadonlyMap<string, boolean>>(() => {
-    scope();
-    return new Map();
-  });
-
-  createEffect(
-    () => options.runs().map((run) => ({ id: run.id, status: run.status })),
-    (runs) => {
-      const prev = untrack(initialOpen);
-      const activeIds = new Set(runs.map((run) => run.id));
-      let changed = false;
-      for (const id of prev.keys()) {
-        if (!activeIds.has(id)) {
-          changed = true;
-          break;
-        }
-      }
-      if (!changed && runs.every((run) => prev.has(run.id))) return;
-      const next = new Map<string, boolean>();
+  const initialOpen = createMemo<{ scope: string; values: ReadonlyMap<string, boolean> }>(
+    (prev) => {
+      const key = scope();
+      const runs = options.runs();
+      const previous = prev?.scope === key ? prev.values : undefined;
+      if (prev && previous?.size === runs.length && runs.every((run) => previous.has(run.id)))
+        return prev;
       const collapse = shouldCollapseList(runs.length);
+      const values = new Map<string, boolean>();
       for (const run of runs) {
-        next.set(run.id, prev.get(run.id) ?? (run.status === "interrupted" || !collapse));
+        values.set(run.id, previous?.get(run.id) ?? (run.status === "interrupted" || !collapse));
       }
-      setInitialOpen(next);
+      return { scope: key, values };
     },
   );
 
@@ -130,7 +119,7 @@ export function createWorkflowOpenState(options: {
       return override.open;
     }
     if (run.status === "interrupted") return true;
-    const seeded = initialOpen().get(run.id);
+    const seeded = initialOpen().values.get(run.id);
     if (seeded !== undefined) return seeded;
     return !shouldCollapseList(options.runs().length);
   };

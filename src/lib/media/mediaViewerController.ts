@@ -58,15 +58,30 @@ interface MediaViewerControllerInput {
 }
 
 export function createMediaViewerController(input: MediaViewerControllerInput) {
-  const [shown, setShown] = createSignal<MediaViewerGallery | null>(null);
-  const [openToken, setOpenToken] = createSignal(0);
-  const [closing, setClosing] = createSignal(false);
-  const [view, setView] = createSignal<PanState>(FIT_VIEW);
+  const requested = createMemo<MediaViewerGallery | null>((prev) => {
+    const image = input.image();
+    if (!image) return null;
+    const gallery = input.items();
+    const items = gallery?.length ? gallery : [image];
+    const index = clampIndex(input.index() ?? 0, items.length);
+    if (prev && sameGalleryItems(prev.items, items)) {
+      return index === prev.index ? prev : { items: prev.items, index };
+    }
+    return { items: [...items], index };
+  });
+  const isOpen = createMemo(() => requested() !== null);
+  const [shown, setShown] = createSignal<MediaViewerGallery | null>(
+    (prev) => requested() ?? prev ?? null,
+  );
+  const closing = createMemo(() => !isOpen() && shown() !== null);
+  const [view, setView] = createSignal<PanState>(() => {
+    shown();
+    return FIT_VIEW;
+  });
   const [dragging, setDragging] = createSignal(false);
   const [swiping, setSwiping] = createSignal(false);
   const [chromeHidden, setChromeHidden] = createSignal(false);
   const [awaitingFile, setAwaitingFile] = createSignal(false);
-  const [holdsPage, setHoldsPage] = createSignal(false);
 
   const entered = createEnterPhase({
     mounted: () => shown() !== null,
@@ -76,7 +91,6 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
 
   const pose = { current: FIT_VIEW };
 
-  const isOpen = createMemo(() => input.image() !== null);
   const activeItems = createMemo(() => shown()?.items ?? []);
   const activeIndex = createMemo(() => shown()?.index ?? 0);
   const activeItem = createMemo(() => activeItems().at(activeIndex()) ?? null);
@@ -179,6 +193,7 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     glideTo(settleView(pose.current, v));
   };
 
+  let presentedIndex = 0;
   const runtime: MediaViewerRuntime = {
     stage,
     flight,
@@ -197,13 +212,14 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     setPose,
     commitView,
     setShown,
-    setClosing,
     setDragging,
     setSwiping,
     setChromeHidden,
     setAwaitingFile,
-    setHoldsPage,
-    onIndexChange: input.onIndexChange,
+    onIndexChange: (index) => {
+      presentedIndex = index;
+      input.onIndexChange?.(index);
+    },
     onSlideReset: input.onSlideReset,
   };
 
@@ -221,41 +237,20 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     requestClose,
   );
 
-  createEffect(
-    () => {
-      const nextImage = input.image();
-      const nextItems = input.items();
-      const nextIndexProp = input.index();
-      return { nextImage, nextItems, nextIndexProp };
-    },
-    ({ nextImage, nextItems, nextIndexProp }) => {
-      const current = untrack(shown);
-      if (!nextImage) {
-        if (current && !untrack(closing)) transitions.beginClose();
-        else setHoldsPage(false);
-        return;
-      }
-      const items = nextItems && nextItems.length > 0 ? [...nextItems] : [nextImage];
-      const index = clampIndex(nextIndexProp ?? 0, items.length);
-      if (current && !untrack(closing) && sameGalleryItems(current.items, items)) {
-        if (index !== current.index) transitions.jumpToSlide(index);
-        return;
-      }
-      if (current && index !== current.index) resetSlideImg(stage.activeImgEl());
-      setClosing(false);
-      setHoldsPage(true);
-      setShown({ items, index });
-      setOpenToken((n) => n + 1);
-    },
-  );
-
-  createEffect(
-    openToken,
-    (token) => {
-      if (token > 0 && untrack(shown) && !untrack(closing)) transitions.openImage();
-    },
-    { defer: true },
-  );
+  createEffect(requested, (next, prev) => {
+    if (!next) {
+      if (prev) transitions.beginClose();
+      return;
+    }
+    const previous = presentedIndex;
+    presentedIndex = next.index;
+    if (next.items !== prev?.items) {
+      if (previous !== next.index) resetSlideImg(stage.slideImgAt(previous));
+      transitions.openImage();
+    } else if (previous !== next.index) {
+      transitions.syncSlide(previous, next.index);
+    }
+  });
 
   window.addEventListener("resize", stage.invalidateStage);
   window.addEventListener("blur", gestures.cancelActivePointers);
@@ -376,7 +371,7 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     swiping,
     chromeHidden,
     awaitingFile,
-    holdsPage,
+    holdsPage: isOpen,
     requestClose,
     stepSlide,
     zoom,

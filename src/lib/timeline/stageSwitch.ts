@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { readCachedTimeline, type CachedTimeline } from "./timelineCache";
 
 export const STAGE_SETTLE_MS = 150;
 
@@ -6,7 +7,13 @@ type Stage =
   | { kind: "none" | "draft"; threadId: null }
   | { kind: "pending" | "thread"; threadId: string };
 
+interface CachedStage {
+  threadId: string;
+  page: CachedTimeline;
+}
+
 export interface StageGate {
+  cached?: Accessor<CachedStage | null>;
   holding: Accessor<boolean>;
   canCommit: Accessor<boolean>;
   whenOpen: (run: () => void) => void;
@@ -17,6 +24,7 @@ interface StageState {
   target: Stage;
   presented: Stage;
   mode: "switch" | "return" | null;
+  cached?: CachedStage;
 }
 
 interface StageSwitchOptions {
@@ -27,6 +35,7 @@ interface StageSwitchOptions {
   hasBooted: Accessor<boolean>;
   reachable: Accessor<boolean>;
   settled: Accessor<boolean>;
+  turnActive?: Accessor<boolean>;
 }
 
 export type StageSwitch = ReturnType<typeof createStageSwitch>;
@@ -52,7 +61,7 @@ export function createStageSwitch(options: StageSwitchOptions) {
   );
 
   const [committed, setCommitted] = createSignal<StageState | null>(null);
-  const [released, setReleased] = createSignal<StageState | null>(null);
+  const [timedOut, setTimedOut] = createSignal<StageState | null>(null);
 
   const switchesAtOnce = (next: Stage, { target: from, presented }: StageState) =>
     next.kind !== "thread" ||
@@ -77,29 +86,42 @@ export function createStageSwitch(options: StageSwitchOptions) {
       if (committed() === prev || switchesAtOnce(next, prev)) {
         return { target: next, presented: next, mode: null };
       }
+      if (next.threadId && options.turnActive && !options.turnActive()) {
+        const page = readCachedTimeline(next.threadId);
+        if (
+          page?.items.length &&
+          !page.stale &&
+          (options.settled() || (prev.target === next && timedOut() === prev))
+        ) {
+          return {
+            target: next,
+            presented: next,
+            mode: null,
+            cached: { threadId: next.threadId, page },
+          };
+        }
+      }
       return prev.target === next ? prev : { target: next, presented, mode: "switch" };
     },
   );
 
   const presented = createMemo(() => state().presented);
   const holding = createMemo(() => state().mode === "switch");
-  const open = createMemo(
-    () => state().mode === null || released() === state() || options.settled(),
-  );
+  const released = createMemo<StageState | null>((prev) => {
+    const current = state();
+    return current.mode === null || prev === current || options.settled() ? current : null;
+  });
+  const open = createMemo(() => released() === state() || timedOut() === state());
   const held = createMemo(() => holding() || (state().mode === "return" && !open()));
   const canCommit = createMemo(() => !holding() || open());
 
   let waiting: { target: Stage; run: () => void }[] = [];
 
   createEffect(
-    () => ({ current: state(), released: released(), open: open() }),
-    ({ current, released, open }) => {
-      if (current.mode === null || released === current) return undefined;
-      if (open) {
-        setReleased(current);
-        return undefined;
-      }
-      const timer = setTimeout(() => setReleased(current), STAGE_SETTLE_MS);
+    () => (released() ? null : state()),
+    (waitingFor) => {
+      if (!waitingFor) return undefined;
+      const timer = setTimeout(() => setTimedOut(waitingFor), STAGE_SETTLE_MS);
       return () => clearTimeout(timer);
     },
   );
@@ -138,7 +160,9 @@ export function createStageSwitch(options: StageSwitchOptions) {
   const createRetained = <T>(read: Accessor<T | null>): Accessor<T | null> =>
     createMemo<T | null>((prev = null) => read() ?? (holding() ? prev : null));
 
+  const cached = createMemo(() => state().cached ?? null);
   const gate: StageGate = {
+    cached,
     holding,
     canCommit,
     whenOpen: (run) => {

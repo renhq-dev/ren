@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import { createPresenceValue } from "../../lib/motion/presence";
 import { createInterval } from "../../lib/platform/clock";
@@ -20,7 +20,6 @@ interface ElapsedClock {
 }
 
 export function createElapsedClock(options: ElapsedClockOptions): ElapsedClock {
-  const [nowMs, setNowMs] = createSignal(Date.now());
   const minMs = options.minMs ?? 0;
   const activeStart = () => {
     const start = options.startedAtMs();
@@ -32,10 +31,11 @@ export function createElapsedClock(options: ElapsedClockOptions): ElapsedClock {
     () => options.resetKey?.(),
   );
 
-  createInterval(() => setNowMs(Date.now()), 1000, {
-    when: () => !options.frozen?.() && activeStart(),
-    immediate: true,
-  });
+  const ticking = createMemo(() => (options.frozen?.() ? null : activeStart()));
+  const [nowMs, setNowMs] = createSignal<number>((prev) =>
+    ticking() === null && prev !== undefined ? prev : Date.now(),
+  );
+  createInterval(() => setNowMs(Date.now()), 1000, { when: ticking });
 
   return {
     text: () => {

@@ -1,4 +1,10 @@
-import { flush as flushSync, createEffect, createRoot, createSignal } from "solid-js";
+import {
+  flush as flushSync,
+  createEffect,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+} from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { DaemonConnState } from "../daemon/daemon";
@@ -147,6 +153,47 @@ const recovering = (t: ReturnType<typeof mount>) =>
   });
 
 describe("thread switch hold and arrival", () => {
+  it("settles stream markers and holds the outgoing thread on the first render", async () => {
+    const a = nextThread();
+    const [status, setStatus] = createSignal<RenAgent["status"]>("running");
+    const t = mount(a, { status });
+    await loadInitial(t, [user(1)]);
+    must(t.subs[0]).emit({ type: "turn_started" });
+    t.live(2, { type: "assistant_message", text: "Streaming" });
+    t.flushFrames();
+    const { session } = t;
+    expect(session.streamBusy()).toBe(true);
+    expect(session.streamingItemKey()).not.toBeNull();
+    const frames: unknown[] = [];
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createRenderEffect(
+        () => [
+          status(),
+          session.streamBusy(),
+          session.streamingItemKey(),
+          session.switching(),
+          session.renderedThreadId(),
+          session.liveTurnStartMs(),
+          session.turnFloor(),
+        ],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+    });
+    flushSync();
+    frames.length = 0;
+    setStatus("idle");
+    flushSync();
+    expect(frames).toEqual([
+      ["idle", false, null, false, a, session.liveTurnStartMs(), session.turnFloor()],
+    ]);
+    frames.length = 0;
+    t.setThreadId(nextThread());
+    expect(frames).toEqual([["idle", false, null, true, a, null, null]]);
+  });
+
   it("holds previous thread until SWITCH_HOLD_MS, fades for SWITCH_LEAVE_MS, then clears to loading", async () => {
     const { t, a, b } = await startHeldSwitch();
     await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS - 1);
@@ -321,7 +368,27 @@ describe("switches that share the stage", () => {
 
   it("lands a cached thread in one step with the stage, at once or when its details settle", async () => {
     const warm = await startStage();
+    const firstRender: unknown[] = [];
+    const { stage, session } = warm.t;
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      createRenderEffect(
+        () => [
+          stage.target().threadId,
+          stage.presented().threadId,
+          session.renderedThreadId(),
+          session.switching(),
+          warm.t.texts()[0],
+        ],
+        (frame) => {
+          firstRender.push(frame);
+        },
+      );
+    });
+    flushSync();
+    firstRender.length = 0;
     warm.t.setThreadId(warm.b);
+    expect(firstRender).toEqual([[warm.b, warm.b, warm.b, false, "1:from b"]]);
     expect(warm.frames).toEqual([`${warm.a}/${warm.a}/true/true`, `${warm.b}/${warm.b}/true/true`]);
 
     vi.useRealTimers();

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import {
@@ -167,11 +167,6 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
   const [pendingCreations, setPendingCreations] = createSignal<
     Partial<Record<string, PendingThreadCreation>>
   >({});
-  const [sentThreadId, setSentThreadId] = createSignal<string | null>(null);
-
-  createEffect(options.selectedId, (id) => {
-    setSentThreadId((current) => (current === id ? current : null));
-  });
 
   const pendingList = createMemo(() =>
     Object.values(pendingCreations()).filter(
@@ -223,35 +218,21 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     return folders ? { ...base, agentFolders: folders } : base;
   });
 
-  let prevSent: { id: string; folderId: string | null } | null = null;
-  createEffect(
-    () => {
-      const id = sentThreadId();
-      return { id, state: id ? effectiveSidebarState() : null };
-    },
-    ({ id, state }) => {
-      if (!id || !state) {
-        prevSent = null;
-        return;
-      }
-      const folderId = state.folders.find((f) => f.id === state.agentFolders[id])?.id ?? null;
-      const moved =
-        state.pinnedIds.includes(id) || (prevSent?.id === id && prevSent.folderId !== folderId);
-      if (moved) {
-        prevSent = null;
-        setSentThreadId(null);
-        return;
-      }
-      prevSent = { id, folderId };
-    },
-  );
+  const [sent, setSent] = createSignal<{ id: string; folderId: string | null } | null>((prev) => {
+    const selected = options.selectedId();
+    const state = effectiveSidebarState();
+    if (!prev || prev.id !== selected || state.pinnedIds.includes(prev.id)) return null;
+    const folderId = state.folders.find((f) => f.id === state.agentFolders[prev.id])?.id ?? null;
+    return folderId === prev.folderId ? prev : null;
+  });
+  const sentThreadId = createMemo(() => sent()?.id ?? null);
 
   const pendingFor = (id: string | null) => (id ? (pendingCreations()[id] ?? null) : null);
   const selectedPending = createMemo(() => pendingFor(options.selectedId()));
 
   const register = (entry: PendingThreadCreation) => {
     setPendingCreations((prev) => ({ ...prev, [entry.threadId]: entry }));
-    setSentThreadId(entry.threadId);
+    setSent({ id: entry.threadId, folderId: entry.folderId });
   };
 
   const patchPending = (

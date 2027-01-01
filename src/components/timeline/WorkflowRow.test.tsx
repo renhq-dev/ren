@@ -1,6 +1,6 @@
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { stubFrames } from "../../test/domStubs";
-import { flush as flushSync, createSignal, Show } from "solid-js";
+import { flush as flushSync, createRoot, createRenderEffect, createSignal, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, expect, it, vi } from "vitest";
 import { groupTimelineBlocks } from "../../lib/timeline/turns";
@@ -11,6 +11,7 @@ import {
   RESOLVED_THREAD,
 } from "../../lib/threads/threadLinks";
 import { WorkflowContext } from "../../lib/workflows/workflowContext";
+import { createWorkflowOpenState } from "../../lib/workflows/workflow";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { copyText } from "../../lib/platform/clipboard";
 import { t } from "../../lib/i18n/runtime";
@@ -536,6 +537,31 @@ it("does not carry a pending notice from an empty section into the first online 
   update({});
   expect(document.querySelector("[data-workflow-id]")).toBeTruthy();
   expect(document.querySelector("[data-offline]")).toBeNull();
+});
+
+it("seeds each arriving workflow once and resets reused run IDs in a new scope", () => {
+  const [runs, setRuns] = createSignal<WorkflowRun[]>([]);
+  const [scopeKey, setScope] = createSignal("a");
+  const frames: boolean[][] = [];
+  const stop = createRoot((dispose) => {
+    const state = createWorkflowOpenState({ runs, scopeKey });
+    createRenderEffect(
+      () => runs().map(state.isOpen),
+      (frame) => {
+        frames.push(frame);
+      },
+    );
+    return dispose;
+  });
+  flushSync();
+  setRuns([base]);
+  flushSync();
+  setRuns([base, { ...base, id: "second" }]);
+  flushSync();
+  setScope("b");
+  flushSync();
+  expect(frames).toEqual([[], [true], [true, false], [false, false]]);
+  stop();
 });
 
 it("auto-collapses multiple running workflows, keeps lone and interrupted runs expanded, and never collapses an already-open card", () => {

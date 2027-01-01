@@ -1,4 +1,4 @@
-import { flush as flushSync, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isLocalImageUrl, isLocalVideoUrl, stripImageRetryParam } from "../platform/edgeContract";
 import {
@@ -512,11 +512,24 @@ describe("createImageLoad", () => {
       return createImageLoad({ src, wakeSource: wake.wakeSource });
     });
 
+    const frames: string[] = [];
+    const stop = createRoot((dispose) => {
+      createRenderEffect(
+        () => [src(), img.status()] as const,
+        ([, status]) => {
+          frames.push(status);
+        },
+      );
+      return dispose;
+    });
     img.handleError(must(img.imgMountKey() ?? undefined));
     flushSync();
     expect(wake.count()).toBe(1);
+    frames.length = 0;
     setSrc("/local-image?path=%2Ftmp%2Fb.png");
     flushSync();
+    expect(frames).toEqual(["loading"]);
+    stop();
     expect(wake.count()).toBe(0);
     expect(img.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
 

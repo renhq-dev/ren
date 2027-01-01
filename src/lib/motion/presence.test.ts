@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPresence,
@@ -130,6 +130,30 @@ describe("createPresenceController", () => {
 });
 
 describe("createPresence", () => {
+  it("renders open and exit phases together with their source", () => {
+    const [open, setOpen] = createSignal(false);
+    const frames: unknown[] = [];
+    mount(() => {
+      const presence = createPresence(open);
+      createRenderEffect(
+        () => [open(), read(presence)],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+    });
+    flush();
+    setOpen(true);
+    flush();
+    setOpen(false);
+    flush();
+    expect(frames).toEqual([
+      [false, CLOSED],
+      [true, OPEN],
+      [false, EXITING],
+    ]);
+  });
+
   it("follows its source and reads the exit time when it closes", () => {
     const [open, setOpen] = createSignal(false);
     const [exitMs, setExitMs] = createSignal(PRESENCE_EXIT_MS);

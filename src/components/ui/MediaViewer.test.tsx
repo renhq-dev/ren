@@ -1,6 +1,7 @@
-import { createSignal, flush } from "solid-js";
+import { createRoot, createRenderEffect, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMediaViewerController } from "../../lib/media/mediaViewerController";
 import * as mediaStage from "../../lib/media/mediaViewerStage";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import type { MediaViewerItem } from "../../lib/media/mediaViewerGallery";
@@ -43,6 +44,38 @@ function thumbnail() {
 }
 
 describe("MediaViewer loading", () => {
+  it("renders controlled slide changes and replacements with the incoming image", () => {
+    const [index, setIndex] = createSignal(0);
+    const [items, setItems] = createSignal([{ src: "a" }, { src: "b" }]);
+    const frames: unknown[] = [];
+    dispose = createRoot((stop) => {
+      const viewer = createMediaViewerController({
+        image: () => items()[index()] ?? null,
+        items,
+        index,
+        onClose: () => {},
+      });
+      createRenderEffect(
+        () => [items()[index()]?.src, viewer.activeItem()?.src, viewer.activeIndex()],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return stop;
+    });
+    flush();
+    setIndex(1);
+    flush();
+    setItems([{ src: "c" }]);
+    setIndex(0);
+    flush();
+    expect(frames).toEqual([
+      ["a", "a", 0],
+      ["b", "b", 1],
+      ["c", "c", 0],
+    ]);
+  });
+
   it("lets Escape dismiss an image clicked before the media viewer loaded, so it never opens", async () => {
     const source = thumbnail();
     const [image, setImage] = createSignal<MediaViewerItem | null>({

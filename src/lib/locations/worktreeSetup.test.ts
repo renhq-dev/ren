@@ -1,4 +1,4 @@
-import { flush, createEffect, createRoot, createSignal } from "solid-js";
+import { flush, createEffect, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { observeWorktreeSetup } from "../daemon/clientSubscriptions";
@@ -320,8 +320,22 @@ describe("createWorktreeSetupStore", () => {
     emit("blocked", []);
     void ctx.store.rerun();
     flush();
+    const frames: unknown[] = [];
+    const stop = createRoot((dispose) => {
+      createRenderEffect(
+        () => [ctx.store.worktreeId(), ctx.store.starting(), ctx.store.blockedConfig().kind],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return dispose;
+    });
+    flush();
+    frames.length = 0;
     ctx.setWorkspaceId("w2");
     flush();
+    expect(frames).toEqual([["w2", false, "idle"]]);
+    stop();
     must(ctx.runs[0]).reject(new Error("late"));
     await settle();
     expect(ctx.store.rerunError()).toBeNull();

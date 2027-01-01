@@ -33,68 +33,29 @@ export function createDelayedPending(
 ): Accessor<boolean> {
   const isBusy = createMemo(busy);
   const minVisibleMs = options?.minVisibleMs ?? 0;
-  const initialBusy = untrack(isBusy);
-  let waitedMs = startedAt !== undefined && initialBusy ? performance.now() - startedAt : 0;
-  const initiallyShown = initialBusy && waitedMs >= delayMs;
-  const [shown, setShown] = createSignal(initiallyShown);
-  let shownAt: number | null = initiallyShown ? performance.now() : null;
-  let showTimer: ReturnType<typeof setTimeout> | undefined;
-  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  const [shownAt, setShownAt] = createSignal<number | null>((prev) => {
+    const now = performance.now();
+    if (!isBusy()) return prev != null && now - prev < minVisibleMs ? prev : null;
+    if (prev != null) return prev;
+    const waited = prev === undefined && startedAt !== undefined ? now - startedAt : 0;
+    return waited >= delayMs ? now : null;
+  });
   let disposed = false;
-
-  const clearTimers = () => {
-    clearTimeout(showTimer);
-    showTimer = undefined;
-    clearTimeout(holdTimer);
-    holdTimer = undefined;
-  };
-
   onCleanup(() => {
     disposed = true;
-    clearTimers();
-    shownAt = null;
   });
-
-  createEffect(isBusy, (active) => {
-    const remainingMs = delayMs - waitedMs;
-    waitedMs = 0;
-    if (active) {
-      clearTimeout(holdTimer);
-      holdTimer = undefined;
-      if (shownAt !== null) return;
-      if (remainingMs <= 0) {
-        shownAt = performance.now();
-        setShown(true);
-        return;
-      }
-      clearTimeout(showTimer);
-      showTimer = setTimeout(() => {
-        showTimer = undefined;
-        shownAt = performance.now();
-        setShown(true);
-      }, remainingMs);
-      return;
-    }
-    clearTimeout(showTimer);
-    showTimer = undefined;
-    if (shownAt === null) return;
-    const holdRemainingMs = minVisibleMs > 0 ? minVisibleMs - (performance.now() - shownAt) : 0;
-    if (holdRemainingMs <= 0) {
-      clearTimeout(holdTimer);
-      holdTimer = undefined;
-      shownAt = null;
-      setShown(false);
-      return;
-    }
-    if (holdTimer === undefined) {
-      holdTimer = setTimeout(() => {
-        holdTimer = undefined;
-        shownAt = null;
-        setShown(false);
-      }, holdRemainingMs);
-    }
-  });
-
-  if (minVisibleMs > 0) return () => !disposed && shown();
-  return () => !disposed && isBusy() && shown();
+  createEffect(
+    () => ({ busy: isBusy(), since: shownAt() }),
+    ({ busy, since }, prev) => {
+      if (busy === (since !== null)) return undefined;
+      const now = performance.now();
+      const delay =
+        since !== null
+          ? minVisibleMs - (now - since)
+          : delayMs - (!prev && startedAt !== undefined ? now - startedAt : 0);
+      const timer = setTimeout(() => setShownAt(busy ? performance.now() : null), delay);
+      return () => clearTimeout(timer);
+    },
+  );
+  return () => !disposed && shownAt() !== null;
 }

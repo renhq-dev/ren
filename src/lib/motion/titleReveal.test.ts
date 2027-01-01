@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTitleReveal, DEFAULT_UNTITLED_FALLBACK, TITLE_REVEAL_IN_MS } from "./titleReveal";
 
@@ -19,7 +19,14 @@ const mount = (
       displayTitle: opts.display ? () => opts.display!(rawTitle(), threadId()) : undefined,
       reducedMotion: () => opts.reduced ?? false,
     });
-    return { setThreadId, setRawTitle, state, dispose };
+    const frames: unknown[] = [];
+    createRenderEffect(
+      () => [rawTitle(), state.outgoing(), state.revealing()],
+      (frame) => {
+        frames.push(frame);
+      },
+    );
+    return { setThreadId, setRawTitle, state, dispose, frames };
   });
   flush();
   return result;
@@ -34,6 +41,7 @@ describe("titleReveal contract", () => {
     expect(c.state.revealing()).toBe(false);
     c.setRawTitle("Fix login");
     flush();
+    expect(c.frames.slice(1)).toEqual([["Fix login", DEFAULT_UNTITLED_FALLBACK, true]]);
     expect(c.state.revealing()).toBe(true);
     expect(c.state.outgoing()).toBe(DEFAULT_UNTITLED_FALLBACK);
     vi.advanceTimersByTime(TITLE_REVEAL_IN_MS - 1);

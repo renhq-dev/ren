@@ -54,26 +54,31 @@ describe("createDelayedPending", () => {
     expect(pending()).toBe(false);
   });
 
-  it("clears synchronously for render observers when minVisibleMs is omitted", () => {
-    const [busy, setBusy] = createSignal(true);
-    const seen: boolean[] = [];
-    createRoot((d) => {
-      dispose = d;
-      const pending = createDelayedPending(busy);
-      createRenderEffect(
-        () => (busy() ? null : pending()),
-        (value) => {
-          if (value !== null) seen.push(value);
-        },
-      );
-    });
-    flush();
-    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS);
-    flush();
-    setBusy(false);
-    flush();
-    expect(seen).toEqual([false]);
-  });
+  it.each([0, PENDING_MIN_VISIBLE_MS])(
+    "clears on the first idle render after a %d ms hold",
+    (minVisibleMs) => {
+      const [busy, setBusy] = createSignal(true);
+      const seen: boolean[] = [];
+      createRoot((d) => {
+        dispose = d;
+        const pending = createDelayedPending(busy, ACTION_PENDING_DELAY_MS, undefined, {
+          minVisibleMs,
+        });
+        createRenderEffect(
+          () => (busy() ? null : pending()),
+          (value) => {
+            if (value !== null) seen.push(value);
+          },
+        );
+      });
+      flush();
+      vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS + minVisibleMs);
+      flush();
+      setBusy(false);
+      flush();
+      expect(seen).toEqual([false]);
+    },
+  );
 
   it("never shows for work that ends early, and starts the next wait from zero", () => {
     const { pending, setBusy } = setup(true);

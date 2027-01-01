@@ -35,8 +35,19 @@ function shown(prev: TimelinePhase, threadId: string | null, error: string | nul
   return { kind: isReady(prev) ? "ready" : "pending", threadId, error };
 }
 
-export function createTimelinePhase() {
-  const [phase, setPhase] = createSignal<TimelinePhase>(IDLE);
+export function createTimelinePhase(
+  target?: () => string | null,
+  cached?: () => string | undefined,
+) {
+  const [phase, setPhase] = createSignal((prev: TimelinePhase = IDLE): TimelinePhase => {
+    const id = target?.();
+    if (!id) return IDLE;
+    if (cached?.() === id) return { kind: "ready", threadId: id, error: null };
+    if (prev.threadId === id) return prev.kind === "switching" ? shown(prev, id, prev.error) : prev;
+    return prev.threadId === null || prev.kind === "switching"
+      ? prev
+      : { ...prev, kind: "switching", ready: isReady(prev), leaving: false };
+  });
   const stopLoading = (prev: TimelinePhase): TimelinePhase =>
     prev.kind === "loading" ? { ...prev, kind: "pending" } : prev;
   const renderedThreadId = createMemo(() => phase().threadId);
@@ -67,12 +78,16 @@ export function createTimelinePhase() {
         return { kind: "ready", threadId, error };
       }),
     startSwitching: () =>
-      setPhase((prev) => ({
-        ...prev,
-        kind: "switching",
-        ready: isReady(prev),
-        leaving: false,
-      })),
+      setPhase((prev) =>
+        prev.kind === "switching" && !prev.leaving
+          ? prev
+          : {
+              ...prev,
+              kind: "switching",
+              ready: isReady(prev),
+              leaving: false,
+            },
+      ),
     startLeaving: () =>
       setPhase((prev) => (prev.kind === "switching" ? { ...prev, leaving: true } : prev)),
     resume: () =>

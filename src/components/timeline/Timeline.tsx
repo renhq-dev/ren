@@ -283,7 +283,9 @@ export function Timeline(props: TimelineProps) {
     const thread = renderedThread();
     return (thread && props.skillCache?.forThread(thread)) || null;
   });
-  const rewindModes = createMemo(() => availableRewindModes(renderedThread()?.capabilities));
+  const rewindModes = createMemo(() => availableRewindModes(renderedThread()?.capabilities), {
+    equals: (a, b) => a.length === b.length && a.every((mode, i) => mode === b[i]),
+  });
   const connState = () => props.connState ?? "connected";
   const showDropped = createDelayedPending(
     () => connState() === "reconnecting",

@@ -1,6 +1,7 @@
-import { flush as flushSync, createSignal } from "solid-js";
+import { flush as flushSync, createRoot, createRenderEffect, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElapsedClock } from "./ElapsedTimer";
 import { StatusRow, TurnStatusRow } from "./StatusRow";
 import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -58,6 +59,29 @@ const mount = (initial = { shimmer: true, label: "Working" }) => {
 };
 
 describe("StatusRow header", () => {
+  it("shows the current elapsed time on the first frame after a pause", () => {
+    const [frozen, setFrozen] = createSignal(true);
+    const frames: unknown[] = [];
+    dispose = createRoot((stop) => {
+      const clock = createElapsedClock({ startedAtMs: () => 99_000, frozen });
+      createRenderEffect(
+        () => [frozen(), clock.text()],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return stop;
+    });
+    flushSync();
+    vi.advanceTimersByTime(6000);
+    setFrozen(false);
+    flushSync();
+    expect(frames).toEqual([
+      [true, "1s"],
+      [false, "7s"],
+    ]);
+  });
+
   it("sweeps the label and its timer as one unit, with no leading dot and the chevron outside it", () => {
     const view = mount();
     expect(view.unit().hasAttribute("data-shimmer")).toBe(true);

@@ -8,6 +8,7 @@ import {
 } from "solid-js";
 import type { RenAgentQueueItem } from "@ren/client";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
+import { createKeyedSignal } from "../interaction/reactive";
 import { createArmConfirm } from "../interaction/confirm";
 import {
   findComposerInput,
@@ -102,42 +103,64 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   let listEl: HTMLDivElement | undefined;
   let rowMenuEl: HTMLDivElement | undefined;
 
-  const [brokenImages, setBrokenImages] = createSignal<Record<string, boolean>>({});
-  const [rawExpanded, setExpanded] = createSignal(false, { ownedWrite: true });
-  const [lockedHeight, setLockedHeight] = createSignal<number | null>(null, { ownedWrite: true });
-  const [hasGhosts, setHasGhosts] = createSignal(false, { ownedWrite: true });
-  const [listNode, setListNode] = createSignal<HTMLDivElement | undefined>(undefined);
-  const [rowMenu, setRowMenu] = createSignal<QueueRowMenuState | null>(null, { ownedWrite: true });
-
-  const locked = createMemo(() => options.locked());
-  const expanded = createMemo(() => !locked() && rawExpanded());
-  createEffect(locked, (isLocked) => {
-    if (isLocked && untrack(rawExpanded)) setExpanded(false);
+  const scope = createMemo(() => `${options.clientEpoch()}:${options.threadId() ?? ""}`);
+  const [brokenImages, setBrokenImages] = createSignal<Record<string, boolean>>(() => {
+    scope();
+    options.client();
+    options.connState();
+    return {};
   });
+  const [listNode, setListNode] = createSignal<HTMLDivElement | undefined>(undefined);
+  const locked = createMemo(options.locked);
+  const canExpand = createMemo(() => !locked() && options.queue().items().length > 1);
+  const [expansion, setExpansion] = createSignal<{ height: number | null } | null>(() => {
+    scope();
+    canExpand();
+    return null;
+  });
+  const expanded = createMemo(() => canExpand() && expansion() !== null);
+  const lockedHeight = createMemo(() => expansion()?.height ?? null);
 
+  const hasItems = createMemo(() => options.queue().items().length > 0);
+  const [mountedScope, setMountedScope] = createSignal<string | null>((prev) => {
+    const key = scope();
+    return hasItems() || (prev === key && !prefersReducedMotion()) ? key : null;
+  });
+  const mounted = createMemo(() => mountedScope() !== null);
+  const releaseEmptyDeck = () => {
+    if (!untrack(hasItems) && !deckMotion.ghostCount()) setMountedScope(null);
+  };
   const deckMotion = createQueueDeckMotion({
     reducedMotion: prefersReducedMotion,
-    onGhostsChange: (count) => setHasGhosts(count > 0),
+    onGhostsChange: releaseEmptyDeck,
     onRest: () => scrollFadeHandle?.refresh(),
   });
 
-  createEffect(
-    () =>
-      [options.client(), options.clientEpoch(), options.threadId(), options.connState()] as const,
-    () => {
-      setBrokenImages({});
-    },
-  );
-
   const isOffline = () => options.connState() !== "connected";
-  const scope = createMemo(() => `${options.clientEpoch()}:${options.threadId() ?? ""}`);
   const busy = (item: RenAgentQueueItem) =>
     isOffline() ||
     item.state === "dispatching" ||
     options.queue().actionFor(item.id) !== null ||
     options.queue().isPending(item.id);
   const deck = createMemo(() => resolveQueueDeck(options.queue().items(), expanded()));
-  const mounted = createMemo(() => options.queue().items().length > 0 || hasGhosts());
+  const [menuRequest, setMenuRequest] = createKeyedSignal<QueueRowMenuState | null, string>(
+    scope,
+    () => null,
+  );
+  const menu = createMemo<{ request: QueueRowMenuState; item: RenAgentQueueItem | null } | null>(
+    (prev) => {
+      const request = menuRequest();
+      if (!request) return null;
+      if (prev?.request === request && !prev.item) return prev;
+      const item = options
+        .queue()
+        .items()
+        .find((entry) => entry.id === request.id);
+      return { request, item: item && canRoundTripEdit(item) && !busy(item) ? item : null };
+    },
+  );
+  const rowMenu = createMemo(() => (menu()?.item ? (menu()?.request ?? null) : null));
+  const rowMenuItem = createMemo(() => menu()?.item ?? null);
 
   const ownsFocus = (el: Node) => elements.zone?.contains(el) || rowMenuEl?.contains(el);
 
@@ -148,7 +171,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const exitedIds = new Set(exited.map((entry) => entry.id));
     const card = active?.closest<HTMLElement>("[data-flip-key]")?.dataset.flipKey;
-    const menu = untrack(rowMenu);
+    const menu = untrack(menuRequest);
     const menuId = menu && exitedIds.has(menu.id) && rowMenuEl?.contains(active) ? menu.id : null;
     const saved =
       pendingFocusAction &&
@@ -244,11 +267,11 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
         currentScope: scope(),
         queue,
         nextItems: queue.items(),
-        nextExpanded: expanded(),
+        effectiveExpanded: expanded(),
         animateIn: queue.animateIn(),
       };
     },
-    ({ currentScope, queue, nextItems, nextExpanded, animateIn }) => {
+    ({ currentScope, queue, nextItems, effectiveExpanded, animateIn }) => {
       if (currentScope !== prevScope) {
         const isInitial = typeof prevScope === "symbol";
         prevScope = currentScope;
@@ -256,35 +279,17 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
         hadVisibleItems = nextItems.length > 0;
         prevExpanded = false;
         queue.intents.clear();
-        if (!isInitial) {
-          clearPendingFocusAction();
-          setRowMenu(null);
-          deckMotion.reset();
-          setHasGhosts(false);
-          setLockedHeight(null);
-          if (nextExpanded) setExpanded(false);
-        }
+        if (!isInitial) clearPendingFocusAction();
         pendingCommit = "reset";
         return;
       }
 
-      const effectiveExpanded = nextItems.length > 1 && nextExpanded;
-      if (nextExpanded && !effectiveExpanded) setExpanded(false);
       if (nextItems === prevItems && effectiveExpanded === prevExpanded) return;
 
       const changes = diffQueueItems(prevItems, nextItems, queue.intents);
       handOffQueueFocus(changes.exited, nextItems);
       const reduced = prefersReducedMotion();
-      const captured = !reduced && deckMotion.capture(elements.bar, listEl, prevExpanded);
-      if (captured && changes.exited.some(({ id }) => deckMotion.hasCapturedCard(id))) {
-        setHasGhosts(true);
-      }
-      if (effectiveExpanded && !prevExpanded && elements.zone) {
-        const height = elements.zone.getBoundingClientRect().height || elements.zone.offsetHeight;
-        setLockedHeight(height > 0 ? height : null);
-      } else if (!effectiveExpanded && untrack(lockedHeight) !== null) {
-        setLockedHeight(null);
-      }
+      if (!reduced) deckMotion.capture(elements.bar, listEl, prevExpanded);
       pendingCommit = reduced
         ? "reset"
         : {
@@ -314,7 +319,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
         });
         scrollFadeHandle?.refresh();
       }
-      if (!deckMotion.ghostCount() && untrack(hasGhosts)) setHasGhosts(false);
+      releaseEmptyDeck();
     },
   );
 
@@ -353,6 +358,11 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
 
   const removal = createArmConfirm({
     resetKey: scope,
+    isValid: (key) =>
+      options
+        .queue()
+        .items()
+        .some((item) => item.id === key && !busy(item)),
     onConfirm: (messageId) => {
       const actionKind = rowMenuEl?.contains(document.activeElement) ? "menu" : "remove";
       armFocusAction(messageId, actionKind);
@@ -369,14 +379,16 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   const expandDeck = (moveFocus: boolean) => {
     if (deck().mode !== "collapsed" || locked()) return;
     if (moveFocus) ignoreHeldKey("Enter");
-    setExpanded(true);
+    const zone = elements.zone;
+    const height = zone && (zone.getBoundingClientRect().height || zone.offsetHeight);
+    setExpansion({ height: height && height > 0 ? height : null });
     if (moveFocus) queueMicrotask(() => elements.collapse?.focus());
   };
 
   const collapseDeck = (returnFocus: boolean) => {
     if (!expanded()) return;
     if (returnFocus) ignoreHeldKey("Enter");
-    setExpanded(false);
+    setExpansion(null);
     if (returnFocus) queueMicrotask(() => elements.deckHit?.focus());
   };
 
@@ -394,41 +406,13 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     expandDeck(false);
   };
 
-  const closeRowMenu = () => setRowMenu(null);
+  const closeRowMenu = () => setMenuRequest(null);
 
-  const rowMenuItem = createMemo<RenAgentQueueItem | null>(() => {
-    const id = rowMenu()?.id;
-    if (!id) return null;
-    const found = options
-      .queue()
-      .items()
-      .find((entry) => entry.id === id);
-    return found && canRoundTripEdit(found) && !busy(found) ? found : null;
-  });
   const rowMenuFocus = createMemo(() => (rowMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
   const rowMenuMotion = createMemo<"none" | undefined>((prev) => {
     const cur = rowMenu();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
   });
-
-  createEffect(
-    () => {
-      const clearMenu = Boolean(rowMenu() && !rowMenuItem());
-      const armed = removal.armedKey();
-      const disarm = Boolean(
-        armed &&
-        !options
-          .queue()
-          .items()
-          .some((item) => item.id === armed && !busy(item)),
-      );
-      return { clearMenu, disarm };
-    },
-    ({ clearMenu, disarm }) => {
-      if (clearMenu) setRowMenu(null);
-      if (disarm) removal.disarm();
-    },
-  );
 
   const sendNow = (item: RenAgentQueueItem, byKeyboard: boolean) => {
     if (byKeyboard) ignoreHeldKey("Enter");
@@ -456,7 +440,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
       },
       byKeyboard,
     };
-    setRowMenu((cur) => (cur?.id === itemId ? null : next));
+    setMenuRequest(rowMenu()?.id === itemId ? null : next);
   };
 
   const pressMenuRemove = (id: string, e: MouseEvent) => {

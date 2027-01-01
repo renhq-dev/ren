@@ -23,7 +23,8 @@ import { t } from "../../lib/i18n/runtime";
 import { activateOnEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { popoverOpener } from "../../lib/interaction/overlay";
-import { bindObserver } from "../../lib/interaction/reactive";
+import { createOpenSession } from "../../lib/interaction/openSession";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { preloadSoon } from "../../lib/idle";
 import { claimsQuickSwitcherFocus, defersQuickSwitcherClose } from "../../lib/shell/appOverlays";
 import type { QuickSwitcherItem, QuickSwitcherInput } from "../../lib/shell/quickSwitcher";
@@ -45,6 +46,7 @@ const SwitcherResults = lazy(() => import("./SwitcherResults"));
 const SwitcherHistory = lazy(() => import("./SwitcherHistory"));
 
 type SwitcherTab = "active" | HistoryTab;
+const INITIAL_TAB: SwitcherTab = "active";
 
 const placeholderFor = (tab: SwitcherTab): string => {
   if (tab === "archived") return t("switcher.search.placeholder.archived");
@@ -115,12 +117,13 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const openedByKeyboard = createMemo(() => props.byKeyboard);
   const onSelect = createMemo(() => props.onSelect);
   const onClose = createMemo(() => props.onClose);
-  const [query, setQuery] = createSignal("");
-  const [activeKey, setActiveKey] = createSignal<string | null>(null);
-  const [tab, setTab] = createSignal<SwitcherTab>("active");
-  const [historyVisited, setHistoryVisited] = createSignal(false);
+  const { isOpen: open, id: session } = createOpenSession(() => props.open);
+  const [query, setQuery] = createKeyedSignal(session, () => "");
+  const [activeKey, setActiveKey] = createKeyedSignal<string | null, number>(session, () => null);
+  const [tab, setTab] = createKeyedSignal<SwitcherTab, number>(session, () => INITIAL_TAB);
+  const [historyVisited, setHistoryVisited] = createKeyedSignal(session, () => false);
   const [historyNav, setHistoryNav] = createSignal<SwitcherHistoryNav | null>(null);
-  const [restoreFocus, setRestoreFocus] = createSignal(true);
+  const [restoreFocus, setRestoreFocus] = createKeyedSignal(session, () => true);
   const deferredClose = createDeferredClose();
   const isActionLocked = () => deferredClose.pending() || (historyNav()?.actionPending() ?? false);
   const listId = createUniqueId();
@@ -230,11 +233,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     () => results().find((item) => item.key === activeKey()) ?? results()[0],
   );
 
-  const resetActive = () => {
-    setActiveKey(results()[0]?.key ?? null);
-    if (tab() === "active") resetScrollTop();
-  };
-
   const search = (next: string) => {
     if (tab() === "active" || next.trim() !== query().trim()) resetScrollTop();
 
@@ -242,7 +240,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     setActiveKey(null);
   };
 
-  bindObserver(() => props.open && activeItem()?.key !== (activeKey() ?? undefined), resetActive);
+  bindObserver(() => open() && tab() === "active" && activeItem() === results()[0], resetScrollTop);
 
   const moveActive = (delta: number) => {
     const list = results();
@@ -321,11 +319,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       if (!open) return;
       const focusTarget = active instanceof HTMLElement && active !== document.body ? active : null;
       openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
-      setRestoreFocus(true);
-      setTab("active");
-      setHistoryVisited(false);
-      setQuery("");
-      setActiveKey(null);
     },
   );
 

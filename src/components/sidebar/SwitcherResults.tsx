@@ -231,9 +231,9 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
           <Match when={terminal()}>
             <TerminalGlyph badge size={16} class={styles.icon} />
           </Match>
-          <Match when={action()}>
-            {(row) => {
-              const Icon = ACTION_ICONS[row().action];
+          <Match when={action()?.action} keyed>
+            {(name) => {
+              const Icon = ACTION_ICONS[name];
               return <Icon size={16} strokeWidth={1.85} class={styles.icon ?? ""} />;
             }}
           </Match>

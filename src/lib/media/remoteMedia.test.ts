@@ -1,3 +1,5 @@
+import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
+import { createImageLoad } from "./imageLoad";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearRemoteImageCache,
@@ -68,6 +70,33 @@ describe("remote image byte cache", () => {
     clearRemoteImageCache();
     URL.createObjectURL = originalCreate;
     URL.revokeObjectURL = originalRevoke;
+  });
+
+  it("switches directly between cached blobs with a fresh reveal", async () => {
+    const reader = fakeReader({});
+    const first = await loadRemoteImage("srv_1", "/img/a.png", reader);
+    const second = await loadRemoteImage("srv_1", "/img/b.png", reader);
+    const [remotePath, setPath] = createSignal("/img/a.png");
+    const frames: unknown[] = [];
+    const { image, dispose } = createRoot((dispose) => {
+      const image = createImageLoad({ src: () => "", hostId: () => "srv_1", remotePath });
+      createRenderEffect(
+        () => [remotePath(), image.displaySrc(), image.reveal()],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return { image, dispose };
+    });
+    flush();
+    expect(image.displaySrc()).toBe(first);
+    image.handleLoad(must(image.imgMountKey() ?? undefined));
+    flush();
+    frames.length = 0;
+    setPath("/img/b.png");
+    flush();
+    expect(frames).toEqual([["/img/b.png", second, "pending"]]);
+    dispose();
   });
 
   it("evicts oldest unpinned images over the byte budget and revokes their object URLs", async () => {

@@ -1,4 +1,4 @@
-import { flush as flushSync, createRoot, createSignal } from "solid-js";
+import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createVisualFrameState, type VisualDocsReader } from "../../lib/visuals/visualArrival";
 
@@ -104,7 +104,14 @@ describe("VisualFrame arrival", () => {
     const liveInteractive = createRoot((dispose) => {
       const [path, setPath] = createSignal("/live-interactive.html");
       const state = createVisualFrameState({ path, arrive: true, docs });
-      return { state, setPath, dispose };
+      const frames: unknown[] = [];
+      createRenderEffect(
+        () => [path(), state.doc(), state.arriving()],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return { state, setPath, dispose, frames };
     });
     expect(liveInteractive.state.doc()).toBeUndefined();
     expect(liveInteractive.state.arriving()).toBe(true);
@@ -114,9 +121,10 @@ describe("VisualFrame arrival", () => {
     flushSync();
     expect(liveInteractive.state.doc()).toBe(interactiveDoc);
     expect(liveInteractive.state.arriving()).toBe(true);
+    liveInteractive.frames.length = 0;
     liveInteractive.setPath("/cached-static.html");
     flushSync();
-    expect(liveInteractive.state.doc()).toBe(staticDoc);
+    expect(liveInteractive.frames).toEqual([["/cached-static.html", staticDoc, false]]);
     expect(liveInteractive.state.arriving()).toBe(false);
     liveInteractive.dispose();
   });

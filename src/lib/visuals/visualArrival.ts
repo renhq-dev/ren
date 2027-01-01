@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onFlush, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onFlush, type Accessor } from "solid-js";
 
 export const VISUAL_LOAD_EVENT = "renvisualload";
 
@@ -17,24 +17,18 @@ export function createVisualFrameState<D>(options: {
   docs: VisualDocsReader<D>;
   onLateDoc?: () => void;
 }) {
-  const initialPath = untrack(options.path);
-  const initialHit = options.docs.peek(initialPath);
-  const [doc, setDoc] = createSignal<D | null | undefined>(() => initialHit ?? undefined);
-  const [arriving, setArriving] = createSignal(
-    initialVisualArrival(options.arrive, Boolean(initialHit)),
+  const path = createMemo(options.path);
+  const source = createMemo(() => ({ path: path(), hit: options.docs.peek(path()) }));
+  const [doc, setDoc] = createSignal<D | null | undefined>(() => source().hit ?? undefined);
+  const [arriving, setArriving] = createSignal(() =>
+    initialVisualArrival(options.arrive, Boolean(source().hit)),
   );
   const settle = (e: { target: unknown; currentTarget: unknown }) => {
     if (e.target === e.currentTarget) setArriving(false);
   };
 
-  createEffect(options.path, (path) => {
-    const hit = options.docs.peek(path);
-    if (hit) {
-      if (path !== initialPath) setArriving(false);
-      setDoc(() => hit);
-      return undefined;
-    }
-    setDoc(undefined);
+  createEffect(source, ({ path, hit }) => {
+    if (hit) return undefined;
     const load = new AbortController();
     void options.docs.fetchDoc(path, load.signal).then((next) => {
       if (load.signal.aborted) return;

@@ -1,5 +1,5 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
-import { flush, createRoot, createSignal } from "solid-js";
+import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDraftOptions } from "../composer/newThreadOptions";
 import {
@@ -522,9 +522,22 @@ describe("newThreadStore", () => {
     resolve();
     await settle();
     expect([ctx.sidebarState().agentFolders[id], ctx.store.sentThreadId()]).toEqual(["f1", id]);
+    const frames: unknown[] = [];
+    const stop = createRoot((dispose) => {
+      createRenderEffect(
+        () => [ctx.sidebarState().agentFolders[id], ctx.store.sentThreadId()],
+        (frame) => {
+          frames.push(frame);
+        },
+      );
+      return dispose;
+    });
+    flush();
+    frames.length = 0;
     ctx.setSidebarState((s) => ({ ...s, agentFolders: {} }));
     flush();
-    expect(ctx.store.sentThreadId()).toBeNull();
+    expect(frames).toEqual([[undefined, null]]);
+    stop();
   });
 
   it("expands the Inbox only when sending without a folder, and clears the folder chip without losing draft content or when the folder is deleted", () => {

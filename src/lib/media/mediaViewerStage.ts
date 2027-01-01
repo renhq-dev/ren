@@ -282,6 +282,7 @@ export function createMediaViewerStage(deps: MediaViewerStageDeps) {
       };
     },
     activeImgEl,
+    slideImgAt: (index: number) => slideImgs.get(index),
     activeVideoEl,
     pauseVideos,
     resolveActiveSource,
@@ -326,12 +327,10 @@ export interface MediaViewerRuntime extends MediaViewerStageDeps {
       | null
       | ((cur: MediaViewerGallery | null) => MediaViewerGallery | null),
   ) => void;
-  setClosing: (value: boolean) => void;
   setDragging: (value: boolean) => void;
   setSwiping: (value: boolean) => void;
   setChromeHidden: (value: boolean) => void;
   setAwaitingFile: (value: boolean) => void;
-  setHoldsPage: (value: boolean) => void;
   onIndexChange?: ((index: number) => void) | undefined;
   onSlideReset?: (() => void) | undefined;
 }

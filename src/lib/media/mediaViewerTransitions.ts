@@ -236,9 +236,7 @@ export function createMediaViewerTransitions(
     }, LOAD_WAIT_MS);
   };
 
-  const activateSlide = (index: number) => {
-    runtime.setShown((cur) => (cur ? { ...cur, index } : null));
-    runtime.onIndexChange?.(index);
+  const settleSlide = () => {
     runtime.onSlideReset?.();
     onSettled(() => {
       awaitActiveFile();
@@ -248,20 +246,35 @@ export function createMediaViewerTransitions(
     });
   };
 
+  const activateSlide = (index: number) => {
+    runtime.setShown((cur) => (cur ? { ...cur, index } : null));
+    runtime.onIndexChange?.(index);
+    settleSlide();
+  };
+
+  const resetSlide = (previous: number, next: number) => {
+    stopAll();
+    stage.pauseVideos(next);
+    stage.restoreFocusFromSlide();
+    gestures.resetGesture();
+    resetSlideImg(stage.slideImgAt(previous));
+    carousel.setOffset(0);
+    const backdropEl = stage.backdropEl();
+    if (backdropEl) backdropEl.style.opacity = "";
+  };
+
+  const syncSlide = (previous: number, next: number) => {
+    resetSlide(previous, next);
+    settleSlide();
+  };
+
   const jumpToSlide = (nextIndex: number) => {
     const items = untrack(runtime.activeItems);
     const clamped = clampIndex(nextIndex, items.length);
-    if (clamped === untrack(runtime.activeIndex)) return;
-    stopAll();
-    stage.pauseVideos(clamped);
-    stage.restoreFocusFromSlide();
-    gestures.resetGesture();
-    const prevEl = stage.activeImgEl();
-    resetSlideImg(prevEl);
-    carousel.setOffset(0);
+    const previous = untrack(runtime.activeIndex);
+    if (clamped === previous) return;
+    resetSlide(previous, clamped);
     activateSlide(clamped);
-    const backdropEl = stage.backdropEl();
-    if (backdropEl) backdropEl.style.opacity = "";
   };
 
   const finishClose = () => {
@@ -273,9 +286,7 @@ export function createMediaViewerTransitions(
     stage.pauseVideos();
     concealer.restore();
     stage.clearSlides();
-    runtime.setHoldsPage(false);
     runtime.setShown(null);
-    runtime.setClosing(false);
   };
 
   const beginClose = () => {
@@ -319,8 +330,6 @@ export function createMediaViewerTransitions(
     const carry = dismissCarry;
     dismissCarry = null;
 
-    runtime.setClosing(true);
-    runtime.setHoldsPage(false);
     const trackEl = stage.trackEl();
     if (trackEl) trackEl.style.transform = "";
     if (waiting || reduced) {
@@ -408,6 +417,7 @@ export function createMediaViewerTransitions(
     finishFlightRest,
     openImage,
     jumpToSlide,
+    syncSlide,
     beginClose,
     onSlideImageLoad,
     onSlideImageError,

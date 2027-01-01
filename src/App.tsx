@@ -290,6 +290,7 @@ export default function App() {
     sentThreadId: newThread.sentThreadId,
     hasBooted,
     reachable: () => threadClient() !== null,
+    turnActive: () => isTurnActive(selectedThread()?.status),
     settled: () => rightSidebarState.settled(),
   });
   stageSwitch = stage;
