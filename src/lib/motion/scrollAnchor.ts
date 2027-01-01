@@ -234,6 +234,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let resizeRaf = 0;
   let resizeQueuedAt = 0;
   let observedContentHeight: number | null = null;
+  let observedMaxTop = 0;
   let pendingClampFloor: number | null = null;
   let chaseValue = scrollEl.scrollTop;
   let chaseOffset = 0;
@@ -244,6 +245,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let chaseTarget = 0;
 
   const isFollowing = () => mode === "follow";
+  const measure = (): ScrollMetrics => {
+    const cur = readMetrics(scrollEl);
+    observedMaxTop = maxScrollTop(cur);
+    return cur;
+  };
   const enterFollow = () => {
     mode = "follow";
     intentUntil = 0;
@@ -288,7 +294,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     scrollEl.scrollTop = top;
     lastScrollTop = top;
   };
-  const snapBottom = (target = maxScrollTop(readMetrics(scrollEl))) => {
+  const snapBottom = (target = maxScrollTop(measure())) => {
     cancelResizeRaf();
     pendingClampFloor = null;
     const hadSmooth = smoothTarget !== null;
@@ -306,7 +312,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       return;
     }
     if (!initial && keepBottomOnResize()) return;
-    const cur = initial ?? readMetrics(scrollEl);
+    const cur = initial ?? measure();
     const target = maxScrollTop(cur);
     if (
       now < graceUntil ||
@@ -357,7 +363,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     chaseRaf = requestAnimationFrame(stepChase);
   };
   const chaseBottom = (frameNow?: number) => {
-    const cur = readMetrics(scrollEl);
+    const cur = measure();
     const target = maxScrollTop(cur);
     const delta = target - cur.scrollTop;
     const now = frameNow ?? performance.now();
@@ -441,7 +447,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     clearTouch();
     if (!isEnabled()) return;
     if (movedUp) {
-      const dist = distanceFromBottom(readMetrics(scrollEl));
+      const dist = distanceFromBottom(measure());
       if (dist > STICK_EPSILON_PX) exitToReading(dist);
       return;
     }
@@ -459,11 +465,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const navigateTo = (target: number, smooth: boolean, isGlide: boolean) => {
     clearSmooth();
     cancelChase();
-    const cur = readMetrics(scrollEl);
+    const cur = measure();
     const delta = target - cur.scrollTop;
     if (Math.abs(delta) <= 0.5) {
       setTop(target);
-      report(isGlide ? 0 : distanceFromBottom(readMetrics(scrollEl)));
+      report(isGlide ? 0 : distanceFromBottom(measure()));
       return;
     }
     const behavior = resolveScrollBehavior(delta, cur.clientHeight, smooth, prefersReducedMotion());
@@ -478,7 +484,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
 
   const onScroll = () => {
-    const cur = readMetrics(scrollEl);
+    const cur = measure();
     const distance = distanceFromBottom(cur);
     const deltaTop = cur.scrollTop - lastScrollTop;
     const scrolledUp = deltaTop < -1;
@@ -570,7 +576,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         glideEndTimer = setTimeout(() => {
           glideEndTimer = null;
           if (!activeGlide()) return;
-          const cur = readMetrics(scrollEl);
+          const cur = measure();
           const distance = distanceFromBottom(cur);
           lastScrollTop = cur.scrollTop;
           clearSmooth();
@@ -587,7 +593,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       }
       return;
     }
-    const cur = readMetrics(scrollEl);
+    const cur = measure();
     const distance = distanceFromBottom(cur);
     lastScrollTop = cur.scrollTop;
     clearSmooth();
@@ -606,7 +612,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     pendingClampFloor = null;
     interruptSmooth();
     if (!isEnabled()) return;
-    const cur = readMetrics(scrollEl);
+    const cur = measure();
     if (deltaY < 0) {
       cancelChase();
       intentUntil = performance.now() + 800;
@@ -645,7 +651,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (nestedScrollerConsumes(e.target, scrollEl, -1, path)) return;
     touchMovedUp = true;
     intentUntil = performance.now() + 800;
-    const dist = distanceFromBottom(readMetrics(scrollEl));
+    const dist = distanceFromBottom(measure());
     if (dist > STICK_EPSILON_PX) exitToReading(dist);
   };
 
@@ -664,7 +670,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const hadDeferred = deferredFollow;
     clearTouch();
     if (!isEnabled()) return;
-    const cur = readMetrics(scrollEl);
+    const cur = measure();
     const dist = distanceFromBottom(cur);
     lastScrollTop = cur.scrollTop;
     if (movedUp) {
@@ -700,7 +706,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (isScrollUpKey(e)) {
       cancelChase();
       intentUntil = performance.now() + 500;
-      const cur = readMetrics(scrollEl);
+      const cur = measure();
       if (isEnabled() && maxScrollTop(cur) > 0 && isFollowing())
         exitToReading(distanceFromBottom(cur));
     }
@@ -718,7 +724,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       chaseBottom(frameNow);
       return;
     }
-    const cur = readMetrics(scrollEl);
+    const cur = measure();
     lastScrollTop = cur.scrollTop;
     report(distanceFromBottom(cur));
   };
@@ -737,16 +743,22 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const scheduleResize = (entries?: readonly ResizeObserverEntry[]) => {
     const nextHeight = readObservedContentHeight(entries);
     if (nextHeight !== null) {
-      if (
-        observedContentHeight !== null &&
-        nextHeight < observedContentHeight - 0.5 &&
-        isFollowing() &&
-        !touchActive &&
-        !touchMovedUp &&
-        performance.now() >= intentUntil
-      ) {
-        const shrink = observedContentHeight - nextHeight;
-        pendingClampFloor = Math.max(0, (pendingClampFloor ?? lastScrollTop) - shrink);
+      if (observedContentHeight !== null) {
+        const delta = nextHeight - observedContentHeight;
+        observedMaxTop = Math.max(0, observedMaxTop + delta);
+        if (
+          delta < -0.5 &&
+          isFollowing() &&
+          !touchActive &&
+          !touchMovedUp &&
+          performance.now() >= intentUntil &&
+          observedMaxTop < lastScrollTop - 0.5
+        ) {
+          pendingClampFloor =
+            pendingClampFloor === null
+              ? observedMaxTop
+              : Math.min(pendingClampFloor, observedMaxTop);
+        }
       }
       observedContentHeight = nextHeight;
     }
@@ -810,6 +822,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     cancelResizeRaf();
     pendingClampFloor = null;
     observedContentHeight = null;
+    observedMaxTop = 0;
     interruptSmooth();
     cancelChase();
     clearTouch();
@@ -849,7 +862,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         return;
       }
       deferredFollow = false;
-      navigateTo(maxScrollTop(readMetrics(scrollEl)), smooth, true);
+      navigateTo(maxScrollTop(measure()), smooth, true);
     },
     arrive: (smooth) => {
       if (!isFollowing()) return;
@@ -857,7 +870,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         deferredFollow = true;
         return;
       }
-      navigateTo(maxScrollTop(readMetrics(scrollEl)), smooth, true);
+      navigateTo(maxScrollTop(measure()), smooth, true);
     },
     reveal: (resolveTop, smooth) => {
       const top = resolveTop();
@@ -866,7 +879,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         return;
       }
       clearSmooth();
-      const maxTop = maxScrollTop(readMetrics(scrollEl));
+      const maxTop = maxScrollTop(measure());
       const target = Math.max(0, Math.min(top, maxTop));
       mode = maxTop - target <= STICK_EPSILON_PX ? "follow" : "reading";
       navigateTo(target, smooth, false);
@@ -886,7 +899,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       if (shouldFlush) flush();
       grace();
       setTop(Math.max(0, beforeTop + (scrollEl.scrollHeight - beforeH)));
-      const dist = distanceFromBottom(readMetrics(scrollEl));
+      const dist = distanceFromBottom(measure());
       if (isFollowing() && dist > STICK_EPSILON_PX) mode = "reading";
       report(dist);
     },
@@ -910,7 +923,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
           }
         }
       }
-      const cur = readMetrics(scrollEl);
+      const cur = measure();
       lastScrollTop = cur.scrollTop;
       cancelResizeRaf();
       report(distanceFromBottom(cur));
@@ -935,7 +948,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       if (shouldFlush) flush();
       grace();
       setTop(beforeTop);
-      const dist = distanceFromBottom(readMetrics(scrollEl));
+      const dist = distanceFromBottom(measure());
       mode = dist <= STICK_EPSILON_PX ? "follow" : "reading";
       report(dist);
     },
@@ -949,13 +962,13 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         if (touchActive) deferredFollow = true;
         else snapBottom();
       } else {
-        const cur = readMetrics(scrollEl);
+        const cur = measure();
         lastScrollTop = cur.scrollTop;
         report(distanceFromBottom(cur));
       }
     },
     predictTop: () => {
-      const cur = readMetrics(scrollEl);
+      const cur = measure();
       const maxTop = maxScrollTop(cur);
       return isFollowing() ? maxTop : Math.min(cur.scrollTop, maxTop);
     },

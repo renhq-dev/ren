@@ -858,6 +858,34 @@ describe("scrollAnchor", () => {
     h.anchor.dispose();
   });
 
+  it("exits to reading on a small upward drag during a non-clamping mid-chase shrink", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.triggerResize();
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+
+    h.setScrollHeight(2200);
+    h.triggerResize();
+    h.flushFrame(16);
+    const mid = h.scrollEl.scrollTop;
+    expect(mid).toBeGreaterThan(1500);
+    expect(mid).toBeLessThan(1650);
+
+    h.setScrollHeight(2150);
+    h.triggerResize();
+    const draggedTop = mid - 20;
+    h.scrollEl.scrollTop = draggedTop;
+    h.scrollEl.emit("scroll");
+    expect([h.anchor.mode(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([
+      "reading",
+      draggedTop,
+      0,
+    ]);
+    h.flushFrame(16);
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["reading", draggedTop]);
+    h.anchor.dispose();
+  });
+
   it("writes scrollTop on stick and reset to abort an active native smooth scroll even at equal position", () => {
     const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
     h.flushFrame(16);
