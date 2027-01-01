@@ -237,7 +237,7 @@ describe("GeneralSettings contract", () => {
 
   it("summarizes Prompt predictions with alternate account tag, queries Auto model on the subpage, and degrades gracefully without auto RPC", async () => {
     const catalog = [
-      { provider: "claude", label: "Claude Code", models: [{ id: "h", label: "Haiku 5.5" }] },
+      { harnessId: "claude", label: "Claude Code", models: [{ id: "h", label: "Haiku 5.5" }] },
     ] as unknown as HarnessCatalogEntry[];
     setRegisteredAlternateAccounts([
       { id: "claude-alt", parentHarnessId: "claude", label: "Alternate", enabled: true },

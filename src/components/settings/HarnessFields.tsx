@@ -27,9 +27,7 @@ interface HarnessFieldsProps {
   catalog: readonly HarnessCatalogEntry[];
   draft: HarnessDraft;
   onModel: (model: string, entry: HarnessCatalogEntry | null) => void;
-  onChange: (
-    patch: Pick<HarnessDraft, "thinkingOptionId"> | Pick<HarnessDraft, "permissionId">,
-  ) => void;
+  onChange: (patch: Pick<HarnessDraft, "reasoningId"> | Pick<HarnessDraft, "permissionId">) => void;
   disabled?: boolean;
   error?: string | undefined;
   onSelect: (harnessId: string, entry: HarnessCatalogEntry | null) => void;
@@ -38,13 +36,13 @@ interface HarnessFieldsProps {
 export function HarnessFields(props: HarnessFieldsProps) {
   const id = (name: string) => `${props.editor}-${name}`;
   const errorId = () => (props.error ? id("harness-error") : undefined);
-  const harnesses = createMemo(() => profileHarnesses(props.catalog, props.draft.provider));
-  const findHarness = (provider: string) =>
-    harnesses().find((h) => h.provider === provider) ?? null;
-  const harness = createMemo(() => findHarness(props.draft.provider));
-  const select = (provider: string) => props.onSelect(provider, findHarness(provider));
+  const harnesses = createMemo(() => profileHarnesses(props.catalog, props.draft.harnessId));
+  const findHarness = (harnessId: string) =>
+    harnesses().find((h) => h.harnessId === harnessId) ?? null;
+  const harness = createMemo(() => findHarness(props.draft.harnessId));
+  const select = (harnessId: string) => props.onSelect(harnessId, findHarness(harnessId));
   const parentGroups = createMemo(() => groupCatalogByParent(harnesses()));
-  const selection = createMemo(() => harnessTabSelection(parentGroups(), props.draft.provider));
+  const selection = createMemo(() => harnessTabSelection(parentGroups(), props.draft.harnessId));
   const harnessTabs = createMemo((): TabItem<string>[] =>
     parentGroups().map((group) => ({
       id: group.parentHarnessId,
@@ -63,7 +61,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
     const nextHarnessId = pickParentGroupHarnessId(
       parentGroups(),
       nextParent,
-      props.draft.provider,
+      props.draft.harnessId,
     );
     if (nextHarnessId) select(nextHarnessId);
   };
@@ -80,7 +78,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
       <ModelField
         mode="single"
         id={id("model")}
-        harnessId={props.draft.provider}
+        harnessId={props.draft.harnessId}
         entry={harness()}
         catalog={props.catalog}
         value={props.draft.model}
@@ -103,13 +101,13 @@ export function HarnessFields(props: HarnessFieldsProps) {
               </label>
               <Select
                 id={id("harness")}
-                value={props.draft.provider}
+                value={props.draft.harnessId}
                 options={
-                  props.draft.provider
+                  props.draft.harnessId
                     ? [
                         {
-                          value: props.draft.provider,
-                          label: formatHarnessLabel(props.draft.provider),
+                          value: props.draft.harnessId,
+                          label: formatHarnessLabel(props.draft.harnessId),
                         },
                       ]
                     : []
@@ -158,7 +156,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
             aria-labelledby={id("account")}
             items={selection().accounts}
             disabled={props.disabled}
-            value={props.draft.provider}
+            value={props.draft.harnessId}
             onChange={select}
           />
         </div>
@@ -174,10 +172,10 @@ export function HarnessFields(props: HarnessFieldsProps) {
             <Select
               disabled={props.disabled}
               id={id("reasoning")}
-              value={props.draft.thinkingOptionId}
+              value={props.draft.reasoningId}
               options={reasoning()}
               menuLabel={t("settings.fields.reasoning")}
-              onChange={(thinkingOptionId) => props.onChange({ thinkingOptionId })}
+              onChange={(reasoningId) => props.onChange({ reasoningId })}
             />
           </div>
         </Show>

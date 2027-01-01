@@ -11,8 +11,8 @@ export interface ProfileOption extends Pick<
   choices?: Array<Pick<AgentOptionChoice, "value" | "label">> | undefined;
 }
 
-type ControlsClient = { providers: Pick<RenDaemonClient["providers"], "listControls"> };
-type ControlsReply = Awaited<ReturnType<ControlsClient["providers"]["listControls"]>>;
+type ControlsClient = { harnesses: Pick<RenDaemonClient["harnesses"], "listControls"> };
+type ControlsReply = Awaited<ReturnType<ControlsClient["harnesses"]["listControls"]>>;
 
 function mapOptions(res: ControlsReply | undefined): ProfileOption[] {
   const mapped: ProfileOption[] = [];
@@ -85,7 +85,7 @@ export function createProfileOptions(input: {
         setError(untrack(() => errorText(err)));
       };
       try {
-        void client.providers.listControls({ provider: target, cwd }).then((res) => {
+        void client.harnesses.listControls({ provider: target, cwd }).then((res) => {
           if (stale) return;
           if (res.error) {
             fail(res.error);

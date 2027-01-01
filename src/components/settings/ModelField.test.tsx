@@ -27,27 +27,27 @@ afterEach(() => {
 
 const catalog: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
     models: [
-      { id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] },
-      { id: "claude-old", label: "Old Claude", legacy: true, thinkingOptions: [] },
+      { id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] },
+      { id: "claude-old", label: "Old Claude", legacy: true, reasoningOptions: [] },
     ],
-    modes: [],
+    permissions: [],
   },
   {
-    provider: "claude-work",
+    harnessId: "claude-work",
     label: "Work",
-    parentProvider: "claude",
+    parentHarnessId: "claude",
     accountLabel: "Work",
-    models: [{ id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] }],
-    modes: [],
+    models: [{ id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] }],
+    permissions: [],
   },
   {
-    provider: "codex",
+    harnessId: "codex",
     label: "Codex",
-    models: [{ id: "gpt-6", label: "GPT-6", thinkingOptions: [] }],
-    modes: [],
+    models: [{ id: "gpt-6", label: "GPT-6", reasoningOptions: [] }],
+    permissions: [],
   },
 ];
 
@@ -147,7 +147,7 @@ describe("ModelField", () => {
   });
 
   it("keeps disabled account display on the closed trigger without re-enabling it in the picker rail", () => {
-    const enabledOnly = catalog.filter((entry) => entry.provider !== "claude-work");
+    const enabledOnly = catalog.filter((entry) => entry.harnessId !== "claude-work");
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: false },
     ]);
@@ -223,36 +223,36 @@ describe("ModelField", () => {
     flushSync();
     const bigCatalog: HarnessCatalogEntry[] = [
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude Code",
         models: [
           ...Array.from({ length: 10 }, (_, i) => ({
             id: `claude-m${i}`,
             label: `Model ${i}`,
-            thinkingOptions: [],
+            reasoningOptions: [],
           })),
-          { id: "claude-old", label: "Legacy Claude", legacy: true, thinkingOptions: [] },
-          { id: "claude-older", label: "Previous Claude", legacy: true, thinkingOptions: [] },
+          { id: "claude-old", label: "Legacy Claude", legacy: true, reasoningOptions: [] },
+          { id: "claude-older", label: "Previous Claude", legacy: true, reasoningOptions: [] },
         ],
-        modes: [],
+        permissions: [],
       },
       {
-        provider: "claude-work",
+        harnessId: "claude-work",
         label: "Work",
-        parentProvider: "claude",
+        parentHarnessId: "claude",
         accountLabel: "Work",
         models: Array.from({ length: 12 }, (_, i) => ({
           id: `work-m${i}`,
           label: `Work Model ${i}`,
-          thinkingOptions: [],
+          reasoningOptions: [],
         })),
-        modes: [],
+        permissions: [],
       },
       {
-        provider: "codex",
+        harnessId: "codex",
         label: "Codex",
-        models: [{ id: "gpt-6", label: "GPT-6", thinkingOptions: [] }],
-        modes: [],
+        models: [{ id: "gpt-6", label: "GPT-6", reasoningOptions: [] }],
+        permissions: [],
       },
     ];
     dispose = render(

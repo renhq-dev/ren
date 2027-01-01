@@ -31,24 +31,24 @@ afterEach(() => {
 
 const catalog: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
-    models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5", thinkingOptions: [] }],
-    modes: [],
+    models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5", reasoningOptions: [] }],
+    permissions: [],
   },
   {
-    provider: "claude-alt",
+    harnessId: "claude-alt",
     label: "Alternate",
-    parentProvider: "claude",
+    parentHarnessId: "claude",
     accountLabel: "Alternate",
-    models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5", thinkingOptions: [] }],
-    modes: [],
+    models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5", reasoningOptions: [] }],
+    permissions: [],
   },
   {
-    provider: "codex",
+    harnessId: "codex",
     label: "Codex",
-    models: [{ id: "gpt-6", label: "GPT-6", thinkingOptions: [] }],
-    modes: [],
+    models: [{ id: "gpt-6", label: "GPT-6", reasoningOptions: [] }],
+    permissions: [],
   },
 ];
 

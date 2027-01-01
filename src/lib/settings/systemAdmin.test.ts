@@ -167,12 +167,12 @@ describe("thread titles, visuals, and predictions", () => {
   const hydrogen = { provider: "antigravity", model: "gemini-4-hydrogen", thinkingOptionId: "low" };
   const catalog: HarnessCatalogEntry[] = [
     {
-      provider: "claude",
+      harnessId: "claude",
       label: "Claude Code",
-      modes: [],
+      permissions: [],
       models: [
-        { id: "haiku", label: "Haiku", thinkingOptions: [{ id: "low", label: "Low" }] },
-        { id: "sonnet", label: "Sonnet", thinkingOptions: [] },
+        { id: "haiku", label: "Haiku", reasoningOptions: [{ id: "low", label: "Low" }] },
+        { id: "sonnet", label: "Sonnet", reasoningOptions: [] },
       ],
     },
   ];

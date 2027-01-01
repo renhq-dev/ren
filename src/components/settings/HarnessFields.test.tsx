@@ -19,12 +19,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const entry = (provider: string, label: string, parentProvider?: string): HarnessCatalogEntry => ({
-  provider,
+const entry = (
+  harnessId: string,
+  label: string,
+  parentHarnessId?: string,
+): HarnessCatalogEntry => ({
+  harnessId,
   label,
-  ...(parentProvider ? { parentProvider, accountLabel: label } : {}),
+  ...(parentHarnessId ? { parentHarnessId, accountLabel: label } : {}),
   models: [],
-  modes: [],
+  permissions: [],
 });
 const HARNESSES = [
   entry("claude", "Claude"),
@@ -45,7 +49,7 @@ function mount(
       <HarnessFields
         editor={editor}
         catalog={harnesses}
-        draft={{ provider: harnessId(), model: "", thinkingOptionId: "", permissionId: "" }}
+        draft={{ harnessId: harnessId(), model: "", reasoningId: "", permissionId: "" }}
         onChange={onChange}
         onModel={vi.fn()}
         error={error}
@@ -91,7 +95,7 @@ describe("HarnessFields", () => {
     (editor) => {
       const onChange = vi.fn();
       mount(
-        [{ ...entry("claude", "Claude"), modes: [{ id: "ask", label: "Ask" }] }],
+        [{ ...entry("claude", "Claude"), permissions: [{ id: "ask", label: "Ask" }] }],
         "claude",
         undefined,
         editor,

@@ -16,12 +16,12 @@ import type { HarnessCatalogEntry } from "../harnesses/models";
 
 const catalog = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
     models: [{ id: "claude-haiku-5-5", label: "Haiku 5.5" }],
   },
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
     models: [{ id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" }],
   },

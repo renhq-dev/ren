@@ -230,7 +230,9 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 const allHarnesses = props.store.harnesses();
                 if (!allHarnesses) return null;
                 const cleanId = account().id.trim().toLowerCase();
-                const entry = allHarnesses.find((h) => h.provider.trim().toLowerCase() === cleanId);
+                const entry = allHarnesses.find(
+                  (h) => h.harnessId.trim().toLowerCase() === cleanId,
+                );
                 if (entry?.status === "loading") return null;
                 return evaluateAccountAuthStatus({
                   account: account(),

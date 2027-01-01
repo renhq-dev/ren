@@ -71,7 +71,7 @@ function mount(remote = false) {
       }));
     },
   };
-  const client = { projects: projectsHost, providers: {} } as unknown as RenDaemonClient;
+  const client = { projects: projectsHost, harnesses: {} } as unknown as RenDaemonClient;
   const plugin = fakePluginClient(async (_, _method, state) => ({ saved: true, state }));
   const channel = fakePeer("gpu", { ...client, admin: plugin.client } as RenDaemonClient);
   const hostPool = fakeHostPool({
@@ -352,7 +352,7 @@ describe("ProjectsSettings", () => {
     };
     const client = {
       projects: projectsHost,
-      providers: {},
+      harnesses: {},
       config: {
         get: async () => ({
           config: {
@@ -423,7 +423,7 @@ describe("ProjectsSettings", () => {
     };
     const peerClient = {
       projects: projectsHost,
-      providers: {},
+      harnesses: {},
       config: {
         get: async () => {
           configGets++;
@@ -548,7 +548,7 @@ describe("ProjectsSettings", () => {
             revision: { mtimeMs: 2, size: 1 },
           }),
         },
-        providers: {},
+        harnesses: {},
         config: {
           get: async () => ({
             config: {

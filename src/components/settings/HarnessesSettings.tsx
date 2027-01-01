@@ -65,7 +65,7 @@ const AddHarnessList = lazy(() => import("./AddHarnessList"));
 function harnessIcon(harness: Harness) {
   return (
     <AcpIcon
-      harnessId={harness.provider}
+      harnessId={harness.harnessId}
       label={harness.label}
       svg={harness.iconSvg}
       size={18}
@@ -85,7 +85,7 @@ interface HarnessRowProps {
 }
 
 function HarnessRow(props: HarnessRowProps) {
-  const harnessId = () => props.harness.provider;
+  const harnessId = () => props.harness.harnessId;
   const switching = () => props.store.switching().get(harnessId());
   const updating = () => props.store.phases().get(harnessId()) === "updating";
   const meta = createMemo(() =>
@@ -542,11 +542,11 @@ function HarnessesView(props: HarnessesViewProps) {
       store={store}
       harness={harness()}
       accountCount={
-        1 + (ctrl.accountsByParent().get(harness().provider.toLowerCase())?.length ?? 0)
+        1 + (ctrl.accountsByParent().get(harness().harnessId.toLowerCase())?.length ?? 0)
       }
       connected={props.connected}
-      onOpen={() => ctrl.setPage({ kind: "harness", harnessId: harness().provider })}
-      onToggle={(enabled) => ctrl.toggleHarness(harness().provider, enabled)}
+      onOpen={() => ctrl.setPage({ kind: "harness", harnessId: harness().harnessId })}
+      onToggle={(enabled) => ctrl.toggleHarness(harness().harnessId, enabled)}
     />
   );
 
@@ -618,7 +618,7 @@ function HarnessesView(props: HarnessesViewProps) {
           <div class={list.list}>
             <p class={parts.lead}>{leadText()}</p>
             <div ref={glideSplitRowsRef()} class={list.groupCard} data-harness-group="installed">
-              <Keyed each={ctrl.listed()} by={(h) => h.provider}>
+              <Keyed each={ctrl.listed()} by={(h) => h.harnessId}>
                 {renderRow}
               </Keyed>
               <AddRow

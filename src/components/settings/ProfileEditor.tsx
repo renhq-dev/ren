@@ -148,8 +148,8 @@ export function ProfileEditor(props: ProfileEditorProps) {
             catalog={props.harnessCatalog}
             draft={draft()}
             disabled={locked()}
-            onSelect={(provider, entry) =>
-              props.onEdit((cur) => selectDraftHarness(cur, provider, entry))
+            onSelect={(harnessId, entry) =>
+              props.onEdit((cur) => selectDraftHarness(cur, harnessId, entry))
             }
             onModel={(model, entry) => props.onEdit((cur) => selectDraftModel(cur, model, entry))}
             onChange={(patch) => props.onEdit((cur) => ({ ...cur, ...patch }))}
@@ -194,10 +194,10 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 rows={3}
                 placeholder={t("settings.profiles.editor.instructionsPlaceholder")}
                 aria-describedby="profile-prompt-hint"
-                value={draft().systemPrompt}
+                value={draft().instructions}
                 onInput={(e) => {
-                  const systemPrompt = e.currentTarget.value;
-                  props.onEdit((cur) => ({ ...cur, systemPrompt }));
+                  const instructions = e.currentTarget.value;
+                  props.onEdit((cur) => ({ ...cur, instructions }));
                   promptFade.update();
                 }}
               />

@@ -15,7 +15,7 @@ import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.
 
 const harnesses: Harness[] = [
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
     status: "ready",
     enabled: true,
@@ -23,7 +23,7 @@ const harnesses: Harness[] = [
     modelCount: 3,
   },
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude",
     status: "ready",
     enabled: true,
@@ -158,14 +158,14 @@ describe("HarnessesSettings", () => {
     expect(loading.container.querySelector('[aria-label="Refresh harnesses"]')).toBeNull();
     const body = loading.container.querySelector("[data-probe-header] + * > *");
     setHarnessList(
-      harnesses.map((h) => (h.provider === "antigravity" ? { ...h, label: "Antigravity 2" } : h)),
+      harnesses.map((h) => (h.harnessId === "antigravity" ? { ...h, label: "Antigravity 2" } : h)),
     );
     flushSync();
     expect([
       loading.title(),
       loading.container.querySelector("[data-probe-header] + * > *") === body,
     ]).toEqual(["Antigravity 2", true]);
-    setHarnessList(harnesses.filter((h) => h.provider !== "antigravity"));
+    setHarnessList(harnesses.filter((h) => h.harnessId !== "antigravity"));
     flushSync();
     expect([loading.title(), loading.depth()]).toEqual(["Settings", 0]);
   });
@@ -445,10 +445,10 @@ describe("HarnessesSettings", () => {
   it("summarizes instructions pointer on local host and omits it on remote host", () => {
     const catalog: HarnessCatalogEntry[] = [
       {
-        provider: "claude",
+        harnessId: "claude",
         label: "Claude Code",
-        models: [{ id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] }],
-        modes: [],
+        models: [{ id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] }],
+        permissions: [],
       },
     ];
     const open = vi.fn();

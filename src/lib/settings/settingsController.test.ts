@@ -44,7 +44,7 @@ vi.mock("../harnesses/harnesses", () => ({
   },
 }));
 
-const entry = (provider: string) => ({ provider }) as unknown as HarnessCatalogEntry;
+const entry = (harnessId: string) => ({ harnessId }) as unknown as HarnessCatalogEntry;
 const flush = async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   flushSolid();
@@ -55,7 +55,7 @@ function fakeClient() {
   const listeners = new Set<() => void>();
   const restored = new Set<() => void>();
   const client = {
-    providers: {
+    harnesses: {
       subscribe: (fn: () => void, options?: { onRestored?: () => void }) => {
         listeners.add(fn);
         if (options?.onRestored) restored.add(options.onRestored);
@@ -163,7 +163,7 @@ describe("createPrimaryCatalog", () => {
       for (const fn of listeners) fn();
       catalogs.pending.at(-1)!(entries, true, loading);
       await flush();
-      return sync.ready().map((item) => item.provider);
+      return sync.ready().map((item) => item.harnessId);
     };
     expect(await update([entry("codex")], ["codex"])).toEqual([]);
     expect(await update([entry("claude"), entry("codex")], ["codex"])).toEqual(["claude"]);
@@ -172,7 +172,7 @@ describe("createPrimaryCatalog", () => {
     ]);
     expect(await update([entry("codex")], [])).toEqual(["codex"]);
     setConn("reconnecting");
-    expect(sync.ready().map((item) => item.provider)).toEqual(["codex"]);
+    expect(sync.ready().map((item) => item.harnessId)).toEqual(["codex"]);
     setClient(null);
     expect(sync.ready()).toEqual([]);
     dispose();
@@ -183,7 +183,7 @@ describe("createPrimaryCatalog", () => {
     const listeners = new Set<() => void>();
     const makeClient = () =>
       ({
-        providers: {
+        harnesses: {
           subscribe: (fn: () => void) => (listeners.add(fn), () => listeners.delete(fn)),
           waitForReady: () => new Promise<void>((resolve) => readies.push(resolve)),
         },
@@ -235,7 +235,7 @@ describe("createPrimaryCatalog", () => {
     const waitResolvers: Array<() => void> = [];
     const waitForReady = vi.fn(() => new Promise<void>((resolve) => waitResolvers.push(resolve)));
     const client = {
-      providers: {
+      harnesses: {
         subscribe: (_fn: () => void, options?: { onRestored?: () => void }) => {
           if (options?.onRestored) restored.add(options.onRestored);
           return () => {
@@ -303,7 +303,7 @@ describe("createSettingsController", () => {
             ? null
             : ({
                 schedules: "schedules",
-                providers: { subscribe: () => () => {} },
+                harnesses: { subscribe: () => () => {} },
               } as unknown as RenDaemonClient),
         locations: () => [{ workspaceDirectory: "/first" }] as unknown as Location[],
         profiles: fakeProfiles({

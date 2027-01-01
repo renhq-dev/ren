@@ -71,7 +71,7 @@ export function createProfileSession(input: {
     const cur = latestEditor;
     if (!cur || isSaving()) return;
     const next = update(cur);
-    if (next.provider !== cur.provider) input.resetOptions();
+    if (next.harnessId !== cur.harnessId) input.resetOptions();
     leaving.keep();
     setEditor(next);
   };

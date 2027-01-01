@@ -7,8 +7,8 @@ import SkillsSettings from "./SkillsSettings";
 import { mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
 const catalog: HarnessCatalogEntry[] = [
-  { provider: "claude", label: "Claude Code", models: [], modes: [] },
-  { provider: "codex", label: "Codex", models: [], modes: [] },
+  { harnessId: "claude", label: "Claude Code", models: [], permissions: [] },
+  { harnessId: "codex", label: "Codex", models: [], permissions: [] },
 ];
 const skill = (name: string, patch: Partial<HostSkill> = {}): HostSkill => ({
   name,

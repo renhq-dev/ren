@@ -8,31 +8,36 @@ import {
 import type { HarnessCatalogEntry } from "../harnesses/models";
 
 const claude: HarnessCatalogEntry = {
-  provider: "claude",
+  harnessId: "claude",
   label: "Claude",
   models: [
     {
       id: "opus",
       label: "Opus",
       isDefault: true,
-      thinkingOptions: [{ id: "high", label: "high" }],
+      reasoningOptions: [{ id: "high", label: "high" }],
     },
-    { id: "haiku", label: "Haiku", thinkingOptions: [] },
+    { id: "haiku", label: "Haiku", reasoningOptions: [] },
   ],
-  modes: [{ id: "plan", label: "Plan" }],
+  permissions: [{ id: "plan", label: "Plan" }],
 };
 const work: HarnessCatalogEntry = {
   ...claude,
-  provider: "claude-work",
-  parentProvider: "claude",
+  harnessId: "claude-work",
+  parentHarnessId: "claude",
   accountLabel: "Work",
 };
-const codex: HarnessCatalogEntry = { provider: "codex", label: "Codex", models: [], modes: [] };
+const codex: HarnessCatalogEntry = {
+  harnessId: "codex",
+  label: "Codex",
+  models: [],
+  permissions: [],
+};
 
 const draft = (patch: object = {}) => ({
-  provider: "claude",
+  harnessId: "claude",
   model: "",
-  thinkingOptionId: "",
+  reasoningId: "",
   permissionId: "",
   ...patch,
 });
@@ -71,7 +76,7 @@ describe("harness fields", () => {
 
   it("keeps a saved reasoning or permissions pick the harness no longer offers", () => {
     expect(
-      reasoningFieldOptions(draft({ model: "haiku", thinkingOptionId: "max" }), claude).at(-1),
+      reasoningFieldOptions(draft({ model: "haiku", reasoningId: "max" }), claude).at(-1),
     ).toEqual({
       value: "max",
       label: "Max",

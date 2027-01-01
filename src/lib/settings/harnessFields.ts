@@ -8,7 +8,7 @@ import { draftModel, withSelected, type EditorDraft } from "./profileEditor";
 
 export type HarnessDraft = Pick<
   EditorDraft,
-  "provider" | "model" | "thinkingOptionId" | "permissionId"
+  "harnessId" | "model" | "reasoningId" | "permissionId"
 >;
 
 interface FieldOption {
@@ -32,8 +32,8 @@ export function reasoningFieldOptions(
   harness: HarnessCatalogEntry | null,
 ): FieldOption[] {
   const options = withSelected(
-    draftModel(draft, harness)?.thinkingOptions ?? [],
-    draft.thinkingOptionId,
+    draftModel(draft, harness)?.reasoningOptions ?? [],
+    draft.reasoningId,
     (id) => ({ id, label: id }),
   );
   return [
@@ -49,7 +49,7 @@ export function permissionsFieldOptions(
   draft: HarnessDraft,
   harness: HarnessCatalogEntry | null,
 ): FieldOption[] {
-  const options = withSelected(harness?.modes ?? [], draft.permissionId, (id) => ({
+  const options = withSelected(harness?.permissions ?? [], draft.permissionId, (id) => ({
     id,
     label: id,
   }));

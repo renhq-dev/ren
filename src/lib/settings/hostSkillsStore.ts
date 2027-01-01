@@ -17,8 +17,8 @@ export function describeSkillHarnesses(
   catalog: readonly HarnessCatalogEntry[],
 ): string {
   const labels = catalog
-    .filter((entry) => skill.providers.includes(entry.provider))
-    .map((entry) => formatHarnessLabel(entry.provider, entry.label));
+    .filter((entry) => skill.providers.includes(entry.harnessId))
+    .map((entry) => formatHarnessLabel(entry.harnessId, entry.label));
   return labels.length > 0
     ? i18n().format.list(labels, { type: "unit", style: "short" })
     : t("settings.skills.none");

@@ -11,13 +11,13 @@ import type { Profile } from "../harnesses/profiles";
 
 interface EditorSnapshot {
   name: string;
-  provider: string;
+  harnessId: string;
   model: string;
-  thinkingOptionId: string;
+  reasoningId: string;
   permissionId: string;
   options: Record<string, unknown>;
   notes: string;
-  systemPrompt: string;
+  instructions: string;
 }
 
 export interface EditorDraft extends EditorSnapshot {
@@ -31,10 +31,10 @@ export function profileHarnesses(
   catalog: readonly HarnessCatalogEntry[],
   harnessId: string | null,
 ): readonly HarnessCatalogEntry[] {
-  if (!harnessId || catalog.some((entry) => entry.provider === harnessId)) return catalog;
+  if (!harnessId || catalog.some((entry) => entry.harnessId === harnessId)) return catalog;
   return [
     ...catalog,
-    { provider: harnessId, label: formatHarnessLabel(harnessId), models: [], modes: [] },
+    { harnessId, label: formatHarnessLabel(harnessId), models: [], permissions: [] },
   ];
 }
 
@@ -52,7 +52,7 @@ export function profileOptionsTarget(
   harness: HarnessCatalogEntry | null,
 ): string | null {
   const model = draft.model || pickDefaultModel(harness?.models ?? [])?.id || "";
-  return model ? `${draft.provider}/${model}` : null;
+  return model ? `${draft.harnessId}/${model}` : null;
 }
 
 export function withSelected<T extends { id: string }>(
@@ -67,8 +67,8 @@ function harnessDefaults(entry: HarnessCatalogEntry | null) {
   const model = entry ? pickDefaultModel(entry.models) : null;
   return {
     model: model?.id ?? "",
-    thinkingOptionId: resolveModelReasoningOption(model, null) ?? "",
-    permissionId: entry?.defaultModeId ?? entry?.modes[0]?.id ?? "",
+    reasoningId: resolveModelReasoningOption(model, null) ?? "",
+    permissionId: entry?.defaultPermissionId ?? entry?.permissions[0]?.id ?? "",
   };
 }
 
@@ -76,11 +76,11 @@ export function blankProfileDraft(catalog: readonly HarnessCatalogEntry[]): Edit
   const first = catalog.at(0) ?? null;
   const initial: EditorSnapshot = {
     name: "",
-    provider: first?.provider ?? FALLBACK_HARNESS,
+    harnessId: first?.harnessId ?? FALLBACK_HARNESS,
     ...harnessDefaults(first),
     options: {},
     notes: "",
-    systemPrompt: "",
+    instructions: "",
   };
   return { ...initial, options: {}, original: null, initial };
 }
@@ -88,13 +88,13 @@ export function blankProfileDraft(catalog: readonly HarnessCatalogEntry[]): Edit
 export function profileDraft(profile: Profile): EditorDraft {
   const initial: EditorSnapshot = {
     name: profile.name,
-    provider: profile.provider,
+    harnessId: profile.harnessId,
     model: profile.model ?? "",
-    thinkingOptionId: profile.thinkingOptionId ?? "",
-    permissionId: profile.modeId ?? "",
+    reasoningId: profile.reasoningId ?? "",
+    permissionId: profile.permissionId ?? "",
     options: profile.options ? { ...profile.options } : {},
     notes: profile.notes ?? "",
-    systemPrompt: profile.systemPrompt ?? "",
+    instructions: profile.instructions ?? "",
   };
   return {
     ...initial,
@@ -116,12 +116,12 @@ export function isDraftDirty(draft: EditorDraft | null): boolean {
   const init = draft.initial;
   return (
     draft.name !== init.name ||
-    draft.provider !== init.provider ||
+    draft.harnessId !== init.harnessId ||
     draft.model !== init.model ||
-    draft.thinkingOptionId !== init.thinkingOptionId ||
+    draft.reasoningId !== init.reasoningId ||
     draft.permissionId !== init.permissionId ||
     draft.notes !== init.notes ||
-    draft.systemPrompt !== init.systemPrompt ||
+    draft.instructions !== init.instructions ||
     optionsKey(draft.options) !== optionsKey(init.options)
   );
 }
@@ -131,8 +131,8 @@ export function selectDraftHarness(
   harnessId: string,
   entry: HarnessCatalogEntry | null,
 ): EditorDraft {
-  if (draft.provider === harnessId) return draft;
-  const prevParent = resolveParentHarness(draft.provider) ?? draft.provider.trim().toLowerCase();
+  if (draft.harnessId === harnessId) return draft;
+  const prevParent = resolveParentHarness(draft.harnessId) ?? draft.harnessId.trim().toLowerCase();
   const nextParent = resolveParentHarness(harnessId) ?? harnessId.trim().toLowerCase();
   if (prevParent && prevParent === nextParent) {
     const keptModel =
@@ -142,25 +142,25 @@ export function selectDraftHarness(
     const resolvedModel = keptModel
       ? (entry?.models.find((m) => m.id === keptModel) ?? null)
       : pickDefaultModel(entry?.models ?? []);
-    const keptReasoning = !draft.thinkingOptionId
+    const keptReasoning = !draft.reasoningId
       ? ""
       : !entry
-        ? draft.thinkingOptionId
-        : (resolveModelReasoningOption(resolvedModel, draft.thinkingOptionId) ?? "");
+        ? draft.reasoningId
+        : (resolveModelReasoningOption(resolvedModel, draft.reasoningId) ?? "");
     const keptPermissions =
-      !draft.permissionId || !entry || entry.modes.some((m) => m.id === draft.permissionId)
+      !draft.permissionId || !entry || entry.permissions.some((m) => m.id === draft.permissionId)
         ? draft.permissionId
-        : (entry.defaultModeId ?? entry.modes.at(0)?.id ?? "");
+        : (entry.defaultPermissionId ?? entry.permissions.at(0)?.id ?? "");
     return {
       ...draft,
-      provider: harnessId,
+      harnessId,
       model: keptModel,
-      thinkingOptionId: keptReasoning,
+      reasoningId: keptReasoning,
       permissionId: keptPermissions,
       options: keptModel === draft.model ? { ...draft.options } : {},
     };
   }
-  return { ...draft, provider: harnessId, ...harnessDefaults(entry), options: {} };
+  return { ...draft, harnessId, ...harnessDefaults(entry), options: {} };
 }
 
 export function selectDraftModel(
@@ -172,10 +172,10 @@ export function selectDraftModel(
   const next = modelId
     ? (harness?.models.find((m) => m.id === modelId) ?? null)
     : pickDefaultModel(harness?.models ?? []);
-  const reasoningId = draft.thinkingOptionId
-    ? (resolveModelReasoningOption(next, draft.thinkingOptionId) ?? "")
+  const reasoningId = draft.reasoningId
+    ? (resolveModelReasoningOption(next, draft.reasoningId) ?? "")
     : "";
-  return { ...draft, model: modelId, thinkingOptionId: reasoningId };
+  return { ...draft, model: modelId, reasoningId };
 }
 
 export function setDraftOption(draft: EditorDraft, key: string, value: unknown): EditorDraft {
@@ -199,20 +199,20 @@ export function profileUpsertInput(draft: EditorDraft): ProfileInput | null {
   const options = Object.entries(draft.options).filter(([, v]) => v !== undefined && v !== null);
   const trimmed = (value: string) => value.trim() || undefined;
   const model = trimmed(draft.model);
-  const modeId = trimmed(draft.permissionId);
-  const thinkingOptionId = trimmed(draft.thinkingOptionId);
+  const permissionId = trimmed(draft.permissionId);
+  const reasoningId = trimmed(draft.reasoningId);
   const notes = trimmed(draft.notes);
-  const systemPrompt = trimmed(draft.systemPrompt);
+  const instructions = trimmed(draft.instructions);
   return {
     ...(draft.original ? { id: draft.original.id } : {}),
     name,
-    provider: draft.provider,
+    harnessId: draft.harnessId,
     ...(model !== undefined ? { model } : {}),
-    ...(modeId !== undefined ? { modeId } : {}),
-    ...(thinkingOptionId !== undefined ? { thinkingOptionId } : {}),
+    ...(permissionId !== undefined ? { permissionId } : {}),
+    ...(reasoningId !== undefined ? { reasoningId } : {}),
     ...(options.length > 0 ? { options: Object.fromEntries(options) } : {}),
     ...(notes !== undefined ? { notes } : {}),
-    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
+    ...(instructions !== undefined ? { instructions } : {}),
   };
 }
 
@@ -223,7 +223,7 @@ export function savedProfileId(
 ): string | null {
   return (
     draft.original?.id ??
-    saved.find((p) => p.name === input.name && p.provider === input.provider)?.id ??
+    saved.find((p) => p.name === input.name && p.harnessId === input.harnessId)?.id ??
     null
   );
 }

@@ -162,7 +162,7 @@ export function buildProjectDefaultOptions(input: {
     { value: "", label: t("settings.projects.default.lastUsed") },
   ];
   for (const profile of input.profiles) {
-    const accountLabel = resolveAccountTag(profile.provider, input.accounts, disabled);
+    const accountLabel = resolveAccountTag(profile.harnessId, input.accounts, disabled);
     options.push({
       value: profile.id,
       label: profile.name,

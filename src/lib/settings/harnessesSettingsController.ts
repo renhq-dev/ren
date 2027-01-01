@@ -110,7 +110,7 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
   let viewEl: HTMLDivElement | undefined;
   const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
   const { store } = options;
-  const harnessId = () => options.harness().provider;
+  const harnessId = () => options.harness().harnessId;
   const detail = () => store.details().get(harnessId());
   const phase = () => store.phases().get(harnessId());
   const slow = createDelayedPending(() => phase() === "updating");
@@ -271,14 +271,14 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
   const harnesses = () => grouped().topLevel;
   const accountsByParent = () => grouped().accountsByParent;
   const placement = (harness: Harness) =>
-    placeHarness(harness, store.details().get(harness.provider));
+    placeHarness(harness, store.details().get(harness.harnessId));
   const rawListed = createMemo(() => harnesses().filter((h) => placement(h) === "list"));
   const pinnedListedIds = createMemo((prev: readonly string[] = []) =>
     reconcilePinnedHarnesses(prev, harnesses(), rawListed()),
   );
   const listedIds = createMemo(() => new Set(pinnedListedIds()));
   const listed = createMemo(() => {
-    const byId = new Map(harnesses().map((h) => [h.provider, h]));
+    const byId = new Map(harnesses().map((h) => [h.harnessId, h]));
     return pinnedListedIds()
       .map((id) => byId.get(id))
       .filter((h): h is Harness => h !== undefined);
@@ -287,30 +287,30 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
   const disabledCount = createMemo(() => rawListed().filter((h) => !h.enabled).length);
   const hosted = createMemo<readonly HostAddHarness[]>(() =>
     harnesses().flatMap((h) => {
-      if (listedIds().has(h.provider)) return [];
+      if (listedIds().has(h.harnessId)) return [];
       const where = placement(h);
       if (where === "list") return [];
       return [
         {
-          harnessId: h.provider,
+          harnessId: h.harnessId,
           label: h.label,
           description: h.description,
           placement: where,
-          installUrl: harnessInstallUrl(h, store.details().get(h.provider)),
+          installUrl: harnessInstallUrl(h, store.details().get(h.harnessId)),
           iconSvg: h.iconSvg,
         },
       ];
     }),
   );
-  const find = (harnessId: string) => harnesses().find((h) => h.provider === harnessId);
+  const find = (harnessId: string) => harnesses().find((h) => h.harnessId === harnessId);
   const isListed = (harnessId: string) => listedIds().has(harnessId);
   const openHarness = createMemo<Harness | null>((previous) => {
     const current = page();
     if (current.kind !== "harness") return null;
-    if (!store.harnesses() && previous?.provider === current.harnessId) return previous;
+    if (!store.harnesses() && previous?.harnessId === current.harnessId) return previous;
     return find(current.harnessId) ?? null;
   });
-  const openHarnessId = createMemo(() => openHarness()?.provider ?? null);
+  const openHarnessId = createMemo(() => openHarness()?.harnessId ?? null);
   const loadProblem = () => {
     const loadError = store.loadError();
     return loadError

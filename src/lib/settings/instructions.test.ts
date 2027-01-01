@@ -22,32 +22,32 @@ import { makeModel } from "../../test/builders";
 
 const catalog: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
     models: [makeModel("claude-opus-5-5", "Opus 5.5"), makeModel("claude-fable-5-2", "Fable 5.2")],
-    modes: [],
+    permissions: [],
   },
   {
-    provider: "claude-work",
+    harnessId: "claude-work",
     label: "Claude Code (work)",
-    parentProvider: "claude",
+    parentHarnessId: "claude",
     models: [makeModel("claude-opus-5-5", "Opus 5.5")],
-    modes: [],
+    permissions: [],
   },
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
     models: [
       makeModel("claude-opus-5-5", "Claude Opus 5.5"),
       makeModel("orchestrator", "Orchestrator"),
     ],
-    modes: [],
+    permissions: [],
   },
   {
-    provider: "codex",
+    harnessId: "codex",
     label: "Codex",
     models: [makeModel("gpt-6.3-astra", "GPT-6.3 Astra")],
-    modes: [],
+    permissions: [],
   },
 ];
 const file = (o: Partial<InstructionsFile> = {}): InstructionsFile => ({
@@ -123,13 +123,13 @@ describe("instructions contract", () => {
     });
     const states = (
       source: typeof stored,
-      current: { provider: string; model: string },
+      current: { harnessId: string; model: string },
       applied: { provider: string; at: string } | null,
     ) => instructionsLayerStates(source, current, applied, catalog).map((l) => l.state);
-    const opus = { provider: "claude", model: "claude-opus-5-5" };
+    const opus = { harnessId: "claude", model: "claude-opus-5-5" };
     const edited = file({ ...stored, harnesses: { claude: { text: "New", updatedAt: at(9) } } });
     expect(
-      states(stored, { ...opus, provider: "claude-work" }, { provider: "claude-work", at: at(5) }),
+      states(stored, { ...opus, harnessId: "claude-work" }, { provider: "claude-work", at: at(5) }),
     ).toEqual(["live", "live"]);
     expect(states(edited, opus, { provider: "claude", at: at(5) })).toEqual([
       "after-reload",

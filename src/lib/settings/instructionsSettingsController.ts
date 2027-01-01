@@ -185,8 +185,8 @@ export function createInstructionsSettingsController(props: InstructionsSettings
     () =>
       new Map(
         props.harnessCatalog.map((entry) => [
-          entry.provider,
-          formatHarnessLabel(entry.provider, entry.label),
+          entry.harnessId,
+          formatHarnessLabel(entry.harnessId, entry.label),
         ]),
       ),
   );

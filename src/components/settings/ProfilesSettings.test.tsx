@@ -34,7 +34,7 @@ describe("ProfilesSettings stale load banner", () => {
           connState="connected"
           defaultCwd="/Users/me"
           profiles={fakeProfiles({
-            list: () => [{ id: "p1", name: "Review", provider: "claude", model: "opus" }],
+            list: () => [{ id: "p1", name: "Review", harnessId: "claude", model: "opus" }],
             loaded: () => false,
             error: () => "Couldn't load profiles. Request timed out.",
           })}
@@ -65,21 +65,26 @@ describe("ProfilesSettings stale load banner", () => {
               {
                 id: "p1",
                 name: "Remote Opus",
-                provider: "claude-remote",
+                harnessId: "claude-remote",
                 model: "claude-opus-5-5",
               },
-              { id: "p2", name: "Disabled Base", provider: "claude", model: "claude-opus-5-5" },
+              { id: "p2", name: "Disabled Base", harnessId: "claude", model: "claude-opus-5-5" },
             ],
           })}
           harnessCatalog={[
             {
-              provider: "claude-remote",
+              harnessId: "claude-remote",
               label: "Claude Code (Remote)",
-              parentProvider: "claude",
+              parentHarnessId: "claude",
               models: [
-                { id: "claude-opus-5-5", label: "Opus 5.5", isDefault: true, thinkingOptions: [] },
+                {
+                  id: "claude-opus-5-5",
+                  label: "Opus 5.5",
+                  isDefault: true,
+                  reasoningOptions: [],
+                },
               ],
-              modes: [],
+              permissions: [],
             },
           ]}
           alternateAccounts={[
@@ -105,9 +110,9 @@ describe("ProfilesSettings stale load banner", () => {
 describe("ProfilesSettings Edit mode and reorder handles", () => {
   it("gates grip handles behind Edit mode, locks handles when offline, and keeps row clicks and step moves working", async () => {
     const initial: Profile[] = [
-      { id: "p1", name: "Alpha", provider: "claude", model: "opus" },
-      { id: "p2", name: "Beta", provider: "codex", model: "gpt" },
-      { id: "p3", name: "Gamma", provider: "antigravity", model: "gemini" },
+      { id: "p1", name: "Alpha", harnessId: "claude", model: "opus" },
+      { id: "p2", name: "Beta", harnessId: "codex", model: "gpt" },
+      { id: "p3", name: "Gamma", harnessId: "antigravity", model: "gemini" },
     ];
     const [profiles, setProfiles] = createSignal(initial);
     const [connState, setConnState] = createSignal<"connected" | "reconnecting">("connected");

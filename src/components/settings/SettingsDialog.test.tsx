@@ -44,7 +44,7 @@ const systemStore = fakeStore({
 const harnessStore = fakeStore({
   harnesses: () => [
     {
-      provider: "claude",
+      harnessId: "claude",
       label: "Claude",
       status: "ready",
       enabled: true,
@@ -91,10 +91,10 @@ const profile = (id: string) =>
   ({
     id,
     name: id,
-    provider: "claude",
+    harnessId: "claude",
     model: "opus",
     notes: "",
-    systemPrompt: "",
+    instructions: "",
     options: {},
   }) as unknown as Profile;
 const client = {
@@ -115,7 +115,7 @@ const client = {
   schedules: {
     scheduleList: async () => ({ schedules: [], error: null }),
   },
-  providers: {},
+  harnesses: {},
 } as unknown as RenDaemonClient;
 
 const STORED_SCHEDULE = {
@@ -819,7 +819,7 @@ describe("SettingsDialog", () => {
         refreshProjects: () => {},
       },
       schedules: client.schedules,
-      providers: { subscribe: () => () => {} },
+      harnesses: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
 
     const { hostPool, setPeerOnline } = makeTogglePool(peerClient);
@@ -933,7 +933,7 @@ describe("SettingsDialog", () => {
     const peerClient = {
       projects: client.projects,
       schedules: client.schedules,
-      providers: { subscribe: () => () => {} },
+      harnesses: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
     const { settings } = await open(
       false,
@@ -958,7 +958,7 @@ describe("SettingsDialog", () => {
     const peerClient = {
       projects: client.projects,
       schedules: client.schedules,
-      providers: { subscribe: () => () => {} },
+      harnesses: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
     const { settings } = await open(true, "projects", {
       daemon: {
@@ -982,7 +982,7 @@ describe("SettingsDialog", () => {
     const peerClient = {
       projects: client.projects,
       schedules: client.schedules,
-      providers: { subscribe: () => () => {} },
+      harnesses: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
     const basePool = makePool(peerClient, () => true);
     await open(false, "projects", {
@@ -1003,7 +1003,7 @@ describe("SettingsDialog", () => {
     const routed = { ...client };
     const peer = {
       ...client,
-      providers: { subscribe: () => () => {} },
+      harnesses: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
     const stores = new Map<RenDaemonClient, object>();
     systemStoreFor = (owner) => {
@@ -1028,7 +1028,7 @@ describe("SettingsDialog", () => {
       return store;
     };
     const primaryCatalog = [
-      { provider: "claude", label: "Claude", models: [{ id: "opus", label: "Opus 5.5" }] },
+      { harnessId: "claude", label: "Claude", models: [{ id: "opus", label: "Opus 5.5" }] },
     ] as unknown as HarnessCatalogEntry[];
     await open(false, "general", {
       selectedHostId: "srv_gpu",
@@ -1049,7 +1049,7 @@ describe("SettingsDialog", () => {
     const peerClient = {
       projects: client.projects,
       schedules: client.schedules,
-      providers: { subscribe: () => () => {} },
+      harnesses: { subscribe: () => () => {} },
     } as unknown as RenDaemonClient;
     const { hostPool, setPeerOnline } = makeTogglePool(peerClient);
     await open(false, "projects", {

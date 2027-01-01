@@ -32,15 +32,15 @@ function setup(saved: Record<string, unknown> = {}) {
   const result = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [editor, setEditor] = createSignal<EditorDraft | null>(
-      profileDraft({ id: "p", name: "P", provider: "claude", model: "opus", options: saved }),
+      profileDraft({ id: "p", name: "P", harnessId: "claude", model: "opus", options: saved }),
     );
     const [connected, setConnected] = createSignal(true);
     const target = createMemo(() => {
       const cur = editor();
-      return cur?.model ? `${cur.provider}/${cur.model}` : null;
+      return cur?.model ? `${cur.harnessId}/${cur.model}` : null;
     });
     const options = createProfileOptions({
-      client: () => ({ providers: { listControls } }) as never,
+      client: () => ({ harnesses: { listControls } }) as never,
       connected,
       cwd: () => "/ren",
       target,
@@ -206,7 +206,7 @@ describe("createProfileOptions", () => {
     await must(requests[0]).settle({ controls: [toggle("fast_mode")] });
     options.reset();
     flush();
-    edit((cur) => ({ ...cur, provider: "codex", model: "gpt", options: { fast_mode: true } }));
+    edit((cur) => ({ ...cur, harnessId: "codex", model: "gpt", options: { fast_mode: true } }));
     expect(keys()).toEqual([]);
     await must(requests[1]).settle({ controls: [toggle("web")] });
     expect(editor()?.options).toEqual({ fast_mode: true });

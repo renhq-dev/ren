@@ -17,42 +17,42 @@ import {
 import type { Profile } from "../harnesses/profiles";
 
 const claude: HarnessCatalogEntry = {
-  provider: "claude",
+  harnessId: "claude",
   label: "Claude",
-  defaultModeId: "default",
+  defaultPermissionId: "default",
   models: [
     {
       id: "opus",
       label: "Opus",
       isDefault: true,
-      thinkingOptions: [
+      reasoningOptions: [
         { id: "high", label: "High" },
         { id: "low", label: "Low" },
       ],
-      defaultThinkingOptionId: "high",
+      defaultReasoningId: "high",
     },
-    { id: "haiku", label: "Haiku", thinkingOptions: [{ id: "low", label: "Low" }] },
+    { id: "haiku", label: "Haiku", reasoningOptions: [{ id: "low", label: "Low" }] },
   ],
-  modes: [
+  permissions: [
     { id: "plan", label: "Plan" },
     { id: "default", label: "Default" },
   ],
 };
 
 const codex: HarnessCatalogEntry = {
-  provider: "codex",
+  harnessId: "codex",
   label: "Codex",
-  models: [{ id: "gpt", label: "GPT", thinkingOptions: [] }],
-  modes: [{ id: "auto", label: "Auto" }],
+  models: [{ id: "gpt", label: "GPT", reasoningOptions: [] }],
+  permissions: [{ id: "auto", label: "Auto" }],
 };
 
 const saved: Profile = {
   id: "opus-extra",
   name: "Opus Extra",
-  provider: "claude",
+  harnessId: "claude",
   model: "opus",
-  thinkingOptionId: "high",
-  modeId: "plan",
+  reasoningId: "high",
+  permissionId: "plan",
   options: { fast_mode: true, retired: "x" },
   notes: "Big jobs",
 };
@@ -62,16 +62,16 @@ describe("profile editor drafts", () => {
     const draft = blankProfileDraft([claude, codex]);
     expect(draft).toMatchObject({
       name: "",
-      provider: "claude",
+      harnessId: "claude",
       model: "opus",
-      thinkingOptionId: "high",
+      reasoningId: "high",
       permissionId: "default",
       original: null,
     });
     expect(draft.options).not.toBe(draft.initial.options);
     expect(isDraftDirty(draft)).toBe(false);
     expect(blankProfileDraft([])).toMatchObject({
-      provider: "antigravity",
+      harnessId: "antigravity",
       model: "",
       permissionId: "",
     });
@@ -94,7 +94,7 @@ describe("profile editor drafts", () => {
       false,
     );
     expect(isDraftDirty({ ...draft, name: "Opus" })).toBe(true);
-    expect(isDraftDirty({ ...draft, systemPrompt: "Be brief" })).toBe(true);
+    expect(isDraftDirty({ ...draft, instructions: "Be brief" })).toBe(true);
   });
 
   it("keeps an explicit false for a toggle and deletes a select set back to Harness default", () => {
@@ -110,9 +110,9 @@ describe("profile editor drafts", () => {
     const draft = profileDraft(saved);
     expect(selectDraftHarness(draft, "claude", claude)).toBe(draft);
     expect(selectDraftHarness(draft, "codex", codex)).toMatchObject({
-      provider: "codex",
+      harnessId: "codex",
       model: "gpt",
-      thinkingOptionId: "",
+      reasoningId: "",
       permissionId: "auto",
       options: {},
     });
@@ -121,19 +121,17 @@ describe("profile editor drafts", () => {
   it("keeps a reasoning pick the new model offers, and falls back to its default otherwise", () => {
     const draft = profileDraft(saved);
     expect(selectDraftModel(draft, "opus", claude)).toBe(draft);
-    expect(
-      selectDraftModel({ ...draft, thinkingOptionId: "low" }, "haiku", claude).thinkingOptionId,
-    ).toBe("low");
+    expect(selectDraftModel({ ...draft, reasoningId: "low" }, "haiku", claude).reasoningId).toBe(
+      "low",
+    );
     expect(selectDraftModel(draft, "haiku", claude)).toMatchObject({
       model: "haiku",
-      thinkingOptionId: "low",
+      reasoningId: "low",
     });
-    expect(
-      selectDraftModel({ ...draft, thinkingOptionId: "" }, "haiku", claude).thinkingOptionId,
-    ).toBe("");
+    expect(selectDraftModel({ ...draft, reasoningId: "" }, "haiku", claude).reasoningId).toBe("");
     expect(selectDraftModel({ ...draft, model: "haiku" }, "", claude)).toMatchObject({
       model: "",
-      thinkingOptionId: "high",
+      reasoningId: "high",
     });
   });
 
@@ -153,13 +151,17 @@ describe("profile editor drafts", () => {
   it("adds an unknown saved harness and keeps an unknown saved pick selectable", () => {
     expect(profileHarnesses([claude], "claude")).toEqual([claude]);
     expect(profileHarnesses([claude], "gemini").at(-1)).toMatchObject({
-      provider: "gemini",
+      harnessId: "gemini",
       models: [],
     });
-    const modes = withSelected(claude.modes, "yolo", (id) => ({ id, label: id }));
-    expect(modes.map((m) => m.id)).toEqual(["plan", "default", "yolo"]);
-    expect(withSelected(claude.modes, "plan", (id) => ({ id, label: id }))).toBe(claude.modes);
-    expect(withSelected(claude.modes, "", (id) => ({ id, label: id }))).toBe(claude.modes);
+    const permissions = withSelected(claude.permissions, "yolo", (id) => ({ id, label: id }));
+    expect(permissions.map((m) => m.id)).toEqual(["plan", "default", "yolo"]);
+    expect(withSelected(claude.permissions, "plan", (id) => ({ id, label: id }))).toBe(
+      claude.permissions,
+    );
+    expect(withSelected(claude.permissions, "", (id) => ({ id, label: id }))).toBe(
+      claude.permissions,
+    );
   });
 });
 
@@ -169,18 +171,18 @@ describe("profile save input", () => {
       ...profileDraft(saved),
       name: "  Opus Extra  ",
       notes: "   ",
-      systemPrompt: " Be brief ",
+      instructions: " Be brief ",
       permissionId: "",
       options: { fast_mode: false, gone: null, unset: undefined },
     };
     expect(profileUpsertInput(draft)).toEqual({
       id: "opus-extra",
       name: "Opus Extra",
-      provider: "claude",
+      harnessId: "claude",
       model: "opus",
-      thinkingOptionId: "high",
+      reasoningId: "high",
       options: { fast_mode: false },
-      systemPrompt: "Be brief",
+      instructions: "Be brief",
     });
     expect(profileUpsertInput({ ...draft, name: "  " })).toBeNull();
   });
@@ -189,7 +191,7 @@ describe("profile save input", () => {
     const draft = { ...blankProfileDraft([claude]), name: "Quick" };
     const input = profileUpsertInput(draft)!;
     expect(input).not.toHaveProperty("id");
-    const list: Profile[] = [saved, { id: "quick", name: "Quick", provider: "claude" }];
+    const list: Profile[] = [saved, { id: "quick", name: "Quick", harnessId: "claude" }];
     expect(savedProfileId(draft, input, list)).toBe("quick");
     expect(savedProfileId(draft, input, [saved])).toBeNull();
     const edited = profileDraft(saved);

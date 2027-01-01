@@ -386,9 +386,9 @@ export function pickModel(
   if (known) return known;
   if (!previous?.thinkingOptionId) return next;
   const offered = catalog
-    .find((entry) => entry.provider === next.provider)
+    .find((entry) => entry.harnessId === next.provider)
     ?.models.find((model) => model.id === next.model)
-    ?.thinkingOptions.some((option) => option.id === previous.thinkingOptionId);
+    ?.reasoningOptions.some((option) => option.id === previous.thinkingOptionId);
   return offered ? { ...next, thinkingOptionId: previous.thinkingOptionId } : next;
 }
 

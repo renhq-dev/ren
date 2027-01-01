@@ -23,13 +23,13 @@ describe("ProfileEditor", () => {
   it("keeps Notes and Instructions above async harness options when controls resolve or fail", () => {
     const snapshot = {
       name: "Review",
-      provider: "claude",
+      harnessId: "claude",
       model: "",
-      thinkingOptionId: "",
+      reasoningId: "",
       permissionId: "",
       options: {},
       notes: "",
-      systemPrompt: "",
+      instructions: "",
     };
     const [draft, setDraft] = createSignal<EditorDraft>({
       original: null,
@@ -60,10 +60,10 @@ describe("ProfileEditor", () => {
           draft={draft}
           harnessCatalog={[
             {
-              provider: "claude",
+              harnessId: "claude",
               label: "Claude Code",
-              models: [{ id: "opus", label: "Opus", isDefault: true, thinkingOptions: [] }],
-              modes: [],
+              models: [{ id: "opus", label: "Opus", isDefault: true, reasoningOptions: [] }],
+              permissions: [],
             },
           ]}
           harnessOptions={harnessOptions}
@@ -122,13 +122,13 @@ describe("ProfileEditor", () => {
   it("keeps Create enabled for blank new profiles and validates the name inline on submit", () => {
     const snapshot = {
       name: "",
-      provider: "claude",
+      harnessId: "claude",
       model: "",
-      thinkingOptionId: "",
+      reasoningId: "",
       permissionId: "",
       options: {},
       notes: "",
-      systemPrompt: "",
+      instructions: "",
     };
     const [draft, setDraft] = createSignal<EditorDraft>({
       ...snapshot,
@@ -141,7 +141,9 @@ describe("ProfileEditor", () => {
       return (
         <ProfileEditor
           draft={draft}
-          harnessCatalog={[{ provider: "claude", label: "Claude Code", models: [], modes: [] }]}
+          harnessCatalog={[
+            { harnessId: "claude", label: "Claude Code", models: [], permissions: [] },
+          ]}
           harnessOptions={{
             available: () => [],
             defaults: () => ({}),

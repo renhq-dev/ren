@@ -8,7 +8,7 @@ import { fakeStore, mountSettings, type MountedSettings } from "./settingsTrail.
 const off = { enabled: false, status: "unavailable" as const, error: null, modelCount: 0 };
 const builtIns: Harness[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude",
     status: "ready",
     enabled: true,
@@ -16,7 +16,7 @@ const builtIns: Harness[] = [
     modelCount: 2,
   },
   {
-    provider: "copilot",
+    harnessId: "copilot",
     label: "Copilot",
     status: "unavailable",
     enabled: true,
@@ -24,15 +24,20 @@ const builtIns: Harness[] = [
     modelCount: 0,
   },
   {
-    provider: "cursor",
+    harnessId: "cursor",
     label: "Cursor",
     status: "unavailable",
     enabled: true,
     error: null,
     modelCount: 0,
   },
-  { provider: "omp", label: "Oh My Pi", ...off, description: "Coding agent with native approvals" },
-  { provider: "opencode", label: "OpenCode", ...off },
+  {
+    harnessId: "omp",
+    label: "Oh My Pi",
+    ...off,
+    description: "Coding agent with native approvals",
+  },
+  { harnessId: "opencode", label: "OpenCode", ...off },
 ];
 const notInstalled = (installUrl?: string): HarnessDetail => ({
   installation: { installUrl, inspection: { status: "not_installed" } },
@@ -52,7 +57,7 @@ const baseDetails = () =>
     ],
   ]);
 const qwen: Harness = {
-  provider: "qwen-code",
+  harnessId: "qwen-code",
   label: "Qwen Code",
   status: "ready",
   enabled: true,
@@ -72,15 +77,15 @@ const [addedStatus, setAddedStatus] = createRoot(() => createSignal<Harness["sta
 const addHarness = vi.fn(async (entry: AcpCatalogEntry) => {
   setHarnessList([
     ...builtIns,
-    { ...qwen, provider: entry.id, label: entry.title, status: untrack(addedStatus) },
+    { ...qwen, harnessId: entry.id, label: entry.title, status: untrack(addedStatus) },
   ]);
   setAcpIds((prev) => new Set([...prev, entry.id]));
   return { ok: true as const };
 });
-const removeHarness = vi.fn(async (provider: string, _label: string) => {
-  setRemoving(provider);
-  setHarnessList((prev) => prev.filter((h) => h.provider !== provider));
-  setAcpIds((prev) => new Set([...prev].filter((id) => id !== provider)));
+const removeHarness = vi.fn(async (harnessId: string, _label: string) => {
+  setRemoving(harnessId);
+  setHarnessList((prev) => prev.filter((h) => h.harnessId !== harnessId));
+  setAcpIds((prev) => new Set([...prev].filter((id) => id !== harnessId)));
   setRemoving(null);
   return true;
 });
@@ -94,7 +99,7 @@ const harnessStore = fakeStore({
   removingAccounts: () => new Set(),
   accountStates: () => new Map(),
   defaultConfigDirs: () => new Map(),
-  addedHarnessIds: () => new Set([...harnessList().map((h) => h.provider), ...acpIds()]),
+  addedHarnessIds: () => new Set([...harnessList().map((h) => h.harnessId), ...acpIds()]),
   isAcpHarness: (p: string) => acpIds().has(p),
   addingHarness: () => null,
   removingHarness: removing,
@@ -151,7 +156,7 @@ const typeQuery = (s: MountedSettings, text: string) => {
 
 describe("Add & Remove harness", () => {
   it("says no harnesses are installed when the host only knows built-ins it can't run", () => {
-    setHarnessList(builtIns.filter((h) => h.provider === "copilot" || h.provider === "omp"));
+    setHarnessList(builtIns.filter((h) => h.harnessId === "copilot" || h.harnessId === "omp"));
     flushSync();
     const s = mount();
     expect(listed(s)).toEqual([]);

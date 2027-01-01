@@ -77,7 +77,7 @@ export default function ProfilesSettings(props: ProfilesSettingsProps) {
     return cur
       ? profileOptionsTarget(
           cur,
-          props.harnessCatalog.find((h) => h.provider === cur.provider) ?? null,
+          props.harnessCatalog.find((h) => h.harnessId === cur.harnessId) ?? null,
         )
       : null;
   });

@@ -5,7 +5,7 @@ import { profileDraft, setDraftOption } from "./profileEditor";
 import { createProfileSession } from "./profileSession";
 import type { Profile } from "../harnesses/profiles";
 
-const saved: Profile = { id: "opus", name: "Opus", provider: "claude", model: "opus" };
+const saved: Profile = { id: "opus", name: "Opus", harnessId: "claude", model: "opus" };
 
 let dispose = () => {};
 
@@ -205,7 +205,7 @@ describe("createProfileSession", () => {
     session.edit((cur) => setDraftOption(cur, "fast", true));
     expect(session.discardConfirm()).toBeNull();
     expect(calls.resets).toBe(resets);
-    session.edit((cur) => ({ ...cur, provider: "codex" }));
+    session.edit((cur) => ({ ...cur, harnessId: "codex" }));
     expect(calls.resets).toBe(resets + 1);
   });
 
@@ -232,7 +232,7 @@ describe("createProfileSession", () => {
     openDirty();
     void session.save();
     expect(calls.upserts).toEqual([
-      { id: "opus", name: "Opus 2", provider: "claude", model: "opus" },
+      { id: "opus", name: "Opus 2", harnessId: "claude", model: "opus" },
     ]);
     await resolve([{ ...saved, name: "Opus 2" }]);
     expect(session.editor()).toBeNull();

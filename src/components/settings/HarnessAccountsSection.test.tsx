@@ -106,7 +106,7 @@ describe("HarnessAccountsSection live announcements", () => {
     const command = `CLAUDE_CONFIG_DIR=${account.configDir} CLAUDE_SECURESTORAGE_CONFIG_DIR=/store claude auth login`;
     setHarnesses([
       {
-        provider: account.id,
+        harnessId: account.id,
         label: account.label,
         enabled: true,
         status: "ready",

@@ -128,7 +128,7 @@ export function ProfileList(props: ProfileListProps) {
     return {
       profile,
       identity: resolveHarnessIdentity(
-        profile.provider,
+        profile.harnessId,
         props.harnessCatalog,
         props.alternateAccounts,
       ),
@@ -277,7 +277,7 @@ export function ProfileList(props: ProfileListProps) {
                 {(p, index) => {
                   const identity = createMemo(() =>
                     resolveHarnessIdentity(
-                      p().provider,
+                      p().harnessId,
                       props.harnessCatalog,
                       props.alternateAccounts,
                     ),
@@ -301,12 +301,12 @@ export function ProfileList(props: ProfileListProps) {
                       <ModelIcon
                         brand={resolveModelBrand(
                           p().model,
-                          p().provider,
+                          p().harnessId,
                           identity().parentHarnessByAccountId,
                         )}
                         label={resolveModelIconLabel(
                           props.harnessCatalog,
-                          p().provider,
+                          p().harnessId,
                           p().model ?? null,
                           identity().parentHarnessByAccountId,
                         )}
@@ -317,7 +317,7 @@ export function ProfileList(props: ProfileListProps) {
                         <span class={styles.titleLine}>
                           <span class={`${list.title} ${styles.name}`}>{p().name}</span>
                           <AccountTag label={identity().accountTag} />
-                          <Show when={p().systemPrompt}>
+                          <Show when={p().instructions}>
                             <Pill size="xs" tone="neutral">
                               {t("settings.nav.instructions")}
                             </Pill>
@@ -390,12 +390,12 @@ export function ProfileList(props: ProfileListProps) {
                   <ModelIcon
                     brand={resolveModelBrand(
                       ghost().profile.model,
-                      ghost().profile.provider,
+                      ghost().profile.harnessId,
                       ghost().identity.parentHarnessByAccountId,
                     )}
                     label={resolveModelIconLabel(
                       props.harnessCatalog,
-                      ghost().profile.provider,
+                      ghost().profile.harnessId,
                       ghost().profile.model ?? null,
                       ghost().identity.parentHarnessByAccountId,
                     )}
@@ -406,7 +406,7 @@ export function ProfileList(props: ProfileListProps) {
                     <span class={styles.titleLine}>
                       <span class={`${list.title} ${styles.name}`}>{ghost().profile.name}</span>
                       <AccountTag label={ghost().identity.accountTag} />
-                      <Show when={ghost().profile.systemPrompt}>
+                      <Show when={ghost().profile.instructions}>
                         <Pill size="xs" tone="neutral">
                           {t("settings.nav.instructions")}
                         </Pill>

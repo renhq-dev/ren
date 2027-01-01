@@ -21,22 +21,22 @@ import { mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
 const catalog: HarnessCatalogEntry[] = [
   {
-    provider: "claude",
+    harnessId: "claude",
     label: "Claude Code",
     models: [
-      { id: "claude-opus-5-5", label: "Opus 5.5", thinkingOptions: [] },
-      { id: "claude-fable-5-2", label: "Fable 5.2", thinkingOptions: [] },
+      { id: "claude-opus-5-5", label: "Opus 5.5", reasoningOptions: [] },
+      { id: "claude-fable-5-2", label: "Fable 5.2", reasoningOptions: [] },
     ],
-    modes: [],
+    permissions: [],
   },
   {
-    provider: "antigravity",
+    harnessId: "antigravity",
     label: "Antigravity",
     models: [
-      { id: "claude-opus-5-5", label: "Claude Opus 5.5", thinkingOptions: [] },
-      { id: "orchestrator", label: "Orchestrator", thinkingOptions: [] },
+      { id: "claude-opus-5-5", label: "Claude Opus 5.5", reasoningOptions: [] },
+      { id: "orchestrator", label: "Orchestrator", reasoningOptions: [] },
     ],
-    modes: [],
+    permissions: [],
   },
 ];
 const stamp = "2026-12-19T10:00:00.000Z";

@@ -173,12 +173,12 @@ describe("project settings", () => {
 
   it("builds project default options from profiles with account labels", () => {
     const catalog: HarnessCatalogEntry[] = [
-      { provider: "claude", label: "Claude Code", models: [], modes: [] },
-      { provider: "claude-work", label: "Claude Code (Work)", models: [], modes: [] },
-      { provider: "codex", label: "Codex", models: [], modes: [] },
+      { harnessId: "claude", label: "Claude Code", models: [], permissions: [] },
+      { harnessId: "claude-work", label: "Claude Code (Work)", models: [], permissions: [] },
+      { harnessId: "codex", label: "Codex", models: [], permissions: [] },
     ];
     const profiles: Profile[] = [
-      { id: "p-fast", name: "Work Fast", provider: "claude-work", model: "claude-sonnet-4-6" },
+      { id: "p-fast", name: "Work Fast", harnessId: "claude-work", model: "claude-sonnet-4-6" },
     ];
     const accounts = [
       {

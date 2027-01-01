@@ -241,7 +241,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                     <ModelIcon
                       brand={resolveModelBrand(
                         option.profile.model,
-                        option.profile.provider,
+                        option.profile.harnessId,
                         ctrl.parentHarnessByAccountId(),
                       )}
                       label={option.label}

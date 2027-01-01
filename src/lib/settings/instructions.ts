@@ -38,7 +38,7 @@ export const parentHarnessOf = (harnessId: string) =>
 
 const harnessGroups = (catalog: readonly HarnessCatalogEntry[]) =>
   groupCatalogByParent(catalog).map((group) => ({
-    provider: group.parentHarnessId,
+    harnessId: group.parentHarnessId,
     label: group.label,
     models: group.accounts.flatMap((account) => account.entry.models),
   }));
@@ -59,15 +59,15 @@ export function instructionsRowBrand(
 
 export function harnessRows(file: InstructionsFile, catalog: readonly HarnessCatalogEntry[]) {
   const groups = harnessGroups(catalog);
-  const known = new Set(groups.map((group) => group.provider));
+  const known = new Set(groups.map((group) => group.harnessId));
   const active: InstructionsRow[] = groups.map((group) => ({
     scope: "harness",
-    key: group.provider,
+    key: group.harnessId,
     label: group.label,
-    text: Object.hasOwn(file.harnesses, group.provider)
-      ? (file.harnesses[group.provider]?.text ?? "")
+    text: Object.hasOwn(file.harnesses, group.harnessId)
+      ? (file.harnesses[group.harnessId]?.text ?? "")
       : "",
-    harnesses: [group.provider],
+    harnesses: [group.harnessId],
   }));
   const missing: InstructionsRow[] = Object.entries(file.harnesses)
     .filter(([key, entry]) => !known.has(key) && entry.text.trim())
@@ -88,7 +88,7 @@ function harnessesRunning(
 ): string[] {
   return groups
     .filter((group) => group.models.some((model) => matches(model.id)))
-    .map((group) => group.provider);
+    .map((group) => group.harnessId);
 }
 
 function catalogModelLabel(groups: ReturnType<typeof harnessGroups>, modelId: string): string {
@@ -143,7 +143,7 @@ export function addableModels(
         text: "",
         harnesses: [],
       };
-      if (!row.harnesses.includes(group.provider)) row.harnesses.push(group.provider);
+      if (!row.harnesses.includes(group.harnessId)) row.harnesses.push(group.harnessId);
       rows.set(id, row);
     }
   }
@@ -194,7 +194,7 @@ export function draftInstructionsChip(
   if (!harnessId) return null;
   const model =
     modelId ??
-    catalog.find((entry) => entry.provider === harnessId)?.models.find((entry) => entry.isDefault)
+    catalog.find((entry) => entry.harnessId === harnessId)?.models.find((entry) => entry.isDefault)
       ?.id;
   const layers = instructionsLayers(file, harnessId, model ?? null, catalog);
   const label = instructionsChipLabel(layers);
@@ -208,7 +208,7 @@ export function harnessInstructionsSummary(
   harnessId: string,
 ): { names: string[]; count: number } {
   const parent = parentHarnessOf(harnessId);
-  const group = harnessGroups(catalog).find((entry) => entry.provider === parent);
+  const group = harnessGroups(catalog).find((entry) => entry.harnessId === parent);
   const names = [group?.label ?? formatHarnessLabel(parent)];
   let count = file?.harnesses[parent]?.text.trim() ? 1 : 0;
   const seen = new Set<string>();
@@ -228,18 +228,18 @@ export function harnessInstructionsSummary(
 
 export function instructionsLayerStates(
   file: InstructionsFile | null,
-  current: { provider: string; model: string | null },
+  current: { harnessId: string; model: string | null },
   applied: AppliedOpen | null,
   catalog: readonly HarnessCatalogEntry[] = [],
 ): Array<InstructionsLayerInfo & { state: LayerState }> {
-  const layers = instructionsLayers(file, current.provider, current.model, catalog);
+  const layers = instructionsLayers(file, current.harnessId, current.model, catalog);
   return layers.map((layer) => {
     const entry = file ? instructionsEntry(file, layer.scope, layer.key) : null;
     const live =
       !!applied &&
       !!entry &&
       entry.updatedAt <= applied.at &&
-      parentHarnessOf(applied.provider) === parentHarnessOf(current.provider);
+      parentHarnessOf(applied.provider) === parentHarnessOf(current.harnessId);
     return { ...layer, state: live ? "live" : "after-reload" };
   });
 }
