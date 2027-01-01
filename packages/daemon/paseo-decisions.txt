@@ -946,3 +946,4 @@ afd1d89fbb043c6bd46c1dd8012c51144a6ffb3b	take	fix(server): resolve ACP launches 
 2ef90993d8b7805335f4ab557ff7fc5645a46228	take	fix(codex): resume custom-provider threads on the agent's model (#15600)	Resume Codex custom-provider threads on the agent's model.
 2050caf3532b9d5297c497214f50a9c410f44ac6	take	fix(server): keep the process launcher source out of its command line (#15601)	Keep process launcher worker source out of process command line.
 37f8f3c4deb8ff1f5227aa3055835eb74ef4ae89	adapt	fix(server): rewind an agent whose idle runtime was collected (#15693)	Rewind agents whose idle runtime was collected; integrate hasUsableResidentRuntime and Unknown agent check with ren loadForRewind and inline timeline helpers in rewind-idle-collection.e2e.test.ts.
+8a491bc71a110c6906ab5c77fd7ef07d3a9d03b0	take	fix(archive): ignore fetched remote tags in submodule unpushed check (#15755)	Ignore fetched remote tags in submodule unpushed archive check.
