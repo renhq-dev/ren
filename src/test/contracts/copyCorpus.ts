@@ -169,6 +169,12 @@ export function collectCopy(file: string, code: string): Copy[] {
   ) => {
     const text = raw.replace(/\s+/g, " ").trim();
     if (!text || (!inCopy && !looksLikeProse(raw))) return;
+    if (
+      file === "lib/platform/edgeContract.ts" &&
+      /^prop:methods?$/.test(scope ?? "") &&
+      /^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(text)
+    )
+      return;
     const line = code.slice(0, node.start).split("\n").length;
     const context = normalizeContext(shape, scope, name);
     found.push(name ? { text, line, name, context } : { text, line, context });

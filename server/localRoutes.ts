@@ -24,6 +24,7 @@ import {
   hasStrictOrigin,
   isLocalRequest,
   loopbackOnlyAction,
+  loopbackOnlyRead,
   rejectUpgrade,
   sameOriginRead,
   sendJson,
@@ -32,6 +33,7 @@ import {
   type EdgeRoute,
   type HttpMiddleware,
 } from "./httpUtils.ts";
+import { parseHostUpdateRequest, type HostUpdate } from "./hostUpdate.ts";
 import { createLocalMediaRoutes, macOpener, type LocalOpener } from "./localMediaRoutes.ts";
 import { canonicalPath, CliError, isPackageInstall, resolveStateDir } from "./layout.ts";
 import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts";
@@ -56,6 +58,7 @@ export interface LocalRoutesOptions {
   daemonUrl?: string;
   serverMode?: ServerMode;
   platform?: NodeJS.Platform;
+  hostUpdate?: HostUpdate;
   restartService?: () => void | Promise<void>;
 }
 
@@ -150,7 +153,43 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     } else throw err;
   };
 
+  const updates = options.serverMode === "service" ? options.hostUpdate : undefined;
   const routes: readonly EdgeRoute[] = [
+    loopbackOnlyRead({
+      path: EDGE_ROUTES.hostUpdateStatus.path,
+      handle: async ({ res }) => {
+        sendJson(
+          res,
+          200,
+          updates ? await updates.status() : { canSelfUpdate: false, work: null, pending: null },
+        );
+      },
+    }),
+    strictJsonMutation({
+      path: EDGE_ROUTES.hostUpdateAction.path,
+      method: EDGE_ROUTES.hostUpdateAction.method,
+      origin: "strict",
+      locality: "loopback",
+      maxBytes: 1024,
+      parse: parseHostUpdateRequest,
+      invalidMessage: "Invalid host update request",
+      invalidCode: "edge.invalid_request",
+      handle: async ({ res, body }) => {
+        if (!updates) {
+          sendJson(res, 501, {
+            error: "Host updates are unavailable.",
+            code: "edge.invalid_request",
+          });
+          return;
+        }
+        try {
+          sendJson(res, 202, await updates.act(body));
+        } catch (error) {
+          if (!(error instanceof CliError)) throw error;
+          sendJson(res, 409, { error: error.message, code: "edge.invalid_request" });
+        }
+      },
+    }),
     sameOriginRead({
       path: EDGE_ROUTES.remoteAccessStatus.path,
       handle: async ({ req, res }) => {

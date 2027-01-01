@@ -1,6 +1,7 @@
 import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
 import type { RenConfig, RenConfigPatch } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
+import { HOST_UPDATE_PLUGIN_ID } from "@ren/protocol/ren/host-update";
 import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
 import { SWARM_PLUGIN_ID } from "@ren/protocol/ren/swarm";
 import { WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
@@ -13,6 +14,7 @@ const THREAD_LINKS_PLUGIN_ID = "ren-thread-links";
 const VISUALS_PLUGIN_ID = "ren-visuals";
 
 export const NATIVE_REN_PLUGIN_IDS = [
+  HOST_UPDATE_PLUGIN_ID,
   CREDENTIALS_PLUGIN_ID,
   INSTRUCTIONS_PLUGIN_ID,
   PR_WATCH_PLUGIN_ID,

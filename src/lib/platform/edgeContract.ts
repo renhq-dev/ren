@@ -1,3 +1,4 @@
+import type { BlockingWork, WorkerTarget } from "@ren/protocol/ren/host-update";
 import { isRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 import type { BundleManifest } from "./bundleManifest.ts";
 import { SERVER_MODES, type ServerMode } from "./devServer.ts";
@@ -117,6 +118,8 @@ export type VoiceTestResult =
 
 export const EDGE_ROUTES = {
   daemon: { path: "/api/daemon", method: "GET" },
+  hostUpdateStatus: { path: "/api/host-update", method: "GET" },
+  hostUpdateAction: { path: "/api/host-update", method: "POST" },
   localRestart: { path: "/api/restart", method: "POST" },
   bundleManifest: { path: "/api/bundle-manifest", method: "GET" },
   releaseCheck: { path: "/api/release-check", method: "GET" },
@@ -155,6 +158,23 @@ interface DaemonInfoResponse {
   serverMode?: ServerMode;
 }
 
+export type HostUpdateAction = "apply-now" | "when-idle" | "cancel";
+
+export interface PendingUpdate {
+  targetVersion: string;
+  requestedAt: string;
+  mode: "when-idle" | "now";
+  state: "pending" | "applying" | "failed";
+  lastError: string | null;
+  terminalWorker?: WorkerTarget;
+}
+
+export interface HostUpdateStatus {
+  canSelfUpdate: boolean;
+  work: BlockingWork | null;
+  pending: PendingUpdate | null;
+}
+
 interface LocalRestartResponse {
   ok: true;
   mode: "service";
@@ -185,6 +205,11 @@ interface JsonRoute<Response, Body = undefined, Query = undefined> {
 
 export interface EdgeJsonRouteMap {
   daemon: JsonRoute<DaemonInfoResponse>;
+  hostUpdateStatus: JsonRoute<HostUpdateStatus>;
+  hostUpdateAction: JsonRoute<
+    HostUpdateStatus,
+    { action: HostUpdateAction; targetVersion?: string }
+  >;
   localRestart: JsonRoute<LocalRestartResponse>;
   bundleManifest: JsonRoute<BundleManifest>;
   releaseCheck: JsonRoute<ReleaseCheck, undefined, ReleaseCheckQuery>;

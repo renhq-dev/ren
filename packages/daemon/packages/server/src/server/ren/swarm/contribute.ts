@@ -25,7 +25,7 @@ const state = defineSubscription({
   event: SwarmSnapshotSchema,
 });
 
-export function createSwarm(host: RenHost) {
+export function createSwarm(host: RenHost, admit: () => void) {
   let service: ReturnType<typeof createSwarmService> | undefined;
   function current() {
     if (!service) throw new Error("Swarm service unavailable");
@@ -37,6 +37,7 @@ export function createSwarm(host: RenHost) {
       server.ren,
       join(renStateDir(), "swarms"),
       peerTools.map((tool) => tool.name),
+      admit,
     );
     service = runs;
     const archive = server.addHook("agent.archive.after", ({ agent }) => runs.stopFor(agent.id));
@@ -180,5 +181,11 @@ export function createSwarm(host: RenHost) {
       },
     }),
   ];
-  return { contribute, tools, peerTools, isPeer: (id: string) => service?.isPeer(id) };
+  return {
+    activeCount: () => current().activeCount(),
+    contribute,
+    tools,
+    peerTools,
+    isPeer: (id: string) => service?.isPeer(id),
+  };
 }

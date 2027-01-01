@@ -2,6 +2,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CliError,
+  field,
+  probe,
+  reachableHost,
+  readJsonFile,
   daemonRelease,
   EX_TEMPFAIL,
   PACKAGE_NAME,
@@ -16,7 +20,11 @@ import {
 } from "./layout.ts";
 import { runRestart, runService } from "./service.ts";
 import { runUp, serve, watchForUpgrade } from "./up.ts";
-import { runUpdate } from "./update.ts";
+import { parseBundleManifest } from "../src/lib/platform/bundleManifest.ts";
+import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
+import { createHostUpdate, daemonWork, type HostUpdate } from "./hostUpdate.ts";
+import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts";
+import { installPackage, runUpdate } from "./update.ts";
 
 export const FORWARDED_DAEMON_COMMANDS: ReadonlySet<string> = new Set([
   "access",
@@ -45,6 +53,8 @@ export const USAGE = `usage: ren <command>
   service install|uninstall|restart|status
                              manage the dev.renhq.server background service (macOS)
   update [--check] [--force] update ren server to its latest release
+  update --when-idle|--cancel|--status
+                             schedule, cancel or inspect a local service update
   daemon <command> [args]    run low-level ren server commands against this host's state
   ls|run|logs|stop|delete|send|inspect|wait|archive|agent
                              manage agents on this host's ren server
@@ -101,10 +111,17 @@ export function daemonArgs(args: readonly string[], home: string): string[] {
   return ["daemon", ...head, "--home", home, ...tail];
 }
 
-function holdUp(stop: () => Promise<void>, layout: Layout, io: Io, env: Env): Promise<number> {
+function holdUp(
+  stop: () => Promise<void>,
+  layout: Layout,
+  io: Io,
+  env: Env,
+  updates?: HostUpdate,
+): Promise<number> {
   return new Promise((resolve) => {
     let unwatch = () => {};
     const finish = (code: number) => {
+      updates?.close();
       unwatch();
       process.off("SIGINT", onSignal);
       process.off("SIGTERM", onSignal);
@@ -122,8 +139,10 @@ function holdUp(stop: () => Promise<void>, layout: Layout, io: Io, env: Env): Pr
     };
     process.on("SIGINT", onSignal);
     process.on("SIGTERM", onSignal);
+    void updates?.start(() => finish(EX_TEMPFAIL)).catch((error) => io.err(String(error)));
     if (layout.mode === "package") {
       unwatch = watchForUpgrade(path.join(layout.root, "package.json"), layout.version, (next) => {
+        if (updates?.ownsUpgrade(next)) return;
         io.out(
           env.REN_SERVER_MODE?.trim() === "service"
             ? `up: ${PACKAGE_NAME} ${next} was installed; exiting so launchd relaunches it`
@@ -162,9 +181,60 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
         io.out(versionLine(layout));
         return 0;
       case "up": {
-        const stop = await runUp({ ...shared, serve: (serveOptions) => serve(serveOptions, io) });
+        let updates: HostUpdate | undefined;
+        const stop = await runUp({
+          ...shared,
+          serve: (options) => {
+            if (
+              layout.mode !== "package" ||
+              options.serverMode !== "service" ||
+              shared.platform !== "darwin" ||
+              isReleaseCheckDisabled(env)
+            )
+              return serve(options, io);
+            const { stateDir, daemonUrl, port, host } = options;
+            const local = `http://${reachableHost(host)}:${port}`;
+            updates = createHostUpdate({
+              stateDir,
+              version: layout.version,
+              work: (target) => daemonWork(daemonUrl, target),
+              release: () =>
+                createReleaseChecker({
+                  cacheFile: path.join(stateDir, "release-check.json"),
+                  disabled: false,
+                })(false),
+              install: async (target) => {
+                await installPackage(shared, target);
+                const bundle = parseBundleManifest(
+                  readJsonFile(path.join(layout.root, "dist/manifest.json")),
+                );
+                if (bundle?.appVersion !== target)
+                  throw new CliError(`Installed app does not match renhq ${target}.`);
+              },
+              ready: async () => {
+                const manifest = await probe(
+                  local + EDGE_ROUTES.bundleManifest.path,
+                  "application/json",
+                );
+                const bundle = field(
+                  readJsonFile(path.join(layout.root, "dist/manifest.json")),
+                  "bundleId",
+                );
+                if (!manifest || !bundle || field(JSON.parse(manifest.body), "bundleId") !== bundle)
+                  return false;
+                await daemonWork(daemonUrl);
+                return true;
+              },
+            });
+            return serve({ ...options, hostUpdate: updates }, io);
+          },
+        });
         if (!stop) return 0;
-        return await (options.onUp ?? ((s, l, i) => holdUp(s, l, i, env)))(stop, layout, io);
+        return await (options.onUp ?? ((s, l, i) => holdUp(s, l, i, env, updates)))(
+          stop,
+          layout,
+          io,
+        );
       }
       case "restart":
         await runRestart(rest, shared);

@@ -628,6 +628,26 @@ describe("registered edge route security matrix", () => {
     }
   });
 
+  it("reports unavailable updates without creating intent on an unmanaged edge", async () => {
+    const { origin, rawRequest, stateDir } = await startMatrixServer();
+    const read = await rawRequest("GET", "/api/host-update", { Origin: origin });
+    expect(JSON.parse(read.body)).toEqual({
+      canSelfUpdate: false,
+      pending: null,
+      work: null,
+    });
+    const write = await rawRequest(
+      "POST",
+      "/api/host-update",
+      { Origin: origin, "Content-Type": "application/json" },
+      JSON.stringify({ action: "when-idle" }),
+    );
+    expect(write.status).toBe(501);
+    await expect(fsp.stat(path.join(stateDir, "pending-update.json"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+  });
+
   it("enforces origin, locality, method, content-type, and body-cap policies across every registered route", async () => {
     const { port, origin, routes, mediaRequestPaths, rawRequest } = await startMatrixServer();
     const requestTarget = (routePath: string) => mediaRequestPaths[routePath] ?? routePath;
@@ -635,6 +655,7 @@ describe("registered edge route security matrix", () => {
     expect(registeredPaths).toEqual([
       "/api/bundle-manifest",
       "/api/daemon",
+      "/api/host-update",
       "/api/open-local",
       "/api/release-check",
       "/api/remote-access",

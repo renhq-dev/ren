@@ -179,6 +179,20 @@ describe("ren update", { timeout: 15_000 }, () => {
       `<plist><dict><key>ProgramArguments</key><array><string>/usr/bin/node</string><string>${target}</string><string>up</string></array></dict></plist>`,
     );
 
+  it("refuses npm writes and finish when another installation owns this state", async () => {
+    await fsp.mkdir(state);
+    await fsp.writeFile(
+      path.join(state, "owner.json"),
+      JSON.stringify({ kind: "managed", root: "/Applications/ren.app" }),
+    );
+    for (const args of [[], ["--finish", "0.1.0"], ["--when-idle"]]) {
+      const result = await run(args);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("/Applications/ren.app");
+      expect(result.calls).toEqual([]);
+    }
+  });
+
   it("installs the exact latest renhq globally, then finishes with the new code", async () => {
     const { code, calls, stdout } = await run([]);
     expect(code).toBe(0);

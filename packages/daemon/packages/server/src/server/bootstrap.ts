@@ -237,6 +237,7 @@ import {
   createMainCheckoutAutoUpdate,
   subscribeMainCheckoutAutoUpdate,
 } from "./ren/main-checkout-auto-update/service.js";
+import { admissionGuard } from "./ren/host-update/index.js";
 import { createRenFeatures, type RenFeatures } from "./ren/features.js";
 import { createRenHost } from "./ren/host.js";
 import { renBuild, renBuiltAt } from "./ren/build.js";
@@ -574,6 +575,7 @@ async function assembleRenDaemon({
   void orchestrationSkills.autoUpdate().catch((error) => {
     logger.error({ err: error }, "Failed to maintain orchestration skills at startup");
   });
+  const admitWork = admissionGuard(config.renHome);
   const renFeatures: RenFeatures | null =
     dependencies.renFeatures === false
       ? null
@@ -591,6 +593,7 @@ async function assembleRenDaemon({
             publishStoredRecord: async (record) => wsServer?.publishStoredAgentRecord(record),
             publishWorkspaceUpdates: (workspaceIds) => emitWorkspaceUpdatesExternal(workspaceIds),
           }),
+          { home: config.renHome, agents: () => agentManager, schedules: () => scheduleService.activeRunCount },
         );
   const pluginRuntime: PluginService = new PluginService(logger, daemonConfigStore, daemonVersion, {
     authenticationOptions: dependencies.authenticationOptions,
@@ -949,6 +952,7 @@ async function assembleRenDaemon({
     logger.warn({ err: error, handoffsDir }, "Could not prune expired handoff bundles at startup");
   }
   const agentManager: AgentManager = new AgentManager({
+    admitWork,
     pluginLifecycle: pluginRuntime,
     pluginSessions: pluginRuntime,
     clients: initialAgentManagerState.clients,
@@ -1321,6 +1325,7 @@ async function assembleRenDaemon({
     }
   };
   const scheduleService = new ScheduleService({
+    admitWork,
     renHome: config.renHome,
     logger,
     agentManager,

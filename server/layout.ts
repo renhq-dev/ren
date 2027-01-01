@@ -30,6 +30,23 @@ export interface Layout {
   appSource: string | null;
 }
 
+export function checkOwner(stateDir: string, layout: Layout): boolean {
+  const file = path.join(stateDir, "owner.json");
+  if (!existsSync(file)) return false;
+  const owner = readJsonFile(file);
+  const kind = field(owner, "kind");
+  const root = field(owner, "root");
+  if (
+    kind !== (layout.mode === "package" ? "npm" : "checkout") ||
+    root !== canonicalPath(layout.root)
+  ) {
+    throw new CliError(
+      `${stateDir} belongs to ${kind || "an unknown installation"} at ${root || file}. Use that install or set REN_STATE_DIR to a new directory. To switch, stop the old service and daemon, then move ${file} aside.`,
+    );
+  }
+  return true;
+}
+
 export interface Io {
   out: (line: string) => void;
   err: (line: string) => void;

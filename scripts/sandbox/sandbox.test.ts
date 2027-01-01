@@ -13,6 +13,7 @@ import {
 } from "@ren/protocol/ren/workflows";
 import { BUILTIN_PROVIDER_IDS } from "@ren/server/sandbox";
 import { describe, expect, it, vi } from "vitest";
+import { daemonWork } from "../../server/hostUpdate.ts";
 import { parseSandboxArgs } from "../qa-sandbox.ts";
 import { createSandboxAgentClients, installedProvidersForMode } from "./fake-providers.ts";
 import { generateLargeFixtureFile } from "./git-fixtures.ts";
@@ -342,6 +343,9 @@ describe("sandbox daemon integration", () => {
         const perm = await client.fetchAgent(permissionId);
         const firstPerm = perm?.agent.pendingPermissions[0];
         if (!firstPerm) throw new Error("Expected a pending permission");
+        const blockers = await daemonWork(daemonUrl);
+        expect(blockers.blocking).toBe(true);
+        expect(blockers.activeAgents).toBeGreaterThanOrEqual(2);
         await client.respondToPermission(permissionId, firstPerm.id, { behavior: "allow" });
 
         const deadline = Date.now() + 8000;

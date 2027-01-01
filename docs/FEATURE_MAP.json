@@ -12,6 +12,7 @@
     "nativeIds": [
       "ren-auto-model",
       "ren-credentials",
+      "ren-host-update",
       "ren-instructions",
       "ren-pr-watch",
       "ren-prompt-predictions",
@@ -24,6 +25,7 @@
     "reservedIds": [
       "ren-auto-model",
       "ren-credentials",
+      "ren-host-update",
       "ren-instructions",
       "ren-pr-watch",
       "ren-prompt-predictions",
@@ -44,6 +46,9 @@
         "remove",
         "save",
         "view"
+      ],
+      "ren-host-update": [
+        "status"
       ],
       "ren-instructions": [
         "applied",
@@ -91,6 +96,18 @@
           "GET"
         ],
         "path": "/api/daemon"
+      },
+      "hostUpdateAction": {
+        "methods": [
+          "POST"
+        ],
+        "path": "/api/host-update"
+      },
+      "hostUpdateStatus": {
+        "methods": [
+          "GET"
+        ],
+        "path": "/api/host-update"
       },
       "localImage": {
         "methods": [

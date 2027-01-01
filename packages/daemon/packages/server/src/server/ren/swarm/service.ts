@@ -36,6 +36,7 @@ export function createSwarmService(
   ren: RenApi,
   directory: string,
   peerTools: readonly string[],
+  admit?: () => void,
 ) {
   const store = new SwarmStore(directory);
   const active = new Map<string, SwarmRun>();
@@ -206,6 +207,7 @@ export function createSwarmService(
         commitCount: 0,
       })),
     };
+    admit?.();
     store.create(run);
     track(run);
     const scratch = join(directory, run.id, "scratch");
@@ -241,6 +243,7 @@ export function createSwarmService(
   for (const run of store.list(undefined, "pending")) void wake(run);
 
   return {
+    activeCount: () => active.size,
     start,
     stop,
     stopFor,

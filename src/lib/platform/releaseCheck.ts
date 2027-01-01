@@ -1,9 +1,11 @@
+import type { WorkerTarget } from "@ren/protocol/ren/host-update";
 import { isRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 
 export const UPDATE_COMMAND = "ren update";
 
 export interface ReleaseCheck {
   latestVersion: string | null;
+  terminalWorker?: WorkerTarget;
   checkedAt: number | null;
   disabled?: true;
   error?: string;
@@ -39,7 +41,19 @@ export function parseReleaseCheck(value: unknown): ReleaseCheck | null {
   const { checkedAt } = value;
   if (checkedAt !== null && (typeof checkedAt !== "number" || !Number.isFinite(checkedAt)))
     return null;
+  const worker = value.terminalWorker;
+  const terminalWorker =
+    isRecord(worker) &&
+    typeof worker.protocolVersion === "number" &&
+    Number.isSafeInteger(worker.protocolVersion) &&
+    worker.protocolVersion > 0 &&
+    typeof worker.renProtocolVersion === "number" &&
+    Number.isSafeInteger(worker.renProtocolVersion) &&
+    worker.renProtocolVersion >= 0
+      ? { protocolVersion: worker.protocolVersion, renProtocolVersion: worker.renProtocolVersion }
+      : undefined;
   return {
+    ...(terminalWorker && { terminalWorker }),
     latestVersion,
     checkedAt,
     ...(value.disabled === true && { disabled: true }),

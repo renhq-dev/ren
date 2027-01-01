@@ -308,6 +308,7 @@ function defaultScheduleCaller(scheduleId: string): DaemonCaller {
   return { account: SCHEDULE_PLUGIN_ACCOUNT, origin: { scheduleId } };
 }
 export interface ScheduleServiceOptions {
+  admitWork?: () => void;
   renHome: string;
   logger: Logger;
   agentManager: ScheduleAgentManager;
@@ -359,7 +360,14 @@ export class ScheduleService {
     createDispatchReadiness();
   private tickTimer: ReturnType<typeof setInterval> | null = null;
 
+  private readonly admitWork?: () => void;
+
+  get activeRunCount(): number {
+    return this.runningScheduleIds.size;
+  }
+
   constructor(options: ScheduleServiceOptions) {
+    this.admitWork = options.admitWork;
     this.logger = options.logger.child({ module: "schedule-service" });
     this.agentManager = options.agentManager;
     this.store = new ScheduleStore(
@@ -901,6 +909,7 @@ export class ScheduleService {
     { manual }: { manual: boolean },
   ): Promise<(ScheduleRunStart & { finished: Promise<void> }) | null> {
     // Reserve before store I/O; persisted history cannot prove a run is still alive.
+    this.admitWork?.();
     this.runningScheduleIds.add(schedule.id);
     let started: ScheduleRunStart | null = null;
     try {

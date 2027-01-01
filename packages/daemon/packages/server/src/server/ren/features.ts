@@ -1,6 +1,7 @@
 import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
 import type { RenConfig, RenFeature } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
+import { HOST_UPDATE_PLUGIN_ID } from "@ren/protocol/ren/host-update";
 import { INSTRUCTIONS_PLUGIN_ID } from "@ren/protocol/ren/instructions";
 import { SWARM_PLUGIN_ID } from "@ren/protocol/ren/swarm";
 import { WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
@@ -15,6 +16,7 @@ import { contributeAutoModel } from "./auto-rpc.js";
 import { NATIVE_REN_PLUGIN_IDS, resolveRenConfig, type NativeRenPluginId } from "./config.js";
 import { contributeCredentials } from "./credentials/contribute.js";
 import { launchCredentials, type LaunchCredentialSource } from "./credentials/launch.js";
+import { admissionGuard, contributeHostUpdate, type UpdateHost } from "./host-update/index.js";
 import { contributeInstructions } from "./instructions/contribute.js";
 import { createPrWatch, type PrWatchHost } from "./pr-watch/contribute.js";
 import { createPromptPredictions } from "./prompt-predictions/contribute.js";
@@ -53,11 +55,12 @@ export interface RenFeatures {
   }): RenTool[];
 }
 
-export function createRenFeatures(host: RenHost): RenFeatures {
+export function createRenFeatures(host: RenHost, update: UpdateHost): RenFeatures {
   const isOn = (feature: RenFeature) => resolveRenConfig(host.config())[feature].enabled;
   const limits = createLimitSkips();
-  const swarm = createSwarm(host);
-  const workflows = createWorkflows(host);
+  const admit = admissionGuard(update.home);
+  const swarm = createSwarm(host, admit);
+  const workflows = createWorkflows(host, admit);
   const prWatch = createPrWatch(host);
   const visualTools = createVisualTools();
   const sidebar = createSidebarStore(defaultStateFile());
@@ -67,6 +70,9 @@ export function createRenFeatures(host: RenHost): RenFeatures {
   const sidebarTools = createSidebarTools(delegation.run);
 
   const pluginsById = {
+    [HOST_UPDATE_PLUGIN_ID]: {
+      contribute: contributeHostUpdate(update, workflows.activeCount, swarm.activeCount),
+    },
     [CREDENTIALS_PLUGIN_ID]: { contribute: contributeCredentials },
     [INSTRUCTIONS_PLUGIN_ID]: {
       contribute: contributeInstructions({

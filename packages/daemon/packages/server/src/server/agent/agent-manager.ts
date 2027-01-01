@@ -778,6 +778,7 @@ type FirstSessionOrigin =
   | { kind: "reopened"; record: StoredAgentRecord; publishWhenReady?: boolean };
 
 export interface AgentManagerOptions {
+  admitWork?: () => void;
   pluginLifecycle?: PluginLifecycle;
   /** An internal workspace makes every agent created inside it internal. */
   clients?: ProviderClientMap;
@@ -1705,7 +1706,10 @@ export class AgentManager {
     | undefined;
   private acceptingAgentRegistrations = true;
 
+  private readonly admitWork?: () => void;
+
   constructor(options: AgentManagerOptions) {
+    this.admitWork = options.admitWork;
     this.pluginLifecycle = options.pluginLifecycle;
     this.pluginSessions = options.pluginSessions;
     this.timeline = options.timeline ?? new AgentTimeline();
@@ -2825,7 +2829,7 @@ export class AgentManager {
     );
   }
 
-  private runningProviderSubagentCount(agentId: string): number {
+  runningProviderSubagentCount(agentId: string): number {
     return this.runningProviderSubagents.get(agentId)?.size ?? 0;
   }
 
@@ -6211,6 +6215,7 @@ export class AgentManager {
     agent.historySaveError = undefined;
 
     const notificationSources = getNotificationOnlySourceAgentIds(prompt);
+    this.admitWork?.();
     const pendingRun = this.runs.createPendingRun(agentId, {
       notificationOnly: notificationSources !== null,
       notificationOnlySources: notificationSources,
@@ -8029,6 +8034,7 @@ export class AgentManager {
   }
 
   private assertAcceptingAgentRegistrations(): void {
+    this.admitWork?.();
     if (!this.acceptingAgentRegistrations) {
       throw new AgentManagerShuttingDownError();
     }

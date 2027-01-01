@@ -68,6 +68,10 @@ it("restores scoped local peer tools after restart and tears down on archive and
   });
   expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
   const run = SwarmRunSchema.parse(result.structuredContent);
+  expect(await client.invokePluginRpc("ren-host-update", "status", {})).toMatchObject({
+    activeSwarms: 1,
+    blocking: true,
+  });
   const runId = run.id;
   const manager = daemon.daemon.agentManager;
   expect(run.workspaceId).toBe(manager.getAgent(thread.id)?.workspaceId);

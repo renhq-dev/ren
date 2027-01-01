@@ -517,6 +517,19 @@ describe("ren service", () => {
     expect(stderr).toContain("run pnpm run service:install again");
   });
 
+  it("never switches a registered service to another installation or state directory", async () => {
+    await deployed();
+    await fsp.writeFile(path.join(stub, "fetch-ok"), "");
+    expect((await run("install")).code).toBe(0);
+    const other = path.join(root, "separate");
+    for (const command of ["install", "restart", "uninstall"]) {
+      const result = await run(command, { REN_STATE_DIR: other });
+      expect(result.code).toBe(1);
+      expect(result.calls).toEqual([]);
+    }
+    await expect(fsp.stat(other)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("uninstalls the LaunchAgent and leaves the daemon home and state alone", async () => {
     await deployed();
     await run("install");
@@ -530,7 +543,12 @@ describe("ren service", () => {
     expect(await fsp.readFile(path.join(state, "daemon/config.json"), "utf8")).toBe(
       '{"daemon":{}}',
     );
-    expect((await fsp.readdir(state)).slice().sort()).toEqual(["app", "daemon", "sidebar.json"]);
+    expect((await fsp.readdir(state)).slice().sort()).toEqual([
+      "app",
+      "daemon",
+      "owner.json",
+      "sidebar.json",
+    ]);
     const again = await run("uninstall");
     expect(again.code).toBe(0);
   });
@@ -794,6 +812,11 @@ describe("ren service", () => {
     expect(noPlist.stdout).toContain("if ren up is running in a terminal");
 
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "stopped" }));
+    const competing = await runRestartCmd([], {}, "linux", "checkout");
+    expect(competing.code).toBe(1);
+    expect(competing.stderr).toContain("belongs to npm");
+    expect(competing.calls).toEqual([]);
+    await fsp.rm(path.join(state, "owner.json"));
     const freshHome = await runRestartCmd([], {}, "linux", "checkout");
     expect(freshHome.code).toBe(0);
     expect(freshHome.calls).toEqual([
@@ -825,7 +848,7 @@ describe("ren service", () => {
     await run("install");
     await fsp.writeFile(path.join(stub, "fetch-ok"), "");
     await fsp.writeFile(path.join(stub, "daemon.json"), JSON.stringify({ localDaemon: "running" }));
-    const withPlist = await runRestartCmd([], {}, "darwin", "package");
+    const withPlist = await runRestartCmd([], {}, "darwin", "checkout");
     expect(withPlist.code).toBe(0);
     expect(withPlist.calls).toEqual([
       `ren-daemon daemon status --json --home ${path.join(state, "daemon")}`,

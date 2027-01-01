@@ -2991,7 +2991,9 @@ describe("ScheduleService", () => {
       target: { type: "new-agent", config: { provider: "claude", cwd: tempDir } },
     });
 
+    expect(service.activeRunCount).toBe(0);
     const { schedule, runId } = await service.runOnce(id);
+    expect(service.activeRunCount).toBe(1);
 
     expect(schedule.runs).toMatchObject([{ id: runId, status: "running", endedAt: null }]);
     await expect(service.runOnce(id)).rejects.toThrow("already running");

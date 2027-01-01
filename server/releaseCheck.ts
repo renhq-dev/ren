@@ -1,9 +1,5 @@
 import fsp from "node:fs/promises";
-import {
-  parseReleaseCheck,
-  readReleaseVersion,
-  type ReleaseCheck,
-} from "../src/lib/platform/releaseCheck.ts";
+import { parseReleaseCheck, type ReleaseCheck } from "../src/lib/platform/releaseCheck.ts";
 import { isRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
 import { writeJsonAtomic } from "./httpUtils.ts";
 
@@ -56,9 +52,16 @@ export function createReleaseChecker(options: ReleaseCheckerOptions) {
       throw new Error(`npm answered ${res.status}`);
     }
     const body: unknown = await res.json();
-    const latestVersion = readReleaseVersion(isRecord(body) ? body.version : null);
-    if (!latestVersion) throw new Error("npm sent an invalid version");
-    return { latestVersion, checkedAt: now() };
+    const release = isRecord(body)
+      ? parseReleaseCheck({
+          latestVersion: body.version,
+          terminalWorker: body.terminalWorker,
+          checkedAt: now(),
+        })
+      : null;
+    if (!release?.latestVersion || release.checkedAt === null)
+      throw new Error("npm sent an invalid version");
+    return { ...release, checkedAt: release.checkedAt };
   };
 
   const refresh = (): Promise<SavedRelease> => {

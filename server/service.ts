@@ -8,12 +8,16 @@ import { writeAtomic } from "./fsAtomic.ts";
 import {
   bin,
   CLI_ENTRY,
+  checkOwner,
+  canonicalPath,
   CliError,
   DEFAULT_SERVICE_URL,
   daemonStatus,
+  field,
   parsePort,
   probe,
   reachableHost,
+  readVersion,
   run,
   seconds,
   SERVICE_LABEL,
@@ -149,6 +153,79 @@ export async function serverUp(server: string, fetcher?: typeof fetch): Promise<
     page.status < 300 &&
     /^text\/html/i.test(page.contentType)
   );
+}
+
+export async function claimOwner(stateDir: string, layout: Layout): Promise<void> {
+  const file = path.join(stateDir, "owner.json");
+  const record =
+    JSON.stringify({
+      kind: layout.mode === "package" ? "npm" : "checkout",
+      root: canonicalPath(layout.root),
+      version: layout.version,
+      updatedAt: new Date().toISOString(),
+    }) + "\n";
+  await fsp.mkdir(stateDir, { recursive: true, mode: 0o700 });
+  try {
+    await fsp.writeFile(file, record, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if (field(error, "code") !== "EEXIST" || !checkOwner(stateDir, layout)) throw error;
+    if (readVersion(file) !== layout.version) await writeAtomic(file, record, 0o600);
+  }
+}
+
+export function serviceRuns(paths: ReturnType<typeof servicePaths>, entry: string): boolean {
+  if (!existsSync(paths.plist)) return false;
+  const xml = readFileSync(paths.plist, "utf8");
+  const state = xml.match(/<key>REN_STATE_DIR<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+  return (
+    (!state || state === xmlEscape(paths.stateDir)) &&
+    xml.includes(`<string>${xmlEscape(entry)}</string>`)
+  );
+}
+
+function checkInstalledService(ctx: Pick<CliContext, "env" | "layout">) {
+  const paths = servicePaths(ctx.env);
+  checkOwner(paths.stateDir, ctx.layout);
+  if (existsSync(paths.plist) && !serviceRuns(paths, ctx.layout.entry)) {
+    const xml = readFileSync(paths.plist, "utf8");
+    if (xml.includes("<key>ProgramArguments</key>"))
+      throw new CliError(
+        `${SERVICE_LABEL} runs another ren install (${paths.plist}); uninstall it from that install before switching.`,
+      );
+  }
+}
+
+export async function guardInstallation(
+  ctx: Pick<CliContext, "layout" | "env" | "fetch">,
+  local?: string,
+): Promise<boolean> {
+  const { layout, env } = ctx;
+  const paths = servicePaths(env);
+  const known = checkOwner(paths.stateDir, layout);
+  const installed = serviceRuns(paths, layout.entry);
+  if (!installed && existsSync(paths.plist)) {
+    const xml = readFileSync(paths.plist, "utf8");
+    if (xml.includes(`<string>${xmlEscape(paths.stateDir)}</string>`)) {
+      const root = xml.match(/<key>WorkingDirectory<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+      throw new CliError(
+        `${SERVICE_LABEL} runs another ren install (${root ?? paths.plist}); uninstall that service first or use another REN_STATE_DIR`,
+      );
+    }
+  }
+  if (local && (await serverUp(local, ctx.fetch))) return false;
+  if (!local && !known && !installed && existsSync(paths.daemonHome)) {
+    const port = parsePort(env.PORT?.trim(), { allowLeadingZeros: true });
+    const server = port
+      ? `http://${reachableHost(env.HOST?.trim() || "127.0.0.1")}:${port}`
+      : paths.server;
+    if (await serverUp(server, ctx.fetch)) {
+      throw new CliError(
+        `Another ren server is already running at ${server}. Stop it before claiming ${paths.stateDir} or set REN_STATE_DIR to a new directory.`,
+      );
+    }
+  }
+  await claimOwner(paths.stateDir, layout);
+  return true;
 }
 
 export async function waitFor(
@@ -356,12 +433,16 @@ export async function runRestart(args: readonly string[], ctx: CliContext): Prom
         `restart: ${SERVICE_LABEL} isn't installed; run ${installHint(ctx.layout)} first`,
       );
     }
+    checkInstalledService(ctx);
+    await guardInstallation(ctx);
     const uid = rawUid !== undefined ? Number(rawUid) : ctx.uid;
     await runDetachedServiceRestart({ ...ctx, uid });
     return;
   }
   if (args.length > 0) throw new CliError("usage: ren restart", 2);
   const paths = servicePaths(ctx.env);
+  if (ctx.platform === "darwin") checkInstalledService(ctx);
+  await guardInstallation(ctx);
   if (ctx.platform === "darwin" && existsSync(paths.plist)) {
     await restartInstalledService(ctx, "restart");
     return;
@@ -499,6 +580,10 @@ export async function runService(input: string | undefined, ctx: CliContext): Pr
     await status();
     return;
   }
+
+  checkInstalledService(ctx);
+  if (command !== "uninstall" && (command === "install" || existsSync(paths.plist)))
+    await guardInstallation(ctx);
 
   if (command === "install") {
     if (layout.mode === "checkout" && !existsSync(path.join(paths.stateDir, "app/index.html"))) {

@@ -35,7 +35,12 @@ const key = (run: WorkflowRun) => ({
 });
 const now = () => new Date().toISOString();
 
-export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, directory: string) {
+export function createService(
+  host: WorkerHost & PrWatchHost,
+  ren: RenApi,
+  directory: string,
+  admit?: () => void,
+) {
   const store = new WorkflowStore(directory);
   const workers = createWorkers();
   const active = new Map<string, { run: WorkflowRun; controller: AbortController }>();
@@ -175,6 +180,7 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
     let delivered = 0;
     const controller = new AbortController();
     const { signal } = controller;
+    admit?.();
     store.create(run, program);
     active.set(run.id, { run, controller });
     host.setBackgroundWork({
@@ -336,6 +342,7 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
   }
 
   return {
+    activeCount: () => active.size,
     launch,
     stop,
     stopFor,

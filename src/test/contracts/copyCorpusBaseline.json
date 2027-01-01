@@ -871,8 +871,6 @@
       "literal": 2
     },
     "src/lib/platform/edgeContract.ts": {
-      "prop:method:literal": 10,
-      "prop:methods:literal": 6,
       "return:literal": 1,
       "return:template": 6
     },

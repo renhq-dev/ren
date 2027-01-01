@@ -258,12 +258,13 @@ type Route<
 };
 
 type ReadRoute = Route<"read", ReadMethod, "allowed", "any">;
+type LocalReadRoute = Route<"local-read", "GET", "strict", "loopback">;
 type LoopbackActionRoute = Route<"loopback-action", MutationMethod, "strict", "loopback">;
 type JsonMutationRoute = Route<"json-mutation", MutationMethod, "strict", RouteLocalityPolicy> & {
   readonly maxBytes: number;
 };
 
-export type EdgeRoute = ReadRoute | LoopbackActionRoute | JsonMutationRoute;
+export type EdgeRoute = ReadRoute | LocalReadRoute | LoopbackActionRoute | JsonMutationRoute;
 
 interface SameOriginReadOptions {
   readonly path: RoutePath;
@@ -295,6 +296,16 @@ export function sameOriginRead(options: SameOriginReadOptions): ReadRoute {
     path: options.path,
     methods: options.methods ? [...options.methods] : ["GET"],
     policy: { origin: "allowed", locality: "any" },
+    dispatch: options.handle,
+  };
+}
+
+export function loopbackOnlyRead(options: Omit<SameOriginReadOptions, "methods">): LocalReadRoute {
+  return {
+    [ROUTE_POLICY_BRAND]: "local-read",
+    path: options.path,
+    methods: ["GET"],
+    policy: { origin: "strict", locality: "loopback" },
     dispatch: options.handle,
   };
 }

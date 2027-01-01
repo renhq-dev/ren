@@ -63,7 +63,13 @@ describe("resolveRenConfig", () => {
 
 describe("isNativeRenPluginId", () => {
   it("matches every plugin registered by createRenFeatures with no duplicates or drift", () => {
-    const registeredIds = createRenFeatures(stubHost()).plugins.map((plugin) => plugin.id);
+    const registeredIds = createRenFeatures(stubHost(), {
+      home: ".",
+      agents: () => {
+        throw new Error("unused");
+      },
+      schedules: () => 0,
+    }).plugins.map((plugin) => plugin.id);
 
     expect(new Set(registeredIds).size).toBe(registeredIds.length);
     expect(registeredIds).toEqual([...NATIVE_REN_PLUGIN_IDS]);

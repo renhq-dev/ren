@@ -1,10 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
-import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
+import { isLoopbackHost } from "../src/lib/platform/devServer.ts";
+import { EDGE_ROUTES, type HostUpdateAction } from "../src/lib/platform/edgeContract.ts";
 import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
 import {
   bin,
   canonicalPath,
+  checkOwner,
   CliError,
   daemonRelease,
   daemonStatus,
@@ -18,12 +20,14 @@ import {
   run,
   seconds,
   SERVICE_LABEL,
-  xmlEscape,
+  stateDirOf,
   type Env,
   type CliContext,
 } from "./layout.ts";
 import {
+  guardInstallation,
   installHint,
+  serviceRuns,
   kickstartService,
   restartDaemonKeepingTerminals,
   servicePaths,
@@ -57,16 +61,7 @@ function parseUpdateArgs(args: readonly string[]): UpdateOptions {
   return options;
 }
 
-function serviceRuns(plist: string, entry: string): boolean {
-  try {
-    return readFileSync(plist, "utf8").includes(`<string>${xmlEscape(entry)}</string>`);
-  } catch {
-    return false;
-  }
-}
-
-async function updatePackage(ctx: UpdateContext, options: UpdateOptions): Promise<void> {
-  const { layout, env, out } = ctx;
+async function npmRoot({ layout, env }: Pick<UpdateContext, "layout" | "env">): Promise<string> {
   const npm = bin(env, "NPM_BIN", "npm");
   const globalRoot = await run([npm, "root", "-g"], { env });
   if (globalRoot.code !== 0) fail(`npm root -g failed: ${globalRoot.stderr.trim()}`);
@@ -76,6 +71,13 @@ async function updatePackage(ctx: UpdateContext, options: UpdateOptions): Promis
       `${layout.root} isn't npm's global ${PACKAGE_NAME} (${path.join(prefixRoot, PACKAGE_NAME)}); update it with the package manager that installed it`,
     );
   }
+  return prefixRoot;
+}
+
+async function updatePackage(ctx: UpdateContext, options: UpdateOptions): Promise<void> {
+  const { layout, env, out } = ctx;
+  const prefixRoot = await npmRoot(ctx);
+  const npm = bin(env, "NPM_BIN", "npm");
   const view = await run([npm, "view", PACKAGE_NAME, "version"], { env });
   const latest = view.stdout.trim().split("\n").at(-1)?.trim() ?? "";
   if (view.code !== 0 || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(latest))
@@ -93,6 +95,24 @@ async function updatePackage(ctx: UpdateContext, options: UpdateOptions): Promis
     out(`${PACKAGE_NAME} ${current} is up to date`);
     return;
   }
+  await guardInstallation(ctx);
+  await installPackage(ctx, latest, prefixRoot);
+  const finished = await run([ctx.execPath, layout.entry, "update", "--finish", current], {
+    env,
+    inherit: true,
+  });
+  if (finished.code !== 0) throw new CliError("", finished.code);
+}
+
+export async function installPackage(
+  ctx: Pick<UpdateContext, "layout" | "env" | "out">,
+  latest: string,
+  root?: string,
+): Promise<void> {
+  const { layout, env, out } = ctx;
+  const prefixRoot = root ?? (await npmRoot(ctx));
+  const npm = bin(env, "NPM_BIN", "npm");
+  if (!checkOwner(stateDirOf(env), layout)) fail("missing installation owner");
   out(`update: installing ${PACKAGE_NAME}@${latest} into ${path.dirname(prefixRoot)}`);
   const installed = await run(
     [npm, "install", "--global", "--no-fund", "--no-audit", `${PACKAGE_NAME}@${latest}`],
@@ -114,11 +134,6 @@ async function updatePackage(ctx: UpdateContext, options: UpdateOptions): Promis
     fail(
       `npm reported success, but ${layout.root} still holds ${PACKAGE_NAME} ${now || "nothing"}`,
     );
-  const finished = await run([ctx.execPath, layout.entry, "update", "--finish", current], {
-    env,
-    inherit: true,
-  });
-  if (finished.code !== 0) throw new CliError("", finished.code);
 }
 
 async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
@@ -126,7 +141,7 @@ async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
   const paths = servicePaths(env);
   out(`update: ${PACKAGE_NAME} ${from} → ${layout.version}`);
   const childEnv: Env = { ...env, REN_STATE_DIR: paths.stateDir };
-  if (serviceRuns(paths.plist, layout.entry)) {
+  if (serviceRuns(paths, layout.entry)) {
     const bundleId = layout.appSource
       ? field(readJsonFile(path.join(layout.appSource, "manifest.json")), "bundleId")
       : "";
@@ -191,7 +206,7 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
     fail(`${layout.root} must be a clean main checkout tracking origin/main`);
   }
   const paths = servicePaths(env);
-  const ownsService = serviceRuns(paths.plist, layout.entry);
+  const ownsService = serviceRuns(paths, layout.entry);
   if (existsSync(paths.plist) && !ownsService) {
     fail(
       `${SERVICE_LABEL} runs another ren install (${paths.plist}); update that install, or run ${installHint(layout)} here first`,
@@ -215,6 +230,7 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
     out("ren is up to date with origin/main");
     return;
   }
+  await guardInstallation(ctx);
   const commands: readonly [string, ...string[]][] = [
     [git, "pull", "--ff-only"],
     [pnpm, "install", "--frozen-lockfile"],
@@ -232,12 +248,68 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
   out("update: deployed; restart pnpm run up to load the updated ren");
 }
 
+async function serviceUpdate(
+  ctx: UpdateContext,
+  action: HostUpdateAction | "status",
+): Promise<void> {
+  const paths = servicePaths(ctx.env);
+  if (
+    ctx.layout.mode !== "package" ||
+    !serviceRuns(paths, ctx.layout.entry) ||
+    !checkOwner(paths.stateDir, ctx.layout)
+  ) {
+    if (action === "status") {
+      ctx.out(JSON.stringify({ canSelfUpdate: false, pending: null, work: null }));
+      return;
+    }
+    fail("This command requires the local npm background service.");
+  }
+  const url = new URL(EDGE_ROUTES.hostUpdateStatus.path, paths.server);
+  if (url.protocol !== "http:" || !isLoopbackHost(url.hostname))
+    fail("Expected a loopback service URL.");
+  const response = await (ctx.fetch ?? fetch)(url, {
+    method: action === "status" ? "GET" : "POST",
+    headers: { Origin: url.origin, "Content-Type": "application/json" },
+    ...(action !== "status" && { body: JSON.stringify({ action }) }),
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!response) throw new CliError("update: Could not reach the local service.");
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok || typeof asRecord(result)?.canSelfUpdate !== "boolean")
+    fail(field(result, "error") || "This service does not support host updates.");
+  ctx.out(JSON.stringify(result));
+}
+
 export async function runUpdate(args: readonly string[], ctx: UpdateContext): Promise<void> {
+  const paths = servicePaths(ctx.env);
+  const known = checkOwner(paths.stateDir, ctx.layout);
+  if (args.length === 1) {
+    if (args[0] === "--status") return serviceUpdate(ctx, "status");
+    if (args[0] === "--when-idle") return serviceUpdate(ctx, "when-idle");
+    if (args[0] === "--cancel") return serviceUpdate(ctx, "cancel");
+  }
   const options = parseUpdateArgs(args);
+  if (
+    args.length === 0 &&
+    known &&
+    ctx.layout.mode === "package" &&
+    serviceRuns(paths, ctx.layout.entry)
+  )
+    return serviceUpdate(ctx, "apply-now");
+  if (
+    options.force &&
+    !options.check &&
+    existsSync(path.join(paths.stateDir, "pending-update.json"))
+  )
+    fail("Cancel the pending update before forcing a reinstall.");
   if (ctx.layout.mode === "checkout") {
     if (options.finish !== null) throw new CliError("usage: ren update [--check] [--force]", 2);
     return updateCheckout(ctx, options);
   }
-  if (options.finish !== null) return finishPackage(ctx, options.finish);
+  if (options.finish !== null) {
+    await guardInstallation(ctx);
+    return finishPackage(ctx, options.finish);
+  }
   return updatePackage(ctx, options);
 }

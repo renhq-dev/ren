@@ -380,7 +380,15 @@ async function stageApp(dir, version, webDist) {
     logLevel: "warning",
   });
   cpSync(webDist, path.join(dir, "dist"), { recursive: true });
-  writeJson(path.join(dir, "package.json"), appManifest({ version }));
+  const protocol =
+    await import("../packages/daemon/packages/server/dist/server/terminal/terminal-worker-protocol.js");
+  writeJson(path.join(dir, "package.json"), {
+    ...appManifest({ version }),
+    terminalWorker: {
+      protocolVersion: protocol.TERMINAL_WORKER_PROTOCOL_VERSION,
+      renProtocolVersion: protocol.REN_TERMINAL_WORKER_PROTOCOL_VERSION,
+    },
+  });
   writeDocs(dir);
 }
 

@@ -2,7 +2,8 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { stateDirOf } from "../server/layout.ts";
+import { resolveLayout, stateDirOf } from "../server/layout.ts";
+import { guardInstallation } from "../server/service.ts";
 import { syncApp } from "../server/up.ts";
 import { watchCommands } from "./command-group.ts";
 import { bin, reportResults, runPlan } from "./run-parallel.mjs";
@@ -131,6 +132,7 @@ export async function runDeploy(
     if (sigBeforePublish) return { head, signal: sigBeforePublish };
 
     const stateDir = stateDirOf(env);
+    await guardInstallation({ env, layout: resolveLayout(path.join(cwd, "server/cli.ts"), env) });
     await syncApp(buildDir, path.join(stateDir, "app"), stateDir);
     const sigAfterPublish = interrupted();
     if (sigAfterPublish) return { head, signal: sigAfterPublish };

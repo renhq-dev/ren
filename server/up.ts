@@ -4,6 +4,8 @@ import path from "node:path";
 import type { ServerMode } from "../src/lib/platform/devServer.ts";
 import { parseDaemonTarget, resolveServerMode } from "./devServer.ts";
 import { copyAtomic, writeAtomic } from "./fsAtomic.ts";
+import { HOST_UPDATE_FENCE } from "../packages/daemon/packages/protocol/src/ren/host-update.ts";
+import { recordActivationFailure, type HostUpdate } from "./hostUpdate.ts";
 import { createRenServer } from "./index.ts";
 import { isInsideDir } from "./localMediaRoutes.ts";
 import {
@@ -29,9 +31,9 @@ import {
 import { inspectTailscale } from "./remoteAccess.ts";
 import {
   ensureDaemonHomeConfig,
+  guardInstallation,
   installHint,
   parseDaemonPort,
-  serverUp,
   settleDaemonStatus,
   upHint,
 } from "./service.ts";
@@ -40,6 +42,7 @@ const ASSET_GRACE_MS = 24 * 60 * 60 * 1000;
 const CURRENT_ASSETS = ".deploy-current-assets";
 
 interface ServeOptions {
+  hostUpdate?: HostUpdate;
   daemonUrl: string;
   port: number;
   host: string;
@@ -179,16 +182,43 @@ function publishedDaemonUrl(addresses: string, home: string, wantedPort: number 
 }
 
 export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | null> {
-  const { layout, out } = ctx;
-  const stateDir = stateDirOf(ctx.env);
-  const env: Env = { ...ctx.env, REN_STATE_DIR: stateDir };
-  const daemonHome = path.join(stateDir, "daemon");
-  const app = path.join(stateDir, "app");
+  const { env, out } = ctx;
   const rawPort = env.PORT?.trim() || "5173";
   const port =
     parsePort(rawPort, { allowLeadingZeros: true }) ??
     fail(`PORT must be a port number, not ${rawPort}`);
   const host = env.HOST?.trim() || "127.0.0.1";
+  const local = `http://${reachableHost(host)}:${port}`;
+  const serverMode = resolveServerMode(env);
+  if (!(await guardInstallation(ctx, local))) {
+    if (serverMode === "service") fail(`port ${port} is already in use by ren at ${local}`);
+    out(`up: ren is already running at ${local}`);
+    return null;
+  }
+  const stateDir = stateDirOf(env);
+  try {
+    return await startOwnedHost(ctx, { stateDir, host, port, serverMode });
+  } catch (error) {
+    if (serverMode === "service" && ctx.layout.mode === "package")
+      await recordActivationFailure(stateDir, error);
+    throw error;
+  }
+}
+
+async function startOwnedHost(
+  ctx: UpContext,
+  {
+    stateDir,
+    host,
+    port,
+    serverMode,
+  }: Pick<ServeOptions, "stateDir" | "host" | "port" | "serverMode">,
+): Promise<() => Promise<void>> {
+  const { layout, out } = ctx;
+  const env: Env = { ...ctx.env, REN_STATE_DIR: stateDir };
+  const daemonHome = path.join(stateDir, "daemon");
+  const app = path.join(stateDir, "app");
+  const local = `http://${reachableHost(host)}:${port}`;
   const readySeconds = seconds(env, "UP_READY_SECONDS", 30);
   const pnpm = bin(env, "PNPM_BIN", "pnpm");
   const daemon = (...args: string[]) =>
@@ -236,7 +266,9 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
       out(
         `up: upgrading ren server from ${release(before.version, before.build)} to ${release(want.version, want.build)}`,
       );
-      await daemon("stop", "--keep-terminals");
+      const stopped = await daemon("stop", "--keep-terminals");
+      if (stopped.code === 0)
+        await fsp.rm(path.join(daemonHome, HOST_UPDATE_FENCE), { force: true });
     }
   }
   await daemon("start");
@@ -263,13 +295,6 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   const tailscale = await inspectTailscale(env, port, ctx.platform);
   const access = tailscale?.access;
   const tailnet = access?.state === "active" ? access.url : null;
-  const local = `http://${reachableHost(host)}:${port}`;
-  const serverMode = resolveServerMode(env);
-  if (serverMode !== "service" && (await serverUp(local, ctx.fetch))) {
-    out(`up: ren is already running at ${local}${tailnet ? ` and ${tailnet}` : ""}`);
-    return null;
-  }
-
   const darwin = ctx.platform === "darwin";
   let stop: () => Promise<void>;
   try {
@@ -321,6 +346,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
 
 export async function serve(options: ServeOptions, io: Io): Promise<() => Promise<void>> {
   const { server, close } = createRenServer({
+    ...(options.hostUpdate && { hostUpdate: options.hostUpdate }),
     appDir: options.appDir,
     stateDir: options.stateDir,
     daemonUrl: options.daemonUrl,

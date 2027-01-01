@@ -14,6 +14,7 @@ import {
   WorkflowRunSchema,
   WorkflowTemplateSchema,
 } from "./workflows.js";
+import { BlockingWorkSchema, WorkerTargetSchema } from "./host-update.js";
 import { z } from "zod";
 import { API_KEY_HARNESSES, HARNESS_KEY_MODES } from "./credentials.js";
 import { isInstructionKey, MAX_INSTRUCTIONS } from "./instructions.js";
@@ -422,6 +423,12 @@ export const HostSkillsChangeSchema = z.object({
 });
 
 export const REN_PLUGIN_RPC_SCHEMAS = {
+  "ren-host-update": {
+    status: {
+      input: z.strictObject({ target: WorkerTargetSchema.optional() }),
+      output: BlockingWorkSchema,
+    },
+  },
   "ren-swarm": {
     stop: { input: SwarmRunInputSchema, output: SwarmRunSchema },
     "post-note": { input: SwarmNoteSchema, output: SwarmMessageSchema },

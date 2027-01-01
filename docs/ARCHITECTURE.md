@@ -26,7 +26,9 @@ The daemon (`:6768`) owns threads, terminals, worktrees and credentials. The edg
 - `/api/remote-access` (`tailscale`/`launchctl`): `GET` allows same-origin reads; `POST` requires `hasStrictOrigin` + `isLocalRequest` (loopback peer + `Host`, no forwarding headers; `tailscale serve` peers from `127.0.0.1`); installs LaunchAgent if absent.
 - `/api/restart` (`POST`): `hasStrictOrigin`, `isLocalRequest`, `serverMode: "service"`, macOS (`501` else); flushes `202` before detached `--keep-terminals` + LaunchAgent restart.
 - Remote access exposes only the edge. Never point phones at peer daemons or `:6768`.
-- `/api/release-check` (sole npm route; packaged `renhq` only, off in git/dev/`REN_NO_UPDATE_CHECK=1`/sandboxes) returns `200` + `error` on failure. Keys save `0600`; clients get hints only.
+- `/api/host-update` requires strict origin and loopback for reads and writes. The npm service persists explicit requests in `pending-update.json`, checks `ren-host-update` again under an expiring daemon admission fence, then installs the pinned release. The relaunched service checks its bundle and daemon before clearing the request.
+- `owner.json` binds a state directory to an installation kind and root. Stop the old service and daemon before moving the record aside to switch installs.
+- `/api/release-check` (packaged `renhq` only, off in git/dev/`REN_NO_UPDATE_CHECK=1`/sandboxes) returns `200` + `error` on failure. Keys save `0600`; clients get hints only.
 
 ### Hosts and `data-host-id`
 

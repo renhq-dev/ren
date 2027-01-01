@@ -149,6 +149,29 @@ describe("native ren features", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
+  it("reports idle work and fences new turns without exposing a mutation RPC", async () => {
+    const thread = await client.createAgent({ provider: "claude", cwd });
+    const status = () => client.invokePluginRpc("ren-host-update", "status", {});
+    expect(await status()).toEqual({
+      activeAgents: 0,
+      activeWorkflows: 0,
+      activeSwarms: 0,
+      activeSchedules: 0,
+      incompatibleTerminals: 0,
+      blocking: false,
+    });
+    await expect(
+      client.invokePluginRpc("ren-host-update", "status", { fence: true }),
+    ).rejects.toThrow(/fence|invalid|input/i);
+    const file = path.join(daemon.renHome, "host-update.fence");
+    await writeFile(file, "");
+    expect(() => daemon.daemon.agentManager.streamAgent(thread.id, "new work")).toThrow(
+      "Host update",
+    );
+    await rm(file);
+    await expect(client.createAgent({ provider: "claude", cwd })).resolves.toHaveProperty("id");
+  });
+
   it("stores instructions over RPC and appends them when a thread opens", async () => {
     expect(await client.listPlugins()).toEqual([]);
     expect(await client.getPluginLogs("ren-instructions")).toEqual([]);
@@ -342,6 +365,10 @@ describe("native ren features", () => {
     const child = latest()?.calls.at(1)?.childThreadId;
     if (!child) throw new Error("Missing child");
     await expect.poll(() => latest()?.error ?? opens.has(child)).toBe(true);
+    expect(await client.invokePluginRpc("ren-host-update", "status", {})).toMatchObject({
+      activeWorkflows: 1,
+      blocking: true,
+    });
     const worker = daemon.daemon.agentManager.getAgent(child)!;
     expect(worker.config).toMatchObject({
       provider: "codex",
@@ -433,6 +460,9 @@ describe("native ren features", () => {
     await expect.poll(work).toEqual({ count: 1 });
     const items = await client.listAgentBackgroundWork(thread.id);
     expect(items.map(({ id }) => id)).toEqual([workId]);
+    expect(await client.invokePluginRpc("ren-host-update", "status", {})).toMatchObject({
+      blocking: false,
+    });
     expect(states.at(-1)).toMatchObject({ watches: [{ id: watchId, status: "active" }] });
 
     await client.invokePluginRpc("ren-pr-watch", "stop", { watchId, pr: PR_URL });

@@ -24,14 +24,14 @@ const state = defineSubscription({
   event: WorkflowSnapshotSchema,
 });
 
-export function createWorkflows(host: WorkerHost & PrWatchHost) {
+export function createWorkflows(host: WorkerHost & PrWatchHost, admit: () => void) {
   let service: ReturnType<typeof createService> | undefined;
   function current() {
     if (!service) throw new Error("Workflows are not running");
     return service;
   }
   function contribute(server: PluginServerContext) {
-    const runs = createService(host, server.ren, join(renStateDir(), "workflows"));
+    const runs = createService(host, server.ren, join(renStateDir(), "workflows"), admit);
     service = runs;
     const archive = server.addHook("agent.archive.after", async ({ agent }) =>
       runs.stopFor(agent.id),
@@ -122,5 +122,10 @@ export function createWorkflows(host: WorkerHost & PrWatchHost) {
       },
     }),
   ];
-  return { tools, contribute, workerTools: (id: string) => service?.workerTools(id) };
+  return {
+    activeCount: () => current().activeCount(),
+    tools,
+    contribute,
+    workerTools: (id: string) => service?.workerTools(id),
+  };
 }

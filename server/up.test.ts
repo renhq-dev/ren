@@ -57,6 +57,7 @@ describe("ren up", { timeout: 15_000 }, () => {
       PORT?: string;
       REN_SERVER_MODE?: string;
       TAILSCALE_BIN?: string;
+      owner?: object;
     } = () => ({}),
     build: string | null = null,
     mode: Layout["mode"] = "checkout",
@@ -68,7 +69,7 @@ describe("ren up", { timeout: 15_000 }, () => {
     const stub = path.join(root, "stub");
     const bin = path.join(root, "bin");
     const work = path.join(root, "repo");
-    const env = stateEnv(root);
+    const { owner, ...env } = stateEnv(root);
     const stateDir =
       env.REN_STATE_DIR?.trim() ||
       path.join(env.XDG_STATE_HOME?.trim() || path.join(home, ".local/state"), "ren");
@@ -79,6 +80,7 @@ describe("ren up", { timeout: 15_000 }, () => {
         fsp.mkdir(dir, { recursive: true }),
       ),
     );
+    if (owner) await fsp.writeFile(path.join(stateDir, "owner.json"), JSON.stringify(owner));
     const cliManifest = path.join(work, "packages/daemon/packages/cli/package.json");
     await fsp.mkdir(path.dirname(cliManifest), { recursive: true });
     await fsp.copyFile(path.join(repo, "packages/daemon/packages/cli/package.json"), cliManifest);
@@ -186,11 +188,33 @@ describe("ren up", { timeout: 15_000 }, () => {
     };
   };
 
+  it("rejects a competing owner before touching the daemon or published assets", async () => {
+    const state = () => ({ owner: { kind: "checkout", root: "/other/repo", version: "0.1.0" } });
+    const result = await run("127.0.0.1:6768", [], {}, state, null, "package");
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("/other/repo");
+    expect(result.calls).toEqual([]);
+    await expect(fsp.stat(path.join(root, "stub/calls.log"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    expect(
+      await fsp.readFile(path.join(root, "home/.local/state/ren/app/index.html"), "utf8"),
+    ).toBe("<html>");
+  });
+
   it("serves the port the running daemon publishes, not a configured port 0", async () => {
     const { code, calls } = await run("127.0.0.1:0", [
       { localDaemon: "running", daemonVersion: CURRENT, listen: "127.0.0.1:54321" },
     ]);
     expect(code).toBe(0);
+    const owner = JSON.parse(
+      await fsp.readFile(path.join(root, "home/.local/state/ren/owner.json"), "utf8"),
+    );
+    expect(owner).toMatchObject({
+      kind: "checkout",
+      root: await fsp.realpath(path.join(root, "repo")),
+      version: "0.0.1",
+    });
     expect(calls).toEqual([
       "ren-daemon daemon start --home <home>",
       "server ws://127.0.0.1:54321 --port 5199 --host 127.0.0.1 true",
@@ -599,7 +623,10 @@ describe("ren up", { timeout: 15_000 }, () => {
       expect(terminal.stdout.trimEnd().split("\n").at(-1)).toBe(
         `up: ren is already running at http://127.0.0.1:${port}`,
       );
-      expect(terminal.calls.some((call) => call.startsWith("server"))).toBe(false);
+      expect(terminal.calls).toEqual([]);
+      await expect(
+        fsp.stat(path.join(root, "home/.local/state/ren/owner.json")),
+      ).rejects.toMatchObject({ code: "ENOENT" });
       await fsp.rm(root, { recursive: true, force: true });
 
       const service = await up({ REN_SERVER_MODE: "service" });
