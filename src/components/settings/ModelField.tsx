@@ -21,6 +21,7 @@ import {
   resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -65,7 +66,10 @@ type ModelFieldProps = CombinedModelFieldProps | SingleModelFieldProps;
 
 export function ModelField(props: ModelFieldProps) {
   const popoverId = createUniqueId();
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createKeyedSignal(
+    () => Boolean(props.disabled),
+    () => false,
+  );
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [width, setWidth] = createSignal(0);
   const popoverMotion = createMemo<"none" | undefined>(() =>
@@ -162,13 +166,6 @@ export function ModelField(props: ModelFieldProps) {
       show(true);
     }
   };
-
-  createEffect(
-    () => props.disabled && open(),
-    (shouldClose) => {
-      if (shouldClose) setOpen(false);
-    },
-  );
 
   createEffect(open, (isOpen) => {
     const trigger = triggerEl;

@@ -1,10 +1,11 @@
-import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import Check from "@lucide/solid/icons/check";
 import Server from "@lucide/solid/icons/server";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
@@ -33,7 +34,10 @@ const placeLocationList = createAnchoredPlacer({
 });
 
 export function LocationHostMenu(props: LocationHostMenuProps) {
-  const [hostOpen, setHostOpen] = createSignal(false);
+  const [hostOpen, setHostOpen] = createKeyedSignal(
+    () => props.pickerOpen || !props.hostOnly,
+    () => false,
+  );
   const [hostByKeyboard, setHostByKeyboard] = createSignal(false);
   let hostTriggerEl: HTMLButtonElement | undefined;
 
@@ -62,13 +66,6 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
           ...MENU_ITEM_FIRST,
         ]
       : undefined,
-  );
-
-  createEffect(
-    () => props.pickerOpen || !props.hostOnly,
-    (shouldClose) => {
-      if (shouldClose) setHostOpen(false);
-    },
   );
 
   return (

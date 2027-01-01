@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -21,7 +21,10 @@ interface HostSystemActionsProps {
 }
 
 export function HostSystemActions(props: HostSystemActionsProps) {
-  const [restarting, setRestarting] = createSignal(false);
+  const currentStore = createMemo(() => props.store);
+  const [restarting, setRestarting] = createSignal<boolean>((previous = false) =>
+    currentStore() ? false : previous,
+  );
   const restartSlow = createDelayedPending(restarting);
   const onRestart = createMemo(() => props.onRestart);
   const restartTooltip = createMemo(
@@ -29,9 +32,9 @@ export function HostSystemActions(props: HostSystemActionsProps) {
   );
   const armKey = () => `restart:${props.hostKey}`;
   const restart = createArmConfirm({
-    targetKey: () => (props.store ? armKey() : null),
+    targetKey: () => (currentStore() ? armKey() : null),
     onConfirm: async () => {
-      const store = props.store;
+      const store = currentStore();
       if (!store) return;
       setRestarting(true);
       const custom = onRestart();
@@ -39,19 +42,12 @@ export function HostSystemActions(props: HostSystemActionsProps) {
     },
   });
   const collect = createAction(async (isCurrent) => {
-    const store = props.store;
+    const store = currentStore();
     if (!store || !(await store.collectDiagnostics()) || !isCurrent()) return false;
     props.onDiagnostics(store.diagnostics() ?? "");
     return true;
   });
-  const blocked = () => props.disabled || !props.store || restarting() || collect.busy();
-
-  createEffect(
-    () => props.store,
-    (store) => {
-      if (store) setRestarting(false);
-    },
-  );
+  const blocked = () => props.disabled || !currentStore() || restarting() || collect.busy();
 
   return (
     <div class={styles.actions}>

@@ -1,5 +1,5 @@
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
-import { createEffect, createMemo, createSignal, dynamicComponent, Show, untrack } from "solid-js";
+import { createMemo, createSignal, dynamicComponent, Show, untrack } from "solid-js";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
@@ -304,22 +304,13 @@ export function BackgroundRows(props: BackgroundRowsProps) {
     items().find((item) => !isEnded(item.id) && item.canStop && stopConfirmKey(item) === key);
   const stopConfirm = createArmConfirm({
     targetKey: threadId,
+    isValid: (key) => !blocked() && Boolean(findStop(key)),
     onConfirm: (key) => {
       const item = findStop(key);
       const target = threadId();
       if (!blocked() && item && target) void activity().stopWork(target, item);
     },
   });
-
-  createEffect(
-    () => {
-      const key = stopConfirm.armedKey();
-      return key && (blocked() || !findStop(key));
-    },
-    (missing) => {
-      if (missing) stopConfirm.disarm();
-    },
-  );
 
   return (
     <>

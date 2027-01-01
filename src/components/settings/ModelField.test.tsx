@@ -1,4 +1,4 @@
-import { flush as flushSync } from "solid-js";
+import { createSignal, flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -52,11 +52,12 @@ const catalog: HarnessCatalogEntry[] = [
 ];
 
 describe("ModelField", () => {
-  it("shows model, muted harness, and AccountTag in combined mode and portals into its dialog", () => {
+  it("portals the combined model and account picker into its dialog and closes it when disabled", () => {
     setRegisteredAlternateAccounts([
       { id: "claude-work", parentHarnessId: "claude", label: "Work", enabled: true },
     ]);
     flushSync();
+    const [disabled, setDisabled] = createSignal(false);
     const onSelect = vi.fn();
     dispose = render(
       () => (
@@ -64,6 +65,7 @@ describe("ModelField", () => {
           <ModelField
             mode="combined"
             id="mf-combined"
+            disabled={disabled()}
             catalog={catalog}
             value={{ provider: "claude-work", model: "claude-opus-5-5" }}
             emptyLabel="Auto"
@@ -95,6 +97,16 @@ describe("ModelField", () => {
       .click();
     flushSync();
     expect(onSelect).toHaveBeenCalledWith(null);
+
+    trigger.click();
+    flushSync();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    setDisabled(true);
+    flushSync();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    setDisabled(false);
+    flushSync();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("renders Harness default and a single earlier model inline in single-harness mode", () => {

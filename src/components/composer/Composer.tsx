@@ -771,7 +771,6 @@ export function Composer(props: ComposerProps) {
                     draftBlockedReason={newThread()?.blockedReason}
                     columnWidth={dock.columnWidth()}
                     openMenu={openMenu()}
-                    onSetOpenMenu={setOpenMenu}
                     onSetPickerOpen={setPickerOpen}
                     onSubmit={(mode) => void submit(mode)}
                   />

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import {
   formatReasoningLabel,
   resolveReasoningGaugeAngle,
@@ -52,13 +52,6 @@ export interface ReasoningPickerProps {
 export function ReasoningPicker(props: ReasoningPickerProps) {
   const options = createMemo(() => props.activeModel?.thinkingOptions ?? []);
   const hasOptions = createMemo(() => options().length > 0);
-
-  createEffect(
-    () => props.open && !hasOptions(),
-    (shouldClose) => {
-      if (shouldClose) props.onOpenChange(false);
-    },
-  );
 
   const activeLabel = () => {
     const id = props.value;

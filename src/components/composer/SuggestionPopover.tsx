@@ -56,17 +56,14 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
       selectedIndex: props.selectedIndex,
     }),
     ({ open, source, selectedIndex }) => {
-      if (!open || source !== "keyboard") return;
+      if (!open) {
+        lastPointerPos = null;
+        return;
+      }
+      if (source !== "keyboard") return;
       listEl
         ?.querySelector<HTMLElement>(`[data-index="${selectedIndex}"]`)
         ?.scrollIntoView({ block: "nearest" });
-    },
-  );
-
-  createEffect(
-    () => props.open,
-    (isOpen) => {
-      if (!isOpen) lastPointerPos = null;
     },
   );
 

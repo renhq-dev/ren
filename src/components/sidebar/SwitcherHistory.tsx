@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import {
-  createEffect,
   createMemo,
   createSignal,
   Match,
@@ -183,19 +182,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     listError();
   const inlineError = () => !blockingError() && (!isEmpty() || !isSearching()) && listError();
 
-  createEffect(
-    () => [isSearching() && !isEmpty(), searchSlow()] as const,
-    ([busy, slow]) => {
-      props.onBusy(busy, slow);
-    },
-  );
-  createEffect(
-    () => pendingKey() !== null,
-    (pending) => {
-      props.onActionPending(pending);
-    },
-  );
-
   bindObserver(
     () => props.open || false,
     () => {
@@ -333,6 +319,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     (pendingKey() !== null && pendingKey() !== option.key);
 
   const nav: SwitcherHistoryNav = {
+    busy: () => isSearching() && !isEmpty(),
+    busyShown: searchSlow,
+    actionPending: () => pendingKey() !== null,
     activeOptionId: () => {
       const option = props.tab === null ? undefined : activeOption();
       return option ? props.optionId(option.key) : undefined;
@@ -360,8 +349,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     return () => {
       disposed = true;
       props.register(null);
-      props.onBusy(false, false);
-      props.onActionPending(false);
       window.clearTimeout(searchTimer);
       for (const list of [threads, worktrees, sessions]) list.invalidate();
     };

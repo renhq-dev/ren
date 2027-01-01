@@ -93,27 +93,20 @@ const FOCUSABLE_SELECTOR_RE =
 const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/ComposerToolbar.tsx": 1,
   "src/components/composer/DictationBar.tsx": 1,
-  "src/components/composer/LocationHostMenu.tsx": 1,
   "src/components/composer/ModelPicker.tsx": 1,
   "src/components/composer/NewThreadCanvas.tsx": 2,
-  "src/components/composer/PermissionsPicker.tsx": 1,
   "src/components/composer/PromptCard.tsx": 3,
-  "src/components/composer/ReasoningPicker.tsx": 1,
-  "src/components/composer/SuggestionPopover.tsx": 2,
+  "src/components/composer/SuggestionPopover.tsx": 1,
   "src/components/firstRun/HostSetupCard.tsx": 1,
   "src/components/git/FileDiff.tsx": 1,
   "src/components/git/GitView.tsx": 2,
   "src/components/git/gitNav.tsx": 3,
-  "src/components/rightSidebar/ActivityRows.tsx": 1,
-  "src/components/rightSidebar/PrWatchBackgroundRows.tsx": 1,
   "src/components/rightSidebar/RightSidebar.tsx": 1,
-  "src/components/settings/HostSystemActions.tsx": 1,
-  "src/components/settings/ModelField.tsx": 2,
+  "src/components/settings/ModelField.tsx": 1,
   "src/components/settings/ThreadTitlesSection.tsx": 1,
   "src/components/settings/schedules/ScheduleEditor.tsx": 1,
   "src/components/setup/ServerSetup.tsx": 1,
   "src/components/sidebar/QuickSwitcher.tsx": 1,
-  "src/components/sidebar/SwitcherHistory.tsx": 2,
   "src/components/sidebar/ThreadList.tsx": 1,
   "src/components/sidebar/ThreadListRow.tsx": 1,
   "src/components/terminals/TerminalCanvas.tsx": 2,
@@ -131,8 +124,8 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/topBar/TopChrome.tsx": 1,
 };
 
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 38;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 49;
+const COMPONENT_CREATE_EFFECT_MAX_FILES = 31;
+const COMPONENT_CREATE_EFFECT_MAX_CALLS = 39;
 
 function isFeatureComponentFile(file: string): boolean {
   return (

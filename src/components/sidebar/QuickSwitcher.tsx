@@ -73,6 +73,9 @@ export interface SwitcherHistoryNav {
   activeOptionId: () => string | undefined;
   listId: () => string | undefined;
   hasOptions: () => boolean;
+  busy: () => boolean;
+  busyShown: () => boolean;
+  actionPending: () => boolean;
   move: (delta: number) => void;
   activate: () => boolean;
 }
@@ -84,8 +87,6 @@ export interface SwitcherHistoryProps extends SwitcherHistoryActions {
   listId: string;
   optionId: (key: string) => string;
   register: (nav: SwitcherHistoryNav | null) => void;
-  onBusy: (busy: boolean, shown: boolean) => void;
-  onActionPending: (pending: boolean) => void;
   scrollToTop: () => void;
   scrollIntoView: (key: string) => void;
   onPromote: (commit: () => void) => boolean;
@@ -119,11 +120,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const [tab, setTab] = createSignal<SwitcherTab>("active");
   const [historyVisited, setHistoryVisited] = createSignal(false);
   const [historyNav, setHistoryNav] = createSignal<SwitcherHistoryNav | null>(null);
-  const [historyBusy, setHistoryBusy] = createSignal({ busy: false, shown: false });
-  const [historyActionPending, setHistoryActionPending] = createSignal(false);
   const [restoreFocus, setRestoreFocus] = createSignal(true);
   const deferredClose = createDeferredClose();
-  const isActionLocked = () => deferredClose.pending() || historyActionPending();
+  const isActionLocked = () => deferredClose.pending() || (historyNav()?.actionPending() ?? false);
   const listId = createUniqueId();
   const historyListId = `${listId}-history`;
   const optionId = (key: string) => `${listId}-${key}`;
@@ -322,7 +321,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       if (!open) return;
       const focusTarget = active instanceof HTMLElement && active !== document.body ? active : null;
       openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
-      setHistoryActionPending(false);
       setRestoreFocus(true);
       setTab("active");
       setHistoryVisited(false);
@@ -419,8 +417,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         }}
         disabled={isActionLocked()}
         clear={props.isMobile ? "text" : "icon"}
-        busy={tab() !== "active" && historyBusy().busy}
-        busyShown={historyBusy().shown}
+        busy={tab() !== "active" && (historyNav()?.busy() ?? false)}
+        busyShown={historyNav()?.busyShown() ?? false}
         busyLabel={t("switcher.search.searching")}
         role="combobox"
         placeholder={placeholderFor(tab())}
@@ -548,8 +546,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                   listId={historyListId}
                   optionId={optionId}
                   register={(nav) => setHistoryNav(() => nav)}
-                  onBusy={(busy, shown) => setHistoryBusy({ busy, shown })}
-                  onActionPending={setHistoryActionPending}
                   scrollToTop={resetScrollTop}
                   scrollIntoView={scrollIntoView}
                   onPromote={promote}

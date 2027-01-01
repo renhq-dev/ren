@@ -9,6 +9,7 @@ const cancelledArmEscapes = new WeakSet<KeyboardEvent>();
 
 interface ArmConfirmOptions<K extends string> {
   targetKey?: Accessor<K | null>;
+  isValid?: (key: K) => boolean;
   resetKey?: Accessor<string | boolean | null>;
   onConfirm: (key: K) => void | Promise<void>;
   onCancel?: (key: K) => void;
@@ -27,7 +28,13 @@ export function createArmConfirm<K extends string = string>(options: ArmConfirmO
   let currentArmedKey: K | null = null;
   const [armedKey, setArmedKey] = createSignal<K | null>(null);
   const currentTarget = createMemo(() => options.targetKey?.() ?? null);
-  const resetKey = createMemo(options.resetKey ?? currentTarget);
+  const resetKey = createMemo(() => {
+    if (options.isValid) {
+      const key = armedKey();
+      if (key !== null && !options.isValid(key)) return undefined;
+    }
+    return options.resetKey ? options.resetKey() : currentTarget();
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressingArmed = false;
 
@@ -94,7 +101,7 @@ export function createArmConfirm<K extends string = string>(options: ArmConfirmO
   createEffect(
     resetKey,
     (next) => {
-      if (next !== currentArmedKey) disarm();
+      if (currentArmedKey !== null && next !== currentArmedKey) disarm();
     },
     { defer: true },
   );

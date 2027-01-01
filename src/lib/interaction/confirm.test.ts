@@ -144,6 +144,23 @@ describe("createArmConfirm", () => {
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith("model");
   });
 
+  it("keeps a valid row armed across refreshes but forgets it when removed", () => {
+    const [rows, setRows] = createSignal(["a", "b"]);
+    const { confirm, onConfirm } = mount({ isValid: (key) => rows().includes(key) });
+    confirm.press("b");
+    flush();
+    setRows(["b"]);
+    flush();
+    expect(confirm.isArmed("b")).toBe(true);
+    setRows([]);
+    flush();
+    expect(key().defaultPrevented).toBe(false);
+    setRows(["b"]);
+    flush();
+    confirm.press("b");
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("disarms by itself after 4 seconds, counted from the last press", () => {
     const { confirm } = mount();
     confirm.press("a");

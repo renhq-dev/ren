@@ -640,7 +640,10 @@ describe("HostsSettings contract", () => {
   it("keeps unsaved edits through a remote host's diagnostics, and restarts that host only when confirmed", async () => {
     const primary = fakeClient("0.22.3");
     const peer = fakeClient("0.21.4");
-    const { view: hosts } = mountHosts(undefined, { primary: primary.client, peer: peer.client });
+    const { view: hosts, setConnected } = mountHosts(undefined, {
+      primary: primary.client,
+      peer: peer.client,
+    });
     hosts.click('[data-host-row="reg_gpu"] button:not([role=switch])');
     await settle();
     expect(container.textContent).toContain("2 connected");
@@ -674,6 +677,13 @@ describe("HostsSettings contract", () => {
     expect(peer.admin.restartServer).not.toHaveBeenCalled();
     await press();
     expect(peer.admin.restartServer).toHaveBeenCalledOnce();
+    expect(isDisabled(restart)).toBe(true);
+    setConnected(false);
+    await settle();
+    expect(restart.dataset.armed).toBe("true");
+    setConnected(true);
+    await settle();
+    expect(isDisabled(restart)).toBe(false);
     expect(primary.admin.restartServer).not.toHaveBeenCalled();
     expect(hosts.errors).toEqual([]);
   });

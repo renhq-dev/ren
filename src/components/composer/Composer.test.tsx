@@ -336,6 +336,36 @@ describe("Composer", () => {
     expect([onChooseLocation.mock.calls.length, onSubmit.mock.calls.length]).toEqual([1, 0]);
   });
 
+  it.each(["reasoning", "permissions"])(
+    "keeps %s closed after its choices disappear and return",
+    (name) => {
+      const [available, setAvailable] = createSignal(true);
+      const el = mountComposer({
+        draft: newThreadDraft(async () => {}),
+        get catalog() {
+          const choices = available() ? [{ id: "auto", label: "Auto" }] : [];
+          return [
+            {
+              ...entry("claude", "Claude"),
+              models: [{ id: "haiku", label: "Haiku", thinkingOptions: choices }],
+              modes: choices,
+            },
+          ];
+        },
+      });
+      const trigger = () => el.querySelector<HTMLButtonElement>(`[data-picker-trigger="${name}"]`);
+      trigger()!.click();
+      flush();
+      expect(trigger()?.getAttribute("aria-expanded")).toBe("true");
+      setAvailable(false);
+      flush();
+      expect(trigger()).toBeNull();
+      setAvailable(true);
+      flush();
+      expect(trigger()?.getAttribute("aria-expanded")).toBe("false");
+    },
+  );
+
   it("handles pending harness switch cancel/send/mid-switch lock, missing permissions Choose focus, and queued switch behind prompts", async () => {
     const mkThread = (patch: Partial<RenAgent> = {}) =>
       ({

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import Shield from "@lucide/solid/icons/shield";
 import ShieldCheck from "@lucide/solid/icons/shield-check";
@@ -45,13 +45,6 @@ function PermissionsIcon(props: { icon?: string | null | undefined }) {
 
 export function PermissionsPicker(props: PermissionsPickerProps) {
   const hasPermissions = createMemo(() => props.permissions.length > 0);
-
-  createEffect(
-    () => props.open && !hasPermissions(),
-    (shouldClose) => {
-      if (shouldClose) props.onOpenChange(false);
-    },
-  );
 
   const activePermission = () =>
     props.permissions.find((m) => m.id === props.value) ?? props.permissions.at(0) ?? null;

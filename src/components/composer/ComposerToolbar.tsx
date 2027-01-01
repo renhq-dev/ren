@@ -1,4 +1,4 @@
-import { createEffect, createMemo, Show, untrack, useContext } from "solid-js";
+import { createEffect, createMemo, Show, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import ListPlus from "@lucide/solid/icons/list-plus";
@@ -69,7 +69,6 @@ interface ComposerToolbarProps {
   draftBlockedReason?: string | null | undefined;
   columnWidth: number | null;
   openMenu: PickerMenuId | null;
-  onSetOpenMenu: (menu: PickerMenuId | null) => void;
   onSetPickerOpen: (menu: PickerMenuId, open: boolean) => void;
   onSubmit: (mode: DeliveryMode) => void;
 }
@@ -107,23 +106,19 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     ),
   );
 
-  let prevOptionsMode = untrack(optionsMode);
   createEffect(
-    optionsMode,
-    (mode) => {
-      const previous = prevOptionsMode;
-      prevOptionsMode = mode;
-      if (
-        closesOptionsMenu(
-          untrack(() => props.openMenu),
-          previous,
-          mode,
-        )
-      ) {
-        props.onSetOpenMenu(null);
+    () => {
+      const menu = props.openMenu;
+      const unavailable =
+        (menu === "permissions" && !props.settings.permissions().length) ||
+        (menu === "reasoning" && !props.settings.activeModel()?.thinkingOptions.length);
+      return { menu, unavailable, mode: optionsMode() };
+    },
+    ({ menu, unavailable, mode }, previous) => {
+      if (menu && (unavailable || (previous && closesOptionsMenu(menu, previous.mode, mode)))) {
+        setPickerOpen()(menu, false);
       }
     },
-    { defer: true },
   );
 
   const openOptionKey = createMemo(() => {

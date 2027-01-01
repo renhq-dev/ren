@@ -1,5 +1,5 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { createEffect, createMemo, createSignal, Show, useContext } from "solid-js";
+import { createMemo, createSignal, Show, useContext } from "solid-js";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
@@ -158,23 +158,15 @@ function ThreadRows(props: {
     }
   };
 
+  const findStop = (key: string) =>
+    isEnded(key) ? undefined : rows().find((row) => row.key === key);
   const confirm = createArmConfirm({
+    isValid: (key) => !blocked() && Boolean(findStop(key)),
     onConfirm: (key) => {
-      if (isEnded(key)) return;
-      const row = rows().find((entry) => entry.key === key);
+      const row = findStop(key);
       if (row) void stop(row);
     },
   });
-
-  createEffect(
-    () => {
-      const key = confirm.armedKey();
-      return key && (blocked() || isEnded(key) || !rows().some((row) => row.key === key));
-    },
-    (missing) => {
-      if (missing) confirm.disarm();
-    },
-  );
 
   return (
     <>
