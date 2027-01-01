@@ -9,17 +9,18 @@ import {
   type TimelineRetirement,
 } from "./timeline";
 
-interface FetchTimelineMessagePageInput<TThread> {
-  direction: "tail" | "before";
-  cursor?: TimelineCursor | undefined;
-  minMessages?: number | undefined;
-  limit?: number | undefined;
-  bridgeEpoch?: string | undefined;
-  bridgeToSeq?: number | undefined;
-  untilSeq?: number | undefined;
-  shouldContinue?: (() => boolean) | undefined;
-  firstPage?: Promise<RawTimelinePageResult<TThread>> | undefined;
-}
+type FetchTimelineMessagePageInput<TThread> = {
+  minMessages?: number;
+  limit?: number;
+  shouldContinue?: () => boolean;
+} & (
+  | {
+      direction: "tail";
+      bridge?: TimelineCursor | null;
+      firstPage?: Promise<RawTimelinePageResult<TThread>>;
+    }
+  | { direction: "before"; cursor: TimelineCursor; untilSeq?: number | undefined }
+);
 
 interface TimelineMessagePage<TThread = unknown> {
   items: TimelineItem[];
@@ -142,18 +143,12 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
 ): Promise<TimelineMessagePage<TThread>> {
   const limit = options.limit ?? TIMELINE_BATCH_LIMIT;
   const minMessages = options.minMessages ?? TIMELINE_TARGET_MESSAGES;
-  const untilSeq = options.untilSeq ?? Number.POSITIVE_INFINITY;
   const shouldContinue = options.shouldContinue ?? (() => true);
-
-  const first = await (options.firstPage ??
-    fetchPage({
-      direction: options.direction,
-      ...(options.direction === "before" && options.cursor !== undefined
-        ? { cursor: options.cursor }
-        : {}),
-      limit,
-      wholeTurns: true,
-    }));
+  const before = options.direction === "before";
+  const untilSeq = (before ? options.untilSeq : undefined) ?? Infinity;
+  const first = await (before
+    ? fetchPage({ direction: "before", cursor: options.cursor, limit, wholeTurns: true })
+    : (options.firstPage ?? fetchPage({ direction: "tail", limit, wholeTurns: true })));
 
   const epoch = first.epoch;
   const firstMapped = mapRawPageEntries(first.entries, epoch);
@@ -184,7 +179,7 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
 
   if (!shouldContinue()) return { ...result(), aborted: true };
 
-  if (options.direction === "before" && (first.staleCursor || first.reset)) {
+  if (before && (first.staleCursor || first.reset)) {
     return {
       ...result(),
       staleCursor: first.staleCursor,
@@ -195,21 +190,11 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     };
   }
 
-  const bridgeToSeq =
-    options.direction === "tail" &&
-    !first.reset &&
-    Boolean(options.bridgeEpoch && epoch === options.bridgeEpoch) &&
-    typeof options.bridgeToSeq === "number" &&
-    options.bridgeToSeq >= 0
-      ? options.bridgeToSeq
-      : null;
-
-  const gap = () =>
-    bridgeToSeq !== null && Number.isFinite(minEntrySeq) && minEntrySeq > bridgeToSeq + 1;
+  const bridge = !before && !first.reset && options.bridge?.epoch === epoch ? options.bridge : null;
+  const gap = () => bridge !== null && Number.isFinite(minEntrySeq) && minEntrySeq > bridge.seq + 1;
   let staleMidLoop = false;
   for (let pages = 1; pages < TIMELINE_MAX_PAGES && hasOlder && startCursor; pages++) {
-    if (bridgeToSeq !== null ? !gap() : visibleCount >= minMessages && minEntrySeq <= untilSeq)
-      break;
+    if (bridge ? !gap() : visibleCount >= minMessages && minEntrySeq <= untilSeq) break;
     const prevCursor = startCursor;
     const next = await fetchPage({
       direction: "before",

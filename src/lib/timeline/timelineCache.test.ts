@@ -30,7 +30,18 @@ function seed(threadId = nextThread(), fresh = true) {
     seqStart: 1,
     seqEnd: 1,
   });
-  cacheTimeline(threadId, [item], null, false, false, EPOCH, 1, fresh);
+  cacheTimeline(
+    threadId,
+    {
+      items: [item],
+      olderCursor: null,
+      hasOlder: false,
+      expandedOlder: false,
+      confirmedEpoch: EPOCH,
+      confirmedMaxSeq: 1,
+    },
+    fresh,
+  );
   stampCachedTimeline(threadId, EARLIER);
   return threadId;
 }

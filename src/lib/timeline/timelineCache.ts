@@ -5,13 +5,16 @@ import { isTurnActive } from "../daemon/threads";
 import type { TimelineCursor, TimelineItem } from "./timeline";
 import { TIMELINE_BATCH_LIMIT } from "./timelinePaging";
 
-export interface CachedTimeline {
+interface TimelineSnapshot {
   items: TimelineItem[];
   olderCursor: TimelineCursor | null;
   hasOlder: boolean;
   expandedOlder: boolean;
   confirmedEpoch: string;
   confirmedMaxSeq: number;
+}
+
+export interface CachedTimeline extends TimelineSnapshot {
   updatedAt: string | null;
   stale: boolean;
   behind: boolean;
@@ -55,25 +58,11 @@ export function setCachedBehind(threadId: string, behind: boolean) {
   if (cached) cached.behind = behind;
 }
 
-export function cacheTimeline(
-  threadId: string,
-  items: TimelineItem[],
-  olderCursor: TimelineCursor | null,
-  hasOlder: boolean,
-  expandedOlder: boolean,
-  confirmedEpoch: string,
-  confirmedMaxSeq: number,
-  fresh: boolean,
-) {
+export function cacheTimeline(threadId: string, snapshot: TimelineSnapshot, fresh: boolean) {
   const previous = timelineCache.get(threadId);
-  timelineCache.delete(threadId);
-  timelineCache.set(threadId, {
-    items,
-    olderCursor,
-    hasOlder,
-    expandedOlder: expandedOlder || items.length > TIMELINE_BATCH_LIMIT,
-    confirmedEpoch,
-    confirmedMaxSeq,
+  touchCachedTimeline(threadId, {
+    ...snapshot,
+    expandedOlder: snapshot.expandedOlder || snapshot.items.length > TIMELINE_BATCH_LIMIT,
     updatedAt: previous?.updatedAt ?? null,
     stale: !fresh && (previous?.stale ?? false),
     behind: previous?.behind ?? false,

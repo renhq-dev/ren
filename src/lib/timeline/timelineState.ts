@@ -117,8 +117,7 @@ export interface PendingLiveEntry extends TimelineCursor {
 export interface LoadSession {
   threadId: string;
   isCurrent: () => boolean;
-  creating: boolean;
-  subscribed: boolean;
+  state: "creating" | "subscribing" | "subscribed";
   landing: "waiting" | "arrived" | "extended";
   live: boolean;
   error: string | null;
@@ -128,19 +127,6 @@ export interface LoadSession {
 export interface EarlyTail {
   turnEpoch: number;
   page: ReturnType<RenThreadHandle["timeline"]["refetch"]>;
-}
-
-export interface LoadRunState {
-  refetchSeq: number;
-  pendingRefetch: number;
-  activeRefetches: number;
-  turnEpoch: number;
-  initialDone: boolean;
-  retriedInitial: boolean;
-  earlyTail: EarlyTail | null;
-  pendingRetirements: TimelineRetirement[];
-  earlyEvents: PendingLiveEntry[];
-  recentLive: PendingLiveEntry[];
 }
 
 export interface TimelineSessionView extends Pick<
@@ -290,12 +276,6 @@ export function computeTimelineFloor(
   for (const entry of pendingLive) scanItem(entry.item);
   for (const entry of earlyEvents) scanItem(entry.item);
   return floorEpoch && floorSeq >= 0 ? { epoch: floorEpoch, seq: floorSeq } : null;
-}
-
-export function dropRetired(entries: PendingLiveEntry[], retireFrom: number): void {
-  for (let k = entries.length - 1; k >= 0; k--) {
-    if ((entries[k]?.seq ?? -1) >= retireFrom) entries.splice(k, 1);
-  }
 }
 
 export function peelBufferedOlder(

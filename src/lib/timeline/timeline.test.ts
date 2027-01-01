@@ -343,7 +343,7 @@ describe("fetchTimelineMessagePage", () => {
         const start = opts.direction === "tail" ? 5000 : (opts.cursor?.seq ?? 5000) - 100;
         return makeTimelinePage([message(start)], from(start));
       },
-      { direction: "tail", bridgeEpoch: "e1", bridgeToSeq: 100, minMessages: 20 },
+      { direction: "tail", bridge: { epoch: "e1", seq: 100 }, minMessages: 20 },
     );
     expect([gapCalls, gapRes.gapReset, gapRes.startCursor]).toEqual([
       12,

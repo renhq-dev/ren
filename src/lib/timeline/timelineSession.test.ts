@@ -2042,6 +2042,26 @@ describe("initial load retry", () => {
     },
   );
 
+  it("retries the latest failed load while an older request is still in flight", async () => {
+    const t = mount(nextThread());
+    must(t.subs[0]).ready.resolve();
+    await settle();
+    t.resync();
+    must(t.requests[1]).fail(new Error("Disconnected"));
+    await settle();
+    t.live(2, { type: "assistant_message", text: "Hel" });
+    const retry = must(t.requests[2]);
+    must(t.requests[0]).fail(new Error("Late failure"));
+    await settle();
+    expect(t.session.loadError()).toBe("Disconnected");
+    t.live(3, { type: "assistant_message", text: "lo" });
+    retry.respond(page([user(1)]));
+    await settle();
+    t.flushFrames();
+    expect(t.texts()).toEqual(["1:prompt 1", "2:Hello"]);
+    expect(t.session.loadError()).toBeNull();
+  });
+
   it("does not retry a first load again after its live-event retry fails", async () => {
     const t = mount(nextThread());
     must(t.subs[0]).ready.resolve();
