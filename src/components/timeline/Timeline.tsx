@@ -1,3 +1,5 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import {
   createMemo,
@@ -22,10 +24,7 @@ import {
 } from "../../lib/usage/apiKeyFallback";
 import type { SentMessage } from "../../lib/composer/composerDrafts";
 import { senderLookup } from "../../lib/threads/senderLookup";
-import { hostIdFromKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
-import { DEFAULT_PR_WATCH, PrWatchContext } from "../../lib/prWatch/prWatchContext";
-import { SwarmContext } from "../../lib/swarm/swarmStore";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import {
   dismissFloatingNotice,
   findComposerInput,
@@ -186,16 +185,14 @@ export function Timeline(props: TimelineProps) {
 
   const client = createMemo(() => props.client);
   const threadId = createMemo(() => props.threadId);
-  const swarms = useContext(SwarmContext);
-  const workflows = useContext(WorkflowContext);
-  const prWatch = useContext(PrWatchContext);
+  const { swarms, workflows, prWatch } = useContext(PluginFeaturesContext);
   const viewport = createTimelineViewport({
     readFileFor: (id) => (id === threadId() ? (client()?.readFile ?? null) : null),
     plugins: {
       swarmPending: swarms ? (hostId) => swarms.pending(hostId) : undefined,
       workflowPending: (hostId) => Boolean(workflows.store()?.pending(hostId)),
       prWatchPending:
-        prWatch !== DEFAULT_PR_WATCH
+        prWatch !== defaultPluginFeatures.prWatch
           ? (hostId) => {
               if (!client()) return false;
               const store = prWatch();
@@ -211,7 +208,7 @@ export function Timeline(props: TimelineProps) {
     embedded,
   });
 
-  const primaryHostId = useContext(PrimaryHostContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const threads = createMemo(() => props.threads ?? []);
   const optimistic = createMemo(() => props.optimistic);
   const session = createTimelineSession({

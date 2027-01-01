@@ -1,10 +1,10 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTranslator } from "../../lib/i18n/messages";
 import { defaultCatalogLoader, t } from "../../lib/i18n/runtime";
 import { must } from "../../test/assert";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { targetLabel, watchSummary } from "../../lib/prWatch/prWatchCore";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
@@ -40,12 +40,12 @@ describe("PR watch Background rows", () => {
     const store = { stop, available: () => true } as unknown as PrWatchStore;
     dispose = render(
       () => (
-        <PrWatchContext value={() => store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: () => store }}>
           <PrWatchBackgroundRows
             threadKey="srv_peer:t1"
             rows={[row(10, { word: "test failed", danger: true }), row(4)]}
           />
-        </PrWatchContext>
+        </PluginFeaturesContext>
       ),
       document.body,
     );
@@ -124,9 +124,9 @@ describe("PR watch Background rows", () => {
     const store = { stop, available } as unknown as PrWatchStore;
     dispose = render(
       () => (
-        <PrWatchContext value={() => store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: () => store }}>
           <PrWatchBackgroundRows threadKey="peer:t" rows={[row(10)]} />
-        </PrWatchContext>
+        </PluginFeaturesContext>
       ),
       document.body,
     );
@@ -163,9 +163,9 @@ describe("PR watch Background rows", () => {
     const [threadKey, setThreadKey] = createSignal("t1");
     dispose = render(
       () => (
-        <PrWatchContext value={() => store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: () => store }}>
           <PrWatchBackgroundRows threadKey={threadKey()} rows={[row(10)]} />
-        </PrWatchContext>
+        </PluginFeaturesContext>
       ),
       document.body,
     );

@@ -1,5 +1,6 @@
+import { HostRuntimeContext } from "../hostRuntime";
 import { createEffect, useContext } from "solid-js";
-import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
+import { hostIdFromKey } from "../daemon/hostRef";
 import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { isUnsupportedDaemonRequest, type RoutedRenDaemonClient } from "../daemon/client";
 import { isPluginWake, type TimelineItem } from "../timeline/timeline";
@@ -216,7 +217,7 @@ export type ReadSentPrompts = (
 export function createPromptHistory(
   source: (threadId: string) => PromptSource | null,
 ): ReadSentPrompts {
-  const primaryHostId = useContext(PrimaryHostContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const cache = new Map<string, PromptCache>();
   const unavailable = new WeakMap<PromptClient, string>();
 

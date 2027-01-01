@@ -1,3 +1,4 @@
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent } from "@ren/client";
@@ -7,7 +8,6 @@ import { setLocale } from "../../lib/i18n/runtime";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
 import { stubMatchMedia } from "../../test/domStubs";
-import { HostLabelContext } from "../shared/EntityTags";
 
 let dispose: (() => void) | null = null;
 
@@ -154,7 +154,9 @@ describe("ThreadTitleMenu", () => {
       document.body.append(root);
       dispose = render(
         () => (
-          <HostLabelContext value={(hostId) => hostId ?? "MBP"}>
+          <HostRuntimeContext
+            value={{ ...defaultHostRuntime, hostLabel: (hostId) => hostId ?? "MBP" }}
+          >
             <ThreadTitleMenu
               thread={{ id, status: "idle", title: "profile" } as RenAgent}
               isSubagent
@@ -167,7 +169,7 @@ describe("ThreadTitleMenu", () => {
               open={false}
               onOpenChange={vi.fn()}
             />
-          </HostLabelContext>
+          </HostRuntimeContext>
         ),
         root,
       );

@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createMemo, Errored, Show, useContext } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
@@ -23,7 +24,7 @@ import {
 } from "../../lib/composer/queueBarController";
 import { keyQueueAttachments } from "../../lib/composer/threadQueue";
 import type { AccessorValues } from "../../lib/interaction/reactive";
-import { hostIdFromKey, isRemoteHostKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
+import { hostIdFromKey, isRemoteHostKey } from "../../lib/daemon/hostRef";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import {
   formatTargetDisplayText,
@@ -157,7 +158,7 @@ function QueuedThreadMessage(
 }
 
 export function QueueBar(props: QueueBarProps) {
-  const primaryHostId = useContext(PrimaryHostContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const queue = createMemo(() => props.queue);
   const ctrl = createQueueBarController({
     client: () => props.client,

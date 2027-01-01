@@ -1,9 +1,10 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
-import { createSwarmStore, SwarmContext } from "../../lib/swarm/swarmStore";
+import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { stubMatchMedia } from "../../test/domStubs";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { fakePluginClient } from "../../test/fakePluginClient";
@@ -117,11 +118,11 @@ async function mount(mobile = false, paths?: string[]) {
       primaryHostId: () => "home",
     });
     return (
-      <SwarmContext value={store}>
+      <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: store }}>
         <SwarmOverlay
           env={{ daemon, catalog: () => [], mobile: () => mobile, peek, onContentClick: () => {} }}
         />
-      </SwarmContext>
+      </PluginFeaturesContext>
     );
   }, document.body);
   flush();

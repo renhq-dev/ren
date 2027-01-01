@@ -1,3 +1,4 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { stubFrames } from "../../test/domStubs";
 import { flush as flushSync, createRoot, createRenderEffect, createSignal, Show } from "solid-js";
@@ -10,7 +11,6 @@ import {
   setThreadLinkHandler,
   RESOLVED_THREAD,
 } from "../../lib/threads/threadLinks";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { createWorkflowOpenState } from "../../lib/workflows/workflow";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { copyText } from "../../lib/platform/clipboard";
@@ -110,8 +110,11 @@ function mount(
         connected,
       });
       return (
-        <WorkflowContext
-          value={{ store: () => store, reveal, target, clear: () => setTarget(null) }}
+        <PluginFeaturesContext
+          value={{
+            ...defaultPluginFeatures,
+            workflows: { store: () => store, reveal, target, clear: () => setTarget(null) },
+          }}
         >
           <Show when={mode === "sidebar"}>
             <WorkflowSection thread={thread} frozen={frozen()} />
@@ -122,7 +125,7 @@ function mount(
           <Show when={mode === "wake" || mode === "launch"}>
             <TimelineRow item={mode === "wake" ? wake : launch} threadId={thread} hostId="peer" />
           </Show>
-        </WorkflowContext>
+        </PluginFeaturesContext>
       );
     }, document.body),
   );
@@ -901,11 +904,14 @@ it("reserves a pending card while initial plugin snapshots are in flight and fal
         connected: () => true,
       });
       return (
-        <WorkflowContext
-          value={{ store: () => store, reveal: vi.fn(), target: () => null, clear: () => {} }}
+        <PluginFeaturesContext
+          value={{
+            ...defaultPluginFeatures,
+            workflows: { store: () => store, reveal: vi.fn(), target: () => null, clear: () => {} },
+          }}
         >
           <TimelineRow item={wake} threadId="peer:a" />
-        </WorkflowContext>
+        </PluginFeaturesContext>
       );
     }, document.body),
   );

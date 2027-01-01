@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
 import { createMemo, createSignal, lazy, Show, untrack, useContext } from "solid-js";
 import CodeXml from "@lucide/solid/icons/code-xml";
@@ -20,7 +21,7 @@ import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reac
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
-import { HostLabelContext, HostTag } from "../shared/EntityTags";
+import { HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { CopyPathButton, FileActionsMenu } from "./FileActions";
@@ -54,7 +55,7 @@ interface FilePreviewHeaderProps {
 }
 
 function FilePreviewHeader(props: FilePreviewHeaderProps) {
-  const hostLabelFor = useContext(HostLabelContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   const target = createMemo(() => props.navigation.current());
   const hostId = createMemo(() => fileReadHostId(target().origin));
   const path = createMemo(() => target().path);

@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import ListTree from "@lucide/solid/icons/list-tree";
 import {
   createMemo,
@@ -30,7 +31,6 @@ import {
   workflowTitle,
   workflowVerdict,
 } from "../../lib/workflows/workflow";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -55,7 +55,7 @@ function Run(
     onExpand: () => void;
   },
 ) {
-  const ctx = useContext(WorkflowContext);
+  const ctx = useContext(PluginFeaturesContext).workflows;
   const bodyId = createUniqueId();
   const thread = createMemo(() => props.thread);
   const run = createMemo(() => props.run);
@@ -285,7 +285,7 @@ export default function WorkflowSection(props: {
   frozen?: boolean;
   resetKey?: string;
 }) {
-  const ctx = useContext(WorkflowContext);
+  const ctx = useContext(PluginFeaturesContext).workflows;
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
   const scopeKey = createMemo(() => props.resetKey ?? thread() ?? "");

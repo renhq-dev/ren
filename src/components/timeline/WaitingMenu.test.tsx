@@ -1,4 +1,5 @@
-import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { t } from "../../lib/i18n/runtime";
 import { asHostKey } from "../../lib/daemon/hostRef";
 import * as tooltip from "../../lib/interaction/tooltip";
@@ -15,9 +16,7 @@ import {
 } from "../../lib/threads/activeWork";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import type { WorkflowStore } from "../../lib/workflows/workflowStore";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { prWatchWorkItemId, type PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -25,7 +24,6 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { stubMatchMedia } from "../../test/domStubs";
 import { TurnStatusRow } from "./StatusRow";
 import WaitingMenu from "./WaitingMenu";
-import { HostLabelContext } from "../shared/EntityTags";
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -174,22 +172,26 @@ describe("WaitingMenu stability", () => {
 
     dispose = render(
       () => (
-        <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
-          <HostConnectionContext value={() => !offline()}>
-            <PrWatchContext value={() => prStore}>
-              <WaitingMenu
-                open={open()}
-                anchor={() => anchor}
-                targets={targets()}
-                activity={activity}
-                threadId="p"
-                onPeek={peek}
-                onOpenSubagent={openSubagent}
-                onClose={() => setOpen(false)}
-              />
-            </PrWatchContext>
-          </HostConnectionContext>
-        </HostLabelContext>
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : null),
+            hostConnected: () => !offline(),
+          }}
+        >
+          <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: () => prStore }}>
+            <WaitingMenu
+              open={open()}
+              anchor={() => anchor}
+              targets={targets()}
+              activity={activity}
+              threadId="p"
+              onPeek={peek}
+              onOpenSubagent={openSubagent}
+              onClose={() => setOpen(false)}
+            />
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
       ),
       host,
     );
@@ -462,9 +464,12 @@ describe("WaitingMenu stability", () => {
     const reveal = vi.fn();
     dispose = render(
       () => (
-        <HostConnectionContext value={() => !offline()}>
-          <WorkflowContext
-            value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}
+        <HostRuntimeContext value={{ ...defaultHostRuntime, hostConnected: () => !offline() }}>
+          <PluginFeaturesContext
+            value={{
+              ...defaultPluginFeatures,
+              workflows: { store: () => store, reveal, target: () => null, clear: vi.fn() },
+            }}
           >
             <TooltipHost />
             <WaitingMenu
@@ -478,8 +483,8 @@ describe("WaitingMenu stability", () => {
               onPeek={vi.fn()}
               onOpenSubagent={vi.fn()}
             />
-          </WorkflowContext>
-        </HostConnectionContext>
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
       ),
       host,
     );

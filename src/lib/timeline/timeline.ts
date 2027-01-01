@@ -7,9 +7,6 @@ import type {
   UploadedImage,
 } from "@ren/protocol/agent-types";
 import type { AgentAttachment as SentAttachment } from "@ren/protocol/messages";
-import { createContext } from "solid-js";
-import type { RenDaemonClient } from "../daemon/daemon";
-import type { HostId } from "../daemon/hostRef";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isVideoPath } from "../links";
@@ -99,10 +96,6 @@ export interface ThreadMessage extends Pick<RawThreadMessage, "text"> {
   senderTitle: string | null;
   senderServerId?: string;
 }
-
-export const MessageFileReaderContext = createContext<
-  (hostId: HostId | null) => RenDaemonClient["readFile"] | null
->(() => null);
 
 interface Row {
   key: string;

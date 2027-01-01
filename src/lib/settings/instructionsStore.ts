@@ -1,4 +1,5 @@
-import { createContext, createSignal, untrack, useContext, type Accessor } from "solid-js";
+import { PluginFeaturesContext } from "../pluginFeatures";
+import { createSignal, untrack, useContext, type Accessor } from "solid-js";
 import type { StoreAccessors } from "../storeAccessors";
 import type {
   AppliedOpen,
@@ -95,6 +96,4 @@ export function createInstructionsStore(options: {
   };
 }
 
-export const InstructionsContext = createContext<InstructionsStore | null>(null);
-
-export const useInstructions = () => useContext(InstructionsContext);
+export const useInstructions = () => useContext(PluginFeaturesContext).instructions;

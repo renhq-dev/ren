@@ -1,3 +1,4 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { flush as flushSync, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PANE_LOADING_DELAY_MS } from "../../lib/pending";
@@ -10,7 +11,6 @@ import {
 import type { InstructionsApi } from "../../lib/settings/instructionsApi";
 import {
   createInstructionsStore,
-  InstructionsContext,
   type InstructionsTargetRequest,
 } from "../../lib/settings/instructionsStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -88,7 +88,7 @@ function mount(
   const shown = vi.fn(() => setEntryPage(null));
   const openHarnesses = vi.fn();
   view = mountSettings((g) => (
-    <InstructionsContext value={store}>
+    <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: store }}>
       <InstructionsSettings
         client={client}
         connected
@@ -100,7 +100,7 @@ function mount(
         onRegisterCloseGuard={g}
         onRequestDialogClose={() => {}}
       />
-    </InstructionsContext>
+    </PluginFeaturesContext>
   ));
   return { view, save, patch, shown, openHarnesses };
 }
@@ -284,7 +284,7 @@ describe("InstructionsSettings", () => {
     vi.useFakeTimers();
     try {
       const cold = (view = mountSettings((g) => (
-        <InstructionsContext value={store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: store }}>
           <InstructionsSettings
             client={client}
             connected
@@ -294,7 +294,7 @@ describe("InstructionsSettings", () => {
             onRegisterCloseGuard={g}
             onRequestDialogClose={() => {}}
           />
-        </InstructionsContext>
+        </PluginFeaturesContext>
       )));
       expect(cold.container.querySelector('[aria-busy="true"]')).toBeNull();
       expect(row(cold.container, "thread:all")).toBeNull();
@@ -326,7 +326,7 @@ describe("InstructionsSettings", () => {
       } as unknown as RenDaemonClient;
       const [connected, setConnected] = createSignal(true);
       const revisit = (view = mountSettings((g) => (
-        <InstructionsContext value={store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: store }}>
           <InstructionsSettings
             client={connected() ? client : null}
             connected={connected()}
@@ -336,7 +336,7 @@ describe("InstructionsSettings", () => {
             onRegisterCloseGuard={g}
             onRequestDialogClose={() => {}}
           />
-        </InstructionsContext>
+        </PluginFeaturesContext>
       )));
       expect(row(revisit.container, "thread:all")?.textContent).toContain("Be concise.");
       expect(row(revisit.container, "harness:claude")).not.toBeNull();
@@ -360,7 +360,7 @@ describe("InstructionsSettings", () => {
       setActiveClient(revisitClient);
       flushSync();
       const switched = (view = mountSettings((g) => (
-        <InstructionsContext value={store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: store }}>
           <InstructionsSettings
             client={revisitClient}
             connected
@@ -370,7 +370,7 @@ describe("InstructionsSettings", () => {
             onRegisterCloseGuard={g}
             onRequestDialogClose={() => {}}
           />
-        </InstructionsContext>
+        </PluginFeaturesContext>
       )));
       expect(row(switched.container, "thread:all")).toBeNull();
       expect(row(switched.container, "harness:claude")).toBeNull();
@@ -416,7 +416,7 @@ describe("InstructionsSettings", () => {
       hostConfig: () => (connected() ? getHostConfigStore(client) : null),
     });
     const current = (view = mountSettings((g) => (
-      <InstructionsContext value={store}>
+      <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: store }}>
         <InstructionsSettings
           client={connected() ? client : null}
           connected={connected()}
@@ -426,7 +426,7 @@ describe("InstructionsSettings", () => {
           onRegisterCloseGuard={g}
           onRequestDialogClose={() => {}}
         />
-      </InstructionsContext>
+      </PluginFeaturesContext>
     )));
     await vi.waitFor(() =>
       expect(row(current.container, "thread:all")?.textContent).toContain("Initial prompt."),

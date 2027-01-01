@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
@@ -12,7 +13,6 @@ import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { focusOpenedThread, STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
-import { HostLabelContext } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Localized } from "../ui/Localized";
@@ -56,7 +56,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     const raw = props.projectLabel?.trim();
     return raw ? raw : null;
   });
-  const hostLabelFor = useContext(HostLabelContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   const backTitle = createMemo(() => {
     const target = backTarget();
     if (!target) return "";

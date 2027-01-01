@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import Check from "@lucide/solid/icons/check";
 import ListTree from "@lucide/solid/icons/list-tree";
@@ -20,7 +21,6 @@ import {
   workflowVerdict,
   type WorkflowActionState,
 } from "../../lib/workflows/workflow";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Pill } from "../ui/Pill";
@@ -238,7 +238,7 @@ export function WorkflowAction(
     onError?: ((message: string) => void) | undefined;
   },
 ) {
-  const context = useContext(WorkflowContext);
+  const context = useContext(PluginFeaturesContext).workflows;
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
   const run = createMemo(() => props.run);

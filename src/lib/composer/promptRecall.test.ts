@@ -1,7 +1,8 @@
+import { HostRuntimeContext, defaultHostRuntime } from "../hostRuntime";
 import { hydrateDraftFromWireText } from "./mentions";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { createComponent, createRoot } from "solid-js";
-import { PrimaryHostContext, asHostId } from "../daemon/hostRef";
+import { asHostId } from "../daemon/hostRef";
 import { describe, expect, it, vi } from "vitest";
 import {
   collectSentPrompts,
@@ -156,8 +157,8 @@ describe("prompt history", () => {
     const pending = { key: "sending", type: "user_message" as const, text: `next ${draft}` };
     let read!: ReturnType<typeof createPromptHistory>;
     createRoot((dispose) => {
-      const mount = createComponent(PrimaryHostContext, {
-        value: () => asHostId("srv_mac"),
+      const mount = createComponent(HostRuntimeContext, {
+        value: { ...defaultHostRuntime, primaryHostId: () => asHostId("srv_mac") },
         get children() {
           read = createPromptHistory(() => ({ ...source, items: [...source.items, pending] }));
           return null;

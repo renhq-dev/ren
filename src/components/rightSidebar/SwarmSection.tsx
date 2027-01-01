@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Network from "@lucide/solid/icons/network";
@@ -15,7 +16,6 @@ import { Keyed } from "../../lib/keyed";
 import { createInterval } from "../../lib/platform/clock";
 import { peerState } from "../../lib/swarm/board";
 import { swarmSummary } from "../../lib/swarm/swarm";
-import { SwarmContext } from "../../lib/swarm/swarmStore";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { StopButton } from "../ui/StopButton";
@@ -32,7 +32,7 @@ interface SectionProps {
 }
 
 function Run(props: SectionProps & { run: SwarmRun }) {
-  const store = useContext(SwarmContext);
+  const store = useContext(PluginFeaturesContext).swarms;
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
   const run = createMemo(() => store?.lookup(host(), props.run.id) ?? props.run);
@@ -242,7 +242,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
 }
 
 export default function SwarmSection(props: SectionProps) {
-  const store = useContext(SwarmContext);
+  const store = useContext(PluginFeaturesContext).swarms;
   const thread = createMemo(() => props.thread);
   const runs = createStableOrder({
     items: () =>

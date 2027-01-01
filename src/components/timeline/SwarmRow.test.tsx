@@ -1,9 +1,10 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { render } from "@solidjs/web";
-import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { wakeMessageId } from "@ren/protocol/ren/swarm";
-import { SwarmContext, createSwarmStore } from "../../lib/swarm/swarmStore";
+import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { makeToolItem } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { fakePluginClient } from "../../test/fakePluginClient";
@@ -42,12 +43,14 @@ it("opens the remote board from a launch and routes terminal highlights to that 
       primaryHostId: () => "home",
     });
     return (
-      <HostConnectionContext value={(id) => !id || connected()}>
-        <SwarmContext value={store}>
+      <HostRuntimeContext
+        value={{ ...defaultHostRuntime, hostConnected: (id) => !id || connected() }}
+      >
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: store }}>
           <TimelineRow item={launch} threadId="mac:owner" hostId="mac" />
           <TimelineRow item={wake} threadId="mac:owner" hostId="mac" />
-        </SwarmContext>
-      </HostConnectionContext>
+        </PluginFeaturesContext>
+      </HostRuntimeContext>
     );
   }, document.body);
   flush();

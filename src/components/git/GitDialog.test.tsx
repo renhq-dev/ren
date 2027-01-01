@@ -1,3 +1,4 @@
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
@@ -24,7 +25,6 @@ import {
 } from "./git.fixtures";
 import { GitDialog } from "./GitDialog";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
-import { HostLabelContext } from "../shared/EntityTags";
 
 const BASE_REF = "refs/remotes/origin/main";
 const OWN = fixtureCommit("aaa1111ffff", false, ["src/a.ts", "src/b.ts"]);
@@ -101,7 +101,9 @@ async function open(
   }
   dispose = render(
     () => (
-      <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+      <HostRuntimeContext
+        value={{ ...defaultHostRuntime, hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : null) }}
+      >
         <GitDialog
           view={view()}
           diff={diff}
@@ -115,7 +117,7 @@ async function open(
           onOfflinePaneChange={options.onOfflinePaneChange}
           onClose={onClose}
         />
-      </HostLabelContext>
+      </HostRuntimeContext>
     ),
     host,
   );

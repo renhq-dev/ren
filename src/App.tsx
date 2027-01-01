@@ -1,3 +1,5 @@
+import { HostRuntimeContext } from "./lib/hostRuntime";
+import { PluginFeaturesContext } from "./lib/pluginFeatures";
 import type { RenAgent } from "@ren/client";
 import {
   createEffect,
@@ -6,20 +8,13 @@ import {
   onCleanup,
   onSettled,
   untrack,
-  type ParentProps,
   lazy,
   Loading,
 } from "solid-js";
 import { resolveThreadLocation } from "./lib/locations/location";
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
-import {
-  asHostId,
-  type HostId,
-  PrimaryHostContext,
-  hostIdFromKey,
-  worktreeSetupHostId,
-} from "./lib/daemon/hostRef";
+import { asHostId, type HostId, hostIdFromKey, worktreeSetupHostId } from "./lib/daemon/hostRef";
 import { t } from "./lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope, createOfflineHost } from "./lib/harnesses/hostScope";
@@ -58,11 +53,9 @@ import { getSidebarAncestorIds, type SidebarNode } from "./lib/sidebar/sidebar";
 import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
 import { createRightSidebarState } from "./lib/threads/rightSidebarState";
-import { MessageFileReaderContext } from "./lib/timeline/timeline";
 import { createStageSwitch, type StageSwitch } from "./lib/timeline/stageSwitch";
 import { createThreadActivityStore, createThreadRelations } from "./lib/threads/threadActivity";
 import {
-  ForkLocationContext,
   createThreadActionState,
   createThreadRefresh,
   describeBackgroundActionError,
@@ -99,13 +92,12 @@ import { requestArchiveConfirm } from "./lib/threads/archiveConfirm";
 import { runningThreadArchiveRequest } from "./lib/threads/archiveWarnings";
 import { createThreadLinkRouting } from "./lib/threads/threadLinkRouting";
 import { createInstructionsApi } from "./lib/settings/instructionsApi";
-import { createInstructionsStore, InstructionsContext } from "./lib/settings/instructionsStore";
+import { createInstructionsStore } from "./lib/settings/instructionsStore";
 import {
   createHarnessCatalogSync,
   createSettingsController,
 } from "./lib/settings/settingsController";
 import { AppContext, type AppContextValue } from "./components/AppContext";
-import { HostLabelContext } from "./components/shared/EntityTags";
 import { BootHold } from "./components/shared/LazyBoundary";
 import type { AppMainStageHandle } from "./components/AppMainStage";
 import { AppOverlays } from "./components/AppOverlays";
@@ -117,17 +109,11 @@ import {
   type VisualDraftRequest,
 } from "./lib/visuals/visualInteract";
 import { guardFileDrops } from "./lib/composer/fileDrop";
-import { SwarmContext, createSwarmStore } from "./lib/swarm/swarmStore";
-import { WorkflowContext } from "./lib/workflows/workflowContext";
+import { createSwarmStore } from "./lib/swarm/swarmStore";
 import { createWorkflowStore } from "./lib/workflows/workflowStore";
-import { HostConnectionContext } from "./lib/daemon/hostConnectivity";
 import { createFleetUpdates } from "./lib/daemon/fleetUpdates";
 import { createPluginHosts } from "./lib/daemon/pluginHosts";
-import { PrWatchContext } from "./lib/prWatch/prWatchContext";
-import {
-  InvokedSubagentContext,
-  invokedSubagentsForStage,
-} from "./lib/threads/invokedSubagentContext";
+import { invokedSubagentsForStage } from "./lib/threads/invokedSubagentContext";
 import { createPrWatchStore } from "./lib/prWatch/prWatchStore";
 
 const AppShell = lazy(() => withBootDeadline(import("./components/AppShell")));
@@ -196,19 +182,6 @@ export default function App() {
       host: hostId ? daemon.hostPool.hostLabelFor(hostId) : null,
     };
   };
-  const HostProvider = (props: ParentProps) => (
-    <PrimaryHostContext value={primaryHostId}>
-      <HostLabelContext value={daemon.hostPool.hostLabelFor}>
-        <HostConnectionContext value={hostConnected}>
-          <SwarmContext value={swarms}>
-            <WorkflowContext value={workflowContext}>
-              <ForkLocationContext value={forkLocation}>{props.children}</ForkLocationContext>
-            </WorkflowContext>
-          </SwarmContext>
-        </HostConnectionContext>
-      </HostLabelContext>
-    </PrimaryHostContext>
-  );
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
   const pluginHosts = createPluginHosts(daemon, primaryHostId);
@@ -1160,28 +1133,32 @@ export default function App() {
   };
 
   return (
-    <HostProvider>
-      <InstructionsContext value={instructions}>
-        <PrWatchContext value={prWatch}>
-          <InvokedSubagentContext value={invokedSubagents}>
-            <BootBarrierContext value={bootBarrier}>
-              <AppContext value={appContext}>
-                <MessageFileReaderContext value={messageFileReader}>
-                  <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
-                    <AppShell
-                      handleRef={setMainStage}
-                      updates={updates}
-                      onRegisterFlip={threadActions.registerSidebarFlip}
-                      onFindInThread={findInThread}
-                    />
-                  </Loading>
-                  <AppOverlays />
-                </MessageFileReaderContext>
-              </AppContext>
-            </BootBarrierContext>
-          </InvokedSubagentContext>
-        </PrWatchContext>
-      </InstructionsContext>
-    </HostProvider>
+    <HostRuntimeContext
+      value={{
+        primaryHostId,
+        hostLabel: daemon.hostPool.hostLabelFor,
+        hostConnected,
+        fileReader: messageFileReader,
+        forkLocation,
+      }}
+    >
+      <PluginFeaturesContext
+        value={{ swarms, workflows: workflowContext, instructions, prWatch, invokedSubagents }}
+      >
+        <BootBarrierContext value={bootBarrier}>
+          <AppContext value={appContext}>
+            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
+              <AppShell
+                handleRef={setMainStage}
+                updates={updates}
+                onRegisterFlip={threadActions.registerSidebarFlip}
+                onFindInThread={findInThread}
+              />
+            </Loading>
+            <AppOverlays />
+          </AppContext>
+        </BootBarrierContext>
+      </PluginFeaturesContext>
+    </HostRuntimeContext>
   );
 }

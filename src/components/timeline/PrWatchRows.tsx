@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, untrack, useContext } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
@@ -6,7 +7,6 @@ import { Keyed } from "../../lib/keyed";
 import { prWakeCards, type PrWakeCard } from "../../lib/prWatch/prWakeCards";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { prNumberFromUrl } from "../../lib/prWatch/prWatch";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { UserItem } from "../../lib/timeline/timeline";
 import { MessageCard, type MessageCardMotion, type MessageCardRowProps } from "./MessageCard";
 import { TurnFooter } from "./TurnFooter";
@@ -184,7 +184,7 @@ function createWakeCards(
   hostId: () => string | null | undefined,
   messageId: () => string | undefined,
 ) {
-  const store = useContext(PrWatchContext);
+  const store = useContext(PluginFeaturesContext).prWatch;
   return createMemo(
     () => {
       const current = store();
@@ -205,7 +205,7 @@ export default function PrTimelineRow(
     hostId: string | null | undefined;
   },
 ) {
-  const store = useContext(PrWatchContext);
+  const store = useContext(PluginFeaturesContext).prWatch;
   const cards = createWakeCards(
     () => props.hostId,
     () => props.item.messageId,

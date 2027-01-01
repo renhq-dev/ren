@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Errored, onSettled, Show, untrack, useContext } from "solid-js";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
@@ -13,8 +14,6 @@ import {
   type WaitingActivity,
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
-import { SwarmContext } from "../../lib/swarm/swarmStore";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import type { WaitingTarget } from "../../lib/timeline/waitingActivity";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
@@ -237,8 +236,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   };
 
   const actions = createMemo(() => props.waitingActions);
-  const swarm = useContext(SwarmContext);
-  const workflow = useContext(WorkflowContext);
+  const { swarms: swarm, workflows: workflow } = useContext(PluginFeaturesContext);
   const owner = createMemo(() => actions()?.threadId ?? null);
   const waitingTarget = createMemo<WaitingTarget | null>(() => {
     if (!actions() || props.promptStatus) return null;

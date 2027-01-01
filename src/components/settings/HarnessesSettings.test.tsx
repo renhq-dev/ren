@@ -1,3 +1,4 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -5,7 +6,7 @@ import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import { emptyInstructions, type InstructionsFile } from "@ren/protocol/ren/instructions";
-import { InstructionsContext, type InstructionsStore } from "../../lib/settings/instructionsStore";
+import { type InstructionsStore } from "../../lib/settings/instructionsStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
@@ -461,7 +462,7 @@ describe("HarnessesSettings", () => {
       open,
     }) as unknown as InstructionsStore;
     view = mountSettings((onRegisterCloseGuard) => (
-      <InstructionsContext value={store}>
+      <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: store }}>
         <HarnessesSettings
           client={{} as RenDaemonClient}
           connected
@@ -469,7 +470,7 @@ describe("HarnessesSettings", () => {
           onRegisterCloseGuard={onRegisterCloseGuard}
           onRequestDialogClose={() => {}}
         />
-      </InstructionsContext>
+      </PluginFeaturesContext>
     ));
     view.click('[data-harness="claude"]');
     expect(view.container.querySelector("[data-instructions-pointer]")?.textContent).toContain(
@@ -480,7 +481,7 @@ describe("HarnessesSettings", () => {
     view.close();
 
     view = mountSettings((onRegisterCloseGuard) => (
-      <InstructionsContext value={store}>
+      <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: store }}>
         <HarnessesSettings
           client={{} as RenDaemonClient}
           connected
@@ -488,7 +489,7 @@ describe("HarnessesSettings", () => {
           onRegisterCloseGuard={onRegisterCloseGuard}
           onRequestDialogClose={() => {}}
         />
-      </InstructionsContext>
+      </PluginFeaturesContext>
     ));
     view.click('[data-harness="claude"]');
     expect(view.container.querySelector("[data-instructions-pointer]")).toBeNull();

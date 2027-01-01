@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
 import { createMemo, createSignal, lazy, Match, Show, Switch, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
@@ -29,7 +30,7 @@ import {
 } from "../../lib/threads/threadPeek";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
-import { AccountTag, HostLabelContext, HostTag, SubagentStatusIcon } from "../shared/EntityTags";
+import { AccountTag, HostTag, SubagentStatusIcon } from "../shared/EntityTags";
 import { ModelIcon } from "../shared/BrandIcons";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
@@ -79,7 +80,7 @@ interface ThreadPeekDialogProps extends Omit<
 }
 
 export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
-  const hostLabelFor = useContext(HostLabelContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   const peek = untrack(() => props.peek);
   const hostStatus = createHostStatus(() => (peek.open() ? (props.host ?? null) : null));
   const [panel, setPanel] = createSignal<HTMLDivElement>();

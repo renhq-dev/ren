@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { ownedRef } from "../../lib/ownedRef";
 import {
   createMemo,
@@ -24,7 +25,6 @@ import {
   workflowTitle,
   workflowVerdict,
 } from "../../lib/workflows/workflow";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import {
   WorkflowAction,
   WorkflowHeading,
@@ -53,7 +53,7 @@ import { TurnFooter, TurnFooterReserve } from "./TurnFooter";
 type Reference = { thread: string | null; id: string };
 
 function useRun(props: Reference) {
-  const ctx = useContext(WorkflowContext);
+  const ctx = useContext(PluginFeaturesContext).workflows;
   return createMemo(() =>
     ctx
       .store()
@@ -79,7 +79,7 @@ export function QueuedWorkflow(props: Reference) {
 }
 
 function OmittedResult(props: WorkflowProps & { stripDisplay?: boolean }) {
-  const ctx = useContext(WorkflowContext);
+  const ctx = useContext(PluginFeaturesContext).workflows;
   const host = createMemo(() => hostIdFromKey(props.thread));
   const id = createMemo(() => props.run.id);
   const stripDisplay = createMemo(() => Boolean(props.stripDisplay));
@@ -272,7 +272,7 @@ export default function WorkflowRow(
       searchActive?: boolean | undefined;
     },
 ) {
-  const ctx = useContext(WorkflowContext);
+  const ctx = useContext(PluginFeaturesContext).workflows;
   const run = useRun(props);
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));

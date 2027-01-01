@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../hostRuntime";
 import {
   createEffect,
   createMemo,
@@ -8,7 +9,7 @@ import {
   type Accessor,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { hostIdFromKey, PrimaryHostContext, rawIdFromKey } from "../daemon/hostRef";
+import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
@@ -349,7 +350,7 @@ export function createComposerDrafts(input: {
   client: Accessor<RoutedRenDaemonClient | null>;
   creating: Accessor<boolean>;
 }) {
-  const primaryHostId = useContext(PrimaryHostContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const initialDrafts = buildInitialDrafts(untrack(primaryHostId));
   let latestDrafts = initialDrafts;
   const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(initialDrafts);

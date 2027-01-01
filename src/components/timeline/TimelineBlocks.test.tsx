@@ -1,11 +1,11 @@
-import { ForkLocationContext } from "../../lib/threads/threadActions";
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
-import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import * as subagents from "../../lib/threads/harnessSubagents";
 import * as accounts from "../../lib/harnesses/harnessAccounts";
@@ -173,7 +173,12 @@ describe("TimelineBlocks", () => {
     ]);
     dispose = render(
       () => (
-        <ForkLocationContext value={() => ({ worktree: worktree(), host: host() })}>
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            forkLocation: () => ({ worktree: worktree(), host: host() }),
+          }}
+        >
           <TimelineBlocks
             {...baseProps}
             threads={[thread]}
@@ -183,7 +188,7 @@ describe("TimelineBlocks", () => {
             connState={online() ? "connected" : "error"}
             onFork={() => Promise.resolve()}
           />
-        </ForkLocationContext>
+        </HostRuntimeContext>
       ),
       document.body,
     );
@@ -569,29 +574,32 @@ describe("TimelineBlocks", () => {
     const [model, setModel] = createSignal<string | null>(null);
     dispose = render(
       () => (
-        <InvokedSubagentContext
+        <PluginFeaturesContext
           value={{
-            forThread: () => [
-              {
-                id: "sub-1",
-                title: "Remote search",
-                subtitle: null,
-                status: "running",
-                cwd: null,
-                provider: "claude",
-                model: model(),
-                createdAt: "2026-12-25T00:00:00Z",
-              },
-            ],
-            open,
-            catalog: () => [
-              {
-                provider: "claude",
-                label: "Claude Code",
-                models: [{ id: "m-custom", label: "Local model", thinkingOptions: [] }],
-                modes: [],
-              },
-            ],
+            ...defaultPluginFeatures,
+            invokedSubagents: {
+              forThread: () => [
+                {
+                  id: "sub-1",
+                  title: "Remote search",
+                  subtitle: null,
+                  status: "running",
+                  cwd: null,
+                  provider: "claude",
+                  model: model(),
+                  createdAt: "2026-12-25T00:00:00Z",
+                },
+              ],
+              open,
+              catalog: () => [
+                {
+                  provider: "claude",
+                  label: "Claude Code",
+                  models: [{ id: "m-custom", label: "Local model", thinkingOptions: [] }],
+                  modes: [],
+                },
+              ],
+            },
           }}
         >
           <HarnessScopeContext
@@ -613,7 +621,7 @@ describe("TimelineBlocks", () => {
               clientThreadId="srv_gpu:remote-1"
             />
           </HarnessScopeContext>
-        </InvokedSubagentContext>
+        </PluginFeaturesContext>
       ),
       document.body,
     );

@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import {
   createMemo,
@@ -26,7 +27,7 @@ import type { DraftContent } from "../../lib/composer/composerDrafts";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
-import { PrimaryHostContext, toHostKey } from "../../lib/daemon/hostRef";
+import { toHostKey } from "../../lib/daemon/hostRef";
 import { ignoreHeldKey, isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import {
@@ -68,7 +69,6 @@ import type { Box } from "../../lib/interaction/placement";
 import { isTouchKeyboardOpen } from "../../lib/platform/viewport";
 import { SkillPopover } from "./SkillPopover";
 import { createComposerSizing } from "./composerSizing";
-import { HostLabelContext } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { DictationStatus } from "./DictationStatus";
 import { MentionPopover } from "./MentionPopover";
@@ -122,8 +122,8 @@ interface ComposerInputProps extends DraftContent {
 }
 
 export function ComposerInput(props: ComposerInputProps) {
-  const hostLabelFor = useContext(HostLabelContext);
-  const primaryHostId = useContext(PrimaryHostContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const suggestionUid = createUniqueId();
   const mentionListId = `composer-mentions-${suggestionUid}`;
   const frames = createAnimationFrames();

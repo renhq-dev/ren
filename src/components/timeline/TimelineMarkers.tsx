@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
@@ -8,12 +9,7 @@ import KeyRound from "@lucide/solid/icons/key-round";
 import Split from "@lucide/solid/icons/split";
 import TriangleAlert from "@lucide/solid/icons/triangle-exclamation-point";
 import Undo2 from "@lucide/solid/icons/undo-2";
-import {
-  hostIdFromKey,
-  isRemoteHostKey,
-  PrimaryHostContext,
-  toHostKey,
-} from "../../lib/daemon/hostRef";
+import { hostIdFromKey, isRemoteHostKey, toHostKey } from "../../lib/daemon/hostRef";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { t } from "../../lib/i18n/runtime";
@@ -359,7 +355,7 @@ export function ForkChapterRule(
     threads?: readonly RenAgent[] | undefined;
   },
 ) {
-  const primaryHostId = useContext(PrimaryHostContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const sameHostSource = createMemo(() => {
     const raw = props.origin.sourceAgentId?.trim();
     if (!raw) return null;

@@ -1,8 +1,8 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem, type StepItem, type ToolItem } from "../../lib/timeline/timeline";
-import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { makeModel, makeToolCall, makeToolItem } from "../../test/builders";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
@@ -521,17 +521,20 @@ describe("StepsGroup", () => {
     const [item, setItem] = createSignal(step("srv_peer"));
     dispose = render(
       () => (
-        <InvokedSubagentContext
+        <PluginFeaturesContext
           value={{
-            forThread: () => [],
-            open: vi.fn(),
-            catalogForHost: (id) => (id === "srv_peer" ? peer() : []),
+            ...defaultPluginFeatures,
+            invokedSubagents: {
+              forThread: () => [],
+              open: vi.fn(),
+              catalogForHost: (id) => (id === "srv_peer" ? peer() : []),
+            },
           }}
         >
           <HarnessScopeContext value={{ catalog: () => catalog("Local model") }}>
             <StepsGroup items={[item()]} cwd={null} onToggle={() => {}} />
           </HarnessScopeContext>
-        </InvokedSubagentContext>
+        </PluginFeaturesContext>
       ),
       host,
     );

@@ -1,6 +1,6 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { createMemo, createSignal, For } from "solid-js";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import WorkflowSection from "../rightSidebar/WorkflowSection";
@@ -277,7 +277,7 @@ export function WorkflowSpecimens() {
     clear: () => setTarget(null),
   };
   return (
-    <WorkflowContext value={context}>
+    <PluginFeaturesContext value={{ ...defaultPluginFeatures, workflows: context }}>
       <Specimen title="Workflows" source="WorkflowRow.tsx MessageCard.tsx" wide>
         <WidthFrame>
           <div class={styles.thread} data-host-id={hostIdFromKey(thread) ?? ""}>
@@ -384,6 +384,6 @@ export function WorkflowSpecimens() {
           <WorkflowSection thread={offline} initialOpenIds={["interrupted"]} offlineDelayMs={0} />
         </div>
       </Specimen>
-    </WorkflowContext>
+    </PluginFeaturesContext>
   );
 }

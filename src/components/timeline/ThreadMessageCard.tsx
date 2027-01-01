@@ -1,11 +1,7 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createMemo, Show, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import {
-  crossHostLabel,
-  PrimaryHostContext,
-  senderOrigin,
-  toHostKey,
-} from "../../lib/daemon/hostRef";
+import { crossHostLabel, senderOrigin, toHostKey } from "../../lib/daemon/hostRef";
 import {
   resolveModelBrand,
   resolveModelIconLabel,
@@ -15,11 +11,7 @@ import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import { parseMessageSegments } from "../../lib/timeline/segments";
-import {
-  formatThreadMessageText,
-  MessageFileReaderContext,
-  type ThreadMessage,
-} from "../../lib/timeline/timeline";
+import { formatThreadMessageText, type ThreadMessage } from "../../lib/timeline/timeline";
 import { t } from "../../lib/i18n/runtime";
 import {
   formatThreadMessageVerb,
@@ -27,7 +19,7 @@ import {
   threadSenderName,
 } from "../../lib/timeline/turnCards";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
-import { HostLabelContext, HostTag, ThreadLink } from "../shared/EntityTags";
+import { HostTag, ThreadLink } from "../shared/EntityTags";
 import { ModelIcon } from "../shared/BrandIcons";
 import styles from "./TimelineRow.module.css";
 import { TurnFooter } from "./TurnFooter";
@@ -50,9 +42,9 @@ interface ThreadMessageCardProps extends MessageCardRowProps {
 }
 
 export function ThreadMessageCard(props: ThreadMessageCardProps) {
-  const hostLabelFor = useContext(HostLabelContext);
-  const primaryHostId = useContext(PrimaryHostContext);
-  const readerForHost = useContext(MessageFileReaderContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
+  const readerForHost = useContext(HostRuntimeContext).fileReader;
   const hostId = createMemo(() => senderOrigin(props.message, props.hostId, primaryHostId()));
   const receiverKey = createMemo(() => toHostKey(props.hostId, "recipient"));
   const senderKey = createMemo(() => {

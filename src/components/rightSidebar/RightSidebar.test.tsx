@@ -1,5 +1,6 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
-import { HostConnectionContext } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { PEER_RECONNECT_NOTICE_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
@@ -10,12 +11,10 @@ import { must } from "../../test/assert";
 import { asHostKey, type HostInfo } from "../../lib/daemon/hostRef";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
 import type { ChangesLine, DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import {
   createInstructionsStore,
-  InstructionsContext,
   type InstructionsStore,
 } from "../../lib/settings/instructionsStore";
 import type { ThreadLocationInfo } from "../../lib/locations/location";
@@ -32,12 +31,8 @@ import { isDisabled } from "../../lib/interaction/inputGuards";
 import { ACTIVITY_ROW_SELECTOR, HarnessSubagentRow } from "./ActivityRows";
 import { RightSidebar } from "./RightSidebar";
 import { createStageSwitch, type StageSwitch } from "../../lib/timeline/stageSwitch";
-import {
-  InvokedSubagentContext,
-  invokedSubagentsForStage,
-} from "../../lib/threads/invokedSubagentContext";
+import { invokedSubagentsForStage } from "../../lib/threads/invokedSubagentContext";
 import { RightSidebarContent, RightSidebarPanel } from "./RightSidebarPanel";
-import { HostLabelContext } from "../shared/EntityTags";
 
 const thread = {
   id: "t1",
@@ -185,57 +180,57 @@ function mount(
   const activity = { ...baseActivity, ...opts.activity };
   const current = opts.thread ?? (() => thread);
   const sidebar = () => (
-    <HostConnectionContext
-      value={(id) => opts.disconnect?.() !== "primary" && (!id || opts.disconnect?.() !== "peer")}
+    <HostRuntimeContext
+      value={{
+        ...defaultHostRuntime,
+        hostConnected: (id) =>
+          opts.disconnect?.() !== "primary" && (!id || opts.disconnect?.() !== "peer"),
+        hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : null),
+      }}
     >
-      <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
-        <RightSidebar
-          class=""
-          thread={current()}
-          selectedThreadId={opts.selectedThreadId?.()}
-          remote={opts.remote ?? false}
-          host={opts.hostInfo ?? null}
-          view={view}
-          activity={activity}
-          worktreeSetup={opts.worktreeSetup}
-          docked={opts.docked}
-          freezeOrder={
-            typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder
-          }
-          freezeResetKey={opts.freezeResetKey?.()}
-          sameWorktreeThreads={
-            typeof opts.sameWorktreeThreads === "function"
-              ? opts.sameWorktreeThreads()
-              : (opts.sameWorktreeThreads ?? [])
-          }
-          worktreeBase={opts.worktreeBase ?? null}
-          draftTarget={opts.draftTarget ?? null}
-          actions={{
-            onOpenSubagent: (id) => opts.onAct?.(id),
-            onSelectThread: opts.onSelectThread,
-            onPeekThread: opts.onPeekThread,
-            onOpenGit: (tab) => opts.onAct?.(tab),
-            onOpenFiles: (path) => opts.onAct?.(path),
-            onOpenHeartbeat: opts.onOpenHeartbeat,
-            onOpenSetup: opts.onOpenSetup,
-          }}
-        />
-      </HostLabelContext>
-    </HostConnectionContext>
+      <RightSidebar
+        class=""
+        thread={current()}
+        selectedThreadId={opts.selectedThreadId?.()}
+        remote={opts.remote ?? false}
+        host={opts.hostInfo ?? null}
+        view={view}
+        activity={activity}
+        worktreeSetup={opts.worktreeSetup}
+        docked={opts.docked}
+        freezeOrder={typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder}
+        freezeResetKey={opts.freezeResetKey?.()}
+        sameWorktreeThreads={
+          typeof opts.sameWorktreeThreads === "function"
+            ? opts.sameWorktreeThreads()
+            : (opts.sameWorktreeThreads ?? [])
+        }
+        worktreeBase={opts.worktreeBase ?? null}
+        draftTarget={opts.draftTarget ?? null}
+        actions={{
+          onOpenSubagent: (id) => opts.onAct?.(id),
+          onSelectThread: opts.onSelectThread,
+          onPeekThread: opts.onPeekThread,
+          onOpenGit: (tab) => opts.onAct?.(tab),
+          onOpenFiles: (path) => opts.onAct?.(path),
+          onOpenHeartbeat: opts.onOpenHeartbeat,
+          onOpenSetup: opts.onOpenSetup,
+        }}
+      />
+    </HostRuntimeContext>
   );
-  const withInstructions = () =>
-    opts.instructions ? (
-      <InstructionsContext value={opts.instructions}>{sidebar()}</InstructionsContext>
-    ) : (
-      sidebar()
-    );
   dispose = render(
-    () =>
-      opts.prWatch !== undefined ? (
-        <PrWatchContext value={() => opts.prWatch ?? null}>{withInstructions()}</PrWatchContext>
-      ) : (
-        withInstructions()
-      ),
+    () => (
+      <PluginFeaturesContext
+        value={{
+          ...defaultPluginFeatures,
+          instructions: opts.instructions ?? null,
+          prWatch: () => opts.prWatch ?? null,
+        }}
+      >
+        {sidebar()}
+      </PluginFeaturesContext>
+    ),
     host,
   );
   return host;
@@ -304,7 +299,7 @@ describe("RightSidebar", () => {
         }),
       };
       return (
-        <InvokedSubagentContext value={invoked}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, invokedSubagents: invoked }}>
           <RightSidebarPanel
             thread={ready() ? { ...thread, id: presentedId() } : null}
             rightSidebar={{
@@ -329,7 +324,7 @@ describe("RightSidebar", () => {
             actions={actions}
             onClick={() => {}}
           />
-        </InvokedSubagentContext>
+        </PluginFeaturesContext>
       );
     }
     dispose = render(() => <Scene />, host);

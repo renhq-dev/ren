@@ -1,3 +1,5 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
 import {
   createEffect,
@@ -35,16 +37,11 @@ import type { DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import { SwarmContext } from "../../lib/swarm/swarmStore";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
-import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { createSidebarActivity } from "../../lib/threads/sidebarActivity";
 import { partitionSubagentSidebar, type SubagentTreeModel } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
-import { HostLabelContext } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -119,11 +116,8 @@ export function RightSidebar(props: RightSidebarProps) {
     }
   });
   let glide: HoverGlideHandle | undefined;
-  const hostLabelFor = useContext(HostLabelContext);
-  const prWatch = useContext(PrWatchContext);
-  const swarms = useContext(SwarmContext);
-  const workflows = useContext(WorkflowContext);
-  const invokedSubagents = useContext(InvokedSubagentContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
+  const { prWatch, swarms, workflows, invokedSubagents } = useContext(PluginFeaturesContext);
   const subagentCatalog = createMemo(
     () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
   );

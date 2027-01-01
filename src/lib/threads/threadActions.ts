@@ -1,4 +1,4 @@
-import { createContext, createEffect, createSignal, createMemo, type Accessor } from "solid-js";
+import { createEffect, createSignal, createMemo, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
@@ -158,15 +158,10 @@ export function rewindBlockedReason(
   return turnActive ? i18n().t("threads.actions.rewindBlocked.stopTurn") : null;
 }
 
-interface ForkLocation {
+export interface ForkLocation {
   worktree: boolean;
   host: string | null;
 }
-
-export const ForkLocationContext = createContext<(thread: RenAgent) => ForkLocation>(() => ({
-  worktree: false,
-  host: null,
-}));
 
 export function forkDetail(scope: "thread" | "turn", location?: ForkLocation) {
   const { t } = i18n();

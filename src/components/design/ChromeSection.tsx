@@ -1,3 +1,4 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { observeSize } from "../../lib/motion/observeSize";
 import type { RenAgent, RenWorkspace } from "@ren/client";
@@ -23,10 +24,9 @@ import { type HostInfo, asHostId, asHostKey } from "../../lib/daemon/hostRef";
 import type { ThreadStatusKind } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { isMac, shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
-import { InstructionsContext, type InstructionsStore } from "../../lib/settings/instructionsStore";
+import { type InstructionsStore } from "../../lib/settings/instructionsStore";
 import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import {
   buildSidebarSections,
@@ -38,7 +38,6 @@ import {
   type SidebarSectionKey,
 } from "../../lib/sidebar/sidebar";
 import type { HistoryClient } from "../../lib/threads/archiveHistory";
-import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
 import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
 import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
@@ -1303,33 +1302,34 @@ function RightSidebarSpecimen() {
             when={mode() !== "draft"}
             fallback={<InlineEmpty class={panelStyles.empty}>{draftDetailsEmpty()}</InlineEmpty>}
           >
-            <InstructionsContext value={SPECIMEN_INSTRUCTIONS_STORE}>
-              <PrWatchContext value={() => SPECIMEN_PR_WATCH_STORE}>
-                <InvokedSubagentContext
-                  value={{
-                    forThread: () => SPECIMEN_HARNESS_SUBAGENTS,
-                    open: () => {},
-                    catalog: () => HARNESS_CATALOG,
-                  }}
-                >
-                  <RightSidebar
-                    class={styles.rightSidebarBody}
-                    thread={thread()}
-                    host={host()}
-                    remote={isRemote()}
-                    view={view}
-                    activity={activity}
-                    sameWorktreeThreads={SPECIMEN_SAME_WORKTREE_THREADS}
-                    docked
-                    actions={{
-                      ...SPECIMEN_SIDEBAR_ACTIONS,
-                      onSelectThread: (id) => setSelectedTreeId(id),
-                      onPeekThread: () => {},
-                    }}
-                  />
-                </InvokedSubagentContext>
-              </PrWatchContext>
-            </InstructionsContext>
+            <PluginFeaturesContext
+              value={{
+                ...defaultPluginFeatures,
+                instructions: SPECIMEN_INSTRUCTIONS_STORE,
+                prWatch: () => SPECIMEN_PR_WATCH_STORE,
+                invokedSubagents: {
+                  forThread: () => SPECIMEN_HARNESS_SUBAGENTS,
+                  open: () => {},
+                  catalog: () => HARNESS_CATALOG,
+                },
+              }}
+            >
+              <RightSidebar
+                class={styles.rightSidebarBody}
+                thread={thread()}
+                host={host()}
+                remote={isRemote()}
+                view={view}
+                activity={activity}
+                sameWorktreeThreads={SPECIMEN_SAME_WORKTREE_THREADS}
+                docked
+                actions={{
+                  ...SPECIMEN_SIDEBAR_ACTIONS,
+                  onSelectThread: (id) => setSelectedTreeId(id),
+                  onPeekThread: () => {},
+                }}
+              />
+            </PluginFeaturesContext>
           </Show>
         </aside>
       </div>

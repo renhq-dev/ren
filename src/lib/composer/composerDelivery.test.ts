@@ -1,5 +1,6 @@
+import { HostRuntimeContext, defaultHostRuntime } from "../hostRuntime";
 import { createComponent, createRoot, flush } from "solid-js";
-import { PrimaryHostContext, asHostId } from "../daemon/hostRef";
+import { asHostId } from "../daemon/hostRef";
 import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
@@ -84,8 +85,8 @@ function setup() {
   const delivery = createRoot((d) => {
     dispose = d;
     let result!: ReturnType<typeof createComposerDelivery>;
-    const mount = createComponent(PrimaryHostContext, {
-      value: () => asHostId("srv_mac"),
+    const mount = createComponent(HostRuntimeContext, {
+      value: { ...defaultHostRuntime, primaryHostId: () => asHostId("srv_mac") },
       get children() {
         result = createComposerDelivery(ops);
         return null;

@@ -1,7 +1,7 @@
 import type { RenAgent } from "@ren/client";
 import type { GitTab } from "../git/locationDiff";
 import type { SWARM_PLUGIN_ID, SwarmRun } from "@ren/protocol/ren/swarm";
-import { createContext, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { hostIdFromKey, parseHostKey, type HostId } from "../daemon/hostRef";
 import { createPluginSnapshots, type PluginHosts } from "../daemon/pluginHosts";
@@ -89,4 +89,3 @@ export function createSwarmStore(
 }
 
 export type SwarmStore = ReturnType<typeof createSwarmStore>;
-export const SwarmContext = createContext<SwarmStore | null>(null);

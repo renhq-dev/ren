@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createMemo, Errored, For, Match, Show, Switch, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
@@ -18,7 +19,6 @@ import {
   reconcileUserMessageSegments,
   type UserMessageSegment,
 } from "../../lib/composer/mentions";
-import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {
@@ -124,7 +124,7 @@ interface MessageRowProps<T> {
 }
 
 function UserMessageRow(props: MessageRowProps<UserItem>) {
-  const primaryHostId = useContext(PrimaryHostContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const item = createMemo(() => props.item);
   const images = createMemo(() => {
     const list = item().images;

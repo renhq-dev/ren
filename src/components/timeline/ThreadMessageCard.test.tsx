@@ -1,3 +1,4 @@
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import type { RenAgent } from "@ren/client";
 import { marked } from "marked";
@@ -5,7 +6,7 @@ import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import { PrimaryHostContext, asHostId } from "../../lib/daemon/hostRef";
+import { asHostId } from "../../lib/daemon/hostRef";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import {
   bindThreadLinks,
@@ -13,13 +14,12 @@ import {
   setThreadLinkHandler,
 } from "../../lib/threads/threadLinks";
 import { arrivalMotion } from "../../lib/timeline/arrivals";
-import { MessageFileReaderContext, toTimelineItem } from "../../lib/timeline/timeline";
+import { toTimelineItem } from "../../lib/timeline/timeline";
 import { makeToolCall } from "../../test/builders";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { createContentClickHandler } from "../../lib/shell/contentClicks";
 import { ContextMenuHost } from "../shell/ContextMenu";
 import { TimelineRow } from "./TimelineRow";
-import { HostLabelContext } from "../shared/EntityTags";
 
 let dispose: (() => void) | null = null;
 
@@ -178,18 +178,22 @@ describe("thread message on a remote thread", () => {
     const unbind = bindThreadLinks(document);
     const unmount = render(
       () => (
-        <HostLabelContext value={(id) => (id === "srv_gpu" ? "GPU Box" : (id ?? "Studio"))}>
-          <PrimaryHostContext value={() => asHostId("srv_self")}>
-            <div data-host-id="srv_gpu">
-              <TimelineRow
-                item={senderFrom(serverId)}
-                hostId="srv_gpu"
-                client={client}
-                threads={[]}
-              />
-            </div>
-          </PrimaryHostContext>
-        </HostLabelContext>
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : (id ?? "Studio")),
+            primaryHostId: () => asHostId("srv_self"),
+          }}
+        >
+          <div data-host-id="srv_gpu">
+            <TimelineRow
+              item={senderFrom(serverId)}
+              hostId="srv_gpu"
+              client={client}
+              threads={[]}
+            />
+          </div>
+        </HostRuntimeContext>
       ),
       document.body,
     );
@@ -265,19 +269,19 @@ describe("thread message body origin", () => {
     const unbind = bindContextMenus(window, document);
     const unmount = render(
       () => (
-        <MessageFileReaderContext value={readerForHost}>
-          <PrimaryHostContext value={primaryId}>
-            <div data-host-id={owner} data-context-scope="" onClick={onContentClick}>
-              <TimelineRow
-                item={item}
-                hostId={owner}
-                client={fakeRoutedClient(receiver)}
-                connected={false}
-              />
-              <ContextMenuHost />
-            </div>
-          </PrimaryHostContext>
-        </MessageFileReaderContext>
+        <HostRuntimeContext
+          value={{ ...defaultHostRuntime, fileReader: readerForHost, primaryHostId: primaryId }}
+        >
+          <div data-host-id={owner} data-context-scope="" onClick={onContentClick}>
+            <TimelineRow
+              item={item}
+              hostId={owner}
+              client={fakeRoutedClient(receiver)}
+              connected={false}
+            />
+            <ContextMenuHost />
+          </div>
+        </HostRuntimeContext>
       ),
       document.body,
     );

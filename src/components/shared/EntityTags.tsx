@@ -1,4 +1,4 @@
-import { createContext, createMemo, Show, Match, Switch, omit } from "solid-js";
+import { createMemo, Show, Match, Switch, omit } from "solid-js";
 import { type JSX, dynamic } from "@solidjs/web";
 import Server from "@lucide/solid/icons/server";
 import Folder from "@lucide/solid/icons/folder";
@@ -9,7 +9,7 @@ import GitMerge from "@lucide/solid/icons/git-merge";
 import GitPullRequest from "@lucide/solid/icons/git-pull-request";
 import GitPullRequestClosed from "@lucide/solid/icons/git-pull-request-closed";
 import GitPullRequestDraft from "@lucide/solid/icons/git-pull-request-draft";
-import { type HostId, optionalContentHostAttr } from "../../lib/daemon/hostRef";
+import { optionalContentHostAttr } from "../../lib/daemon/hostRef";
 import type { describeHostStatus, HostStatusTone } from "../../lib/daemon/hostsAdmin";
 import { tooltipFocusRef } from "../../lib/interaction/tooltip";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
@@ -33,8 +33,6 @@ import threadLinkStyles from "./ThreadLink.module.css";
 import diffCountsStyles from "./DiffCounts.module.css";
 import fileNameStyles from "./FileName.module.css";
 import subagentStatusIconStyles from "./SubagentStatusIcon.module.css";
-
-export const HostLabelContext = createContext<(id: HostId | null) => string | null>(() => null);
 
 interface HostTagProps {
   label: string | null | undefined;

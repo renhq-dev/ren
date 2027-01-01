@@ -1,3 +1,4 @@
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal, flush, untrack } from "solid-js";
 import { render } from "@solidjs/web";
@@ -23,7 +24,6 @@ import {
   resolvePeekTarget,
 } from "../../lib/threads/threadPeek";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./ThreadPeekDialog";
-import { HostLabelContext } from "../shared/EntityTags";
 import dialogStyles from "./ThreadPeekDialog.module.css";
 import "./SubagentView";
 import "./ThreadPeekView";
@@ -152,7 +152,7 @@ async function openPeek(
   dispose = render(() => {
     peek = createThreadPeek();
     return (
-      <HostLabelContext value={(id) => id ?? "MBP"}>
+      <HostRuntimeContext value={{ ...defaultHostRuntime, hostLabel: (id) => id ?? "MBP" }}>
         <HarnessScopeContext
           value={opts.outerCatalog ? { catalog: () => opts.outerCatalog! } : null}
         >
@@ -191,7 +191,7 @@ async function openPeek(
             onOfflinePaneChange={opts.onOfflinePaneChange}
           />
         </HarnessScopeContext>
-      </HostLabelContext>
+      </HostRuntimeContext>
     );
   }, host);
   peek.peek(opts.id ?? ID, false, opts.opener);

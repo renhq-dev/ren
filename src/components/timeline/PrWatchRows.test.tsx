@@ -1,9 +1,9 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { createSignal, flush as flushSync } from "solid-js";
 import type { WakeEvent, WatchView } from "@ren/protocol/ren/pr-watch";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { arrivalMotion, type ArrivalMotion } from "../../lib/timeline/arrivals";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { prWakeEvent } from "../../test/prWakeEvent";
@@ -58,9 +58,9 @@ const wakeItem = toTimelineItem(
 function mount(item: typeof wakeItem, store: PrWatchStore | null, arrival?: ArrivalMotion | null) {
   dispose = render(
     () => (
-      <PrWatchContext value={() => store}>
+      <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: () => store }}>
         <PrTimelineRow item={item} hostId={null} isTurnStart arrival={arrival} />
-      </PrWatchContext>
+      </PluginFeaturesContext>
     ),
     document.body,
   );
@@ -187,9 +187,9 @@ describe("PR wake cards", () => {
       fakeStore(watch([{ kind: "ready_to_merge", repo: "acme/app", number: 12, title }]));
     dispose = render(
       () => (
-        <PrWatchContext value={store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: store }}>
           <PrTimelineRow item={wakeItem} hostId={null} arrival="settle" />
-        </PrWatchContext>
+        </PluginFeaturesContext>
       ),
       document.body,
     );
@@ -214,14 +214,14 @@ describe("PR wake cards", () => {
     );
     dispose = render(
       () => (
-        <PrWatchContext value={() => store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: () => store }}>
           <TimelineRow
             item={wakeItem}
             hostId={null}
             isTurnStart
             arrival={arrivalMotion(wakeItem)}
           />
-        </PrWatchContext>
+        </PluginFeaturesContext>
       ),
       document.body,
     );
@@ -235,9 +235,9 @@ describe("queued PR wake", () => {
   function mountQueued(store: PrWatchStore | null) {
     dispose = render(
       () => (
-        <PrWatchContext value={() => store}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, prWatch: () => store }}>
           <QueuedPrWake messageId="pr-watch:pw_a:1" hostId={null} />
-        </PrWatchContext>
+        </PluginFeaturesContext>
       ),
       document.body,
     );

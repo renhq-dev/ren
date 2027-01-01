@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { ownedRef } from "../../lib/ownedRef";
@@ -56,7 +57,6 @@ import { bindTrailSlide } from "../ui/DialogTrail";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import {
-  ForkLocationContext,
   forkDetail,
   bindPowerMenuLifecycle,
   canDetachThread,
@@ -107,7 +107,7 @@ export function ThreadActions(props: ThreadActionsProps) {
   const [interrupting, setInterrupting] = createSignal(false);
   const peekClose = createDeferredClose();
   const threadId = createMemo(() => props.thread.id);
-  const location = useContext(ForkLocationContext);
+  const location = useContext(HostRuntimeContext).forkLocation;
   const blocked = useBlockedAction(
     () => hostIdFromKey(threadId()),
     () => props.actions.isConnected(),

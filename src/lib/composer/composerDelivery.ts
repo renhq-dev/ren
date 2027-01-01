@@ -1,5 +1,6 @@
+import { HostRuntimeContext } from "../hostRuntime";
 import { createSignal, useContext } from "solid-js";
-import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
+import { hostIdFromKey } from "../daemon/hostRef";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import {
   EMPTY_DRAFT,
@@ -74,7 +75,7 @@ export function deliveryPlan(
 }
 
 export function createComposerDelivery(ops: DeliveryOps) {
-  const primaryHostId = useContext(PrimaryHostContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
   const [sendingByThread, setSendingByThread] = createSignal<Record<string, SendState>>({});
   const sendState = (id: string | null): SendState => sendingByThread()[id ?? ""] ?? "idle";
 

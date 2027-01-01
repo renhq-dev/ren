@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
 import type { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { createHostStatus } from "../../lib/harnesses/hostScope";
@@ -17,7 +18,7 @@ import {
   type ChangesView,
   type LocationDiffStore,
 } from "../../lib/git/locationDiff";
-import { HostLabelContext, HostTag } from "../shared/EntityTags";
+import { HostTag } from "../shared/EntityTags";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
@@ -91,7 +92,7 @@ function GitLoadingHeader(props: GitWindowProps) {
 }
 
 export function GitDialog(props: GitDialogProps) {
-  const hostLabelFor = useContext(HostLabelContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   const host = createMemo(() => (props.view ? (props.host ?? null) : null));
   const hostStatus = createHostStatus(host);
   const blocked = useBlockedAction(

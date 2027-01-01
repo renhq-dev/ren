@@ -1,4 +1,4 @@
-import { createContext, type Accessor } from "solid-js";
+import { type Accessor } from "solid-js";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import type { HostId } from "../daemon/hostRef";
 import type { HarnessScope } from "../harnesses/harnessScopeContext";
@@ -31,5 +31,3 @@ export function invokedSubagentsForStage(app: {
     alternateAccounts: app.presentedScope.alternateAccounts,
   };
 }
-
-export const InvokedSubagentContext = createContext<InvokedSubagents | null>(null);

@@ -1,8 +1,8 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { WAAPI_SAFETY_EXIT_MS } from "../../lib/interaction/overlayExit";
 import { createPresenceValue } from "../../lib/motion/presence";
 import { Errored, createMemo, createSignal, Show, useContext, untrack } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
-import { SwarmContext } from "../../lib/swarm/swarmStore";
 import type { SwarmEnvironment } from "./environment";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -12,7 +12,7 @@ import SwarmDialog from "./SwarmDialog";
 import styles from "./SwarmOverlay.module.css";
 
 export function SwarmOverlay(props: { env: SwarmEnvironment }) {
-  const store = useContext(SwarmContext);
+  const store = useContext(PluginFeaturesContext).swarms;
   const app = untrack(() => props.env);
   const mobile = app.mobile;
   const [pending, setPending] = createSignal<"post" | "stop" | null>(null);

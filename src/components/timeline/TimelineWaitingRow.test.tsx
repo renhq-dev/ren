@@ -1,9 +1,9 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { asHostKey } from "../../lib/daemon/hostRef";
 import { fakePluginClient } from "../../test/fakePluginClient";
-import { createSwarmStore, SwarmContext } from "../../lib/swarm/swarmStore";
+import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
@@ -12,7 +12,6 @@ import { resolveTooltipContent } from "../../lib/interaction/tooltip";
 import { must } from "../../test/assert";
 import { resolveWaitingActivity } from "../../lib/threads/activeWork";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { prWatchWorkItemId, type PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -153,36 +152,39 @@ function mount(initial: {
     swarm = createSwarmStore(plugins(swarmClient));
     const store = createWorkflowStore(plugins(workflowClient));
     return (
-      <SwarmContext value={swarm}>
-        <WorkflowContext value={{ store: () => store, reveal, target: () => null, clear: vi.fn() }}>
-          <PrWatchContext value={() => prStore}>
-            <Timeline
-              client={activeClient}
-              threadId={threadId}
-              thread={
-                {
-                  status: threadStatus,
-                  ...(initial.turnStartedAt
-                    ? { activeTurn: { startedAt: initial.turnStartedAt } }
-                    : {}),
-                } as RenAgent
-              }
-              waitingActivity={resolveWaitingActivity(node(), harness(), bg(), peers())}
-              waitingActions={{ activity, threadId, peek, openSubagent }}
-              connState="connected"
-              bottomInset={0}
-              searchOpen={false}
-              onCloseSearch={() => {}}
-              isMobile={false}
-              refresh={null}
-              historyDiverged={false}
-              onDismissHistoryDiverged={() => {}}
-              onRewind={() => Promise.resolve()}
-              onFork={() => Promise.resolve()}
-            />
-          </PrWatchContext>
-        </WorkflowContext>
-      </SwarmContext>
+      <PluginFeaturesContext
+        value={{
+          ...defaultPluginFeatures,
+          swarms: swarm,
+          workflows: { store: () => store, reveal, target: () => null, clear: vi.fn() },
+          prWatch: () => prStore,
+        }}
+      >
+        <Timeline
+          client={activeClient}
+          threadId={threadId}
+          thread={
+            {
+              status: threadStatus,
+              ...(initial.turnStartedAt
+                ? { activeTurn: { startedAt: initial.turnStartedAt } }
+                : {}),
+            } as RenAgent
+          }
+          waitingActivity={resolveWaitingActivity(node(), harness(), bg(), peers())}
+          waitingActions={{ activity, threadId, peek, openSubagent }}
+          connState="connected"
+          bottomInset={0}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile={false}
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      </PluginFeaturesContext>
     );
   }, host);
   return {

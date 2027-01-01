@@ -1,3 +1,4 @@
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createEffect, createMemo, Show, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
@@ -13,7 +14,6 @@ import type { createComposerSettings } from "../../lib/composer/composerSettings
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { dictationAvailable } from "../../lib/voice/hostDictation";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
-import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { closesOptionsMenu, optionsToolbarMode, toolbarOptions } from "../../lib/harnesses/options";
 import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscriptions";
@@ -26,7 +26,6 @@ import {
   describeLooserPermissions,
   describeSendButton,
 } from "../../lib/composer/pendingHarnessSwitch";
-import { HostLabelContext } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import type { createComposerDictation } from "./composerDictation";
 import type { DraftProjectDefault } from "../../lib/threads/newThreadStore";
@@ -74,8 +73,8 @@ interface ComposerToolbarProps {
 }
 
 export function ComposerToolbar(props: ComposerToolbarProps) {
-  const primaryHostId = useContext(PrimaryHostContext);
-  const hostLabelFor = useContext(HostLabelContext);
+  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   let fileInputEl: HTMLInputElement | undefined;
 
   const drafts = createMemo(() => props.drafts);

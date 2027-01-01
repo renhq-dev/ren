@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Network from "@lucide/solid/icons/network";
 import { createMemo, createUniqueId, Match, Show, Switch, useContext } from "solid-js";
@@ -7,7 +8,6 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
-import { SwarmContext } from "../../lib/swarm/swarmStore";
 import type { swarmLaunch } from "../../lib/timeline/daemonTools";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -21,7 +21,7 @@ import styles from "./SwarmRow.module.css";
 type Reference = { thread: string | null; id: string };
 
 function useRun(props: Reference) {
-  const store = useContext(SwarmContext);
+  const store = useContext(PluginFeaturesContext).swarms;
   return createMemo(() =>
     store
       ?.runsFor(props.thread)
@@ -49,7 +49,7 @@ export default function SwarmRow(
       searchActive?: boolean | undefined;
     },
 ) {
-  const store = useContext(SwarmContext);
+  const store = useContext(PluginFeaturesContext).swarms;
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => hostIdFromKey(thread()));
   const run = useRun(props);

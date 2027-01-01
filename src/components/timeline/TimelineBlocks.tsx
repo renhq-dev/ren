@@ -1,3 +1,5 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { createMemo, Show, untrack, useContext } from "solid-js";
 import type { AgentTaskItem } from "@ren/protocol/agent-types";
 import type { WaitingActivity } from "../../lib/threads/activeWork";
@@ -13,11 +15,7 @@ import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegist
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
-import {
-  InvokedSubagentContext,
-  type InvokedSubagents,
-} from "../../lib/threads/invokedSubagentContext";
+import { type InvokedSubagents } from "../../lib/threads/invokedSubagentContext";
 import {
   findInvokedSubagent,
   formatHarnessSubagentModelLabel,
@@ -25,11 +23,7 @@ import {
 } from "../../lib/threads/harnessSubagents";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
 import { turnDiffs } from "../../lib/timeline/stepsSummary";
-import {
-  forkBlockedReason,
-  forkDetail,
-  ForkLocationContext,
-} from "../../lib/threads/threadActions";
+import { forkBlockedReason, forkDetail } from "../../lib/threads/threadActions";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
 import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";
@@ -95,13 +89,13 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
   const rowClient = createMemo(() =>
     hostIdFromKey(props.clientThreadId) === hostId() ? props.client : null,
   );
-  const prWatchStore = useContext(PrWatchContext);
+  const prWatchStore = useContext(PluginFeaturesContext).prWatch;
   const prWatches = createMemo<PrWatchLookup | undefined>(() => {
     const store = prWatchStore();
     return store ? buildPrWatchLookup(store, hostId()) : undefined;
   });
   const harnessScope = useContext(HarnessScopeContext);
-  const invokedSubagents = useContext(InvokedSubagentContext);
+  const invokedSubagents = useContext(PluginFeaturesContext).invokedSubagents;
   const subagentCatalog = createMemo(
     () =>
       harnessScope?.catalog() ?? invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
@@ -140,7 +134,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
   });
   const thread = createMemo(() => props.threads?.find((t) => t.id === renderedId()));
   const provider = createMemo(() => thread()?.provider ?? null);
-  const location = useContext(ForkLocationContext);
+  const location = useContext(HostRuntimeContext).forkLocation;
   const forkDescription = createMemo(() => {
     const source = thread();
     return forkDetail("turn", source && location(source));

@@ -1,3 +1,5 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { shortTooltip } from "../../lib/timeline/tooltip";
 import { ownedRef } from "../../lib/ownedRef";
 import { createEffect, createMemo, createSignal, Show, untrack, useContext } from "solid-js";
@@ -20,11 +22,7 @@ import { createInterval } from "../../lib/platform/clock";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { peerState } from "../../lib/swarm/board";
 import { swarmSummary } from "../../lib/swarm/swarm";
-import { SwarmContext } from "../../lib/swarm/swarmStore";
 import { workflowWaitingDetail } from "../../lib/workflows/workflow";
-import { WorkflowContext } from "../../lib/workflows/workflowContext";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
-import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -46,7 +44,6 @@ import {
   ThreadRow,
   type WaitingRun,
 } from "../rightSidebar/ActivityRows";
-import { HostLabelContext } from "../shared/EntityTags";
 import rows from "../ui/MenuRows.module.css";
 import { Popover } from "../ui/Popover";
 import { ErrorBanner } from "../ui/Notice";
@@ -121,11 +118,13 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   );
 
   const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
-  const hostLabelFor = useContext(HostLabelContext);
-  const prWatch = useContext(PrWatchContext);
-  const workflow = useContext(WorkflowContext);
-  const swarm = useContext(SwarmContext);
-  const invokedSubagents = useContext(InvokedSubagentContext);
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
+  const {
+    prWatch,
+    workflows: workflow,
+    swarms: swarm,
+    invokedSubagents,
+  } = useContext(PluginFeaturesContext);
   const subagentCatalog = createMemo(
     () => invokedSubagents?.catalog?.() ?? primaryHarnessCatalog.getCached(),
   );

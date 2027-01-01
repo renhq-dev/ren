@@ -1,3 +1,5 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import {
   dynamicComponent,
   createEffect,
@@ -33,8 +35,7 @@ import Sparkles from "@lucide/solid/icons/sparkles";
 import SquareTerminal from "@lucide/solid/icons/square-terminal";
 import SquarePen from "@lucide/solid/icons/square-pen";
 import Workflow from "@lucide/solid/icons/workflow";
-import { PrimaryHostContext, relativeHost } from "../../lib/daemon/hostRef";
-import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
+import { relativeHost } from "../../lib/daemon/hostRef";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { createAgentModelLabel } from "../../lib/timeline/daemonTools";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
@@ -316,9 +317,9 @@ function StepRow(props: StepRowProps) {
   });
   const timerText = () => (live() ? liveClock.text() : staticDuration());
   const openSubagent = createMemo(() => props.subagentOpener?.(props.item()) ?? null);
-  const invoked = useContext(InvokedSubagentContext);
+  const invoked = useContext(PluginFeaturesContext).invokedSubagents;
   const scope = useContext(HarnessScopeContext);
-  const primaryHost = useContext(PrimaryHostContext);
+  const primaryHost = useContext(HostRuntimeContext).primaryHostId;
   const agentModel = createMemo(() =>
     createAgentModelLabel(props.item(), (serverId) => {
       const host = serverId

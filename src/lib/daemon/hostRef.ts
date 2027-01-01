@@ -1,6 +1,5 @@
 import type { RoutedHostClient } from "@ren/client/internal/hosts";
 import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
-import { createContext, type Accessor } from "solid-js";
 import { getActiveTranslator, type Translator } from "../i18n/messages.ts";
 
 const HOST_KEY_SEPARATOR = ":";
@@ -63,8 +62,6 @@ export function toHostKey(
 function encodeHostKey(host: HostId | null, id: RawIdInput): HostKey {
   return asHostKey(host ? `${host}${HOST_KEY_SEPARATOR}${id.trim()}` : id.trim());
 }
-
-export const PrimaryHostContext = createContext<Accessor<HostId | null>>(() => null);
 
 export function senderOrigin(
   message: { senderServerId?: HostIdInput },

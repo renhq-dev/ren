@@ -1,3 +1,4 @@
+import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { createMemo, createSignal, Show, useContext } from "solid-js";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -7,7 +8,6 @@ import { truncateText } from "../../lib/timeFormat";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
-import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import { PrGlyphIcon } from "../shared/EntityTags";
 import { ErrorBanner } from "../ui/Notice";
@@ -139,7 +139,7 @@ function ThreadRows(props: {
   rows: readonly PrWatchRow[];
   endedKeys?: ReadonlySet<string> | undefined;
 }) {
-  const store = useContext(PrWatchContext);
+  const store = useContext(PluginFeaturesContext).prWatch;
   const threadKey = createMemo(() => props.threadKey);
   const host = createMemo(() => hostIdFromKey(threadKey()));
   const blocked = useBlockedAction(host, () => store()?.available(host()));

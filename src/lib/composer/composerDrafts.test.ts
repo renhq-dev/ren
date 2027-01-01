@@ -1,3 +1,4 @@
+import { HostRuntimeContext, defaultHostRuntime } from "../hostRuntime";
 import {
   createComponent,
   createEffect,
@@ -7,7 +8,7 @@ import {
   flush,
 } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PrimaryHostContext, asHostId, type HostId } from "../daemon/hostRef";
+import { asHostId, type HostId } from "../daemon/hostRef";
 import { createComposerDelivery } from "./composerDelivery";
 import {
   appendDraftText,
@@ -117,8 +118,8 @@ function setup(threads: string[] = [], initialPrimary?: HostId | null) {
     };
     let created!: ReturnType<typeof build>;
     if (initialPrimary !== undefined) {
-      const mount = createComponent(PrimaryHostContext, {
-        value: primary,
+      const mount = createComponent(HostRuntimeContext, {
+        value: { ...defaultHostRuntime, primaryHostId: primary },
         get children() {
           created = build();
           return null;
