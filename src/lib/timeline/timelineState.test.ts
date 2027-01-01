@@ -31,6 +31,9 @@ describe("timelineState", () => {
     phase.startLeaving();
     flushSync();
     expect([phase.switching(), phase.leaving()]).toEqual([true, true]);
+    phase.startSwitching();
+    flushSync();
+    expect([phase.switching(), phase.leaving()]).toEqual([true, true]);
     phase.resume();
     expect(read()).toEqual(["t1", false, true, null]);
     expect([phase.switching(), phase.leaving()]).toEqual([false, false]);

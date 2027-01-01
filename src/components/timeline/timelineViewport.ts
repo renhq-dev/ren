@@ -19,7 +19,7 @@ import {
 import type { TimelineBlock } from "../../lib/timeline/turns";
 import type { TimelineSession, TimelineSessionView } from "../../lib/timeline/timelineSession";
 import { addFlightPart, flightGraceMs } from "../../lib/platform/keyboardFlight";
-import { createThreadArrival, resolveArrivalStartOpacity } from "../../lib/timeline/threadArrival";
+import { createThreadArrival } from "../../lib/timeline/threadArrival";
 import { VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { forwardWheelToScroller } from "../../lib/platform/wheelPassthrough";
 
@@ -52,6 +52,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     isKeyBlocked: isScrollKeyBlocked,
   });
   let revealFrame = 0;
+  let revealSeq = 0;
   const threadArrival = createThreadArrival();
   let bound: TimelineViewportBinding | undefined;
   const liveArrivals = new Map<string, ArrivalMotion>();
@@ -90,33 +91,33 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       preloadTimelineRows(items, threadId, options.readFileFor(threadId)),
     requestFrame: (run) => requestAnimationFrame(run),
     cancelFrame: (id) => cancelAnimationFrame(id),
-    reveal: (isCurrent, shown, arrive, fromOpacity = 0) => {
+    reveal: (isCurrent, shown, arrive) => {
+      const token = ++revealSeq;
       threadArrival.cancel();
       const arriveNow = () => {
         if (!arrive) return;
-        const el = options.columnEl();
-        const computed =
-          fromOpacity > 0 && typeof getComputedStyle === "function"
-            ? Number.parseFloat(getComputedStyle(el).opacity)
-            : null;
-        threadArrival.play(
-          el,
-          prefersReducedMotion(),
-          resolveArrivalStartOpacity(fromOpacity, computed),
-        );
+        threadArrival.play(options.columnEl(), prefersReducedMotion());
       };
-      const visible = untrack(options.ready);
-      if (visible) arriveNow();
+      let arrived = false;
+      const playIfVisible = () => {
+        if (arrived || token !== revealSeq || !isCurrent() || !untrack(options.ready)) return;
+        arrived = true;
+        arriveNow();
+      };
+      onFlush(playIfVisible);
       anchor().settleContent(450);
       cancelAnimationFrame(revealFrame);
       revealFrame = requestAnimationFrame(() => {
-        if (!isCurrent()) return;
+        if (token !== revealSeq || !isCurrent()) return;
         anchor().grace(450);
         if (stickToBottom()) anchor().write();
         shown();
-        if (!visible) arriveNow();
+        if (!arrived) {
+          arrived = true;
+          arriveNow();
+        }
         revealFrame = requestAnimationFrame(() => {
-          if (!isCurrent()) return;
+          if (token !== revealSeq || !isCurrent()) return;
           if (stickToBottom()) {
             anchor().grace(350);
             anchor().write();
@@ -171,6 +172,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
         });
     },
     reset: () => {
+      revealSeq++;
       reset();
       cancelAnimationFrame(revealFrame);
       threadArrival.cancel();
@@ -197,6 +199,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       for (const type of events) scrollEl.addEventListener(type, onMediaLoad, true);
 
       return () => {
+        revealSeq++;
         cancelAnimationFrame(revealFrame);
         threadArrival.cancel();
         for (const type of events) scrollEl.removeEventListener(type, onMediaLoad, true);

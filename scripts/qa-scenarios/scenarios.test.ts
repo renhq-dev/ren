@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PRESET_NAMES } from "../sandbox/types.ts";
-import { assertSwitchFrames } from "./threadSwitchStability.ts";
+import {
+  assertOpacityTransitions,
+  assertSwitchFrames,
+  type OpacitySample,
+} from "./threadSwitchStability.ts";
 import { assertDomLeakBounds } from "./domLeakCycle.ts";
 import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES, QA_SCENARIOS } from "./index.ts";
 
@@ -179,5 +183,87 @@ describe("thread switch frames", () => {
     expect(() => assertSwitchFrames([short, { ...pinned, phase: "held" }, short])).toThrow(
       /stale promotion/,
     );
+  });
+
+  it("enforces single-owner CSS opacity and rejects darken-brighten-redarken flickers", () => {
+    const sample = (
+      phase: string,
+      ms: number,
+      opacity: number,
+      opacityAnimations: OpacitySample["opacityAnimations"] = ["CSSTransition"],
+    ): OpacitySample => ({ phase, ms, opacity, opacityAnimations });
+
+    expect(() =>
+      assertOpacityTransitions([
+        sample("dim-redirect", 0, 1, []),
+        sample("dim-redirect", 350, 0.85),
+        sample("dim-redirect", 400, 0.92),
+        sample("dim-redirect", 520, 1, []),
+        sample("mid-leave-land", 0, 1, []),
+        sample("mid-leave-land", 700, 0.56),
+        sample("mid-leave-land", 785, 0.46),
+        sample("mid-leave-land", 850, 0.82),
+        sample("mid-leave-land", 960, 1, []),
+      ]),
+    ).not.toThrow();
+
+    expect(() =>
+      assertOpacityTransitions([
+        sample("dim-redirect", 375, 0.86),
+        sample("dim-redirect", 560, 1),
+        sample("dim-redirect", 587, 0.56),
+        sample("dim-redirect", 720, 1),
+      ]),
+    ).toThrow(/reversed darker/);
+
+    expect(() =>
+      assertOpacityTransitions([sample("dim-redirect", 375, 0.86, ["CSSTransition", "Animation"])]),
+    ).toThrow(/competing opacity animations/);
+
+    expect(() =>
+      assertOpacityTransitions([sample("dim-redirect", 375, 0.86, ["Animation"])]),
+    ).toThrow(/WAAPI animation targeting opacity/);
+
+    expect(() =>
+      assertOpacityTransitions([
+        sample("mid-leave-land", 700, 0.56),
+        sample("mid-leave-land", 785, 0.46),
+        sample("mid-leave-land", 786, 0),
+        sample("mid-leave-land", 960, 1),
+      ]),
+    ).toThrow(/cleared or snapped to black/);
+
+    expect(() =>
+      assertOpacityTransitions([
+        sample("dim-redirect", 0, 1, []),
+        sample("dim-redirect", 350, 0.85),
+        sample("dim-redirect", 600, 0.56, []),
+      ]),
+    ).toThrow(/did not recover/);
+
+    expect(() =>
+      assertOpacityTransitions([
+        sample("dim-redirect", 0, 1, []),
+        sample("dim-redirect", 350, 0.85),
+        sample("dim-redirect", 900, 0, []),
+        sample("dim-redirect", 1050, 1, []),
+      ]),
+    ).toThrow(/missed active dim window/);
+
+    expect(() =>
+      assertOpacityTransitions([
+        sample("leave-redirect", 0, 1, []),
+        sample("leave-redirect", 600, 0.56),
+        sample("leave-redirect", 750, 1, []),
+      ]),
+    ).toThrow(/did not enter leaving fade/);
+
+    expect(() =>
+      assertOpacityTransitions([
+        sample("leave-redirect", 0, 1, []),
+        sample("leave-redirect", 785, 0.45),
+        sample("leave-redirect", 920, 0, []),
+      ]),
+    ).toThrow(/did not recover/);
   });
 });

@@ -236,12 +236,19 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         let previousThread: string | null = null;
         let previousHead: string | undefined;
         let previousSub: FakeSub | undefined;
+        let previousSwitchingLeaving = false;
         const checkInvariants = (ctx: string, allowPrepend = false) => {
           untrack(() => {
             const rendered = session.renderedThreadId();
             const head = session.items()[0]?.key;
             const unreleased = subs.filter((s) => !s.released);
             const sub = unreleased[0];
+            const switchingNow = session.switching();
+            const leavingNow = session.leaving();
+            if (previousSwitchingLeaving && switchingNow && rendered === previousThread) {
+              assertInvariant(leavingNow, ctx, `leaving rewound back to switching on ${rendered}`);
+            }
+            previousSwitchingLeaving = switchingNow && leavingNow;
             if (heldTarget) {
               assertInvariant(
                 stage.presented().threadId !== heldTarget && rendered !== heldTarget,

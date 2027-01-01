@@ -1,5 +1,4 @@
 export const ARRIVAL_AFTER_MS = 280;
-export const ARRIVAL_DIMMED_OPACITY = 0.56;
 export const ARRIVAL_MS = 190;
 const ARRIVAL_RISE_PX = 4;
 export const ARRIVAL_EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
@@ -14,31 +13,12 @@ export function arrivesWithMotion(wait: ThreadWait | null, now: number): boolean
   return wait.left || now - wait.since > ARRIVAL_AFTER_MS;
 }
 
-export function threadArrivalStartOpacity(wait: ThreadWait | null): number {
-  return wait?.left ? 0 : ARRIVAL_DIMMED_OPACITY;
-}
-
-export function resolveArrivalStartOpacity(
-  fromOpacity: number,
-  computedOpacity: number | null | undefined,
-): number {
-  if (fromOpacity <= 0) return 0;
-  if (typeof computedOpacity !== "number" || !Number.isFinite(computedOpacity)) {
-    return Math.max(ARRIVAL_DIMMED_OPACITY, Math.min(1, fromOpacity));
-  }
-  return Math.max(ARRIVAL_DIMMED_OPACITY, Math.min(1, computedOpacity));
-}
-
-export function threadArrivalFrames(reduced: boolean, fromOpacity = 0): Keyframe[] {
-  if (reduced) return [{ opacity: fromOpacity }, { opacity: 1 }];
-  return [
-    { opacity: fromOpacity, transform: `translate3d(0, ${ARRIVAL_RISE_PX}px, 0)` },
-    { opacity: 1, transform: "none" },
-  ];
+export function threadArrivalFrames(): Keyframe[] {
+  return [{ transform: `translate3d(0, ${ARRIVAL_RISE_PX}px, 0)` }, { transform: "none" }];
 }
 
 interface ArrivalTarget {
-  animate: (frames: Keyframe[], options: KeyframeAnimationOptions) => Animation;
+  animate?: (frames: Keyframe[], options: KeyframeAnimationOptions) => Animation;
 }
 
 export function createThreadArrival() {
@@ -50,9 +30,10 @@ export function createThreadArrival() {
     animation?.cancel();
   };
 
-  const play = (el: ArrivalTarget, reduced: boolean, fromOpacity = 0) => {
+  const play = (el: ArrivalTarget, reduced: boolean) => {
     cancel();
-    const animation = el.animate(threadArrivalFrames(reduced, fromOpacity), {
+    if (reduced || typeof el.animate !== "function") return;
+    const animation = el.animate(threadArrivalFrames(), {
       duration: ARRIVAL_MS,
       easing: ARRIVAL_EASE,
     });

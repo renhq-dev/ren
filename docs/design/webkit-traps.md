@@ -9,6 +9,7 @@ Native `<search>` and `:has()` work at the floor. Check these platform behaviors
 - **`mask-image`** never goes on a scroller that uses `bindBottomAnchor`.
 - **Page pinning:** pin only `body`, never `html`. The boot splash has no safe-area padding.
 - **Released drags** keep an inline `transition: none` until the spring's `onfinish`.
+- **CSS + WAAPI opacity:** don't animate `opacity` with `element.animate()` on elements whose CSS classes transition `opacity`; WebKit exposes the underlying transition when WAAPI ends and flickers.
 - **Sheet heights:** any override of height, max height, or bottom padding includes `var(--sheet-overshoot)`.
 - **Reduced transparency** never matches in WebKit on macOS. Use [the shell signal](../UPSTREAM_WORKAROUNDS.md#reduced-transparency-from-the-native-shell) and key translucent surfaces on `data-vibrancy-active="true"`.
 - **Hover on iPad:** use `@media (any-hover: hover)`, because its primary pointer stays coarse and hoverless even with a trackpad.

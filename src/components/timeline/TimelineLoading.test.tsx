@@ -6,11 +6,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
+import { ARRIVAL_AFTER_MS } from "../../lib/timeline/threadArrival";
 import * as timelineEffects from "../../lib/timeline/timelineEffects";
 import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSession";
 import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { Timeline } from "./Timeline";
+import styles from "./Timeline.module.css";
 
 let dispose: (() => void) | null = null;
 
@@ -326,4 +328,107 @@ it("stays silent on bare visibilitychange and still catches up on subscription_r
   setConnState("connected");
   await vi.waitFor(() => expect(document.body.textContent).toContain("Catch-up 3"));
   expect(refetch).toHaveBeenCalledTimes(3);
+});
+
+it("animates arrival with transform only after columnReady commits, and skips WAAPI under reduced motion", async () => {
+  const animateCalls: { frames: Keyframe[]; hasReadyClass: boolean }[] = [];
+  const originalAnimate = HTMLElement.prototype.animate;
+  HTMLElement.prototype.animate = function (frames, _options) {
+    animateCalls.push({
+      frames: Array.isArray(frames) ? frames : [],
+      hasReadyClass: this.classList.contains(styles.columnReady ?? ""),
+    });
+    return {
+      cancel: vi.fn(),
+      addEventListener: vi.fn(),
+    } as unknown as Animation;
+  };
+  let nextArrival = Promise.withResolvers<unknown>();
+  const localClient = fakeRoutedClient({
+    agents: {
+      ref: (id: string) => ({
+        timeline: {
+          subscribe: (emit: (event: unknown) => void) => {
+            subscriptions.push({ id, emit });
+            return Object.assign(() => {}, { ready: Promise.resolve() });
+          },
+          refetch: () => (id === "loaded-arrival" ? Promise.resolve(page) : nextArrival.promise),
+        },
+      }),
+    },
+  });
+  try {
+    vi.useFakeTimers();
+    const setThreadId = mountThread("loaded-arrival", localClient);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(document.querySelector(`.${styles.columnReady}`)).not.toBeNull();
+    animateCalls.length = 0;
+
+    setThreadId("cold-dim");
+    await vi.advanceTimersByTimeAsync(ARRIVAL_AFTER_MS + 100);
+    nextArrival.resolve({
+      ...page,
+      entries: [
+        {
+          ...page.entries[0],
+          item: { type: "user_message", text: "Dimmed arrival", messageId: "u-dim" },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(animateCalls).toHaveLength(1);
+    expect(animateCalls[0]?.hasReadyClass).toBe(true);
+    expect(animateCalls[0]?.frames).toEqual([
+      { transform: "translate3d(0, 4px, 0)" },
+      { transform: "none" },
+    ]);
+    for (const frame of animateCalls[0]?.frames ?? []) {
+      expect(frame).not.toHaveProperty("opacity");
+    }
+
+    nextArrival = Promise.withResolvers();
+    setThreadId("loaded-arrival");
+    await vi.advanceTimersByTimeAsync(20);
+    animateCalls.length = 0;
+
+    setThreadId("cold-leave");
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + 40);
+    nextArrival.resolve({
+      ...page,
+      entries: [
+        {
+          ...page.entries[0],
+          item: { type: "user_message", text: "Mid-leaving arrival", messageId: "u-leave" },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(animateCalls).toHaveLength(1);
+    expect(animateCalls[0]?.hasReadyClass).toBe(true);
+    for (const frame of animateCalls[0]?.frames ?? []) {
+      expect(frame).not.toHaveProperty("opacity");
+    }
+
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    nextArrival = Promise.withResolvers();
+    setThreadId("loaded-arrival");
+    await vi.advanceTimersByTimeAsync(20);
+    animateCalls.length = 0;
+
+    setThreadId("cold-reduced");
+    await vi.advanceTimersByTimeAsync(ARRIVAL_AFTER_MS + 100);
+    nextArrival.resolve({
+      ...page,
+      entries: [
+        {
+          ...page.entries[0],
+          item: { type: "user_message", text: "Reduced arrival", messageId: "u-reduced" },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(animateCalls).toHaveLength(0);
+  } finally {
+    HTMLElement.prototype.animate = originalAnimate;
+  }
 });

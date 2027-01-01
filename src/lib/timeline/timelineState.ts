@@ -87,7 +87,7 @@ export function createTimelinePhase(
       }),
     startSwitching: () =>
       setPhase((prev) =>
-        prev.kind === "switching" && !prev.leaving
+        prev.kind === "switching"
           ? prev
           : {
               ...prev,
@@ -142,12 +142,7 @@ export interface TimelineSessionView extends Pick<
   measure: (items: readonly TimelineItem[], threadId: string) => Promise<void>;
   requestFrame: (run: () => void) => number;
   cancelFrame: (id: number) => void;
-  reveal: (
-    isCurrent: () => boolean,
-    shown: () => void,
-    arrive: boolean,
-    fromOpacity?: number,
-  ) => void;
+  reveal: (isCurrent: () => boolean, shown: () => void, arrive: boolean) => void;
   beforeWrite?: () => void;
   holdReadingAnchor?: BottomAnchor["holdReadingAnchor"];
   landLive?: (threadId: string, items: readonly TimelineItem[], snapshot?: boolean) => () => void;

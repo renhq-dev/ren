@@ -330,6 +330,52 @@ describe("thread switch hold and arrival", () => {
     t.setThreadId(a);
     expect([t.session.renderedThreadId(), t.reveals.at(-1)]).toEqual([a, true]);
   });
+
+  it("keeps leaving monotonic when redirecting to an unsettled cached thread and plays arrival on fast-path cached redirects after dimming", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const c = nextThread();
+    const [cold, setCold] = createSignal<string | null>(null);
+    const [status, setStatus] = createSignal<Record<string, RenAgent["status"]>>({});
+    const t = mount(b, {
+      settled: (id) => id !== cold(),
+      status: (id) => (id ? (status()[id] ?? "idle") : null),
+    });
+    await loadInitial(t, [user(1, "from b")]);
+    t.setThreadId(a);
+    await loadInitial(t, [user(1, "from a")]);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+
+    t.setThreadId(c);
+    await vi.advanceTimersByTimeAsync(ARRIVAL_AFTER_MS + 100);
+    t.setThreadId(b);
+    expect([t.session.renderedThreadId(), t.reveals.at(-1)]).toEqual([b, true]);
+    t.flushFrames();
+
+    t.setThreadId(a);
+    expect([t.session.renderedThreadId(), t.reveals.at(-1)]).toEqual([a, false]);
+    t.flushFrames();
+
+    setCold(b);
+    t.setThreadId(nextThread());
+    await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
+    expect([t.session.switching(), t.session.leaving()]).toEqual([true, true]);
+
+    t.setThreadId(b);
+    expect([t.session.switching(), t.session.leaving(), t.session.renderedThreadId()]).toEqual([
+      true,
+      true,
+      a,
+    ]);
+    setStatus({ [b]: "running" });
+    await vi.advanceTimersByTimeAsync(STAGE_SETTLE_MS);
+    expect([
+      t.session.renderedThreadId(),
+      t.session.loading(),
+      t.session.switching(),
+      t.session.leaving(),
+    ]).toEqual([b, true, false, false]);
+  });
 });
 
 describe("switches that share the stage", () => {

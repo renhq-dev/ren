@@ -13,7 +13,7 @@ import { errorText } from "../errorText";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
 import { OPEN_STAGE_GATE, type StageGate } from "./stageSwitch";
-import { arrivesWithMotion, threadArrivalStartOpacity, type ThreadWait } from "./threadArrival";
+import { arrivesWithMotion, type ThreadWait } from "./threadArrival";
 import {
   toTimelineItem,
   type TimelineCursor,
@@ -259,31 +259,26 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     wait ??= { since: performance.now(), left: false };
   };
 
-  const takeArrival = (threadId: string) => {
-    const showing = showsRows(threadId);
+  const takeArrival = (threadId: string, landingNow = false) => {
+    const showing = !landingNow && showsRows(threadId);
     const currentWait = wait;
     const arrive = !showing && arrivesWithMotion(currentWait, performance.now());
-    const fromOpacity = threadArrivalStartOpacity(currentWait);
     wait = null;
-    return { arrive, fromOpacity };
+    return arrive;
   };
 
   const cancelSwitchHold = () => {
     clearTimeout(switchClearTimer);
   };
 
-  const revealAtBottom = (
-    session: LoadSession,
-    arrival: { arrive: boolean; fromOpacity: number },
-  ) => {
+  const revealAtBottom = (session: LoadSession, arrive: boolean) => {
     view.reveal(
       session.isCurrent,
       () => {
         phase.markReady(session.threadId);
         reportReady(session.threadId);
       },
-      arrival.arrive,
-      arrival.fromOpacity,
+      arrive,
     );
   };
 
@@ -306,12 +301,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     adoptCache(threadId, cached);
     const prepared = untrack(landing);
     consumedLanding = prepared;
-    const { older, visible } = prepared?.page === cached ? prepared : cachedPage(cached);
+    const landingNow = prepared?.page === cached;
+    const { older, visible } = landingNow ? prepared : cachedPage(cached);
     bufferedOlder = older;
     slicedOnReopen = older.length > 0;
-    const arrive = takeArrival(threadId);
+    const arrive = takeArrival(threadId, landingNow);
 
-    if (prepared?.page !== cached) {
+    if (!landingNow) {
       showThread(threadId);
       syncOlderAvailability();
       setItems(visible);
@@ -398,7 +394,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       if (untrack(renderedThreadId) === session.threadId) return;
       const page = readCachedTimeline(session.threadId) ?? cached;
       if (canUseCache(page, false, hasPending)) showCached(session, page);
-      else waitForPage(session, "hold");
+      else waitForPage(session, untrack(leaving) ? "empty" : "hold");
     });
   };
 

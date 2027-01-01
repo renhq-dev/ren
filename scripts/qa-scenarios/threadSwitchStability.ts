@@ -24,6 +24,171 @@ interface Frame {
   resize: boolean;
 }
 
+export interface OpacitySample {
+  phase: string;
+  ms: number;
+  opacity: number;
+  opacityAnimations: ("CSSTransition" | "Animation")[];
+}
+
+const OPACITY_EPSILON = 0.01;
+
+export function assertOpacityTransitions(samples: OpacitySample[]) {
+  const byPhase = new Map<string, OpacitySample[]>();
+  for (const [index, sample] of samples.entries()) {
+    const detail = `sample ${index} ${JSON.stringify(sample)}`;
+    assertScenario(
+      sample.opacityAnimations.length <= 1,
+      `competing opacity animations at ${detail}`,
+    );
+    assertScenario(
+      !sample.opacityAnimations.includes("Animation"),
+      `WAAPI animation targeting opacity at ${detail}`,
+    );
+    const list = byPhase.get(sample.phase);
+    if (list) list.push(sample);
+    else byPhase.set(sample.phase, [sample]);
+  }
+  for (const [phase, list] of byPhase) {
+    let brightening = false;
+    let peak = 0;
+    let minOpacity = 1;
+    let minIndex = -1;
+    for (const [index, sample] of list.entries()) {
+      const prev = index > 0 ? list.at(index - 1) : undefined;
+      if (sample.opacity < minOpacity) {
+        minOpacity = sample.opacity;
+        minIndex = index;
+      }
+      if (prev && sample.opacity > prev.opacity + OPACITY_EPSILON) {
+        brightening = true;
+        peak = Math.max(peak, sample.opacity);
+      } else if (brightening) {
+        peak = Math.max(peak, sample.opacity);
+        assertScenario(
+          sample.opacity >= peak - OPACITY_EPSILON,
+          `opacity reversed darker during ${phase} at sample ${index} ${JSON.stringify(sample)} (peak ${peak})`,
+        );
+      }
+    }
+    const finalOpacity = list.at(-1)?.opacity ?? 0;
+    assertScenario(
+      minIndex >= 0 && minOpacity < 0.95,
+      `missing dim sample during ${phase} (min ${minOpacity})`,
+    );
+    assertScenario(
+      brightening && finalOpacity > 0.99,
+      `column did not recover to full opacity after dimming during ${phase} (min ${minOpacity}, final ${finalOpacity})`,
+    );
+    if (phase === "dim-redirect") {
+      assertScenario(
+        minOpacity > 0.54,
+        `dim redirect missed active dim window (${minOpacity}) during ${phase}`,
+      );
+    }
+    if (phase === "leave-redirect" || phase === "mid-leave-land") {
+      assertScenario(
+        minOpacity < 0.55,
+        `transition did not enter leaving fade (${minOpacity}) during ${phase}`,
+      );
+      assertScenario(
+        minOpacity > 0.1,
+        `leaving transition cleared or snapped to black (${minOpacity}) during ${phase}`,
+      );
+    }
+  }
+}
+
+function observeOpacity(scroll: Locator) {
+  return scroll.evaluateHandle((el) => {
+    const win = el.ownerDocument.defaultView!;
+    const column = el.firstElementChild!;
+    const samples: OpacitySample[] = [];
+    const t0 = win.performance.now();
+    let phase = "idle";
+    let raf = 0;
+    const waiters = new Set<{ check: (opacity: number) => boolean; resolve: () => void }>();
+    const sample = () => {
+      const opacity = Number.parseFloat(win.getComputedStyle(column).opacity);
+      for (const waiter of waiters) {
+        if (waiter.check(opacity)) {
+          waiters.delete(waiter);
+          waiter.resolve();
+        }
+      }
+      if (phase === "idle") return;
+      const opacityAnimations: ("CSSTransition" | "Animation")[] = [];
+      for (const anim of column.getAnimations()) {
+        const ctor = anim.constructor.name;
+        const transitionProperty =
+          "transitionProperty" in anim
+            ? (anim as { transitionProperty?: unknown }).transitionProperty
+            : undefined;
+        const isCssTransition = ctor === "CSSTransition" && transitionProperty === "opacity";
+        const effect = anim.effect as {
+          getKeyframes?: () => Array<{ opacity?: unknown }>;
+        } | null;
+        const hasOpacityKeyframe =
+          ctor !== "CSSTransition" &&
+          typeof effect?.getKeyframes === "function" &&
+          effect.getKeyframes().some((kf) => kf.opacity !== undefined);
+        if (isCssTransition) opacityAnimations.push("CSSTransition");
+        else if (hasOpacityKeyframe) opacityAnimations.push("Animation");
+      }
+      samples.push({
+        phase,
+        ms: Math.round(win.performance.now() - t0),
+        opacity: Number(opacity.toFixed(4)),
+        opacityAnimations,
+      });
+    };
+    const tick = () => {
+      sample();
+      raf = win.requestAnimationFrame(tick);
+    };
+    tick();
+    const waitFor = (check: (opacity: number) => boolean, timeoutMs = 4000) =>
+      new Promise<void>((resolve, reject) => {
+        const current = Number.parseFloat(win.getComputedStyle(column).opacity);
+        if (check(current)) {
+          resolve();
+          return;
+        }
+        const entry = {
+          check,
+          resolve: () => {
+            win.clearTimeout(timer);
+            resolve();
+          },
+        };
+        const timer = win.setTimeout(() => {
+          waiters.delete(entry);
+          reject(
+            new Error(
+              `timed out waiting for opacity threshold during ${phase} (current ${win.getComputedStyle(column).opacity})`,
+            ),
+          );
+        }, timeoutMs);
+        waiters.add(entry);
+      });
+    return {
+      setPhase(next: string) {
+        phase = next;
+      },
+      waitBelow(threshold: number) {
+        return waitFor((opacity) => opacity < threshold);
+      },
+      waitSettled() {
+        return waitFor((opacity) => opacity > 0.99);
+      },
+      stop() {
+        win.cancelAnimationFrame(raf);
+        return samples;
+      },
+    };
+  });
+}
+
 export function assertSwitchFrames(frames: Frame[]) {
   const duringTurn = (frame: Frame) => frame.phase === "streaming" || frame.phase === "completion";
   const head = frames.find(duringTurn)?.head;
@@ -166,27 +331,42 @@ export const threadSwitchStabilityScenario: QaScenario = {
   preset: "stress",
   async run({ page, viewport, name, sandbox, outDir }) {
     const heavy = sandbox?.threads.heavy;
-    assertScenario(sandbox && heavy, "expected the isolated stress timeline");
+    const overflow = sandbox?.threads.overflow;
+    const intl = sandbox?.threads.intl;
+    assertScenario(sandbox && heavy && overflow && intl, "expected the isolated stress timeline");
     const mobile = isMobileViewport(viewport);
     const scroll = page.locator("main [data-timeline-scroll]").first();
     const select = (long: boolean) =>
       selectSidebarThread(page, mobile, long ? "Heavy 224-item" : "SuperLongUnbrokenThreadTitle");
+    const navigateTo = (threadId: string) =>
+      scroll.evaluate((el, id) => {
+        const win = el.ownerDocument.defaultView!;
+        const next = new URL(win.location.href);
+        next.searchParams.set("thread", id);
+        win.history.replaceState(null, "", `${next.pathname}${next.search}${next.hash}`);
+        win.dispatchEvent(new win.PopStateEvent("popstate"));
+      }, threadId);
     const longRow = scroll.getByText(LONG_ROW).first();
     const shortRow = scroll.getByText(/Check horizontal overflow/).first();
+    const intlRow = scroll.getByText(/bidi 文字列/).first();
     const pending: (() => void)[] = [];
     let onCompleted: (() => void) | undefined;
-    let holding = false;
+    let holdThreadId: string | null = null;
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.routeWebSocket(/\/ws(?:\?.*)?$/, (ws) => {
       const server = ws.connectToServer();
       ws.onMessage((message) => {
-        if (holding && message.includes("fetch_agent_timeline_request") && message.includes(heavy))
+        if (
+          holdThreadId &&
+          message.includes("fetch_agent_timeline_request") &&
+          message.includes(holdThreadId)
+        )
           pending.push(() => server.send(message));
         else server.send(message);
       });
       server.onMessage((message) => {
         ws.send(message);
-        if (holding && message.includes("turn_completed") && message.includes(heavy))
+        if (holdThreadId === heavy && message.includes("turn_completed") && message.includes(heavy))
           onCompleted?.();
       });
     });
@@ -206,7 +386,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
       await page.getByRole("button", { name: /^Send/ }).first().click();
     };
     const release = () => {
-      holding = false;
+      holdThreadId = null;
       for (const run of pending.splice(0)) run();
     };
     let frames: Frame[];
@@ -254,7 +434,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
       await select(false);
       await waitForVisible(shortRow);
       await checkpoint("held");
-      holding = true;
+      holdThreadId = heavy;
       await select(true);
       await waitForVisible(scroll.locator(":scope > [inert]"));
       assertScenario(pending.length, "expected a held tail request");
@@ -310,5 +490,65 @@ export const threadSwitchStabilityScenario: QaScenario = {
       first && media.some((frame) => frame.max > first.max + 100),
       "missing late image growth",
     );
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await select(false);
+    await waitForVisible(shortRow);
+    const opacityProbe = await observeOpacity(scroll);
+    const setOpacityPhase = (phase: string) =>
+      opacityProbe.evaluate((watch, label) => watch.setPhase(label), phase);
+    const waitOpacityBelow = (threshold: number) =>
+      opacityProbe.evaluate((watch, limit) => watch.waitBelow(limit), threshold);
+    const waitOpacitySettled = () => opacityProbe.evaluate((watch) => watch.waitSettled());
+    await waitOpacitySettled();
+    let opacitySamples: OpacitySample[];
+    try {
+      holdThreadId = intl;
+      await setOpacityPhase("dim-redirect");
+      await navigateTo(intl);
+      await waitOpacityBelow(0.88);
+      await navigateTo(heavy);
+      await waitForVisible(longRow);
+      await waitOpacitySettled();
+      await delay(350);
+      await setOpacityPhase("idle");
+      pending.length = 0;
+
+      holdThreadId = intl;
+      await setOpacityPhase("leave-redirect");
+      await navigateTo(intl);
+      await waitOpacityBelow(0.54);
+      await navigateTo(overflow);
+      await waitForVisible(shortRow);
+      await waitOpacitySettled();
+      await delay(250);
+      await setOpacityPhase("idle");
+      pending.length = 0;
+
+      holdThreadId = intl;
+      await setOpacityPhase("mid-leave-land");
+      await navigateTo(intl);
+      await waitOpacityBelow(0.54);
+      release();
+      await waitForVisible(intlRow);
+      await waitOpacitySettled();
+      await delay(250);
+      await setOpacityPhase("idle");
+    } finally {
+      release();
+      opacitySamples = await opacityProbe.evaluate((watch) => watch.stop());
+      await opacityProbe.dispose();
+      await writeFile(
+        path.join(outDir, `thread-switch-opacity-${name}.json`),
+        JSON.stringify(opacitySamples, null, 2),
+      );
+    }
+    assertOpacityTransitions(opacitySamples);
+    for (const phase of ["dim-redirect", "leave-redirect", "mid-leave-land"]) {
+      assertScenario(
+        opacitySamples.some((sample) => sample.phase === phase),
+        `missing opacity samples for ${phase}`,
+      );
+    }
   },
 };
