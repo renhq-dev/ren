@@ -10,7 +10,7 @@ import type { RenDaemonClient } from "../../../lib/daemon/daemon";
 import { clearRemoteImageCache } from "../../../lib/media/remoteMedia";
 import type { Schedule } from "../../../lib/settings/schedules";
 import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
-import { ScheduleDetail } from "./ScheduleDetail";
+import { ScheduleDetail, ScheduleReadout } from "./ScheduleDetail";
 import { ScheduleEditor } from "./ScheduleEditor";
 import { stubMatchMedia } from "../../../test/domStubs";
 
@@ -72,6 +72,7 @@ afterEach(() => {
   dispose = null;
   host.remove();
   clearRemoteImageCache();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -98,6 +99,35 @@ async function show(hostId: string | null, readFile: RenDaemonClient["readFile"]
     image: host.querySelector<HTMLImageElement>("img")!,
   };
 }
+
+describe("ScheduleDetail prompt", () => {
+  it("checks overflow on mount and across the clamp boundary without a resize", () => {
+    const three = "First\nSecond\nThird";
+    const four = three + "\nFourth";
+    const [prompt, setPrompt] = createSignal(four);
+    const height = vi.spyOn(Element.prototype, "scrollHeight", "get");
+    dispose = render(
+      () => (
+        <ScheduleReadout
+          schedule={{ ...schedule, prompt: prompt() }}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          hostId={null}
+          readFile={null}
+        />
+      ),
+      host,
+    );
+    const paragraph = host.querySelector("p")!;
+    expect(height.mock.contexts).toContain(paragraph);
+    for (const text of [three, four]) {
+      height.mockClear();
+      setPrompt(text);
+      flush();
+      expect(paragraph.textContent).toBe(text);
+      expect(height.mock.contexts).toContain(paragraph);
+    }
+  });
+});
 
 describe("ScheduleDetail run output", () => {
   it("resolves a peer run's file chip to its host and loads its image from that host", async () => {

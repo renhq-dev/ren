@@ -177,6 +177,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
 
   onSettled(() => {
     if (!list) return undefined;
+    untrack(() => controller.resize(measure(true)));
     observer.observe(list);
     const fade = untrack(() => props.scrollable)
       ? attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM })

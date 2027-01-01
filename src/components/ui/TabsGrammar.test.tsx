@@ -56,7 +56,7 @@ describe("Tabs control grammar", () => {
     expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "true"]);
   });
 
-  it("places the rail on its first resize with all tab reads ahead of the ink writes", () => {
+  it("measures the rail on settle and reads all tabs before writing ink on resize", () => {
     let resize!: () => void;
     vi.stubGlobal(
       "ResizeObserver",
@@ -69,7 +69,8 @@ describe("Tabs control grammar", () => {
     );
     const measure = vi.spyOn(tabs, "measureIndicator");
     const host = mount(() => <Tabs variant="rail" items={ITEMS} value="a" onChange={() => {}} />);
-    expect(measure).not.toHaveBeenCalled();
+    expect(measure).toHaveBeenCalledOnce();
+    measure.mockClear();
     const rail = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const [first, second] = rail.querySelectorAll("button");
     first!.style.width = "40px";

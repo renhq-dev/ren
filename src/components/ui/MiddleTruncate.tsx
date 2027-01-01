@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, omit } from "solid-js";
+import { createEffect, createMemo, createSignal, omit, onSettled } from "solid-js";
 import styles from "./MiddleTruncate.module.css";
 
 const TAIL_MIN_WIDTH = 4;
@@ -130,30 +130,33 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
   let end!: HTMLSpanElement;
   let display!: HTMLSpanElement;
 
-  createEffect(parts, (value) => {
+  const measure = (value: ReturnType<typeof splitMiddleText>) => {
+    if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) {
+      setLabel(undefined);
+      return;
+    }
+    const range = document.createRange();
+    const budget =
+      root.getBoundingClientRect().right -
+      start.getBoundingClientRect().left -
+      display.getBoundingClientRect().width;
+    setLabel(
+      fitMiddleText(value, budget, (part, from, to) => {
+        if (from === to) return 0;
+        const node = full.firstChild;
+        if (!node) return 0;
+        const offset = part === "end" ? value.start.length : 0;
+        range.setStart(node, offset + from);
+        range.setEnd(node, offset + to);
+        return range.getBoundingClientRect().width;
+      }),
+    );
+  };
+
+  createEffect(parts, measure);
+  onSettled(() => {
     if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => {
-      if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) {
-        setLabel(undefined);
-        return;
-      }
-      const range = document.createRange();
-      const budget =
-        root.getBoundingClientRect().right -
-        start.getBoundingClientRect().left -
-        display.getBoundingClientRect().width;
-      setLabel(
-        fitMiddleText(value, budget, (part, from, to) => {
-          if (from === to) return 0;
-          const node = full.firstChild;
-          if (!node) return 0;
-          const offset = part === "end" ? value.start.length : 0;
-          range.setStart(node, offset + from);
-          range.setEnd(node, offset + to);
-          return range.getBoundingClientRect().width;
-        }),
-      );
-    });
+    const observer = new ResizeObserver(() => measure(parts()));
     observer.observe(root);
     observer.observe(start);
     observer.observe(end);

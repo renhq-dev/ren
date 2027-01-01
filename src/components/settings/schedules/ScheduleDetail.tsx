@@ -1,15 +1,23 @@
 import { effectiveVisibleLimit } from "../../../lib/collapsibleList";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, createUniqueId, Show, untrack, type Accessor } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onSettled,
+  Show,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import Check from "@lucide/solid/icons/check";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
 import { i18n, t } from "../../../lib/i18n/runtime";
 import { createArmConfirm } from "../../../lib/interaction/confirm";
 import { focusFirstAvailable, isFocusLost } from "../../../lib/interaction/focusHandoff";
+import { bindObserver } from "../../../lib/interaction/reactive";
 import { hoverGlideRef } from "../../../lib/motion/hoverGlide";
 import { Keyed } from "../../../lib/keyed";
-import { ownedRef } from "../../../lib/ownedRef";
 import {
   resolveModelBrand,
   resolveModelIconLabel,
@@ -78,11 +86,15 @@ function Prompt(props: { text: string }) {
   const promptId = createUniqueId();
   const [overflows, setOverflows] = createSignal(false);
 
-  const watchOverflow = ownedRef<HTMLElement>((el) => {
-    const observer = new ResizeObserver(() => {
-      if (!expanded()) setOverflows(el.scrollHeight > el.clientHeight + 1);
-    });
-    observer.observe(el);
+  let prompt!: HTMLParagraphElement;
+  const measure = () => {
+    if (!expanded()) setOverflows(prompt.scrollHeight > prompt.clientHeight + 1);
+  };
+
+  bindObserver(() => (expanded() ? null : props.text), measure);
+  onSettled(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(prompt);
     return () => observer.disconnect();
   });
 
@@ -90,7 +102,9 @@ function Prompt(props: { text: string }) {
     <>
       <p
         id={promptId}
-        ref={watchOverflow}
+        ref={(el) => {
+          prompt = el;
+        }}
         class={`${styles.promptText} ${expanded() ? "" : styles.promptClamped}`}
         data-selectable="true"
       >

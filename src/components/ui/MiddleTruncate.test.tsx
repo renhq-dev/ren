@@ -84,6 +84,31 @@ describe("splitMiddleText", () => {
 });
 
 describe("MiddleTruncate", () => {
+  it("remeasures live text without waiting for a resize or replacing the observer", () => {
+    const width = vi.spyOn(Element.prototype, "clientWidth", "get");
+    const observe = vi.spyOn(ResizeObserver.prototype, "observe");
+    const disconnect = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    const [value, setValue] = createSignal("src/components/ui/first.ts");
+    dispose = render(() => <MiddleTruncate text={value()} />, document.body);
+    const root = document.body.firstElementChild!;
+    expect(observe).toHaveBeenCalledWith(root);
+    observe.mockClear();
+    expect(width.mock.contexts).toContain(root);
+
+    for (const text of ["src/components/ui/other.ts", "a.ts"]) {
+      width.mockClear();
+      setValue(text);
+      flush();
+      expect(root.textContent).toBe(text);
+      expect(width.mock.contexts).toContain(root);
+    }
+    expect(observe).not.toHaveBeenCalled();
+    expect(disconnect).not.toHaveBeenCalled();
+    dispose();
+    dispose = null;
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
   it("exposes one intact text node across path, filename and branch updates", () => {
     const [value, setValue] = createSignal("");
     dispose = render(() => <MiddleTruncate text={value()} tooltip />, document.body);
