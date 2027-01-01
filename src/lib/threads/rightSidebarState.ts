@@ -27,7 +27,7 @@ interface StageInstructionsView {
 }
 
 interface RightSidebarStateOptions {
-  stage: Pick<StageSwitch, "holdRecord"> & Partial<Pick<StageSwitch, "holding">>;
+  stage: Pick<StageSwitch, "createHeld" | "holding">;
   thread: Accessor<RenAgent | null>;
   shown: Accessor<boolean>;
   locationGit: Pick<
@@ -46,16 +46,15 @@ export interface RightSidebarState {
   view: RightSidebarView;
   activity: ThreadActivityStore;
   worktreeSetup?: WorktreeSetupStore | undefined;
-  host: ReturnType<LocationGitStore["host"]> extends infer H ? Accessor<H> : never;
+  host: LocationGitStore["host"];
   remote: Accessor<boolean>;
   draft: LocationGitStore["draft"];
   draftTarget: LocationGitStore["draftTarget"];
 }
 
 export function createRightSidebarState(options: RightSidebarStateOptions) {
-  const { locationGit, activity, instructions } = options;
-  const { holdRecord } = options.stage;
-  const holding = () => options.stage.holding?.() ?? false;
+  const { locationGit, activity, instructions, worktreeSetup } = options;
+  const { createHeld, holding } = options.stage;
   const next = createRightSidebarView({
     location: locationGit.location,
     diff: locationGit.locationDiff,
@@ -93,31 +92,36 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
   });
 
   const view: RightSidebarView = {
-    ...holdRecord(next, ["location", "isGit", "baseRef", "changes", "error"]),
+    location: createHeld(next.location),
+    isGit: createHeld(next.isGit),
+    baseRef: createHeld(next.baseRef),
+    changes: createHeld(next.changes),
+    error: createHeld(next.error),
     retry: next.retry,
   };
   const shownActivity: ThreadActivityStore = {
     ...options.relations,
-    ...holdRecord(activity, ["bgItems", "bgKnown", "stoppingIds", "stopError"]),
+    bgItems: createHeld(activity.bgItems),
+    bgKnown: createHeld(activity.bgKnown),
+    stoppingIds: createHeld(activity.stoppingIds),
+    stopError: createHeld(activity.stopError),
     stopWork: activity.stopWork,
     clearStopError: activity.clearStopError,
   };
-  const heldWorktreeSetup: WorktreeSetupStore | undefined = options.worktreeSetup
+  const heldWorktreeSetup: WorktreeSetupStore | undefined = worktreeSetup
     ? {
-        ...holdRecord(options.worktreeSetup, [
-          "worktreeId",
-          "state",
-          "folded",
-          "blockedConfig",
-          "starting",
-          "rerunError",
-        ]),
-        refreshBlockedConfig: options.worktreeSetup.refreshBlockedConfig,
+        worktreeId: createHeld(worktreeSetup.worktreeId),
+        state: createHeld(worktreeSetup.state),
+        folded: createHeld(worktreeSetup.folded),
+        blockedConfig: createHeld(worktreeSetup.blockedConfig),
+        starting: createHeld(worktreeSetup.starting),
+        rerunError: createHeld(worktreeSetup.rerunError),
+        refreshBlockedConfig: worktreeSetup.refreshBlockedConfig,
         dismiss: () => {
-          if (!holding()) options.worktreeSetup?.dismiss();
+          if (!holding()) worktreeSetup.dismiss();
         },
         rerun: async () => {
-          if (!holding()) await options.worktreeSetup?.rerun();
+          if (!holding()) await worktreeSetup.rerun();
         },
       }
     : undefined;
@@ -129,7 +133,10 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
       view,
       activity: shownActivity,
       worktreeSetup: heldWorktreeSetup,
-      ...holdRecord(locationGit, ["host", "remote", "draft", "draftTarget"]),
+      host: createHeld(locationGit.host),
+      remote: createHeld(locationGit.remote),
+      draft: createHeld(locationGit.draft),
+      draftTarget: createHeld(locationGit.draftTarget),
     },
   };
 }

@@ -130,26 +130,8 @@ export function createStageSwitch(options: StageSwitchOptions) {
     else run();
   };
 
-  const createHeld = <T>(read: Accessor<T>): Accessor<T> => {
-    const shown = createMemo<T | undefined>((prev) => (held() ? prev : read()));
-    return shown as Accessor<T>;
-  };
-
-  const holdRecord = <
-    T extends object,
-    const K extends readonly {
-      [P in keyof T]: T[P] extends Accessor<unknown> ? P : never;
-    }[keyof T][],
-  >(
-    source: T,
-    keys: K,
-  ): { [P in K[number]]: T[P] } => {
-    const result = {} as Record<PropertyKey, unknown>;
-    for (const key of keys) {
-      result[key] = createHeld(source[key] as Accessor<unknown>);
-    }
-    return result as { [P in K[number]]: T[P] };
-  };
+  const createHeld = <T>(read: Accessor<Exclude<T, undefined>>) =>
+    createMemo((prev: T | undefined) => (held() && prev !== undefined ? prev : read()));
 
   const createRetained = <T>(read: Accessor<T | null>): Accessor<T | null> =>
     createMemo<T | null>((prev = null) => read() ?? (holding() ? prev : null));
@@ -172,7 +154,6 @@ export function createStageSwitch(options: StageSwitchOptions) {
     holding,
     held,
     createHeld,
-    holdRecord,
     createRetained,
     afterSwitch,
     gate,

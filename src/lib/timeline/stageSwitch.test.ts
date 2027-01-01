@@ -289,13 +289,14 @@ describe("createStageSwitch", () => {
     expect(focus).not.toHaveBeenCalled();
   });
 
-  it("holds selected accessor keys together via holdRecord", () => {
+  it("holds independently changing values together until the selected thread opens", () => {
     const s = scene();
     const [alpha, setAlpha] = createSignal("a1");
     const [beta, setBeta] = createSignal(1);
-    const held = createRoot(() =>
-      s.stage.holdRecord({ alpha, beta, label: "raw" }, ["alpha", "beta"]),
-    );
+    const held = createRoot(() => ({
+      alpha: s.stage.createHeld(alpha),
+      beta: s.stage.createHeld(beta),
+    }));
     expect([held.alpha(), held.beta()]).toEqual(["a1", 1]);
 
     setAlpha("b1");
