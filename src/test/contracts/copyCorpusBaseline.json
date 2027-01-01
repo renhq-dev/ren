@@ -596,11 +596,11 @@
     },
     "src/lib/git/diffOrder.ts": {
       "literal": 2,
-      "return:literal": 6
+      "return:literal": 4
     },
     "src/lib/git/fileTree.ts": {
       "literal": 6,
-      "return:literal": 4,
+      "return:literal": 2,
       "return:template": 2
     },
     "src/lib/git/gitHistory.ts": {

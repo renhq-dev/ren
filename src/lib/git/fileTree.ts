@@ -1,10 +1,10 @@
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { listKeyIndex } from "./gitHistory";
 import { i18n } from "../i18n/runtime";
-import { browserStorage, readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import {
   classifyDiffFile,
   compareDiffPaths,
+  createDiffMode,
   diffOrderMode,
   diffPathSegments,
   orderDiffFiles,
@@ -17,37 +17,11 @@ export const DIFF_LAYOUT_STORAGE_KEY = "ren.gitDiffLayout.v1";
 
 export type DiffLayoutMode = "tree" | "list";
 
-export function readDiffLayoutMode(
-  storage: Pick<Storage, "getItem"> | null = browserStorage(),
-): DiffLayoutMode {
-  return readStoredItem(DIFF_LAYOUT_STORAGE_KEY, storage) === "list" ? "list" : "tree";
-}
-
-export function writeDiffLayoutMode(
-  mode: DiffLayoutMode,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
-): void {
-  writeStoredItem(DIFF_LAYOUT_STORAGE_KEY, mode, storage);
-}
-
-const [diffLayoutMode, setStoredLayout] = createSignal<DiffLayoutMode>(readDiffLayoutMode());
-export { diffLayoutMode };
-
-export function setDiffLayoutMode(
-  mode: DiffLayoutMode,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
-): void {
-  setStoredLayout(mode);
-  writeDiffLayoutMode(mode, storage);
-}
-
-export function syncDiffLayoutMode(
-  storage: Pick<Storage, "getItem"> | null = browserStorage(),
-): DiffLayoutMode {
-  const next = readDiffLayoutMode(storage);
-  setStoredLayout(next);
-  return next;
-}
+export const {
+  mode: diffLayoutMode,
+  set: setDiffLayoutMode,
+  sync: syncDiffLayoutMode,
+} = createDiffMode<DiffLayoutMode>(DIFF_LAYOUT_STORAGE_KEY, "tree", "list");
 
 export type FileTreeFile = Pick<DiffOrderFile, "path">;
 

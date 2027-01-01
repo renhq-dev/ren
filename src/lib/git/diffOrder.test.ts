@@ -6,12 +6,16 @@ import {
   DIFF_ORDER_STORAGE_KEY,
   diffOrderMode,
   orderDiffFiles,
-  readDiffOrderMode,
   setDiffOrderMode,
   syncDiffOrderMode,
-  writeDiffOrderMode,
   type DiffOrderFile,
 } from "./diffOrder";
+import {
+  DIFF_LAYOUT_STORAGE_KEY,
+  diffLayoutMode,
+  setDiffLayoutMode,
+  syncDiffLayoutMode,
+} from "./fileTree";
 import { must } from "../../test/assert";
 
 function makeMemoryStorage(): Storage {
@@ -34,6 +38,7 @@ function makeMemoryStorage(): Storage {
 
 afterEach(() => {
   setDiffOrderMode("smart", null);
+  setDiffLayoutMode("tree", null);
   flushSync();
 });
 
@@ -289,28 +294,38 @@ describe("orderDiffFiles", () => {
   });
 });
 
-describe("diffOrderMode persistence", () => {
-  it("defaults to smart, persists path/smart to storage, and syncs back on reload", () => {
+it.each([
+  {
+    key: DIFF_ORDER_STORAGE_KEY,
+    initial: "smart",
+    alternate: "path",
+    mode: diffOrderMode,
+    sync: syncDiffOrderMode,
+    choose: (storage: Storage) => setDiffOrderMode("path", storage),
+  },
+  {
+    key: DIFF_LAYOUT_STORAGE_KEY,
+    initial: "tree",
+    alternate: "list",
+    mode: diffLayoutMode,
+    sync: syncDiffLayoutMode,
+    choose: (storage: Storage) => setDiffLayoutMode("list", storage),
+  },
+])(
+  "persists $key and falls back on missing or invalid values",
+  ({ key, initial, alternate, mode, sync, choose }) => {
     const storage = makeMemoryStorage();
-    expect(readDiffOrderMode(storage)).toBe("smart");
-
-    writeDiffOrderMode("path", storage);
-    expect(storage.getItem(DIFF_ORDER_STORAGE_KEY)).toBe("path");
-    expect(readDiffOrderMode(storage)).toBe("path");
-
-    storage.setItem(DIFF_ORDER_STORAGE_KEY, "invalid");
+    expect(sync(storage)).toBe(initial);
+    choose(storage);
     flushSync();
-    expect(readDiffOrderMode(storage)).toBe("smart");
-
-    setDiffOrderMode("path", storage);
-    flushSync();
-    expect(diffOrderMode()).toBe("path");
-    expect(storage.getItem(DIFF_ORDER_STORAGE_KEY)).toBe("path");
-
-    storage.setItem(DIFF_ORDER_STORAGE_KEY, "smart");
-    flushSync();
-    expect(syncDiffOrderMode(storage)).toBe("smart");
-    flushSync();
-    expect(diffOrderMode()).toBe("smart");
-  });
-});
+    expect(mode()).toBe(alternate);
+    expect(storage.getItem(key)).toBe(alternate);
+    expect(sync(storage)).toBe(alternate);
+    for (const stored of ["invalid", initial]) {
+      storage.setItem(key, stored);
+      expect(sync(storage)).toBe(initial);
+      flushSync();
+      expect(mode()).toBe(initial);
+    }
+  },
+);

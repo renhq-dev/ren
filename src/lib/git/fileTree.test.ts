@@ -11,40 +11,19 @@ import {
   createOrderedDiffTree,
   createTreeCollapseState,
   DIFF_LAYOUT_STORAGE_KEY,
-  diffLayoutMode,
   fileNodeKey,
   flattenVisibleNavItems,
   folderNodeKey,
-  readDiffLayoutMode,
   resolveTreeScope,
   resolveTreeTabbableKey,
   setDiffLayoutMode,
   syncDiffLayoutMode,
   treeKeyIntent,
-  writeDiffLayoutMode,
   type FileTreeFolderNode,
   type FileTreeNode,
   type TreeNavItem,
 } from "./fileTree";
 import { must } from "../../test/assert";
-
-function makeMemoryStorage(): Storage {
-  const map = new Map<string, string>();
-  return {
-    get length() {
-      return map.size;
-    },
-    clear: () => map.clear(),
-    getItem: (key: string) => map.get(key) ?? null,
-    key: (index: number) => [...map.keys()][index] ?? null,
-    removeItem: (key: string) => {
-      map.delete(key);
-    },
-    setItem: (key: string, value: string) => {
-      map.set(key, value);
-    },
-  };
-}
 
 const k = (key: string, mods = {}) => ({
   key,
@@ -358,31 +337,7 @@ describe("treeKeyIntent", () => {
   });
 });
 
-describe("diffLayoutMode persistence and createTreeCollapseState", () => {
-  it("defaults to tree, persists list/tree, ignores invalid values, and syncs", () => {
-    const storage = makeMemoryStorage();
-    expect(readDiffLayoutMode(storage)).toBe("tree");
-
-    writeDiffLayoutMode("list", storage);
-    expect(storage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
-    expect(readDiffLayoutMode(storage)).toBe("list");
-
-    storage.setItem(DIFF_LAYOUT_STORAGE_KEY, "bogus");
-    flushSync();
-    expect(readDiffLayoutMode(storage)).toBe("tree");
-
-    setDiffLayoutMode("list", storage);
-    flushSync();
-    expect(diffLayoutMode()).toBe("list");
-    expect(storage.getItem(DIFF_LAYOUT_STORAGE_KEY)).toBe("list");
-
-    storage.setItem(DIFF_LAYOUT_STORAGE_KEY, "tree");
-    flushSync();
-    expect(syncDiffLayoutMode(storage)).toBe("tree");
-    flushSync();
-    expect(diffLayoutMode()).toBe("tree");
-  });
-
+describe("createTreeCollapseState", () => {
   it("tracks collapsed folders and resets when scopeKey changes", () => {
     const [scope, setScope] = createSignal("uncommitted");
     const state = createTreeCollapseState(scope);
@@ -536,7 +491,7 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
       },
       removeItem: () => {},
     };
-    expect(readDiffLayoutMode(brokenStorage)).toBe("tree");
-    expect(() => writeDiffLayoutMode("list", brokenStorage)).not.toThrow();
+    expect(syncDiffLayoutMode(brokenStorage)).toBe("tree");
+    expect(() => setDiffLayoutMode("list", brokenStorage)).not.toThrow();
   });
 });

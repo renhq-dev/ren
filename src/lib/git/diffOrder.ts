@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { browserStorage, readStoredItem, writeStoredItem } from "../platform/browserStorage";
+import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 
 export const DIFF_ORDER_STORAGE_KEY = "ren.gitDiffOrder.v1";
 
@@ -139,34 +139,24 @@ export function orderDiffFiles<T extends DiffOrderFile>(
   };
 }
 
-export function readDiffOrderMode(
-  storage: Pick<Storage, "getItem"> | null = browserStorage(),
-): DiffOrderMode {
-  return readStoredItem(DIFF_ORDER_STORAGE_KEY, storage) === "path" ? "path" : "smart";
+export function createDiffMode<Mode extends string>(key: string, initial: Mode, alternate: Mode) {
+  const read = (storage?: Pick<Storage, "getItem"> | null) =>
+    readStoredItem(key, storage) === alternate ? alternate : initial;
+  const [mode, update] = createSignal<Mode>(() => read());
+  function set(value: Mode, storage?: Pick<Storage, "setItem" | "removeItem"> | null) {
+    update(() => value);
+    writeStoredItem(key, value, storage);
+  }
+  function sync(storage?: Pick<Storage, "getItem"> | null) {
+    const value = read(storage);
+    update(() => value);
+    return value;
+  }
+  return { mode, set, sync };
 }
 
-export function writeDiffOrderMode(
-  mode: DiffOrderMode,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
-): void {
-  writeStoredItem(DIFF_ORDER_STORAGE_KEY, mode, storage);
-}
-
-const [diffOrderMode, setStoredMode] = createSignal<DiffOrderMode>(readDiffOrderMode());
-export { diffOrderMode };
-
-export function setDiffOrderMode(
-  mode: DiffOrderMode,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
-): void {
-  setStoredMode(mode);
-  writeDiffOrderMode(mode, storage);
-}
-
-export function syncDiffOrderMode(
-  storage: Pick<Storage, "getItem"> | null = browserStorage(),
-): DiffOrderMode {
-  const next = readDiffOrderMode(storage);
-  setStoredMode(next);
-  return next;
-}
+export const {
+  mode: diffOrderMode,
+  set: setDiffOrderMode,
+  sync: syncDiffOrderMode,
+} = createDiffMode<DiffOrderMode>(DIFF_ORDER_STORAGE_KEY, "smart", "path");

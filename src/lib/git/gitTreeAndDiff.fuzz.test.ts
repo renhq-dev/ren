@@ -13,12 +13,10 @@ import {
   createTreeCollapseState,
   diffLayoutMode,
   flattenVisibleNavItems,
-  readDiffLayoutMode,
   resolveTreeTabbableKey,
   setDiffLayoutMode,
   syncDiffLayoutMode,
   treeKeyIntent,
-  writeDiffLayoutMode,
   type FileTreeNode,
 } from "./fileTree";
 import {
@@ -556,18 +554,12 @@ describe("fileTree fuzz", () => {
           },
         };
         withContext(storageCtx, () => {
-          const readMode = readDiffLayoutMode(corruptStorage);
-          assertInvariant(
-            readMode === "tree" || readMode === "list",
-            storageCtx,
-            `invalid readDiffLayoutMode=${readMode}`,
-          );
-          writeDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
           setDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
           const synced = syncDiffLayoutMode(corruptStorage);
           flushSync();
           assertInvariant(
-            synced === diffLayoutMode() && (synced === "tree" || synced === "list"),
+            synced === diffLayoutMode() &&
+              synced === (!shouldThrow && rawValue === "list" ? "list" : "tree"),
             storageCtx,
             `syncDiffLayoutMode mismatch`,
           );
