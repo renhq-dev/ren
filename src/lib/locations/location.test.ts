@@ -301,6 +301,9 @@ describe("location lists, pills, and Details rows", () => {
         catalog,
       ),
     ).toBe(true);
+    const worktree = { kind: "worktree", projectId: "ren" } as const;
+    expect(describeWorktreePill(worktree, catalog, null, "main").tooltip).toMatch(/^[A-Z].*main$/);
+    expect(describeWorktreePill(worktree, catalog, null, null).tooltip).toBe("");
     expect(
       describeWorktreePill(
         { kind: "worktree", projectId: "ren" },

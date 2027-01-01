@@ -66,14 +66,11 @@ describe("subscriptions", () => {
     const two = [...one, { threadId: asHostKey("gpu:watcher"), name: "GPU watcher" }];
 
     expect(describeWakePill([])).toBeNull();
-    expect(describeWakePill(one)).toEqual({
-      label: "Wakes Release captain",
-      tooltip: "When this finishes, Release captain gets the reply and starts a new turn",
-    });
-    expect(describeWakePill(two)).toMatchObject({
-      label: "Wakes 2 threads",
-      tooltip: "When this finishes, 2 threads get the reply and start a new turn",
-    });
+    expect(describeWakePill(one)?.tooltip).toBe(describeWakePill(one)?.label);
+    expect(describeWakePill(two)?.tooltip).toBe(describeWakePill(two)?.label);
+    const long = describeWakePill([{ threadId: asHostKey("parent"), name: "Title\n".repeat(500) }]);
+    expect(long?.tooltip.length).toBeLessThan(80);
+    expect(long?.tooltip).not.toContain("\n");
   });
 
   it("names only cross-host destinations in the tooltip and keeps the pill compact", () => {
@@ -83,12 +80,13 @@ describe("subscriptions", () => {
     const single = describeWakePill([local], "mini:worker", labelFor);
     expect(single?.label).toBe(describeWakePill([local])?.label);
     expect(single?.tooltip).toContain("Release on MBP");
-    const both = [local, remote];
-    const multiple = describeWakePill(both, "worker", labelFor);
-    expect(multiple?.label).toBe(describeWakePill(both)?.label);
-    expect(multiple?.tooltip).toContain("Review on mini");
-    expect(multiple?.tooltip).toContain("Release");
-    expect(multiple?.tooltip).not.toContain("MBP");
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      threadId: asHostKey(`mini:peer${i}`),
+      name: `Review ${i}`,
+    }));
+    const multiple = describeWakePill(many, "worker", labelFor);
+    expect(multiple?.tooltip).toContain("100");
+    expect(multiple?.tooltip).not.toContain("Review");
     expect(describeWakePill([remote], "mini:worker", labelFor)).toEqual(describeWakePill([remote]));
   });
 

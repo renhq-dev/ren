@@ -105,11 +105,9 @@ export interface PlainMessageArgs {
   "composer.attachments.removeInstructions": never;
   "composer.attachments.removeItem": { readonly name: string };
   "composer.attachments.transcript": never;
-  "composer.attachments.transcriptWithSize": { readonly size: string };
   "composer.attachments.uploadFailed": { readonly name: string; readonly reason: string };
   "composer.attachments.uploading": never;
   "composer.attachments.uploadNoFile": never;
-  "composer.attachments.withSize": { readonly label: string; readonly size: string };
   "composer.bytes.b": { readonly value: string };
   "composer.bytes.kb": { readonly value: string };
   "composer.bytes.mb": { readonly value: string };
@@ -155,6 +153,7 @@ export interface PlainMessageArgs {
   "composer.fork.refreshError": never;
   "composer.fork.remove": never;
   "composer.fork.retry": never;
+  "composer.fork.unavailable": never;
   "composer.fork.updatingContext": never;
   "composer.fork.upToTurn": { readonly turn: number };
   "composer.fork.upToTurnOfTotal": { readonly total: number; readonly turn: number };
@@ -174,6 +173,7 @@ export interface PlainMessageArgs {
   "composer.location.changeBaseBranchOf": { readonly name: string };
   "composer.location.chooseHost": never;
   "composer.location.chooseLocation": never;
+  "composer.location.clearDefault": never;
   "composer.location.closeForm": { readonly title: string };
   "composer.location.closePicker": never;
   "composer.location.existingWorktrees": never;
@@ -192,6 +192,7 @@ export interface PlainMessageArgs {
   "composer.location.projects": never;
   "composer.location.searchLabel": never;
   "composer.location.searchPlaceholder": never;
+  "composer.location.setDefault": never;
   "composer.location.uncommittedChanges": never;
   "composer.location.unpin": { readonly project: string };
   "composer.mentions.current": never;
@@ -281,12 +282,12 @@ export interface PlainMessageArgs {
   "composer.reasoning.updating": never;
   "composer.reasoning.updatingTo": { readonly label: string };
   "composer.send.addProjectReason": never;
+  "composer.send.afterQueue": never;
+  "composer.send.afterTurn": never;
   "composer.send.choosePermissions": { readonly harness: string };
   "composer.send.chooseProjectReason": never;
   "composer.send.noPermissions": { readonly harness: string };
   "composer.send.queueSwitch": { readonly harness: string };
-  "composer.send.queueSwitchAfterQueue": { readonly harness: string };
-  "composer.send.queueSwitchAfterTurn": { readonly harness: string };
   "composer.send.sendMessage": never;
   "composer.send.sendNow": never;
   "composer.send.sendWithNewSettings": never;
@@ -328,7 +329,6 @@ export interface PlainMessageArgs {
   "composer.toolbar.dictate": never;
   "composer.toolbar.loadingOptions": never;
   "composer.toolbar.queueMessage": never;
-  "composer.toolbar.queueTooltip": never;
   "composer.toolbar.startingThread": never;
   "composer.toolbar.stop": never;
   "composer.toolbar.stopThread": never;
@@ -2130,11 +2130,9 @@ export interface PlainMessageArgs {
   "threads.statusSentence.working": never;
   "threads.subagent.loadFailed": never;
   "threads.subagent.refreshFailed": never;
+  "threads.wake.detail": never;
   "threads.wake.labelCount": { readonly count: number };
   "threads.wake.labelSingle": { readonly name: string };
-  "threads.wake.tooltipCount": { readonly count: number };
-  "threads.wake.tooltipHosts": { readonly targets: string };
-  "threads.wake.tooltipSingle": { readonly name: string };
   "timeline.card.hideMessageFrom": { readonly sender: string };
   "timeline.card.peek": never;
   "timeline.card.peekTarget": { readonly label: string };

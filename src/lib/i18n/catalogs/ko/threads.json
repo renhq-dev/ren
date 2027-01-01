@@ -91,17 +91,11 @@
   "threads.statusSentence.working": "작업 중",
   "threads.subagent.loadFailed": "이 서브에이전트를 불러올 수 없습니다.",
   "threads.subagent.refreshFailed": "이 서브에이전트를 새로고침할 수 없습니다.",
+  "threads.wake.detail": "완료되면 답장을 보냅니다",
   "threads.wake.labelCount": {
     "plural": {
       "other": "스레드 {count}개 깨움"
     }
   },
-  "threads.wake.labelSingle": "{name} 깨움",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "other": "작업이 끝나면 스레드 {count}개가 답장을 받고 새 턴을 시작합니다"
-    }
-  },
-  "threads.wake.tooltipHosts": "완료되면 ren이 {targets}에 응답을 보내고 새 턴을 시작합니다",
-  "threads.wake.tooltipSingle": "작업이 끝나면 {name}이(가) 답장을 받고 새 턴을 시작합니다"
+  "threads.wake.labelSingle": "{name} 깨움"
 }

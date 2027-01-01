@@ -2712,7 +2712,10 @@ describe("newThreadStore", () => {
       error: "Update the ren host to build portable fork context.",
       portable: true,
     });
-    expect(ctx.store.composerDraft()!.blockedReason).toBe(ctx.store.forkContext()?.error);
+    const blocked = ctx.store.composerDraft()!.blockedReason;
+    expect(blocked).toBeTruthy();
+    expect(blocked).not.toBe(ctx.store.forkContext()?.error);
+    expect(blocked).not.toMatch(/\.$/);
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     await ctx.store.composerDraft()!.onSubmit();
     expect(ctx.calls).toHaveLength(0);

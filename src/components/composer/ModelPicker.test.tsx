@@ -188,7 +188,7 @@ describe("ModelPicker contract", () => {
     expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
   });
 
-  it("shows only hidden harness or pending status at rest and reveals only collapsed or clipped parts", () => {
+  it("keeps visible account details out of the trigger tooltip and prioritizes pending status", () => {
     const [state, setState] = createSignal({ harness: "claude", pending: false, applying: false });
     mount({
       open: false,
@@ -222,18 +222,6 @@ describe("ModelPicker contract", () => {
     flush();
     expect(lines()).toEqual([null, null]);
 
-    const harnessTag = trigger.querySelector<HTMLElement>("[class*='triggerHarnessTag']")!;
-    const modelLabel = trigger.querySelector<HTMLElement>("[class*='triggerLabel']")!;
-    harnessTag.style.display = "none";
-    trigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    flush();
-    expect(lines()).toEqual(["Codex", null]);
-
-    modelLabel.style.display = "none";
-    trigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    flush();
-    expect(lines()).toEqual(["Opus", "Codex"]);
-
     dispose?.();
     mount({
       open: false,
@@ -259,16 +247,17 @@ describe("ModelPicker contract", () => {
       noModelTrigger.getAttribute("data-tooltip-detail"),
     ];
     expect(noModelLines()).toEqual([null, null]);
-    const accountWrap = noModelTrigger.querySelector<HTMLElement>("[class*='triggerAccountTag']")!;
-    const noModelLabel = noModelTrigger.querySelector<HTMLElement>("[class*='triggerLabel']")!;
-    accountWrap.style.display = "none";
-    noModelTrigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    flush();
-    expect(noModelLines()).toEqual(["Work", null]);
-    noModelLabel.style.display = "none";
-    noModelTrigger.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    flush();
-    expect(noModelLines()).toEqual(["Claude (Work)", null]);
+  });
+
+  it("keeps long notes in the profile preview and out of tooltip content", () => {
+    const notes = "User notes.\n".repeat(100);
+    mount({ profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus", notes }] });
+    const row = document.querySelector('[role="option"]')!;
+    expect(row.textContent).toContain(notes);
+    for (const el of row.querySelectorAll<HTMLElement>("[data-tooltip]")) {
+      expect(el.dataset.tooltip).not.toContain("User notes");
+      expect(el.dataset.tooltipDetail ?? "").not.toContain("User notes");
+    }
   });
 
   it("delays aria-busy spinner, and omits Default when base harness is disabled", () => {

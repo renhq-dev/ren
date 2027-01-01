@@ -91,17 +91,11 @@
   "threads.statusSentence.working": "執行中",
   "threads.subagent.loadFailed": "無法載入此子代理。",
   "threads.subagent.refreshFailed": "無法重新整理此子代理。",
+  "threads.wake.detail": "完成後傳送回覆",
   "threads.wake.labelCount": {
     "plural": {
       "other": "喚醒 {count} 個討論串"
     }
   },
-  "threads.wake.labelSingle": "喚醒 {name}",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "other": "此處完成後，{count} 個討論串將收到回覆並開始新回合"
-    }
-  },
-  "threads.wake.tooltipHosts": "完成後，ren 會將回覆傳送給 {targets} 並開始新回合",
-  "threads.wake.tooltipSingle": "此處完成後，{name} 將收到回覆並開始新回合"
+  "threads.wake.labelSingle": "喚醒 {name}"
 }

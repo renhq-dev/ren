@@ -448,7 +448,12 @@ describe("NewThreadLocationBar", () => {
       },
     );
     openTarget();
-    document.querySelector<HTMLButtonElement>('[aria-label="Set ren as default project"]')!.click();
+    const star = document.querySelector<HTMLButtonElement>(
+      '[aria-label="Set ren as default project"]',
+    )!;
+    expect(star.dataset.tooltip).toBeTruthy();
+    expect(star.dataset.tooltip).not.toContain("ren");
+    star.click();
     row("Use Main checkout").click();
     flush();
     expect(setDefaultProject).toHaveBeenCalledWith("ren");
@@ -687,7 +692,9 @@ describe("NewThreadLocationBar", () => {
           (el) => el.textContent === "Lab Mini",
         )?.parentElement?.nextElementSibling?.textContent,
       ).toBe("Offline");
-      expect(column().querySelector('[aria-label="Add project on GPU Box"]')).not.toBeNull();
+      const add = column().querySelector<HTMLElement>('[aria-label="Add project on GPU Box"]')!;
+      expect(add.dataset.tooltip).toBeTruthy();
+      expect(add.dataset.tooltip).not.toContain("GPU Box");
       expect(row("Other projects").textContent).toContain("2");
       type(search(), "fresh");
       expect(projectRows()).toHaveLength(2);

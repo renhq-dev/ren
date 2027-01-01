@@ -167,7 +167,9 @@ describe("Composer", () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     flush();
     expect(action("stopThread")).toBeNull();
-    expect(action("queueMessage")).toBeTruthy();
+    const queue = action("queueMessage")!;
+    expect(queue.getAttribute("data-tooltip")).toBe(queue.getAttribute("aria-label"));
+    expect(queue.getAttribute("data-tooltip-detail")).toBe(t("composer.send.afterTurn"));
     setRunning(false);
     flush();
     expect(action("queueMessage")).toBeNull();
@@ -719,8 +721,13 @@ describe("Composer", () => {
       subscribedTo: [{ agentId: "child", title: "QA sweep" }],
     });
     mountComposer({ thread: child, threads: [child, parent] });
-    const wake = host!.querySelector('[role="status"][aria-label="Wakes Release captain"]');
+    const wake = host!.querySelector<HTMLElement>(
+      '[role="status"][aria-label="Wakes Release captain"]',
+    );
     expect(wake).not.toBeNull();
+    wake!.focus();
+    expect(document.activeElement).toBe(wake);
+    expect(wake!.dataset.tooltipDetail).toBeTruthy();
     expect(wake!.tagName).not.toBe("BUTTON");
     expect(wake!.getAttribute("aria-disabled")).toBeNull();
   });

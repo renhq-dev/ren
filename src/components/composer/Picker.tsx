@@ -185,12 +185,12 @@ export function Picker(props: PickerProps) {
       aria-busy={applyingSlow() ? "true" : undefined}
       aria-label={applyingSlow() ? props.applyingLabel : props.label}
       data-tooltip={applyingSlow() ? props.applyingTooltip : props.tooltip}
-      data-tooltip-detail={props.applying ? undefined : props["data-tooltip-detail"]}
-      data-tooltip-tone={props.applying ? undefined : props["data-tooltip-tone"]}
+      data-tooltip-detail={applyingSlow() ? undefined : props["data-tooltip-detail"]}
+      data-tooltip-tone={applyingSlow() ? undefined : props["data-tooltip-tone"]}
       data-tooltip-overflow={applyingSlow() ? undefined : props["data-tooltip-overflow"]}
-      data-tooltip-overflow-text={props.applying ? undefined : props["data-tooltip-overflow-text"]}
+      data-tooltip-overflow-text={applyingSlow() ? undefined : props["data-tooltip-overflow-text"]}
       data-tooltip-overflow-detail={
-        props.applying ? undefined : props["data-tooltip-overflow-detail"]
+        applyingSlow() ? undefined : props["data-tooltip-overflow-detail"]
       }
       place={props.place}
       instantOpen

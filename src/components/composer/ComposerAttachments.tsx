@@ -75,9 +75,13 @@ function ImageThumb(props: {
       class={styles.thumbWrap}
       data-enter={props.enter ? "true" : undefined}
       aria-busy={props.image.uploaded === null ? "true" : undefined}
-      data-tooltip={slow() ? t("composer.attachments.uploading") : undefined}
     >
-      <ImageZoomTrigger alt={props.image.name} class={styles.thumbTrigger}>
+      <ImageZoomTrigger
+        alt={props.image.name}
+        class={styles.thumbTrigger}
+        data-tooltip={slow() ? t("composer.attachments.uploading") : undefined}
+        data-tooltip-detail={slow() ? props.image.name : undefined}
+      >
         <img
           src={props.image.previewUrl}
           alt={props.image.name}
@@ -145,13 +149,18 @@ function VideoThumb(props: {
       class={styles.thumbWrap}
       data-enter={props.enter ? "true" : undefined}
       aria-busy={isUpload() ? "true" : undefined}
-      data-tooltip={tooltip()}
-      data-tooltip-detail={tooltipDetail()}
     >
       <Show
         when={!isUpload() && meta()?.videoSrc}
         fallback={
-          <div class={styles.thumbFallback}>
+          <div
+            class={styles.thumbFallback}
+            role="img"
+            tabindex={0}
+            aria-label={meta()?.label ?? uploadLabel()}
+            data-tooltip={tooltip()}
+            data-tooltip-detail={tooltipDetail()}
+          >
             <AttachmentKindIcon kind="video" size={18} />
           </div>
         }
@@ -159,6 +168,8 @@ function VideoThumb(props: {
         {(videoSrc) => (
           <BaseButton
             class={styles.thumbVideoTrigger}
+            data-tooltip={meta()?.label}
+            data-tooltip-detail={meta()?.sizeLabel}
             data-media-viewer-video-src={videoSrc()}
             data-media-viewer-video-label={meta()?.label}
             data-media-viewer-video-path={localPath()}
@@ -226,8 +237,6 @@ function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel
       enter={props.enter}
       aria-busy="true"
       data-flip-key={`upload:${props.upload.id}`}
-      data-tooltip={label()}
-      data-tooltip-overflow="true"
       onRemove={() => onCancel()()}
       removeLabel={t("composer.attachments.cancelUploadItem", { name: label() })}
       removeTooltip={t("composer.attachments.cancelUpload")}
@@ -361,20 +370,28 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                 const [broken, setBroken] = createSignal(false);
                 const showImage = createMemo(() => Boolean(meta().imageSrc && !broken()));
                 return (
-                  <div
-                    class={styles.thumbWrap}
-                    data-enter={enter ? "true" : undefined}
-                    data-tooltip={meta().title}
-                  >
+                  <div class={styles.thumbWrap} data-enter={enter ? "true" : undefined}>
                     <Show
                       when={showImage()}
                       fallback={
-                        <div class={styles.thumbFallback}>
+                        <div
+                          class={styles.thumbFallback}
+                          role="img"
+                          tabindex={0}
+                          aria-label={meta().label}
+                          data-tooltip={meta().label}
+                          data-tooltip-detail={meta().sizeLabel}
+                        >
                           <AttachmentKindIcon kind="image" size={18} />
                         </div>
                       }
                     >
-                      <ImageZoomTrigger alt={meta().label} class={styles.thumbTrigger}>
+                      <ImageZoomTrigger
+                        alt={meta().label}
+                        class={styles.thumbTrigger}
+                        data-tooltip={meta().label}
+                        data-tooltip-detail={meta().sizeLabel}
+                      >
                         <img
                           src={meta().imageSrc}
                           alt={meta().label}
@@ -493,8 +510,6 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                           detail={file().sizeLabel || undefined}
                           enter={enter}
                           data-flip-key={flipKey}
-                          data-tooltip={file().title}
-                          data-tooltip-overflow={file().title === file().label ? "true" : undefined}
                           onRemove={remove}
                           removeLabel={t("composer.attachments.removeItem", { name: file().label })}
                         />

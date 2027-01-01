@@ -27,6 +27,45 @@ afterEach(() => {
 });
 
 describe("OptionsPicker", () => {
+  it("shows plugin descriptions inline and keeps described choices selectable without hovering", () => {
+    const description = "Provider details. ".repeat(80).trim();
+    const onChange = vi.fn();
+    dispose = render(
+      () => (
+        <OptionsPicker
+          options={[
+            { ...FAST, tooltip: "Toggle fast mode", description: "Lower latency" },
+            {
+              key: "mode",
+              type: "select",
+              label: "Mode",
+              choices: [
+                { value: "a", label: "A" },
+                { value: "b", label: "B", description },
+              ],
+            },
+          ]}
+          values={{ mode: "a" }}
+          defaults={null}
+          onChange={onChange}
+          pending={false}
+          applying={[]}
+          disabled={false}
+          open
+          onOpenChange={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const panel = document.querySelector('[data-picker-popover="options"]')!;
+    expect(panel.querySelector("[data-tooltip]")).toBeNull();
+    const radios = panel.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    const second = must(radios[1]);
+    expect(second.closest("label")?.textContent).toContain(description);
+    second.click();
+    expect(onChange).toHaveBeenCalledWith({ mode: "b" });
+  });
+
   it.each([
     [true, "1 on"],
     [false, "Default"],

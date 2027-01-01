@@ -768,7 +768,11 @@ describe("QueueBar media attachment chips", () => {
     const videoChip = document.body.querySelector<HTMLButtonElement>(
       'button[aria-label="Play recording.mp4"]',
     )!;
-    expect(videoChip).not.toBeNull();
+    expect(videoChip.dataset.tooltip).toBe("1.5 MB");
+    expect(videoChip.dataset.tooltipOverflowText).toBe("recording.mp4");
+    const zoom = document.body.querySelector<HTMLButtonElement>("button[data-zoom-trigger]")!;
+    expect(zoom.dataset.tooltip).toBe("4 KB");
+    expect(zoom.dataset.tooltipOverflowText).toBe("dialog.png");
     expect(videoChip.dataset.mediaViewerVideoSrc).toBe(
       "/local-video?path=%2FUsers%2Fme%2Frecording.mp4",
     );
@@ -786,6 +790,9 @@ describe("QueueBar media attachment chips", () => {
     flush();
     expect(document.body.querySelector('button[aria-label="Play recording.mp4"]')).toBeNull();
     expect(document.body.textContent).toContain("recording.mp4");
+    const file = document.body.querySelector<HTMLElement>('[data-tooltip="recording.mp4"]')!;
+    expect(file.dataset.tooltipOverflow).toBe("true");
+    expect(file.parentElement!.dataset.tooltip).toBeUndefined();
   });
 });
 

@@ -315,7 +315,11 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                   variant="ghost"
                   class={`${styles.rowAction} ${styles.rowActionQuiet}`}
                   aria-label={pinLabel()}
-                  data-tooltip={pinLabel()}
+                  data-tooltip={
+                    pinned()
+                      ? t("composer.location.clearDefault")
+                      : t("composer.location.setDefault")
+                  }
                   aria-pressed={pinned() ? "true" : "false"}
                   onClick={() => defaults().setDefaultProject(pinned() ? null : choice().projectId)}
                 >
@@ -371,7 +375,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                     !dormant && (
                       <SectionAction
                         aria-label={addLabel()}
-                        data-tooltip={addLabel()}
+                        data-tooltip={t("composer.location.addProject")}
                         onClick={() => props.onOpenAdd(group())}
                       >
                         <Plus size={14} strokeWidth={1.85} />

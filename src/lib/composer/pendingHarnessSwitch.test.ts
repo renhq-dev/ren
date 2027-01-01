@@ -476,6 +476,24 @@ describe("pick while switching and settle rules", () => {
 });
 
 describe("send button", () => {
+  it("separates queue timing from the action and replaces both for an unavailable model", () => {
+    const button = (running: boolean, switchQueued: boolean) =>
+      describeSendButton({ draft: false, running, plan: plan({ running, switchQueued }) });
+    const current = button(true, false);
+    const queued = button(false, true);
+    expect(current.label).toBe(queued.label);
+    expect(current.detail).toBeTruthy();
+    expect(queued.detail).toBeTruthy();
+    expect(current.detail).not.toBe(queued.detail);
+    const blocked = describeSendButton({
+      draft: false,
+      running: true,
+      plan: plan({ entry: null, running: true }),
+    });
+    expect(blocked.label).toMatch(/Codex.*unavailable/);
+    expect(blocked.detail).toBeUndefined();
+  });
+
   it("names what pressing it does in a draft, an idle thread, and a running turn", () => {
     const name = (state: Partial<Parameters<typeof describeSendButton>[0]>) =>
       describeSendButton({ draft: false, running: false, plan: null, ...state }).label;

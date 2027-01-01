@@ -91,17 +91,11 @@
   "threads.statusSentence.working": "运行中",
   "threads.subagent.loadFailed": "无法加载此子代理。",
   "threads.subagent.refreshFailed": "无法刷新此子代理。",
+  "threads.wake.detail": "完成后发送回复",
   "threads.wake.labelCount": {
     "plural": {
       "other": "唤醒 {count} 个线程"
     }
   },
-  "threads.wake.labelSingle": "唤醒 {name}",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "other": "此处完成后，{count} 个线程将收到回复并开始新轮次"
-    }
-  },
-  "threads.wake.tooltipHosts": "完成后，ren 会将回复发送给 {targets} 并开始新轮次",
-  "threads.wake.tooltipSingle": "此处完成后，{name} 将收到回复并开始新轮次"
+  "threads.wake.labelSingle": "唤醒 {name}"
 }

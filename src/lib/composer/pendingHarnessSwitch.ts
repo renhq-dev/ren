@@ -346,38 +346,35 @@ export function describeSendButton(state: {
   running: boolean;
   plan: TransferPlan | null;
   blocked?: string | null | undefined;
-}): { label: string; title?: string } {
+}): { label: string; detail?: string } {
   const { draft, running, plan } = state;
   if (draft && state.blocked) {
-    const blocked = formatNewThreadBlockedReason(state.blocked);
-    return { label: blocked, title: blocked };
+    return { label: formatNewThreadBlockedReason(state.blocked) };
   }
   if (!plan) {
     if (draft) return { label: t("composer.send.startThread") };
     return { label: running ? t("composer.send.sendNow") : t("composer.send.sendMessage") };
   }
   const harness = formatHarnessLabel(plan.target.provider);
+  if (plan.issue === "model") {
+    return { label: t("composer.switch.targetUnavailable", { target: harness }) };
+  }
   if (plan.issue === "permissions") {
-    const label = t("composer.send.choosePermissions", { harness });
-    return { label, title: label };
+    return { label: t("composer.send.choosePermissions", { harness }) };
   }
   if (plan.issue === "noPermissions") {
-    const label = t("composer.send.noPermissions", { harness });
-    return { label, title: label };
+    return { label: t("composer.send.noPermissions", { harness }) };
   }
   if (plan.delivery === "send") {
-    const label = t("composer.send.switchAndSend", { harness });
-    return { label, title: label };
+    return { label: t("composer.send.switchAndSend", { harness }) };
   }
   if (!running && !plan.switchQueued) {
-    const label = t("composer.send.sendWithNewSettings");
-    return { label, title: label };
+    return { label: t("composer.send.sendWithNewSettings") };
   }
-  const label = t("composer.send.queueSwitch", { harness });
-  const title = running
-    ? t("composer.send.queueSwitchAfterTurn", { harness })
-    : t("composer.send.queueSwitchAfterQueue", { harness });
-  return { label, title };
+  return {
+    label: t("composer.send.queueSwitch", { harness }),
+    detail: running ? t("composer.send.afterTurn") : t("composer.send.afterQueue"),
+  };
 }
 
 export interface TransferBarView {

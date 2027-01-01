@@ -394,9 +394,6 @@ export function QueueBar(props: QueueBarProps) {
                                       ? raw.path
                                       : undefined;
                                   });
-                                  const tooltipOverflow = createMemo(() =>
-                                    meta().title === meta().label ? "true" : undefined,
-                                  );
                                   return (
                                     <Show
                                       when={showThumb()}
@@ -409,8 +406,7 @@ export function QueueBar(props: QueueBarProps) {
                                               class={styles.attachmentChip}
                                               kind={meta().kind}
                                               label={meta().label}
-                                              data-tooltip={meta().title}
-                                              data-tooltip-overflow={tooltipOverflow()}
+                                              detail={meta().sizeLabel}
                                             />
                                           }
                                         >
@@ -434,8 +430,13 @@ export function QueueBar(props: QueueBarProps) {
                                             data-media-viewer-video-src={meta().videoSrc}
                                             data-media-viewer-video-label={meta().label}
                                             data-media-viewer-video-path={localVideoPath()}
-                                            data-tooltip={meta().title}
-                                            data-tooltip-overflow={tooltipOverflow()}
+                                            data-tooltip={meta().sizeLabel ?? meta().label}
+                                            data-tooltip-overflow={
+                                              meta().sizeLabel ? undefined : "true"
+                                            }
+                                            data-tooltip-overflow-text={
+                                              meta().sizeLabel ? meta().label : undefined
+                                            }
                                           />
                                         </Show>
                                       }
@@ -457,8 +458,13 @@ export function QueueBar(props: QueueBarProps) {
                                         }
                                         aria-label={imageZoomLabel(meta().label)}
                                         data-zoom-trigger="true"
-                                        data-tooltip={meta().title}
-                                        data-tooltip-overflow={tooltipOverflow()}
+                                        data-tooltip={meta().sizeLabel ?? meta().label}
+                                        data-tooltip-overflow={
+                                          meta().sizeLabel ? undefined : "true"
+                                        }
+                                        data-tooltip-overflow-text={
+                                          meta().sizeLabel ? meta().label : undefined
+                                        }
                                       />
                                     </Show>
                                   );

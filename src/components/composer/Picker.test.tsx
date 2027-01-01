@@ -44,6 +44,9 @@ function mount() {
         tooltip="Reasoning"
         data-tooltip-detail={`Detail ${value()}`}
         data-tooltip-tone="warn"
+        data-tooltip-overflow="true"
+        data-tooltip-overflow-text={value()}
+        data-tooltip-overflow-detail={value()}
         applying={applying()}
         applyingLabel={`Updating to ${value()}`}
         applyingTooltip="Updating"
@@ -109,8 +112,13 @@ describe("Picker", () => {
     expect(trigger().getAttribute("data-tooltip-tone")).toBe("warn");
     setApplying(true);
     flush();
-    expect(trigger().getAttribute("data-tooltip-detail")).toBeNull();
-    expect(trigger().getAttribute("data-tooltip-tone")).toBeNull();
+    expect(trigger().dataset).toMatchObject({
+      tooltipDetail: "Detail b",
+      tooltipTone: "warn",
+      tooltipOverflow: "true",
+      tooltipOverflowText: "b",
+      tooltipOverflowDetail: "b",
+    });
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
     flush();
     expect(trigger().getAttribute("aria-busy")).toBeNull();
@@ -119,7 +127,9 @@ describe("Picker", () => {
     expect(trigger().getAttribute("aria-busy")).toBe("true");
     expect(trigger().getAttribute("aria-label")).toBe("Updating to b");
     expect(trigger().getAttribute("data-tooltip")).toBe("Updating");
-    expect(trigger().getAttribute("data-tooltip-detail")).toBeNull();
+    expect(Object.keys(trigger().dataset).filter((key) => key.startsWith("tooltip"))).toEqual([
+      "tooltip",
+    ]);
     expect(trigger().querySelector("[data-glyph]")).toBeNull();
     setApplying(false);
     flush();

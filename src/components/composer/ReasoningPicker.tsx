@@ -72,6 +72,7 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
         onOpenChange={props.onOpenChange}
         label={t("composer.reasoning.labelValue", { label: activeLabel() })}
         tooltip={t("composer.reasoning.title")}
+        data-tooltip-overflow={props.value ? undefined : "true"}
         data-tooltip-overflow-detail={props.value ? activeLabel() : undefined}
         applying={props.applying}
         applyingLabel={t("composer.reasoning.updatingTo", { label: activeLabel() })}

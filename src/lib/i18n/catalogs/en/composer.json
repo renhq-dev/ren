@@ -65,16 +65,6 @@
     }
   },
   "composer.attachments.transcript": "Transcript",
-  "composer.attachments.transcriptWithSize": {
-    "message": "Transcript ({size})",
-    "description": "Tooltip title for a forked transcript attachment with its size",
-    "placeholders": {
-      "size": {
-        "type": "string",
-        "description": "Formatted byte size"
-      }
-    }
-  },
   "composer.attachments.uploadFailed": {
     "message": "Couldn't upload {name}: {reason}",
     "description": "Error when uploading a file or image fails",
@@ -91,20 +81,6 @@
   },
   "composer.attachments.uploadNoFile": "The upload didn't return a file.",
   "composer.attachments.uploading": "Uploading…",
-  "composer.attachments.withSize": {
-    "message": "{label} ({size})",
-    "description": "Attachment title combining file label and formatted byte size",
-    "placeholders": {
-      "label": {
-        "type": "string",
-        "description": "Attachment file name or label"
-      },
-      "size": {
-        "type": "string",
-        "description": "Formatted byte size"
-      }
-    }
-  },
   "composer.bytes.b": {
     "message": "{value} B",
     "description": "Byte size in bytes",
@@ -256,6 +232,7 @@
   "composer.fork.refreshError": "Couldn't update fork context.",
   "composer.fork.remove": "Remove",
   "composer.fork.retry": "Retry",
+  "composer.fork.unavailable": "Fork context unavailable",
   "composer.fork.upToTurn": {
     "message": "Up to turn {turn}",
     "description": "Scope label under the fork draft heading for a checkpoint fork",
@@ -302,7 +279,7 @@
   "composer.location.addProjectEllipsis": "Add project…",
   "composer.location.addProjectOnHost": {
     "message": "Add project on {host}",
-    "description": "Accessible label and tooltip for adding a project on a specific host",
+    "description": "Accessible label for adding a project on a specific host",
     "placeholders": {
       "host": {
         "type": "string",
@@ -333,6 +310,7 @@
   },
   "composer.location.chooseHost": "Choose host",
   "composer.location.chooseLocation": "Choose location",
+  "composer.location.clearDefault": "Clear default project",
   "composer.location.closeForm": {
     "message": "Close {title}",
     "description": "Close button label for a location sub-form dialog",
@@ -405,6 +383,7 @@
   "composer.location.projects": "Projects",
   "composer.location.searchLabel": "Search projects or worktrees",
   "composer.location.searchPlaceholder": "Search projects or worktrees…",
+  "composer.location.setDefault": "Set as default project",
   "composer.location.uncommittedChanges": "Uncommitted changes",
   "composer.location.unpin": {
     "message": "Clear {project} as default project",
@@ -552,7 +531,7 @@
     }
   },
   "composer.permissions.withNote": {
-    "message": "{state}. {note}.",
+    "message": "{state}, {note}",
     "description": "Accessible label combining permissions state and a warning note",
     "placeholders": {
       "state": {
@@ -702,6 +681,8 @@
     }
   },
   "composer.send.addProjectReason": "Add a project to start a thread",
+  "composer.send.afterQueue": "After queued messages",
+  "composer.send.afterTurn": "After current turn",
   "composer.send.choosePermissions": {
     "message": "Choose permissions for {harness} before sending",
     "description": "Send button label when target harness requires choosing permissions",
@@ -726,26 +707,6 @@
   "composer.send.queueSwitch": {
     "message": "Queue switch to {harness}",
     "description": "Send button label when queuing a harness switch",
-    "placeholders": {
-      "harness": {
-        "type": "string",
-        "description": "Target harness name"
-      }
-    }
-  },
-  "composer.send.queueSwitchAfterQueue": {
-    "message": "Queue switch to {harness} for after queued messages",
-    "description": "Tooltip for queuing a harness switch after existing queued messages",
-    "placeholders": {
-      "harness": {
-        "type": "string",
-        "description": "Target harness name"
-      }
-    }
-  },
-  "composer.send.queueSwitchAfterTurn": {
-    "message": "Queue switch to {harness} for after current turn",
-    "description": "Tooltip for queuing a harness switch after the active turn",
     "placeholders": {
       "harness": {
         "type": "string",
@@ -966,7 +927,6 @@
   "composer.toolbar.dictate": "Dictate",
   "composer.toolbar.loadingOptions": "Loading options",
   "composer.toolbar.queueMessage": "Queue message",
-  "composer.toolbar.queueTooltip": "Queue for after current turn",
   "composer.toolbar.startingThread": "Starting thread",
   "composer.toolbar.stop": "Stop",
   "composer.toolbar.stopThread": "Stop thread",

@@ -97,6 +97,7 @@
   "threads.statusSentence.working": "Em andamento",
   "threads.subagent.loadFailed": "Não foi possível carregar este subagente.",
   "threads.subagent.refreshFailed": "Não foi possível atualizar este subagente.",
+  "threads.wake.detail": "Envia a resposta ao terminar",
   "threads.wake.labelCount": {
     "plural": {
       "one": "Acorda {count} thread",
@@ -104,14 +105,5 @@
       "other": "Acorda {count} threads"
     }
   },
-  "threads.wake.labelSingle": "Acorda {name}",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "one": "Quando terminar, {count} thread recebe a resposta e inicia um novo turno",
-      "many": "Quando terminar, {count} de threads recebem a resposta e iniciam um novo turno",
-      "other": "Quando terminar, {count} threads recebem a resposta e iniciam um novo turno"
-    }
-  },
-  "threads.wake.tooltipHosts": "Ao terminar, o ren envia a resposta para {targets} e inicia um novo turno",
-  "threads.wake.tooltipSingle": "Quando terminar, {name} recebe a resposta e inicia um novo turno"
+  "threads.wake.labelSingle": "Acorda {name}"
 }

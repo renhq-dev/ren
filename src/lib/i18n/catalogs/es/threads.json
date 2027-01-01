@@ -97,6 +97,7 @@
   "threads.statusSentence.working": "Trabajando",
   "threads.subagent.loadFailed": "No se pudo cargar este subagente.",
   "threads.subagent.refreshFailed": "No se pudo actualizar este subagente.",
+  "threads.wake.detail": "Envía la respuesta al terminar",
   "threads.wake.labelCount": {
     "plural": {
       "one": "Activa {count} hilo",
@@ -104,14 +105,5 @@
       "other": "Activa {count} hilos"
     }
   },
-  "threads.wake.labelSingle": "Activa {name}",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "one": "Cuando termine, {count} hilo recibe la respuesta e inicia un nuevo turno",
-      "many": "Cuando termine, {count} de hilos reciben la respuesta e inician un nuevo turno",
-      "other": "Cuando termine, {count} hilos reciben la respuesta e inician un nuevo turno"
-    }
-  },
-  "threads.wake.tooltipHosts": "Al terminar, ren envía la respuesta a {targets} e inicia un turno nuevo",
-  "threads.wake.tooltipSingle": "Cuando termine, {name} recibe la respuesta e inicia un nuevo turno"
+  "threads.wake.labelSingle": "Activa {name}"
 }

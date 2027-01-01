@@ -276,6 +276,7 @@
   cursor: pointer;
 }
 
+.thumbFallback:focus-visible,
 .thumbTrigger:focus-visible,
 .thumb:focus-visible,
 .thumbVideoTrigger:focus-visible {

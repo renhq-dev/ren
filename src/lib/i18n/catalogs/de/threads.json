@@ -94,19 +94,12 @@
   "threads.statusSentence.working": "Arbeitet",
   "threads.subagent.loadFailed": "Dieser Subagent konnte nicht geladen werden.",
   "threads.subagent.refreshFailed": "Dieser Subagent konnte nicht aktualisiert werden.",
+  "threads.wake.detail": "Sendet die Antwort nach Abschluss",
   "threads.wake.labelCount": {
     "plural": {
       "one": "Weckt {count} Thread",
       "other": "Weckt {count} Threads"
     }
   },
-  "threads.wake.labelSingle": "Weckt {name}",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "one": "Sobald dies fertig ist, erhält {count} Thread die Antwort und startet einen neuen Durchgang",
-      "other": "Sobald dies fertig ist, erhalten {count} Threads die Antwort und starten einen neuen Durchgang"
-    }
-  },
-  "threads.wake.tooltipHosts": "Nach Abschluss sendet ren die Antwort an {targets} und startet einen neuen Durchgang",
-  "threads.wake.tooltipSingle": "Sobald dies fertig ist, erhält {name} die Antwort und startet einen neuen Durchgang"
+  "threads.wake.labelSingle": "Weckt {name}"
 }

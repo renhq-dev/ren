@@ -107,7 +107,7 @@ it("keeps wake targets, quiet children and tree labels scoped across colliding r
         expect(pill === null).toBe(watchers.length === 0);
         for (const server of servers) {
           expect(pill?.tooltip.includes(hostLabelFor(server)) ?? false).toBe(
-            server !== source && watchers.some((m) => m.server === server),
+            watchers.length === 1 && server !== source && watchers[0]?.server === server,
           );
         }
         const rows = resolveSubscriptionRows(
@@ -227,7 +227,8 @@ it("accepts only the newest fork response through portable switches, errors and 
           await Promise.resolve();
           flush();
           expect(fork.forkContext()).toMatchObject({ refreshing: false, error: "retryable" });
-          expect(fork.forkBlockedReason()).toBe("retryable");
+          expect(fork.forkBlockedReason()).toBeTruthy();
+          expect(fork.forkBlockedReason()).not.toBe("retryable");
           expect(untrack(error)).toBe("retryable");
           fork.retryForkContext();
           flush();

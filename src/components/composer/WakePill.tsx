@@ -1,4 +1,5 @@
 import Bell from "@lucide/solid/icons/bell";
+import { t } from "../../lib/i18n/runtime";
 import type { WakePill as WakePillState } from "../../lib/threads/subscriptions";
 import { Pill } from "../ui/Pill";
 import styles from "./WakePill.module.css";
@@ -12,6 +13,8 @@ export function WakePill(props: { class?: string | undefined; pill: WakePillStat
       tone="accent"
       class={`${styles.pill} ${props.class ?? ""}`}
       role="status"
+      tabindex={0}
+      data-tooltip-detail={t("threads.wake.detail")}
       aria-label={props.pill.label}
       data-tooltip={props.pill.tooltip}
     >

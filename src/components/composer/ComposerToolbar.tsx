@@ -154,9 +154,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       (props.isDraftMode ? !props.canActivateDraftSend : !drafts().hasContent()),
   );
   const sendTooltip = createMemo(() =>
-    drafts().uploading()
-      ? t("composer.toolbar.waitingForUploads")
-      : (sendButton().title ?? sendButton().label),
+    drafts().uploading() ? t("composer.toolbar.waitingForUploads") : sendButton().label,
   );
   const stopping = createMemo(() => {
     const id = threadId();
@@ -331,7 +329,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             disabled={deliveryBlocked()}
             onClick={() => submit()("queue")}
             aria-label={t("composer.toolbar.queueMessage")}
-            data-tooltip={t("composer.toolbar.queueTooltip")}
+            data-tooltip={t("composer.toolbar.queueMessage")}
+            data-tooltip-detail={t("composer.send.afterTurn")}
           >
             <ListPlus size={17} strokeWidth={2} />
           </Button>
@@ -350,6 +349,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               aria-busy={createBusy() ? "true" : undefined}
               aria-label={sendButton().label}
               data-tooltip={sendTooltip()}
+              data-tooltip-detail={drafts().uploading() ? undefined : sendButton().detail}
             >
               <ArrowUp size={18} strokeWidth={2} />
             </Button>

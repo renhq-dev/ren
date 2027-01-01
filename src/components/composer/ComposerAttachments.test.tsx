@@ -133,13 +133,15 @@ describe("ComposerAttachments uploads", () => {
       'button[aria-label="Cancel upload of clip.mov"]',
     )!;
     expect(cancelVideo).not.toBeNull();
-    const videoWrap = cancelVideo.parentElement!;
+    const placeholder = cancelVideo.parentElement!.querySelector<HTMLElement>('[role="img"]')!;
+    placeholder.focus();
+    expect(document.activeElement).toBe(placeholder);
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
     flush();
-    expect(videoWrap.getAttribute("data-tooltip")).toBe("clip.mov");
+    expect(placeholder.getAttribute("data-tooltip")).toBe("clip.mov");
     vi.advanceTimersByTime(1);
     flush();
-    expect(videoWrap.getAttribute("data-tooltip")).toBe("Uploading…");
+    expect(placeholder.getAttribute("data-tooltip")).toBe("Uploading…");
 
     const cancelNote = document.body.querySelector<HTMLButtonElement>(
       'button[aria-label="Cancel upload of notes.txt"]',
@@ -160,7 +162,9 @@ describe("ComposerAttachments uploads", () => {
     flush();
 
     expect(document.body.querySelector("[data-media-viewer-gallery]")).toBe(gallery);
-    expect(gallery.querySelector('button[aria-label="Play clip.mov"]')).not.toBeNull();
+    const play = gallery.querySelector<HTMLButtonElement>("[data-media-viewer-video-src]")!;
+    expect(play.dataset.tooltip).toBe(pendingVideo.fileName);
+    expect(play.dataset.tooltipDetail).toBe("2.0 MB");
     expect(document.body.querySelector('button[aria-label="Cancel upload of notes.txt"]')).toBe(
       cancelNote,
     );
@@ -236,7 +240,7 @@ describe("ComposerAttachments uploads", () => {
     expect(chipNames()).toEqual(["alpha.txt", "beta.txt"]);
   });
 
-  it("places Uploading… tooltip on the pointer-reachable image wrapper when upload is slow", () => {
+  it("exposes slow upload status on the focusable zoom trigger", () => {
     vi.useFakeTimers();
     dispose = render(
       () => (
@@ -267,14 +271,16 @@ describe("ComposerAttachments uploads", () => {
     const trigger = img.closest<HTMLButtonElement>('button[data-zoom-trigger="true"]')!;
     expect(trigger).not.toBeNull();
     expect(trigger.getAttribute("aria-label")).toBe("View shot.png");
-    const wrapper = trigger.parentElement!;
+    trigger.focus();
+    expect(document.activeElement).toBe(trigger);
     vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
     flush();
-    expect(wrapper.getAttribute("data-tooltip")).toBeNull();
+    expect(trigger.dataset.tooltip).toBeUndefined();
     vi.advanceTimersByTime(1);
     flush();
-    expect(wrapper.getAttribute("data-tooltip")).toBe("Uploading…");
-    expect(wrapper.querySelectorAll('[data-tooltip="Uploading…"]')).toHaveLength(0);
+    expect(trigger.dataset.tooltip).toBeTruthy();
+    expect(trigger.dataset.tooltipDetail).toBe(img.alt);
+    expect(trigger.parentElement!.dataset.tooltip).toBeUndefined();
     vi.useRealTimers();
   });
 });
@@ -317,10 +323,16 @@ describe("ComposerAttachments remote reactivity", () => {
       document.body,
     );
 
-    const thumbWrap = document.body.querySelector<HTMLElement>('[data-tooltip="shot.png (2 KB)"]')!;
+    const zoom = document.body.querySelector<HTMLButtonElement>("[data-zoom-trigger]")!;
+    expect(zoom.dataset.tooltip).toBe(imageAtt.fileName);
+    expect(zoom.dataset.tooltipDetail).toBe("2 KB");
+    const thumbWrap = zoom.parentElement!;
     expect(thumbWrap).not.toBeNull();
     expect(thumbWrap.querySelector("img")?.getAttribute("src")).toContain("/local-image?path=");
-    expect(document.body.querySelector('[data-tooltip="notes.txt (512 B)"]')).not.toBeNull();
+    const filename = document.body.querySelector<HTMLElement>('[data-tooltip="notes.txt"]')!;
+    expect(filename.dataset.tooltipOverflow).toBe("true");
+    expect(filename.parentElement!.dataset.tooltip).toBeUndefined();
+    expect(filename.parentElement!.textContent).toContain("512 B");
 
     setRemote(true);
     flush();

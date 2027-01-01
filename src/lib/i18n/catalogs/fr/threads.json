@@ -97,6 +97,7 @@
   "threads.statusSentence.working": "En cours",
   "threads.subagent.loadFailed": "Impossible de charger ce sous-agent.",
   "threads.subagent.refreshFailed": "Impossible d’actualiser ce sous-agent.",
+  "threads.wake.detail": "Envoie la réponse à la fin du tour",
   "threads.wake.labelCount": {
     "plural": {
       "one": "Réveille {count} fil",
@@ -104,14 +105,5 @@
       "other": "Réveille {count} fils"
     }
   },
-  "threads.wake.labelSingle": "Réveille {name}",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "one": "Une fois terminé, {count} fil reçoit la réponse et démarre un nouveau tour",
-      "many": "Une fois terminé, {count} de fils reçoivent la réponse et démarrent un nouveau tour",
-      "other": "Une fois terminé, {count} fils reçoivent la réponse et démarrent un nouveau tour"
-    }
-  },
-  "threads.wake.tooltipHosts": "Une fois terminé, ren envoie la réponse à {targets} et démarre un nouveau tour",
-  "threads.wake.tooltipSingle": "Une fois terminé, {name} reçoit la réponse et démarre un nouveau tour"
+  "threads.wake.labelSingle": "Réveille {name}"
 }

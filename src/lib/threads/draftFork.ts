@@ -159,7 +159,8 @@ export function createDraftFork(options: {
   const forkBlockedReason = () => {
     const refresh = forkDraft()?.refresh;
     if (refresh?.status === ForkStatus.Refreshing) return i18n().t("composer.fork.updatingContext");
-    if (refresh?.status === ForkStatus.Error && forkAttachment() === null) return refresh.message;
+    if (refresh?.status === ForkStatus.Error && forkAttachment() === null)
+      return i18n().t("composer.fork.unavailable");
     return null;
   };
   return {

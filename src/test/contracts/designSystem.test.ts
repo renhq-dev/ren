@@ -209,7 +209,6 @@ const NON_HOST_CONTENT_DIALOG_ALLOWLIST = new Set([
 const STATIC_TOOLTIP_TAGS = new Set(["span", "div", "label", "p"]);
 
 const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
-  "src/components/composer/ComposerAttachments.tsx": 3,
   "src/components/git/CommitsPane.tsx": 3,
   "src/components/git/gitNav.tsx": 1,
   "src/components/rightSidebar/ActivityRows.tsx": 1,

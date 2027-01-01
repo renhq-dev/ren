@@ -554,7 +554,7 @@ export function describeWorktreePill(
     return {
       kind: "worktree",
       label: translator.t("locations.worktree.new"),
-      tooltip: base ? translator.t("locations.worktree.fromBase", { base }) : "",
+      tooltip: base ? translator.t("locations.worktree.summary.newBranchFrom", { base }) : "",
     };
   }
   if (location?.kind === "workspace") {

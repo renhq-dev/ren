@@ -69,6 +69,34 @@ const CASES: [string, () => JSX.Element, string][] = [
 ];
 
 describe("picker lists", () => {
+  it("only repeats empty reasoning when collapsed and adds the selection on overflow", () => {
+    const [value, setValue] = createSignal<string | null>(null);
+    dispose = render(
+      () => (
+        <ReasoningPicker
+          activeModel={{
+            id: "opus",
+            label: "Opus",
+            thinkingOptions: [{ id: "low", label: "Low" }],
+          }}
+          value={value()}
+          onChange={setValue}
+          disabled={false}
+          open={false}
+          onOpenChange={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const trigger = document.querySelector<HTMLElement>('[data-picker-trigger="reasoning"]')!;
+    expect(trigger.dataset.tooltipOverflow).toBe("true");
+    expect(trigger.dataset.tooltipOverflowDetail).toBeUndefined();
+    setValue("low");
+    flush();
+    expect(trigger.dataset.tooltipOverflow).toBeUndefined();
+    expect(trigger.dataset.tooltipOverflowDetail).toBe(trigger.textContent);
+  });
+
   it.each(CASES)(
     "%s moves focus with wrapping arrows, Home, End, and typeahead",
     (_name, view, letter) => {

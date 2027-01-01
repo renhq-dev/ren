@@ -11,6 +11,7 @@ import {
 } from "../daemon/hostRef";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { threadDisplayName } from "../daemon/threads";
+import { truncateText } from "../timeFormat";
 import { i18n } from "../i18n/runtime";
 
 export type SubscribingThread = Pick<RenAgent, "id" | "title" | "subscribedTo">;
@@ -68,22 +69,19 @@ export function describeWakePill(
   if (targets.length === 0) return null;
   const translator = i18n();
   const single = targets.length === 1 ? targets[0] : null;
-  let crossHost = false;
-  const names: string[] = [];
-  for (const { threadId: id, name } of targets) {
-    const host = hostLabelFor && crossHostLabel(id, threadId, hostLabelFor);
-    if (host) crossHost = true;
-    names.push(host ? translator.t("threads.nameOnHost", { name, host }) : name);
-  }
+  const label = single
+    ? translator.t("threads.wake.labelSingle", { name: single.name })
+    : translator.t("threads.wake.labelCount", { count: targets.length });
+  if (!single) return { label, tooltip: label };
+  const host = hostLabelFor && crossHostLabel(single.threadId, threadId, hostLabelFor);
+  const name = truncateText(single.name, 48);
   return {
-    label: single
-      ? translator.t("threads.wake.labelSingle", { name: single.name })
-      : translator.t("threads.wake.labelCount", { count: targets.length }),
-    tooltip: crossHost
-      ? translator.t("threads.wake.tooltipHosts", { targets: translator.format.list(names) })
-      : single
-        ? translator.t("threads.wake.tooltipSingle", { name: single.name })
-        : translator.t("threads.wake.tooltipCount", { count: targets.length }),
+    label,
+    tooltip: translator.t("threads.wake.labelSingle", {
+      name: host
+        ? translator.t("threads.nameOnHost", { name, host: truncateText(host, 24) })
+        : name,
+    }),
   };
 }
 

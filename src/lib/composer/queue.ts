@@ -19,7 +19,6 @@ export type QueueAttachmentKind = "image" | "video" | "file" | "text";
 interface QueueAttachmentDisplay {
   kind: QueueAttachmentKind;
   label: string;
-  title: string;
   sizeLabel?: string | undefined;
   imageSrc?: string | undefined;
   videoSrc?: string | undefined;
@@ -140,34 +139,28 @@ export function describeQueueAttachment(
     const label = transcript
       ? t("composer.attachments.transcript")
       : att.title?.trim() || t("composer.attachments.pastedText");
-    if (!transcript) return { kind: "text", label, title: label };
+    if (!transcript) return { kind: "text", label };
     const sizeLabel = formatBytes(new TextEncoder().encode(att.text).length);
-    return {
-      kind: "text",
-      label,
-      sizeLabel,
-      title: sizeLabel ? t("composer.attachments.transcriptWithSize", { size: sizeLabel }) : label,
-    };
+    return { kind: "text", label, sizeLabel };
   }
   if (att.type !== "uploaded_file") {
     const label = t("composer.attachments.attachment");
-    return { kind: "file", label, title: label };
+    return { kind: "file", label };
   }
   const label = att.fileName.trim() || t("composer.attachments.attachedFile");
   const isImage = isImageQueueAttachment(att);
   const isVideo = !isImage && isVideoQueueAttachment(att);
   const sizeLabel = (isImage || isVideo) && att.size === 0 ? undefined : formatBytes(att.size);
-  const title = sizeLabel ? t("composer.attachments.withSize", { label, size: sizeLabel }) : label;
   if (isImage) {
     const imageSrc = resolveImageSrc(att.path, remote);
-    return { kind: "image", label, title, ...(imageSrc ? { imageSrc } : {}) };
+    return { kind: "image", label, sizeLabel, ...(imageSrc ? { imageSrc } : {}) };
   }
   if (isVideo) {
     const rawSrc = userVideoSrc({ fileName: label, path: att.path, kind: "video" });
     const videoSrc = rawSrc && (!remote || !isLocalVideoUrl(rawSrc)) ? rawSrc : undefined;
-    return { kind: "video", label, title, sizeLabel, ...(videoSrc ? { videoSrc } : {}) };
+    return { kind: "video", label, sizeLabel, ...(videoSrc ? { videoSrc } : {}) };
   }
-  return { kind: "file", label, title, sizeLabel };
+  return { kind: "file", label, sizeLabel };
 }
 
 export function mergeQueueAttachments<T extends FileAttachmentEntry>(

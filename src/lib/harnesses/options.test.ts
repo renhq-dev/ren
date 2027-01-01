@@ -36,7 +36,7 @@ describe("parseHarnessOptions", () => {
       { ...tier, desktopTrigger: "icon" },
     ];
     expect(parseHarnessOptions(raw)).toEqual([
-      { ...fast, icon: "zap", description: "Lower latency", tooltip: "Toggle fast mode" },
+      { ...fast, icon: "zap", description: "Lower latency" },
       tier,
     ]);
   });

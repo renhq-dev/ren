@@ -4,7 +4,7 @@ import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { Keyed } from "../../lib/keyed";
-import { ownedRef } from "../../lib/ownedRef";
+import { observeSize } from "../../lib/motion/observeSize";
 import {
   formatHarnessLabel,
   resolveModelBrand,
@@ -20,7 +20,7 @@ import {
   type Profile,
 } from "../../lib/harnesses/profiles";
 import { createAnchoredPlacer, type Place } from "../../lib/interaction/placement";
-import { createKeyedSignal } from "../../lib/interaction/reactive";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { AccountTag } from "../ui/AccountTag";
 import { ModelIcon } from "../ui/ModelIcon";
@@ -67,9 +67,7 @@ export function ModelPicker(props: ModelPickerProps) {
     label: false,
     account: false,
   });
-  let harnessTagEl: HTMLSpanElement | undefined;
-  let labelEl: HTMLSpanElement | undefined;
-  let accountTagEl: HTMLSpanElement | undefined;
+  let triggerEl: HTMLButtonElement;
   const viewUid = createUniqueId();
   const viewTabId = (id: "profiles" | "models") => `${viewUid}-tab-${id}`;
   const viewPanelId = `${viewUid}-panel`;
@@ -207,21 +205,27 @@ export function ModelPicker(props: ModelPickerProps) {
   const fullTriggerTooltip = () =>
     activeModelId() ? activeLabel() : harnessLabel() || activeLabel();
 
-  const isPartHiddenOrClipped = (el: HTMLElement | undefined) =>
+  const hiddenOrClipped = (el: HTMLElement | null) =>
     Boolean(el && (getComputedStyle(el).display === "none" || isElementOverflowing(el)));
 
-  const syncTriggerVisibility = () => {
-    const next = {
-      harness: showHarnessPrefix() && isPartHiddenOrClipped(harnessTagEl),
-      label: isPartHiddenOrClipped(labelEl),
-      account: Boolean(activeAccountTag()) && isPartHiddenOrClipped(accountTagEl),
-    };
-    setTriggerHidden((prev) =>
-      prev.harness === next.harness && prev.label === next.label && prev.account === next.account
-        ? prev
-        : next,
-    );
-  };
+  bindObserver(
+    () => [activeLabel(), harnessLabel(), showHarnessPrefix(), activeAccountTag()],
+    () => {
+      const harness = triggerEl.querySelector<HTMLElement>(`.${styles.triggerHarnessTag}`);
+      const label = triggerEl.querySelector<HTMLElement>(`.${styles.triggerLabel}`);
+      const account = triggerEl.querySelector<HTMLElement>("[data-account-tag]");
+      return observeSize(
+        [label, harness, account].filter((el) => el !== null),
+        () => {
+          setTriggerHidden({
+            harness: hiddenOrClipped(harness),
+            label: hiddenOrClipped(label),
+            account: hiddenOrClipped(account),
+          });
+        },
+      );
+    },
+  );
 
   const pendingStatus = () => {
     if (props.applying || !props.pending) return "";
@@ -282,15 +286,6 @@ export function ModelPicker(props: ModelPickerProps) {
     />
   );
 
-  const triggerRef = ownedRef<HTMLButtonElement>((el) => {
-    el.addEventListener("pointerover", syncTriggerVisibility);
-    el.addEventListener("focusin", syncTriggerVisibility);
-    return () => {
-      el.removeEventListener("pointerover", syncTriggerVisibility);
-      el.removeEventListener("focusin", syncTriggerVisibility);
-    };
-  });
-
   return (
     <Picker
       name="model"
@@ -301,7 +296,9 @@ export function ModelPicker(props: ModelPickerProps) {
         if (open) setPickerView(liveHasProfiles() ? "profiles" : "models");
         onOpenChange()(open);
       }}
-      triggerRef={triggerRef}
+      triggerRef={(el) => {
+        triggerEl = el;
+      }}
       label={triggerTitle()}
       tooltip={triggerTooltip()}
       data-tooltip-detail={triggerTooltipDetail()}
@@ -322,43 +319,15 @@ export function ModelPicker(props: ModelPickerProps) {
       trigger={
         <>
           <Show when={showHarnessPrefix()}>
-            <span
-              ref={ownedRef((el) => {
-                harnessTagEl = el;
-                return () => {
-                  if (harnessTagEl === el) harnessTagEl = undefined;
-                };
-              })}
-              class={styles.triggerHarnessTag}
-              translate="no"
-            >
+            <span class={styles.triggerHarnessTag} translate="no">
               {activeAccountTag() ? parentHarnessLabel() : harnessLabel()}
             </span>
           </Show>
-          <span
-            ref={ownedRef((el) => {
-              labelEl = el;
-              return () => {
-                if (labelEl === el) labelEl = undefined;
-              };
-            })}
-            class={styles.triggerLabel}
-            translate="no"
-          >
+          <span class={styles.triggerLabel} translate="no">
             {activeLabel()}
           </span>
           <Show when={activeAccountTag()}>
-            <span
-              ref={ownedRef((el) => {
-                accountTagEl = el;
-                return () => {
-                  if (accountTagEl === el) accountTagEl = undefined;
-                };
-              })}
-              class={styles.triggerAccountTag}
-            >
-              <AccountTag label={activeAccountTag()} />
-            </span>
+            <AccountTag class={styles.triggerAccountTag} label={activeAccountTag()} />
           </Show>
         </>
       }
@@ -486,7 +455,7 @@ export function ModelPicker(props: ModelPickerProps) {
                             {(summary) => (
                               <div
                                 class={styles.profileDesc}
-                                data-tooltip={summary()}
+                                data-tooltip={p().notes ? undefined : summary()}
                                 data-tooltip-overflow="true"
                               >
                                 {summary()}

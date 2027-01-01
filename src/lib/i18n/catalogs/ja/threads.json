@@ -91,17 +91,11 @@
   "threads.statusSentence.working": "実行中",
   "threads.subagent.loadFailed": "このサブエージェントを読み込めませんでした。",
   "threads.subagent.refreshFailed": "このサブエージェントを更新できませんでした。",
+  "threads.wake.detail": "完了時に返信を送信",
   "threads.wake.labelCount": {
     "plural": {
       "other": "{count} 件のスレッドを起動"
     }
   },
-  "threads.wake.labelSingle": "{name} を起動",
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "other": "これが完了すると、{count} 件のスレッドが返信を受け取り新しいターンを開始します"
-    }
-  },
-  "threads.wake.tooltipHosts": "完了すると、ren が {targets} に返信を送り新しいターンを開始します",
-  "threads.wake.tooltipSingle": "これが完了すると、{name} が返信を受け取り新しいターンを開始します"
+  "threads.wake.labelSingle": "{name} を起動"
 }

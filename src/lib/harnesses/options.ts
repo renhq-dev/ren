@@ -41,7 +41,6 @@ function parseOption(raw: unknown): HarnessOption | null {
     key,
     label: readString(option.label) ?? key,
     description: readString(option.description),
-    tooltip: readString(option.tooltip),
     icon: readString(option.icon),
   };
   if (option.type === "toggle") {

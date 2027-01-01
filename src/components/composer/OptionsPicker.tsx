@@ -100,14 +100,6 @@ function OptionTitle(props: { option: HarnessOption; active: boolean; id?: strin
 
 function ToggleRow(props: OptionRowProps<ToggleOption>) {
   const descId = createUniqueId();
-  const tooltip = () => {
-    const tip = props.option.tooltip?.trim();
-    if (!tip) return undefined;
-    if (tip === props.option.description?.trim() || tip === props.option.label.trim()) {
-      return undefined;
-    }
-    return tip;
-  };
   return (
     <label class={`${rows.row} ${styles.toggle}`}>
       <span class={styles.text}>
@@ -122,7 +114,6 @@ function ToggleRow(props: OptionRowProps<ToggleOption>) {
         checked={props.value === true}
         aria-label={props.option.label}
         aria-describedby={props.option.description ? descId : undefined}
-        data-tooltip={tooltip()}
         onChange={(checked) => props.onPick(checked)}
       />
     </label>
@@ -133,18 +124,22 @@ function SelectRow(props: OptionRowProps<SelectOption>) {
   const labelId = createUniqueId();
   const descId = createUniqueId();
   const groupName = createUniqueId();
-  const segmented = () => props.option.choices.length <= MAX_SEGMENTS;
-  const segments = createMemo(() => {
-    const optionDesc = props.option.description?.trim();
-    return props.option.choices.map((choice) => {
-      const desc = choice.description?.trim();
+  const choices = createMemo(() =>
+    props.option.choices.map(({ value, label, description }) => {
+      const desc = description?.trim();
       return {
-        id: choice.value,
-        label: choice.label,
-        tooltip: desc && desc !== choice.label.trim() && desc !== optionDesc ? desc : undefined,
+        id: value,
+        label,
+        description:
+          desc && desc !== label.trim() && desc !== props.option.description?.trim()
+            ? desc
+            : undefined,
       };
-    });
-  });
+    }),
+  );
+  const segmented = createMemo(
+    () => choices().length <= MAX_SEGMENTS && !choices().some((choice) => choice.description),
+  );
   const pick = (value: string) => {
     if (value !== props.value) props.onPick(value);
   };
@@ -168,15 +163,15 @@ function SelectRow(props: OptionRowProps<SelectOption>) {
             aria-describedby={props.option.description ? descId : undefined}
             class={styles.choices}
           >
-            <Keyed each={props.option.choices} by={(choice) => choice.value}>
+            <Keyed each={choices()} by={(choice) => choice.id}>
               {(choice) => (
                 <ChoiceRow
                   type="radio"
                   name={groupName}
-                  checked={choice().value === props.value}
+                  checked={choice().id === props.value}
                   label={choice().label}
                   description={choice().description}
-                  onChange={() => pick(choice().value)}
+                  onChange={() => pick(choice().id)}
                 />
               )}
             </Keyed>
@@ -189,7 +184,7 @@ function SelectRow(props: OptionRowProps<SelectOption>) {
           class={styles.rail}
           aria-labelledby={labelId}
           aria-describedby={props.option.description ? descId : undefined}
-          items={segments()}
+          items={choices()}
           value={typeof props.value === "string" ? props.value : ""}
           onChange={pick}
         />

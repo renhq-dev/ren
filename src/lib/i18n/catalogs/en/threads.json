@@ -297,6 +297,7 @@
   "threads.statusSentence.working": "Working",
   "threads.subagent.loadFailed": "Couldn't load this subagent.",
   "threads.subagent.refreshFailed": "Couldn't refresh this subagent.",
+  "threads.wake.detail": "Sends the reply when this finishes",
   "threads.wake.labelCount": {
     "plural": {
       "one": "Wakes {count} thread",
@@ -307,33 +308,6 @@
   "threads.wake.labelSingle": {
     "message": "Wakes {name}",
     "description": "Composer pill label when completing this thread wakes a named thread",
-    "placeholders": {
-      "name": {
-        "type": "string",
-        "description": "Subscribed thread title"
-      }
-    }
-  },
-  "threads.wake.tooltipCount": {
-    "plural": {
-      "one": "When this finishes, {count} thread gets the reply and starts a new turn",
-      "other": "When this finishes, {count} threads get the reply and start a new turn"
-    },
-    "description": "Tooltip explaining that multiple subscribed threads will wake when this thread finishes"
-  },
-  "threads.wake.tooltipHosts": {
-    "message": "When this finishes, ren sends the reply to {targets} and starts a new turn",
-    "description": "Tooltip naming the threads that wake when this thread finishes, including cross-host targets",
-    "placeholders": {
-      "targets": {
-        "type": "string",
-        "description": "Localized list of thread names with host names for cross-host targets"
-      }
-    }
-  },
-  "threads.wake.tooltipSingle": {
-    "message": "When this finishes, {name} gets the reply and starts a new turn",
-    "description": "Tooltip explaining that a named subscribed thread will wake when this thread finishes",
     "placeholders": {
       "name": {
         "type": "string",
