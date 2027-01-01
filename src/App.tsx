@@ -42,6 +42,7 @@ import { copyText } from "./lib/platform/clipboard";
 import { bindThreadLinks, setThreadLinkHandler } from "./lib/threads/threadLinks";
 import { createThreadLookup, createThreadPeek } from "./lib/threads/threadPeek";
 import { createAppBoot } from "./lib/daemon/appBoot";
+import { BootBarrierContext, createBootBarrier } from "./lib/bootBarrier";
 import { createConnectionLifecycle } from "./lib/daemon/connectionLifecycle";
 import { RIGHT_SIDEBAR_MIN, LEFT_MAX, resolveTopBar } from "./lib/shell/layout";
 import { createReturnTarget } from "./lib/threads/returnTarget";
@@ -64,7 +65,9 @@ import {
   type ApiKeyStoreOptions,
 } from "./lib/usage/apiKeyStore";
 import { harnessesMissing } from "./lib/composer/firstRun";
+import { canDictate } from "./lib/voice/dictationAudio";
 import { dictationAvailable } from "./lib/voice/hostDictation";
+import { getVoiceConfigStore } from "./lib/voice/voiceConfigStore";
 import { getSidebarAncestorIds, type SidebarNode } from "./lib/sidebar/sidebar";
 import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
@@ -300,12 +303,62 @@ export default function App() {
   const timelineNotice = createMemo(() => mainStage()?.hasTimelineNotice() ?? false);
 
   const selected = createSelectedThread({ daemon, newThread });
+  const bootBarrier = createBootBarrier(overlays.splashMounted, [
+    {
+      id: "harness-catalog",
+      ready: () => {
+        const inDraft = newThread.newThreadOpen();
+        const activeRemoteHost = inDraft ? newThread.newThreadHostId() : selected.remoteHostId();
+        if (activeRemoteHost) {
+          const online = inDraft ? newThread.draftHostOnline() : threadClient() !== null;
+          return !online || (inDraft ? newThread.hostScope : presentedScope).remoteCatalogLoaded();
+        }
+        return harnessCatalog.loaded();
+      },
+    },
+    {
+      id: "hosts",
+      ready: () =>
+        daemon.hostPool.loaded() &&
+        (!layout.leftSidebarVisible() ||
+          daemon.hostPool
+            .onlinePeers()
+            .every((host) => !daemon.hostPool.peerSnapshot(host).waitForNavigation)),
+    },
+    {
+      id: "instructions",
+      ready: () => {
+        const status = instructions.status();
+        return status === "ready" || status === "error";
+      },
+    },
+    {
+      id: "voice",
+      ready: () => !canDictate() || getVoiceConfigStore().loaded(),
+    },
+    {
+      id: "draft-stage",
+      ready: () =>
+        !newThread.newThreadOpen() ||
+        (newThread.defaultProjectSettled() &&
+          bootBarrier.has("composer") &&
+          bootBarrier.has("new-thread-stage")),
+    },
+    {
+      id: "right-sidebar",
+      ready: () =>
+        !layout.rightSidebarSlot() ||
+        !hasRightSidebarContent() ||
+        bootBarrier.has("right-sidebar-activity"),
+    },
+  ]);
   const boot = createAppBoot({
     daemon,
     sidebarSettled: () => sidebar.initialSettled() && navigation.routerSettled(),
     readyTimelineThreadId: () =>
       selected.hostOffline() ? daemon.selectedId() : readyTimelineThreadId(),
     inDraft: newThread.newThreadOpen,
+    stageSettled: bootBarrier.settled,
     splashMounted: overlays.splashMounted,
   });
   const { hasBooted } = boot;
@@ -1159,130 +1212,136 @@ export default function App() {
       <InstructionsContext value={instructions}>
         <PrWatchContext value={prWatch}>
           <InvokedSubagentContext value={invokedSubagents}>
-            <AppContext value={appContext}>
-              <div
-                ref={layout.refs.shell}
-                class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
-              >
-                <a href="#main-content" tabindex={0} class={styles.skipLink} onClick={skipToMain}>
-                  {t("chrome.app.skipToMainContent")}
-                </a>
-                <Show when={!layout.isMobile()}>
-                  <TopChrome
-                    layout={layout}
-                    navigation={navigation}
-                    rightSidebar={rightSidebar}
-                    held={stage.holding()}
-                    actions={appContext.rightSidebarActions}
-                    newThreadOpen={draftPresented()}
-                    hasDraft={newThread.hasContent()}
-                    hasRightSidebarContent={hasRightSidebarContent()}
-                    harnessBlocked={harnessBlocked()}
-                    thread={presentedReadyThread()}
-                    sameWorktreeThreads={sameWorktreeThreads()}
-                    hasTerminals={threadDialogs.terminals.hasTerminals()}
-                    updateDot={updates.collapsedUpdateDot()}
-                    onOpenQuickSwitcher={openQuickSwitcher}
-                    onOpenTerminals={openTerminals}
-                    onClick={onContentClick}
-                  />
-                </Show>
-                <div class={styles.titlebarDrag} aria-hidden="true" />
-                <Show when={layout.isMobile()}>
-                  <div
-                    ref={layout.refs.scrim}
-                    class={styles.scrim}
-                    data-state={layout.mobileLeftSidebarOpen() ? "open" : "closed"}
-                    data-motion={layout.mobileLeftSidebarMotion()}
-                    aria-hidden={layout.mobileLeftSidebarOpen() ? "false" : "true"}
-                    onClick={() => layout.setMobileLeftSidebarOpen(false)}
-                  />
-                </Show>
-
-                <LeftSidebar
-                  layout={layout}
-                  navigation={navigation}
-                  daemon={daemon}
-                  sidebar={sidebar}
-                  newThread={newThread}
-                  usage={usage}
-                  appUpdates={updates.appUpdates}
-                  updateFeedback={updates.manualUpdateCheck.feedback()}
-                  postUpdateNotes={updates.postUpdateNotes()}
-                  onCheckForUpdates={() => updates.checkForUpdates(false)}
-                  onDismissUpdateError={updates.manualUpdateCheck.dismissError}
-                  onOpenWhatsNew={updates.openWhatsNew}
-                  onDismissWhatsNew={updates.dismissPostUpdate}
-                  antigravityKeyView={apiKeys.antigravity.view()}
-                  claudeKeyView={apiKeys.claude.view()}
-                  reconnecting={hasBooted() && notices.reconnecting()}
-                  suppressConnectionError={notices.connection.value() !== null}
-                  listVisible={threadListVisible()}
-                  searchActive={overlays.quickSwitcherOpen()}
-                  findInThreadId={readyThread()?.id ?? null}
-                  threadActions={threadActions.handlers}
-                  onRegisterFlip={threadActions.registerSidebarFlip}
-                  onFindInThread={findInThread}
-                  onPeekThread={peek.peek}
-                  onOpenQuickSwitcher={openQuickSwitcher}
-                  onOpenSettings={openSettings}
-                  onOpenHarness={(harnessId, opener, hostId) =>
-                    settings.openSettings({ tab: "harnesses", page: { harnessId } }, opener, hostId)
-                  }
-                  onClick={onContentClick}
-                />
-
-                <Show when={layout.leftSidebarResizer()}>
-                  <PaneResizer
-                    side="left"
-                    layout={layout}
-                    min={layout.leftMin}
-                    max={LEFT_MAX}
-                    width={layout.leftSidebarWidth()}
-                    onResizeBy={layout.resizeLeftBy}
-                  />
-                </Show>
-
-                <MessageFileReaderContext value={messageFileReader}>
-                  <AppMainStage handleRef={setMainStage} />
-                </MessageFileReaderContext>
-
-                <Show when={layout.rightSidebarPresent()}>
-                  <>
-                    <Show when={layout.rightSidebarResizer()}>
-                      <PaneResizer
-                        side="right"
-                        layout={layout}
-                        min={RIGHT_SIDEBAR_MIN}
-                        max={layout.maxRightSidebarWidth()}
-                        width={layout.effectiveRightSidebarWidth()}
-                        onResizeBy={layout.resizeRightSidebarBy}
-                      />
-                    </Show>
-                    <RightSidebarPanel
-                      ref={layout.refs.rightAside}
-                      thread={presentedReadyThread()}
+            <BootBarrierContext value={bootBarrier}>
+              <AppContext value={appContext}>
+                <div
+                  ref={layout.refs.shell}
+                  class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
+                >
+                  <a href="#main-content" tabindex={0} class={styles.skipLink} onClick={skipToMain}>
+                    {t("chrome.app.skipToMainContent")}
+                  </a>
+                  <Show when={!layout.isMobile()}>
+                    <TopChrome
+                      layout={layout}
+                      navigation={navigation}
                       rightSidebar={rightSidebar}
                       held={stage.holding()}
-                      showEmpty={draftPresented()}
-                      sameWorktreeThreads={sameWorktreeThreads()}
                       actions={appContext.rightSidebarActions}
-                      glide={
-                        layout.rightSidebarGliding()
-                          ? layout.rightSidebarSlot()
-                            ? "in"
-                            : "out"
-                          : undefined
-                      }
+                      newThreadOpen={draftPresented()}
+                      hasDraft={newThread.hasContent()}
+                      hasRightSidebarContent={hasRightSidebarContent()}
+                      harnessBlocked={harnessBlocked()}
+                      thread={presentedReadyThread()}
+                      sameWorktreeThreads={sameWorktreeThreads()}
+                      hasTerminals={threadDialogs.terminals.hasTerminals()}
+                      updateDot={updates.collapsedUpdateDot()}
+                      onOpenQuickSwitcher={openQuickSwitcher}
+                      onOpenTerminals={openTerminals}
                       onClick={onContentClick}
                     />
-                  </>
-                </Show>
-              </div>
-              <MessageFileReaderContext value={messageFileReader}>
-                <AppOverlays />
-              </MessageFileReaderContext>
-            </AppContext>
+                  </Show>
+                  <div class={styles.titlebarDrag} aria-hidden="true" />
+                  <Show when={layout.isMobile()}>
+                    <div
+                      ref={layout.refs.scrim}
+                      class={styles.scrim}
+                      data-state={layout.mobileLeftSidebarOpen() ? "open" : "closed"}
+                      data-motion={layout.mobileLeftSidebarMotion()}
+                      aria-hidden={layout.mobileLeftSidebarOpen() ? "false" : "true"}
+                      onClick={() => layout.setMobileLeftSidebarOpen(false)}
+                    />
+                  </Show>
+
+                  <LeftSidebar
+                    layout={layout}
+                    navigation={navigation}
+                    daemon={daemon}
+                    sidebar={sidebar}
+                    newThread={newThread}
+                    usage={usage}
+                    appUpdates={updates.appUpdates}
+                    updateFeedback={updates.manualUpdateCheck.feedback()}
+                    postUpdateNotes={updates.postUpdateNotes()}
+                    onCheckForUpdates={() => updates.checkForUpdates(false)}
+                    onDismissUpdateError={updates.manualUpdateCheck.dismissError}
+                    onOpenWhatsNew={updates.openWhatsNew}
+                    onDismissWhatsNew={updates.dismissPostUpdate}
+                    antigravityKeyView={apiKeys.antigravity.view()}
+                    claudeKeyView={apiKeys.claude.view()}
+                    reconnecting={hasBooted() && notices.reconnecting()}
+                    suppressConnectionError={notices.connection.value() !== null}
+                    listVisible={threadListVisible()}
+                    searchActive={overlays.quickSwitcherOpen()}
+                    findInThreadId={readyThread()?.id ?? null}
+                    threadActions={threadActions.handlers}
+                    onRegisterFlip={threadActions.registerSidebarFlip}
+                    onFindInThread={findInThread}
+                    onPeekThread={peek.peek}
+                    onOpenQuickSwitcher={openQuickSwitcher}
+                    onOpenSettings={openSettings}
+                    onOpenHarness={(harnessId, opener, hostId) =>
+                      settings.openSettings(
+                        { tab: "harnesses", page: { harnessId } },
+                        opener,
+                        hostId,
+                      )
+                    }
+                    onClick={onContentClick}
+                  />
+
+                  <Show when={layout.leftSidebarResizer()}>
+                    <PaneResizer
+                      side="left"
+                      layout={layout}
+                      min={layout.leftMin}
+                      max={LEFT_MAX}
+                      width={layout.leftSidebarWidth()}
+                      onResizeBy={layout.resizeLeftBy}
+                    />
+                  </Show>
+
+                  <MessageFileReaderContext value={messageFileReader}>
+                    <AppMainStage handleRef={setMainStage} />
+                  </MessageFileReaderContext>
+
+                  <Show when={layout.rightSidebarPresent()}>
+                    <>
+                      <Show when={layout.rightSidebarResizer()}>
+                        <PaneResizer
+                          side="right"
+                          layout={layout}
+                          min={RIGHT_SIDEBAR_MIN}
+                          max={layout.maxRightSidebarWidth()}
+                          width={layout.effectiveRightSidebarWidth()}
+                          onResizeBy={layout.resizeRightSidebarBy}
+                        />
+                      </Show>
+                      <RightSidebarPanel
+                        ref={layout.refs.rightAside}
+                        thread={presentedReadyThread()}
+                        rightSidebar={rightSidebar}
+                        held={stage.holding()}
+                        showEmpty={draftPresented()}
+                        sameWorktreeThreads={sameWorktreeThreads()}
+                        actions={appContext.rightSidebarActions}
+                        glide={
+                          layout.rightSidebarGliding()
+                            ? layout.rightSidebarSlot()
+                              ? "in"
+                              : "out"
+                            : undefined
+                        }
+                        onClick={onContentClick}
+                      />
+                    </>
+                  </Show>
+                </div>
+                <MessageFileReaderContext value={messageFileReader}>
+                  <AppOverlays />
+                </MessageFileReaderContext>
+              </AppContext>
+            </BootBarrierContext>
           </InvokedSubagentContext>
         </PrWatchContext>
       </InstructionsContext>

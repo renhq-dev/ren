@@ -87,6 +87,7 @@ export function createDraftOptions(input: {
     const current = lookup();
     return connected() && current?.generation === generation().latest && current.key === key();
   });
+  const settled = createMemo(() => !connected() || key() === null || ready() || error() !== null);
   const shown = createMemo(() => {
     const current = lookup();
     return current && current.harness === scope()?.[0] ? current : null;
@@ -201,6 +202,7 @@ export function createDraftOptions(input: {
 
   return {
     ready,
+    settled,
     reserving,
     error,
     dismissError: () => setError(null),

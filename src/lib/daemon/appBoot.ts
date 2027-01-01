@@ -1,5 +1,11 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { resolveBootPhase, SLOW_BOOT_MS, type BootPhase } from "../boot";
+import {
+  isCoreBootReady,
+  resolveBootPhase,
+  SLOW_BOOT_MS,
+  STAGE_BOOT_TIMEOUT_MS,
+  type BootPhase,
+} from "../boot";
 import type { DaemonStore } from "./daemon";
 import { createReachProbe, describeUnreachable } from "./reachability";
 
@@ -11,6 +17,7 @@ interface AppBootOptions {
   sidebarSettled: () => boolean;
   readyTimelineThreadId: () => string | null;
   inDraft: () => boolean;
+  stageSettled?: () => boolean;
   splashMounted: () => boolean;
 }
 
@@ -20,6 +27,26 @@ export function createAppBoot(options: AppBootOptions) {
     daemon.clientEpoch();
     return false;
   });
+  const [stageTimedOut, setStageTimedOut] = createSignal(() => {
+    daemon.clientEpoch();
+    return false;
+  });
+
+  const coreReady = createMemo(() =>
+    isCoreBootReady({
+      connState: daemon.connState(),
+      initialLoaded: daemon.initialLoaded(),
+      sidebarSettled: options.sidebarSettled(),
+      selectedThreadId: daemon.selectedId(),
+      readyTimelineThreadId: options.readyTimelineThreadId(),
+      inDraft: options.inDraft(),
+      threadCount: daemon.threads().length,
+      hasBooted: false,
+    }),
+  );
+  const stageSettled = createMemo(() =>
+    options.stageSettled ? options.stageSettled() || stageTimedOut() : true,
+  );
 
   const phase = createMemo<BootPhase>((prev) =>
     prev === "ready"
@@ -32,6 +59,7 @@ export function createAppBoot(options: AppBootOptions) {
           readyTimelineThreadId: options.readyTimelineThreadId(),
           inDraft: options.inDraft(),
           threadCount: daemon.threads().length,
+          stageSettled: stageSettled(),
           hasBooted: false,
           slowBootElapsed: slowBootElapsed(),
         }),
@@ -55,6 +83,14 @@ export function createAppBoot(options: AppBootOptions) {
     ([, booted]) => {
       if (booted) return undefined;
       const timer = setTimeout(() => setSlowBootElapsed(true), SLOW_BOOT_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+  createEffect(
+    () => [daemon.clientEpoch(), hasBooted(), coreReady(), stageSettled()] as const,
+    ([, booted, core, settled]) => {
+      if (booted || !core || settled) return undefined;
+      const timer = setTimeout(() => setStageTimedOut(true), STAGE_BOOT_TIMEOUT_MS);
       return () => clearTimeout(timer);
     },
   );

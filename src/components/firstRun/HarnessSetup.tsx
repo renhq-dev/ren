@@ -6,6 +6,7 @@ import Server from "@lucide/solid/icons/server";
 import SquareCode from "@lucide/solid/icons/square-code";
 import TriangleAlert from "@lucide/solid/icons/triangle-exclamation-point";
 import { createAction } from "../../lib/actionStatus";
+import { useBootGate } from "../../lib/bootBarrier";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { groupHarnessesByParent } from "../../lib/harnesses/harnessAccounts";
 import type { Harness } from "../../lib/harnesses/harnessesAdmin";
@@ -405,13 +406,34 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
   );
 }
 
-function OpenHarnessSetup(props: HarnessSetupProps & { store: HarnessesStore }) {
-  onSettled(() => props.store.open());
+function OpenHarnessSetup(
+  props: HarnessSetupProps & {
+    store: HarnessesStore;
+    onMounted?: ((mounted: boolean) => void) | undefined;
+  },
+) {
+  const onMounted = createMemo(() => props.onMounted);
+  useBootGate(
+    "harness-setup",
+    () => props.store.harnesses() !== null || props.store.loadError() !== null,
+  );
+  onSettled(() => {
+    onMounted()?.(true);
+    const stop = props.store.open();
+    return () => {
+      stop();
+      onMounted()?.(false);
+    };
+  });
   return <HarnessSetupView {...props} />;
 }
 
 export default function HarnessSetup(
-  props: HarnessSetupProps & { client: RenDaemonClient | null; remote: boolean },
+  props: HarnessSetupProps & {
+    client: RenDaemonClient | null;
+    remote: boolean;
+    onMounted?: ((mounted: boolean) => void) | undefined;
+  },
 ) {
   return (
     <Show when={props.client} keyed>

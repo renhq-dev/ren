@@ -1,7 +1,8 @@
 import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SLOW_BOOT_MS } from "../boot";
+import { SLOW_BOOT_MS, STAGE_BOOT_TIMEOUT_MS } from "../boot";
+import { createBootBarrier } from "../bootBarrier";
 import { createAppBoot } from "./appBoot";
 import type { DaemonConnState } from "./daemon";
 
@@ -108,5 +109,88 @@ describe("createAppBoot", () => {
     ctx.setSplashMounted(false);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("holds ready while stageSettled is false and bounds the wait after core boot finishes", () => {
+    const ctx = createRoot((d) => {
+      dispose = d;
+      const [connState, setConnState] = createSignal<DaemonConnState>("connecting");
+      const [clientEpoch, setClientEpoch] = createSignal(0);
+      const [stageSettled, setStageSettled] = createSignal(false);
+      const boot = createAppBoot({
+        daemon: {
+          connState,
+          clientEpoch,
+          error: () => null,
+          initialLoaded: () => connState() === "connected",
+          selectedId: () => null,
+          threads: () => [],
+        },
+        readyTimelineThreadId: () => null,
+        splashMounted: () => true,
+        sidebarSettled: () => true,
+        inDraft: () => true,
+        stageSettled,
+      });
+      return { boot, setConnState, setClientEpoch, setStageSettled };
+    });
+    flush();
+
+    vi.advanceTimersByTime(STAGE_BOOT_TIMEOUT_MS + 500);
+    flush();
+    expect(ctx.boot.phase()).toBe("slow");
+
+    ctx.setConnState("connected");
+    flush();
+    expect(ctx.boot.phase()).toBe("slow");
+
+    vi.advanceTimersByTime(STAGE_BOOT_TIMEOUT_MS - 1);
+    flush();
+    expect(ctx.boot.hasBooted()).toBe(false);
+
+    vi.advanceTimersByTime(1);
+    flush();
+    expect(ctx.boot.phase()).toBe("ready");
+    expect(ctx.boot.hasBooted()).toBe(true);
+  });
+
+  it("integrates with createBootBarrier driven by splashMounted without reactive cycles", () => {
+    const ctx = createRoot((d) => {
+      dispose = d;
+      const [splashMounted, setSplashMounted] = createSignal(true);
+      const [catalogReady, setCatalogReady] = createSignal(false);
+      const barrier = createBootBarrier(splashMounted, [{ id: "catalog", ready: catalogReady }]);
+      const boot = createAppBoot({
+        daemon: {
+          connState: () => "connected",
+          clientEpoch: () => 0,
+          error: () => null,
+          initialLoaded: () => true,
+          selectedId: () => null,
+          threads: () => [],
+        },
+        readyTimelineThreadId: () => null,
+        splashMounted,
+        sidebarSettled: () => true,
+        inDraft: () => true,
+        stageSettled: barrier.settled,
+      });
+      return { boot, barrier, setCatalogReady, setSplashMounted };
+    });
+    flush();
+
+    expect(ctx.boot.phase()).toBe("booting");
+    expect(ctx.barrier.pending()).toEqual(["catalog"]);
+
+    ctx.setCatalogReady(true);
+    flush();
+    expect(ctx.boot.phase()).toBe("ready");
+    expect(ctx.boot.hasBooted()).toBe(true);
+
+    ctx.setSplashMounted(false);
+    ctx.setCatalogReady(false);
+    flush();
+    expect(ctx.barrier.settled()).toBe(true);
+    expect(ctx.boot.hasBooted()).toBe(true);
   });
 });

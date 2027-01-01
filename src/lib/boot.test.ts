@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   isBootReady,
+  isCoreBootReady,
   loaderPhaseDelay,
   resolveBootPhase,
   scheduleSplashExit,
@@ -51,6 +52,30 @@ describe("boot readiness gate", () => {
         readyTimelineThreadId: null,
       }),
     ).toBe(true);
+
+    expect(
+      isCoreBootReady({
+        ...READY,
+        inDraft: true,
+        readyTimelineThreadId: null,
+      }),
+    ).toBe(true);
+
+    expect(
+      isBootReady({
+        ...READY,
+        inDraft: true,
+        readyTimelineThreadId: null,
+        stageSettled: false,
+      }),
+    ).toBe(false);
+
+    expect(
+      isBootReady({
+        ...READY,
+        stageSettled: false,
+      }),
+    ).toBe(false);
   });
 
   it("shows slow hint after threshold and error state when unreachable before boot", () => {

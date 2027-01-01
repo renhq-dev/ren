@@ -226,6 +226,7 @@ export function createComposerSettings(input: {
   };
   const optionDefaults = () => (usesDraftOptions() ? draftOptions.defaults() : null);
   const optionsPending = () => usesDraftOptions() && !draftOptions.ready();
+  const optionsSettled = () => !usesDraftOptions() || draftOptions.settled();
   const optionsReserving = () => usesDraftOptions() && draftOptions.reserving();
   const optionValues = (): OptionValues | null => {
     const draft = input.draft();
@@ -431,6 +432,7 @@ export function createComposerSettings(input: {
     optionsError,
     optionDefaults,
     optionsPending,
+    optionsSettled,
     optionsReserving,
     optionValues,
     dismissOptionsError: draftOptions.dismissError,

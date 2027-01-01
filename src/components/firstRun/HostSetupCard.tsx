@@ -1,17 +1,17 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { createEffect, createMemo, Match, onSettled, Show, Switch } from "solid-js";
+import { createMemo, Match, onSettled, Show, Switch } from "solid-js";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Check from "@lucide/solid/icons/check";
 import Folder from "@lucide/solid/icons/folder";
 import Mic from "@lucide/solid/icons/mic";
 import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
 import Server from "@lucide/solid/icons/server";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { useBootGate } from "../../lib/bootBarrier";
+import { primaryHostConfig } from "../../lib/daemon/hostConfigStore";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
-import { getSystemStore } from "../../lib/settings/systemStore";
 import {
   hostSetupFinished,
   hostSetupSteps,
@@ -187,34 +187,34 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
 
 export default function HostSetupCard(
   props: Omit<HostSetupCardViewProps, "steps"> & {
-    client: RenDaemonClient | null;
     needsProject: boolean;
+    onMounted?: ((mounted: boolean) => void) | undefined;
   },
 ) {
   const access = getRemoteAccessStore();
   const voice = getVoiceConfigStore();
-  const system = createMemo(() => (props.client ? getSystemStore(props.client) : null));
-
-  onSettled(() => access.open());
-  createEffect(
-    () => {
-      const store = system();
-      return store?.loaded() ? null : store;
-    },
-    (store) => {
-      if (store) void store.load({ reuseConfig: true });
-    },
-  );
-
+  const onMounted = createMemo(() => props.onMounted);
   const settled = createMemo(
-    () =>
-      Boolean(access.status() || access.loadError()) &&
-      voice.loaded() &&
-      Boolean(system()?.loaded() || system()?.loadError()),
+    () => Boolean(access.status() || access.loadError()) && voice.loaded(),
   );
+
+  useBootGate("host-setup", () => props.needsProject || settled());
+
+  onSettled(() => {
+    onMounted()?.(true);
+    const stopAccess = access.open();
+    return () => {
+      stopAccess();
+      onMounted()?.(false);
+    };
+  });
+
   const dictationOff = createMemo(() =>
     voice.engineKnown()
-      ? voiceChoice(voice.config().engine, system()?.dictation()?.enabled ?? null) === "off"
+      ? voiceChoice(
+          voice.config().engine,
+          primaryHostConfig()?.features?.dictation.enabled ?? null,
+        ) === "off"
       : null,
   );
   const steps = createMemo(() =>

@@ -1,6 +1,7 @@
 import type { DaemonConnState } from "./daemon/daemon";
 
 export const SLOW_BOOT_MS = 2500;
+export const STAGE_BOOT_TIMEOUT_MS = 2000;
 export const SPLASH_EXIT_MS = 280;
 const SPLASH_REMOVE_MS = SPLASH_EXIT_MS + 60;
 
@@ -12,18 +13,26 @@ export interface BootGateInput {
   readyTimelineThreadId: string | null;
   inDraft: boolean;
   threadCount: number;
+  stageSettled?: boolean;
   hasBooted: boolean;
   slowBootElapsed: boolean;
 }
 
 export type BootPhase = "booting" | "slow" | "error" | "ready";
 
-export function isBootReady(input: Omit<BootGateInput, "slowBootElapsed">): boolean {
+export function isCoreBootReady(
+  input: Omit<BootGateInput, "slowBootElapsed" | "stageSettled">,
+): boolean {
   if (input.hasBooted) return true;
   if (input.connState !== "connected" || !input.initialLoaded || !input.sidebarSettled)
     return false;
   if (input.inDraft || input.threadCount === 0 || !input.selectedThreadId) return true;
   return input.readyTimelineThreadId === input.selectedThreadId;
+}
+
+export function isBootReady(input: Omit<BootGateInput, "slowBootElapsed">): boolean {
+  if (input.hasBooted) return true;
+  return isCoreBootReady(input) && (input.stageSettled ?? true);
 }
 
 export function resolveBootPhase(input: BootGateInput): BootPhase {

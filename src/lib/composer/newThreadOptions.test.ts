@@ -266,4 +266,21 @@ describe("createDraftOptions", () => {
       resolveOptionValue(must(def.draft.options()[0]), def.options(), def.draft.defaults()),
     ).toBe(true);
   });
+
+  it("reports settled false while a control lookup is in flight and true on response, error, or empty target", async () => {
+    const empty = setup(null);
+    expect(empty.draft.settled()).toBe(true);
+    dispose();
+
+    const ok = setup();
+    expect(ok.draft.settled()).toBe(false);
+    await must(ok.requests[0]).settle({ controls: [] });
+    expect(ok.draft.settled()).toBe(true);
+    dispose();
+
+    const failed = setup();
+    expect(failed.draft.settled()).toBe(false);
+    await must(failed.requests[0]).fail();
+    expect(failed.draft.settled()).toBe(true);
+  });
 });

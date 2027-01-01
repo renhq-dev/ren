@@ -1,9 +1,11 @@
-import { createMemo, Errored, lazy, Show, Loading, type Accessor } from "solid-js";
+import { createMemo, createSignal, Errored, lazy, Show, Loading, type Accessor } from "solid-js";
+import { useBootGate } from "../lib/bootBarrier";
 import { decodeHostValue, hostValue, poolHostOptions } from "../lib/daemon/hostOptions";
 import { t } from "../lib/i18n/runtime";
 import { createKeyedSignal } from "../lib/interaction/reactive";
 import { isLoopbackHost } from "../lib/platform/devServer";
 import { type LocationHost, offlineLocationHost } from "../lib/locations/locationFlow";
+import { createFirstRunBootGate } from "../lib/threads/firstRunBoot";
 import type { NewThreadStore } from "../lib/threads/newThreadStore";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
 import { createProjectDefaultsFor } from "../lib/sidebar/sidebarStore";
@@ -90,6 +92,19 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
     return (ready.find((entry) => entry.provider === harnessId) ?? ready.at(0))?.label ?? null;
   });
 
+  const [hostSetupMounted, setHostSetupMounted] = createSignal(false);
+  const [harnessSetupMounted, setHarnessSetupMounted] = createSignal(false);
+  const firstRunBoot = createFirstRunBootGate({
+    active: app.overlays.splashMounted,
+    showHostSetup,
+    harnessBlocked: app.harnessBlocked,
+    hostSetupMounted,
+    harnessSetupMounted,
+    preloadHostSetup: () => HostSetupCard.preload(),
+    preloadHarnessSetup: () => HarnessSetup.preload(),
+  });
+  useBootGate("new-thread-stage", firstRunBoot.ready);
+
   const hostSetupCard = () => (
     <Show when={showHostSetup()}>
       <Errored
@@ -100,8 +115,8 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       >
         <Loading>
           <HostSetupCard
-            client={app.daemon.getClientForHost(null)}
             needsProject={noProject()}
+            onMounted={setHostSetupMounted}
             addProjectRef={setProjectSetup}
             hostLabel={app.daemon.hostPool.primaryHost()?.label.trim() || null}
             harnessLabel={draftHarnessLabel()}
@@ -149,6 +164,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           <HarnessSetup
             client={app.daemon.getClientForHost(app.composerScope().hostId())}
             remote={Boolean(app.newThread.newThreadHostId())}
+            onMounted={setHarnessSetupMounted}
             hostLabel={newThreadHostPicker() ? noHarnessHostLabel() : null}
             onOpenHarnesses={(opener) =>
               app.settings.openSettings("harnesses", opener, app.composerScope().hostId())

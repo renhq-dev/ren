@@ -1,6 +1,7 @@
 import { createMemo, onCleanup, Show, untrack } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import Upload from "@lucide/solid/icons/upload";
+import { useBootGate } from "../../lib/bootBarrier";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { createComposerCardHandlers } from "../../lib/composer/composerCardInteraction";
 import { createComposerDelivery, type DeliveryMode } from "../../lib/composer/composerDelivery";
@@ -572,6 +573,11 @@ export function Composer(props: ComposerProps) {
     getTextarea: () => field?.element(),
     focusInput,
   });
+
+  useBootGate(
+    "composer",
+    () => !isDraftMode() || !hasComposer() || inputLocked() || settings.optionsSettled(),
+  );
 
   untrack(() =>
     props.handleRef?.({

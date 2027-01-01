@@ -929,6 +929,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     catalogForHost,
     location: draftLocation,
     chosenLocation,
+    defaultProjectSettled,
     locationUnavailable: () => targetIssue()?.field === "location",
     locationRequest,
     worktreeOptions,
