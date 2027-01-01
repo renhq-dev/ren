@@ -176,6 +176,7 @@ export function createSubagentTimelineLoader(options: {
       direction: "tail",
       shouldContinue: () => !disposed,
     });
+    if (!page) return;
     await options.prepare?.(page.items);
     if (disposed) return;
     epoch = page.epoch;
@@ -269,8 +270,8 @@ export function createSubagentTimelineLoader(options: {
       cursor,
       shouldContinue: () => !isDisposed(),
     });
-    if (isDisposed()) return;
-    if (page.reset || page.staleCursor) {
+    if (!page || isDisposed()) return;
+    if (page.reset) {
       await loadTail();
       return;
     }

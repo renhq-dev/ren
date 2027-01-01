@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import {
   FORK_ORIGIN_TYPE,
@@ -321,6 +321,7 @@ describe("fetchTimelineMessagePage", () => {
       },
       { direction: "tail", minMessages: 2, limit: 100 },
     );
+    assert.isNotNull(res);
     expect(calls).toHaveLength(2);
     expect([res.items.length, res.minEntrySeq, res.maxEntrySeq, res.hasOlder]).toEqual([
       200,
@@ -338,7 +339,8 @@ describe("fetchTimelineMessagePage", () => {
       },
       { direction: "tail", bridge: { epoch: "e1", seq: 100 }, minMessages: 20 },
     );
-    expect([gapCalls, gapRes.gapReset, gapRes.startCursor]).toEqual([
+    assert.isNotNull(gapRes);
+    expect([gapCalls, gapRes.reset, gapRes.startCursor]).toEqual([
       12,
       true,
       { epoch: "e1", seq: 3900 },
@@ -354,6 +356,7 @@ describe("fetchTimelineMessagePage", () => {
       },
       { direction: "before", cursor: { epoch: "e1", seq: 1000 }, untilSeq: 650 },
     );
+    assert.isNotNull(deep);
     expect(deep.minEntrySeq).toBe(600);
   });
 
@@ -366,19 +369,21 @@ describe("fetchTimelineMessagePage", () => {
       },
       { direction: "tail", minMessages: 5 },
     );
+    assert.isNotNull(stuck);
     expect([stuckCalls, stuck.hasOlder, stuck.startCursor]).toEqual([2, false, null]);
 
     const stale = await fetchTimelineMessagePage(
       async () => makeTimelinePage([], { epoch: "e2", staleCursor: true }),
       { direction: "before", cursor: { epoch: "e1", seq: 50 } },
     );
-    expect([stale.staleCursor, stale.items]).toEqual([true, []]);
+    assert.isNotNull(stale);
+    expect([stale.reset, stale.items]).toEqual([true, []]);
 
     const aborted = await fetchTimelineMessagePage(
       async () => makeTimelinePage(toolEntries(10, 1), from(10)),
       { direction: "tail", minMessages: 5, shouldContinue: () => false },
     );
-    expect(aborted.aborted).toBe(true);
+    expect(aborted).toBeNull();
   });
 });
 

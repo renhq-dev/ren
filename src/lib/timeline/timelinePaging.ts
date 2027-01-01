@@ -27,15 +27,12 @@ interface TimelineMessagePage<TThread = unknown> {
   agent?: TThread | undefined;
   epoch: string;
   reset: boolean;
-  staleCursor: boolean;
-  gapReset: boolean;
   minEntrySeq: number;
   maxEntrySeq: number;
   windowMaxSeq: number;
   startCursor: TimelineCursor | null;
   hasOlder: boolean;
   retirements: TimelineRetirement[];
-  aborted: boolean;
 }
 
 export const TIMELINE_BATCH_LIMIT = 150;
@@ -140,7 +137,7 @@ export function mapRawPageEntries(
 export async function fetchTimelineMessagePage<TThread = unknown>(
   fetchPage: (opts: TimelinePageFetchOptions) => Promise<RawTimelinePageResult<TThread>>,
   options: FetchTimelineMessagePageInput<TThread>,
-): Promise<TimelineMessagePage<TThread>> {
+): Promise<TimelineMessagePage<TThread> | null> {
   const limit = options.limit ?? TIMELINE_BATCH_LIMIT;
   const minMessages = options.minMessages ?? TIMELINE_TARGET_MESSAGES;
   const shouldContinue = options.shouldContinue ?? (() => true);
@@ -150,10 +147,12 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
     ? fetchPage({ direction: "before", cursor: options.cursor, limit, wholeTurns: true })
     : (options.firstPage ?? fetchPage({ direction: "tail", limit, wholeTurns: true })));
 
-  const epoch = first.epoch;
-  const firstMapped = mapRawPageEntries(first.entries, epoch);
-  const windowMaxSeq = first.window.maxSeq;
-  let startCursor: TimelineCursor | null = first.startCursor;
+  if (!shouldContinue()) return null;
+
+  const { epoch } = first;
+  const invalidCursor = before && (first.staleCursor || first.reset);
+  const firstMapped = mapRawPageEntries(invalidCursor ? [] : first.entries, epoch);
+  let startCursor = invalidCursor ? null : first.startCursor;
   let hasOlder = first.hasOlder && startCursor !== null;
   let minEntrySeq = firstMapped.minSeq;
   const maxEntrySeq = firstMapped.maxSeq;
@@ -161,38 +160,9 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   const chunks: TimelineItem[][] = [firstMapped.items];
   const retirements: TimelineRetirement[] = first.retirements ? [...first.retirements] : [];
 
-  const result = (): TimelineMessagePage<TThread> => ({
-    items: [],
-    agent: first.agent,
-    epoch,
-    reset: first.reset,
-    staleCursor: false,
-    gapReset: false,
-    minEntrySeq,
-    maxEntrySeq,
-    windowMaxSeq,
-    startCursor,
-    hasOlder,
-    retirements,
-    aborted: false,
-  });
-
-  if (!shouldContinue()) return { ...result(), aborted: true };
-
-  if (before && (first.staleCursor || first.reset)) {
-    return {
-      ...result(),
-      staleCursor: first.staleCursor,
-      minEntrySeq: Infinity,
-      maxEntrySeq: -1,
-      startCursor: null,
-      hasOlder: false,
-    };
-  }
-
   const bridge = !before && !first.reset && options.bridge?.epoch === epoch ? options.bridge : null;
   const gap = () => bridge !== null && Number.isFinite(minEntrySeq) && minEntrySeq > bridge.seq + 1;
-  let staleMidLoop = false;
+  let reset = first.reset || invalidCursor;
   for (let pages = 1; pages < TIMELINE_MAX_PAGES && hasOlder && startCursor; pages++) {
     if (bridge ? !gap() : visibleCount >= minMessages && minEntrySeq <= untilSeq) break;
     const prevCursor = startCursor;
@@ -202,10 +172,10 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
       limit,
       wholeTurns: true,
     });
-    if (!shouldContinue()) return { ...result(), aborted: true };
+    if (!shouldContinue()) return null;
 
     if (next.reset || next.staleCursor || next.epoch !== epoch) {
-      staleMidLoop = true;
+      if (before) reset = true;
       break;
     }
 
@@ -236,9 +206,15 @@ export async function fetchTimelineMessagePage<TThread = unknown>(
   }
 
   return {
-    ...result(),
     items: chunks.length === 1 ? firstMapped.items : chunks.reverse().flat(),
-    staleCursor: staleMidLoop,
-    gapReset: hasOlder && gap(),
+    agent: first.agent,
+    epoch,
+    reset: reset || (hasOlder && gap()),
+    minEntrySeq,
+    maxEntrySeq,
+    windowMaxSeq: first.window.maxSeq,
+    startCursor,
+    hasOlder,
+    retirements,
   };
 }

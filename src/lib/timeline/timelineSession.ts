@@ -575,7 +575,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           untilSeq,
           shouldContinue: isCurrent,
         });
-        if (page.aborted || !isCurrent()) return;
+        if (!page || !isCurrent()) return;
         const advanceCursor = () => {
           olderCursor = page.startCursor;
           hasNetworkOlder = Boolean(page.hasOlder && olderCursor);
@@ -589,7 +589,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
               next,
             );
           });
-        } else if (page.staleCursor || page.reset) {
+        } else if (page.reset) {
           void activeRefetch?.();
         } else {
           advanceCursor();
@@ -791,6 +791,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         bridge,
         shouldContinue: isCurrent,
       });
+      if (!page) return;
       const coldOverPage = !bridge && (page.hasOlder || page.items.length > TIMELINE_BATCH_LIMIT);
       const narrowed =
         session.state !== "ready" && coldOverPage && !pagedOlder
@@ -805,7 +806,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         await measure(narrowed.older, threadId);
       }
       if (!untrack(stage.canCommit)) await new Promise<void>(stage.whenOpen);
-      if (page.aborted || !isCurrent()) return;
+      if (!isCurrent()) return;
 
       const pendingStatus = page.agent && turnEpoch === startTurnEpoch ? page.agent.status : null;
       const settled = pendingStatus !== null && !isTurnActive(pendingStatus);
@@ -816,7 +817,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       const shown = confirmed();
       const continuesShown =
         shown?.epoch === epoch && pageMinSeq <= shown.seq + 1 && showsRows(threadId);
-      const isReset = !(bridge || continuesShown) || page.reset || page.gapReset || !page.hasOlder;
+      const isReset = !(bridge || continuesShown) || page.reset || !page.hasOlder;
 
       const wasInitial = session.state !== "ready";
       const candidates = wasInitial ? pendingLive : [...new Set([...recentLive, ...pendingLive])];
@@ -879,7 +880,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
               reset: isReset,
               retirements: allRetirements,
               uncovered,
-              slice: considerSlice && !page.reset && !page.gapReset && view.isStuck(),
+              slice: considerSlice && !page.reset && view.isStuck(),
             },
           );
           const cursorChanged = !sameTimelineCursor(olderCursor, next.olderCursor);
