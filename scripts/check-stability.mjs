@@ -11,6 +11,7 @@ import {
   DEFAULT_STABILITY_SELECTOR,
   formatStabilityCulprits,
   installDelayedRpcInitScript,
+  installDraftRouteInitScript,
   installStabilityObserverInitScript,
 } from "./stability-telemetry.mjs";
 import { evaluateClsBudget, installQaTelemetryInitScript, roundCls } from "./qa-webkit.mjs";
@@ -28,9 +29,11 @@ const STABILITY_SUITES = [
     cases: [
       {
         id: "default-new-thread",
-        path: "/?new",
+        path: "/",
+        draft: true,
         viewports: ["desktop", "narrow"],
         requiredSelectors: [
+          "main h1",
           '[data-picker-trigger="model"]',
           '[data-picker-trigger="reasoning"]',
           '[data-picker-trigger="permissions"]',
@@ -92,8 +95,10 @@ const STABILITY_SUITES = [
     cases: [
       {
         id: "multi-host-new-thread",
-        path: "/?new",
+        path: "/",
+        draft: true,
         viewports: ["desktop"],
+        requiredSelectors: ["main h1", '[data-picker-trigger="model"]'],
       },
     ],
   },
@@ -174,6 +179,7 @@ async function runBootCase(browser, manifest, entry, viewportName, opts) {
     const page = await context.newPage();
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message || String(error)));
+    if (entry.draft) await page.addInitScript(installDraftRouteInitScript);
     await page.addInitScript(installDelayedRpcInitScript, BOOT_DELAY_CONFIG);
     await page.addInitScript(installQaTelemetryInitScript);
     await page.addInitScript(installStabilityObserverInitScript, {

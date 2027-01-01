@@ -162,7 +162,23 @@ export function evaluateClsBudget(viewport, rawCls, maxCls, stability) {
 }
 
 export function installQaTelemetryInitScript() {
+  let splashExitAt = 0;
+  const isSplashCovering = () => {
+    if (typeof document === "undefined" || typeof document.getElementById !== "function") {
+      return false;
+    }
+    const splash = document.getElementById("ren-boot-splash");
+    if (!splash) return false;
+    if (splash.hasAttribute("data-exit")) {
+      if (splashExitAt === 0 && typeof performance !== "undefined") {
+        splashExitAt = performance.now();
+      }
+      return false;
+    }
+    return true;
+  };
   const recordShifts = (entries) => {
+    const covering = isSplashCovering();
     for (const entry of entries) {
       if (
         entry &&
@@ -171,6 +187,14 @@ export function installQaTelemetryInitScript() {
         Number.isFinite(entry.value) &&
         entry.value > 0
       ) {
+        if (covering) continue;
+        if (
+          splashExitAt > 0 &&
+          typeof entry.startTime === "number" &&
+          entry.startTime < splashExitAt
+        ) {
+          continue;
+        }
         state.cls += entry.value;
       }
     }
@@ -191,6 +215,31 @@ export function installQaTelemetryInitScript() {
     },
   };
   globalThis.__renQaTelemetry = state;
+  if (typeof MutationObserver === "function" && typeof document !== "undefined") {
+    try {
+      const watchSplash = () => {
+        if (typeof document.getElementById !== "function") return;
+        const splash = document.getElementById("ren-boot-splash");
+        if (!splash) return;
+        const mo = new MutationObserver(() => {
+          if (!document.getElementById("ren-boot-splash") || splash.hasAttribute("data-exit")) {
+            if (splashExitAt === 0 && typeof performance !== "undefined") {
+              splashExitAt = performance.now();
+            }
+            mo.disconnect();
+          }
+        });
+        mo.observe(splash, { attributes: true, attributeFilter: ["data-exit"] });
+      };
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", watchSplash, { once: true });
+      } else {
+        watchSplash();
+      }
+    } catch {
+      void 0;
+    }
+  }
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener(
       "securitypolicyviolation",

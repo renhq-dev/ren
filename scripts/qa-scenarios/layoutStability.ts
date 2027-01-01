@@ -4,6 +4,7 @@ import {
   DEFAULT_STABILITY_SELECTOR,
   formatStabilityCulprits,
   installDelayedRpcInitScript,
+  installDraftRouteInitScript,
   installStabilityObserverInitScript,
 } from "../stability-telemetry.mjs";
 import {
@@ -66,9 +67,11 @@ async function checkColdDelayedBoot(
   url: string,
   label: string,
   verify: (page: Page) => Promise<void>,
+  opts?: { draft?: boolean },
 ) {
   const probe = await context.newPage();
   try {
+    if (opts?.draft) await probe.addInitScript(installDraftRouteInitScript);
     await probe.addInitScript(installDelayedRpcInitScript, BOOT_DELAY_CONFIG);
     await probe.addInitScript(installStabilityObserverInitScript, {
       selector: DEFAULT_STABILITY_SELECTOR,
@@ -99,12 +102,18 @@ export const layoutStabilityScenario: QaScenario = {
     const mobile = isMobileViewport(viewport);
     const baseUrl = new URL(sandbox.url);
 
-    const newThreadUrl = new URL("/?new", baseUrl.origin).toString();
-    await checkColdDelayedBoot(context, newThreadUrl, "cold new-thread boot", async (probe) => {
-      await waitForVisible(probe.locator('[data-picker-trigger="model"]'));
-      await waitForVisible(probe.locator('[data-picker-trigger="reasoning"]'));
-      await waitForVisible(probe.locator('[data-picker-trigger="permissions"]'));
-    });
+    await checkColdDelayedBoot(
+      context,
+      baseUrl.origin,
+      "cold new-thread boot",
+      async (probe) => {
+        await waitForVisible(probe.locator("main h1"));
+        await waitForVisible(probe.locator('[data-picker-trigger="model"]'));
+        await waitForVisible(probe.locator('[data-picker-trigger="reasoning"]'));
+        await waitForVisible(probe.locator('[data-picker-trigger="permissions"]'));
+      },
+      { draft: true },
+    );
 
     const workflowId = sandbox.threads.workflow;
     if (workflowId) {

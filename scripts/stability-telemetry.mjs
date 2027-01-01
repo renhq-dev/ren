@@ -45,6 +45,12 @@ export const BOOT_DELAY_CONFIG = {
   ],
 };
 
+export function installDraftRouteInitScript() {
+  if (typeof history !== "undefined" && typeof history.replaceState === "function") {
+    history.replaceState({ renView: "draft" }, "", location.href);
+  }
+}
+
 export function installStabilityObserverInitScript(config) {
   if (
     typeof window === "undefined" ||
@@ -243,8 +249,7 @@ export function installStabilityObserverInitScript(config) {
     const now = performance.now();
     const splash = document.querySelector("#ren-boot-splash");
     if (splash) state.hadSplash = true;
-    const splashExiting =
-      !splash || splash.hasAttribute("data-exit") || splash.dataset.phase === "ready";
+    const splashExiting = !splash || splash.hasAttribute("data-exit");
     if (state.hadSplash && !splash && state.splashGoneAt === null) {
       state.splashGoneAt = now;
     }
