@@ -987,6 +987,7 @@ const AgentActiveTurnPayloadSchema = z.object({
 });
 
 export const AgentBackgroundWorkSummarySchema = z.object({
+  attentionReason: z.enum(["permission", "error"]).optional(),
   count: z.number().int().nonnegative(),
   /** Defaults to the total count when omitted. */
   runningCount: z.number().int().nonnegative().optional(),

@@ -30,11 +30,12 @@ import { createThreadTitles } from "./thread-titles/contribute.js";
 import type { RenTool } from "./tools.js";
 import { createVisualTools } from "./visuals/tools.js";
 import { createLimitSkips } from "./warm-helper/limits.js";
+import type { SwarmActivityHost } from "./swarm/attention.js";
 import { createSwarm } from "./swarm/contribute.js";
 import { createWorkflows } from "./workflows/contribute.js";
 import type { WorkerHost } from "./workflows/workers.js";
 
-export interface RenHost extends PrWatchHost, SkillsHost, WorkerHost {
+export interface RenHost extends PrWatchHost, SkillsHost, WorkerHost, SwarmActivityHost {
   canUseTools(provider: string, names: readonly string[]): boolean;
   config(): RenConfig | undefined;
   isBackground(threadId: string): boolean;
@@ -105,15 +106,17 @@ export function createRenFeatures(host: RenHost, update: UpdateHost): RenFeature
     tools({ agentId, policy }) {
       const worker = agentId ? workflows.workerTools(agentId) : undefined;
       if (worker) return worker;
-      if (agentId && host.isBackground(agentId)) return [];
+      const peer = agentId && swarm.isPeer(agentId);
+      const swarmTools = (peer ? swarm.peerTools : swarm.tools).filter((tool) =>
+        isRenToolEnabled(policy, tool.name),
+      );
+      if (agentId && host.isBackground(agentId)) return peer ? swarmTools : [];
       const allowed = (tools: RenTool[]) =>
         tools.every((tool) => isRenToolEnabled(policy, tool.name)) ? tools : [];
       return [
         ...(isOn("visuals") ? allowed(visualTools) : []),
         ...allowed(prWatch.tools),
-        ...(agentId && swarm.isPeer(agentId) ? swarm.peerTools : swarm.tools).filter((tool) =>
-          isRenToolEnabled(policy, tool.name),
-        ),
+        ...swarmTools,
         ...workflows.tools.filter((tool) => isRenToolEnabled(policy, tool.name)),
         ...sidebarTools,
       ];

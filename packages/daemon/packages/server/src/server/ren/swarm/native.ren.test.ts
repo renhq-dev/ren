@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
-import { DaemonClient } from "../../test-utils/daemon-client.js";
+import { DaemonClient, waitForAgentState } from "../../test-utils/daemon-client.js";
 import { createTestAgentClient } from "../../test-utils/fake-agent-client.js";
 import { createTestRenDaemon, type TestRenDaemon } from "../../test-utils/ren-daemon.js";
 import { callMcp } from "../../test-utils/ren/mcp.js";
@@ -37,7 +37,7 @@ afterEach(async () => {
   await rm(stateDir, { recursive: true, force: true });
   await rm(cwd, { recursive: true, force: true });
 });
-it("restores scoped local peer tools after restart and tears down on archive and delete", async () => {
+it("keeps background peers addressable, rolls up attention after restart and tears down on archive and delete", async () => {
   stateDir = await mkdtemp(join(tmpdir(), "ren-swarm-state-"));
   cwd = await mkdtemp(join(tmpdir(), "ren-swarm-cwd-"));
   vi.stubEnv("REN_STATE_DIR", stateDir);
@@ -74,12 +74,14 @@ it("restores scoped local peer tools after restart and tears down on archive and
   });
   const runId = run.id;
   const manager = daemon.daemon.agentManager;
+  const visible = async () => (await client.fetchAgents()).entries.map(({ agent }) => agent);
+  expect((await visible()).map((agent) => agent.id)).toEqual([thread.id]);
   expect(run.workspaceId).toBe(manager.getAgent(thread.id)?.workspaceId);
   for (const peer of run.peers) {
     const child = manager.getAgent(peer.agentId)!;
     expect(child.workspaceId).toBe(run.workspaceId);
     expect(child.labels?.[PARENT_AGENT_ID_LABEL]).toBe(thread.id);
-    expect(child.background).not.toBe(true);
+    expect(child.background).toBe(true);
     const tools = await names(peer.agentId);
     expect(tools).toEqual(
       expect.arrayContaining([
@@ -100,6 +102,12 @@ it("restores scoped local peer tools after restart and tears down on archive and
   const id = run.peers.at(0)!.agentId;
   expect((await tool(id, "swarm_post", { body: "hello", sender: "user" })).isError).toBe(true);
   await client.invokePluginRpc("ren-swarm", "post-note", { runId, body: "note" });
+  const second = run.peers.at(1)!.agentId;
+  await client.waitForFinish(second, 10000);
+  await client.sendMessage(second, "Emit a turn failure");
+  await expect
+    .poll(visible)
+    .toMatchObject([{ id: thread.id, requiresAttention: true, attentionReason: "error" }]);
   await close();
   await open();
   expect(await client.listAgentBackgroundWork(thread.id)).toMatchObject([
@@ -117,6 +125,46 @@ it("restores scoped local peer tools after restart and tears down on archive and
     },
   });
   await subscription.ready;
+  const agents = await client.fetchAgents({ subscribe: {} });
+  const updates: (typeof agents.entries)[number]["agent"][] = [];
+  const off = client.on("agent_update", (message) => {
+    if (message.type === "agent_update" && message.payload.kind === "upsert")
+      updates.push(message.payload.agent);
+  });
+  const activity = () => states.at(-1)?.runs[0]?.peers.map((peer) => peer.activity);
+  await expect.poll(activity).toEqual(["waiting", "failed"]);
+  expect(await visible()).toMatchObject([
+    { id: thread.id, requiresAttention: true, attentionReason: "error" },
+  ]);
+  await client.sendMessage(id, "Run echo hello");
+  const blocked = await waitForAgentState(
+    client,
+    id,
+    (agent) => !!agent.pendingPermissions.length,
+    5000,
+  );
+  expect(blocked.background).toBe(true);
+  await expect.poll(activity).toEqual(["needs_input", "failed"]);
+  await expect
+    .poll(() => updates.at(-1))
+    .toMatchObject({
+      id: thread.id,
+      requiresAttention: true,
+      attentionReason: "permission",
+      pendingPermissions: [],
+    });
+  await client.respondToPermission(id, blocked.pendingPermissions.at(0)!.id, { behavior: "allow" });
+  await client.waitForFinish(id, 10000);
+  await expect.poll(activity).toEqual(["waiting", "failed"]);
+  expect(await visible()).toMatchObject([{ id: thread.id, attentionReason: "error" }]);
+  await client.sendMessage(second, "Resume peer");
+  await client.waitForFinish(second, 10000);
+  await expect.poll(activity).toEqual(["waiting", "waiting"]);
+  await expect.poll(() => updates.at(-1)?.requiresAttention).toBe(false);
+  expect(updates.every((agent) => agent.id === thread.id)).toBe(true);
+  off();
+  await agents.subscription.release();
+  expect(states.some(({ runs }) => runs[0]?.peers[0]?.activity === "working")).toBe(true);
   expect((await tool(id, "swarm_wait")).structuredContent).toMatchObject({
     messages: [{ sender: "user", kind: "user", body: "note" }],
   });

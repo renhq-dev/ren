@@ -21,6 +21,8 @@ export type SwarmHost = Pick<
   | "workflowWorkspace"
   | "workflowProvider"
   | "isThreadActive"
+  | "peerActivity"
+  | "onThreadStateChanged"
   | "setBackgroundWork"
   | "removeBackgroundWork"
 >;
@@ -74,7 +76,8 @@ export function createSwarmService(
   }
 
   function changed(run: SwarmRun) {
-    if (run.status !== "active" && active.delete(run.id)) {
+    if (run.status === "active") publishWork(run);
+    else if (active.delete(run.id)) {
       board.close(run);
       host.removeBackgroundWork(key(run));
       if (!Array.from(active.values()).some((other) => other.worktree === run.worktree))
@@ -84,13 +87,40 @@ export function createSwarmService(
     notify();
   }
 
-  const board = createBoard(store, changed);
+  const board = createBoard(store, changed, refreshActivity);
+
+  function activity(id: string) {
+    const state = host.peerActivity(id);
+    return state === "working" && board.isWaiting(id) ? "waiting" : state;
+  }
+
+  function refreshActivity(id: string) {
+    const match = binding(id);
+    if (!match || disposed) return;
+    const value = activity(id);
+    if (match.peer.activity === value) return;
+    match.peer.activity = value;
+    store.save(match.run);
+    changed(match.run);
+  }
+
+  const unsubscribe = host.onThreadStateChanged(refreshActivity);
 
   function track(run: SwarmRun) {
     active.set(run.id, run);
     if (!queues.has(run.worktree)) queues.set(run.worktree, createSerialQueue());
     board.prune(run);
+    changed(run);
+  }
+
+  function publishWork(run: SwarmRun) {
+    const attentionReason = run.peers.some((p) => p.activity === "needs_input")
+      ? "permission"
+      : run.peers.some((p) => p.activity === "failed")
+        ? "error"
+        : undefined;
     host.setBackgroundWork({
+      attentionReason,
       ...key(run),
       kind: "monitor",
       description: run.name,
@@ -100,7 +130,6 @@ export function createSwarmService(
         await stop(run.id);
       },
     });
-    notify();
   }
 
   function current(id: string) {
@@ -134,7 +163,10 @@ export function createSwarmService(
       run.finishedAt = now();
       run.claims = [];
       const working = run.peers.filter((p) => p.status === "active");
-      for (const p of working) p.status = "stopped";
+      for (const p of working) {
+        p.status = "stopped";
+        delete p.activity;
+      }
       store.save(run);
       changed(run);
       await Promise.allSettled(working.map((p) => ren.agents.ref(p.agentId).cancel()));
@@ -201,6 +233,7 @@ export function createSwarmService(
       peers: specs.map(({ peer }) => ({
         ...peer,
         status: "active",
+        activity: "working",
         lastReadId: 0,
         lastReadAt: startedAt,
         unreadCount: 0,
@@ -228,7 +261,7 @@ export function createSwarmService(
           title: peer.name,
           config,
           prompt,
-          background: false,
+          background: true,
         });
         if (run.status === "stopped") await handle.cancel();
       }
@@ -239,7 +272,12 @@ export function createSwarmService(
     }
   }
 
-  for (const run of store.list(undefined, "active")) track(run);
+  for (const run of store.list(undefined, "active")) {
+    for (const peer of run.peers)
+      if (peer.status === "active") peer.activity = activity(peer.agentId);
+    store.save(run);
+    track(run);
+  }
   for (const run of store.list(undefined, "pending")) void wake(run);
 
   return {
@@ -296,6 +334,7 @@ export function createSwarmService(
     },
     async dispose() {
       disposed = true;
+      unsubscribe();
       listeners.clear();
       for (const timer of retries.values()) clearTimeout(timer);
       await Promise.all(Array.from(queues.values(), (queue) => queue(async () => {})));

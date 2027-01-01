@@ -35,7 +35,12 @@ function release(run: SwarmRun, peer: SwarmPeer, paths?: string[]) {
   return released;
 }
 
-export function createBoard(store: SwarmStore, changed: (run: SwarmRun) => void) {
+export function createBoard(
+  store: SwarmStore,
+  changed: (run: SwarmRun) => void,
+  refreshActivity: (id: string) => void,
+) {
+  const waiting = new Set<string>();
   const events = new EventEmitter();
   const expiry = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -84,6 +89,8 @@ export function createBoard(store: SwarmStore, changed: (run: SwarmRun) => void)
       (resolve, reject) => {
         function cleanup() {
           clearTimeout(timer);
+          waiting.delete(peer.agentId);
+          refreshActivity(peer.agentId);
           events.off(run.id, check);
           signal.removeEventListener("abort", abort);
         }
@@ -110,6 +117,10 @@ export function createBoard(store: SwarmStore, changed: (run: SwarmRun) => void)
         const timer = setTimeout(() => check(true), timeoutSec * 1000);
         events.on(run.id, check);
         signal.addEventListener("abort", abort, { once: true });
+        if (!peer.unreadCount) {
+          waiting.add(peer.agentId);
+          refreshActivity(peer.agentId);
+        }
         check();
       },
     );
@@ -207,6 +218,7 @@ export function createBoard(store: SwarmStore, changed: (run: SwarmRun) => void)
 
   function done(run: SwarmRun, peer: SwarmPeer, summary?: string) {
     peer.status = "signed_off";
+    delete peer.activity;
     peer.summary = summary;
     release(run, peer);
     if (++run.signedOffCount === run.peers.length) {
@@ -224,6 +236,7 @@ export function createBoard(store: SwarmStore, changed: (run: SwarmRun) => void)
     prune,
     read,
     wait,
+    isWaiting: (id: string) => waiting.has(id),
     post,
     claim,
     relinquish,

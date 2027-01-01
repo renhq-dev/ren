@@ -30,6 +30,7 @@ export interface DaemonBackgroundWorkInput extends DaemonBackgroundWorkKey, Sche
   description: string | null;
   startedAt: string;
   countsAsRunning?: boolean;
+  attentionReason?: AgentBackgroundWorkSummary["attentionReason"];
   stop: () => Promise<void>;
 }
 
@@ -37,6 +38,7 @@ interface DaemonBackgroundWork {
   item: AgentBackgroundWorkItem;
   namespace: DaemonBackgroundWorkKey["namespace"];
   countsAsRunning: boolean;
+  attentionReason: DaemonBackgroundWorkInput["attentionReason"];
   stop: DaemonBackgroundWorkInput["stop"];
 }
 
@@ -106,6 +108,7 @@ export class AgentBackgroundWorkStore {
       description,
       startedAt,
       countsAsRunning = true,
+      attentionReason,
       stop,
     } = input;
     const id = daemonItemId(input);
@@ -120,9 +123,11 @@ export class AgentBackgroundWorkStore {
       canStop: true,
       stopToken: previous?.item.stopToken ?? randomUUID(),
     };
-    items.set(id, { item, namespace, countsAsRunning, stop });
+    items.set(id, { item, namespace, countsAsRunning, attentionReason, stop });
     this.daemonItems.set(agentId, items);
-    return previous?.countsAsRunning === countsAsRunning && sameItems([previous.item], [item])
+    return previous?.countsAsRunning === countsAsRunning &&
+      previous.attentionReason === attentionReason &&
+      sameItems([previous.item], [item])
       ? null
       : this.list(agentId);
   }
@@ -167,12 +172,15 @@ export class AgentBackgroundWorkStore {
     const count = (items?.length ?? 0) + (daemonItems?.size ?? 0);
     let runningCount = items?.length ?? 0;
     let heartbeatCount = 0;
+    let attentionReason: AgentBackgroundWorkSummary["attentionReason"];
     for (const work of daemonItems?.values() ?? []) {
+      if (work.attentionReason === "permission" || !attentionReason) attentionReason = work.attentionReason;
       if (work.countsAsRunning) runningCount++;
       if (work.namespace === "heartbeat") heartbeatCount++;
     }
     return {
       count,
+      ...(attentionReason ? { attentionReason } : {}),
       ...(runningCount === count ? {} : { runningCount }),
       ...(heartbeatCount > 0 ? { heartbeatCount } : {}),
     };

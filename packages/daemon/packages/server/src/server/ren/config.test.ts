@@ -28,6 +28,8 @@ function stubHost(): RenHost {
     deleteThread: async () => undefined,
     detachThread: async () => undefined,
     threadCwd: () => null,
+    peerActivity: () => "waiting",
+    onThreadStateChanged: () => () => undefined,
     isThreadActive: async () => false,
     onThreadDeleted: () => () => undefined,
     setBackgroundWork: () => undefined,

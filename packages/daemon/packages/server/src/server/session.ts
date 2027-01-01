@@ -185,6 +185,7 @@ import {
 } from "./agent/import-sessions.js";
 import { DaemonStateGuard } from "./daemon-state-guard.js";
 import { isSidebarDelegation } from "./ren/sidebar/contribute.js";
+import { withBackgroundAttention } from "./ren/swarm/attention.js";
 import { answerAgentPrompts } from "./ren/session/fetch-agent-prompts.js";
 import { answerPathInspect } from "./ren/session/inspect-path.js";
 import { findRequestedWorkspace, requestCheckedOutBranch } from "./ren/session/create-workspace.js";
@@ -2300,7 +2301,7 @@ export class Session {
       if (waitingPeers.length) payload.waitingPeers = waitingPeers;
       payload.subscribedTo = this.agentManager.getAgentSubscribedTo(payload.id);
     }
-    return payload;
+    return withBackgroundAttention(payload);
   }
 
   private buildAgentPayload(agent: ManagedAgent): Promise<AgentSnapshotPayload> {
@@ -2343,7 +2344,7 @@ export class Session {
     record: StoredAgentRecord,
     registeredProviders?: ReadonlySet<string>,
   ): AgentSnapshotPayload {
-    return this.agentProjector.projectStored(record, { registeredProviders });
+    return withBackgroundAttention(this.agentProjector.projectStored(record, { registeredProviders }));
   }
 
   private async buildProjectPlacementForWorkspace(

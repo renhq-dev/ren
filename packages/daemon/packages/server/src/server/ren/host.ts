@@ -5,6 +5,7 @@ import { updateAgentCommand } from "../agent/lifecycle-command.js";
 import type { DaemonConfigStore } from "../daemon-config-store.js";
 import { deleteAgentCommand, detachAgentAndPublish } from "./agent-lifecycle.js";
 import { isRenToolEnabled } from "../agent/ren-tool-policy.js";
+import { swarmActivityHost } from "./swarm/attention.js";
 import type { RenHost } from "./features.js";
 
 export function createRenHost(input: {
@@ -33,6 +34,7 @@ export function createRenHost(input: {
     );
   };
   return {
+    ...swarmActivityHost(input),
     config: () => daemonConfigStore.get().ren,
     builtInSkills,
     profiles: () => daemonConfigStore.get().agentProfiles ?? [],

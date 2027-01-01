@@ -31,6 +31,8 @@ const host: SwarmHost = {
     archivedAt: null,
   }),
   workflowProvider: async () => ({ provider: "claude", enabled: true, status: "ready" }),
+  peerActivity: () => "working",
+  onThreadStateChanged: () => () => undefined,
   isThreadActive: async () => true,
   setBackgroundWork: vi.fn(),
   removeBackgroundWork: vi.fn(),
@@ -100,8 +102,9 @@ it("detects soft prefix conflicts, prunes expired claims and restores cursors an
   await service.dispose();
   await expect(pending).resolves.toMatchObject({ closed: true });
   vi.setSystemTime(Date.now() + 2000);
+  vi.mocked(host.setBackgroundWork).mockClear();
   service = open();
-  expect(host.setBackgroundWork).toHaveBeenCalledTimes(2);
+  expect(host.setBackgroundWork).toHaveBeenCalledWith(expect.objectContaining({ id: runId }));
   expect(service.list(one)[0]).toMatchObject({ status: "active", claims: [] });
   const message = read(one).messages.at(0)!;
   if (message.kind !== "chat") throw new Error("Missing chat");
@@ -118,9 +121,11 @@ it("detects soft prefix conflicts, prunes expired claims and restores cursors an
 it("wakes on other senders only, cancels outstanding waits and closes on stop", async () => {
   const controller = new AbortController();
   const pending = wait(one, controller.signal);
+  expect(service.status(runId, "origin").peers[0]?.activity).toBe("waiting");
   await service.board.post(...service.peer(one), { body: "own" });
   controller.abort();
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  expect(service.status(runId, "origin").peers[0]?.activity).toBe("working");
   const waiting = wait(one);
   service.note(runId, "now");
   await expect(waiting).resolves.toMatchObject({
