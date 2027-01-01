@@ -216,6 +216,29 @@ describe("scrollAnchor", () => {
     expect([bar.scrollEl.scrollTop, bar.anchor.mode()]).toEqual([1500, "reading"]);
   });
 
+  it("keeps the first small upward wheel detached through streaming growth", () => {
+    const h = makeHarness();
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+    h.anchor.wheel(-1);
+    h.scrollEl.emit("scroll");
+    expect(h.anchor.mode()).toBe("reading");
+    h.scrollEl.scrollTop -= 1;
+    h.scrollEl.emit("scroll");
+    vi.advanceTimersByTime(900);
+    h.scrollEl.emit("wheel", { deltaY: -1 });
+    h.scrollEl.scrollTop -= 1;
+    h.scrollEl.emit("scroll");
+    h.setScrollHeight(2025);
+    h.triggerResize();
+    expect([h.anchor.mode(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual(["reading", 1498, 0]);
+
+    h.scrollEl.scrollTop = 1524;
+    h.scrollEl.emit("scroll");
+    expect(h.anchor.mode()).toBe("follow");
+    h.anchor.dispose();
+  });
+
   it("stays at the bottom when the viewport grows and shrinks back, whichever of scroll or resize lands first", () => {
     const h = makeHarness();
     h.setClientHeight(800);
@@ -381,6 +404,32 @@ describe("scrollAnchor", () => {
     h.anchor.dispose();
   });
 
+  it("lets a native glide reach its target before following new stream growth", () => {
+    const h = makeHarness();
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+    h.scrollEl.scrollTop = 900;
+    h.scrollEl.emit("scroll");
+    h.anchor.glide();
+    h.scrollEl.scrollTop = 1100;
+    h.scrollEl.emit("scroll");
+    h.scrollEl.emit("scrollend");
+    expect(h.anchor.mode()).toBe("follow");
+    h.setScrollHeight(2070);
+    h.triggerResize();
+    expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1100, 0]);
+
+    h.scrollEl.scrollTop = 1500;
+    h.scrollEl.emit("scroll");
+    h.scrollEl.emit("scrollend");
+    h.flushFrame(16);
+    expect(h.scrollEl.scrollTop).toBeGreaterThan(1500);
+    expect(h.scrollEl.scrollTop).toBeLessThan(1570);
+    for (let i = 0; i < 40 && h.pendingRafs() > 0; i++) h.flushFrame(16);
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["follow", 1570]);
+    h.anchor.dispose();
+  });
+
   it("checks nested touch scrolling until the outer drag starts and skips reads while reading", () => {
     const h = makeHarness();
     const nested = { scrollTop: 100, scrollHeight: 600, clientHeight: 320 };
@@ -410,6 +459,25 @@ describe("scrollAnchor", () => {
     move(150);
     move(180);
     expect(reads()).toEqual(detached);
+    h.anchor.dispose();
+  });
+
+  it("skips nested layout checks for repeated wheels away from the bottom", () => {
+    const h = makeHarness();
+    const composedPath = vi.fn(() => [h.scrollEl]);
+    const wheelUp = () => h.scrollEl.emit("wheel", { deltaY: -10, composedPath });
+    wheelUp();
+    expect(h.anchor.mode()).toBe("reading");
+    const reads = h.layoutReads();
+    wheelUp();
+    expect([composedPath.mock.calls.length, h.layoutReads()]).toEqual([1, reads]);
+    h.scrollEl.scrollTop = 1200;
+    h.scrollEl.emit("scroll");
+    h.scrollEl.emit("wheel", { deltaY: 10, composedPath });
+    expect(composedPath).toHaveBeenCalledTimes(1);
+    h.anchor.reveal(() => 1000, true);
+    wheelUp();
+    expect(composedPath).toHaveBeenCalledTimes(2);
     h.anchor.dispose();
   });
 

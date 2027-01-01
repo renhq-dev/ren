@@ -222,9 +222,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let lastClientHeight = scrollEl.clientHeight;
   let graceUntil = 0;
   let intentUntil = 0;
-  let gliding = false;
-  let revealing = false;
-  let revealTargetTop: number | null = null;
+  let smoothTarget: { kind: "glide" | "reveal"; top: number } | null = null;
   let touchActive = false;
   let touchMovedUp = false;
   let deferredFollow = false;
@@ -251,9 +249,12 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     lastScrollTop = scrollEl.scrollTop;
   };
   const clearSmooth = () => {
-    gliding = false;
-    revealing = false;
-    revealTargetTop = null;
+    smoothTarget = null;
+  };
+  const interruptSmooth = () => {
+    if (!smoothTarget) return;
+    clearSmooth();
+    setTop(scrollEl.scrollTop);
   };
   const cancelChase = () => {
     if (chaseRaf) cancelAnimationFrame(chaseRaf);
@@ -329,6 +330,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const target = maxScrollTop(cur);
     const delta = target - cur.scrollTop;
     const now = performance.now();
+    if (smoothTarget?.kind === "glide" && now >= graceUntil && target >= smoothTarget.top) return;
     if (
       !isEnabled() ||
       now < graceUntil ||
@@ -418,9 +420,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     }
     const behavior = resolveScrollBehavior(delta, cur.clientHeight, smooth, prefersReducedMotion());
     if (behavior === "smooth" && typeof scrollEl.scrollTo === "function") {
-      gliding = isGlide;
-      revealing = !isGlide;
-      revealTargetTop = isGlide ? null : target;
+      smoothTarget = { kind: isGlide ? "glide" : "reveal", top: target };
       report(isGlide ? delta : Math.max(0, maxScrollTop(cur) - target));
       scrollEl.scrollTo({ top: target, behavior: "smooth" });
       return;
@@ -440,10 +440,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (keepBottomOnResize()) return;
     if (deferredFollow && touchActive && Math.abs(deltaTop) <= 1) return;
 
-    if (revealing) {
-      const reached =
-        revealTargetTop !== null && Math.abs(cur.scrollTop - revealTargetTop) <= STICK_EPSILON_PX;
-      if (reached) {
+    if (smoothTarget?.kind === "reveal") {
+      if (Math.abs(cur.scrollTop - smoothTarget.top) <= STICK_EPSILON_PX) {
         clearSmooth();
         if (distance <= STICK_EPSILON_PX && !touchActive) {
           enterFollow();
@@ -464,11 +462,14 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       }
     }
 
-    if (gliding) {
+    if (smoothTarget?.kind === "glide") {
       if (distance <= STICK_EPSILON_PX) {
         clearSmooth();
         enterFollow();
         report(0);
+      } else if (cur.scrollTop >= smoothTarget.top - STICK_EPSILON_PX) {
+        clearSmooth();
+        chaseBottom();
       } else report(distance);
       return;
     }
@@ -477,7 +478,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const hasIntent = touchActive || now < intentUntil;
     const inGrace = now < graceUntil;
 
-    if (distance <= STICK_EPSILON_PX && !touchActive) {
+    const returnedToBottom = deltaTop > 0 || (distance === 0 && !hasIntent);
+    if (distance <= STICK_EPSILON_PX && !touchActive && returnedToBottom) {
       enterFollow();
       report(0);
     } else if (
@@ -492,7 +494,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
 
   const onScrollEnd = () => {
-    if (!gliding && !revealing) return;
+    if (!smoothTarget) return;
+    if (smoothTarget.kind === "glide") {
+      onScroll();
+      return;
+    }
     const cur = readMetrics(scrollEl);
     const distance = distanceFromBottom(cur);
     lastScrollTop = cur.scrollTop;
@@ -509,7 +515,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const onWheel = (deltaY: number) => {
     if (deltaY === 0) return;
-    clearSmooth();
+    interruptSmooth();
     if (!isEnabled()) return;
     const cur = readMetrics(scrollEl);
     if (deltaY < 0) {
@@ -526,7 +532,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const onTouchStart = (e: TouchEvent) => {
     const wasChasing = chasing;
-    clearSmooth();
+    interruptSmooth();
     cancelChase();
     if (wasChasing && isFollowing()) deferredFollow = true;
     for (let i = 0; i < e.changedTouches.length; i++) {
@@ -579,7 +585,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       chaseBottom();
       return;
     }
-    if (mode === "reading" && !revealing && dist <= STICK_EPSILON_PX) {
+    if (mode === "reading" && !smoothTarget && dist <= STICK_EPSILON_PX) {
       enterFollow();
       report(0);
     }
@@ -599,7 +605,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     )
       return;
     if (nestedScrollerConsumes(e.target, scrollEl, isScrollUpKey(e) ? -1 : 1, path)) return;
-    clearSmooth();
+    interruptSmooth();
     if (isScrollUpKey(e)) {
       cancelChase();
       intentUntil = performance.now() + 500;
@@ -640,10 +646,14 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   scrollEl.addEventListener(
     "wheel",
     (e) => {
-      const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
-      if (!e.defaultPrevented && !nestedScrollerConsumes(e.target, scrollEl, e.deltaY, path)) {
-        onWheel(e.deltaY);
+      if (e.defaultPrevented || e.deltaY === 0) return;
+      if (!smoothTarget) {
+        if (e.deltaY < 0 && !isFollowing()) return;
+        if (e.deltaY > 0 && (isFollowing() || distanceFromBottom(scrollEl) > STICK_EPSILON_PX))
+          return;
       }
+      const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
+      if (!nestedScrollerConsumes(e.target, scrollEl, e.deltaY, path)) onWheel(e.deltaY);
     },
     passive,
   );
@@ -723,9 +733,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       navigateTo(target, smooth, false);
     },
     cancelReveal: () => {
-      if (!revealing) return;
-      clearSmooth();
-      setTop(scrollEl.scrollTop);
+      if (smoothTarget?.kind === "reveal") interruptSmooth();
     },
     atLatest: isFollowing,
     mode: () => mode,
