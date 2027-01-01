@@ -808,14 +808,9 @@
 
 @media (max-width: 767px) {
   .metaRow,
-  .navRow:not(.threadRow),
+  .navRow,
   .completedToggle {
     min-height: 44px;
-  }
-
-  .threadRow {
-    --row-hit-gap: calc(var(--space-3) + var(--gap-list));
-    margin-block: 6px;
   }
 
   .pathActions {

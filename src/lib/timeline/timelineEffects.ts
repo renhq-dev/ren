@@ -130,6 +130,24 @@ export function createTopOverlayStack() {
 
 const REPLY_TOP_GAP_PX = 16;
 const REPLY_JUMP_HYSTERESIS_PX = 8;
+const LATEST_JUMP_HYSTERESIS_PX = 32;
+
+type JumpTarget = "reply" | "latest" | null;
+
+export function resolveTimelineJumpTarget(
+  previous: JumpTarget,
+  distance: number,
+  pill: boolean,
+  clipped: number,
+): JumpTarget {
+  if (
+    pill ||
+    (previous === "latest" && distance > JUMP_PILL_DISTANCE_PX - LATEST_JUMP_HYSTERESIS_PX)
+  )
+    return "latest";
+  const threshold = previous === "reply" ? 0 : REPLY_JUMP_HYSTERESIS_PX;
+  return clipped > threshold ? "reply" : null;
+}
 
 export function createTimelineAnchor(options: {
   scrollEl: Accessor<HTMLDivElement>;
@@ -140,7 +158,7 @@ export function createTimelineAnchor(options: {
 }) {
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const [atLatest, setAtLatest] = createSignal(true);
-  const [jumpTarget, setJumpTarget] = createSignal<"reply" | "latest" | null>(null);
+  const [jumpTarget, setJumpTarget] = createSignal<JumpTarget>(null);
   const replyTop = () => {
     const key = untrack(options.replyKey);
     if (!key) return null;
@@ -172,8 +190,7 @@ export function createTimelineAnchor(options: {
           setAtLatest(anchor.atLatest());
           const top = distance <= JUMP_PILL_DISTANCE_PX ? replyTop() : null;
           const clipped = top === null ? 0 : options.scrollEl().scrollTop - top - REPLY_TOP_GAP_PX;
-          const threshold = untrack(jumpTarget) === "reply" ? 0 : REPLY_JUMP_HYSTERESIS_PX;
-          setJumpTarget(pill ? "latest" : clipped > threshold ? "reply" : null);
+          setJumpTarget((previous) => resolveTimelineJumpTarget(previous, distance, pill, clipped));
         },
       });
       return () => anchor.dispose();

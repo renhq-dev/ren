@@ -16,7 +16,11 @@ import { REPLY_HANDOFF_MS } from "../../lib/timeline/statusRow";
 import { getThreadStatusKind } from "../../lib/daemon/threads";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { Timeline, type TimelineHandle } from "./Timeline";
-import { createTopOverlayStack } from "../../lib/timeline/timelineEffects";
+import {
+  createTopOverlayStack,
+  resolveTimelineJumpTarget,
+} from "../../lib/timeline/timelineEffects";
+import { showsJumpPill } from "../../lib/motion/scrollAnchor";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 let host: HTMLDivElement;
@@ -658,6 +662,22 @@ describe("Timeline bottom space and node stability", () => {
         host.querySelectorAll('button[aria-label="Copy message"]').length,
       ).toBeGreaterThanOrEqual(2);
     });
+  });
+
+  it("switches jump direction only once each way as a tall reply crosses the clearance change", () => {
+    let target: ReturnType<typeof resolveTimelineJumpTarget> = "reply";
+    const scroll = (distance: number) => {
+      target = resolveTimelineJumpTarget(target, distance, showsJumpPill(false, distance), 300);
+      return target;
+    };
+
+    expect([139, 140, 141].map(scroll)).toEqual(["reply", "reply", "latest"]);
+    for (const distance of [118, 119, 120, 119, 118, 117, 116, 109]) {
+      expect(scroll(distance)).toBe("latest");
+    }
+    for (const distance of [108, 131, 130, 129]) {
+      expect(scroll(distance)).toBe("reply");
+    }
   });
 
   it("keeps the tail stable while Scroll to latest adds reveal padding and returns focus on keyboard activation", async () => {

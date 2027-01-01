@@ -124,7 +124,7 @@ export function ThreadRow(props: ThreadRowProps) {
       }}
       role={props.role}
       disabled={disabled()}
-      class={`${styles.navRow} ${styles.threadRow} ${ink()} ${active() ? styles.navRowActive : ""}`}
+      class={`${styles.navRow} ${ink()} ${active() ? styles.navRowActive : ""}`}
       style={treeStyle()}
       aria-current={active() ? "page" : undefined}
       data-settled={settled() ? "true" : undefined}
