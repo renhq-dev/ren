@@ -148,6 +148,7 @@ function createSessionHarness(options: {
       invalidateProviderAvailability: vi.fn(),
       subscribe: vi.fn(() => () => {}),
       waitForAgentClose: vi.fn(async () => undefined),
+      hasInteractiveSession: vi.fn(() => true),
       tryRunOutOfBand: vi.fn(async () => false),
       hasInFlightRun: vi.fn(() => false),
       reloadStalePluginSession: vi.fn(async () => {}),
@@ -727,14 +728,18 @@ describe("send reconnect recovery (daemon server)", () => {
       messageReceipts: receipts,
       agentMessages,
       agentManager: {
-        waitForAgentClose: vi.fn(async () => {
-          if (holdClose) {
+        getAgent: (id: string) =>
+          id === "agent-1" ? makeManagedAgent({ lifecycle: "running" }) : undefined,
+      },
+      agentStorage: {
+        get: vi.fn(async (id: string) => {
+          if (holdClose && id === "agent-1") {
+            holdClose = false;
             retryEnteredCloseWait.resolve();
             await archiveDone.promise;
           }
+          return id === "agent-1" ? { id: "agent-1", title: "Fitness", lastUserMessageAt: null } : null;
         }),
-        getAgent: (id: string) =>
-          id === "agent-1" ? makeManagedAgent({ lifecycle: "running" }) : undefined,
       },
     });
 
@@ -825,17 +830,20 @@ describe("send reconnect recovery (daemon server)", () => {
       messageReceipts: receipts,
       agentMessages,
       agentManager: {
-        waitForAgentClose: vi.fn(async () => {
-          if (holdPrepare) {
-            holdPrepare = false;
-            retryInPrepare.resolve();
-            await releaseRetryPrepare.promise;
-          }
-        }),
         getAgent: (id: string) =>
           id === "agent-1"
             ? makeManagedAgent({ lifecycle: running ? "running" : "idle" })
             : undefined,
+      },
+      agentStorage: {
+        get: vi.fn(async (id: string) => {
+          if (holdPrepare && id === "agent-1") {
+            holdPrepare = false;
+            retryInPrepare.resolve();
+            await releaseRetryPrepare.promise;
+          }
+          return id === "agent-1" ? { id: "agent-1", title: "Fitness", lastUserMessageAt: null } : null;
+        }),
       },
     });
 
