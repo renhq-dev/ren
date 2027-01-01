@@ -6,11 +6,14 @@ import { toolStreamFrames, toolStreamGate } from "../sandbox/tool-stream.ts";
 import {
   assertScenario,
   isMobileViewport,
+  SCENARIO_TIMEOUT,
   selectSidebarThread,
   waitForHidden,
   waitForVisible,
 } from "./helpers.ts";
 import type { QaScenario } from "./types.ts";
+
+const LONG_ROW = /Turn 56:|confirm tail |Finished tool stream switch-/;
 
 interface Frame {
   phase: string;
@@ -22,12 +25,14 @@ interface Frame {
 }
 
 export function assertSwitchFrames(frames: Frame[]) {
-  const head = frames.find((frame) => frame.phase === "completion")?.head;
+  const duringTurn = (frame: Frame) => frame.phase === "streaming" || frame.phase === "completion";
+  const head = frames.find(duringTurn)?.head;
   for (const [index, frame] of frames.entries()) {
     const detail = `frame ${index} ${JSON.stringify(frame)}`;
-    assertScenario(Math.abs(frame.top - frame.max) <= 2, `off bottom at ${detail}`);
     const prev = index > 0 ? frames.at(index - 1) : undefined;
     const next = frames.at(index + 1);
+    if (frame.phase !== "streaming" || prev?.thread !== frame.thread)
+      assertScenario(Math.abs(frame.top - frame.max) <= 2, `off bottom at ${detail}`);
     if (
       prev?.thread === frame.thread &&
       next?.thread === frame.thread &&
@@ -35,15 +40,16 @@ export function assertSwitchFrames(frames: Frame[]) {
     ) {
       assertScenario(Math.abs(frame.top - prev.top) <= 2, `jump and snap back at ${detail}`);
     }
-    if (frame.phase === "completion")
-      assertScenario(frame.head === head, `changed head at ${detail}`);
+    if (duringTurn(frame)) assertScenario(frame.head === head, `changed head at ${detail}`);
     if (frame.phase === "held")
       assertScenario(frame.thread === "short", `stale promotion at ${detail}`);
   }
 }
 
 function observeTimeline(scroll: Locator, finished: string) {
-  return scroll.evaluateHandle((el, finalText) => {
+  const markers = { finalText: finished, marker: LONG_ROW.source };
+  return scroll.evaluateHandle((el, { finalText, marker }) => {
+    const longRow = new RegExp(marker);
     const win = el.ownerDocument.defaultView!;
     const column = el.firstElementChild!;
     const frames: Frame[] = [];
@@ -57,7 +63,7 @@ function observeTimeline(scroll: Locator, finished: string) {
       const head = column.querySelector("[data-timeline-key]")?.getAttribute("data-timeline-key");
       if (!head || win.getComputedStyle(column).opacity === "0") return;
       const text = column.textContent;
-      const thread = text.includes("Turn 56:")
+      const thread = longRow.test(text)
         ? "long"
         : text.includes("horizontal overflow")
           ? "short"
@@ -110,6 +116,7 @@ function observeTimeline(scroll: Locator, finished: string) {
         if (gap > 2) throw new Error(`image load left a ${gap}px gap before paint`);
         await next();
         await next();
+        await next();
         img.height = 256;
         await next();
         await next();
@@ -121,7 +128,7 @@ function observeTimeline(scroll: Locator, finished: string) {
         return frames;
       },
     };
-  }, finished);
+  }, markers);
 }
 
 export const threadSwitchStabilityScenario: QaScenario = {
@@ -136,7 +143,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
     const scroll = page.locator("main [data-timeline-scroll]").first();
     const select = (long: boolean) =>
       selectSidebarThread(page, mobile, long ? "Heavy 224-item" : "SuperLongUnbrokenThreadTitle");
-    const longRow = scroll.getByText(/Turn 56:/).first();
+    const longRow = scroll.getByText(LONG_ROW).first();
     const shortRow = scroll.getByText(/Check horizontal overflow/).first();
     const pending: (() => void)[] = [];
     let onCompleted: (() => void) | undefined;
@@ -178,12 +185,13 @@ export const threadSwitchStabilityScenario: QaScenario = {
     try {
       await select(true);
       await waitForVisible(longRow);
-      await checkpoint("completion");
+      await checkpoint("streaming");
       await send(`confirm tail ${name}`);
       await waitForVisible(
         scroll.getByText(new RegExp(`Acknowledged in sandbox.*confirm tail ${name}`)),
       );
       await waitForHidden(page.getByRole("button", { name: "Stop thread" }));
+      await checkpoint("completion");
       await delay(500);
       await checkpoint("media");
       await probe.evaluate((watch) => watch.grow());
@@ -191,11 +199,23 @@ export const threadSwitchStabilityScenario: QaScenario = {
       const advance = (step: string) => writeFile(toolStreamGate(sandbox.stateDir, id, step), "");
       await Promise.all(
         Object.keys(toolStreamFrames(id))
-          .filter((step) => step !== "finish")
+          .filter((step) => step !== "shellDone" && step !== "finish")
           .map(advance),
       );
       await send(`tool stream stability ${id}`);
       await waitForVisible(page.getByRole("button", { name: "Stop thread" }));
+      const runningTools = scroll
+        .locator("[data-steps-group]")
+        .last()
+        .locator("button[data-disclosure]:not([data-step-key]) [data-shimmer]");
+      await waitForVisible(runningTools);
+      await advance("shellDone");
+      await waitForHidden(runningTools);
+      await page.waitForFunction(
+        (el) => Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop) <= 2,
+        await scroll.elementHandle({ timeout: SCENARIO_TIMEOUT }),
+        { timeout: SCENARIO_TIMEOUT },
+      );
       await checkpoint("running");
       await select(false);
       await waitForVisible(shortRow);
@@ -228,7 +248,15 @@ export const threadSwitchStabilityScenario: QaScenario = {
       );
     }
     assertSwitchFrames(frames);
-    for (const phase of ["cached", "completion", "media", "held", "fresh"]) {
+    for (const phase of [
+      "cached",
+      "streaming",
+      "completion",
+      "media",
+      "running",
+      "held",
+      "fresh",
+    ]) {
       assertScenario(
         frames.some(
           (frame) =>

@@ -138,6 +138,20 @@ describe("thread switch frames", () => {
     ).not.toThrow();
   });
 
+  it("allows deferred live growth while enforcing the first post-turn frame", () => {
+    const live = { ...pinned, phase: "streaming" };
+    const growing = { ...live, max: 518, resize: true };
+    const settled = { ...pinned, top: 518, max: 518 };
+    expect(() => assertSwitchFrames([live, growing, settled])).not.toThrow();
+    expect(() => assertSwitchFrames([live, growing, { ...pinned, max: 518 }, settled])).toThrow(
+      /off bottom/,
+    );
+    expect(() => assertSwitchFrames([live, growing, { ...settled, head: "m1" }])).toThrow(
+      /changed head/,
+    );
+    expect(() => assertSwitchFrames([live, { ...live, top: 430 }, live])).toThrow(/snap back/);
+  });
+
   it("rejects a single inherited position or a gap corrected on the next frame", () => {
     expect(() => assertSwitchFrames([short, { ...pinned, top: short.top }, pinned])).toThrow(
       /off bottom/,
