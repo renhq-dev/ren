@@ -55,17 +55,21 @@
   "platform.updates.actionRestartApp": "重启应用",
   "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "新功能",
+  "platform.updates.activeWork": "正在运行 · {work}",
+  "platform.updates.applying": "正在更新主机…",
   "platform.updates.bundleReadyDetail": "重新加载即可完成。",
   "platform.updates.bundleReadyDetailVersion": "重新加载以使用 ren v{version}。",
   "platform.updates.bundleReadyTitle": "更新已就绪",
   "platform.updates.checkFailedTitle": "无法检查更新",
   "platform.updates.checkNativeFailed": "无法检查应用更新。",
   "platform.updates.checkNativeFailedTitle": "无法检查应用更新",
+  "platform.updates.checkingWork": "正在检查运行中的任务…",
   "platform.updates.clientReadyDetail": "重启应用以完成更新。线程会继续运行。",
   "platform.updates.clientReadyDetailVersion": "重启以使用 v{version}。线程会继续运行。",
   "platform.updates.clientReadyTitle": "Mac 应用已就绪",
   "platform.updates.clientRequiredDetail": "此主机需要更新版本的 Mac 应用。",
   "platform.updates.clientVersionTitle": "Mac 应用 v{version}",
+  "platform.updates.confirm": "确认",
   "platform.updates.hostAvailable": "主机有可用更新",
   "platform.updates.installFailed": "无法安装应用更新。",
   "platform.updates.invalidManifest": "资源清单无效",
@@ -75,10 +79,42 @@
   "platform.updates.iosVersion": "iOS 应用 v{version}",
   "platform.updates.macAvailableDetail": "应用重启时，线程会继续运行。",
   "platform.updates.noNewerBuild": "尚未发布更新的应用版本。",
+  "platform.updates.now": "立即更新",
   "platform.updates.npmUnreachable": "无法检查主机更新",
+  "platform.updates.reconnecting": "正在重新连接主机以使用 v{version}…",
   "platform.updates.restartFailed": "无法重启 ren。",
+  "platform.updates.schedules": {
+    "plural": {
+      "other": "{count} 个定时任务"
+    }
+  },
   "platform.updates.serverUpdateTitle": "主机更新",
   "platform.updates.serverVersionTitle": "主机更新 · v{version}",
+  "platform.updates.stopWork": "立即更新将停止{work}。",
+  "platform.updates.swarms": {
+    "plural": {
+      "other": "{count} 个智能体群组"
+    }
+  },
+  "platform.updates.terminals": {
+    "plural": {
+      "other": "{count} 个终端"
+    }
+  },
+  "platform.updates.threads": {
+    "plural": {
+      "other": "{count} 个线程"
+    }
+  },
   "platform.updates.updateClientTitle": "更新 Mac 应用",
-  "platform.updates.updaterUnavailable": "应用更新器不可用，请从发布页下载。"
+  "platform.updates.updaterUnavailable": "应用更新器不可用，请从发布页下载。",
+  "platform.updates.waiting": "正在等待 {work}",
+  "platform.updates.waitingTitle": "空闲时更新",
+  "platform.updates.whenIdle": "空闲时更新",
+  "platform.updates.workUnavailable": "无法检查运行中的任务。",
+  "platform.updates.workflows": {
+    "plural": {
+      "other": "{count} 个工作流"
+    }
+  }
 }

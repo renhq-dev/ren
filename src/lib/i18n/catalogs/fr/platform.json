@@ -55,17 +55,21 @@
   "platform.updates.actionRestartApp": "Redémarrer l’app",
   "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "Nouveautés",
+  "platform.updates.activeWork": "En cours · {work}",
+  "platform.updates.applying": "Mise à jour de l’hôte…",
   "platform.updates.bundleReadyDetail": "Rechargez pour terminer.",
   "platform.updates.bundleReadyDetailVersion": "Rechargez pour utiliser ren v{version}.",
   "platform.updates.bundleReadyTitle": "Mise à jour prête",
   "platform.updates.checkFailedTitle": "Impossible de rechercher les mises à jour",
   "platform.updates.checkNativeFailed": "Impossible de rechercher les mises à jour de l’app.",
   "platform.updates.checkNativeFailedTitle": "Impossible de rechercher les mises à jour de l’app",
+  "platform.updates.checkingWork": "Vérification des tâches en cours…",
   "platform.updates.clientReadyDetail": "Redémarrez l’app pour terminer. Vos fils restent actifs.",
   "platform.updates.clientReadyDetailVersion": "Redémarrez pour utiliser la v{version}. Vos fils restent actifs.",
   "platform.updates.clientReadyTitle": "App Mac prête",
   "platform.updates.clientRequiredDetail": "Cet hôte nécessite une app Mac plus récente.",
   "platform.updates.clientVersionTitle": "App Mac v{version}",
+  "platform.updates.confirm": "Confirmer",
   "platform.updates.hostAvailable": "Mise à jour de l’hôte disponible",
   "platform.updates.installFailed": "Impossible d’installer la mise à jour de l’app.",
   "platform.updates.invalidManifest": "Manifeste de paquet invalide",
@@ -75,10 +79,52 @@
   "platform.updates.iosVersion": "App iOS v{version}",
   "platform.updates.macAvailableDetail": "Vos fils restent actifs pendant le redémarrage de l’app.",
   "platform.updates.noNewerBuild": "Aucune version plus récente de l’app n’est encore publiée.",
+  "platform.updates.now": "Mettre à jour",
   "platform.updates.npmUnreachable": "Impossible de rechercher les mises à jour de l’hôte",
+  "platform.updates.reconnecting": "Reconnexion à l’hôte pour utiliser la v{version}…",
   "platform.updates.restartFailed": "Impossible de redémarrer ren.",
+  "platform.updates.schedules": {
+    "plural": {
+      "many": "{count} de tâches planifiées",
+      "one": "{count} tâche planifiée",
+      "other": "{count} tâches planifiées"
+    }
+  },
   "platform.updates.serverUpdateTitle": "Mise à jour de l’hôte",
   "platform.updates.serverVersionTitle": "Mise à jour de l’hôte · v{version}",
+  "platform.updates.stopWork": "La mise à jour immédiate interrompra les éléments suivants : {work}.",
+  "platform.updates.swarms": {
+    "plural": {
+      "many": "{count} de essaims",
+      "one": "{count} essaim",
+      "other": "{count} essaims"
+    }
+  },
+  "platform.updates.terminals": {
+    "plural": {
+      "many": "{count} de terminaux",
+      "one": "{count} terminal",
+      "other": "{count} terminaux"
+    }
+  },
+  "platform.updates.threads": {
+    "plural": {
+      "many": "{count} de fils",
+      "one": "{count} fil",
+      "other": "{count} fils"
+    }
+  },
   "platform.updates.updateClientTitle": "Mettre à jour l’app Mac",
-  "platform.updates.updaterUnavailable": "L’outil de mise à jour est indisponible. Téléchargez depuis Versions."
+  "platform.updates.updaterUnavailable": "L’outil de mise à jour est indisponible. Téléchargez depuis Versions.",
+  "platform.updates.waiting": "En attente · {work}",
+  "platform.updates.waitingTitle": "Mise à jour dès la fin des tâches",
+  "platform.updates.whenIdle": "À la fin des tâches",
+  "platform.updates.workUnavailable": "Impossible de vérifier les tâches en cours.",
+  "platform.updates.workflows": {
+    "plural": {
+      "many": "{count} de workflows",
+      "one": "{count} workflow",
+      "other": "{count} workflows"
+    }
+  }
 }

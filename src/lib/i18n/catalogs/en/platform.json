@@ -305,6 +305,17 @@
     "message": "What's new",
     "description": "Secondary action button to open release notes"
   },
+  "platform.updates.activeWork": {
+    "description": "Summary of running work blocking a host update",
+    "message": "{work} running",
+    "placeholders": {
+      "work": {
+        "description": "Localized list of counts of affected work",
+        "type": "string"
+      }
+    }
+  },
+  "platform.updates.applying": "Updating host…",
   "platform.updates.bundleReadyDetail": {
     "message": "Reload to finish.",
     "description": "Update card detail when the host has a newer web bundle without a version string"
@@ -335,6 +346,7 @@
     "message": "Couldn't check for app updates",
     "description": "Error title when checking native client updates fails"
   },
+  "platform.updates.checkingWork": "Checking active work…",
   "platform.updates.clientReadyDetail": {
     "message": "Restart the app to finish. Threads keep running.",
     "description": "Update card detail when downloaded native client version is unknown"
@@ -367,6 +379,7 @@
       }
     }
   },
+  "platform.updates.confirm": "Confirm",
   "platform.updates.hostAvailable": {
     "message": "Host update available",
     "description": "Update indicator on the Settings button, Hosts tab and About result"
@@ -409,13 +422,31 @@
     "message": "No newer app build is published yet.",
     "description": "Notice when a manual native client install finds no newer release"
   },
+  "platform.updates.now": "Update now",
   "platform.updates.npmUnreachable": {
     "message": "Couldn't check for host updates",
     "description": "Error title when release check cannot reach npm"
   },
+  "platform.updates.reconnecting": {
+    "description": "Progress until the updated host comes back online",
+    "message": "Reconnecting to the host for v{version}…",
+    "placeholders": {
+      "version": {
+        "description": "Target release number",
+        "type": "string"
+      }
+    }
+  },
   "platform.updates.restartFailed": {
     "message": "Couldn't restart ren.",
     "description": "Fallback error when restarting the native app fails"
+  },
+  "platform.updates.schedules": {
+    "description": "Count of schedules that a host update would interrupt",
+    "plural": {
+      "one": "{count} scheduled job",
+      "other": "{count} scheduled jobs"
+    }
   },
   "platform.updates.serverUpdateTitle": {
     "message": "Host update",
@@ -431,6 +462,37 @@
       }
     }
   },
+  "platform.updates.stopWork": {
+    "description": "Warning when the user arms an immediate host update",
+    "message": "Updating now will stop {work}.",
+    "placeholders": {
+      "work": {
+        "description": "Localized list of counts of affected work",
+        "type": "string"
+      }
+    }
+  },
+  "platform.updates.swarms": {
+    "description": "Count of swarms that a host update would interrupt",
+    "plural": {
+      "one": "{count} swarm",
+      "other": "{count} swarms"
+    }
+  },
+  "platform.updates.terminals": {
+    "description": "Count of terminals that a host update would interrupt",
+    "plural": {
+      "one": "{count} terminal",
+      "other": "{count} terminals"
+    }
+  },
+  "platform.updates.threads": {
+    "description": "Count of threads that a host update would interrupt",
+    "plural": {
+      "one": "{count} thread",
+      "other": "{count} threads"
+    }
+  },
   "platform.updates.updateClientTitle": {
     "message": "Update the Mac app",
     "description": "Update card title prompting desktop users to update the native client"
@@ -438,5 +500,25 @@
   "platform.updates.updaterUnavailable": {
     "message": "App updater is unavailable. Download from Releases.",
     "description": "Error shown when the native updater is unavailable"
+  },
+  "platform.updates.waiting": {
+    "description": "Work that must finish before applying the requested host update",
+    "message": "Waiting on {work}",
+    "placeholders": {
+      "work": {
+        "description": "Localized list of counts of affected work",
+        "type": "string"
+      }
+    }
+  },
+  "platform.updates.waitingTitle": "Updating when idle",
+  "platform.updates.whenIdle": "Update when idle",
+  "platform.updates.workUnavailable": "Couldn’t check active work.",
+  "platform.updates.workflows": {
+    "description": "Count of workflows that a host update would interrupt",
+    "plural": {
+      "one": "{count} workflow",
+      "other": "{count} workflows"
+    }
   }
 }

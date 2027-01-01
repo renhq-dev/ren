@@ -1071,6 +1071,7 @@ describe("SettingsDialog", () => {
       autoCheck: false,
       fetchManifest: async () => current,
       fetchRelease: async () => release,
+      hostFetcher: async () => Response.json({ canSelfUpdate: false, work: null, pending: null }),
     });
     await open(false, "hosts", { appUpdates });
     const command = () => dialog().querySelector("[data-self-host] code");

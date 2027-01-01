@@ -1,0 +1,86 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.header,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  flex: 1;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.dismiss {
+  margin: -3px calc(-1 * var(--icon-btn-outset-xs)) -3px 0;
+  color: var(--text-muted-raised);
+}
+
+.actions {
+  flex-wrap: wrap;
+  --button-pad-x: var(--space-2);
+}
+
+.actions > button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  min-height: 28px;
+  height: auto;
+}
+
+.detail,
+.error {
+  text-wrap: pretty;
+}
+
+.error,
+.content:has([data-armed]) .detail {
+  color: var(--danger-text);
+}
+
+.content[data-host-update="applying"] {
+  justify-content: center;
+  min-height: 68px;
+}
+
+:global([data-self-host]) .content {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: var(--gap-row);
+  align-content: center;
+}
+
+:global([data-self-host]) .header {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+:global([data-self-host]) .header > :first-child {
+  justify-self: center;
+}
+
+:global([data-self-host]) .content > :not(.header) {
+  grid-column: 2;
+}
+
+@media (max-width: 767px) {
+  .actions {
+    row-gap: var(--space-4);
+  }
+
+  .header:has(.dismiss) {
+    min-height: 36px;
+  }
+}

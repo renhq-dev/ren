@@ -1,3 +1,5 @@
+import { HostUpdateCard } from "../settings/HostUpdateCard";
+import type { HostUpdateView } from "../../lib/platform/hostUpdates";
 import { createMemo, Match, Show, Switch, untrack } from "solid-js";
 import Check from "@lucide/solid/icons/check";
 import X from "@lucide/solid/icons/x";
@@ -33,6 +35,7 @@ const IDLE_FEEDBACK: ManualCheckFeedback = { kind: "idle" };
 
 export interface SidebarUpdateCardProps {
   notice: AppUpdateNotice | null;
+  hostUpdate?: HostUpdateView | null | undefined;
   shell: NativeShell | null;
   feedback?: ManualCheckFeedback;
   whatsNew?: ReleaseMetadata | null | undefined;
@@ -136,6 +139,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     }
   };
 
+  const hostUpdate = createMemo(() =>
+    props.notice === "release-available" ? props.hostUpdate : null,
+  );
   const persistentView = createMemo(() => {
     const error = activeError();
     if (error) return { kind: "error" as const, error };
@@ -428,6 +434,16 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
           )}
         </Show>
         <Switch>
+          <Match when={hostUpdate()}>
+            {(update) => (
+              <div class={styles.card}>
+                <HostUpdateCard
+                  update={update()}
+                  onDismiss={(button) => dismissWithHandoff(button, onDismiss())}
+                />
+              </div>
+            )}
+          </Match>
           <Match when={whatsNewModel()}>
             {(entry) => (
               <div class={`${styles.card} ${styles.whatsNewCard}`} data-tone="success">

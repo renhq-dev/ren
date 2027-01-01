@@ -55,17 +55,21 @@
   "platform.updates.actionRestartApp": "Reiniciar app",
   "platform.updates.actionTestFlight": "TestFlight",
   "platform.updates.actionWhatsNew": "Novedades",
+  "platform.updates.activeWork": "En curso · {work}",
+  "platform.updates.applying": "Actualizando el host…",
   "platform.updates.bundleReadyDetail": "Recarga para terminar.",
   "platform.updates.bundleReadyDetailVersion": "Recarga para usar ren v{version}.",
   "platform.updates.bundleReadyTitle": "Actualización lista",
   "platform.updates.checkFailedTitle": "No se pudieron buscar actualizaciones",
   "platform.updates.checkNativeFailed": "No se pudieron buscar actualizaciones de la app.",
   "platform.updates.checkNativeFailedTitle": "No se pudieron buscar actualizaciones de la app",
+  "platform.updates.checkingWork": "Comprobando la actividad…",
   "platform.updates.clientReadyDetail": "Reinicia la app para terminar. Los hilos siguen activos.",
   "platform.updates.clientReadyDetailVersion": "Reinicia para usar v{version}. Los hilos siguen activos.",
   "platform.updates.clientReadyTitle": "App para Mac lista",
   "platform.updates.clientRequiredDetail": "Este host requiere una app para Mac más reciente.",
   "platform.updates.clientVersionTitle": "App para Mac v{version}",
+  "platform.updates.confirm": "Confirmar",
   "platform.updates.hostAvailable": "Actualización del host disponible",
   "platform.updates.installFailed": "No se pudo instalar la actualización de la app.",
   "platform.updates.invalidManifest": "Manifiesto de paquete no válido",
@@ -75,10 +79,52 @@
   "platform.updates.iosVersion": "App para iOS v{version}",
   "platform.updates.macAvailableDetail": "Los hilos siguen activos mientras se reinicia la app.",
   "platform.updates.noNewerBuild": "Aún no hay una compilación más reciente publicada.",
+  "platform.updates.now": "Actualizar ahora",
   "platform.updates.npmUnreachable": "No se pudieron buscar actualizaciones del host",
+  "platform.updates.reconnecting": "Reconectando al host para usar v{version}…",
   "platform.updates.restartFailed": "No se pudo reiniciar ren.",
+  "platform.updates.schedules": {
+    "plural": {
+      "many": "{count} de tareas programadas",
+      "one": "{count} tarea programada",
+      "other": "{count} tareas programadas"
+    }
+  },
   "platform.updates.serverUpdateTitle": "Actualización del host",
   "platform.updates.serverVersionTitle": "Actualización del host · v{version}",
+  "platform.updates.stopWork": "Si actualizas ahora, se detendrá lo siguiente: {work}.",
+  "platform.updates.swarms": {
+    "plural": {
+      "many": "{count} de enjambres",
+      "one": "{count} enjambre",
+      "other": "{count} enjambres"
+    }
+  },
+  "platform.updates.terminals": {
+    "plural": {
+      "many": "{count} de terminales",
+      "one": "{count} terminal",
+      "other": "{count} terminales"
+    }
+  },
+  "platform.updates.threads": {
+    "plural": {
+      "many": "{count} de hilos",
+      "one": "{count} hilo",
+      "other": "{count} hilos"
+    }
+  },
   "platform.updates.updateClientTitle": "Actualizar la app para Mac",
-  "platform.updates.updaterUnavailable": "El actualizador de la app no está disponible. Descárgala desde Lanzamientos."
+  "platform.updates.updaterUnavailable": "El actualizador de la app no está disponible. Descárgala desde Lanzamientos.",
+  "platform.updates.waiting": "Esperando a que termine la actividad · {work}",
+  "platform.updates.waitingTitle": "Actualización al quedar inactivo",
+  "platform.updates.whenIdle": "Al quedar inactivo",
+  "platform.updates.workUnavailable": "No se pudo comprobar la actividad.",
+  "platform.updates.workflows": {
+    "plural": {
+      "many": "{count} de flujos de trabajo",
+      "one": "{count} flujo de trabajo",
+      "other": "{count} flujos de trabajo"
+    }
+  }
 }

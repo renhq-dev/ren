@@ -6,6 +6,7 @@ import { hostDisplayLabel } from "../../lib/daemon/hostRef";
 import { describeHostError, describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
+import type { HostUpdateView } from "../../lib/platform/hostUpdates";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import type { NativeShell } from "../../lib/platform/platform";
 import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
@@ -67,6 +68,7 @@ interface HostsSettingsProps
   current: BundleManifest;
   shell: NativeShell | null;
   serverUpdateVersion: string | null;
+  hostUpdate?: HostUpdateView | null | undefined;
   isMobile: boolean;
   entryPage?: HostsEntryPage | null;
   onRegisterCloseGuard: RegisterCloseGuard;
@@ -459,6 +461,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                   current={props.current}
                   shell={props.shell}
                   serverUpdateVersion={props.serverUpdateVersion}
+                  hostUpdate={props.hostUpdate}
                   remoteAccessStatus={ctrl.remoteAccess.status()}
                   onOpenRemoteAccess={ctrl.openRemoteAccess}
                   onDiagnostics={ctrl.openDiagnostics}

@@ -181,6 +181,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
         current={deps.appUpdates.current}
         shell={deps.appUpdates.shell}
         serverUpdateVersion={deps.appUpdates.serverUpdateVersion()}
+        hostUpdate={deps.appUpdates.hostUpdate()}
         connected={deps.primaryConnected}
         isMobile={deps.isMobile}
         entryPage={deps.entryPage?.tab === "hosts" ? deps.entryPage.page : null}

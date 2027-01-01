@@ -229,6 +229,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
       <SidebarUpdateCard
         floating
         notice={appUpdates.notice()}
+        hostUpdate={appUpdates.hostUpdate()}
         shell={appUpdates.shell}
         feedback={props.updateFeedback}
         whatsNew={props.postUpdateNotes}

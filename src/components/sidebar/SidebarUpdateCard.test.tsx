@@ -7,6 +7,7 @@ import {
   type AppUpdateNotice,
   type ManualCheckFeedback,
 } from "../../lib/platform/appUpdateState";
+import type { HostUpdateView } from "../../lib/platform/hostUpdates";
 import { CHANGELOG_URL, type ReleaseMetadata } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { SidebarUpdateCard, type SidebarUpdateCardProps } from "./SidebarUpdateCard";
@@ -64,6 +65,56 @@ const button = (label: string) =>
   );
 
 describe("SidebarUpdateCard", () => {
+  it("arms interruption, disarms on Escape or a work change, and keeps cancellation direct", () => {
+    const act = vi.fn(async () => {});
+    const [agents, setAgents] = createSignal(2);
+    const update = (): HostUpdateView => ({
+      phase: "waiting",
+      version: "0.7.0",
+      failed: false,
+      error: null,
+      sending: false,
+      work: {
+        activeAgents: agents(),
+        activeWorkflows: 1,
+        activeSchedules: 0,
+        activeSwarms: 0,
+        incompatibleTerminals: 0,
+        blocking: true,
+      },
+      act,
+      refresh: vi.fn(),
+      reload: vi.fn(),
+    });
+    dispose = render(
+      () => <SidebarUpdateCard shell={null} notice="release-available" hostUpdate={update()} />,
+      host,
+    );
+    const interrupt = () => host.querySelector<HTMLButtonElement>("[data-arm]")!;
+    interrupt().focus();
+    interrupt().click();
+    flushSync();
+    expect(interrupt().dataset.armed).toBe("true");
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    flushSync();
+    expect(interrupt().dataset.armed).toBeUndefined();
+    interrupt().click();
+    flushSync();
+    setAgents(3);
+    flushSync();
+    expect(interrupt().dataset.armed).toBeUndefined();
+    expect(act).not.toHaveBeenCalled();
+    interrupt().click();
+    flushSync();
+    interrupt().click();
+    flushSync();
+    expect(act).toHaveBeenCalledExactlyOnceWith("apply-now");
+    button("Cancel")!.click();
+    expect(act).toHaveBeenLastCalledWith("cancel");
+  });
+
   it("renders nothing when idle and announces transient checking, up-to-date, and error states", () => {
     const onRetryCheck = vi.fn();
     const onDismissError = vi.fn();

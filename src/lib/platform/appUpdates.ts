@@ -1,4 +1,5 @@
 import type { StoreAccessors } from "../storeAccessors";
+import { createHostUpdates } from "./hostUpdates";
 import { isLoopbackHost } from "./devServer";
 import { errorText } from "../errorText";
 import { createMemo, createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
@@ -49,6 +50,7 @@ export type { ManualCheckFeedback } from "./appUpdateState";
 export const BACKGROUND_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 export const BACKGROUND_POLL_INTERVAL_MS = 30 * 60 * 1000;
 export const UP_TO_DATE_CLEAR_MS = 3000;
+const HOST_NOTICE = "release-available";
 
 interface UpdateFetchOptions {
   priority?: EdgeFetchPriority | undefined;
@@ -102,6 +104,7 @@ interface AppUpdatesOptions {
   shell: NativeShell | null;
   autoCheck: boolean;
   hostname?: string;
+  hostFetcher?: EdgeFetcher;
   fetchManifest?: ((options?: UpdateFetchOptions) => Promise<BundleManifest>) | undefined;
   fetchRelease?:
     | ((force: boolean, options?: UpdateFetchOptions) => Promise<ReleaseCheck>)
@@ -242,7 +245,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       notice:
         active.find(
           (notice) =>
-            (notice !== "release-available" || localHost) &&
+            (notice !== HOST_NOTICE || localHost) &&
             !isNoticeDismissed(notice, dismissed, versions),
         ) ?? null,
       versions,
@@ -288,6 +291,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const }),
     );
+    if (hostUpdates && !signal.aborted && seq === releaseSeq) await hostUpdates.refresh();
     return () => {
       if (force) manualReleasePending--;
       if (signal.aborted || seq !== releaseSeq) return;
@@ -451,8 +455,35 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     reloading = false;
   };
 
+  const hostUpdates =
+    localHost && (options.hostFetcher || typeof window !== "undefined")
+      ? createHostUpdates({
+          signal,
+          fetcher: options.hostFetcher,
+          offered: () => view().serverUpdateVersion,
+          ready: () =>
+            bundleChannel().kind === "update-ready" ? (hostManifest()?.appVersion ?? null) : null,
+          checkManifest: async () => {
+            const outcome = await request(true);
+            apply(outcome, false);
+            return "manifest" in outcome && outcome.manifest.bundleId !== options.current.bundleId;
+          },
+          reload,
+        })
+      : null;
+  const notice = () => {
+    const pending = hostUpdates?.pending();
+    if (
+      pending &&
+      (pending.state !== "failed" || pending.targetVersion !== dismissed().releaseVersion)
+    )
+      return HOST_NOTICE;
+    return view().notice;
+  };
+
   const checkManifestNow = async () => {
     if (!options.autoCheck) return;
+    void hostUpdates?.refresh();
     apply(await request(true), false);
   };
 
@@ -486,8 +517,9 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     nativeFailed,
     nativeError,
     dismissedNativeVersion,
-    notice: () => view().notice,
-    offerKey: () => resolveOfferKey(view().notice, view().versions),
+    hostUpdate: () => hostUpdates?.view() ?? null,
+    notice,
+    offerKey: () => resolveOfferKey(notice(), view().versions),
     checkNow,
     checkInBackground,
     checkManifestNow,
@@ -496,8 +528,12 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     relaunchApp,
     dismiss: () => {
       dismissSeq++;
-      const { notice, versions } = currentView();
-      if (notice) updateDismissed((prev) => dismissNoticeInState(prev, notice, versions));
+      const active = notice();
+      const versions = currentView().versions;
+      if (active === HOST_NOTICE && hostUpdates?.pending()) {
+        versions.releaseVersion = hostUpdates.pending()?.targetVersion ?? versions.releaseVersion;
+      }
+      if (active) updateDismissed((prev) => dismissNoticeInState(prev, active, versions));
     },
     reload,
   };

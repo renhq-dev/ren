@@ -1,3 +1,4 @@
+import { HostUpdateCard } from "./HostUpdateCard";
 import { createMemo, Show } from "solid-js";
 import ArrowUpCircle from "@lucide/solid/icons/circle-arrow-up";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
@@ -14,6 +15,7 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { requestName } from "../../lib/interaction/namePrompt";
 import { createServerMode } from "../../lib/daemon/reachability";
 import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdateState";
+import type { HostUpdateView } from "../../lib/platform/hostUpdates";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import { changelogUrlForVersion } from "../../lib/platform/changelog";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
@@ -114,12 +116,15 @@ interface PrimaryHostCardProps {
   current: BundleManifest;
   shell: NativeShell | null;
   serverUpdateVersion: string | null;
+  hostUpdate?: HostUpdateView | null | undefined;
   remoteAccessStatus?: RemoteAccessStatus | null;
   onOpenRemoteAccess?: () => void;
   onDiagnostics: (text: string) => void;
 }
 
 export function PrimaryHostCard(props: PrimaryHostCardProps) {
+  const hostUpdate = createMemo(() => props.hostUpdate);
+  const commandVersion = createMemo(() => (hostUpdate() ? null : props.serverUpdateVersion));
   const serverMode = createServerMode(() => props.connected);
   const summary = () => props.store?.summary() ?? null;
   const hostname = createMemo(() => props.host?.hostname || summary()?.hostname);
@@ -308,7 +313,14 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
         </Button>
       </div>
-      <Show when={props.serverUpdateVersion}>
+      <Show when={hostUpdate()}>
+        {(update) => (
+          <div class={list.row}>
+            <HostUpdateCard update={update()} />
+          </div>
+        )}
+      </Show>
+      <Show when={commandVersion()}>
         {(version) => (
           <div class={list.row}>
             <span class={styles.glyph}>
@@ -377,6 +389,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
       <HostSystemActions
         store={activeStore()}
         hostKey="primary"
+        disabled={hostUpdate()?.phase === "applying"}
         onRestart={onRestart()}
         restartTooltip={restartTooltip()}
         onDiagnostics={props.onDiagnostics}
