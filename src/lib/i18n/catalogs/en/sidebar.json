@@ -13,7 +13,7 @@
       }
     }
   },
-  "sidebar.folder.confirmDelete": "Delete (keeps threads)",
+  "sidebar.folder.confirmDelete": "Confirm delete (keeps threads)",
   "sidebar.folder.delete": "Delete folder",
   "sidebar.folder.empty": "No threads",
   "sidebar.folder.moveDown": "Move down",
@@ -50,7 +50,7 @@
   "sidebar.sort.listLabel": "Sort threads",
   "sidebar.sort.name": "Name (A–Z)",
   "sidebar.sort.recent": "Recent",
-  "sidebar.store.saveFailed": "Couldn't save that change. Try again.",
+  "sidebar.store.saveFailed": "Couldn't save that change. Retry.",
   "sidebar.thread.actions": "Thread actions",
   "sidebar.thread.actionsFor": {
     "message": "Actions for {name}",
@@ -133,7 +133,7 @@
   "sidebar.update.dismissUpdate": "Dismiss update",
   "sidebar.update.dismissWhatsNew": "Dismiss what's new",
   "sidebar.update.downloading": "Downloading…",
-  "sidebar.update.releaseNotes": "Release notes",
+  "sidebar.update.releaseNotes": "What's new",
   "sidebar.update.upToDate": "Up to date",
   "sidebar.update.updatedToVersion": {
     "message": "Updated to v{version}",

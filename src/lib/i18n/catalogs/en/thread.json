@@ -43,9 +43,9 @@
   "thread.archiveWarning.removeProject.title": "Remove project",
   "thread.archiveWarning.removeProject.warningsLabel": "Remove project warnings",
   "thread.archiveWarning.warningsListLabel": "Warnings",
-  "thread.heartbeat.confirmDelete": "Delete heartbeat",
+  "thread.heartbeat.confirmDelete": "Confirm delete",
   "thread.heartbeat.confirmDeleteTarget": {
-    "message": "Delete heartbeat {label}",
+    "message": "Confirm delete heartbeat {label}",
     "description": "Accessible label when the delete heartbeat button is armed",
     "placeholders": {
       "label": {

@@ -59,13 +59,13 @@
   "settings.apiKey.useApiKey": "Use API key",
   "settings.apiKey.useApiKeyConfirmTitle": "Use API key?",
   "settings.autoModel.auto": "Auto",
-  "settings.autoModel.chooseModel": "Choose a model to turn this on",
+  "settings.autoModel.chooseModel": "Choose a model to turn this on.",
   "settings.autoModel.fastestAvailable": "Fastest available",
   "settings.autoModel.noFastModel": "No fast model installed",
   "settings.autoModel.noneAvailable": "None available",
-  "settings.autoModel.noneRightNow": "No model available right now",
+  "settings.autoModel.noneRightNow": "No model available right now.",
   "settings.autoModel.using": {
-    "message": "Auto is using {target}",
+    "message": "Auto is using {target}.",
     "description": "Status line showing which model Auto mode currently selects",
     "placeholders": {
       "target": {
@@ -76,7 +76,7 @@
   },
   "settings.autoModel.usingRich": {
     "rich": true,
-    "message": "Auto is using <target>model</target>",
+    "message": "Auto is using <target>model</target>.",
     "description": "Hint showing which model Auto mode currently selects, with an inline model badge",
     "slots": {
       "target": "Inline TargetLabel component showing the active harness and model"
@@ -146,15 +146,15 @@
       }
     }
   },
-  "settings.dictation.engine.geminiLoadingNote": "Gemini is available once voice settings load",
+  "settings.dictation.engine.geminiLoadingNote": "Gemini is available once dictation settings load.",
   "settings.dictation.engine.geminiNote": "Streams words as you speak and handles code and technical terms much better than local models. Needs a Gemini API key.",
   "settings.dictation.engine.hostNote": "Runs offline on the primary host after you finish speaking. Private, no API key needed.",
-  "settings.dictation.engine.offNote": "No microphone in the composer",
+  "settings.dictation.engine.offNote": "Hides the microphone in the composer.",
   "settings.dictation.engineLabel": "Engine",
   "settings.dictation.gemini.addCredit": "Add credit",
   "settings.dictation.gemini.advanced": "Advanced",
   "settings.dictation.gemini.apiKeyLabel": "API key",
-  "settings.dictation.gemini.getKeyLink": "Get a key in Google AI Studio",
+  "settings.dictation.gemini.getKeyLink": "Create a key in Google AI Studio",
   "settings.dictation.gemini.guidanceNoFallback": "Billed through Google AI Studio. Host dictation is off, so dictation won't work while no key is saved or if credit runs out.",
   "settings.dictation.gemini.guidanceWithFallback": {
     "message": "Billed through Google AI Studio. Falls back to {hostEngine} while no key is saved or if credit runs out.",
@@ -166,9 +166,9 @@
       }
     }
   },
-  "settings.dictation.gemini.noKeyDisabled": "No key yet, and host dictation is off, so dictation won't work",
+  "settings.dictation.gemini.noKeyDisabled": "No key yet, and host dictation is off, so dictation won't work.",
   "settings.dictation.gemini.noKeyFallback": {
-    "message": "No key yet, so dictation uses {hostEngine}",
+    "message": "No key yet, so dictation uses {hostEngine}.",
     "description": "Status warning when Gemini dictation is selected without a key while host fallback is on",
     "placeholders": {
       "hostEngine": {
@@ -178,7 +178,7 @@
     }
   },
   "settings.dictation.gemini.outOfCredit": {
-    "message": "This key is out of credit, so dictation uses {hostEngine}",
+    "message": "This key is out of credit, so dictation uses {hostEngine}.",
     "description": "Status warning when the Gemini dictation API key is out of credit while host fallback is on",
     "placeholders": {
       "hostEngine": {
@@ -187,11 +187,11 @@
       }
     }
   },
-  "settings.dictation.gemini.outOfCreditDisabled": "This key is out of credit, and host dictation is off, so dictation won't work",
+  "settings.dictation.gemini.outOfCreditDisabled": "This key is out of credit, and host dictation is off, so dictation won't work.",
   "settings.dictation.gemini.pasteKeyPlaceholder": "Paste an API key",
   "settings.dictation.gemini.replaceKeyPlaceholder": "Type a new key to replace it",
   "settings.dictation.gemini.test": "Test",
-  "settings.dictation.gemini.testNote": "Checks the key and model without recording",
+  "settings.dictation.gemini.testNote": "Checks the key and model without recording.",
   "settings.dictation.gemini.testPassed": {
     "message": "Connected to {model} in {ms} ms",
     "description": "Success status after testing the Gemini dictation key and model",
@@ -207,7 +207,7 @@
     }
   },
   "settings.dictation.loadVoiceFailed": {
-    "message": "Couldn't load voice settings. {error}",
+    "message": "Couldn't load dictation settings. {error}",
     "description": "Error banner when loading voice dictation configuration fails",
     "placeholders": {
       "error": {
@@ -217,7 +217,7 @@
     }
   },
   "settings.dictation.loading": "Loading voice dictation",
-  "settings.dictation.loadsOffline": "Voice dictation loads once connected",
+  "settings.dictation.loadsOffline": "Voice dictation loads once connected.",
   "settings.dictation.modelDownloading": {
     "message": "{size}, {percent}% downloaded",
     "description": "Subtitle for a local speech model currently downloading",
@@ -278,13 +278,13 @@
   "settings.fields.permissions": "Permissions",
   "settings.fields.reasoning": "Reasoning",
   "settings.general.dictation.subtitle": "Transcribe speech into the composer",
-  "settings.general.hostPrefsOffline": "Host preferences load once connected",
+  "settings.general.hostPrefsOffline": "Host preferences load once connected.",
   "settings.general.language.nativeIos": "Change in iOS Settings › ren › Language",
   "settings.general.language.nativeMacos": "Change in System Settings › General › Language & Region",
   "settings.general.language.subtitle": "Menus, labels, and date formats",
   "settings.general.language.system": "System language",
   "settings.general.loadingHostPrefs": "Loading host preferences",
-  "settings.general.section.readingAndInput": "Reading & input",
+  "settings.general.section.readingAndInput": "Reading and input",
   "settings.general.section.threadAssistance": "Thread assistance",
   "settings.general.surface.black": "Black",
   "settings.general.surface.slate": "Slate",
@@ -393,7 +393,7 @@
   "settings.harnesses.accounts.invalidValue": "Enter a valid value for each variable.",
   "settings.harnesses.accounts.key": "Key",
   "settings.harnesses.accounts.links": {
-    "message": "Link {file}, skills, and rules from {directory}",
+    "message": "Link {file}, skills, and instructions from {directory}",
     "description": "Shared files in the default directory",
     "placeholders": {
       "file": {
@@ -471,7 +471,7 @@
   "settings.harnesses.allInstalled": "No other harnesses to add",
   "settings.harnesses.copiedDiagnostic": "Copied diagnostic",
   "settings.harnesses.copyDiagnostic": "Copy diagnostic",
-  "settings.harnesses.copyDiagnosticFailed": "Couldn't copy the diagnostic. Try again.",
+  "settings.harnesses.copyDiagnosticFailed": "Couldn't copy the diagnostic. Retry.",
   "settings.harnesses.createProfilePrompt": {
     "rich": true,
     "message": "Reuse a model and permissions? <action>Create a profile</action>",
@@ -701,7 +701,7 @@
   "settings.hosts.loadingDetails": "Loading host details",
   "settings.hosts.loadingRemote": "Loading remote hosts",
   "settings.hosts.notReady": "Not ready",
-  "settings.hosts.primaryLead": "Choose which host’s folders and pins appear in your sidebar. Threads stay on the host where they started.",
+  "settings.hosts.primaryLead": "Choose which host's folders and pins appear in the left sidebar. Threads stay on the host where they started.",
   "settings.hosts.primaryStatus.dev": {
     "message": "Dev on {host}",
     "description": "Primary host status line when running in development mode",
@@ -775,7 +775,7 @@
   },
   "settings.hosts.remoteEmpty": "No remote hosts yet",
   "settings.hosts.remoteFirst": "Remote hosts first, primary host last",
-  "settings.hosts.remoteOffline": "Reconnect to the primary host to manage remote hosts",
+  "settings.hosts.remoteOffline": "Reconnect to the primary host to manage remote hosts.",
   "settings.hosts.removeFailed": "Couldn't remove the host.",
   "settings.hosts.removeWarning": "Disconnects it from the primary host. Threads and projects on that host stay intact.",
   "settings.hosts.rename": "Rename host",
@@ -818,12 +818,12 @@
       }
     }
   },
-  "settings.hosts.sidebar.active": "Primary host manages sidebar folders for remote threads",
+  "settings.hosts.sidebar.active": "Primary host manages left sidebar folders for remote threads",
   "settings.hosts.sidebar.inbound": "Managed by a remote host",
   "settings.hosts.sidebar.inboundOffline": "Managing host is offline",
-  "settings.hosts.sidebar.off": "Remote host keeps its own sidebar folders",
-  "settings.hosts.sidebar.title": "Manage sidebar folders",
-  "settings.hosts.sidebar.useLocal": "Use local sidebar",
+  "settings.hosts.sidebar.off": "Remote host keeps its own left sidebar folders",
+  "settings.hosts.sidebar.title": "Manage left sidebar folders",
+  "settings.hosts.sidebar.useLocal": "Manage left sidebar locally",
   "settings.hosts.sidebar.waiting": "Waiting for the remote host to connect and accept control",
   "settings.hosts.tailscale": "Tailscale",
   "settings.hosts.thisMac": "This Mac",
@@ -1028,7 +1028,7 @@
   "settings.profiles.editor.instructionsPlaceholder": "Review only. Don't edit files, and list the most serious problems first.",
   "settings.profiles.editor.namePlaceholder": "Opus Extra",
   "settings.profiles.editor.nameRequired": "Enter a profile name.",
-  "settings.profiles.editor.notesHint": "Shown in the profile picker and to threads spawning subagents",
+  "settings.profiles.editor.notesHint": "Shown in the profile picker and to threads spawning subagents.",
   "settings.profiles.editor.notesLabel": "Notes",
   "settings.profiles.editor.notesPlaceholder": "When to use this profile…",
   "settings.profiles.editor.optionsLoadFailed": {
@@ -1135,7 +1135,7 @@
   },
   "settings.projects.section.git": "Git",
   "settings.projects.section.newThreads": "New threads",
-  "settings.promptPredictions.autoHint": "Auto prefers the fastest available model",
+  "settings.promptPredictions.autoHint": "Auto prefers the fastest available model.",
   "settings.promptPredictions.loading": "Loading prompt predictions",
   "settings.promptPredictions.title": "Prompt predictions",
   "settings.promptPredictions.toggleSubtitle": "Predicts follow-ups in the composer while you read",
@@ -1287,7 +1287,7 @@
   "settings.remoteAccess.tailscaleStep2Detail": "Tailscale gives ren a secure address and renews its certificate.",
   "settings.remoteAccess.tailscaleStep2Title": "Automatic HTTPS",
   "settings.remoteAccess.title": "Remote access",
-  "settings.remoteAccess.viewOnly.subtitle": "To change remote access, open ren on the primary host.",
+  "settings.remoteAccess.viewOnly.subtitle": "To change remote access, open ren on the primary host",
   "settings.remoteAccess.viewOnly.title": "Connected from another device",
   "settings.schedules.alreadyBusy": "Already busy",
   "settings.schedules.alreadySaving": "Already saving",
@@ -1344,7 +1344,7 @@
   "settings.schedules.notFound": "Schedule not found",
   "settings.schedules.readSavedFailed": "Couldn't read the saved schedule.",
   "settings.skills.confirmDeleteAria": {
-    "message": "Delete edits and turn off {name}",
+    "message": "Confirm delete edits and turn off {name}",
     "description": "Accessible label for confirming deletion of a customized built-in skill",
     "placeholders": {
       "name": {
@@ -1353,7 +1353,7 @@
       }
     }
   },
-  "settings.skills.confirmDeleteEdits": "Delete edits",
+  "settings.skills.confirmDeleteEdits": "Confirm delete edits",
   "settings.skills.confirmReplace": "Confirm replace",
   "settings.skills.confirmReplaceAria": {
     "message": "Confirm replace, {name}. Replaces your copy.",

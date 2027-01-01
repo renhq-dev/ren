@@ -12,7 +12,7 @@ export const STARTUP_CATALOGS: Readonly<
     "startup.details": "Technical details",
     "startup.reload": "Reload ren",
     "startup.retry": "Retry",
-    "startup.somethingWentWrong": "Something went wrong.",
+    "startup.somethingWentWrong": "Something went wrong",
     "startup.splash.ariaLabel": "Loading ren",
   },
   ja: {

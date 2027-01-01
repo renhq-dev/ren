@@ -386,7 +386,7 @@ describe("activeWork", () => {
     } as RenAgentBackgroundWorkItem;
     expect(stopConfirmKey({ ...bg })).toBe(stopConfirmKey(bg));
     expect(stopConfirmKey({ ...bg, stopToken: "tok-2" })).not.toBe(stopConfirmKey(bg));
-    expect(formatStopConfirmLabel(bg)).toBe("Stop flake-patrol-1h?");
+    expect(formatStopConfirmLabel(bg)).toBe("Confirm stop flake-patrol-1h");
 
     expect([
       formatTokenCount(850),

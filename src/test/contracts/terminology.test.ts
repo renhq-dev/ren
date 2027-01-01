@@ -1,15 +1,16 @@
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { allCopy, collectCopy, type Copy } from "./copyCorpus";
+import {
+  englishCatalogCopy,
+  extractCatalogEntries,
+  type CatalogCopyEntry,
+} from "./lib/catalogCopy";
 import { THREAD_STATUS_KEYS } from "../../lib/daemon/threads";
 import { catalog as enCatalog } from "virtual:ren-i18n/en";
 
-const EN_CATALOG_DIR = path.resolve(import.meta.dirname, "../../lib/i18n/catalogs/en");
-
 const BANNED: readonly [term: RegExp, use: string][] = [
   [/\bagents?\b/i, "Thread, or Subagent"],
-  [/\bconversations?\b/i, "Thread"],
+  [/\b(conversations?|chats?)\b/i, "Thread or messages"],
   [/\b(child|children|parents?)\b/i, "Subagent, or Back to <title>"],
   [/\bproviders?\b/i, "Harness"],
   [/\befforts?\b/i, "Reasoning"],
@@ -32,7 +33,10 @@ const BANNED: readonly [term: RegExp, use: string][] = [
   ],
   [/^details$/i, "Right sidebar (or a specific noun)"],
   [/\bfocus\s+message\b/i, "Focus composer"],
-  [/\b(grouped\s+by|moves\s+up\s+a)\s+folder\b/i, "Directory (for filesystem paths)"],
+  [
+    /\b(grouped\s+by|moves\s+up\s+a|shares\s+this|same|containing|config|root|working|project|clone|file)\s+folders?\b|\bfolder paths?\b/i,
+    "Directory (for filesystem paths)",
+  ],
   [
     /\b(apply|applying)\s+updated\s+settings\b/i,
     "Send with new settings, Updating settings…, or New settings on next message",
@@ -43,10 +47,10 @@ const BANNED: readonly [term: RegExp, use: string][] = [
   [/\b(AMOLED|Amoled)\b/, "Black"],
   [/\bcommand\s+palette\b/i, "Quick switcher"],
   [/\bghost\s+text\b/i, "Suggested reply"],
-  [
-    /\b(toggle|open|close|resize)\s+sidebar\b/i,
-    "Toggle/Open/Close/Resize left sidebar or right sidebar",
-  ],
+  [/(?<!\bleft |\bright )\bsidebars?\b/i, "Left sidebar or Right sidebar"],
+  [/\bvoice\s+settings\b/i, "Dictation settings"],
+  [/\bren\s+hosts?\b/i, "ren server or Host"],
+  [/\bscheduled\s+jobs?\b/i, "Schedule"],
   [/\bweb servers?\b/i, "ren server, or Host"],
   [/\blocal servers?\b/i, "ren server, or Host"],
   [/\bdaemons?\b/i, "ren server, Host, or Background service"],
@@ -94,74 +98,37 @@ const ALLOWED_CATALOG: readonly { file: string; key: string; text: string; reaso
   },
 ];
 
-interface CatalogCopyEntry {
-  readonly file: string;
-  readonly key: string;
-  readonly text: string;
-}
-
-function stripRichTags(text: string): string {
-  return text.replace(/<\/?[a-z][a-zA-Z0-9_]*>/g, "");
-}
-
-function extractCatalogEntries(file: string, parsed: Record<string, unknown>): CatalogCopyEntry[] {
-  const entries: CatalogCopyEntry[] = [];
-  for (const [key, raw] of Object.entries(parsed)) {
-    if (typeof raw === "string") {
-      entries.push({ file, key, text: stripRichTags(raw) });
-      continue;
-    }
-    if (!raw || typeof raw !== "object") continue;
-    const record = raw as Record<string, unknown>;
-    if (typeof record.message === "string") {
-      entries.push({ file, key, text: stripRichTags(record.message) });
-    }
-    if (record.plural && typeof record.plural === "object") {
-      for (const [branch, text] of Object.entries(record.plural as Record<string, unknown>)) {
-        if (typeof text === "string") {
-          entries.push({ file, key: `${key}[${branch}]`, text: stripRichTags(text) });
-        }
-      }
-    }
-  }
-  return entries;
-}
-
-const englishCatalogCopy: readonly CatalogCopyEntry[] = readdirSync(EN_CATALOG_DIR)
-  .filter((name) => name.endsWith(".json"))
-  .sort((a, b) => a.localeCompare(b))
-  .flatMap((name) => {
-    const file = `src/lib/i18n/catalogs/en/${name}`;
-    const parsed = JSON.parse(readFileSync(path.join(EN_CATALOG_DIR, name), "utf8")) as Record<
-      string,
-      unknown
-    >;
-    return extractCatalogEntries(file, parsed);
-  });
-
 const findLeaks = (copy: readonly Pick<Copy, "text" | "line">[]) =>
   copy.flatMap(({ text, line }) =>
     BANNED.filter(([term]) => term.test(text)).map(([, use]) => ({ text, line, use })),
   );
 
+const CATALOG_TERMS: readonly [key: RegExp, term: RegExp, use: string][] = [
+  [
+    /^(git|locations|threads\.actions\.forkDetail|composer\.location|timeline\.preview|ui\.locationForm|settings\.projects)\./,
+    /\bfolders?\b/i,
+    "Directory",
+  ],
+  [/^timeline\.workflow\./, /\bsteps?\b/i, "Stage or Subagent"],
+  [/^ui\.mediaViewer\./, /\bpreviews?\b/i, "Media viewer"],
+  [
+    /^(whatsNew|sidebar\.update|ui\.releaseNotes|platform\.updates)\./,
+    /\brelease notes\b/i,
+    "What's new",
+  ],
+  [/^settings\.harnesses\./, /\brules\b/i, "Instructions"],
+];
+
 const findCatalogLeaks = (entries: readonly CatalogCopyEntry[]) =>
   entries.flatMap(({ file, key, text }) =>
     ALLOWED_CATALOG.some((entry) => entry.file === file && entry.key === key && entry.text === text)
       ? []
-      : BANNED.filter(([term]) => term.test(text)).map(
-          ([, use]) => `${file} (${key}) ${JSON.stringify(text)}, use ${use}`,
-        ),
-  );
-
-const BANNED_PUNCTUATION = /[·•—]|\.\.\./;
-
-const findCatalogPunctuationLeaks = (entries: readonly CatalogCopyEntry[]) =>
-  entries.flatMap(({ file, key, text }) =>
-    BANNED_PUNCTUATION.test(text)
-      ? [
-          `${file} (${key}) ${JSON.stringify(text)} uses disallowed punctuation (no mid dots, bullets, em dashes, or ...)`,
-        ]
-      : [],
+      : [
+          ...BANNED.filter(([term]) => term.test(text)).map(([, use]) => use),
+          ...CATALOG_TERMS.filter(([scope, term]) => scope.test(key) && term.test(text)).map(
+            ([, , use]) => use,
+          ),
+        ].map((use) => `${file} (${key}) ${JSON.stringify(text)}, use ${use}`),
   );
 
 const isAllowed = (file: string, text: string) =>
@@ -227,20 +194,42 @@ describe("user-facing terminology", () => {
     ]);
   });
 
-  it("enforces docs/TERMINOLOGY.md punctuation rules on English i18n catalogs", () => {
-    expect(
-      findCatalogPunctuationLeaks(englishCatalogCopy),
-      "Use en dashes (–) and real ellipses (…) instead of mid dots (·), bullets (•), em dashes (—), or three periods (...)",
-    ).toEqual([]);
+  it.each([
+    ["settings.audio", "Read voice settings", "Read dictation settings"],
+    ["platform.install", "Downloading ren host", "Downloading ren server"],
+    ["platform.install", "ren hosts", "Remote hosts"],
+    ["platform.updates.count", "1 scheduled job", "1 schedule"],
+    ["platform.updates.count", "2 scheduled jobs", "2 schedules"],
+    ["threads.actions.forkDetail.turn", "Copy this chat", "Copy these messages"],
+    ["thread.title", "Recent chats", "Recent threads"],
+    ["interaction.row", "Click a sidebar row", "Click a left sidebar row"],
+    ["timeline.tool", "Reading sidebar", "Reading right sidebar"],
+    ["settings.hosts", "Manage sidebar folders", "Manage left sidebar folders"],
+    ["threads.actions.forkDetail.location", "Share a folder", "Share a directory"],
+    ["git.files", "In this folder", "In this directory"],
+    ["interaction.files", "Grouped by folder", "Grouped by directory"],
+    ["timeline.workflow.progress", "3 steps", "3 stages"],
+    ["ui.mediaViewer.label", "Video preview", "Media viewer"],
+    ["whatsNew.action", "Release notes", "What's new"],
+    ["settings.harnesses.share", "Share rules", "Share instructions"],
+  ])("rejects %s copy %j and accepts its replacement", (key, bad, good) => {
+    const leaks = (text: string) =>
+      findCatalogLeaks(extractCatalogEntries("planted.json", { [key]: text }));
+    expect(leaks(bad)).not.toEqual([]);
+    expect(leaks(good)).toEqual([]);
+  });
 
-    const planted = extractCatalogEntries("src/lib/i18n/catalogs/en/planted.json", {
-      "planted.middot": "Host · v1",
-      "planted.bullet": "Host • v1",
-      "planted.emdash": "Host — v1",
-      "planted.dots": "Loading...",
-      "planted.ok": "Host – v1…",
-    });
-    expect(findCatalogPunctuationLeaks(planted)).toHaveLength(4);
+  it("allows sidebar groups, file previews and timeline steps in their own contexts", () => {
+    expect(
+      findCatalogLeaks(
+        extractCatalogEntries("planted.json", {
+          "sidebar.folder.action": "New folder",
+          "timeline.preview.name": "File preview",
+          "timeline.steps.label": "Steps",
+          "interaction.resize": "Resize left or right sidebar",
+        }),
+      ),
+    ).toEqual([]);
   });
 
   it("names every thread status with the word its code uses", () => {

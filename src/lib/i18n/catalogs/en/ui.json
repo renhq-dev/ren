@@ -303,7 +303,7 @@
     "description": "Accessible label for a horizontally scrollable Markdown table container"
   },
   "ui.mediaViewer.closePreview": {
-    "message": "Close preview",
+    "message": "Close media viewer",
     "description": "Accessible label for the close button in the media viewer"
   },
   "ui.mediaViewer.failure.errorTitle": "Couldn't load the image",
@@ -314,12 +314,12 @@
   "ui.mediaViewer.failure.notFileTitle": "Not a file",
   "ui.mediaViewer.failure.offlineDetail": "The image loads after reconnecting.",
   "ui.mediaViewer.failure.offlineTitle": "Not connected",
-  "ui.mediaViewer.failure.tooLargeDetail": "Image previews stop at 8 MB.",
-  "ui.mediaViewer.failure.tooLargeTitle": "Too large to preview",
+  "ui.mediaViewer.failure.tooLargeDetail": "The media viewer supports images up to 8 MB.",
+  "ui.mediaViewer.failure.tooLargeTitle": "Image too large",
   "ui.mediaViewer.failure.unreadableDetail": "The format may not be supported, or the file may be damaged.",
   "ui.mediaViewer.failure.unreadableTitle": "Couldn't show the image",
   "ui.mediaViewer.imagePreview": {
-    "message": "Image preview",
+    "message": "Media viewer",
     "description": "Default dialog label for the media viewer when viewing an image without alt text"
   },
   "ui.mediaViewer.loadingImage": {
@@ -413,7 +413,7 @@
     "description": "Fallback accessible label for a video element without alt text"
   },
   "ui.mediaViewer.videoPreview": {
-    "message": "Video preview",
+    "message": "Media viewer",
     "description": "Default dialog label for the media viewer when viewing a video without alt text"
   },
   "ui.mediaViewer.zoomGroup": "Zoom",
@@ -457,7 +457,7 @@
     }
   },
   "ui.releaseNotes.regionLabel": {
-    "message": "Release notes",
+    "message": "What's new",
     "description": "Accessible region label for the scrollable release notes body"
   },
   "ui.reorder.moveDown": "Move down",

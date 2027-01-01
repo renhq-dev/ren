@@ -150,7 +150,7 @@ describe("ren_ underscore names", () => {
 
   it("describes sidebar tools with canonical Thread and Folder labels", () => {
     expect(describeDaemonTool(call("mcp__ren__get_sidebar"))).toMatchObject({
-      verbs: ["Read sidebar", "Reading sidebar"],
+      verbs: ["Read left sidebar", "Reading left sidebar"],
       icon: "catalog",
     });
     expect(

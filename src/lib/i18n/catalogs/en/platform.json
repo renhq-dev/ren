@@ -4,20 +4,20 @@
   "platform.host.checking": "Checking the latest signed release…",
   "platform.host.conflict": "A command already exists at ~/.local/bin/ren. Move it before retrying.",
   "platform.host.detail": "Install ren in the background. Work continues when you quit the app.",
-  "platform.host.downloading": "Downloading ren host…",
-  "platform.host.failed": "Couldn’t finish setup",
+  "platform.host.downloading": "Downloading ren server…",
+  "platform.host.failed": "Couldn't finish setup",
   "platform.host.installed": "Command-line tools installed",
-  "platform.host.installedDetail": "Run ren in Terminal. If it’s unavailable, add ~/.local/bin to your PATH.",
+  "platform.host.installedDetail": "Run ren in Terminal. If it's unavailable, add ~/.local/bin to your PATH.",
   "platform.host.managed": "Managed host",
   "platform.host.migrate": "Switch to managed host",
   "platform.host.settings": "Open System Settings",
   "platform.host.starting": "Starting the background service…",
   "platform.host.stopTerminal": "Stop ren up in Terminal, then retry.",
-  "platform.host.stopped": "The host isn’t running. Retry to start it.",
+  "platform.host.stopped": "ren server isn't running. Retry to start it.",
   "platform.host.switchDetail": "Replace the npm service and restart the host. Your threads and settings stay on this Mac.",
   "platform.host.tools": "Install command-line tools",
   "platform.host.toolsDetail": "Add the ren command to your local bin directory. It follows the active host version.",
-  "platform.host.verifying": "Verifying and unpacking ren host…",
+  "platform.host.verifying": "Verifying and unpacking ren server…",
   "platform.localServer.macOnly": {
     "message": "Only ren.app can attach to ren on this Mac.",
     "description": "Error shown if local server attachment is invoked outside the macOS native client"
@@ -137,7 +137,7 @@
     }
   },
   "platform.remoteAccess.outdated": {
-    "message": "ren server is older than ren client. Restart ren server on the primary host, then try again.",
+    "message": "ren server is older than ren client. Restart ren server on the primary host, then retry.",
     "description": "Error when the host does not support the current remote access API"
   },
   "platform.remoteAccess.unreachable": {
@@ -215,7 +215,7 @@
     "description": "Subtitle on the iOS host pairing setup screen"
   },
   "platform.setup.localDetail": {
-    "message": "Set up ren to work with files on this Mac.",
+    "message": "Set up ren to work with files on this Mac",
     "description": "Description of the local host choice on Mac"
   },
   "platform.setup.localHint": {
@@ -231,7 +231,7 @@
     "description": "Open the secure remote host pairing form"
   },
   "platform.setup.remoteDetail": {
-    "message": "Use an existing Mac or Linux host over HTTPS.",
+    "message": "Use an existing Mac or Linux host over HTTPS",
     "description": "Description of the remote host choice on Mac"
   },
   "platform.setup.stepDeviceDetail": {
@@ -297,7 +297,7 @@
     "description": "Primary action button to copy the ren server update command"
   },
   "platform.updates.actionInstallAndRestart": {
-    "message": "Install & restart",
+    "message": "Install and restart",
     "description": "Primary action button to download, install, and restart the native client"
   },
   "platform.updates.actionOpenSafari": {
@@ -309,7 +309,7 @@
     "description": "Manual TestFlight link in About on iOS"
   },
   "platform.updates.actionReleases": {
-    "message": "Open Releases ↗",
+    "message": "Open Releases",
     "description": "Action link to GitHub Releases"
   },
   "platform.updates.actionRestartApp": {
@@ -398,7 +398,7 @@
       }
     }
   },
-  "platform.updates.confirm": "Confirm",
+  "platform.updates.confirm": "Confirm update",
   "platform.updates.hostAvailable": {
     "message": "Host update available",
     "description": "Update indicator on the Settings button, Hosts tab and About result"
@@ -463,8 +463,8 @@
   "platform.updates.schedules": {
     "description": "Count of schedules that a host update would interrupt",
     "plural": {
-      "one": "{count} scheduled job",
-      "other": "{count} scheduled jobs"
+      "one": "{count} schedule",
+      "other": "{count} schedules"
     }
   },
   "platform.updates.serverUpdateTitle": {
@@ -532,7 +532,7 @@
   },
   "platform.updates.waitingTitle": "Updating when idle",
   "platform.updates.whenIdle": "Update when idle",
-  "platform.updates.workUnavailable": "Couldn’t check active work.",
+  "platform.updates.workUnavailable": "Couldn't check active work.",
   "platform.updates.workflows": {
     "description": "Count of workflows that a host update would interrupt",
     "plural": {

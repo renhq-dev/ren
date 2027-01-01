@@ -107,7 +107,7 @@ describe("WhatsNewDialog", () => {
 
     pending.resolve({ notes: NOTES });
     await vi.waitFor(() =>
-      expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(dialog.querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull(),
     );
     expect(onDisplayed).toHaveBeenCalledOnce();
 
@@ -178,7 +178,7 @@ describe("WhatsNewDialog", () => {
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     await vi.waitFor(() => expect(dialog.querySelector('[role="alert"]')).not.toBeNull());
-    expect(dialog.textContent).toContain("Couldn't load release notes");
+    expect(dialog.textContent).toContain("Couldn't load what's new");
     expect(onDisplayed).not.toHaveBeenCalled();
 
     const retryBtn = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -190,11 +190,11 @@ describe("WhatsNewDialog", () => {
     retryBtn.click();
 
     await vi.waitFor(() =>
-      expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(dialog.querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull(),
     );
     expect(onDisplayed).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(
-      dialog.querySelector('[role="region"][aria-label="Release notes"]'),
+      dialog.querySelector(`[role="region"][aria-label="What's new"]`),
     );
   });
 
@@ -317,7 +317,7 @@ describe("WhatsNewDialog", () => {
       await Promise.resolve();
       await Promise.resolve();
       flushSync();
-      expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
+      expect(dialog.querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull();
       expect(onDisplayed).not.toHaveBeenCalled();
 
       pointer(dialog, "pointerdown", 60, 220, 2);
@@ -413,7 +413,7 @@ describe("WhatsNewDialog", () => {
       container,
     );
 
-    expect(document.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
+    expect(document.querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull();
     expect(onDisplayed).toHaveBeenCalledOnce();
 
     setOpen(false);

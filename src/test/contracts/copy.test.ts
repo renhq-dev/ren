@@ -1,7 +1,56 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { allCopy } from "./copyCorpus";
+import { englishCatalogCopy, extractCatalogEntries } from "./lib/catalogCopy";
 import { isNode, lineAt, parseProgram, unwrapExpr, walk } from "../ast";
+
+const disallowedCopy = (text: string) =>
+  /[·•—’↗]|\.\.\.|\be\.g\.|\btry again\b/i.test(text) ||
+  /\s&\s/.test(text.replace("Language & Region", "")) ||
+  /^Loading(?: .*…|…)?$/.test(text);
+
+describe("English UI copy", () => {
+  it("checks catalog messages and visible source copy", () => {
+    expect(englishCatalogCopy.filter(({ text }) => disallowedCopy(text))).toEqual([]);
+    expect(allCopy.filter(({ text }) => text !== "—" && disallowedCopy(text))).toEqual([]);
+  });
+
+  it.each([
+    ["Host · v1", "Host – v1"],
+    ["Host • v1", "Host, v1"],
+    ["Host — v1", "Host – v1"],
+    ["Couldn’t connect", "Couldn't connect"],
+    ["Open Releases ↗", "Open Releases"],
+    ["Reading & input", "Reading and input"],
+    ["Global & layout", "Global and layout"],
+    ["Loading files...", "Loading files"],
+    ["Loading files…", "Loading files"],
+    ["Loading…", "Checking…"],
+    ["Try again", "Retry"],
+    ["e.g. ren", "For example: ren"],
+  ])("rejects %j and accepts %j", (bad, good) => {
+    expect(disallowedCopy(bad)).toBe(true);
+    expect(disallowedCopy(good)).toBe(false);
+  });
+
+  it("preserves ampersands in system settings names only", () => {
+    expect(disallowedCopy("Open Language & Region")).toBe(false);
+    expect(disallowedCopy("Language & Region & input")).toBe(true);
+  });
+
+  it("checks rich text and every plural form without scanning translation notes", () => {
+    const entries = extractCatalogEntries("planted.json", {
+      link: { message: "<link>Open ↗</link>", description: "Open ↗" },
+      count: { plural: { one: "1 file", other: "{count} files · {size}" } },
+      title: { message: "What's new", description: "What’s new" },
+    });
+    expect(entries.filter(({ text }) => disallowedCopy(text)).map(({ key }) => key)).toEqual([
+      "link",
+      "count[other]",
+    ]);
+  });
+});
 
 const SRC = path.resolve(import.meta.dirname, "../..");
 const RAW_ERROR =
@@ -47,7 +96,7 @@ const RAW_ERROR_ALLOWED: readonly { file: string; count: number; reason: string 
   {
     file: "src/lib/voice/voiceChoice.ts",
     count: 1,
-    reason: "ren's own server words the voice settings error",
+    reason: "ren's own server words the dictation settings error",
   },
   {
     file: "src/components/timeline/FileActions.tsx",

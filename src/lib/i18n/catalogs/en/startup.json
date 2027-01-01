@@ -28,7 +28,7 @@
     "description": "Button label to retry a failed startup operation"
   },
   "startup.somethingWentWrong": {
-    "message": "Something went wrong.",
+    "message": "Something went wrong",
     "description": "Heading shown inside the top-level error boundary"
   },
   "startup.splash.ariaLabel": {

@@ -340,7 +340,7 @@
   "timeline.preview.mode.source": "Source",
   "timeline.preview.movedOrDeleted": "It may have been moved or deleted.",
   "timeline.preview.noPreviewTitle": "No preview for this file",
-  "timeline.preview.notConnected": "Not connected.",
+  "timeline.preview.notConnected": "Not connected",
   "timeline.preview.notDirectoryDetail": "It may have been replaced by a file.",
   "timeline.preview.notDirectoryTitle": "Not a directory",
   "timeline.preview.notFileDetail": "This path is a directory or a special file.",
@@ -742,8 +742,8 @@
   "timeline.tool.verb.readActivity.running": "Reading activity",
   "timeline.tool.verb.readScheduleLogs.done": "Read schedule logs",
   "timeline.tool.verb.readScheduleLogs.running": "Reading schedule logs",
-  "timeline.tool.verb.readSidebar.done": "Read sidebar",
-  "timeline.tool.verb.readSidebar.running": "Reading sidebar",
+  "timeline.tool.verb.readSidebar.done": "Read left sidebar",
+  "timeline.tool.verb.readSidebar.running": "Reading left sidebar",
   "timeline.tool.verb.readVisualGuide.done": "Read visual guide",
   "timeline.tool.verb.readVisualGuide.running": "Reading visual guide",
   "timeline.tool.verb.renameFolder.done": "Renamed folder",
@@ -886,7 +886,7 @@
   "timeline.waiting.status.finished": "finished",
   "timeline.waiting.status.working": "working",
   "timeline.waiting.stopConfirm": {
-    "message": "Stop {label}?",
+    "message": "Confirm stop {label}",
     "description": "Armed confirmation label for stopping a background task",
     "placeholders": {
       "label": {
@@ -977,18 +977,18 @@
   "timeline.workflow.statusSentence.pending": "Pending",
   "timeline.workflow.resume": "Resume",
   "timeline.workflow.unavailable": "Workflow unavailable",
-  "timeline.workflow.loading": "Loading result…",
+  "timeline.workflow.loading": "Loading result",
   "timeline.workflow.rawResult": "Raw result",
   "timeline.workflow.saved": {
     "plural": {
-      "one": "{saved} of {count} step saved",
-      "other": "{saved} of {count} steps saved"
+      "one": "{saved} of {count} subagent result saved",
+      "other": "{saved} of {count} subagent results saved"
     },
-    "description": "Reusable workflow steps after an interruption, counted by total steps",
+    "description": "Saved subagent results after an interruption, counted by total subagent calls",
     "placeholders": {
       "saved": {
         "type": "number",
-        "description": "Number of saved steps"
+        "description": "Number of saved subagent results"
       }
     }
   },

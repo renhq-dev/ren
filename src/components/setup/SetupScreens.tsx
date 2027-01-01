@@ -13,6 +13,7 @@ import { clearCrashLog, formatCrashLog, readCrashLog } from "../../lib/platform/
 import type { MacSetupCommands } from "../../lib/platform/shellBridge";
 import type { MacFailure } from "../../lib/setup/setupController";
 import { CrashDetails } from "../shared/CrashDetails";
+import { ReleasesLabel } from "../shared/ReleasesLabel";
 import { Button } from "../ui/Button";
 import { BaseButton } from "../ui/BaseButton";
 import list from "../ui/SettingsList.module.css";
@@ -98,9 +99,9 @@ export function UpdateRequired(props: { server?: string | undefined; onChangeHos
               size="sm"
               onClick={() => openExternalUrl(server() ?? RELEASES_URL)}
             >
-              {server()
-                ? t("platform.updates.actionOpenSafari")
-                : t("platform.updates.actionReleases")}
+              <Show when={server()} fallback={<ReleasesLabel />}>
+                {t("platform.updates.actionOpenSafari")}
+              </Show>
             </Button>
             <Show when={server()}>
               <Button variant="secondary" size="sm" onClick={() => openExternalUrl(TESTFLIGHT_URL)}>
@@ -244,7 +245,9 @@ export function MacRecovery(props: {
               disabled={props.busy}
               onClick={() => (update() ? openExternalUrl(RELEASES_URL) : props.onRetry())}
             >
-              {update() ? t("platform.updates.actionReleases") : t("startup.retry")}
+              <Show when={update()} fallback={t("startup.retry")}>
+                <ReleasesLabel />
+              </Show>
             </Button>
             <Button
               variant="secondary"

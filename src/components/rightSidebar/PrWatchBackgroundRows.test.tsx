@@ -69,7 +69,7 @@ describe("PR watch Background rows", () => {
     button.click();
     flush();
     expect(stop).not.toHaveBeenCalled();
-    expect(button.getAttribute("aria-label")).toBe("Stop watching #10 PR 10?");
+    expect(button.getAttribute("aria-label")).toBe("Confirm stop watching #10 PR 10");
     expect(button.hasAttribute("data-tooltip")).toBe(false);
     button.click();
     expect(stop).toHaveBeenCalledWith("srv_peer", "pw_a", "https://github.com/acme/app/pull/10");

@@ -339,7 +339,7 @@ describe("multi-account harnesses", () => {
       disabled: true,
     });
     expect(describeAccountSignInAction({ kind: "not_signed_in", afterSignIn: true })).toMatchObject(
-      { again: false, label: "Try again" },
+      { again: false, label: "Retry" },
     );
   });
 

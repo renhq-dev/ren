@@ -18,11 +18,11 @@
     }
   },
   "interaction.shortcuts.group.composer": {
-    "message": "Composer, dictation & prompts",
+    "message": "Composer, dictation, and prompts",
     "description": "Keyboard shortcuts section heading for composer and dictation actions"
   },
   "interaction.shortcuts.group.global": {
-    "message": "Global & layout",
+    "message": "Global and layout",
     "description": "Keyboard shortcuts section heading for app-wide and layout actions"
   },
   "interaction.shortcuts.group.navigation": {
@@ -30,11 +30,11 @@
     "description": "Keyboard shortcuts section heading for moving between threads and subagents"
   },
   "interaction.shortcuts.group.overlays": {
-    "message": "Overlays, quick switcher & terminal",
+    "message": "Overlays, quick switcher, and terminal",
     "description": "Keyboard shortcuts section heading for modals, quick switcher, Git, and terminal"
   },
   "interaction.shortcuts.group.timeline": {
-    "message": "Timeline & search",
+    "message": "Timeline and search",
     "description": "Keyboard shortcuts section heading for timeline scrolling and in-thread search"
   },
   "interaction.shortcuts.joiner.or": {
@@ -103,11 +103,11 @@
   "interaction.shortcuts.row.peekOrOpenThreadLink.action": "Peek or open a thread link",
   "interaction.shortcuts.row.peekOrOpenThreadLink.subtitle": "In messages; Enter peeks, modifier+Enter opens",
   "interaction.shortcuts.row.peekThread.action": "Peek a thread",
-  "interaction.shortcuts.row.peekThread.subtitle": "Click a sidebar row that isn't open",
+  "interaction.shortcuts.row.peekThread.subtitle": "Click another thread in the left sidebar",
   "interaction.shortcuts.row.previousNextSubagent.action": "Previous or next subagent",
   "interaction.shortcuts.row.previousNextSubagent.subtitle": "Walks the active subagent tree, outside text fields",
   "interaction.shortcuts.row.previousNextThread.action": "Previous or next thread",
-  "interaction.shortcuts.row.previousNextThread.subtitle": "Walks the visible sidebar, outside text fields",
+  "interaction.shortcuts.row.previousNextThread.subtitle": "Moves through visible threads in the left sidebar, outside text fields",
   "interaction.shortcuts.row.quickSwitcher.action": "Quick switcher",
   "interaction.shortcuts.row.quickSwitcherNav.action": "Move, open, or close in the quick switcher",
   "interaction.shortcuts.row.quickSwitcherNav.subtitle": "PageUp and PageDown jump long lists; Tab moves between buttons",

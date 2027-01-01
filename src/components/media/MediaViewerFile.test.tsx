@@ -134,7 +134,7 @@ describe("MediaViewer for a linked file", () => {
 
   it.each([
     ["ENOENT: no such file or directory", "Image not found"],
-    ["File is too large to display", "Too large to preview"],
+    ["File is too large to display", "Image too large"],
     ["socket hang up", "Couldn't load the image"],
   ])("explains “%s” and loads the image on Retry", async (message, title) => {
     const readFile = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValue(png);
@@ -330,7 +330,7 @@ describe("MediaViewer for a linked file", () => {
     setImage({ src: "https://example.test/a.png", alt: "Shot" });
     expect(
       [...dialog()!.querySelectorAll("button")].map((el) => el.getAttribute("aria-label")),
-    ).toEqual(["Save image", "Close preview", "Zoom out", "Reset zoom, 100%", "Zoom in"]);
+    ).toEqual(["Save image", "Close media viewer", "Zoom out", "Reset zoom, 100%", "Zoom in"]);
   });
 });
 
@@ -457,16 +457,16 @@ describe("MediaViewer for a directory gallery", () => {
     await shown();
     finishLoading(0, 640, 480);
     await vi.waitFor(() => expect(isDisabled(button("Save image")!)).toBe(false));
-    expect(dialog()!.textContent).not.toContain("Too large to preview");
+    expect(dialog()!.textContent).not.toContain("Image too large");
 
     press("ArrowRight");
-    await vi.waitFor(() => expect(dialog()!.textContent).toContain("Too large to preview"));
+    await vi.waitFor(() => expect(dialog()!.textContent).toContain("Image too large"));
     expect(isDisabled(button("Save image")!)).toBe(true);
     expect(retry()).toBeDefined();
 
     swipe(-700);
     expect(counter()).toBe("3 / 3");
-    expect(dialog()!.textContent).not.toContain("Too large to preview");
+    expect(dialog()!.textContent).not.toContain("Image too large");
     press("ArrowLeft");
     expect(counter()).toBe("2 / 3");
     press("ArrowLeft");
@@ -480,7 +480,7 @@ describe("MediaViewer for a directory gallery", () => {
         return png;
       }),
     );
-    await vi.waitFor(() => expect(dialog()!.textContent).toContain("Too large to preview"));
+    await vi.waitFor(() => expect(dialog()!.textContent).toContain("Image too large"));
     retry().focus();
     const pressFocused = () => {
       document.activeElement!.dispatchEvent(

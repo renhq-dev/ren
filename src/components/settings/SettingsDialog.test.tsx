@@ -1219,7 +1219,7 @@ describe("SettingsDialog", () => {
     expect([crumbs(), title(), settings.open()]).toEqual([[], "About ren", true]);
     expect(dialog().querySelector("[data-whats-new]")).toBeNull();
     await vi.waitFor(() =>
-      expect(dialog().querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(dialog().querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull(),
     );
     expect(onWhatsNewViewed).toHaveBeenCalledOnce();
     expect(button("Done")).toBeUndefined();
@@ -1234,7 +1234,7 @@ describe("SettingsDialog", () => {
     expect([crumbs(), title(), mobile.settings.open()]).toEqual([["Settings"], "About ren", true]);
     expect(dialog().querySelector("[data-whats-new]")).toBeNull();
     await vi.waitFor(() =>
-      expect(dialog().querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(dialog().querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull(),
     );
     expect(onWhatsNewViewed).toHaveBeenCalledTimes(2);
 

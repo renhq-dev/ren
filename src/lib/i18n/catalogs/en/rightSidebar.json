@@ -345,7 +345,7 @@
   "rightSidebar.prWatch.endReason.merged": "merged",
   "rightSidebar.prWatch.endReason.replaced": "replaced by a newer watch",
   "rightSidebar.prWatch.endReason.stopped": "stopped",
-  "rightSidebar.prWatch.endReason.workflowFinished": "workflow finished",
+  "rightSidebar.prWatch.endReason.workflowFinished": "GitHub Actions run finished",
   "rightSidebar.prWatch.ended.plain": {
     "message": "Watch ended, {reason}",
     "description": "Label stating why a PR watch ended",
@@ -433,7 +433,7 @@
     }
   },
   "rightSidebar.prWatch.stopConfirm": {
-    "message": "Stop watching {label}?",
+    "message": "Confirm stop watching {label}",
     "description": "Confirmation accessible label when the stop-watching button is armed",
     "placeholders": {
       "label": {

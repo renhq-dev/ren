@@ -997,7 +997,7 @@ describe("ThreadList contract", () => {
       )!;
       delBtn.click();
       flushSync();
-      expect(delBtn.textContent).toContain("Delete (keeps threads)");
+      expect(delBtn.textContent).toContain("Confirm delete (keeps threads)");
       delBtn.click();
       flushSync();
       expect(deleted).toEqual(["f1"]);

@@ -573,7 +573,7 @@ describe("SidebarUpdateCard", () => {
     });
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("Download interrupted");
     expect(onInstallNative).not.toHaveBeenCalled();
-    button("Install & restart")!.click();
+    button("Install and restart")!.click();
     expect(onInstallNative).toHaveBeenCalledOnce();
     expect(onRelaunch).not.toHaveBeenCalled();
   });
@@ -623,7 +623,7 @@ describe("SidebarUpdateCard", () => {
     expect(host.textContent).toContain("Update the Mac app");
     button("Restart app")!.click();
     expect(onRelaunch).toHaveBeenCalledOnce();
-    button("Open Releases ↗")!.click();
+    button("Open Releases")!.click();
     expect(open).toHaveBeenCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
 
     const [nativeStatus, setNativeStatus] = createSignal<NativeUpdateStatus>({ status: "idle" });
@@ -646,7 +646,7 @@ describe("SidebarUpdateCard", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(
       "No newer app build is published yet.",
     );
-    button("Install & restart")!.click();
+    button("Install and restart")!.click();
     expect(onInstallNative).toHaveBeenCalledOnce();
 
     setNativeStatus({ status: "installing", version: "0.29.0" });
@@ -654,16 +654,16 @@ describe("SidebarUpdateCard", () => {
     setNativeBusy(true);
     flushSync();
     expect(host.textContent).toContain("Downloading…");
-    expect((button("Install & restart") as HTMLButtonElement).disabled).toBe(true);
-    expect((button("Open Releases ↗") as HTMLButtonElement).disabled).toBe(false);
+    expect((button("Install and restart") as HTMLButtonElement).disabled).toBe(true);
+    expect((button("Open Releases") as HTMLButtonElement).disabled).toBe(false);
 
     mount({
       notice: "native-update-required",
       shell: MAC_LEGACY_SHELL,
     });
-    expect(button("Install & restart")).toBeUndefined();
+    expect(button("Install and restart")).toBeUndefined();
     expect(button("Restart app")).toBeUndefined();
-    button("Open Releases ↗")!.click();
+    button("Open Releases")!.click();
     expect(open).toHaveBeenCalledTimes(4);
 
     mount({
@@ -673,7 +673,7 @@ describe("SidebarUpdateCard", () => {
     });
     expect(host.textContent).toContain("Mac app v0.29.0");
     expect(host.textContent).toContain("Threads keep running while the app restarts.");
-    button("Open Releases ↗")!.click();
+    button("Open Releases")!.click();
     expect(open).toHaveBeenLastCalledWith(RELEASES_URL, "_blank", "noopener,noreferrer");
     open.mockRestore();
   });
@@ -707,7 +707,7 @@ describe("SidebarUpdateCard", () => {
       nativeStatus: { status: "ready", version: "0.29.0" },
     });
     expect(button("What's new")).toBeUndefined();
-    expect(button("Open Releases ↗")).toBeDefined();
+    expect(button("Open Releases")).toBeDefined();
     open.mockRestore();
   });
 
@@ -799,6 +799,6 @@ describe("SidebarUpdateCard", () => {
       },
     });
     expect(host.textContent).toContain("Updated to v0.2.2");
-    expect(host.textContent).toContain("Release notes");
+    expect(host.textContent).toContain("What's new");
   });
 });

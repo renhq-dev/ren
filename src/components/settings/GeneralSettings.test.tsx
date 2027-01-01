@@ -194,10 +194,10 @@ describe("GeneralSettings contract", () => {
     expect(s.errors).toEqual([]);
   });
 
-  it("shows only Reading & input and Thread assistance sections with no Git, Shortcuts, or About rows", () => {
+  it("shows only Reading and input and Thread assistance sections with no Git, Shortcuts, or About rows", () => {
     const s = mount();
     const headings = [...s.container.querySelectorAll("h3")].map((el) => el.textContent?.trim());
-    expect(headings).toEqual(["Reading & input", "Thread assistance"]);
+    expect(headings).toEqual(["Reading and input", "Thread assistance"]);
     expect(
       s.container.querySelector('[role="switch"][aria-label="Keep main checkout up to date"]'),
     ).toBeNull();
@@ -205,7 +205,7 @@ describe("GeneralSettings contract", () => {
     expect(s.container.textContent).not.toContain("Paseo");
   });
 
-  it("renders the Surface rail first in Reading & input and toggles between Slate and Black", () => {
+  it("renders the Surface rail first in Reading and input and toggles between Slate and Black", () => {
     const unbind = bindSurface(document, { location: { search: "" } }, null);
     const s = mount();
     const firstCard = s.container.querySelector("[data-surface-row]")!.parentElement!;

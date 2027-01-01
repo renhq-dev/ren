@@ -196,7 +196,7 @@ describe("createSidebarStore", () => {
     expect(host.saves.map((state) => state.pinnedIds)).toEqual([["a1"], ["b1"]]);
     expect([store.state().pinnedIds, actionFailure()]).toEqual([
       ["b1"],
-      "Couldn't save that change. Try again.",
+      "Couldn't save that change. Retry.",
     ]);
     dispose();
   });
@@ -564,7 +564,7 @@ describe("createSidebarStore", () => {
     await settle();
     expect(host.saves.map((s) => s.rev)).toEqual([3, 4, 5, 6, 7]);
     expect(store.state().folders.map((f) => f.id)).toEqual(["f1", "f2"]);
-    expect(actionFailure()).toBe("Couldn't save that change. Try again.");
+    expect(actionFailure()).toBe("Couldn't save that change. Retry.");
 
     dismissActionFailure();
     forceConflict = false;

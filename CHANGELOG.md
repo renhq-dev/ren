@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Aligned English labels for workflows, dictation, sidebars, the media viewer and What's new.
+
 ## [0.7.0] - 2027-01-01
 
 ### Added

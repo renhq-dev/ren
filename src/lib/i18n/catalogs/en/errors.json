@@ -3,7 +3,7 @@
   "errors.common.generic": "Something went wrong",
   "errors.common.hostOffline": "Host is offline.",
   "errors.common.notConnected": "Not connected",
-  "errors.common.requestTimedOut": "Request timed out",
+  "errors.common.requestTimedOut": "Request timed out.",
   "errors.common.timedOut": "Timed out",
   "errors.daemon.authFailed": "Authentication rejected. Check the host's credentials or connection.",
   "errors.daemon.connectionLost": "Connection to ren server was lost.",
@@ -35,22 +35,22 @@
   },
   "errors.edge.payloadTooLarge": "Too large",
   "errors.edge.rangeNotSatisfiable": "Range not satisfiable",
-  "errors.edge.remoteAccessFailed": "Couldn't read Tailscale's settings. Try again.",
+  "errors.edge.remoteAccessFailed": "Couldn't read Tailscale's settings. Retry.",
   "errors.edge.remoteAccessInvalid": "Invalid remote access request",
   "errors.edge.restartUnavailable": "Local background service restart isn't available here.",
   "errors.edge.unsupportedMediaType": "Expected application/json",
-  "errors.edge.voiceConfigInvalid": "Invalid voice settings",
-  "errors.edge.voiceConfigSaveFailed": "Couldn't save voice settings.",
-  "errors.edge.voiceTestFailed": "Couldn't test the Gemini connection. Try again.",
+  "errors.edge.voiceConfigInvalid": "Invalid dictation settings",
+  "errors.edge.voiceConfigSaveFailed": "Couldn't save dictation settings.",
+  "errors.edge.voiceTestFailed": "Couldn't test the Gemini connection. Retry.",
   "errors.edge.voiceTestInvalid": "Invalid test request",
   "errors.voiceLive.addApiKeyFirst": "Add a Gemini API key first.",
   "errors.voiceLive.chooseGeminiFirst": "Choose Gemini Live in Settings first.",
-  "errors.voiceLive.geminiKeyRejected": "Gemini rejected the API key. Check the key and try again.",
+  "errors.voiceLive.geminiKeyRejected": "Gemini rejected the API key. Check the key and retry.",
   "errors.voiceLive.geminiQuota": "Your Gemini API key is out of credit. Add credit in Google AI Studio, or switch Voice dictation to Host.",
-  "errors.voiceLive.geminiRateLimit": "Gemini rate limit reached. Try again shortly.",
-  "errors.voiceLive.geminiSlow": "Gemini isn't keeping up. Try again shortly.",
-  "errors.voiceLive.geminiTimeout": "Gemini took too long to answer. Try again.",
-  "errors.voiceLive.geminiUnreachable": "Couldn't reach Gemini. Check your connection and try again.",
+  "errors.voiceLive.geminiRateLimit": "Gemini rate limit reached. Retry shortly.",
+  "errors.voiceLive.geminiSlow": "Gemini isn't keeping up. Retry shortly.",
+  "errors.voiceLive.geminiTimeout": "Gemini took too long to answer. Retry.",
+  "errors.voiceLive.geminiUnreachable": "Couldn't reach Gemini. Check your connection and retry.",
   "errors.voiceLive.modelCannotStream": {
     "message": "{model} can't stream live. Try {fallbackModel}.",
     "description": "Error when a custom Gemini model does not support live audio streaming",
@@ -76,7 +76,7 @@
     }
   },
   "errors.voiceLive.sessionEndedCode": {
-    "message": "Gemini stopped transcribing (code {closeCode}). Try again.",
+    "message": "Gemini stopped transcribing (code {closeCode}). Retry.",
     "description": "Error when the Gemini live WebSocket closes with a numeric close code",
     "placeholders": {
       "closeCode": {
@@ -95,5 +95,5 @@
       }
     }
   },
-  "errors.voiceLive.settingsReadFailed": "Couldn't read voice settings."
+  "errors.voiceLive.settingsReadFailed": "Couldn't read dictation settings."
 }

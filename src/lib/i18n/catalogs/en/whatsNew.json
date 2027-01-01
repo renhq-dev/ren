@@ -3,11 +3,11 @@
   "whatsNew.done": "Done",
   "whatsNew.fullChangelog": "Full changelog",
   "whatsNew.loadFailed": {
-    "message": "Couldn't load release notes",
+    "message": "Couldn't load what's new",
     "description": "Error heading shown when localized release notes fail to load"
   },
   "whatsNew.loading": {
-    "message": "Loading release notes",
+    "message": "Loading what's new",
     "description": "Status text shown while localized release notes are loading"
   },
   "whatsNew.title": "What's new"

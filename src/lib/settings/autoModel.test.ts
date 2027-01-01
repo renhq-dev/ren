@@ -49,7 +49,9 @@ describe("describeAutoPick", () => {
     });
     const text = (pick: Parameters<typeof describeAutoPick>[0]) =>
       describeAutoPick(pick, catalog)?.text ?? null;
-    expect(text(model("claude", "claude-haiku-5-5"))).toBe("Auto is using Claude Code / Haiku 5.5");
+    expect(text(model("claude", "claude-haiku-5-5"))).toBe(
+      "Auto is using Claude Code / Haiku 5.5.",
+    );
     expect(describeAutoPick(model("claude", "claude-haiku-5-5"), catalog)?.target).toMatchObject({
       modelLabel: "Haiku 5.5",
       harnessLabel: "Claude Code",
@@ -57,9 +59,9 @@ describe("describeAutoPick", () => {
       accountTag: null,
     });
     expect(text(model("antigravity", "claude-sonnet-5-5"))).toBe(
-      "Auto is using Antigravity / Claude Sonnet 5.5",
+      "Auto is using Antigravity / Claude Sonnet 5.5.",
     );
-    expect(text({ kind: "none" })).toBe("No model available right now");
+    expect(text({ kind: "none" })).toBe("No model available right now.");
     expect(describeAutoPick(null, catalog)).toBeNull();
   });
 

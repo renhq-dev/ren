@@ -8,7 +8,7 @@
     "description": "Fallback thread reference in background action error notices when thread title is unavailable"
   },
   "chrome.errors.notConnected": {
-    "message": "Not connected.",
+    "message": "Not connected",
     "description": "Error message when attempting to send a message while disconnected from ren server"
   },
   "chrome.firstRun.checkAgain": {
@@ -100,7 +100,7 @@
     }
   },
   "chrome.firstRun.installNote": {
-    "message": "More harnesses are available in Settings.",
+    "message": "More harnesses are available in Settings",
     "description": "Footer pointing to the Open harnesses button for the full list of supported CLIs"
   },
   "chrome.firstRun.installTitle": {
@@ -152,7 +152,7 @@
     "description": "Button opening Harnesses settings"
   },
   "chrome.firstRun.openHarnessesNeeds": {
-    "message": "Open to see what's missing.",
+    "message": "Open to see what's missing",
     "description": "Fallback text in a blocked harness row when no error diagnostic is present"
   },
   "chrome.firstRun.pointExistingPlansDetail": {
@@ -186,7 +186,7 @@
     "description": "Button to retry scanning harnesses after an error"
   },
   "chrome.firstRun.turnOnDetail": {
-    "message": "Already installed on {host}.",
+    "message": "Already installed on {host}",
     "description": "Subtitle when harnesses are installed on the host but disabled",
     "placeholders": {
       "host": {

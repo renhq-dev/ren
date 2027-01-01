@@ -25,6 +25,7 @@ import {
 import { changelogUrlForVersion, type ReleaseMetadata } from "../../lib/platform/changelog";
 import type { NativeShell, NativeUpdateStatus } from "../../lib/platform/platform";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
+import { ReleasesLabel } from "../shared/ReleasesLabel";
 import { Button, type ButtonVariant } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import { Spinner } from "../ui/Spinner";
@@ -297,6 +298,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     { defer: true },
   );
 
+  const primaryReleases = createMemo(() => spec()?.action.kind === "open-releases");
+  const secondaryReleases = createMemo(() => spec()?.secondaryAction?.kind === "open-releases");
+
   const primaryDisabled = createMemo(() => {
     const kind = spec()?.action.kind;
     if (kind === "reload") return isChecking();
@@ -546,7 +550,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                     done={card().primaryAction.done}
                     onClick={() => card().primaryAction.onClick()}
                   >
-                    {card().primaryAction.label}
+                    <Show when={primaryReleases()} fallback={card().primaryAction.label}>
+                      <ReleasesLabel />
+                    </Show>
                   </Button>
                   <Show when={card().secondaryAction}>
                     {(secondary) => (
@@ -556,7 +562,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                         class={styles.actionBtn}
                         onClick={() => secondary().onClick()}
                       >
-                        {secondary().label}
+                        <Show when={secondaryReleases()} fallback={secondary().label}>
+                          <ReleasesLabel />
+                        </Show>
                       </Button>
                     )}
                   </Show>

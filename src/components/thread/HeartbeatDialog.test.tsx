@@ -258,7 +258,7 @@ describe("HeartbeatDialog", () => {
     button("Delete")!.click();
     flushSolid();
     expect(ctx.stop).not.toHaveBeenCalled();
-    button("Delete heartbeat")!.click();
+    button("Confirm delete")!.click();
     await vi.advanceTimersByTimeAsync(500);
     expect(ctx.stop).toHaveBeenCalledWith({ id: "h1" });
     expect(dialog()).toBeNull();

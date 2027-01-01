@@ -477,10 +477,10 @@ describe("AboutView", () => {
 
     pending.resolve({ notes });
     await vi.waitFor(() =>
-      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(host.querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull(),
     );
     expect(onWhatsNewViewed).toHaveBeenCalledOnce();
-    const region = host.querySelector<HTMLElement>('[role="region"][aria-label="Release notes"]')!;
+    const region = host.querySelector<HTMLElement>(`[role="region"][aria-label="What's new"]`)!;
     expect(region.dataset.selectable).toBe("true");
     expect([...region.querySelectorAll("h3")].map((el) => el.textContent?.trim())).toEqual([
       "Added",
@@ -517,11 +517,11 @@ describe("AboutView", () => {
     failNext = false;
     retryBtn.click();
     await vi.waitFor(() =>
-      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(host.querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull(),
     );
     expect(failed.onWhatsNewViewed).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(
-      host.querySelector('[role="region"][aria-label="Release notes"]'),
+      host.querySelector(`[role="region"][aria-label="What's new"]`),
     );
 
     const undatedLoader = createWhatsNewLoader({
@@ -534,7 +534,7 @@ describe("AboutView", () => {
       whatsNewLoader: undatedLoader,
     });
     await vi.waitFor(() =>
-      expect(host.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull(),
+      expect(host.querySelector(`[role="region"][aria-label="What's new"]`)).not.toBeNull(),
     );
     expect(host.querySelector("section time")).toBeNull();
 

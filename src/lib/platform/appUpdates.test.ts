@@ -488,7 +488,7 @@ describe("npm releases", () => {
       title: "Update the Mac app",
       detail: "Your host requires a newer Mac app.",
       command: null,
-      action: { kind: "open-releases", label: "Open Releases ↗", variant: "primary" },
+      action: { kind: "open-releases", label: "Open Releases", variant: "primary" },
       secondaryAction: null,
     });
     expect(
@@ -501,8 +501,8 @@ describe("npm releases", () => {
       title: "Update the Mac app",
       detail: "Your host requires a newer Mac app.",
       command: null,
-      action: { kind: "install-native-update", label: "Install & restart", variant: "primary" },
-      secondaryAction: { kind: "open-releases", label: "Open Releases ↗" },
+      action: { kind: "install-native-update", label: "Install and restart", variant: "primary" },
+      secondaryAction: { kind: "open-releases", label: "Open Releases" },
     });
     expect(
       sidebarUpdateSpec("native-update-required", MAC_UPDATER, {
@@ -515,7 +515,7 @@ describe("npm releases", () => {
       detail: "Your host requires a newer Mac app.",
       command: null,
       action: { kind: "relaunch-app", label: "Restart app", variant: "primary" },
-      secondaryAction: { kind: "open-releases", label: "Open Releases ↗" },
+      secondaryAction: { kind: "open-releases", label: "Open Releases" },
     });
     expect(
       sidebarUpdateSpec("native-update-available", MAC, { nativeAvailableVersion: "0.2.0" }),
@@ -524,7 +524,7 @@ describe("npm releases", () => {
       title: "Mac app v0.2.0",
       detail: "Threads keep running while the app restarts.",
       command: null,
-      action: { kind: "open-releases", label: "Open Releases ↗", variant: "primary" },
+      action: { kind: "open-releases", label: "Open Releases", variant: "primary" },
       secondaryAction: { kind: "open-changelog", label: "What's new", version: "0.2.0" },
     });
     expect(formatAppVersion(null)).toBeNull();

@@ -624,7 +624,7 @@ describe("HarnessesSettings", () => {
     flushSync();
 
     expect(document.activeElement).toBe(signInBtn);
-    expect(signInBtn.textContent).toBe("Try again");
+    expect(signInBtn.textContent).toBe("Retry");
     expect(signInBtn.getAttribute("aria-label")).toBeNull();
     expect(signInBtn.getAttribute("data-tooltip")).toBeNull();
     signInBtn.click();

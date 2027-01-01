@@ -219,7 +219,7 @@
       }
     }
   },
-  "composer.error.notConnected": "Not connected.",
+  "composer.error.notConnected": "Not connected",
   "composer.error.previousSendFailed": "Couldn't send the previous message.",
   "composer.error.sendFailed": "Couldn't send message.",
   "composer.error.stopFailed": "Couldn't stop this thread.",
@@ -731,7 +731,7 @@
   "composer.skills.empty": "No matching skills",
   "composer.skills.heading": "Skills",
   "composer.skills.label": "Insert skill",
-  "composer.skills.loading": "Loading skills…",
+  "composer.skills.loading": "Loading skills",
   "composer.skills.unavailable": "Skills unavailable",
   "composer.suggestions.itemPosition": {
     "message": "{label}, {index} of {count}",
@@ -938,8 +938,8 @@
   "composer.voice.engine.gemini": "Gemini Live",
   "composer.voice.engine.host": "Host",
   "composer.voice.hostAnswered": {
-    "message": "Couldn't load voice settings ({status}).",
-    "description": "Fallback HTTP error message when loading voice settings fails",
+    "message": "Couldn't load dictation settings ({status}).",
+    "description": "Fallback HTTP error message when loading dictation settings fails",
     "placeholders": {
       "status": {
         "type": "number",
@@ -995,14 +995,14 @@
   "composer.voice.liveLost": "Live dictation stopped because the connection to ren was lost. That take wasn't inserted.",
   "composer.voice.liveQuotaFallback": "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.",
   "composer.voice.liveUnreachable": "Couldn't reach ren for live dictation.",
-  "composer.voice.micBlocked": "Microphone access is blocked. Allow microphone access in your browser or system settings, then try again.",
-  "composer.voice.micInUse": "The microphone couldn't start. Close other apps using it, then try again.",
-  "composer.voice.micNotFound": "No microphone found. Connect one, then try again.",
+  "composer.voice.micBlocked": "Microphone access is blocked. Allow microphone access in your browser or system settings, then retry.",
+  "composer.voice.micInUse": "The microphone couldn't start. Close other apps using it, then retry.",
+  "composer.voice.micNotFound": "No microphone found. Connect one, then retry.",
   "composer.voice.micStartFailed": "The microphone couldn't start.",
-  "composer.voice.readSavedFailed": "Couldn't read the saved voice settings.",
+  "composer.voice.readSavedFailed": "Couldn't read the saved dictation settings.",
   "composer.voice.saveFailedStatus": {
-    "message": "Couldn't save voice settings ({status}).",
-    "description": "Fallback HTTP error message when saving voice settings fails",
+    "message": "Couldn't save dictation settings ({status}).",
+    "description": "Fallback HTTP error message when saving dictation settings fails",
     "placeholders": {
       "status": {
         "type": "number",
@@ -1013,7 +1013,7 @@
   "composer.voice.testFailed": "The test failed.",
   "composer.voice.testFailedStatus": {
     "message": "The test failed ({status}).",
-    "description": "Fallback HTTP error message when testing voice settings fails",
+    "description": "Fallback HTTP error message when testing dictation settings fails",
     "placeholders": {
       "status": {
         "type": "number",
