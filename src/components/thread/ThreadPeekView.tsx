@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Match, Switch } from "solid-js";
-import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
+import type { Thread, ThreadPermissionResponse } from "../../lib/daemon/domain";
 import WifiOff from "@lucide/solid/icons/wifi-off";
 import { previewConnectionNotice } from "../../lib/threads/threadPeek";
 import { errorText } from "../../lib/errorText";
@@ -39,24 +39,24 @@ type PeekScope = Pick<
 
 export interface ThreadPeekViewProps {
   threadId: string;
-  thread: RenAgent | null;
+  thread: Thread | null;
   lookupPending: boolean;
   scope: PeekScope;
   connState: DaemonConnState;
-  threads: readonly RenAgent[];
+  threads: readonly Thread[];
   skillCache: SkillCache;
   isMobile: boolean;
   onReadyChange: (threadId: string | null) => void;
   onTimeline: (timeline: TimelineHandle | null) => void;
-  onTurnStatusChange: (threadId: string, status: RenAgent["status"]) => void;
+  onTurnStatusChange: (threadId: string, status: Thread["status"]) => void;
   onRespond: (
     threadId: string,
     requestId: string,
-    response: RenAgentPermissionResponse,
+    response: ThreadPermissionResponse,
   ) => Promise<void>;
   restoring: boolean;
   restoreError: string | null;
-  onRestore: (thread: RenAgent) => Promise<void>;
+  onRestore: (thread: Thread) => Promise<void>;
   onOfflinePaneChange?: ((open: boolean) => void) | undefined;
 }
 
@@ -112,7 +112,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   let fade: ScrollFadeHandle | null = null;
   bindScrollFadeRefresh(atBottom, () => fade);
 
-  const respond = async (requestId: string, responseValue: RenAgentPermissionResponse) => {
+  const respond = async (requestId: string, responseValue: ThreadPermissionResponse) => {
     const current = response();
     current.setError(null);
     try {

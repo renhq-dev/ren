@@ -110,6 +110,17 @@ describe("module graph", () => {
     expect(specs.get(MAIN_ENTRY_FILE)?.staticRuntimeImports.length ?? 0).toBeGreaterThan(0);
   });
 
+  it("keeps SDK imports, including types, inside the daemon adapter", () => {
+    const outside = srcFiles.filter(
+      (file) =>
+        !file.startsWith("src/lib/daemon/") &&
+        importsFor(file).allImports.some(
+          (spec) => spec === "@ren/client" || spec.startsWith("@ren/client/"),
+        ),
+    );
+    expect(outside).toEqual([]);
+  });
+
   it("declares a FOLDER_IMPORTS entry for every non-design src/components/* and src/lib/* folder", () => {
     const productFolderSet = new Set(productFolders);
     const missing = findMissingFolderBoundaries(productFolders, FOLDER_IMPORTS);

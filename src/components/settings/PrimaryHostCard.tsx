@@ -11,7 +11,7 @@ import { Select } from "../ui/Select";
 import type { primaryHostOptions } from "../../lib/settings/primaryHost";
 import Pencil from "@lucide/solid/icons/pencil";
 import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
-import type { HostDirectory } from "@ren/client";
+import type { HostDirectory } from "../../lib/daemon/domain";
 import type { createAction } from "../../lib/actionStatus";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
 import { i18n, t } from "../../lib/i18n/runtime";
