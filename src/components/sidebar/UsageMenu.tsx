@@ -88,7 +88,7 @@ export interface UsageMenuProps {
   onToggleHidden: (key: string, nextHidden?: boolean) => void;
 }
 
-const placeUsage = createAnchoredPlacer({ side: "above", maxHeight: 560 });
+const placeUsage = createAnchoredPlacer({ kind: "above", maxHeight: 560 });
 
 export function UsageMenu(props: UsageMenuProps) {
   preloadSoon(loadPanel);

@@ -26,10 +26,7 @@ interface LocationHostMenuProps {
 }
 
 const placeLocationList = createAnchoredPlacer({
-  side: "below-or-bottom",
-  align: "center",
-  bounds: "viewport",
-  inset: 12,
+  kind: "centered",
   maxHeight: 380,
   minRoom: 180,
   sizing: "fit-below",

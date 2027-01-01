@@ -69,17 +69,7 @@ import type { NewThreadLocationBarProps } from "./NewThreadLocationBar";
 
 const LocationFormView = lazy(() => import("../ui/LocationFormView"));
 
-const placeTargetPicker = createAnchoredPlacer({
-  side: "above-or-below",
-  bounds: "main",
-  inset: 12,
-  maxHeight: 344,
-  sizing: "fixed",
-  minRoom: 180,
-  respectClipTop: true,
-  aboveClearance: 20,
-  constrainWidth: true,
-});
+const placeTargetPicker = createAnchoredPlacer({ kind: "main", maxHeight: 344, minRoom: 180 });
 
 const readIsShort = () => isTooShortForPopover(getVisualViewportBounds().height, getSafeTopInset());
 

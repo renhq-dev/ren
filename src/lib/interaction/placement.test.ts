@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   createAnchoredPlacer,
-  MENU_GAP,
-  MENU_ORIGIN_INSET,
   placeClippedMenu,
   placeMenu,
   restingBox,
@@ -14,75 +12,29 @@ import {
 const DESKTOP = { left: 0, top: 0, width: 1280, height: 800 };
 const PHONE = { left: 0, top: 0, width: 390, height: 844 };
 
-const placePicker = createAnchoredPlacer({ side: "above", maxHeight: 480 });
-const placeModelPicker = createAnchoredPlacer({ side: "above", maxHeight: 360, sizing: "fixed" });
+const placePicker = createAnchoredPlacer({ kind: "above", maxHeight: 480 });
+const placeModelPicker = createAnchoredPlacer({ kind: "above", maxHeight: 360, sizing: "fixed" });
 const placeMentions = createAnchoredPlacer({
-  side: "above",
+  kind: "above",
   maxHeight: 280,
-  respectClipTop: true,
-  heightOnly: true,
+  sizing: "height-only",
 });
 const placeLocation = createAnchoredPlacer({
-  side: "below-or-bottom",
-  align: "center",
-  bounds: "viewport",
-  inset: 12,
+  kind: "centered",
   maxHeight: 380,
   minRoom: 180,
   sizing: "fixed",
 });
 const placeLocationList = createAnchoredPlacer({
-  side: "below-or-bottom",
-  align: "center",
-  bounds: "viewport",
-  inset: 12,
+  kind: "centered",
   maxHeight: 380,
   minRoom: 180,
   sizing: "fit-below",
 });
-const placeLocationMenu = createAnchoredPlacer({
-  side: "below-or-above",
-  align: "end",
-  bounds: "clipped",
-  gap: MENU_GAP,
-  maxHeight: 440,
-  minRoom: 320,
-  verticalAnchor: "top",
-  origin: "menu",
-  originInset: MENU_ORIGIN_INSET,
-});
-const placeTargetPicker = createAnchoredPlacer({
-  side: "above-or-below",
-  bounds: "main",
-  inset: 12,
-  maxHeight: 344,
-  sizing: "fixed",
-  minRoom: 180,
-  respectClipTop: true,
-  aboveClearance: 20,
-  constrainWidth: true,
-});
-const placeClippedMenuStart = createAnchoredPlacer({
-  side: "below",
-  align: "start",
-  bounds: "clipped",
-  gap: MENU_GAP,
-  sizing: "none",
-  origin: "menu",
-  originInset: MENU_ORIGIN_INSET,
-});
-const placeStatusMenu = createAnchoredPlacer({
-  side: "above-or-below",
-  align: "start",
-  bounds: "viewport",
-  gap: MENU_GAP,
-  maxHeight: 360,
-  minRoom: "panel",
-  verticalAnchor: "top",
-  respectClipTop: true,
-  origin: "start",
-  originInset: MENU_ORIGIN_INSET,
-});
+const placeLocationMenu = createAnchoredPlacer({ kind: "menu-list", maxHeight: 440, minRoom: 320 });
+const placeTargetPicker = createAnchoredPlacer({ kind: "main", maxHeight: 344, minRoom: 180 });
+const placeClippedMenuStart = createAnchoredPlacer({ kind: "menu", align: "start", clipped: true });
+const placeStatusMenu = createAnchoredPlacer({ kind: "status", maxHeight: 360, align: "start" });
 
 describe("above-anchored placers", () => {
   it("aligns, clamps horizontally to bounds, caps height above safeTop/clipTop, and rounds to whole pixels", () => {
@@ -131,7 +83,7 @@ describe("above-anchored placers", () => {
       }).height,
     ).toBe(360);
     expect(
-      createAnchoredPlacer({ side: "above", maxHeight: 560 })({
+      createAnchoredPlacer({ kind: "above", maxHeight: 560 })({
         anchor: { left: 8, top: 754, width: 220, height: 38 },
         panel: { left: 0, width: 352, height: 400 },
         bounds: { width: 1280, height: 800 },
@@ -413,14 +365,10 @@ describe("menus, restingBox, status menu, and field/select placers", () => {
     expect(box.top).toBeCloseTo(50, 5);
 
     const combined = createAnchoredPlacer({
-      side: "below-or-above",
-      bounds: "clipped",
-      gap: MENU_GAP,
-      originInset: MENU_ORIGIN_INSET,
+      kind: "select",
       maxHeight: 360,
-      sizing: "fixed",
       minRoom: 320,
-      clampAnchorY: true,
+      fixed: true,
     });
     expect(
       combined({
@@ -473,15 +421,7 @@ describe("menus, restingBox, status menu, and field/select placers", () => {
 });
 
 describe("createAnchoredPlacer sized for a select", () => {
-  const placeSelect = createAnchoredPlacer({
-    side: "below-or-above",
-    bounds: "clipped",
-    gap: MENU_GAP,
-    originInset: MENU_ORIGIN_INSET,
-    maxHeight: 320,
-    minRoom: 200,
-    clampAnchorY: true,
-  });
+  const placeSelect = createAnchoredPlacer({ kind: "select", maxHeight: 320, minRoom: 200 });
   const metrics = (over: Partial<PlacementMetrics> = {}): PlacementMetrics => ({
     anchor: { left: 40, top: 100, width: 200, height: 34 },
     panel: { left: 0, width: 260, height: 300 },

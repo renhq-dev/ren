@@ -16,10 +16,9 @@ import styles from "./SuggestionPopover.module.css";
 
 const MIN_LIST_HEIGHT = 32;
 const placeMentions = createAnchoredPlacer({
-  side: "above",
+  kind: "above",
   maxHeight: 280,
-  respectClipTop: true,
-  heightOnly: true,
+  sizing: "height-only",
 });
 
 export interface SuggestionListProps<T> {

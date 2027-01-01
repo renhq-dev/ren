@@ -38,7 +38,7 @@ import local from "./ModelPicker.module.css";
 
 const MAX_HEIGHT = 360;
 const ROWS_AT_CAP = 10;
-const placeAbove = createAnchoredPlacer({ side: "above", maxHeight: MAX_HEIGHT });
+const placeAbove = createAnchoredPlacer({ kind: "above", maxHeight: MAX_HEIGHT });
 
 export interface ModelPickerProps {
   harness: string | null;

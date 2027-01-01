@@ -718,7 +718,7 @@
       "literal": 1
     },
     "src/lib/interaction/placement.ts": {
-      "prop:origin:template": 6
+      "prop:origin:template": 5
     },
     "src/lib/interaction/rovingFocus.ts": {
       "literal": 4,

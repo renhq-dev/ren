@@ -43,7 +43,7 @@ export interface ComposerPopoverProps extends Pick<
   children: JSX.Element;
 }
 
-const placePicker = createAnchoredPlacer({ side: "above", maxHeight: 480 });
+const placePicker = createAnchoredPlacer({ kind: "above", maxHeight: 480 });
 
 export function ComposerPopover(props: ComposerPopoverProps) {
   const button = omit(

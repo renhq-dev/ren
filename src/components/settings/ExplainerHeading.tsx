@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, createUniqueId } from "solid-js";
 import Info from "@lucide/solid/icons/info";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { Popover } from "../ui/Popover";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";
 import styles from "./ExplainerHeading.module.css";
@@ -14,15 +14,7 @@ interface ExplainerHeadingProps {
 }
 
 const DIALOG_SELF = ['[role="dialog"]'];
-const placeExplainer = createAnchoredPlacer({
-  side: "below",
-  align: "start",
-  bounds: "clipped",
-  gap: MENU_GAP,
-  sizing: "none",
-  origin: "menu",
-  originInset: MENU_ORIGIN_INSET,
-});
+const placeExplainer = createAnchoredPlacer({ kind: "menu", align: "start", clipped: true });
 
 export function ExplainerHeading(props: ExplainerHeadingProps) {
   const popoverId = createUniqueId();

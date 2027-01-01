@@ -21,10 +21,7 @@ import { createOverlayRegistry } from "../interaction/overlay";
 import { createAnchoredPlacer } from "../interaction/placement";
 
 const placeLocation = createAnchoredPlacer({
-  side: "below-or-bottom",
-  align: "center",
-  bounds: "viewport",
-  inset: 12,
+  kind: "centered",
   maxHeight: 380,
   minRoom: 180,
   sizing: "fixed",

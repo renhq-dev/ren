@@ -25,7 +25,7 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import { VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
-import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { bindEvent, selectionSnapRef, createKeyedSignal } from "../../lib/interaction/reactive";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { haptic } from "../../lib/platform/platform";
@@ -48,17 +48,7 @@ const DIFF_ORDER_OPTIONS = ["smart", "path"] as const;
 
 const CHECKED_ITEM = '[aria-checked="true"]';
 
-const placeDiffViewMenu = createAnchoredPlacer({
-  side: "below-or-above",
-  align: "end",
-  bounds: "clipped",
-  gap: MENU_GAP,
-  maxHeight: 400,
-  minRoom: 200,
-  verticalAnchor: "top",
-  origin: "menu",
-  originInset: MENU_ORIGIN_INSET,
-});
+const placeDiffViewMenu = createAnchoredPlacer({ kind: "menu-list", maxHeight: 400, minRoom: 200 });
 
 function ViewOption(props: {
   label: string;

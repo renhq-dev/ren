@@ -1,19 +1,11 @@
-import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
-
-const statusPlacement = {
-  side: "above-or-below",
-  bounds: "viewport",
-  gap: MENU_GAP,
-  maxHeight: 360,
-  minRoom: "panel",
-  verticalAnchor: "top",
-  respectClipTop: true,
-  originInset: MENU_ORIGIN_INSET,
-} as const;
-
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 export const placeStatusMenu = createAnchoredPlacer({
-  ...statusPlacement,
+  kind: "status",
   align: "start",
-  origin: "start",
+  maxHeight: 360,
 });
-export const placeChecklist = createAnchoredPlacer({ ...statusPlacement, align: "end" });
+export const placeChecklist = createAnchoredPlacer({
+  kind: "status",
+  align: "end",
+  maxHeight: 360,
+});

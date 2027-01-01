@@ -20,12 +20,7 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
-import {
-  createAnchoredPlacer,
-  MENU_GAP,
-  MENU_ORIGIN_INSET,
-  placeClippedMenu,
-} from "../../lib/interaction/placement";
+import { createAnchoredPlacer, placeClippedMenu } from "../../lib/interaction/placement";
 import { selectionSnapRef } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
@@ -71,17 +66,7 @@ import { terminalLocationMenuTitle, TerminalLocationMenu } from "./TerminalLocat
 import { TerminalCanvas } from "./terminalPaneLoader";
 import { TerminalCreateButton, TerminalEmptyState } from "./TerminalViewEmpty";
 
-const placeLocationMenu = createAnchoredPlacer({
-  side: "below-or-above",
-  align: "end",
-  bounds: "clipped",
-  gap: MENU_GAP,
-  maxHeight: 440,
-  minRoom: 320,
-  verticalAnchor: "top",
-  origin: "menu",
-  originInset: MENU_ORIGIN_INSET,
-});
+const placeLocationMenu = createAnchoredPlacer({ kind: "menu-list", maxHeight: 440, minRoom: 320 });
 
 interface TerminalViewProps extends TerminalDialogProps {
   railCollapsed: boolean;

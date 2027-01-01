@@ -21,7 +21,7 @@ import {
   resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
+import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import form from "../ui/FormControls.module.css";
@@ -136,14 +136,10 @@ export function ModelField(props: ModelFieldProps) {
   const place = createMemo(() => {
     const fixed = showHarnessTabs();
     return createAnchoredPlacer({
-      side: "below-or-above",
-      bounds: "clipped",
-      gap: MENU_GAP,
-      originInset: MENU_ORIGIN_INSET,
+      kind: "select",
       maxHeight: 360,
-      sizing: fixed ? "fixed" : "fit",
       minRoom: fixed ? 320 : 240,
-      clampAnchorY: true,
+      fixed,
     });
   });
 
