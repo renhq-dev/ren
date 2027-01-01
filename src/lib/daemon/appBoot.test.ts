@@ -112,15 +112,15 @@ describe("createAppBoot", () => {
   });
 
   it("holds ready while stageSettled is false and bounds the wait after core boot finishes", () => {
+    const stageReady = vi.fn(() => false);
     const ctx = createRoot((d) => {
       dispose = d;
       const [connState, setConnState] = createSignal<DaemonConnState>("connecting");
-      const [clientEpoch, setClientEpoch] = createSignal(0);
-      const [stageSettled, setStageSettled] = createSignal(false);
+      const barrier = createBootBarrier(() => true, [{ id: "catalog", ready: stageReady }]);
       const boot = createAppBoot({
         daemon: {
           connState,
-          clientEpoch,
+          clientEpoch: () => 0,
           error: () => null,
           initialLoaded: () => connState() === "connected",
           selectedId: () => null,
@@ -130,9 +130,9 @@ describe("createAppBoot", () => {
         splashMounted: () => true,
         sidebarSettled: () => true,
         inDraft: () => true,
-        stageSettled,
+        stageSettled: barrier.settled,
       });
-      return { boot, setConnState, setClientEpoch, setStageSettled };
+      return { boot, setConnState };
     });
     flush();
 
@@ -140,8 +140,10 @@ describe("createAppBoot", () => {
     flush();
     expect(ctx.boot.phase()).toBe("slow");
 
+    expect(stageReady).not.toHaveBeenCalled();
     ctx.setConnState("connected");
     flush();
+    expect(stageReady).toHaveBeenCalled();
     expect(ctx.boot.phase()).toBe("slow");
 
     vi.advanceTimersByTime(STAGE_BOOT_TIMEOUT_MS - 1);

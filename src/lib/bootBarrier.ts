@@ -1,6 +1,5 @@
 import {
   createContext,
-  createMemo,
   createSignal,
   onSettled,
   untrack,
@@ -42,7 +41,7 @@ export function createBootBarrier(
     initialGates.some((entry) => entry.id === id) ||
     dynamicGates().some((entry) => entry.id === id);
 
-  const pending = createMemo<readonly string[]>(() => {
+  const pending = () => {
     if (!active()) return [];
     const list: string[] = [];
     for (const entry of initialGates) {
@@ -52,14 +51,12 @@ export function createBootBarrier(
       if (!entry.ready()) list.push(entry.id);
     }
     return list;
-  });
+  };
 
-  const settled = createMemo(
-    () =>
-      !active() ||
-      (initialGates.every((entry) => entry.ready()) &&
-        dynamicGates().every((entry) => entry.ready())),
-  );
+  const settled = () =>
+    !active() ||
+    (initialGates.every((entry) => entry.ready()) &&
+      dynamicGates().every((entry) => entry.ready()));
 
   return { active, settled, pending, has, register };
 }

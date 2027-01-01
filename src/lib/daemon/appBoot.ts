@@ -44,8 +44,8 @@ export function createAppBoot(options: AppBootOptions) {
       hasBooted: false,
     }),
   );
-  const stageSettled = createMemo(() =>
-    options.stageSettled ? options.stageSettled() || stageTimedOut() : true,
+  const stageSettled = createMemo(
+    () => coreReady() && (stageTimedOut() || (options.stageSettled?.() ?? true)),
   );
 
   const phase = createMemo<BootPhase>((prev) =>
