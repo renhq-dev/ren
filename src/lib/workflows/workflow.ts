@@ -1,6 +1,5 @@
 import type { WorkflowCall, WorkflowRun } from "@ren/protocol/ren/workflows";
-import { createMemo, createSignal, type Accessor } from "solid-js";
-import { shouldCollapseList } from "../collapsibleList";
+import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { t } from "../i18n/runtime";
 
 export const workflowWakeId = (id?: string) => /^workflow:([^:\s]+):terminal$/.exec(id ?? "")?.[1];
@@ -89,51 +88,24 @@ export function createWorkflowActionState(): WorkflowActionState {
   return { pending, setPending, error, setError };
 }
 
-interface OpenOverride {
-  open: boolean;
-  status: WorkflowRun["status"];
-}
-
 export function createWorkflowOpenState(options: {
-  runs: Accessor<readonly WorkflowRun[]>;
   scopeKey: Accessor<string>;
+  initialOpenIds?: Accessor<readonly string[] | undefined>;
 }) {
   const scope = createMemo(options.scopeKey);
-  const [overrides, setOverrides] = createSignal<ReadonlyMap<string, OpenOverride>>(() => {
+  const [openIds, setOpenIds] = createSignal<ReadonlySet<string>>(() => {
     scope();
-    return new Map();
+    return new Set(untrack(() => options.initialOpenIds?.() ?? []));
   });
-  const initialOpen = createMemo<{ scope: string; values: ReadonlyMap<string, boolean> }>(
-    (prev) => {
-      const key = scope();
-      const runs = options.runs();
-      const previous = prev?.scope === key ? prev.values : undefined;
-      if (prev && previous?.size === runs.length && runs.every((run) => previous.has(run.id)))
-        return prev;
-      const collapse = shouldCollapseList(runs.length);
-      const values = new Map<string, boolean>();
-      for (const run of runs) {
-        values.set(run.id, previous?.get(run.id) ?? (run.status === "interrupted" || !collapse));
-      }
-      return { scope: key, values };
-    },
-  );
 
-  const isOpen = (run: WorkflowRun) => {
-    const override = overrides().get(run.id);
-    if (override && (override.status === run.status || run.status !== "interrupted")) {
-      return override.open;
-    }
-    if (run.status === "interrupted") return true;
-    const seeded = initialOpen().values.get(run.id);
-    if (seeded !== undefined) return seeded;
-    return !shouldCollapseList(options.runs().length);
-  };
+  const isOpen = (run: Pick<WorkflowRun, "id">) => openIds().has(run.id);
 
-  const setOpen = (run: WorkflowRun, nextOpen: boolean) => {
-    setOverrides((prev) => {
-      const next = new Map(prev);
-      next.set(run.id, { open: nextOpen, status: run.status });
+  const setOpen = (run: Pick<WorkflowRun, "id">, nextOpen: boolean) => {
+    setOpenIds((prev) => {
+      if (prev.has(run.id) === nextOpen) return prev;
+      const next = new Set(prev);
+      if (nextOpen) next.add(run.id);
+      else next.delete(run.id);
       return next;
     });
   };

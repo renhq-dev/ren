@@ -282,10 +282,10 @@ it("keeps an armed stop focused through snapshots and cancels it with Escape", (
 
 it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s", async (mode) => {
   const { peer, reveal } = mount(mode, { status: "interrupted", calls: [] });
-  if (mode === "wake") {
-    button("[aria-expanded]").click();
-    flushSync();
-  }
+  const toggle = button("[aria-expanded]");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  toggle.click();
+  flushSync();
   button("button:not([aria-expanded],[data-host-id])").click();
   flushSync();
   const original = { ...base, status: "interrupted", calls: [] };
@@ -330,8 +330,13 @@ it("follows the current stage independently of the worker name and preserves foc
   vi.useFakeTimers();
   const { update, peer } = mount("sidebar");
   const stages = () => [...document.querySelectorAll<HTMLElement>("[data-workflow-id] li")];
+  expect(button('[data-workflow-id="r"] [aria-expanded]').getAttribute("aria-expanded")).toBe(
+    "false",
+  );
   expect(stages()).toHaveLength(0);
   expect(document.body.textContent).not.toContain("running");
+  button('[data-workflow-id="r"] [aria-expanded]').click();
+  flushSync();
   const worker = button('[data-thread-id="peer:worker"]');
   expect(worker.querySelector("[data-live-dot]")).toBeTruthy();
   const phases: WorkflowRun["phases"] = [
@@ -373,6 +378,10 @@ it("keeps an interrupted step identifiable and removes the group when calls disa
     ],
     calls: [{ ...base.calls[0]!, status: "failed" }],
   });
+  const toggle = button('[data-workflow-id="r"] [aria-expanded]');
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  toggle.click();
+  flushSync();
   const current = document.querySelector('[aria-current="step"]');
   expect(current?.getAttribute("aria-label")).toContain("Review");
   expect(document.querySelector("[data-shimmer]")).toBeNull();
@@ -419,6 +428,11 @@ it("pins live order, reveals newly added work and disables stale actions offline
   setFrozen(false);
   flushSync();
   expect(rows()).toEqual(["other", "pause"]);
+  expect(button('[data-workflow-id="pause"] [aria-expanded]').getAttribute("aria-expanded")).toBe(
+    "false",
+  );
+  button('[data-workflow-id="pause"] [aria-expanded]').click();
+  flushSync();
   peer.close();
   flushSync();
   expect(document.querySelector("[data-host-tag]")).toBeNull();
@@ -468,6 +482,8 @@ it.each([
       thread,
     );
     const section = document.querySelector("section")!;
+    button('[data-workflow-id="r"] [aria-expanded]').click();
+    flushSync();
     const glyph = () =>
       section.querySelector("[data-state-glyph]")?.getAttribute("data-state-glyph");
     setConnected(false);
@@ -539,12 +555,13 @@ it("does not carry a pending notice from an empty section into the first online 
   expect(document.querySelector("[data-offline]")).toBeNull();
 });
 
-it("seeds each arriving workflow once and resets reused run IDs in a new scope", () => {
+it("starts workflow cards collapsed by default and resets opened IDs in a new scope", () => {
   const [runs, setRuns] = createSignal<WorkflowRun[]>([]);
   const [scopeKey, setScope] = createSignal("a");
   const frames: boolean[][] = [];
+  let state!: ReturnType<typeof createWorkflowOpenState>;
   const stop = createRoot((dispose) => {
-    const state = createWorkflowOpenState({ runs, scopeKey });
+    state = createWorkflowOpenState({ scopeKey });
     createRenderEffect(
       () => runs().map(state.isOpen),
       (frame) => {
@@ -556,15 +573,17 @@ it("seeds each arriving workflow once and resets reused run IDs in a new scope",
   flushSync();
   setRuns([base]);
   flushSync();
-  setRuns([base, { ...base, id: "second" }]);
+  state.setOpen(base, true);
+  flushSync();
+  setRuns([base, { ...base, id: "second", status: "interrupted" }]);
   flushSync();
   setScope("b");
   flushSync();
-  expect(frames).toEqual([[], [true], [true, false], [false, false]]);
+  expect(frames).toEqual([[], [false], [true], [true, false], [false, false]]);
   stop();
 });
 
-it("auto-collapses multiple running workflows, keeps lone and interrupted runs expanded, and never collapses an already-open card", () => {
+it("starts lone, multiple, and interrupted sidebar workflows collapsed, preserves user-opened cards, and never auto-expands on interruption", () => {
   const phases: WorkflowRun["phases"] = [
     { title: "Implement", status: "succeeded" },
     { title: "Review", status: "running" },
@@ -574,8 +593,8 @@ it("auto-collapses multiple running workflows, keeps lone and interrupted runs e
   const toggleFor = (id: string) =>
     document.querySelector<HTMLButtonElement>(`[data-workflow-id="${id}"] [aria-expanded]`);
 
-  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("true");
-  expect(document.querySelector('[data-workflow-id="r"] ol')).toBeTruthy();
+  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector('[data-workflow-id="r"] ol')).toBeNull();
 
   const second: WorkflowRun = { ...base, id: "second", title: "simplify composer", phases };
   const paused: WorkflowRun = {
@@ -592,24 +611,21 @@ it("auto-collapses multiple running workflows, keeps lone and interrupted runs e
   peer.push({ runs: [{ ...base, title: "simplify handoff", phases }, second, paused] });
   flushSync();
 
-  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("true");
+  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("false");
   expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("false");
+  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("false");
   expect(document.querySelector('[data-workflow-id="second"] ol')).toBeNull();
-  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("true");
 
   button('[data-workflow-id="second"] [data-arm]').click();
   flushSync();
   expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("false");
 
-  toggleFor("second")!.click();
+  toggleFor("r")!.click();
   flushSync();
-  expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("true");
-  expect(document.querySelector('[data-workflow-id="second"] ol')).toBeTruthy();
-  expect(document.querySelector('[data-workflow-id="second"] [data-thread-id]')).toBeTruthy();
+  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector('[data-workflow-id="r"] ol')).toBeTruthy();
+  expect(document.querySelector('[data-workflow-id="r"] [data-thread-id]')).toBeTruthy();
 
-  toggleFor("paused")!.click();
-  flushSync();
-  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("false");
   peer.push({
     runs: [
       { ...base, title: "simplify handoff", phases },
@@ -618,8 +634,16 @@ it("auto-collapses multiple running workflows, keeps lone and interrupted runs e
     ],
   });
   flushSync();
+  expect(toggleFor("r")?.getAttribute("aria-expanded")).toBe("true");
+  expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("false");
   expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("false");
-  expect(toggleFor("second")?.getAttribute("aria-expanded")).toBe("true");
+
+  toggleFor("paused")!.click();
+  flushSync();
+  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("true");
+  toggleFor("paused")!.click();
+  flushSync();
+  expect(toggleFor("paused")?.getAttribute("aria-expanded")).toBe("false");
 
   peer.push({ runs: [] });
   flushSync();
@@ -696,6 +720,9 @@ it("keeps an in-flight resume pending and preserves late errors across collapse 
   const toggle = () => button('[data-workflow-id="r"] [aria-expanded]');
   const resumeBtn = () => button('[data-workflow-id="r"] button:not([aria-expanded])');
 
+  expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  toggle().click();
+  flushSync();
   resumeBtn().click();
   flushSync();
   expect(peer.invoke).toHaveBeenCalledTimes(1);
@@ -738,6 +765,9 @@ it("switches long stage lists to a compact fraction and keeps static summary too
   });
   const card = document.querySelector<HTMLElement>('[data-workflow-id="r"]')!;
   expect(card.textContent).toContain("12/32");
+  expect(card.querySelectorAll("li")).toHaveLength(0);
+  button('[data-workflow-id="r"] [aria-expanded]').click();
+  flushSync();
   expect(card.querySelectorAll('[data-tone="pending"], [data-tone="succeeded"]')).toHaveLength(31);
 
   peer.push({

@@ -299,6 +299,7 @@ function Run(
 export default function WorkflowSection(props: {
   thread: string | null;
   armedId?: string;
+  initialOpenIds?: readonly string[];
   offlineDelayMs?: number;
   frozen?: boolean;
   resetKey?: string;
@@ -315,7 +316,10 @@ export default function WorkflowSection(props: {
     resetKey: () => props.resetKey ?? thread(),
     onAdd: "append",
   });
-  const openState = createWorkflowOpenState({ runs: active, scopeKey });
+  const openState = createWorkflowOpenState({
+    scopeKey,
+    initialOpenIds: () => props.initialOpenIds,
+  });
 
   const offline = useActivityFreeze(
     host,

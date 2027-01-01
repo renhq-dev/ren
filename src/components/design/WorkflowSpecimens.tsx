@@ -325,12 +325,12 @@ export function WorkflowSpecimens() {
       </Specimen>
       <Specimen title="First stage" source="WorkflowSection.tsx">
         <div class={styles.pane} data-host-id={hostIdFromKey(implement) ?? ""}>
-          <WorkflowSection thread={implement} />
+          <WorkflowSection thread={implement} initialOpenIds={["build"]} />
         </div>
       </Specimen>
       <Specimen title="Parallel verification" source="WorkflowSection.tsx">
         <div class={styles.pane} data-host-id={hostIdFromKey(verify) ?? ""}>
-          <WorkflowSection thread={verify} />
+          <WorkflowSection thread={verify} initialOpenIds={["armed"]} />
         </div>
       </Specimen>
       <Specimen
@@ -339,7 +339,7 @@ export function WorkflowSpecimens() {
         note="Elapsed time and progress stay in place. Focus Stop or Resume for the reason."
       >
         <div class={styles.pane} data-host-id={hostIdFromKey(offline) ?? ""}>
-          <WorkflowSection thread={offline} offlineDelayMs={0} />
+          <WorkflowSection thread={offline} initialOpenIds={["interrupted"]} offlineDelayMs={0} />
         </div>
       </Specimen>
     </WorkflowContext>
