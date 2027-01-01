@@ -28,7 +28,7 @@
     (event) => {
       if (
         event.target.closest?.(
-          '[data-queue-action="edit"], [role="dialog"]:has([role="region"][data-selectable]) button',
+          '[data-queue-action="edit"], [role="dialog"]:has([role="region"][data-selectable]) [data-dialog-footer] [data-footer-end] > button:nth-of-type(2)',
         )
       )
         mayHaveHiddenAttachments = true;
