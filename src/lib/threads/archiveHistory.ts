@@ -278,189 +278,147 @@ export function mergeHistoryItems<T extends Pick<HistoryItem, "id">>(
   return [...new Map([...prev, ...incoming].map((item) => [item.id, item])).values()];
 }
 
-interface HistoryPageCache<T, C> {
-  version: () => number;
-  read: () => HistoryPage<T, C> | undefined;
-  write: (page: HistoryPage<T, C>, expectedVersion?: number) => void;
-}
+class FirstPage<T extends HistoryItem, C> {
+  version = 0;
+  page?: HistoryPage<T, C>;
 
-interface HistoryCacheEntry {
-  page?: HistoryPage<unknown, unknown>;
-  version: number;
-}
-
-const historyPages = new WeakMap<object, Map<string, HistoryCacheEntry>>();
-
-function cacheEntry(client: object, list: string): HistoryCacheEntry {
-  let pages = historyPages.get(client);
-  if (!pages) {
-    pages = new Map();
-    historyPages.set(client, pages);
+  write(page: HistoryPage<T, C>, expected = this.version) {
+    if (expected !== this.version) return;
+    this.page = page;
+    this.version++;
   }
-  let entry = pages.get(list);
-  if (!entry) {
-    entry = { version: 0 };
-    pages.set(list, entry);
+
+  remove(matches: (item: T) => boolean): T | undefined {
+    this.version++;
+    const page = this.page;
+    if (!page) return undefined;
+    const removed = page.items.find(matches);
+    if (removed) this.page = { ...page, items: page.items.filter((item) => !matches(item)) };
+    return removed;
   }
-  return entry;
 }
 
-export function historyPageCache<T, C>(client: object, list: string): HistoryPageCache<T, C> {
-  const entry = cacheEntry(client, list);
-  return {
-    version: () => entry.version,
-    read: () => entry.page as HistoryPage<T, C> | undefined,
-    write: (page, expectedVersion) => {
-      if (expectedVersion !== undefined && entry.version !== expectedVersion) return;
-      entry.page = page;
-      entry.version++;
-    },
+function historySource<T extends HistoryItem, C>(
+  load: (client: HistoryClient, query: string, cursor: C | null) => Promise<HistoryPage<T, C>>,
+) {
+  const pages = new WeakMap<object, FirstPage<T, C>>();
+  const cache = (client: object) => {
+    let entry = pages.get(client);
+    if (!entry) {
+      entry = new FirstPage<T, C>();
+      pages.set(client, entry);
+    }
+    return entry;
   };
+  return { load, cache };
 }
 
-function pruneCachedList<T>(
-  client: object | null | undefined,
-  list: string,
-  keep: (item: T) => boolean,
-): T[] {
-  if (!client) return [];
-  const entry = cacheEntry(client, list);
-  entry.version++;
-  const cached = entry.page as HistoryPage<T, unknown> | undefined;
-  if (!cached) return [];
-  const removed: T[] = [];
-  const items = cached.items.filter((item) => {
-    if (keep(item)) return true;
-    removed.push(item);
-    return false;
-  });
-  if (removed.length > 0) {
-    entry.page = { ...cached, items };
-  }
-  return removed;
-}
+export const archivedThreads = historySource(loadArchivedThreads);
+export const archivedWorktrees = historySource(loadArchivedWorktrees);
+export const recentSessions = historySource<RecentSession, never>(loadRecentSessions);
 
 export function pruneResumedThread(
   client: object | null | undefined,
   thread: Pick<ArchivedThread, "id" | "locationId" | "timestamp">,
 ): void {
-  const restoredWorktrees = thread.locationId
-    ? pruneCachedList<ArchivedWorktree>(
-        client,
-        "worktrees",
-        (item) => item.id !== thread.locationId,
-      )
-    : [];
+  if (!client) return;
   const restoredAt = thread.locationId
-    ? (restoredWorktrees[0]?.timestamp ?? thread.timestamp)
+    ? (archivedWorktrees.cache(client).remove((item) => item.id === thread.locationId)?.timestamp ??
+      thread.timestamp)
     : undefined;
-  pruneCachedList<ArchivedThread>(
-    client,
-    "threads",
-    (item) =>
-      item.id !== thread.id &&
-      !(
-        restoredAt !== undefined &&
-        item.locationId === thread.locationId &&
-        item.timestamp === restoredAt
-      ),
-  );
+  archivedThreads
+    .cache(client)
+    .remove(
+      (item) =>
+        item.id === thread.id ||
+        (item.locationId === thread.locationId && item.timestamp === restoredAt),
+    );
 }
 
 export function pruneRestoredWorktree(
   client: object | null | undefined,
   worktree: Pick<ArchivedWorktree, "id" | "timestamp">,
 ): void {
-  pruneCachedList<ArchivedWorktree>(client, "worktrees", (item) => item.id !== worktree.id);
-  pruneCachedList<ArchivedThread>(
-    client,
-    "threads",
-    (item) => !(item.locationId === worktree.id && item.timestamp === worktree.timestamp),
-  );
+  if (!client) return;
+  archivedWorktrees.cache(client).remove((item) => item.id === worktree.id);
+  archivedThreads
+    .cache(client)
+    .remove((item) => item.locationId === worktree.id && item.timestamp === worktree.timestamp);
 }
 
 export function createHistoryList<T extends HistoryItem, C>(
   load: (query: string, cursor: C | null) => Promise<HistoryPage<T, C>>,
-  cache?: HistoryPageCache<T, C>,
+  cache?: FirstPage<T, C>,
   reportRefreshErrors = false,
 ) {
-  const seed = cache?.read();
-  const [items, setItems] = createSignal<readonly T[]>(seed?.items ?? []);
-  const [next, setNext] = createSignal<C | null>(() => seed?.next ?? null);
-  const [notice, setNotice] = createSignal<string | null>(seed?.notice ?? null);
+  const seed = cache?.page;
+  const [result, setResult] = createSignal<HistoryPage<T, C> & { query: string | null }>({
+    items: seed?.items ?? [],
+    next: seed?.next ?? null,
+    notice: seed?.notice ?? null,
+    query: seed ? "" : null,
+  });
   const [loading, setLoading] = createSignal<"list" | "more" | null>(null);
   const [error, setError] = createSignal<string | null>(null);
-  const [loadedQuery, setLoadedQuery] = createSignal<string | null>(seed ? "" : null);
-  let fetching = false;
-  let requestedQuery: string | null = null;
-  let requestId = 0;
-  let indexed: readonly T[] | null = null;
-  let ids = new Set<string>();
-  const has = (id: string) => {
-    const list = items();
-    if (list !== indexed) {
-      indexed = list;
-      ids = new Set(list.map((item) => item.id));
-    }
-    return ids.has(id);
-  };
-  let retry = () => Promise.resolve();
+  const ids = createMemo(() => new Set(result().items.map((item) => item.id)));
+  let latest: { query: string; cursor: C | null; fetching: boolean } | undefined;
 
   const request = async (query: string, cursor: C | null, background = false) => {
-    const id = ++requestId;
-    const writeVersion = cursor === null && query === "" ? cache?.version() : undefined;
-    fetching = !background;
-    requestedQuery = query;
-    retry = () => request(query, cursor);
+    const current = { query, cursor, fetching: !background };
+    latest = current;
+    const writeVersion = cursor === null && !query ? cache?.version : undefined;
     if (!background) setLoading(cursor === null ? "list" : "more");
     setError(null);
     try {
       const page = await load(query, cursor);
-      if (id !== requestId) return;
-      if (cursor === null && query === "") cache?.write(page, writeVersion);
-      setItems((prev) =>
-        mergeHistoryItems(cursor === null || page.replacesPrevious ? [] : prev, page.items),
-      );
-      setNext(() => page.next);
-      setNotice(page.notice ?? null);
-      setLoadedQuery(query);
+      if (current !== latest) return;
+      if (writeVersion !== undefined) cache?.write(page, writeVersion);
+      setResult((prev) => ({
+        ...page,
+        query,
+        items: mergeHistoryItems(
+          cursor === null || page.replacesPrevious ? [] : prev.items,
+          page.items,
+        ),
+      }));
       setLoading(null);
     } catch (err) {
-      if (id !== requestId || (background && !reportRefreshErrors)) return;
+      if (current !== latest || (background && !reportRefreshErrors)) return;
       setError(describeHistoryError(err));
       setLoading(null);
     } finally {
-      if (id === requestId) fetching = false;
+      current.fetching = false;
     }
   };
 
   return {
     loading,
     error,
-    notice,
-    visible: (query: string) =>
-      loadedQuery() === query.trim() ? items() : filterHistory(items(), query),
-    canLoadMore: () => next() !== null && loading() !== "list" && error() === null,
+    notice: () => result().notice ?? null,
+    visible: (query: string) => {
+      const page = result();
+      return page.query === query.trim() ? page.items : filterHistory(page.items, query);
+    },
+    canLoadMore: () => result().next !== null && loading() !== "list" && error() === null,
     isCurrent: (query: string, id?: string) =>
-      loading() !== "list" && loadedQuery() === query.trim() && (id === undefined || has(id)),
+      loading() !== "list" &&
+      result().query === query.trim() &&
+      (id === undefined || ids().has(id)),
     search: (query: string) => {
       const trimmed = query.trim();
-      if (trimmed === requestedQuery) return Promise.resolve();
-      const revalidate = requestedQuery === null && loading() === null && loadedQuery() === trimmed;
+      if (trimmed === latest?.query) return Promise.resolve();
+      const revalidate = !latest && loading() === null && result().query === trimmed;
       return request(trimmed, null, revalidate);
     },
     loadMore: () => {
-      const cursor = next();
-      const query = loadedQuery();
-      if (fetching || cursor === null || query === null || loading() !== null)
+      const { next, query } = result();
+      if (latest?.fetching || next === null || query === null || loading() !== null)
         return Promise.resolve();
-      return request(query, cursor);
+      return request(query, next);
     },
-    retry: () => retry(),
+    retry: () => (latest ? request(latest.query, latest.cursor) : Promise.resolve()),
     invalidate: () => {
-      requestId++;
-      fetching = false;
-      requestedQuery = null;
+      latest = undefined;
       setLoading("list");
       setError(null);
     },
@@ -469,8 +427,7 @@ export function createHistoryList<T extends HistoryItem, C>(
 
 export function createArchivedList<T extends ArchivedThread | ArchivedWorktree, C>(
   hosts: readonly ArchiveHost[],
-  section: "threads" | "worktrees",
-  load: (client: HistoryClient, query: string, cursor: C | null) => Promise<HistoryPage<T, C>>,
+  source: ReturnType<typeof historySource<T, C>>,
 ) {
   const sources = hosts.map(({ client, hostId, label }) => {
     const name = label?.toLowerCase();
@@ -484,7 +441,7 @@ export function createArchivedList<T extends ArchivedThread | ArchivedWorktree, 
         : query;
     const list = createHistoryList<T, C>(
       async (query, cursor) => {
-        const page = await load(client, query, cursor);
+        const page = await source.load(client, query, cursor);
         const items = page.items.map((item) => ({
           ...item,
           id: toHostKey(hostId, item.id),
@@ -494,7 +451,7 @@ export function createArchivedList<T extends ArchivedThread | ArchivedWorktree, 
         }));
         return { ...page, items };
       },
-      historyPageCache(client, section),
+      source.cache(client),
       !!label,
     );
     return { hostId, label, client, list, searchFor };

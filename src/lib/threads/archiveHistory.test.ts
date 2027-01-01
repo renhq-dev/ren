@@ -12,7 +12,8 @@ import {
   describeHistoryError,
   describeSessionErrors,
   filterHistory,
-  historyPageCache,
+  archivedThreads,
+  archivedWorktrees,
   importRecentSession,
   loadArchivedThreads,
   loadArchivedWorktrees,
@@ -223,8 +224,8 @@ describe("archives across hosts", () => {
     return {
       primary: primary.client,
       peer: peer.client,
-      threads: createArchivedList(hosts, "threads", loadArchivedThreads),
-      worktrees: createArchivedList(hosts, "worktrees", loadArchivedWorktrees),
+      threads: createArchivedList(hosts, archivedThreads),
+      worktrees: createArchivedList(hosts, archivedWorktrees),
     };
   };
 
@@ -275,7 +276,7 @@ describe("archives across hosts", () => {
 
   it("keeps ordinary search terms intact when they occur inside a host name", async () => {
     const peer = host("Buildbox Mini", "srv");
-    const threads = createArchivedList([peer], "threads", loadArchivedThreads);
+    const threads = createArchivedList([peer], archivedThreads);
     await threads.search("");
     expect(threads.visible("ui")).toEqual([]);
     expect(threads.visible("mini login")).toHaveLength(1);
@@ -307,9 +308,9 @@ describe("archives across hosts", () => {
       const tree = must(worktrees.visible("mini")[0]);
       if (action === "resume") pruneResumedThread(threads.clientFor(thread.id), thread);
       else pruneRestoredWorktree(worktrees.clientFor(tree.id), tree);
-      for (const section of ["threads", "worktrees"]) {
-        expect(historyPageCache(peer, section).read()?.items).toEqual([]);
-        expect(historyPageCache(primary, section).read()?.items).toHaveLength(1);
+      for (const section of [archivedThreads, archivedWorktrees]) {
+        expect(section.cache(peer).page?.items).toEqual([]);
+        expect(section.cache(primary).page?.items).toHaveLength(1);
       }
     },
   );
@@ -381,7 +382,7 @@ describe("createHistoryList & cache", () => {
     const open = () =>
       createHistoryList<ArchivedWorktree, Parameters<typeof loadArchivedWorktrees>[2]>(
         (query, cursor) => loadArchivedWorktrees({ listArchivedWorkspaces }, query, cursor),
-        historyPageCache(client, "worktrees"),
+        archivedWorktrees.cache(client),
       );
     const first = open();
     await first.search("");
@@ -401,8 +402,8 @@ describe("createHistoryList & cache", () => {
   it("prunes co-archived threads by archive timestamp and ignores stale in-flight revalidations", async () => {
     const EARLIER = "2026-12-13T09:00:00.000Z";
     const client = {};
-    const threadsCache = historyPageCache<ArchivedThread, string>(client, "threads");
-    const worktreesCache = historyPageCache<ArchivedWorktree, number>(client, "worktrees");
+    const threadsCache = archivedThreads.cache(client);
+    const worktreesCache = archivedWorktrees.cache(client);
 
     let resolveRevalidate!: (page: { items: ArchivedThread[]; next: null }) => void;
     const seedThreads = [
@@ -427,13 +428,13 @@ describe("createHistoryList & cache", () => {
     pruneResumedThread(client, { id: "t1", locationId: "ws-1", timestamp: ARCHIVED_AT });
     resolveRevalidate({ items: seedThreads, next: null });
     await flush();
-    expect(threadsCache.read()?.items.map((t) => t.id)).toEqual(["t3"]);
-    expect(worktreesCache.read()?.items).toEqual([]);
+    expect(threadsCache.page?.items.map((t) => t.id)).toEqual(["t3"]);
+    expect(worktreesCache.page?.items).toEqual([]);
 
     threadsCache.write({ items: seedThreads, next: null });
     worktreesCache.write({ items: [], next: null });
     pruneResumedThread(client, { id: "t1", locationId: "ws-1", timestamp: ARCHIVED_AT });
-    expect(threadsCache.read()?.items.map((t) => t.id)).toEqual(["t3"]);
+    expect(threadsCache.page?.items.map((t) => t.id)).toEqual(["t3"]);
 
     threadsCache.write({ items: seedThreads, next: null });
     worktreesCache.write({
@@ -441,8 +442,8 @@ describe("createHistoryList & cache", () => {
       next: null,
     });
     pruneRestoredWorktree(client, { id: "ws-1", timestamp: ARCHIVED_AT });
-    expect(threadsCache.read()?.items.map((t) => t.id)).toEqual(["t3"]);
-    expect(worktreesCache.read()?.items).toEqual([]);
+    expect(threadsCache.page?.items.map((t) => t.id)).toEqual(["t3"]);
+    expect(worktreesCache.page?.items).toEqual([]);
     pruneResumedThread(null, { id: "t1", locationId: "ws-1", timestamp: ARCHIVED_AT });
   });
 });

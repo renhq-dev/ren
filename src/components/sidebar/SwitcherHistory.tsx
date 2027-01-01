@@ -19,10 +19,9 @@ import {
   createHeldRows,
   createHistoryList,
   describeHistoryError,
-  historyPageCache,
-  loadArchivedThreads,
-  loadArchivedWorktrees,
-  loadRecentSessions,
+  archivedThreads,
+  archivedWorktrees,
+  recentSessions,
   pruneRestoredWorktree,
   pruneResumedThread,
   type ArchiveHost,
@@ -115,11 +114,11 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     if (client) connected.unshift({ client, hostId: null, label: props.hostLabel ?? null });
     return connected;
   });
-  const threads = createArchivedList(hosts, "threads", loadArchivedThreads);
-  const worktrees = createArchivedList(hosts, "worktrees", loadArchivedWorktrees);
+  const threads = createArchivedList(hosts, archivedThreads);
+  const worktrees = createArchivedList(hosts, archivedWorktrees);
   const sessions = createHistoryList<RecentSession, never>(
-    async (search) => loadRecentSessions(requireClient(), search),
-    client ? historyPageCache(client, "sessions") : undefined,
+    (search) => recentSessions.load(requireClient(), search, null),
+    client ? recentSessions.cache(client) : undefined,
   );
 
   const listsFor = (current: HistoryTab) =>
