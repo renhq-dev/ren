@@ -75,6 +75,8 @@ async function open(
     detached?: boolean;
     behind?: number;
     uncommitted?: readonly ReturnType<typeof fixtureFile>[];
+    cachedCommitFile?: () => ReturnType<typeof fixtureFile> | null;
+    onOfflinePaneChange?: (open: boolean) => void;
   } = {},
 ) {
   const baseRef = options.baseRef === undefined ? BASE_REF : options.baseRef;
@@ -89,6 +91,9 @@ async function open(
   });
   const onClose = vi.fn();
   const history = fixtureHistory(options.detached ? [] : [OWN, MIXED, BASE, SOLO], baseRef);
+  if (options.cachedCommitFile) {
+    history.file = options.cachedCommitFile as typeof history.file;
+  }
   diff.hostId = () => options.hostId ?? null;
   if (options.offline) {
     diff.offline = () => true;
@@ -107,6 +112,7 @@ async function open(
           behind={options.behind ?? 0}
           isMobile={isMobile()}
           onViewChange={setView}
+          onOfflinePaneChange={options.onOfflinePaneChange}
           onClose={onClose}
         />
       </HostLabelContext>
@@ -116,7 +122,7 @@ async function open(
   await vi.waitFor(() =>
     expect(document.querySelector('[role="dialog"] [data-git-pane]')).not.toBeNull(),
   );
-  return { setMobile, view, diff, onClose };
+  return { setMobile, view, setView, diff, onClose };
 }
 
 const control = (selector: string) =>
@@ -860,5 +866,76 @@ describe("GitDialog across the phone breakpoint", () => {
     expect(refresh.querySelector("[data-state-glyph]")).toBeNull();
     expect([...actionsRow.children]).toEqual([viewMenu, refresh, close]);
     expect(refresh.nextElementSibling).toBe(close);
+  });
+
+  it("reports offlinePane only when an uncached commit file shows the offline MessagePane, not on cached diffs, lists, or overviews", async () => {
+    const [cachedFile, setCachedFile] = createSignal<ReturnType<typeof fixtureFile> | null>(null);
+    let offlinePane = false;
+    const { setView } = await open(false, {
+      start: { tab: "commits", sha: OWN.sha, path: null },
+      hostId: "srv_gpu",
+      offline: true,
+      cachedCommitFile: cachedFile,
+      onOfflinePaneChange: (open) => {
+        offlinePane = open;
+      },
+    });
+    expect(offlinePane).toBe(false);
+
+    setView({ tab: "commits", sha: OWN.sha, path: "src/a.ts" });
+    flushSync();
+    expect(offlinePane).toBe(true);
+
+    setCachedFile(fixtureFile("src/a.ts"));
+    flushSync();
+    expect(offlinePane).toBe(false);
+
+    setCachedFile(null);
+    flushSync();
+    expect(offlinePane).toBe(true);
+
+    setView({ tab: "commits", sha: OWN.sha, path: null });
+    flushSync();
+    expect(offlinePane).toBe(false);
+
+    setView({ tab: "commits", sha: SOLO.sha, path: null });
+    flushSync();
+    expect(offlinePane).toBe(true);
+
+    setCachedFile(fixtureFile("src/solo.ts"));
+    flushSync();
+    expect(offlinePane).toBe(false);
+
+    setCachedFile(null);
+    flushSync();
+    expect(offlinePane).toBe(true);
+
+    const unmount = () => {
+      dispose?.();
+      dispose = null;
+    };
+    unmount();
+
+    const phone = await open(true, {
+      start: { tab: "commits", sha: null, path: null },
+      hostId: "srv_gpu",
+      offline: true,
+      cachedCommitFile: cachedFile,
+      onOfflinePaneChange: (open) => {
+        offlinePane = open;
+      },
+    });
+    expect(offlinePane).toBe(false);
+
+    phone.setView({ tab: "commits", sha: OWN.sha, path: null });
+    flushSync();
+    expect(offlinePane).toBe(false);
+
+    phone.setView({ tab: "commits", sha: OWN.sha, path: "src/a.ts" });
+    flushSync();
+    expect(offlinePane).toBe(true);
+
+    unmount();
+    expect(offlinePane).toBe(false);
   });
 });

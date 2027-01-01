@@ -53,13 +53,6 @@
   flex-direction: column;
 }
 
-.notice {
-  display: flex;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: var(--space-2) var(--pad-surface-x);
-}
-
 .prompt {
   flex-shrink: 0;
   display: flex;

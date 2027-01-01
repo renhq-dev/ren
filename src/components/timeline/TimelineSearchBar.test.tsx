@@ -205,6 +205,26 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
     expect(measureTopOverlaysBottom(scroll)).toBe(104);
     notice.setAttribute("inert", "");
     expect(measureTopOverlaysBottom(scroll)).toBe(40);
+
+    const globalHost = document.createElement("div");
+    globalHost.setAttribute("data-global-notices", "");
+    const globalNotice = document.createElement("div");
+    globalNotice.setAttribute("data-floating-notice", "");
+    vi.spyOn(globalNotice, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 60, 300, 48));
+    const transientWrap = document.createElement("div");
+    transientWrap.setAttribute("data-transient-notice", "");
+    const transientNotice = document.createElement("div");
+    transientNotice.setAttribute("data-floating-notice", "");
+    vi.spyOn(transientNotice, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(40, 120, 180, 40),
+    );
+    transientWrap.append(transientNotice);
+    globalHost.append(globalNotice, transientWrap);
+    document.body.append(globalHost);
+
+    expect(measureTopOverlaysBottom(scroll)).toBe(108);
+    globalNotice.setAttribute("inert", "");
+    expect(measureTopOverlaysBottom(scroll)).toBe(40);
   });
 
   it("exposes search error reasons in accessible status text and returns focus to the input on Retry", async () => {

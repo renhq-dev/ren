@@ -387,6 +387,10 @@
   touch-action: pan-y;
 }
 
+.leftSidebar.isDrawer > .paneScroll {
+  margin-top: max(0px, calc(var(--global-notice-clear, 0px) - var(--stage-bar-h)));
+}
+
 .paneFooter {
   composes: onVibrancy from "./styles/material.module.css";
   position: relative;
@@ -893,27 +897,69 @@
   }
 }
 
-.connOverlay {
-  position: absolute;
-  top: 0;
-  padding-top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
-  left: var(--space-3);
-  right: var(--space-3);
-  z-index: var(--z-connection);
+.globalNoticeOverlay {
+  --stage-top: max(var(--space-2), calc(var(--safe-top) - 6px));
+  --stage-bar-pad: var(--space-2);
+  --stage-bar-h: calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad));
+  --notice-top: var(--stage-top);
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: calc(var(--safe-inline) + var(--notice-left, 0px) + var(--space-3));
+  right: calc(var(--safe-inline) + var(--notice-right, 0px) + var(--space-3));
+  z-index: var(--z-global-notice);
   pointer-events: none;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.copyOverlay {
-  position: fixed;
-  top: calc(max(var(--space-2), var(--safe-top)) + var(--space-1));
-  left: var(--space-3);
-  right: var(--space-3);
-  z-index: var(--z-tooltip);
-  pointer-events: none;
+.globalNoticeOverlay[data-left-open] {
+  --notice-left: var(--left-w);
+}
+
+.globalNoticeOverlay[data-right-open] {
+  --notice-right: var(--right-w);
+}
+
+.globalNoticeOverlay[data-top-bar-title],
+.globalNoticeOverlay[data-notice-below-bar],
+:root[data-shell="macos"] .globalNoticeOverlay[data-top-bar]:not([data-inline-slot]) {
+  --notice-top: var(--stage-bar-h);
+}
+
+.globalNoticeOverlay[data-search-open] {
+  --notice-shift: 50px;
+}
+
+@media (max-width: 767px) {
+  .globalNoticeOverlay {
+    --stage-bar-top: max(var(--space-2), calc(var(--safe-top) - 6px));
+    --stage-bar-h: calc(var(--stage-bar-top) + var(--bar-button) + var(--space-2));
+    --notice-top: var(--stage-bar-h);
+    --notice-left: 0px;
+    --notice-right: 0px;
+  }
+
+  .globalNoticeOverlay[data-inline-slot] {
+    --notice-top: var(--stage-bar-top);
+    --notice-shift: 0px;
+  }
+}
+
+.globalNoticeStack,
+.globalCopySlot {
+  width: 100%;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.globalNoticeStack,
+.globalCopySlot:first-child {
+  padding-top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
 }
 
 @media (prefers-reduced-motion: reduce) {

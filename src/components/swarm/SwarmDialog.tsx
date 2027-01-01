@@ -90,12 +90,15 @@ function Board(props: Props & { run: SwarmRun }) {
     swarmSummary(run().peers.map((peer) => peerState(peer, hostId, app.daemon.threads()))),
   );
 
+  const routeHealthy = createMemo(() => {
+    app.daemon.epochForHost(hostId);
+    return (
+      app.daemon.connState() === "connected" &&
+      (!hostId || app.daemon.getClientForHost(hostId) !== null)
+    );
+  });
   const notice = createMemo(() =>
-    board.online()
-      ? board.error()
-      : app.daemon.connState() === "reconnecting"
-        ? t("settings.hosts.recovering")
-        : t("timeline.workflow.offline"),
+    board.online() ? board.error() : routeHealthy() ? t("timeline.swarm.unavailable") : null,
   );
   const busy = createMemo(() => board.pending() !== null);
   const confirm = createArmConfirm({

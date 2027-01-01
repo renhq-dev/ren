@@ -34,6 +34,7 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
       byKeyboard={props.byKeyboard}
       aria-label={current()?.title ?? t("timeline.waiting.heartbeat")}
       data-host-id={hostIdFromKey(current()?.threadId) ?? ""}
+      data-notice-scope="heartbeat"
       returnFocus={props.getReturnFocusEl}
       onClose={() => close()()}
     >

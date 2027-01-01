@@ -79,6 +79,7 @@ export interface DialogProps<T>
   promoteExit?: boolean | undefined;
   grabber?: boolean | undefined;
   expandForKeyboard?: boolean | undefined;
+  tabStops?: (() => HTMLElement[]) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
   onInteractiveChange?: ((interactive: boolean) => void) | undefined;
   ref?: ((el: HTMLDivElement) => void) | undefined;
@@ -165,6 +166,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     "dragHandle",
     "canDismiss",
     "requestDismiss",
+    "tabStops",
     "passKey",
     "onInteractiveChange",
     "onKeyDown",
@@ -230,6 +232,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     openedByKeyboard: () => Boolean(props.byKeyboard),
     initialFocus: () => props.initialFocus?.(),
     focusReady: () => !props.sheet || props.byKeyboard || entered(),
+    tabStops: () => props.tabStops?.(),
     passKey: (e) => props.passKey?.(e) ?? false,
     deferRestoreMs: () => (usesWaapiExit() ? WAAPI_SAFETY_EXIT_MS : 0),
     registerFlushRestore: (flush) => {

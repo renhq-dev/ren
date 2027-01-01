@@ -369,6 +369,7 @@
   --z-drawer: 40;
 
   --z-dialog: 45;
+  --z-global-notice: 60;
   --z-menu: 80;
   --z-tooltip: 90;
 }

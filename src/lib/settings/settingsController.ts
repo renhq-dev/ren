@@ -250,6 +250,12 @@ export function createSettingsController(options: SettingsControllerOptions) {
   ) => {
     const entry = typeof target === "string" ? null : target;
     const next = typeof target === "string" ? target : (target?.tab ?? null);
+    if (open() && next !== null && hostId === undefined) {
+      if (tab() === next && entry === null) return;
+      if (guard("close", entry ?? next)) return;
+      changeTab(entry ?? next);
+      return;
+    }
     deferredClose.cancel();
     setRestoreFocus(true);
     if (!open()) setOpenedByKeyboard(byKeyboard);
@@ -415,6 +421,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     tab,
     selectedHostId,
     setSelectedHostId,
+    scope,
     hostScope,
     hosts,
     entryPage,

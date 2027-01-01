@@ -71,6 +71,7 @@ interface LeftSidebarProps {
   antigravityKeyView: HarnessKeyView | null;
   claudeKeyView?: HarnessKeyView | null;
   reconnecting: boolean;
+  suppressConnectionError?: boolean | undefined;
   listVisible: boolean;
   searchActive: boolean;
   findInThreadId: string | null;
@@ -189,7 +190,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
           selectedId={daemon.selectedId()}
           connState={daemon.connState()}
           initialLoaded={loaded()}
-          error={layout.isMobile() ? daemon.error() : null}
+          error={layout.isMobile() && !props.suppressConnectionError ? daemon.error() : null}
           onRetry={() => void daemon.connect()}
           sidebarState={newThread.effectiveSidebarState()}
           collapsedFolders={sidebar.collapsedFolders()}

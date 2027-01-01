@@ -82,8 +82,10 @@ export function createTimelineStatusArrival(options: {
   };
 }
 
+const isMainScope = (el: HTMLElement) => el.tagName === "MAIN";
+
 function isExcludedTopOverlay(el: HTMLElement, scope: HTMLElement): boolean {
-  const boundary = scope.tagName === "MAIN" ? scope : scope.parentElement;
+  const boundary = isMainScope(scope) ? scope : scope.parentElement;
   for (let cur: HTMLElement | null = el; cur && cur !== boundary; cur = cur.parentElement) {
     if (cur.hasAttribute("inert") || cur.hasAttribute("data-offstage")) return true;
   }
@@ -91,9 +93,20 @@ function isExcludedTopOverlay(el: HTMLElement, scope: HTMLElement): boolean {
 }
 
 export function topOverlays(scope: HTMLElement): HTMLElement[] {
-  return Array.from(scope.querySelectorAll<HTMLElement>("[data-floating-notice]")).filter(
+  const scoped = Array.from(scope.querySelectorAll<HTMLElement>("[data-floating-notice]")).filter(
     (el) => !isExcludedTopOverlay(el, scope),
   );
+  if (!isMainScope(scope)) return scoped;
+  const doc = scope.ownerDocument;
+  const globalRoot =
+    typeof (doc as { querySelector?: unknown }).querySelector === "function"
+      ? doc.querySelector<HTMLElement>("[data-global-notices]")
+      : null;
+  if (!globalRoot) return scoped;
+  const globalNotices = Array.from(
+    globalRoot.querySelectorAll<HTMLElement>("[data-floating-notice]"),
+  ).filter((el) => !el.closest("[data-transient-notice]") && !isExcludedTopOverlay(el, globalRoot));
+  return [...scoped, ...globalNotices];
 }
 
 export function createTopOverlayStack() {

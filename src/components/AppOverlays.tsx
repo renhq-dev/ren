@@ -1,18 +1,25 @@
 import { createMemo, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
 import type { RenAgentPermissionResponse } from "@ren/client";
+import { dismissActionFailure } from "../lib/actionFailure";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
-import { createOfflineHost } from "../lib/harnesses/hostScope";
 import { t } from "../lib/i18n/runtime";
 import {
+  dismissFloatingNotice,
+  dismissSwipedFloatingNotice,
+  findComposerInput,
+  findNextNoticeAction,
   focusablesInScope,
   focusFirstAvailable,
   queryComposerInput,
 } from "../lib/interaction/focusHandoff";
+import { topModalPanel } from "../lib/interaction/overlay";
+import { Keyed } from "../lib/keyed";
 import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
 import { createPresenceValue } from "../lib/motion/presence";
 import { createAnimationFrames } from "../lib/platform/clock";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
+import { createGlobalNoticeClearance } from "../lib/shell/appNotices";
 import type {
   QuickSwitcherAction,
   QuickSwitcherInput,
@@ -23,7 +30,7 @@ import { GitDialog } from "./git/GitDialog";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { QuickSwitcher } from "./sidebar/QuickSwitcher";
 import { SwarmOverlay } from "./swarm/SwarmOverlay";
-import { TerminalDialog, type TerminalConnectionState } from "./terminals/TerminalDialog";
+import { TerminalDialog } from "./terminals/TerminalDialog";
 import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
 import { HeartbeatDialog } from "./thread/HeartbeatDialog";
 import { ThreadPeekDialog } from "./thread/ThreadPeekDialog";
@@ -35,7 +42,8 @@ import { MediaViewer } from "./ui/MediaViewer";
 import { LinkPreview } from "./ui/LinkPreview";
 import { NameDialogHost } from "./ui/NameDialog";
 import { SplashScreen } from "./ui/SplashScreen";
-import { FloatingNotice } from "./ui/States";
+import { NoticeDismiss } from "./ui/Callout";
+import { FloatingNotice, NoticeAction } from "./ui/States";
 import { TooltipHost } from "./ui/TooltipHost";
 import { WhatsNewDialog } from "./whatsNew/WhatsNewDialog";
 import styles from "../App.module.css";
@@ -71,14 +79,59 @@ export function AppOverlays() {
   const primaryConnected = createMemo(() => app.daemon.connState() === "connected");
   const selectedCwd = createMemo(() => app.selectedThread()?.cwd ?? null);
   const reconnecting = createMemo(() => app.daemon.connState() === "reconnecting");
-  const { presentation: terminalOfflineHost } = createOfflineHost(app.daemon, () => {
-    const terminals = app.threadDialogs.terminals;
-    return terminals.isOpen() ? hostIdFromKey(terminals.activeId()) : null;
+  const { connection, offline, failure } = app.notices;
+  const inlineInBar = createMemo(() => !app.hasModal() && app.inlineNotice() !== null);
+  const inlineInPortal = createMemo(() => app.hasModal() && app.inlineNotice() !== null);
+  const showConnectionNotice = createMemo(() => {
+    const notice = connection.value();
+    if (!notice) return false;
+    if (inlineInBar() && app.inlineNotice() === "connection") return false;
+    if (app.suppressQuietConnection() && notice.actions.length === 0) return false;
+    return true;
   });
-  const terminalConnection: TerminalConnectionState = {
-    notice: app.notices.connectionNotice,
-    offlineHost: terminalOfflineHost,
-    onOpenHosts: () => app.settings.openSettings("hosts", app.threadDialogs.terminalReturnFocus()),
+  const showOfflineNotice = createMemo(
+    () => offline.value() !== null && !(inlineInBar() && app.inlineNotice() === "offline"),
+  );
+  const showFailureNotice = createMemo(() => failure.value() !== null);
+  const hasGlobalStatusNotice = createMemo(
+    () => showConnectionNotice() || showOfflineNotice() || showFailureNotice(),
+  );
+  const statusNoticeVisible = createMemo(
+    () =>
+      (showConnectionNotice() && connection.visible()) ||
+      (showOfflineNotice() && offline.visible()) ||
+      (showFailureNotice() && failure.visible()),
+  );
+  const observeStageNotice = createMemo(() => app.stageHasStatusNotice() && statusNoticeVisible());
+  const observeDialogClearance = createGlobalNoticeClearance(statusNoticeVisible);
+  let globalNoticesEl: HTMLDivElement | undefined;
+  const restoreNoticeFocus = () => {
+    const modal = topModalPanel();
+    const drawer =
+      !modal && app.layout.isMobile() && app.layout.mobileLeftSidebarOpen()
+        ? app.layout.aside()
+        : undefined;
+    const main = app.layout.main();
+    focusFirstAvailable(
+      [
+        findNextNoticeAction(globalNoticesEl),
+        ...(modal ? [...focusablesInScope(modal), modal] : []),
+        ...(drawer
+          ? [
+              drawer.querySelector<HTMLElement>('[aria-current="page"]'),
+              ...focusablesInScope(drawer),
+              drawer,
+            ]
+          : []),
+        ...(!modal && !drawer
+          ? [findComposerInput(main), main?.querySelector<HTMLElement>("[data-timeline-scroll]")]
+          : []),
+      ],
+      { reveal: true },
+    );
+  };
+  const handleSwipeFailure = (el?: HTMLElement) => {
+    dismissSwipedFloatingNotice(el, dismissActionFailure, restoreNoticeFocus);
   };
   const quickSwitcherItems = createMemo<QuickSwitcherInput | QuickSwitcherItem[]>(() => {
     if (!app.overlays.quickSwitcherOpen()) return [];
@@ -324,6 +377,7 @@ export function AppOverlays() {
           catalog: (host) => (host === app.threadScope.hostId() ? app.threadScope.catalog() : []),
           peek: app.peek.peek,
           onContentClick: app.onContentClick,
+          onSwarmGitOfflinePaneChange: app.setSwarmGitOfflinePane,
         }}
       />
       <GitDialog
@@ -338,6 +392,7 @@ export function AppOverlays() {
         motion={app.locationGit.changesMotion()}
         getReturnFocusEl={app.locationGit.changesReturnFocus}
         onViewChange={app.locationGit.setChangesView}
+        onOfflinePaneChange={app.setGitOfflinePane}
         onClose={app.locationGit.closeChanges}
       />
       <HeartbeatDialog
@@ -369,7 +424,7 @@ export function AppOverlays() {
       </Show>
       <TerminalDialog
         store={app.threadDialogs.terminals}
-        connection={terminalConnection}
+        suppressLocalNotices={app.notices.connectivityHolds}
         isMobile={app.layout.isMobile()}
         motion={app.threadDialogs.terminalMotion()}
         signInSession={app.threadDialogs.pendingSignIn()}
@@ -405,6 +460,7 @@ export function AppOverlays() {
         }}
         onRespond={respondToPeekPermission}
         onRestore={restorePeekThread}
+        onOfflinePaneChange={app.setPeekOfflinePane}
         onClick={app.onContentClick}
       />
       <SettingsDialog
@@ -449,18 +505,117 @@ export function AppOverlays() {
       <NameDialogHost sheet={app.layout.isMobile()} />
       <ArchiveWarningDialogHost sheet={app.layout.isMobile()} />
       <Portal>
-        <Show when={copiedNoticePresence.value()}>
-          {(message) => (
-            <div class={styles.copyOverlay}>
-              <FloatingNotice
-                state={copiedNoticePresence.visible() ? "open" : "closed"}
-                animated={copiedNoticePresence.animated()}
-                inert={copiedNoticePresence.exiting()}
+        <Show when={hasGlobalStatusNotice() || copiedNoticePresence.value()}>
+          <div
+            ref={(el) => {
+              globalNoticesEl = el;
+            }}
+            class={styles.globalNoticeOverlay}
+            data-global-notices=""
+            data-left-open={!app.layout.isMobile() && app.layout.leftSidebarOpen() ? "" : undefined}
+            data-right-open={
+              !app.layout.isMobile() && app.layout.rightSidebarSlot() ? "" : undefined
+            }
+            data-top-bar={app.topBar() ? "" : undefined}
+            data-top-bar-title={app.topBar()?.title ? "" : undefined}
+            data-notice-below-bar={app.noticeBelowBar() ? "" : undefined}
+            data-search-open={app.stageSearchOpen() ? "" : undefined}
+            data-inline-slot={
+              inlineInPortal() &&
+              ((app.inlineNotice() === "connection" && showConnectionNotice()) ||
+                (app.inlineNotice() === "offline" && showOfflineNotice()))
+                ? ""
+                : undefined
+            }
+          >
+            <Show when={hasGlobalStatusNotice()}>
+              <div
+                ref={[app.topOverlays.createObserver(observeStageNotice), observeDialogClearance]}
+                class={styles.globalNoticeStack}
               >
-                {message()}
-              </FloatingNotice>
-            </div>
-          )}
+                <Show when={showConnectionNotice() ? connection.value() : null}>
+                  {(notice) => (
+                    <FloatingNotice
+                      inline={inlineInPortal() && app.inlineNotice() === "connection"}
+                      danger={notice().danger}
+                      busy={notice().busy}
+                      state={connection.visible() ? "open" : "closed"}
+                      animated={connection.animated()}
+                      inert={connection.exiting()}
+                      action={
+                        <Keyed each={notice().actions} by={(action) => action.id}>
+                          {(action) => (
+                            <NoticeAction danger={action().danger} onClick={() => action().run()}>
+                              {action().label}
+                            </NoticeAction>
+                          )}
+                        </Keyed>
+                      }
+                    >
+                      {notice().message}
+                    </FloatingNotice>
+                  )}
+                </Show>
+
+                <Show when={showOfflineNotice() ? offline.value() : null}>
+                  {(notice) => (
+                    <FloatingNotice
+                      inline={inlineInPortal() && app.inlineNotice() === "offline"}
+                      busy={notice().busy}
+                      state={offline.visible() ? "open" : "closed"}
+                      animated={offline.animated()}
+                      inert={offline.exiting()}
+                      action={
+                        <Show when={!notice().connecting}>
+                          <NoticeAction onClick={(e) => app.onOpenHosts(e.currentTarget)}>
+                            {t("chrome.notice.openHosts")}
+                          </NoticeAction>
+                        </Show>
+                      }
+                    >
+                      {notice().message}
+                    </FloatingNotice>
+                  )}
+                </Show>
+
+                <Show when={failure.value()}>
+                  {(message) => (
+                    <FloatingNotice
+                      danger
+                      state={failure.visible() ? "open" : "closed"}
+                      animated={failure.animated()}
+                      inert={failure.exiting()}
+                      onDismiss={handleSwipeFailure}
+                      action={
+                        <NoticeDismiss
+                          aria-label={t("chrome.notice.dismissError")}
+                          onClick={(e) =>
+                            dismissFloatingNotice(e, dismissActionFailure, restoreNoticeFocus)
+                          }
+                        />
+                      }
+                    >
+                      {message()}
+                    </FloatingNotice>
+                  )}
+                </Show>
+              </div>
+            </Show>
+
+            <Show when={copiedNoticePresence.value()}>
+              {(message) => (
+                <div class={styles.globalCopySlot} data-transient-notice="">
+                  <FloatingNotice
+                    state={copiedNoticePresence.visible() ? "open" : "closed"}
+                    animated={copiedNoticePresence.animated()}
+                    inert={copiedNoticePresence.exiting()}
+                  >
+                    {message()}
+                  </FloatingNotice>
+                </div>
+              )}
+            </Show>
+          </div>
         </Show>
       </Portal>
       <Show when={app.overlays.splashMounted()}>

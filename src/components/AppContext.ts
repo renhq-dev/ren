@@ -17,7 +17,7 @@ import type {
   SettingsController,
 } from "../lib/settings/settingsController";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
-import type { createAppNotices } from "../lib/shell/appNotices";
+import type { createAppNotices, createInlineNotice } from "../lib/shell/appNotices";
 import type { AppOverlayStore } from "../lib/shell/appOverlays";
 import type { resolveTopBar } from "../lib/shell/layout";
 import type { ShellLayout } from "../lib/shell/shellLayout";
@@ -34,6 +34,7 @@ import type { ThreadDialogs } from "../lib/threads/threadDialogs";
 import type { ThreadNavigation } from "../lib/threads/threadNavigation";
 import type { ThreadLookup, ThreadPeek } from "../lib/threads/threadPeek";
 import type { StageSwitch } from "../lib/timeline/stageSwitch";
+import type { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
 import type { createUsageStore } from "../lib/usage/usageStore";
 import type { RightSidebarActions } from "./rightSidebar/RightSidebar";
@@ -55,6 +56,17 @@ export interface AppContextValue {
   attention: ReturnType<typeof createThreadAttention>;
   overlays: AppOverlayStore;
   notices: ReturnType<typeof createAppNotices>;
+  inlineNotice: ReturnType<typeof createInlineNotice>;
+  hasModal: Accessor<boolean>;
+  suppressQuietConnection: Accessor<boolean>;
+  topOverlays: ReturnType<typeof createTopOverlayStack>;
+  noticeBelowBar: Accessor<boolean>;
+  stageSearchOpen: Accessor<boolean>;
+  stageHasStatusNotice: Accessor<boolean>;
+  setPeekOfflinePane: (open: boolean) => void;
+  setGitOfflinePane: (open: boolean) => void;
+  setSwarmGitOfflinePane: (open: boolean) => void;
+  onOpenHosts: (opener: HTMLElement) => void;
   peek: ThreadPeek;
   peekScope: HostScope<RoutedRenDaemonClient>;
   threadLookup: ThreadLookup;

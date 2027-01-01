@@ -1,9 +1,10 @@
-import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Switch, untrack } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "@lucide/solid/icons/wifi-off";
 import { previewConnectionNotice } from "../../lib/threads/threadPeek";
 import { errorText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/client";
 import type { HostScope } from "../../lib/harnesses/hostScope";
@@ -19,14 +20,7 @@ import type { SkillCache } from "../../lib/composer/skills";
 import { PromptCard } from "../composer/PromptCard";
 import { Timeline, type TimelineHandle } from "../timeline/Timeline";
 import { ReadingTranscript } from "../ui/ReadingDialog";
-import {
-  BusyLabel,
-  ErrorBanner,
-  FloatingNotice,
-  LoadingPane,
-  MessagePane,
-  PaneAction,
-} from "../ui/States";
+import { BusyLabel, ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import styles from "./ThreadPeekDialog.module.css";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 
@@ -61,6 +55,7 @@ export interface ThreadPeekViewProps {
   restoring: boolean;
   restoreError: string | null;
   onRestore: (thread: RenAgent) => Promise<void>;
+  onOfflinePaneChange?: ((open: boolean) => void) | undefined;
 }
 
 const noop = () => {};
@@ -77,14 +72,18 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const transcriptNotice = createMemo(() =>
     reconnecting() && !showReconnect() ? null : offlineNotice(),
   );
-  const danger = createMemo(() => props.connState === "error");
-  const busy = createMemo(() =>
-    props.connState === "connected" ? props.scope.offlineBusy() : !danger(),
-  );
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
-  const notice = createMemo(() => {
-    const handle = timeline();
-    return handle && !handle.offlinePaneOpen() ? transcriptNotice() : null;
+  const offlinePaneOpen = createMemo(() =>
+    Boolean((!props.thread && offlineNotice()) || timeline()?.offlinePaneOpen()),
+  );
+  bindObserver(
+    () => ({ open: offlinePaneOpen(), notify: props.onOfflinePaneChange }),
+    ({ open, notify }) => {
+      notify?.(open);
+    },
+  );
+  onCleanup(() => {
+    untrack(() => props.onOfflinePaneChange)?.(false);
   });
   const connected = () => !offlineNotice();
   const onRestore = createMemo(() => props.onRestore);
@@ -142,15 +141,6 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
         <Match when={live()}>
           {(thread) => (
             <>
-              <Show when={notice()}>
-                {(message) => (
-                  <div class={styles.notice}>
-                    <FloatingNotice busy={busy()} danger={danger()}>
-                      {message()}
-                    </FloatingNotice>
-                  </div>
-                )}
-              </Show>
               <ReadingTranscript
                 ref={(el) => {
                   transcriptEl = el;

@@ -14,7 +14,7 @@ See the [design system](../DESIGN_SYSTEM.md#choosing-a-primitive) for primitive 
 
 ### Host connectivity
 
-1. Announce once per independent host view. The stage or dialog prioritizes the primary connection, then the remote host, then action failures. When an empty pane explains the disconnect in a `MessagePane`, suppress the outer notice.
+1. Announce once in the single top-layer global notice host above dialogs and backdrops, anchored in the stage's notice spot. Prioritize the primary connection, then the active foreground surface's remote host, then action failures. Suppress the offline pill on Settings → Hosts or when an empty pane explains the disconnect in a `MessagePane`.
 2. Keep ambient status on the host identity. Update the existing glyph, dot or retry time in place. Sections never add an offline banner or repeat a host tag.
 3. Keep cached rows and counts in place. Guard mutations immediately with focusable `aria-disabled` controls and a tooltip identifying the primary or peer disconnect. After the shared reconnect delay, freeze clocks, motion and live emphasis together. Respect the minimum visible time on recovery. Reserve error and retry controls for genuine failures.
 

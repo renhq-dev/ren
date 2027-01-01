@@ -1,6 +1,5 @@
 import { ownedRef } from "../lib/ownedRef";
 import { createMemo, createSignal, Match, onSettled, Show, Switch, type Accessor } from "solid-js";
-import { dismissActionFailure } from "../lib/actionFailure";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
 import { hostHomeDir } from "../lib/daemon/client";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
@@ -12,23 +11,15 @@ import {
 } from "../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext, type HarnessScope } from "../lib/harnesses/harnessScopeContext";
 import { t } from "../lib/i18n/runtime";
-import {
-  dismissFloatingNotice,
-  findComposerInput,
-  findNextNoticeAction,
-  focusFirstAvailable,
-} from "../lib/interaction/focusHandoff";
 import { createKeyedSignal } from "../lib/interaction/reactive";
 import { Keyed } from "../lib/keyed";
 import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
 import { chromeDragRegion } from "../lib/platform/platform";
 import { wheelPassthroughRef } from "../lib/platform/wheelPassthrough";
 import type { LatestReply } from "../lib/settings/promptPredictions";
-import { createInlineNotice } from "../lib/shell/appNotices";
 import { resolveWaitingActivity } from "../lib/threads/activeWork";
 import { suppressStageMouseFocus } from "../lib/threads/mainFocus";
 import { parentReturnTarget } from "../lib/threads/returnTarget";
-import { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { useAppContext } from "./AppContext";
 import { AppNewThreadStage } from "./AppNewThreadStage";
@@ -36,7 +27,6 @@ import { Composer, type ComposerHandle } from "./composer/Composer";
 import type { WaitingActions } from "./timeline/StatusRow";
 import { Timeline, type TimelineHandle } from "./timeline/Timeline";
 import { TopBar } from "./topBar/TopBar";
-import { NoticeDismiss } from "./ui/Callout";
 import { FloatingNotice, NoticeAction } from "./ui/States";
 import styles from "../App.module.css";
 
@@ -50,6 +40,8 @@ export interface AppMainStageHandle {
   appendDraft: (threadId: string, text: string) => boolean;
   hasTimelineNotice: Accessor<boolean>;
   timelineAtBottom: Accessor<boolean>;
+  searchOpen: Accessor<boolean>;
+  offlinePaneOpen: Accessor<boolean>;
 }
 
 interface AppMainStageProps {
@@ -74,7 +66,6 @@ export function AppMainStage(props: AppMainStageProps) {
   let exitCanvas: (() => void) | null = null;
   let composer: ComposerHandle | null = null;
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
-  const topOverlays = createTopOverlayStack();
   const forwardTimelineWheel = () => timeline()?.forwardWheel ?? null;
   const latestReply = createMemo<LatestReply | null>(() => timeline()?.latestReply() ?? null);
   const hasTimelineNotice = createMemo(() => timeline()?.floatingNoticeOpen() ?? false);
@@ -178,26 +169,12 @@ export function AppMainStage(props: AppMainStageProps) {
     if (!pending || pending.phase === "failed") return null;
     return pending.phase === "worktree" ? { kind: "creating_worktree" } : { kind: "starting" };
   });
-  const noticeBelowBar = createMemo(() => {
-    const bar = app.topBar();
-    if (!bar) return false;
-    return bar.title || ((bar.start || bar.end) && app.layout.widthBesideLeftSidebar() < 820);
-  });
-
-  const { connection } = app.notices;
-  const inlineNotice = createInlineNotice({
-    isMobile: () => app.layout.isMobile(),
-    hasBarTitle: () => app.topBar()?.title ?? false,
-    hasReturn: () => app.presentedReturnTarget() !== null,
-    connection: connection.value,
-    offline: app.notices.offline,
-    offlineConnecting: () => app.composerScope().offlineConnecting(),
-  });
-  const connectionNotice = (inline: boolean) => (
+  const { connection, offline } = app.notices;
+  const inlineConnectionNotice = () => (
     <Show when={connection.value()}>
       {(notice) => (
         <FloatingNotice
-          inline={inline}
+          inline
           danger={notice().danger}
           busy={notice().busy}
           state={connection.visible() ? "open" : "closed"}
@@ -218,31 +195,24 @@ export function AppMainStage(props: AppMainStageProps) {
       )}
     </Show>
   );
-  const openHosts = (opener: HTMLElement) => app.settings.openSettings("hosts", opener);
-  const showOfflineNotice = createMemo(
-    () => app.draftPresented() || !timeline()?.offlinePaneOpen(),
-  );
-  const offlineNotice = (inline: boolean) => (
-    <FloatingNotice
-      inline={inline}
-      busy={app.composerScope().offlineBusy()}
-      state={app.notices.offline.visible() ? "open" : "closed"}
-      animated={app.notices.offline.animated()}
-      inert={app.notices.offline.exiting()}
-      action={
-        <Show when={!app.composerScope().offlineConnecting()}>
-          <NoticeAction onClick={(e) => openHosts(e.currentTarget)}>
-            {t("chrome.notice.openHosts")}
-          </NoticeAction>
-        </Show>
-      }
-    >
-      {composerHostOffline()}
-    </FloatingNotice>
+  const inlineOfflineNotice = () => (
+    <Show when={offline.value()}>
+      {(notice) => (
+        <FloatingNotice
+          inline
+          busy={notice().busy}
+          state={offline.visible() ? "open" : "closed"}
+          animated={offline.animated()}
+          inert={offline.exiting()}
+        >
+          {notice().message}
+        </FloatingNotice>
+      )}
+    </Show>
   );
   const composerOfflinePlaceholder = createMemo(() => {
     const notice = composerHostOffline();
-    if (!notice || !app.notices.offline.mounted()) return notice;
+    if (!notice || !offline.value()) return notice;
     return app.composerScope().offlinePlaceholder();
   });
 
@@ -287,6 +257,8 @@ export function AppMainStage(props: AppMainStageProps) {
       appendDraft: (threadId, text) => composer?.appendDraft(threadId, text) ?? false,
       hasTimelineNotice,
       timelineAtBottom: () => timeline()?.atBottom() ?? false,
+      searchOpen: () => searchPresence.mounted(),
+      offlinePaneOpen: () => timeline()?.offlinePaneOpen() ?? false,
     });
     return () => props.handleRef(null);
   });
@@ -305,7 +277,7 @@ export function AppMainStage(props: AppMainStageProps) {
       data-glide={app.layout.mainGliding() ? "" : undefined}
       data-top-bar={app.topBar() ? "" : undefined}
       data-top-bar-title={app.topBar()?.title ? "" : undefined}
-      data-notice-below-bar={noticeBelowBar() ? "" : undefined}
+      data-notice-below-bar={app.noticeBelowBar() ? "" : undefined}
       data-search-open={searchPresence.mounted() ? "" : undefined}
       onMouseDown={suppressStageMouseFocus}
       onClick={app.onContentClick}
@@ -358,80 +330,20 @@ export function AppMainStage(props: AppMainStageProps) {
                 hasTerminals={app.threadDialogs.terminals.hasTerminals()}
                 updateDot={app.collapsedUpdateDot()}
                 notice={
-                  <Switch>
-                    <Match when={inlineNotice() === "connection"}>{connectionNotice(true)}</Match>
-                    <Match when={showOfflineNotice() && inlineNotice() === "offline"}>
-                      {offlineNotice(true)}
-                    </Match>
-                  </Switch>
+                  <Show when={!app.hasModal()}>
+                    <Switch>
+                      <Match when={app.inlineNotice() === "connection"}>
+                        {inlineConnectionNotice()}
+                      </Match>
+                      <Match when={app.inlineNotice() === "offline"}>{inlineOfflineNotice()}</Match>
+                    </Switch>
+                  </Show>
                 }
                 threadActions={app.threadActions}
                 onFindInThread={findInThread}
                 onOpenTerminals={app.onOpenTerminals}
                 onWheelForward={forwardTimelineWheel()}
               />
-
-              <Show when={connection.value() && inlineNotice() !== "connection"}>
-                <div
-                  ref={topOverlays.createObserver(connection.visible)}
-                  class={styles.connOverlay}
-                >
-                  {connectionNotice(false)}
-                </div>
-              </Show>
-
-              <Show
-                when={
-                  showOfflineNotice() &&
-                  app.notices.offline.mounted() &&
-                  composerHostOffline() &&
-                  inlineNotice() !== "offline"
-                }
-              >
-                <div
-                  ref={topOverlays.createObserver(app.notices.offline.visible)}
-                  class={styles.connOverlay}
-                >
-                  {offlineNotice(false)}
-                </div>
-              </Show>
-
-              <Show when={app.notices.failure.value()}>
-                {(message) => (
-                  <div
-                    ref={topOverlays.createObserver(app.notices.failure.visible)}
-                    class={styles.connOverlay}
-                  >
-                    <FloatingNotice
-                      danger
-                      state={app.notices.failure.visible() ? "open" : "closed"}
-                      animated={app.notices.failure.animated()}
-                      inert={app.notices.failure.exiting()}
-                      onDismiss={dismissActionFailure}
-                      action={
-                        <NoticeDismiss
-                          aria-label={t("chrome.notice.dismissError")}
-                          onClick={(e) =>
-                            dismissFloatingNotice(e, dismissActionFailure, (scope) => {
-                              focusFirstAvailable(
-                                [
-                                  findNextNoticeAction(scope),
-                                  findComposerInput(scope),
-                                  scope?.querySelector<HTMLElement>("[data-timeline-scroll]") ??
-                                    null,
-                                ],
-                                { reveal: true },
-                              );
-                            })
-                          }
-                        />
-                      }
-                    >
-                      {message()}
-                    </FloatingNotice>
-                  </div>
-                )}
-              </Show>
 
               <Show when={app.draftPresented()}>
                 <AppNewThreadStage
@@ -454,7 +366,7 @@ export function AppMainStage(props: AppMainStageProps) {
                     waitingActions={waitingActions}
                     connState={app.hostOffline() ? "reconnecting" : app.daemon.connState()}
                     hostOffline={app.threadScope.offlineNotice()}
-                    onOpenHosts={openHosts}
+                    onOpenHosts={app.onOpenHosts}
                     bottomInset={composerHeight()}
                     suppressFloatingError={
                       !app.hasBooted() ||
@@ -471,7 +383,7 @@ export function AppMainStage(props: AppMainStageProps) {
                       if (id) app.newThread.dismissFailed(id);
                     }}
                     searchOpen={searchOpen()}
-                    topOverlays={topOverlays}
+                    topOverlays={app.topOverlays}
                     searchMotion={searchMotion()}
                     onCloseSearch={() => setSearchOpen(false)}
                     handleRef={setTimeline}

@@ -1,6 +1,5 @@
 import { createMemo, createSignal, lazy, onCleanup, Show, type Accessor } from "solid-js";
 import TerminalIcon from "@lucide/solid/icons/terminal";
-import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
@@ -37,15 +36,9 @@ export interface TerminalNoticeDescriptor {
   dismiss?: { label: string; run: () => void } | undefined;
 }
 
-export interface TerminalConnectionState {
-  notice: Accessor<TerminalNoticeDescriptor | null>;
-  offlineHost?: Accessor<OfflineHostPresentation | null>;
-  onOpenHosts?: () => void;
-}
-
 export interface TerminalDialogProps {
   store: TerminalsStore;
-  connection?: TerminalConnectionState | undefined;
+  suppressLocalNotices?: Accessor<boolean> | undefined;
   isMobile: boolean;
   motion?: "none" | undefined;
   signInSession?: TerminalSignInSession | null;
@@ -248,6 +241,7 @@ export function TerminalDialog(props: TerminalDialogProps) {
       tone="surface"
       motion={props.motion}
       data-terminal-dialog=""
+      data-notice-scope="terminals"
       data-host-id={contentHostId()}
       data-rail-collapsed={isSplit() && railCollapsed() ? "true" : undefined}
       data-rail-gliding={isSplit() && railGliding() ? "true" : undefined}

@@ -876,7 +876,7 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector("#project-name-rp1")).toBe(field);
     expect(field.value).toBe("Remote edit");
     expect(isDisabled(button("Save"))).toBe(true);
-    expect(dialog().textContent).toContain(settings.hostScope()!.offlineNotice);
+    expect(settings.hostScope()!.offlineNotice).toBeTruthy();
     expect(dialog().querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain(
       "Main checkout",
     );
@@ -885,6 +885,10 @@ describe("SettingsDialog", () => {
     expect(field.value).toBe("Remote edit");
     expect(isDisabled(button("Save"))).toBe(false);
     await step(() => setPeerOnline(false));
+    await step(() => settings.openSettings("hosts"));
+    expect(settings.tab()).toBe("projects");
+    await step(() => button("Keep editing").click());
+    expect(settings.tab()).toBe("projects");
     await step(() => settings.hostScope()!.onChange(PRIMARY_HOST_VALUE));
     expect(settings.selectedHostId()).toBe("srv_gpu");
     await step(() => button("Discard").click());
@@ -892,7 +896,7 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector('[data-project-row="p1"]')).not.toBeNull();
   });
 
-  it("shows live host status in the picker and opens Hosts from an offline remote pane", async () => {
+  it("shows live host status in the picker and opens Hosts via settings controller", async () => {
     const [peer, setPeer] = createSignal<HostSummary>({ ...GPU_HOST, status: "offline" });
     const hostPool = fakeHostPool({ hosts: () => [peer()] });
     const { settings } = await open(false, "projects", { daemon: { hostPool } });
@@ -919,7 +923,7 @@ describe("SettingsDialog", () => {
       await step(() => setPeer({ ...GPU_HOST, status, enabled: status !== "disabled" }));
       expect(trigger.textContent).toContain(label);
     }
-    await step(() => button("Open Hosts").click());
+    await step(() => settings.openSettings("hosts"));
     expect(settings.tab()).toBe("hosts");
     expect(dialog().querySelector("[data-host-tag]")).toBeNull();
   });

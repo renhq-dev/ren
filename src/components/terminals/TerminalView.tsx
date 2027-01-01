@@ -345,27 +345,7 @@ export default function TerminalView(props: TerminalViewProps) {
     t("terminals.actions.confirmStop"),
   );
 
-  const wantedConnection = createMemo(() => props.connection?.notice() ?? null);
-  const connectionPresence = createPresenceValue(wantedConnection, PRESENCE_EXIT_MS);
-  const connectionHolds = () => wantedConnection() !== null || connectionPresence.value() !== null;
-
-  const wantedOffline = createMemo<TerminalNoticeDescriptor | null>(() => {
-    if (connectionHolds()) return null;
-    const offline = props.connection?.offlineHost?.() ?? null;
-    if (!offline) return null;
-    const onOpenHosts = props.connection?.onOpenHosts;
-    return {
-      busy: offline.kind !== "offline",
-      message: offline.message,
-      actions:
-        offline.kind !== "connecting" && onOpenHosts
-          ? [{ id: "open-hosts", label: t("chrome.notice.openHosts"), run: onOpenHosts }]
-          : undefined,
-    };
-  });
-  const offlinePresence = createPresenceValue(wantedOffline, PRESENCE_EXIT_MS);
-  const statusHolds = () =>
-    connectionHolds() || wantedOffline() !== null || offlinePresence.value() !== null;
+  const statusHolds = () => props.suppressLocalNotices?.() ?? false;
 
   const wantedViewNotice = createMemo<TerminalNoticeDescriptor | null>(() => {
     if (statusHolds()) return null;
@@ -586,8 +566,6 @@ export default function TerminalView(props: TerminalViewProps) {
       </Switch>
       <Show when={!ctrl.signInSession() || store.activeId()}>
         <div class={styles.notices}>
-          <TerminalNoticeItem presence={connectionPresence} onRestoreFocus={restoreDismissFocus} />
-          <TerminalNoticeItem presence={offlinePresence} onRestoreFocus={restoreDismissFocus} />
           <TerminalNoticeItem presence={viewNoticePresence} onRestoreFocus={restoreDismissFocus} />
           <TerminalNoticeItem presence={paneNoticePresence} onRestoreFocus={restoreDismissFocus} />
         </div>

@@ -19,15 +19,12 @@ import type { SchedulesStore } from "../../lib/settings/schedulesStore";
 import { bindSettingsDialogFocus } from "../../lib/settings/settingsDialogLifecycle";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 import { HostTag } from "../ui/HostTag";
-import { NoticeAction } from "../ui/States";
-import { Callout } from "../ui/Callout";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide, createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./SettingsDialog.module.css";
-import parts from "./SettingsParts.module.css";
 import type { SettingsHostScope } from "./SettingsNav";
 import {
   isHostSettingsTab,
@@ -317,6 +314,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       tone="canvas"
       motion={props.motion}
       data-settings-dialog=""
+      data-notice-scope="settings"
       expandForKeyboard
       returnFocus={props.getReturnFocusEl}
       restoreFocus={props.restoreFocus}
@@ -401,26 +399,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
                           title={t("settings.dialog.loadPageFailed", { page: name() })}
                           label={t("settings.dialog.loadingPage", { page: name() })}
                         >
-                          <Show when={props.hostScope?.offlineNotice}>
-                            {(notice) => (
-                              <Callout
-                                class={parts.banner}
-                                variant="banner"
-                                tone="warn"
-                                role="status"
-                                action={
-                                  <NoticeAction
-                                    disabled={busy()}
-                                    onClick={() => requestTab("hosts")}
-                                  >
-                                    {t("chrome.notice.openHosts")}
-                                  </NoticeAction>
-                                }
-                              >
-                                {notice()}
-                              </Callout>
-                            )}
-                          </Show>
                           <Page
                             isActiveHost={props.open && hostScopeKey() === active.hostKey}
                             client={pageClient()}

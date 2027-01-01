@@ -24,6 +24,7 @@ interface ModalLayer {
   modal: true;
   host?: (() => HTMLElement | undefined) | undefined;
   panel?: (() => HTMLElement | undefined) | undefined;
+  tabStops?: (() => HTMLElement[] | undefined) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
   onClose: (reason: OverlayCloseReason) => void;
 }
@@ -172,12 +173,23 @@ export function wrapFocus(panel: HTMLElement, from: "start" | "end"): void {
   (target ?? panel).focus();
 }
 
+export function globalNoticeTabbables(doc: Document | null | undefined): HTMLElement[] {
+  const host =
+    doc && typeof (doc as { querySelector?: unknown }).querySelector === "function"
+      ? doc.querySelector<HTMLElement>("[data-global-notices]")
+      : null;
+  return host ? tabbableIn(host) : [];
+}
+
 function trapTab(
   panel: HTMLElement,
   e: KeyboardEvent,
   hostActive: Element | null = panel.ownerDocument.activeElement,
+  customStops?: () => HTMLElement[] | undefined,
 ): void {
-  const focusables = tabbableIn(panel);
+  const panelStops = customStops?.() ?? tabbableIn(panel);
+  const noticeStops = globalNoticeTabbables(panel.ownerDocument);
+  const focusables = noticeStops.length ? [...panelStops, ...noticeStops] : panelStops;
   const first = focusables.at(0);
   const last = focusables.at(-1);
   if (!first || !last) {
@@ -186,8 +198,21 @@ function trapTab(
     return;
   }
   const active = deepActiveElement(hostActive);
+  const noticeIndex = noticeStops.findIndex((el) => el === active || el.contains(hostActive));
+  if (noticeIndex >= 0) {
+    const fullIndex = panelStops.length + noticeIndex;
+    e.preventDefault();
+    const nextIndex = e.shiftKey
+      ? (fullIndex - 1 + focusables.length) % focusables.length
+      : (fullIndex + 1) % focusables.length;
+    focusables[nextIndex]?.focus();
+    return;
+  }
   const outside = !panel.contains(hostActive);
-  const leaving = hostActive === panel || (e.shiftKey ? active === first : active === last);
+  const panelFirst = panelStops.at(0);
+  const panelLast = panelStops.at(-1);
+  const leaving =
+    hostActive === panel || (e.shiftKey ? active === panelFirst : active === panelLast);
   if (!outside && !leaving) return;
   const walksInner =
     !outside &&
@@ -195,6 +220,10 @@ function trapTab(
     focusablesIn(panel).some((el) => el.hasAttribute(FOCUS_EDGE));
   if (walksInner) return;
   e.preventDefault();
+  if (!outside && !e.shiftKey && noticeStops.length > 0 && active === panelLast) {
+    noticeStops[0]?.focus();
+    return;
+  }
   (e.shiftKey ? last : first).focus();
 }
 
@@ -204,6 +233,7 @@ export function createOverlayRegistry(
 ) {
   const layers: OverlayLayer[] = [];
   const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([]);
+  const [modals, setModals] = createSignal<readonly PortaledLayer[]>([]);
   const modalsClosed = new Set<() => void>();
   let hiddenRoot: OverlayRoot | null = null;
   let inertRoot: OverlayRoot | null = null;
@@ -248,8 +278,10 @@ export function createOverlayRegistry(
 
   const syncInert = (changed: OverlayLayer) => {
     const portaled = layers.filter(isPortaled);
-    if (isPortaled(changed) && changed.backdrop)
-      setDialogs(portaled.filter((layer) => layer.backdrop));
+    if (isPortaled(changed)) {
+      setModals(portaled);
+      if (changed.backdrop) setDialogs(portaled.filter((layer) => layer.backdrop));
+    }
     syncRoot(portaled);
     const top = portaled.at(-1);
     for (const layer of portaled) {
@@ -316,7 +348,7 @@ export function createOverlayRegistry(
         active = getTarget().activeElement;
       }
     }
-    trapTab(modalPanel, e, active);
+    trapTab(modalPanel, e, active, topModal()?.tabStops);
   };
 
   return {
@@ -352,6 +384,7 @@ export function createOverlayRegistry(
       };
     },
     dialogs,
+    modals,
     hasModal: () => Boolean(topModal()),
     hasOpen: () => layers.length > 0,
     hasPopover: () => Boolean(topPopover()),
@@ -391,6 +424,7 @@ export function escapeStepsBack(reason: OverlayCloseReason, step: (() => boolean
 }
 
 export const dialogLayers = registry.dialogs;
+export const modalLayers = registry.modals;
 export const isModalOpen = registry.hasModal;
 export const isOverlayOpen = registry.hasOpen;
 export const hasPopover = registry.hasPopover;
@@ -445,11 +479,23 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
     if (e.key !== "Tab" || isModalOpen()) return;
     const allowedEl = options.allowed();
     if (!allowedEl || allowedEl.inert) return;
-    const stops = tabbableIn(allowedEl);
+    const allowedStops = tabbableIn(allowedEl);
+    const noticeStops = globalNoticeTabbables(document);
+    const stops = noticeStops.length ? [...allowedStops, ...noticeStops] : allowedStops;
     if (stops.length === 0) return;
     const active = document.activeElement;
     const first = stops[0];
     const last = stops.at(-1);
+    const noticeIndex = noticeStops.findIndex((el) => el === active || el.contains(active));
+    if (noticeIndex >= 0) {
+      e.preventDefault();
+      const fullIndex = allowedStops.length + noticeIndex;
+      const nextIndex = e.shiftKey
+        ? (fullIndex - 1 + stops.length) % stops.length
+        : (fullIndex + 1) % stops.length;
+      focus(stops[nextIndex]);
+      return;
+    }
     const inside = allowedEl.contains(active);
     const popover = topPopover();
     if (popover && active && !inside && !options.blocked()?.contains(active)) {
@@ -458,14 +504,20 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
       e.preventDefault();
       const opener = popover.opener?.();
       popover.onClose("dismiss");
-      const index = opener && allowedEl.contains(opener) ? stops.indexOf(opener) : -1;
+      const index = opener && allowedEl.contains(opener) ? allowedStops.indexOf(opener) : -1;
       if (index >= 0) {
         focus(e.shiftKey ? opener : stops[(index + 1) % stops.length]);
         return;
       }
     } else {
-      if (inside && active !== (e.shiftKey ? first : last)) return;
+      const allowedFirst = allowedStops[0];
+      const allowedLast = allowedStops.at(-1);
+      if (inside && active !== (e.shiftKey ? allowedFirst : allowedLast)) return;
       e.preventDefault();
+      if (inside && !e.shiftKey && noticeStops.length > 0 && active === allowedLast) {
+        focus(noticeStops[0]);
+        return;
+      }
     }
     focus(e.shiftKey ? last : first);
   };

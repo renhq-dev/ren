@@ -80,6 +80,7 @@ interface DialogBinding {
   openedByKeyboard?: (() => boolean) | undefined;
   focusReady?: () => boolean;
   initialFocus?: (() => HTMLElement | null | undefined) | undefined;
+  tabStops?: (() => HTMLElement[] | undefined) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
   deferRestoreMs?: (() => number) | undefined;
   registerFlushRestore?: ((flush: () => void) => void) | undefined;
@@ -259,6 +260,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
       backdrop: dialog.backdrop,
       host: dialog.host,
       panel: dialog.panel,
+      tabStops: dialog.tabStops,
       passKey: dialog.passKey,
       onClose: close,
     });

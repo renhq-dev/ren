@@ -6,6 +6,7 @@ import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
 import { createMemo, createSignal, lazy, Show, useContext } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import {
   GIT_BRAND,
@@ -37,8 +38,10 @@ export interface GitDialogProps {
   behind: number;
   isMobile: boolean;
   motion?: "none" | undefined;
+  noticeScope?: "git" | "swarm-git" | undefined;
   getReturnFocusEl?: () => HTMLElement | null;
   onViewChange: (view: ChangesView) => void;
+  onOfflinePaneChange?: ((open: boolean) => void) | undefined;
   onClose: () => void;
 }
 
@@ -105,7 +108,21 @@ export function GitDialog(props: GitDialogProps) {
   });
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [stage, setStage] = createSignal<HTMLElement>();
+  const [viewOfflinePane, setViewOfflinePane] = createSignal(false);
   let bodyEl: HTMLDivElement | undefined;
+  const offlinePane = createMemo(() => {
+    const view = props.view;
+    if (!view || !blocked()) return false;
+    if (viewOfflinePane()) return true;
+    return view.tab === "commits" ? props.history.commits() === null : !props.diff.settled();
+  });
+  bindObserver(
+    () => (offlinePane() ? props.onOfflinePaneChange : false),
+    (notify) => {
+      notify(true);
+      return () => notify(false);
+    },
+  );
   const commit = createMemo(() => {
     const view = props.view;
     return view?.tab === "commits"
@@ -141,6 +158,7 @@ export function GitDialog(props: GitDialogProps) {
       tone="canvas"
       motion={props.motion}
       data-host-id={props.diff.hostId() ?? ""}
+      data-notice-scope={props.noticeScope ?? "git"}
       ref={ownedRef((el) => {
         setPanel(el);
         return () => setPanel(undefined);
@@ -180,6 +198,7 @@ export function GitDialog(props: GitDialogProps) {
             hostLabel={hostLabel()}
             hostStatus={hostStatus()}
             offlineNotice={blocked()}
+            onOfflinePaneChange={setViewOfflinePane}
             panel={panel}
             bodyRef={(el) => {
               bodyEl = el;

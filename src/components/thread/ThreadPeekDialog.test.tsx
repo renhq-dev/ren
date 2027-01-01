@@ -130,6 +130,7 @@ async function openPeek(
     onOpen?: (id: string) => void;
     onRespond?: (threadId: string, requestId: string) => Promise<void>;
     onRestore?: (thread: RenAgent) => Promise<void>;
+    onOfflinePaneChange?: (open: boolean) => void;
     summary?: ThreadPeekSummary | ((t: RenAgent) => ThreadPeekSummary);
     harnessCatalog?: () => readonly HarnessCatalogEntry[];
     alternateAccounts?: AlternateAccount[];
@@ -187,6 +188,7 @@ async function openPeek(
             onTurnStatusChange={() => {}}
             onRespond={opts.onRespond ?? (() => Promise.resolve())}
             onRestore={opts.onRestore ?? (() => Promise.resolve())}
+            onOfflinePaneChange={opts.onOfflinePaneChange}
           />
         </HarnessScopeContext>
       </HostLabelContext>
@@ -251,6 +253,7 @@ describe("ThreadPeekDialog", () => {
       );
       const hostOffline = "GPU Box is offline";
       const [offlineBusy, setBusy] = createSignal(false);
+      let offlinePane = false;
       const { body, header, setThread } = await openPeek(liveThread({ id, ...bashPrompt() }), {
         id,
         isMobile,
@@ -259,30 +262,28 @@ describe("ThreadPeekDialog", () => {
         offlineBusy,
         hostLabel: "GPU Box",
         stageThreadId: "local",
+        onOfflinePaneChange: (open) => {
+          offlinePane = open;
+        },
       });
       await vi.waitFor(() => expect(body.textContent).toContain("Cached message"));
       expect(header.querySelector("[data-status-dot]")).toBeTruthy();
-      expect(body.textContent?.split(hostOffline)).toHaveLength(2);
-      const notice = () => body.querySelector("[data-floating-notice]");
-      expect(notice()?.textContent).toBe(hostOffline);
-      expect(notice()?.querySelector("[data-spinner]")).toBeNull();
+      expect(body.querySelector("[data-floating-notice]")).toBeNull();
+      expect(offlinePane).toBe(false);
       setBusy(true);
       flush();
-      expect(notice()?.querySelector("[data-spinner]")).toBeTruthy();
       setThread(null);
       flush();
       expect(body.textContent).toContain("Cached message");
       setConn("error");
       flush();
-      expect(body.textContent).not.toContain(hostOffline);
-      expect(notice()?.getAttribute("role")).toBe("alert");
-      expect(notice()?.querySelector("[data-spinner]")).toBeNull();
+      expect(body.querySelector("[data-floating-notice]")).toBeNull();
       expect(body.textContent).toContain("Cached message");
     },
   );
 
   it.each([false, true])(
-    "guards prompts immediately and delays primary reconnect feedback (empty transcript %s)",
+    "guards prompts immediately and reports offline pane state on empty transcript (empty transcript %s)",
     async (empty) => {
       vi.useFakeTimers();
       const id = "primary-peek-" + String(empty);
@@ -290,10 +291,14 @@ describe("ThreadPeekDialog", () => {
       const client = fakeTimelineClient(
         empty ? [] : [{ type: "user_message", text: "Saved message", messageId: "saved" }],
       );
+      let offlinePane = false;
       const { body } = await openPeek(liveThread({ id, ...bashPrompt() }), {
         id,
         connState,
         client,
+        onOfflinePaneChange: (open) => {
+          offlinePane = open;
+        },
       });
       await vi.advanceTimersByTimeAsync(0);
       vi.advanceTimersToNextFrame();
@@ -307,6 +312,7 @@ describe("ThreadPeekDialog", () => {
       expect(allow.disabled).toBe(true);
       await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS - 1);
       expect(body.textContent).not.toContain(t("chrome.notice.reconnecting"));
+      expect(offlinePane).toBe(false);
       setConn("connected");
       flush();
       expect(allow.disabled).toBe(false);
@@ -315,24 +321,33 @@ describe("ThreadPeekDialog", () => {
       setConn("reconnecting");
       flush();
       await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS);
-      expect(body.textContent?.split(t("chrome.notice.reconnecting"))).toHaveLength(2);
-      const notice = body.querySelector("[data-floating-notice]");
-      expect(notice?.getAttribute("role")).toBe(empty ? undefined : "status");
-      expect(Boolean(notice?.querySelector("[data-spinner]"))).toBe(!empty);
+      expect(body.querySelector("[data-floating-notice]")).toBeNull();
+      expect(offlinePane).toBe(empty);
+      expect(body.textContent?.includes(t("chrome.notice.reconnecting"))).toBe(empty);
       expect(body.textContent?.includes("Saved message")).toBe(!empty);
       setConn("connected");
       flush();
+      expect(offlinePane).toBe(false);
       expect(body.textContent).not.toContain(t("chrome.notice.reconnecting"));
     },
   );
 
-  it("lets an empty embedded transcript own its offline explanation", async () => {
+  it("lets an empty embedded transcript own its offline explanation and reports it", async () => {
     const id = "gpu:empty";
     const hostOffline = "GPU Box is offline";
-    const { body } = await openPeek(liveThread({ id }), { id, hostOffline, hostLabel: "GPU Box" });
+    let offlinePane = false;
+    const { body } = await openPeek(liveThread({ id }), {
+      id,
+      hostOffline,
+      hostLabel: "GPU Box",
+      onOfflinePaneChange: (open) => {
+        offlinePane = open;
+      },
+    });
     await vi.waitFor(() => expect(body.textContent).toContain(hostOffline));
     expect(body.querySelector("[data-floating-notice]")).toBeNull();
     expect(body.textContent?.split(hostOffline)).toHaveLength(2);
+    expect(offlinePane).toBe(true);
   });
 
   it("stops loading a missing peer while the primary reconnects, then resumes the lookup", async () => {

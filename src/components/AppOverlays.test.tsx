@@ -1,18 +1,29 @@
-import { createSignal, flush } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { actionFailure, clearActionFailures, reportActionFailure } from "../lib/actionFailure";
 import { initI18n } from "../lib/i18n/runtime";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
+import { PRESENCE_EXIT_MS } from "../lib/motion/presence";
 import type { ReleaseMetadata } from "../lib/platform/changelog";
+import {
+  createAppNotices,
+  createGlobalNoticeClearance,
+  RECONNECT_RETRY_DELAY_MS,
+  type OfflineHostNotice,
+} from "../lib/shell/appNotices";
 import { createAppOverlayStore } from "../lib/shell/appOverlays";
+import { RECONNECT_NOTICE_DELAY_MS } from "../lib/pending";
 import * as quickSwitcher from "../lib/shell/quickSwitcher";
+import { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import { stubMatchMedia } from "../test/domStubs";
 import { fakeDaemon } from "../test/fakeDaemon";
 import { AppContext, type AppContextValue } from "./AppContext";
 import { AppOverlays } from "./AppOverlays";
 
 let dispose: (() => void) | null = null;
+const rootDisposers: (() => void)[] = [];
 
 beforeAll(async () => {
   await initI18n();
@@ -25,16 +36,39 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.();
   dispose = null;
+  while (rootDisposers.length) rootDisposers.pop()!();
+  clearActionFailures();
   document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+function createOwned<T>(build: () => T): T {
+  return createRoot((stop) => {
+    rootDisposers.push(stop);
+    return build();
+  });
+}
 
 function createTestContext(
   opts: {
     sections?: () => { pinned: never[]; folders: never[]; inbox: never[] };
     hasGit?: () => boolean;
     overlays?: ReturnType<typeof createAppOverlayStore>;
+    notices?: ReturnType<typeof createAppNotices>;
+    inlineNotice?: () => "connection" | "offline" | null;
+    hasModal?: () => boolean;
+    suppressQuietConnection?: () => boolean;
+    leftSidebarOpen?: () => boolean;
+    rightSidebarSlot?: () => boolean;
+    isMobile?: () => boolean;
+    mobileLeftSidebarOpen?: () => boolean;
+    aside?: () => HTMLElement | undefined;
+    topBar?: () => { start: boolean; title: boolean; end: boolean } | null;
+    noticeBelowBar?: () => boolean;
+    stageSearchOpen?: () => boolean;
+    stageHasStatusNotice?: () => boolean;
+    onOpenHosts?: (opener: HTMLElement) => void;
     whatsNew?: ReleaseMetadata | null;
     onOpenWhatsNew?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   } = {},
@@ -44,12 +78,31 @@ function createTestContext(
   flush();
   const emptyCatalog = buildNewThreadCatalog([], [], []);
   const daemon = fakeDaemon({ connState: () => "connected" });
+  const notices =
+    opts.notices ??
+    createOwned(() =>
+      createAppNotices({
+        hasBooted: () => true,
+        connState: () => "connected",
+        error: () => null,
+        connect: () => {},
+        reload: () => {},
+        offlineNotice: () => null,
+        timelineNotice: () => false,
+        actionFailure,
+      }),
+    );
+  const topOverlays = createOwned(() => createTopOverlayStack());
 
   return {
     daemon: daemon as never,
     sidebar: { expandFolder: () => {} },
     layout: {
-      isMobile: () => false,
+      isMobile: opts.isMobile ?? (() => false),
+      mobileLeftSidebarOpen: opts.mobileLeftSidebarOpen ?? (() => false),
+      aside: opts.aside ?? (() => undefined),
+      leftSidebarOpen: opts.leftSidebarOpen ?? (() => false),
+      rightSidebarSlot: opts.rightSidebarSlot ?? (() => false),
       main: () => undefined,
       revealFolder: () => {},
       toggleLeftSidebar: () => {},
@@ -155,9 +208,19 @@ function createTestContext(
     } as never,
     attention: { markThreadRead: () => {} } as never,
     overlays,
-    notices: {
-      connectionNotice: () => null,
-    },
+    notices,
+    inlineNotice: opts.inlineNotice ?? (() => null),
+    hasModal: opts.hasModal ?? (() => false),
+    suppressQuietConnection: opts.suppressQuietConnection ?? (() => false),
+    topOverlays,
+    noticeBelowBar: opts.noticeBelowBar ?? (() => false),
+    stageSearchOpen: opts.stageSearchOpen ?? (() => false),
+    stageHasStatusNotice: opts.stageHasStatusNotice ?? (() => false),
+    setPeekOfflinePane: () => {},
+    setGitOfflinePane: () => {},
+    setSwarmGitOfflinePane: () => {},
+    onOpenHosts: opts.onOpenHosts ?? (() => {}),
+    topBar: opts.topBar ?? (() => null),
     peek: {
       open: () => false,
       entry: () => null,
@@ -362,5 +425,284 @@ describe("AppOverlays", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("renders one global top-layer notice slot above backdrops for connection, offline, failure, and copy", async () => {
+    vi.useFakeTimers();
+    try {
+      const overlays = createAppOverlayStore();
+      const [connState, setConnState] = createSignal<"connected" | "reconnecting" | "error">(
+        "connected",
+      );
+      const [offlineHost, setOfflineHost] = createSignal<OfflineHostNotice | null>(null);
+      const [leftOpen, setLeftOpen] = createSignal(true);
+      const [rightOpen, setRightOpen] = createSignal(true);
+      const connect = vi.fn();
+      const onOpenHosts = vi.fn();
+      const notices = createOwned(() =>
+        createAppNotices({
+          hasBooted: () => true,
+          connState,
+          error: () => "Socket closed",
+          connect,
+          reload: () => {},
+          offlineNotice: offlineHost,
+          timelineNotice: () => false,
+          actionFailure,
+        }),
+      );
+      const context = createTestContext({
+        overlays,
+        notices,
+        leftSidebarOpen: leftOpen,
+        rightSidebarSlot: rightOpen,
+        onOpenHosts,
+      });
+      dispose = render(
+        () => (
+          <AppContext value={context}>
+            <AppOverlays />
+          </AppContext>
+        ),
+        document.body,
+      );
+
+      setOfflineHost({ message: "mini is offline, retrying in 4s", busy: true, connecting: false });
+      flush();
+      const host = document.querySelector<HTMLElement>("[data-global-notices]")!;
+      expect(host).not.toBeNull();
+      expect(host.hasAttribute("data-left-open")).toBe(true);
+      expect(host.hasAttribute("data-right-open")).toBe(true);
+
+      const openHostsBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+        (btn) => btn.textContent?.trim() === "Open Hosts",
+      )!;
+      expect(openHostsBtn).toBeDefined();
+      openHostsBtn.focus();
+      setOfflineHost({ message: "mini is offline, retrying in 3s", busy: true, connecting: false });
+      flush();
+      expect(document.activeElement).toBe(openHostsBtn);
+      openHostsBtn.click();
+      expect(onOpenHosts).toHaveBeenCalledWith(openHostsBtn);
+
+      overlays.showCopiedNotice("Copied", 1500);
+      flush();
+      expect(host.querySelectorAll("[data-floating-notice]")).toHaveLength(2);
+      expect(host.querySelector("[data-transient-notice]")?.textContent?.trim()).toBe("Copied");
+
+      setConnState("error");
+      flush();
+      await vi.advanceTimersByTimeAsync(PRESENCE_EXIT_MS);
+      flush();
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Socket closed");
+      const retryBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
+        (btn) => btn.textContent?.trim() === "Retry",
+      )!;
+      retryBtn.click();
+      expect(connect).toHaveBeenCalledTimes(1);
+
+      setConnState("connected");
+      setOfflineHost(null);
+      reportActionFailure("Couldn't copy");
+      flush();
+      await vi.advanceTimersByTimeAsync(PRESENCE_EXIT_MS);
+      flush();
+      const dismissBtn = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss error"]',
+      )!;
+      expect(dismissBtn).not.toBeNull();
+      dismissBtn.click();
+      flush();
+      expect(actionFailure()).toBeNull();
+
+      setLeftOpen(false);
+      setRightOpen(false);
+      flush();
+      expect(host.hasAttribute("data-left-open")).toBe(false);
+      expect(host.hasAttribute("data-right-open")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps titleless mobile inline slot coordinates on modal open and suppresses quiet reconnect over empty Peek until actionable", async () => {
+    vi.useFakeTimers();
+    try {
+      const [connState, setConnState] = createSignal<"connected" | "reconnecting" | "error">(
+        "connected",
+      );
+      const [hasModal, setHasModal] = createSignal(false);
+      const [suppressQuiet, setSuppressQuiet] = createSignal(false);
+      const notices = createOwned(() =>
+        createAppNotices({
+          hasBooted: () => true,
+          connState,
+          error: () => "Socket closed",
+          connect: () => {},
+          reload: () => {},
+          offlineNotice: () => null,
+          timelineNotice: () => false,
+          actionFailure,
+        }),
+      );
+      const inlineNotice = () =>
+        notices.connection.value()?.actions.length === 0 ? ("connection" as const) : null;
+      const context = createTestContext({
+        notices,
+        inlineNotice,
+        hasModal,
+        suppressQuietConnection: suppressQuiet,
+      });
+      dispose = render(
+        () => (
+          <AppContext value={context}>
+            <AppOverlays />
+          </AppContext>
+        ),
+        document.body,
+      );
+
+      setConnState("reconnecting");
+      flush();
+      await vi.advanceTimersByTimeAsync(RECONNECT_NOTICE_DELAY_MS);
+      flush();
+      expect(document.querySelector("[data-global-notices]")).toBeNull();
+
+      setHasModal(true);
+      flush();
+      const host = document.querySelector<HTMLElement>("[data-global-notices]")!;
+      expect(host.hasAttribute("data-inline-slot")).toBe(true);
+      expect(host.querySelector('[role="status"]')?.textContent).toContain("Reconnecting");
+
+      setSuppressQuiet(true);
+      flush();
+      expect(document.querySelector("[data-global-notices]")).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(RECONNECT_RETRY_DELAY_MS - RECONNECT_NOTICE_DELAY_MS);
+      flush();
+      const actionableHost = document.querySelector<HTMLElement>("[data-global-notices]")!;
+      expect(actionableHost.hasAttribute("data-inline-slot")).toBe(false);
+      expect(actionableHost.textContent).toContain("Retry");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("updates --global-notice-clear synchronously on mount, observes border-box for deferred rAF resize writes, and cleans up on hide", () => {
+    const resizeCallbacks: (() => void)[] = [];
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          resizeCallbacks.push(cb);
+        }
+        observe(target: Element, options?: ResizeObserverOptions) {
+          observe(target, options);
+        }
+        unobserve() {}
+        disconnect() {
+          disconnect();
+        }
+      },
+    );
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextFrame = 1;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      const id = nextFrame++;
+      frames.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      frames.delete(id);
+    });
+
+    const el = document.createElement("div");
+    let height = 56;
+    vi.spyOn(el, "getBoundingClientRect").mockImplementation(() => ({
+      height,
+      width: 240,
+      top: 0,
+      bottom: height,
+      left: 0,
+      right: 240,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }));
+    document.body.appendChild(el);
+
+    try {
+      const [visible, setVisible] = createSignal(true);
+      const bind = createOwned(() => createGlobalNoticeClearance(visible));
+      bind(el);
+      flush();
+
+      expect(observe).toHaveBeenCalledWith(el, { box: "border-box" });
+      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("64px");
+
+      height = 88;
+      for (const cb of resizeCallbacks) cb();
+      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("64px");
+      expect(frames.size).toBe(1);
+
+      const pending = [...frames.values()];
+      frames.clear();
+      for (const cb of pending) cb(16);
+      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("96px");
+
+      height = 104;
+      for (const cb of resizeCallbacks) cb();
+      expect(frames.size).toBe(1);
+      setVisible(false);
+      flush();
+      expect(frames.size).toBe(0);
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("");
+    } finally {
+      el.remove();
+      document.documentElement.style.removeProperty("--global-notice-clear");
+    }
+  });
+
+  it("restores keyboard focus into the open mobile drawer when dismissing the last queued action failure", async () => {
+    const aside = document.createElement("aside");
+    const firstBtn = document.createElement("button");
+    firstBtn.textContent = "Settings";
+    const activeThread = document.createElement("button");
+    activeThread.setAttribute("aria-current", "page");
+    activeThread.textContent = "Current thread";
+    for (const el of [aside, firstBtn, activeThread]) {
+      Object.defineProperty(el, "offsetParent", { get: () => document.body });
+    }
+    aside.append(firstBtn, activeThread);
+    document.body.append(aside);
+
+    const context = createTestContext({
+      isMobile: () => true,
+      mobileLeftSidebarOpen: () => true,
+      aside: () => aside,
+    });
+    dispose = render(
+      () => (
+        <AppContext value={context}>
+          <AppOverlays />
+        </AppContext>
+      ),
+      document.body,
+    );
+
+    reportActionFailure("Couldn't rename folder");
+    flush();
+    const dismissBtn = document.querySelector<HTMLButtonElement>(
+      '[data-global-notices] button[aria-label="Dismiss error"]',
+    )!;
+    dismissBtn.focus();
+    dismissBtn.click();
+    flush();
+    await Promise.resolve();
+    expect(actionFailure()).toBeNull();
+    expect(document.activeElement).toBe(activeThread);
   });
 });

@@ -510,7 +510,9 @@ export function RightSidebarDetails(
             }
             metaText={changes().meta}
             disabled={gitDisabled()}
-            onClick={(e) => actions().onOpenGit("changes", null, isKeyboardActivation(e))}
+            onClick={(e) =>
+              actions().onOpenGit("changes", e.currentTarget, isKeyboardActivation(e))
+            }
           />
           <NavRow
             icon={GitCommitHorizontal}
@@ -519,7 +521,9 @@ export function RightSidebarDetails(
             meta={tracking().ahead}
             metaText={tracking().ahead}
             disabled={gitDisabled()}
-            onClick={(e) => actions().onOpenGit("commits", null, isKeyboardActivation(e))}
+            onClick={(e) =>
+              actions().onOpenGit("commits", e.currentTarget, isKeyboardActivation(e))
+            }
           />
           <ErrorBanner
             class={styles.notice}

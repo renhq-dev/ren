@@ -30,8 +30,8 @@ import { trimLocationDiffCache } from "./lib/git/locationDiff";
 import { trimMarkdownCache } from "./lib/timeline/markdown";
 import { pinVisual, trimVisualCache } from "./lib/visuals/visualCache";
 import { LOCAL_FILE_ORIGIN, trimPreviewCache, type FileOrigin } from "./lib/media/filePreview";
-import { createHostScope } from "./lib/harnesses/hostScope";
-import { popoverOpener, topModalPanel } from "./lib/interaction/overlay";
+import { createHostScope, createOfflineHost } from "./lib/harnesses/hostScope";
+import { modalLayers, popoverOpener, topModalPanel } from "./lib/interaction/overlay";
 import { announcePolite } from "./lib/interaction/liveAnnouncement";
 import {
   focusablesInScope,
@@ -90,7 +90,16 @@ import { createThreadNavigation } from "./lib/threads/threadNavigation";
 import { createThreadAttention } from "./lib/threads/threadAttention";
 import { createLocationGitStore } from "./lib/git/locationGitStore";
 import { createThreadDialogs } from "./lib/threads/threadDialogs";
-import { createAppNotices } from "./lib/shell/appNotices";
+import {
+  createAppNotices,
+  createInlineNotice,
+  parseNoticeModalScope,
+  resolveForegroundOfflineSource,
+  type NoticeModalScope,
+  type OfflineHostNotice,
+} from "./lib/shell/appNotices";
+import { isHostSettingsTab } from "./lib/settings/settingsTabs";
+import { createTopOverlayStack } from "./lib/timeline/timelineEffects";
 import { createAppOverlayStore } from "./lib/shell/appOverlays";
 import { createAppShortcuts } from "./lib/shell/appShortcuts";
 import { createContentClickHandler } from "./lib/shell/contentClicks";
@@ -530,7 +539,6 @@ export default function App() {
     navigation.selectThread(id);
     if (handOff) stage.afterSwitch(focusOpenedThread);
   };
-  const composerHostOffline = createMemo(() => composerScope().offlineNotice());
   const attention = createThreadAttention({
     doc: document,
     win: window,
@@ -623,16 +631,132 @@ export default function App() {
     settings,
   });
 
+  const [peekOfflinePane, setPeekOfflinePane] = createSignal(false);
+  createEffect(
+    () => peek.open(),
+    (open) => {
+      if (!open) setPeekOfflinePane(false);
+    },
+  );
+  const [gitOfflinePane, setGitOfflinePane] = createSignal(false);
+  createEffect(
+    () => locationGit.changesView() !== null,
+    (open) => {
+      if (!open) setGitOfflinePane(false);
+    },
+  );
+  const [swarmGitOfflinePane, setSwarmGitOfflinePane] = createSignal(false);
+  createEffect(
+    () => swarms.gitTarget() !== null,
+    (open) => {
+      if (!open) setSwarmGitOfflinePane(false);
+    },
+  );
+  const topOverlays = createTopOverlayStack();
+  const scopeOfflineNotice = (
+    scope: Pick<
+      ReturnType<typeof createHostScope>,
+      "offlineNotice" | "offlineBusy" | "offlineConnecting"
+    >,
+  ): OfflineHostNotice | null => {
+    const message = scope.offlineNotice();
+    return message
+      ? { message, busy: scope.offlineBusy(), connecting: scope.offlineConnecting() }
+      : null;
+  };
+  const stageOfflineHost = createMemo<OfflineHostNotice | null>(() => {
+    if (!draftPresented() && mainStage()?.offlinePaneOpen()) return null;
+    return scopeOfflineNotice(composerScope());
+  });
+  const hasModal = createMemo(() => modalLayers().length > 0);
+  const topModalScope = createMemo<NoticeModalScope | null>(() => {
+    const layer = modalLayers().at(-1);
+    if (!layer) return null;
+    return parseNoticeModalScope(layer.panel?.()?.dataset.noticeScope);
+  });
+  const mobileDrawerOpen = createMemo(() => layout.isMobile() && layout.mobileLeftSidebarOpen());
+  const activeOfflineSource = createMemo(() => {
+    const swarmTarget = swarms.target();
+    const swarmGitTarget = swarms.gitTarget();
+    const heartbeatTarget = overlays.heartbeat();
+    return resolveForegroundOfflineSource<HostId>({
+      topModalScope: topModalScope() ?? (mobileDrawerOpen() ? "neutral" : null),
+      settingsHostTab: isHostSettingsTab(settings.tab()),
+      settingsNotice: () => scopeOfflineNotice(settings.scope),
+      peekOfflinePane: peekOfflinePane(),
+      peekNotice: () => scopeOfflineNotice(peekScope),
+      terminalHostId: () => hostIdFromKey(threadDialogs.terminals.activeId()),
+      gitOfflinePane: gitOfflinePane(),
+      gitHostId: () => {
+        const id = locationGit.locationDiff.hostId();
+        return id ? asHostId(id) : null;
+      },
+      swarmGitOfflinePane: swarmGitOfflinePane(),
+      swarmGitHostId: () => swarmGitTarget?.hostId ?? null,
+      swarmHostId: () => swarmTarget?.hostId ?? null,
+      heartbeatHostId: () => (heartbeatTarget ? hostIdFromKey(heartbeatTarget.threadId) : null),
+      worktreeSetupHostId: () => worktreeHostId() ?? null,
+      stageNotice: stageOfflineHost,
+    });
+  });
+  const modalOfflineHost = createOfflineHost(daemon, () => {
+    const source = activeOfflineSource();
+    return source.kind === "host" ? source.hostId : null;
+  });
+  const activeOfflineHost = createMemo<OfflineHostNotice | null>(() => {
+    const source = activeOfflineSource();
+    if (source.kind === "none") return null;
+    if (source.kind === "notice") return source.notice;
+    const presentation = modalOfflineHost.presentation();
+    return presentation
+      ? {
+          message: presentation.message,
+          busy: presentation.kind !== "offline",
+          connecting: presentation.kind === "connecting",
+        }
+      : null;
+  });
   const notices = createAppNotices({
     hasBooted,
     connState: daemon.connState,
     error: daemon.error,
     connect: () => void daemon.connect(),
     reload: () => window.location.reload(),
-    offlineNotice: composerHostOffline,
+    offlineNotice: activeOfflineHost,
     timelineNotice,
     actionFailure,
   });
+  const suppressQuietConnection = createMemo(() => topModalScope() === "peek" && peekOfflinePane());
+  const inlineNotice = createInlineNotice({
+    isMobile: () => layout.isMobile(),
+    hasBarTitle: () => topBar()?.title ?? false,
+    hasReturn: () => presentedReturnTarget() !== null,
+    drawerForeground: () => mobileDrawerOpen() && !hasModal(),
+    connection: notices.connection.value,
+    offline: notices.offline.value,
+  });
+  const noticeBelowBar = createMemo(() => {
+    const bar = topBar();
+    if (!bar) return false;
+    return bar.title || ((bar.start || bar.end) && layout.widthBesideLeftSidebar() < 820);
+  });
+  const stageSearchOpen = createMemo(() => mainStage()?.searchOpen() ?? false);
+  const stageHasStatusNotice = createMemo(
+    () =>
+      notices.connection.value() !== null ||
+      notices.failure.value() !== null ||
+      stageOfflineHost() !== null,
+  );
+  const onOpenHosts = (opener: HTMLElement) => {
+    const scope = topModalScope();
+    const target =
+      scope === "terminals"
+        ? (threadDialogs.terminalReturnFocus() ?? opener)
+        : scope === "git"
+          ? (locationGit.changesReturnFocus() ?? opener)
+          : opener;
+    settings.openSettings("hosts", target);
+  };
 
   const threadListVisible = createMemo(
     () =>
@@ -928,6 +1052,17 @@ export default function App() {
     attention,
     overlays,
     notices,
+    inlineNotice,
+    hasModal,
+    suppressQuietConnection,
+    topOverlays,
+    noticeBelowBar,
+    stageSearchOpen,
+    stageHasStatusNotice,
+    setPeekOfflinePane,
+    setGitOfflinePane,
+    setSwarmGitOfflinePane,
+    onOpenHosts,
     peek,
     peekScope,
     threadLookup,
@@ -1078,6 +1213,7 @@ export default function App() {
                   antigravityKeyView={apiKeys.antigravity.view()}
                   claudeKeyView={apiKeys.claude.view()}
                   reconnecting={hasBooted() && notices.reconnecting()}
+                  suppressConnectionError={notices.connection.value() !== null}
                   listVisible={threadListVisible()}
                   searchActive={overlays.quickSwitcherOpen()}
                   findInThreadId={readyThread()?.id ?? null}

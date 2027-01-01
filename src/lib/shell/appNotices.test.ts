@@ -6,6 +6,10 @@ import { RECONNECT_NOTICE_DELAY_MS } from "../pending";
 import {
   createAppNotices,
   createInlineNotice,
+  parseNoticeModalScope,
+  resolveForegroundOfflineSource,
+  type ForegroundOfflineSurface,
+  type OfflineHostNotice,
   RECONNECT_RELOAD_DELAY_MS,
   RECONNECT_RETRY_DELAY_MS,
   RECONNECT_RETRY_RELOAD_DELAY_MS,
@@ -23,7 +27,7 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
     dispose = d;
     const [hasBooted, setHasBooted] = createSignal(true);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
-    const [offlineNotice, setOfflineNotice] = createSignal<string | null>(null);
+    const [offlineNotice, setOfflineNotice] = createSignal<OfflineHostNotice | null>(null);
     const [timelineNotice, setTimelineNotice] = createSignal(false);
     const [actionFailure, setActionFailure] = createSignal<string | null>(null);
     const connect = vi.fn();
@@ -41,7 +45,7 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
     });
     const shown = () => [
       ...(notices.connection.value() ? ["connection"] : []),
-      ...(notices.offline.mounted() ? ["offline"] : []),
+      ...(notices.offline.value() ? ["offline"] : []),
       ...(notices.failure.value() ? ["failure"] : []),
     ];
     return {
@@ -58,8 +62,10 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
         setConnState(v);
         flush();
       },
-      setOfflineNotice: (v: string | null) => {
-        setOfflineNotice(v);
+      setOfflineNotice: (v: string | OfflineHostNotice | null) => {
+        setOfflineNotice(
+          typeof v === "string" ? { message: v, busy: false, connecting: false } : v,
+        );
         flush();
       },
       setTimelineNotice: (v: boolean) => {
@@ -223,6 +229,7 @@ describe("createInlineNotice", () => {
       const [isMobile, setIsMobile] = createSignal(true);
       const [hasBarTitle, setHasBarTitle] = createSignal(false);
       const [hasReturn, setHasReturn] = createSignal(false);
+      const [drawerForeground, setDrawerForeground] = createSignal(false);
       const [hasConnectionAction, setHasConnectionAction] = createSignal(false);
       const [connectionMounted, setConnectionMounted] = createSignal(true);
       const [offlineMounted, setOfflineMounted] = createSignal(false);
@@ -231,10 +238,17 @@ describe("createInlineNotice", () => {
         isMobile,
         hasBarTitle,
         hasReturn,
-        offlineConnecting,
+        drawerForeground,
         connection: () =>
           connectionMounted() ? { actions: hasConnectionAction() ? ["retry"] : [] } : null,
-        offline: { mounted: offlineMounted },
+        offline: () =>
+          offlineMounted()
+            ? {
+                message: "mini is offline",
+                busy: offlineConnecting(),
+                connecting: offlineConnecting(),
+              }
+            : null,
       });
       const wrap =
         <T>(setter: (value: T) => void) =>
@@ -247,6 +261,7 @@ describe("createInlineNotice", () => {
         setIsMobile: wrap(setIsMobile),
         setHasBarTitle: wrap(setHasBarTitle),
         setHasReturn: wrap(setHasReturn),
+        setDrawerForeground: wrap(setDrawerForeground),
         setHasConnectionAction: wrap(setHasConnectionAction),
         setConnectionMounted: wrap(setConnectionMounted),
         setOfflineMounted: wrap(setOfflineMounted),
@@ -261,6 +276,7 @@ describe("createInlineNotice", () => {
     for (const [set, blocked] of [
       [r.setHasBarTitle, true],
       [r.setHasReturn, true],
+      [r.setDrawerForeground, true],
       [r.setIsMobile, false],
     ] as const) {
       set(blocked);
@@ -291,5 +307,118 @@ describe("createInlineNotice", () => {
     expect(r.inline()).toBe("offline");
     r.setHasReturn(true);
     expect(r.inline()).toBeNull();
+  });
+});
+
+describe("resolveForegroundOfflineSource", () => {
+  const mini: OfflineHostNotice = {
+    message: "mini is offline, retrying in 4s",
+    busy: true,
+    connecting: false,
+  };
+  const gpu: OfflineHostNotice = {
+    message: "gpu is offline",
+    busy: false,
+    connecting: false,
+  };
+  const base = (overrides: Partial<ForegroundOfflineSurface> = {}): ForegroundOfflineSurface => ({
+    topModalScope: null,
+    settingsHostTab: false,
+    settingsNotice: () => gpu,
+    peekOfflinePane: false,
+    peekNotice: () => gpu,
+    terminalHostId: () => null,
+    gitOfflinePane: false,
+    gitHostId: () => null,
+    swarmGitOfflinePane: false,
+    swarmGitHostId: () => null,
+    swarmHostId: () => null,
+    heartbeatHostId: () => null,
+    worktreeSetupHostId: () => null,
+    stageNotice: () => mini,
+    ...overrides,
+  });
+
+  it("uses the stage offline notice when no modal is open", () => {
+    expect(resolveForegroundOfflineSource(base())).toEqual({ kind: "notice", notice: mini });
+  });
+
+  it("scopes terminals to the active terminal host and clears background stage notice on healthy local terminals", () => {
+    expect(
+      resolveForegroundOfflineSource(
+        base({ topModalScope: "terminals", terminalHostId: () => "srv_mini" }),
+      ),
+    ).toEqual({ kind: "host", hostId: "srv_mini" });
+    expect(
+      resolveForegroundOfflineSource(
+        base({ topModalScope: "terminals", terminalHostId: () => null }),
+      ),
+    ).toEqual({ kind: "none" });
+  });
+
+  it("suppresses offline notice on Settings Hosts/app tabs and scopes host tabs to Settings host", () => {
+    expect(
+      resolveForegroundOfflineSource(base({ topModalScope: "settings", settingsHostTab: false })),
+    ).toEqual({ kind: "none" });
+    expect(
+      resolveForegroundOfflineSource(base({ topModalScope: "settings", settingsHostTab: true })),
+    ).toEqual({ kind: "notice", notice: gpu });
+  });
+
+  it("suppresses Peek and Git notices when an empty offline pane explains the disconnect", () => {
+    expect(
+      resolveForegroundOfflineSource(base({ topModalScope: "peek", peekOfflinePane: true })),
+    ).toEqual({ kind: "none" });
+    expect(
+      resolveForegroundOfflineSource(base({ topModalScope: "peek", peekOfflinePane: false })),
+    ).toEqual({ kind: "notice", notice: gpu });
+    expect(
+      resolveForegroundOfflineSource(
+        base({ topModalScope: "git", gitOfflinePane: true, gitHostId: () => "srv_mini" }),
+      ),
+    ).toEqual({ kind: "none" });
+    expect(
+      resolveForegroundOfflineSource(
+        base({ topModalScope: "git", gitOfflinePane: false, gitHostId: () => "srv_mini" }),
+      ),
+    ).toEqual({ kind: "host", hostId: "srv_mini" });
+    expect(parseNoticeModalScope("swarm-git")).toBe("swarm-git");
+    expect(
+      resolveForegroundOfflineSource(
+        base({
+          topModalScope: "swarm-git",
+          gitOfflinePane: false,
+          gitHostId: () => "srv_mini",
+          swarmGitOfflinePane: true,
+          swarmGitHostId: () => "srv_gpu",
+        }),
+      ),
+    ).toEqual({ kind: "none" });
+    expect(
+      resolveForegroundOfflineSource(
+        base({
+          topModalScope: "swarm-git",
+          gitOfflinePane: true,
+          gitHostId: () => "srv_mini",
+          swarmGitOfflinePane: false,
+          swarmGitHostId: () => "srv_gpu",
+        }),
+      ),
+    ).toEqual({ kind: "host", hostId: "srv_gpu" });
+  });
+
+  it("suppresses background remote notices whenever a neutral dialog is topmost (e.g. MediaViewer over Peek or NameDialog over stage)", () => {
+    expect(parseNoticeModalScope(undefined)).toBe("neutral");
+    expect(parseNoticeModalScope("unknown")).toBe("neutral");
+    expect(parseNoticeModalScope("peek")).toBe("peek");
+    expect(
+      resolveForegroundOfflineSource(
+        base({
+          topModalScope: "neutral",
+          peekOfflinePane: false,
+          terminalHostId: () => "srv_mini",
+        }),
+      ),
+    ).toEqual({ kind: "none" });
   });
 });

@@ -19,7 +19,7 @@ import {
   type DialogExitVariant,
 } from "./dialog";
 import { stubFrames } from "../../test/domStubs";
-import { bindOverlay, isModalOpen, wrapFocus } from "./overlay";
+import { attachFocusTrap, bindOverlay, isModalOpen, modalLayers, wrapFocus } from "./overlay";
 import {
   createEnterPhase,
   createPresence,
@@ -174,6 +174,15 @@ beforeEach(() => {
       return active;
     },
     getElementById: (id: string) => (id === "root" ? root : null),
+    querySelector: (sel: string) => {
+      const bare = /^\[([\w-]+)\]$/.exec(sel);
+      if (bare?.[1]) return body.descendants().find((el) => el.hasAttribute(bare[1]!)) ?? null;
+      const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(sel) ?? [];
+      return (
+        body.descendants().find((el) => name !== undefined && el.getAttribute(name) === value) ??
+        null
+      );
+    },
     querySelectorAll: (sel: string) => {
       const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(sel) ?? [];
       return body
@@ -433,6 +442,75 @@ describe("bindDialog focus and stacking", () => {
     const bad = mountDialog({ initialFocus: () => outside });
     bad.open();
     expect(active).toBe(bad.panel);
+  });
+
+  it("includes interactive global top-layer notice buttons in modal Tab wrapping", () => {
+    const first = new FakeElement("BUTTON");
+    const second = new FakeElement("BUTTON");
+    const dialog = mountDialog({ contents: [first, second] });
+    const globalHost = new FakeElement("DIV", { "data-global-notices": "" });
+    const openHosts = new FakeElement("BUTTON");
+    globalHost.append(openHosts);
+    body.append(globalHost);
+
+    dialog.open();
+    second.focus();
+    const fwdToNotice = key("Tab");
+    expect([fwdToNotice.defaultPrevented, active]).toEqual([true, openHosts]);
+
+    const fwdWrap = key("Tab");
+    expect([fwdWrap.defaultPrevented, active]).toEqual([true, first]);
+
+    const backToNotice = key("Tab", { shiftKey: true });
+    expect([backToNotice.defaultPrevented, active]).toEqual([true, openHosts]);
+
+    const backToPanel = key("Tab", { shiftKey: true });
+    expect([backToPanel.defaultPrevented, active]).toEqual([true, second]);
+  });
+
+  it("includes interactive global top-layer notice buttons in drawer attachFocusTrap Tab wrapping", () => {
+    const aside = new FakeElement("ASIDE");
+    const first = new FakeElement("BUTTON");
+    const second = new FakeElement("BUTTON");
+    aside.append(first, second);
+    const main = new FakeElement("MAIN");
+    const globalHost = new FakeElement("DIV", { "data-global-notices": "" });
+    const retry = new FakeElement("BUTTON");
+    globalHost.append(retry);
+    body.append(aside, main, globalHost);
+
+    const stop = attachFocusTrap({
+      allowed: () => asEl(aside),
+      blocked: () => asEl(main),
+    });
+    disposers.push(stop);
+
+    second.focus();
+    const fwdToNotice = key("Tab");
+    expect([fwdToNotice.defaultPrevented, active]).toEqual([true, retry]);
+
+    const fwdWrap = key("Tab");
+    expect([fwdWrap.defaultPrevented, active]).toEqual([true, first]);
+
+    const backToNotice = key("Tab", { shiftKey: true });
+    expect([backToNotice.defaultPrevented, active]).toEqual([true, retry]);
+
+    const backToDrawer = key("Tab", { shiftKey: true });
+    expect([backToDrawer.defaultPrevented, active]).toEqual([true, second]);
+  });
+
+  it("tracks modal stacking order reactively in modalLayers across stacked overlays", () => {
+    const lower = mountDialog();
+    const upper = mountDialog();
+    expect(modalLayers()).toHaveLength(0);
+    lower.open();
+    expect(modalLayers().at(-1)?.panel?.()).toBe(asEl(lower.panel));
+    upper.open();
+    expect(modalLayers().at(-1)?.panel?.()).toBe(asEl(upper.panel));
+    upper.close();
+    expect(modalLayers().at(-1)?.panel?.()).toBe(asEl(lower.panel));
+    lower.close();
+    expect(modalLayers()).toHaveLength(0);
   });
 
   it("ignores IME composition keys (isComposing and keyCode 229) when tracking panel keyboard intent", () => {

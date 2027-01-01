@@ -295,6 +295,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       sheet={props.isMobile}
       byKeyboard={peek.openedByKeyboard()}
       promoteExit={peek.exitVariant() === "promote"}
+      data-notice-scope="peek"
       returnFocus={peek.returnFocusEl}
       restoreFocus={peek.restoreFocus()}
       aria-label={

@@ -2,7 +2,6 @@ import { flush as flushSync, createSignal, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
-import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { setLocale, t } from "../../lib/i18n/runtime";
 import { clearNameRequest } from "../../lib/interaction/namePrompt";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -18,11 +17,7 @@ import { NameDialogHost } from "../ui/NameDialog";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { preloadTerminalCanvas } from "./terminalPaneLoader";
 import { TerminalKeybar } from "./TerminalKeybar";
-import {
-  TerminalDialog,
-  type TerminalConnectionState,
-  type TerminalNoticeDescriptor,
-} from "./TerminalDialog";
+import { TerminalDialog } from "./TerminalDialog";
 import { must } from "../../test/assert";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
@@ -116,7 +111,7 @@ function openDialog(
     locationsFor?: (serverId?: string | null) => TerminalLocationSections;
     actionError?: string;
     isTerminalOnline?: (id: string) => boolean;
-    connection?: TerminalConnectionState;
+    suppressLocalNotices?: () => boolean;
     scope?: TerminalScope;
     rename?: (
       id: string,
@@ -182,7 +177,7 @@ function openDialog(
       <>
         <TerminalDialog
           store={store}
-          connection={extra?.connection}
+          suppressLocalNotices={extra?.suppressLocalNotices}
           isMobile={extra?.isMobile ?? false}
           signInSession={
             signIn ? { parentHarnessId: "claude", accountId: "claude-work", label: "Work" } : null
@@ -1591,128 +1586,30 @@ describe("TerminalDialog phone switcher", () => {
     }
   });
 
-  it("renders primary reconnecting/error and remote host offline notices with AppMainStage parity and priority", () => {
+  it("suppresses local pane and action notices while global connectivity notices hold", () => {
     vi.useFakeTimers();
     try {
-      const [notice, setNotice] = createSignal<TerminalNoticeDescriptor | null>(null);
-      const reconnecting = { busy: true, message: "Reconnecting…" };
-      const [offlineHost, setOfflineHost] = createSignal<OfflineHostPresentation | null>(null);
-      const onRetryConnection = vi.fn();
-      const onReload = vi.fn();
-      const onOpenHosts = vi.fn();
+      const [suppressed, setSuppressed] = createSignal(false);
 
       const { dialog } = openDialog(false, "srv_gpu:t1", {
         local: [term("srv_gpu:t1", { title: "train" })],
         actionError: "Transient error",
-        connection: {
-          notice,
-          offlineHost,
-          onOpenHosts,
-        },
+        suppressLocalNotices: suppressed,
       });
 
       expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Transient error");
 
-      setOfflineHost({
-        message: "GPU Box is offline · retrying in 12s",
-        kind: "retrying",
-      });
+      setSuppressed(true);
       flushSync();
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
       flushSync();
-      const offlineNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
-      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
-      expect(offlineNotice.textContent).toContain("GPU Box is offline · retrying in 12s");
-      const openHostsBtn = [...offlineNotice.querySelectorAll<HTMLButtonElement>("button")].find(
-        (b) => b.textContent?.trim() === "Open Hosts",
-      )!;
-      expect(openHostsBtn).toBeDefined();
-      openHostsBtn.focus();
-      setOfflineHost({
-        message: "GPU Box is offline · retrying in 11s",
-        kind: "retrying",
-      });
-      flushSync();
-      expect(document.activeElement).toBe(openHostsBtn);
-      openHostsBtn.click();
-      flushSync();
-      expect(onOpenHosts).toHaveBeenCalledTimes(1);
-
-      setOfflineHost({ message: "Connecting to GPU Box…", kind: "connecting" });
-      flushSync();
-      expect(offlineNotice.textContent).toContain("Connecting to GPU Box…");
-      expect(offlineNotice.querySelector("button")).toBeNull();
-
-      setNotice(reconnecting);
-      flushSync();
-      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-      flushSync();
-      const reconnNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
-      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
-      expect(reconnNotice.textContent).toContain("Reconnecting…");
-      expect(reconnNotice.querySelector("button")).toBeNull();
-
-      setNotice(null);
-      flushSync();
-      expect(reconnNotice.getAttribute("data-state")).toBe("closed");
-      expect(reconnNotice.hasAttribute("inert")).toBe(true);
-      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
-      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-      flushSync();
-      expect(dialog.querySelector<HTMLElement>("[data-floating-notice]")?.textContent).toContain(
-        "Connecting to GPU Box…",
-      );
-
-      setNotice(reconnecting);
-      flushSync();
-      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-      flushSync();
-      const reconnNotice2 = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
-
-      const retry = { id: "retry-connection", label: "Retry", run: onRetryConnection };
-      setNotice({ ...reconnecting, actions: [retry] });
-      flushSync();
-      const retryBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
-        (b) => b.textContent?.trim() === "Retry",
-      )!;
-      retryBtn.click();
-      flushSync();
-      expect(onRetryConnection).toHaveBeenCalledTimes(1);
-
-      setNotice({
-        ...reconnecting,
-        actions: [retry, { id: "reload", label: "Reload", run: onReload }],
-      });
-      flushSync();
-      const reloadBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
-        (b) => b.textContent?.trim() === "Reload",
-      )!;
-      reloadBtn.click();
-      flushSync();
-      expect(onReload).toHaveBeenCalledTimes(1);
-
-      setNotice({ danger: true, message: "Socket closed", actions: [{ ...retry, danger: true }] });
-      flushSync();
-      expect(reconnNotice2.getAttribute("role")).toBe("alert");
-      expect(reconnNotice2.textContent).toContain("Socket closed");
-      const dangerRetry = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
-        (b) => b.textContent?.trim() === "Retry",
-      )!;
-      dangerRetry.click();
-      flushSync();
-      expect(onRetryConnection).toHaveBeenCalledTimes(2);
+      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(0);
 
       paneProps.at(-1)!.onPaneNotice?.({ kind: "error", message: "Pane unavailable" });
       flushSync();
       expect(dialog.textContent).not.toContain("Pane unavailable");
 
-      setOfflineHost(null);
-      setNotice(null);
-      flushSync();
-      expect(reconnNotice2.getAttribute("data-state")).toBe("closed");
-      expect(reconnNotice2.hasAttribute("inert")).toBe(true);
-      expect(dialog.textContent).not.toContain("Pane unavailable");
-      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      setSuppressed(false);
       flushSync();
       expect(dialog.textContent).toContain("Pane unavailable");
       expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Transient error");

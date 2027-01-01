@@ -310,6 +310,25 @@ export default function GitView(props: GitViewProps) {
   const active = () => (isCommits() ? commits : changes);
   const railHidden = createMemo(() => active().railHidden());
   const stageHidden = createMemo(() => active().stageHidden());
+  const offlinePane = createMemo(() => {
+    if (!props.offlineNotice) return false;
+    if (!isCommits()) return !props.diff.settled() && !changes.file();
+    if (!commits.shownCommits()) return true;
+    return (
+      commits.listed() &&
+      commits.commit() !== null &&
+      (!props.isMobile || !commits.stageHidden()) &&
+      !commits.overviewShown() &&
+      !commits.shownFile()
+    );
+  });
+  bindObserver(
+    () => (offlinePane() ? props.onOfflinePaneChange : false),
+    (notify) => {
+      notify(true);
+      return () => notify(false);
+    },
+  );
   let railEl: HTMLDivElement | undefined;
   const hasPendingRefresh = createMemo(() => active().held.hasPending());
   const clearFocusHold = () => {

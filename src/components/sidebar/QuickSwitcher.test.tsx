@@ -1650,4 +1650,53 @@ describe("QuickSwitcher search", () => {
     expect(rowTexts()[0]).toContain(", feat-auth");
     expect(rowTexts()[1]).toContain(", feat-billing");
   });
+
+  it("includes global top-layer notice buttons in Quick Switcher Tab and Shift+Tab cycles", async () => {
+    const globalHost = document.createElement("div");
+    globalHost.dataset.globalNotices = "";
+    const retry = document.createElement("button");
+    retry.textContent = "Retry";
+    const reload = document.createElement("button");
+    reload.textContent = "Reload";
+    for (const btn of [retry, reload]) {
+      Object.defineProperty(btn, "offsetParent", { get: () => globalHost });
+    }
+    globalHost.append(retry, reload);
+    document.body.append(globalHost);
+
+    try {
+      const { input } = await mountSwitcher({
+        isMobile: true,
+        items: [thread("t1", "Alpha", null)],
+      });
+      const closeBtn = document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] button[aria-label="Close quick switcher"]',
+      )!;
+      const sendTab = (shiftKey = false) =>
+        (document.activeElement ?? document).dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }),
+        );
+
+      input.focus();
+      sendTab(true);
+      expect(document.activeElement).toBe(reload);
+
+      sendTab(true);
+      expect(document.activeElement).toBe(retry);
+
+      sendTab(true);
+      expect(document.activeElement).toBe(closeBtn);
+
+      sendTab(false);
+      expect(document.activeElement).toBe(retry);
+
+      sendTab(false);
+      expect(document.activeElement).toBe(reload);
+
+      sendTab(false);
+      expect(document.activeElement).toBe(input);
+    } finally {
+      globalHost.remove();
+    }
+  });
 });

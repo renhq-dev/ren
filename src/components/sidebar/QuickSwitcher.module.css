@@ -2,13 +2,17 @@
   --switcher-max-h: 560px;
   --switcher-top: max(
     var(--safe-top),
-    calc((var(--vv-height, 100dvh) - var(--switcher-max-h)) / 2 - var(--space-4))
+    calc(var(--dialog-notice-clear, 0px) - var(--dialog-pad, var(--space-4))),
+    calc((var(--vv-height, 100dvh) - var(--switcher-max-h)) / 2 - var(--dialog-pad, var(--space-4)))
   );
-  align-self: flex-start;
+  grid-row: 1 / -1;
+  align-self: start;
   margin-top: var(--switcher-top);
   height: min(
     var(--switcher-max-h),
-    calc(100% - var(--switcher-top) - max(0px, var(--safe-bottom) - var(--space-4)))
+    calc(
+      100% - var(--switcher-top) - max(0px, var(--safe-bottom) - var(--dialog-pad, var(--space-4)))
+    )
   );
 }
 

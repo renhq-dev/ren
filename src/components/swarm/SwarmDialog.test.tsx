@@ -1,9 +1,11 @@
 import { render } from "@solidjs/web";
-import { flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import { t } from "../../lib/i18n/runtime";
 import { createSwarmStore, SwarmContext } from "../../lib/swarm/swarmStore";
 import { stubMatchMedia } from "../../test/domStubs";
-import { fakeDaemon } from "../../test/fakeDaemon";
+import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { SwarmOverlay } from "./SwarmOverlay";
 
@@ -17,7 +19,9 @@ afterEach(() => {
 async function mount(mobile = false) {
   stubMatchMedia(() => false);
   const peek = vi.fn();
-  const daemon = fakeDaemon();
+  const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+  const [peerConnected, setPeerConnected] = createSignal(true);
+  const [epoch, setEpoch] = createSignal(1);
   const home = fakePluginClient();
   const peer = fakePluginClient(async (_, method, input) => {
     if (method !== "get-messages") return {};
@@ -35,6 +39,40 @@ async function mount(mobile = false) {
       ],
       nextCursor: id === 1 ? 1 : null,
     };
+  });
+  const withDiff = (client: typeof peer.client): RenDaemonClient =>
+    Object.assign(Object.create(client), {
+      observeDiff: () => ({
+        subscribe: () => () => {},
+        release: () => Promise.resolve(),
+      }),
+    });
+  const peerChannel = fakePeer("mac", withDiff(peer.client), {
+    connected: peerConnected,
+  });
+  const daemon = fakeDaemon({
+    connState,
+    getClient: () => withDiff(home.client),
+    epochForHost: () => epoch(),
+    hostPool: fakeHostPool({
+      hosts: () => [
+        {
+          registrationId: "reg_mac",
+          serverId: "mac",
+          label: "Mac",
+          source: { id: "manual", key: "mac" },
+          metadata: {},
+          targetDescription: "mac",
+          enabled: true,
+          status: peerConnected() ? "online" : "offline",
+          error: null,
+          nextRetryAt: null,
+          lastOnlineAt: null,
+          hasCredentials: true,
+        },
+      ],
+      connectedChannels: () => (peerConnected() ? [peerChannel] : []),
+    }),
   });
   const update = (finished = false) => {
     peer.push({
@@ -93,7 +131,18 @@ async function mount(mobile = false) {
     flush();
     expect(document.querySelectorAll("ol li")).toHaveLength(1);
   });
-  return { peek, peer, update, store, home };
+  return {
+    peek,
+    peer,
+    update,
+    store,
+    home,
+    setConnState,
+    setPeerConnected: (connected: boolean) => {
+      setPeerConnected(connected);
+      setEpoch((n) => n + 1);
+    },
+  };
 }
 
 it("preserves host-scoped peer targets while paging and receiving terminal updates", async () => {
@@ -181,4 +230,27 @@ it("resets messages, draft and peer links on a host switch with the same run ID"
   expect(row.dataset.hostId).toBe("");
   row.click();
   expect(peek).toHaveBeenCalledWith("p", true, row);
+});
+
+it("explains plugin-only disconnection while suppressing the local notice on host or daemon transport loss", async () => {
+  const { peer, setPeerConnected, setConnState } = await mount();
+  peer.close();
+  flush();
+  expect(document.querySelector('[role="dialog"] [role="status"]')?.textContent).toContain(
+    t("timeline.swarm.unavailable"),
+  );
+
+  setPeerConnected(false);
+  flush();
+  expect(document.querySelector('[role="dialog"] [role="status"]')).toBeNull();
+
+  setPeerConnected(true);
+  flush();
+  expect(document.querySelector('[role="dialog"] [role="status"]')?.textContent).toContain(
+    t("timeline.swarm.unavailable"),
+  );
+
+  setConnState("reconnecting");
+  flush();
+  expect(document.querySelector('[role="dialog"] [role="status"]')).toBeNull();
 });

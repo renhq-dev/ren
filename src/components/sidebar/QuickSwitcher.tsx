@@ -22,7 +22,7 @@ import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { activateOnEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { popoverOpener } from "../../lib/interaction/overlay";
+import { globalNoticeTabbables, popoverOpener } from "../../lib/interaction/overlay";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { claimsQuickSwitcherFocus, defersQuickSwitcherClose } from "../../lib/shell/appOverlays";
@@ -356,7 +356,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     if (isImeComposing(e)) return;
     if (e.key === "Tab") {
       e.preventDefault();
-      const stops = tabStops();
+      const stops = [...tabStops(), ...globalNoticeTabbables(document)];
       const index = stops.findIndex((el) => el === document.activeElement);
       const next =
         index === -1 ? (e.shiftKey ? -1 : 0) : (index + (e.shiftKey ? -1 : 1)) % stops.length;
@@ -569,6 +569,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       expandForKeyboard
       class={props.isMobile ? styles.sheet : styles.modal}
       aria-label={t("switcher.dialog.ariaLabel")}
+      tabStops={tabStops}
       onClose={closeManual}
       onKeyDown={onKeyDown}
     >

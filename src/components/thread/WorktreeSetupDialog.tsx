@@ -101,6 +101,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
       aria-label={t("thread.worktreeSetup.regionLabel")}
       data-host-id={props.hostId ?? (props.remote ? undefined : "")}
       data-worktree-setup-dialog=""
+      data-notice-scope="worktree-setup"
       returnFocus={props.getReturnFocusEl}
       onClose={() => onClose()()}
     >
