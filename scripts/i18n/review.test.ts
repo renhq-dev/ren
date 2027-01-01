@@ -19,6 +19,7 @@ it("regenerates derived files and keeps review decisions bound to their inputs",
     ".oxfmtrc.json",
     "scripts/i18n",
     "scripts/feature-map.mjs",
+    "scripts/lib/ast.mjs",
     "src/lib/i18n",
   ]) {
     fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true });

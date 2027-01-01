@@ -1,14 +1,12 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
-import { parseSync } from "vite";
+import { parseModule } from "./lib/ast.mjs";
+import { postcss, createSelectorParser } from "./lib/postcss.mjs";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 
-const stylelintReq = createRequire(import.meta.resolve("stylelint/package.json"));
-const postcss = stylelintReq("postcss");
-const selectorParser = stylelintReq("postcss-selector-parser")();
+const selectorParser = createSelectorParser();
 const MODULE_CLASS = /^_[\w-]{6}$/;
 
 const LIMIT = 3_000_000;
@@ -49,11 +47,10 @@ function extractStaticAssetPaths(html) {
 function collectStaticImportSpecifiers(relAsset, code) {
   let result;
   try {
-    result = parseSync(relAsset, code, { lang: "js" });
+    result = parseModule(relAsset, code);
   } catch {
     return [];
   }
-  if (result.errors.length > 0) return [];
 
   const specs = new Set();
   for (const item of result.module.staticImports) {

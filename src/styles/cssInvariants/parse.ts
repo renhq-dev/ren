@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
+import { postcss as css, createSelectorParser as parser } from "../../../scripts/lib/postcss.mjs";
 import { isNode, jsxAttributes, parseTsModule, walk, type AstNode } from "../../test/ast";
 
 export interface Rule {
@@ -70,9 +70,8 @@ type SelectorParserFactory = () => {
   astSync(selector: string): SelectorRootNode;
 };
 
-const stylelintRequire = createRequire(import.meta.resolve("stylelint/package.json"));
-const postcss = stylelintRequire("postcss") as PostCssApi;
-const createSelectorParser = stylelintRequire("postcss-selector-parser") as SelectorParserFactory;
+const postcss = css as PostCssApi;
+const createSelectorParser = parser as SelectorParserFactory;
 const selectorParser = createSelectorParser();
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");

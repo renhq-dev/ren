@@ -1,6 +1,12 @@
 import solid from "eslint-plugin-solid";
+import { assertionWrappers, binding, unwrapExpr, walk } from "./lib/ast.mjs";
+import { repoRules } from "./lib/oxlint-repo.mjs";
+import { jsxRules } from "./lib/oxlint-jsx.mjs";
+import { hostRules } from "./lib/oxlint-host.mjs";
 
 const preferFor = solid.rules["prefer-for"];
+
+const unwrap = (node) => unwrapExpr(node, assertionWrappers);
 
 const mutators = new Set([
   "copyWithin",
@@ -13,17 +19,6 @@ const mutators = new Set([
   "splice",
   "unshift",
 ]);
-
-function unwrap(expression) {
-  let node = expression;
-  while (
-    node?.type === "TSAsExpression" ||
-    node?.type === "TSSatisfiesExpression" ||
-    node?.type === "TSNonNullExpression"
-  )
-    node = node.expression;
-  return node;
-}
 
 function literal(node) {
   const value = unwrap(node);
@@ -71,14 +66,6 @@ function mutated({ identifier }) {
     node.parent.type === "UpdateExpression" ||
     node.parent.operator === "delete"
   );
-}
-
-function binding(source, node) {
-  for (let scope = source.getScope(node); scope; scope = scope.upper) {
-    const variable = scope.set.get(node.name);
-    if (variable) return variable;
-  }
-  return undefined;
 }
 
 function stableList(source, each) {
@@ -168,19 +155,11 @@ function enclosingFunction(node) {
 }
 
 function visitSetupAssignments(root, setup, visit) {
-  if (!root || typeof root !== "object") return;
-  if (root !== setup && isFunction(root)) return;
-  if (root.type === "AssignmentExpression" && root.left?.type === "Identifier") visit(root);
-  for (const key of Object.keys(root)) {
-    if (key === "parent" || key === "start" || key === "end" || key === "loc" || key === "range")
-      continue;
-    const value = root[key];
-    if (Array.isArray(value)) {
-      for (const item of value) visitSetupAssignments(item, setup, visit);
-    } else if (value && typeof value.type === "string") {
-      visitSetupAssignments(value, setup, visit);
-    }
-  }
+  walk(root, (node) => {
+    if (node !== setup && isFunction(node)) return false;
+    if (node.type === "AssignmentExpression" && node.left.type === "Identifier") visit(node);
+    return true;
+  });
 }
 
 function createGuards(context) {
@@ -346,12 +325,15 @@ function createGuards(context) {
 export default {
   meta: { name: "ren" },
   rules: {
+    ...repoRules,
+    ...jsxRules,
+    ...hostRules,
     "solid-reactivity": {
       meta: Object.freeze({ type: "problem", schema: [] }),
       create: createGuards,
     },
     "jsx-lists": {
-      meta: { type: "problem", schema: [] },
+      meta: Object.freeze({ type: "problem", schema: [] }),
       create(context) {
         return preferFor.create({
           options: context.options,

@@ -5,6 +5,7 @@ import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import featureMap from "../../../docs/FEATURE_MAP.json";
 import type { OxlintOverride } from "oxlint";
+import { overrideProblems } from "../../../scripts/lib/oxlint-coverage";
 import oxlint from "../../../oxlint.config.ts";
 import bridge from "../../../src-tauri/src/bridge.json";
 import { createBundleManifest } from "../../lib/platform/bundleManifest";
@@ -31,24 +32,6 @@ const SRC = path.join(ROOT, "src");
 const SERVER = path.join(ROOT, "server");
 const DAEMON_PACKAGES = path.join(ROOT, "packages/daemon/packages");
 const RAW_QUERY = new RegExp("\\?" + "raw\\b");
-const FS_SCAN_CALL = /\b(?:readFileSync|readdirSync)\b/;
-const REDUCED_MOTION_QUERY = /\(prefers-reduced-motion:\s*reduce\)/;
-const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s*=)/;
-const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
-const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
-const VISIBILITY_LISTENER_OWNER = "src/lib/platform/wake.ts";
-const EDGE_CONTRACT_OWNER = "src/lib/platform/edgeContract.ts";
-const EDGE_PATH_LITERAL_RE = /^\/(?:api\/|local-)/i;
-const EDGE_HTTP_URL_LITERAL_RE = /^https?:\/\/[^/\s]+\/(?:api\/|local-)/i;
-const EDGE_ROUTE_REGEX_RE =
-  /(?:^|[^a-z0-9_@])\\?\/(?:api\\?\/|local-)|local-(?:image|video|visual)/i;
-const SERVER_EDGE_ROUTE_FILES = [
-  "server/localRoutes.ts",
-  "server/localMediaRoutes.ts",
-  "server/probe.ts",
-  "server/hostRuntime.ts",
-  "server/update.ts",
-] as const;
 const MAIN_ENTRY_FILE = "src/index.tsx";
 const BLOCKED_MAIN_ENTRY_PACKAGES = ["@xterm/*", "@tauri-apps/api", "zod", "highlight.js"] as const;
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
@@ -56,39 +39,6 @@ const GLOBAL_RECEIVERS = new Set(["window", "globalThis", "self"]);
 
 const FOLDER_IMPORTS_EXCLUDED = new Set<string>(folderImportsJson.excluded);
 const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = folderImportsJson.allowed;
-
-const FS_SCAN_ALLOWLIST = new Set([
-  "src/components/settings/settingsBoundary.test.ts",
-  "src/components/ui/TooltipHost.test.ts",
-  "src/components/timeline/VisualDialog.test.ts",
-  "src/test/contracts/docsBudget.test.ts",
-  "src/test/contracts/repoContracts.test.ts",
-  "src/test/contracts/designSystem.test.ts",
-  "src/test/contracts/copy.test.ts",
-  "src/test/contracts/i18n.test.ts",
-  "src/test/contracts/terminology.test.ts",
-  "src/lib/platform/viewport.test.ts",
-]);
-
-const REDUCED_MOTION_ALLOWLIST = new Set(["src/lib/platform/media.ts"]);
-
-const RAW_IS_COMPOSING_OWNER = "src/lib/interaction/inputGuards.ts";
-
-type AllowedIsComposingKind = "input-handler" | "ime-adapter";
-
-const RAW_IS_COMPOSING_ALLOWLIST: Readonly<
-  Record<string, { kind: AllowedIsComposingKind; count: number }>
-> = {
-  "src/components/composer/ComposerInput.tsx": { kind: "input-handler", count: 2 },
-  "src/lib/interaction/shortcuts.ts": { kind: "ime-adapter", count: 1 },
-};
-
-const FOCUSABLE_HELPER_OWNERS = new Set(["src/lib/interaction/overlay.ts"]);
-const FOCUSABLE_SELECTOR_OWNERS = new Set(["src/lib/interaction/overlay.ts"]);
-const FOCUSABLE_HELPER_NAME_RE =
-  /^(?:canTakeFocus|tabbableIn|focusablesIn|isFocusable\w*|focusableCandidate\w*)$/;
-const FOCUSABLE_SELECTOR_RE =
-  /\bbutton\b[\s\S]*\btextarea\b[\s\S]*\[tabindex|\btextarea\b[\s\S]*\bbutton\b[\s\S]*\[tabindex/;
 
 const RAW_RESIZE_OBSERVER_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/NewThreadCanvas.tsx": 1,
@@ -277,26 +227,17 @@ function collectModuleSpecifiers(file: string, code: string) {
       if (node.type === "ImportExpression") runtimeImports.push(spec);
     });
   }
-  const runtimeReExports: string[] = [];
-  const wildcardReExports: string[] = [];
   for (const item of mod.staticExports) {
     for (const entry of item.entries) {
       if (!entry.moduleRequest) continue;
       allImports.push(entry.moduleRequest.value);
-      if (
-        entry.exportName.kind === "None" &&
-        (entry.importName.kind === "AllButDefault" || entry.importName.kind === "All")
-      ) {
-        wildcardReExports.push(entry.moduleRequest.value);
-      }
       if (!entry.isType) {
         staticRuntimeImports.push(entry.moduleRequest.value);
         runtimeImports.push(entry.moduleRequest.value);
-        runtimeReExports.push(entry.moduleRequest.value);
       }
     }
   }
-  return { staticRuntimeImports, runtimeImports, allImports, runtimeReExports, wildcardReExports };
+  return { staticRuntimeImports, runtimeImports, allImports };
 }
 
 function resolveRelative(from: string, spec: string): string | null {
@@ -357,186 +298,6 @@ function findFolderCycles(graph: Readonly<Record<string, readonly string[]>>): s
   return cycles.sort(([a = ""], [b = ""]) => a.localeCompare(b));
 }
 
-function findDisallowedReducedMotionQueries(
-  files: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string> = REDUCED_MOTION_ALLOWLIST,
-): { offenders: string[]; stale: string[] } {
-  const matched = new Set<string>();
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (!REDUCED_MOTION_QUERY.test(code)) continue;
-    matched.add(file);
-    if (!allowlist.has(file)) offenders.push(file);
-  }
-  const stale = [...allowlist].filter((file) => !matched.has(file)).sort();
-  return { offenders: offenders.sort(), stale };
-}
-
-function findLibComponentRuntimeImports(
-  files: readonly string[],
-  getRuntimeImports: (file: string) => readonly string[],
-  resolve: (from: string, spec: string) => string | null,
-): string[] {
-  const offenders: string[] = [];
-  for (const file of files) {
-    if (!file.startsWith("src/lib/")) continue;
-    for (const spec of getRuntimeImports(file)) {
-      const target = resolve(file, spec);
-      if (target?.startsWith("src/components/")) offenders.push(`${file} -> ${target}`);
-    }
-  }
-  return offenders.sort();
-}
-
-function findInternalClientImports(files: ReadonlyMap<string, string>): string[] {
-  const offenders: string[] = [];
-  const prefix = "@ren/client/internal/";
-  for (const [file, code] of files) {
-    if (!file.startsWith("src/") || file.startsWith("src/lib/daemon/") || !code.includes(prefix))
-      continue;
-    const { program } = parseTsModule(file, code);
-    walk(program, (node) => {
-      if (!isNode(node.source)) return;
-      const spec = staticStringValue(node.source);
-      if (spec?.startsWith(prefix)) offenders.push(`${file} -> ${spec}`);
-    });
-  }
-  return offenders.sort();
-}
-
-function findDisallowedReExportBarrels(
-  files: readonly string[],
-  getSpecifiers: (file: string) => ReturnType<typeof collectModuleSpecifiers>,
-): { wildcards: string[]; offenders: string[] } {
-  const wildcards: string[] = [];
-  const offenders: string[] = [];
-  for (const file of files) {
-    if (file === "src/env.d.ts") continue;
-    const info = getSpecifiers(file);
-    for (const spec of info.wildcardReExports) {
-      wildcards.push(`${file}: export * from ${spec}`);
-    }
-    if (info.runtimeReExports.length > 0) {
-      for (const spec of new Set([...info.wildcardReExports, ...info.runtimeReExports])) {
-        offenders.push(`${file}: re-exports from ${spec}`);
-      }
-    }
-  }
-  return { wildcards: wildcards.sort(), offenders: offenders.sort() };
-}
-
-function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (file === ONLINE_LISTENER_OWNER) continue;
-    if (ONLINE_LISTENER.test(code)) offenders.push(file);
-  }
-  return offenders;
-}
-
-function findDirectVisibilityListeners(
-  files: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string> = new Set(),
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (allowlist.has(file) || !code.includes("visibilitychange")) continue;
-    const { program } = parseTsModule(file, code);
-    walk(program, (node) => {
-      if (node.type === "CallExpression" && isNode(node.callee)) {
-        const callee = unwrapExpr(node.callee);
-        const firstArg = Array.isArray(node.arguments) ? node.arguments[0] : undefined;
-        if (
-          callee.type === "MemberExpression" &&
-          memberPropertyName(callee) === "addEventListener" &&
-          isNode(firstArg) &&
-          staticStringValue(firstArg) === "visibilitychange"
-        ) {
-          offenders.push(`${file}:${lineAt(code, node.start)}`);
-        }
-        return;
-      }
-      if (
-        node.type === "AssignmentExpression" &&
-        isNode(node.left) &&
-        node.left.type === "MemberExpression" &&
-        memberPropertyName(node.left) === "onvisibilitychange"
-      ) {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-      }
-    });
-  }
-  return offenders;
-}
-
-function isDiscardedCallResult(node: AstNode, ancestors: readonly AstNode[]): boolean {
-  let child = node;
-  for (let i = ancestors.length - 1; i >= 0; i--) {
-    const parent = ancestors[i];
-    if (!parent) return false;
-    if (
-      parent.type === "ParenthesizedExpression" ||
-      TS_RUNTIME_EXPRESSION_PARENTS.has(parent.type)
-    ) {
-      child = parent;
-      continue;
-    }
-    if (parent.type === "UnaryExpression" && parent.operator === "void") return true;
-    if (parent.type === "ExpressionStatement") return true;
-    if (
-      parent.type === "SequenceExpression" &&
-      Array.isArray(parent.expressions) &&
-      parent.expressions.at(-1) !== child
-    ) {
-      return true;
-    }
-    if (
-      parent.type === "ArrowFunctionExpression" &&
-      parent.expression === true &&
-      parent.body === child
-    ) {
-      const grandParent = ancestors[i - 1];
-      if (!grandParent) return false;
-      if (
-        grandParent.type === "CallExpression" ||
-        grandParent.type === "JSXExpressionContainer" ||
-        grandParent.type === "ExpressionStatement"
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-  return false;
-}
-
-function findUncancelledComponentTimers(
-  files: ReadonlyMap<string, string>,
-  startFn: "requestAnimationFrame" | "setTimeout",
-  cancelFn: "cancelAnimationFrame" | "clearTimeout",
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (!code.includes(startFn)) continue;
-    const { program } = parseTsModule(file, code);
-    const starts: number[] = [];
-    const discarded: number[] = [];
-    let cancels = 0;
-    walkWithAncestors(program, (node, ancestors) => {
-      if (isGlobalCall(node, startFn)) {
-        const line = lineAt(code, node.start);
-        starts.push(line);
-        if (isDiscardedCallResult(node, ancestors)) discarded.push(line);
-      } else if (isGlobalCall(node, cancelFn)) {
-        cancels++;
-      }
-    });
-    const flagged = cancels === 0 ? starts : discarded;
-    for (const line of flagged) offenders.push(`${file}:${line}`);
-  }
-  return offenders;
-}
-
 function isGlobalReference(node: AstNode, name: string): boolean {
   const target = unwrapParens(node);
   if (target.type === "Identifier") return target.name === name;
@@ -562,72 +323,6 @@ function countRawResizeObservers(file: string, code: string): number {
       count++;
   });
   return count;
-}
-
-function isGlobalCall(node: AstNode, name: string): boolean {
-  return (
-    node.type === "CallExpression" && isNode(node.callee) && isGlobalReference(node.callee, name)
-  );
-}
-
-const TS_RUNTIME_EXPRESSION_PARENTS = new Set([
-  "TSAsExpression",
-  "TSSatisfiesExpression",
-  "TSTypeAssertion",
-  "TSNonNullExpression",
-  "TSInstantiationExpression",
-]);
-
-function isModuleSpecifierNode(node: AstNode, ancestors: readonly AstNode[]): boolean {
-  const parent = ancestors.at(-1);
-  if (!parent) return false;
-  return (
-    (parent.type === "ImportDeclaration" ||
-      parent.type === "ExportNamedDeclaration" ||
-      parent.type === "ExportAllDeclaration") &&
-    parent.source === node
-  );
-}
-
-function matchesRawEdgePath(text: string): boolean {
-  return EDGE_PATH_LITERAL_RE.test(text) || EDGE_HTTP_URL_LITERAL_RE.test(text);
-}
-
-function findRawEdgeRouteLiterals(
-  files: ReadonlyMap<string, string>,
-  allowlist: ReadonlySet<string> = new Set(),
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (allowlist.has(file) || !/api|local-/i.test(code)) continue;
-    const { program } = parseTsModule(file, code);
-    walkWithAncestors(program, (node, ancestors) => {
-      if (isModuleSpecifierNode(node, ancestors)) return;
-      if (node.type === "Literal") {
-        if (typeof node.value === "string" && matchesRawEdgePath(node.value)) {
-          offenders.push(`${file}:${lineAt(code, node.start)} ${JSON.stringify(node.value)}`);
-        } else if (
-          node.regex &&
-          typeof node.regex === "object" &&
-          "pattern" in node.regex &&
-          typeof node.regex.pattern === "string" &&
-          EDGE_ROUTE_REGEX_RE.test(node.regex.pattern)
-        ) {
-          offenders.push(`${file}:${lineAt(code, node.start)} /${node.regex.pattern}/`);
-        }
-        return;
-      }
-      if (node.type === "TemplateElement" && node.value && typeof node.value === "object") {
-        const val = node.value as { cooked?: unknown; raw?: unknown };
-        const text =
-          typeof val.cooked === "string" ? val.cooked : typeof val.raw === "string" ? val.raw : "";
-        if (text && matchesRawEdgePath(text)) {
-          offenders.push(`${file}:${lineAt(code, node.start)} ${JSON.stringify(text)}`);
-        }
-      }
-    });
-  }
-  return offenders;
 }
 
 interface RouteSpecLike {
@@ -664,337 +359,6 @@ function findEdgeRouteParityProblems(
     }
   }
   return problems;
-}
-
-function isJsonParseCall(node: AstNode): boolean {
-  if (node.type !== "CallExpression" || !isNode(node.callee)) return false;
-  const callee = unwrapParens(node.callee);
-  return (
-    callee.type === "MemberExpression" &&
-    isNode(callee.object) &&
-    memberPropertyName(callee) === "parse" &&
-    isGlobalReference(callee.object, "JSON")
-  );
-}
-
-function findCasts(
-  files: ReadonlyMap<string, string>,
-  hint: string,
-  matches: (inner: AstNode) => boolean,
-): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (!code.includes(hint)) continue;
-    walk(parseTsModule(file, code).program, (node) => {
-      if (node.type !== "TSAsExpression" && node.type !== "TSTypeAssertion") return;
-      if (isNode(node.expression) && matches(unwrapParens(node.expression))) {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-      }
-    });
-  }
-  return offenders;
-}
-
-function unwrapTypeParen(node: AstNode): AstNode {
-  let current = node;
-  while (current.type === "TSParenthesizedType" && isNode(current.typeAnnotation)) {
-    current = current.typeAnnotation;
-  }
-  return current;
-}
-
-const HOST_BRANDS = new Set(["HostId", "HostKey", "RawId", "RegistrationId"]);
-
-function collectBrandRefs(
-  node: AstNode,
-  brands: ReadonlySet<string>,
-  found: Array<{ name: string; start: number }>,
-): void {
-  const type = unwrapTypeParen(node);
-  if (type.type === "TSTypeReference") {
-    if (isNode(type.typeName)) {
-      const name =
-        type.typeName.type === "TSQualifiedName" && isNode(type.typeName.right)
-          ? type.typeName.right.name
-          : type.typeName.name;
-      if (typeof name === "string" && brands.has(name)) {
-        found.push({ name, start: type.start });
-      }
-    }
-    const typeArgs = isNode(type.typeArguments)
-      ? type.typeArguments
-      : isNode(type.typeParameters)
-        ? type.typeParameters
-        : null;
-    if (typeArgs && Array.isArray(typeArgs.params)) {
-      for (const param of typeArgs.params) {
-        if (isNode(param)) collectBrandRefs(param, brands, found);
-      }
-    }
-    return;
-  }
-  if (type.type === "TSUnionType" || type.type === "TSIntersectionType") {
-    if (Array.isArray(type.types)) {
-      for (const member of type.types) {
-        if (isNode(member)) collectBrandRefs(member, brands, found);
-      }
-    }
-    return;
-  }
-  if (type.type === "TSArrayType" && isNode(type.elementType)) {
-    collectBrandRefs(type.elementType, brands, found);
-    return;
-  }
-  if (type.type === "TSTupleType" && Array.isArray(type.elementTypes)) {
-    for (const member of type.elementTypes) {
-      if (!isNode(member)) continue;
-      if (member.type === "TSNamedTupleMember" && isNode(member.elementType)) {
-        collectBrandRefs(member.elementType, brands, found);
-      } else {
-        collectBrandRefs(member, brands, found);
-      }
-    }
-    return;
-  }
-  if (type.type === "TSTypeOperator" && isNode(type.typeAnnotation)) {
-    collectBrandRefs(type.typeAnnotation, brands, found);
-    return;
-  }
-  if (type.type === "TSTypeLiteral" && Array.isArray(type.members)) {
-    for (const member of type.members) {
-      if (!isNode(member)) continue;
-      if (
-        (member.type === "TSPropertySignature" || member.type === "TSIndexSignature") &&
-        isNode(member.typeAnnotation) &&
-        isNode(member.typeAnnotation.typeAnnotation)
-      ) {
-        collectBrandRefs(member.typeAnnotation.typeAnnotation, brands, found);
-      } else if (
-        (member.type === "TSMethodSignature" || member.type === "TSCallSignatureDeclaration") &&
-        isNode(member.returnType)
-      ) {
-        const ret = isNode(member.returnType.typeAnnotation)
-          ? member.returnType.typeAnnotation
-          : member.returnType;
-        collectBrandRefs(ret, brands, found);
-      }
-    }
-    return;
-  }
-  if (type.type === "TSFunctionType" && isNode(type.returnType)) {
-    const ret = isNode(type.returnType.typeAnnotation)
-      ? type.returnType.typeAnnotation
-      : type.returnType;
-    collectBrandRefs(ret, brands, found);
-  }
-}
-
-function findRawHostMarkers(files: ReadonlyMap<string, string>) {
-  const offenders: string[] = [];
-  let checkedCasts = 0;
-  let checkedTags = 0;
-  for (const [file, code] of files) {
-    if (!/HostId|HostKey|RawId|RegistrationId|data-host-tag/.test(code)) continue;
-    const { program, module } = parseTsModule(file, code);
-    const brands = new Set(HOST_BRANDS);
-    for (const imp of module.staticImports) {
-      for (const entry of imp.entries) {
-        const name = entry.importName.name;
-        if (name && HOST_BRANDS.has(name)) brands.add(entry.localName.value);
-      }
-    }
-    const aliases: Array<{ name: string; annotation: AstNode }> = [];
-    walk(program, (node) => {
-      if (
-        node.type === "TSTypeAliasDeclaration" &&
-        isNode(node.id) &&
-        typeof node.id.name === "string" &&
-        isNode(node.typeAnnotation)
-      ) {
-        aliases.push({ name: node.id.name, annotation: node.typeAnnotation });
-      }
-    });
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const alias of aliases) {
-        if (brands.has(alias.name)) continue;
-        const refs: Array<{ name: string; start: number }> = [];
-        collectBrandRefs(alias.annotation, brands, refs);
-        if (refs.length > 0) {
-          brands.add(alias.name);
-          changed = true;
-        }
-      }
-    }
-    walk(program, (node) => {
-      if (node.type === "JSXAttribute" && isNode(node.name) && node.name.name === "data-host-tag") {
-        checkedTags++;
-        if (file !== "src/components/ui/HostTag.tsx") {
-          offenders.push(
-            `${file}:${lineAt(code, node.start)} raw data-host-tag is reserved for src/components/ui/HostTag.tsx, render <HostTag /> instead`,
-          );
-        }
-      }
-      if (
-        (node.type !== "TSAsExpression" && node.type !== "TSTypeAssertion") ||
-        !isNode(node.typeAnnotation)
-      ) {
-        return;
-      }
-      const found: Array<{ name: string; start: number }> = [];
-      collectBrandRefs(node.typeAnnotation, brands, found);
-      for (const hit of found) {
-        checkedCasts++;
-        if (file !== "src/lib/daemon/hostRef.ts") {
-          offenders.push(
-            `${file}:${lineAt(code, hit.start)} raw assertion to ${hit.name} is reserved for src/lib/daemon/hostRef.ts, use asHostId, asHostKey, toHostKey, parseHostKey, asRawId or asRegistrationId instead`,
-          );
-        }
-      }
-    });
-  }
-  return { offenders, checkedCasts, checkedTags };
-}
-
-function isUnknownCast(node: AstNode): boolean {
-  return (
-    (node.type === "TSAsExpression" || node.type === "TSTypeAssertion") &&
-    isNode(node.typeAnnotation) &&
-    unwrapTypeParen(node.typeAnnotation).type === "TSUnknownKeyword"
-  );
-}
-
-function isAllowedIsComposingSite(
-  kind: AllowedIsComposingKind,
-  ancestors: readonly AstNode[],
-): boolean {
-  if (kind === "input-handler") {
-    for (let i = ancestors.length - 1; i >= 0; i--) {
-      const anc = ancestors[i];
-      if (anc?.type !== "JSXAttribute" || !isNode(anc.name) || anc.name.type !== "JSXIdentifier") {
-        continue;
-      }
-      return anc.name.name === "onBeforeInput" || anc.name.name === "onInput";
-    }
-    return false;
-  }
-  for (let i = ancestors.length - 1; i >= 0; i--) {
-    const anc = ancestors[i];
-    if (anc?.type !== "CallExpression" || !isNode(anc.callee)) continue;
-    if (
-      anc.callee.type !== "Identifier" ||
-      (anc.callee.name !== "isImeKeyEvent" && anc.callee.name !== "isImeComposing")
-    ) {
-      continue;
-    }
-    const firstArg = Array.isArray(anc.arguments) ? anc.arguments[0] : undefined;
-    if (!isNode(firstArg) || firstArg.type !== "ObjectExpression") continue;
-    const props = Array.isArray(firstArg.properties) ? firstArg.properties : [];
-    return props.some(
-      (prop) =>
-        isNode(prop) &&
-        (prop.type === "Property" || prop.type === "ObjectProperty") &&
-        isNode(prop.key) &&
-        prop.key.type === "Identifier" &&
-        prop.key.name === "keyCode",
-    );
-  }
-  return false;
-}
-
-function findRawIsComposingAccesses(
-  files: ReadonlyMap<string, string>,
-  allowlist: Readonly<Record<string, { kind: AllowedIsComposingKind; count: number }>>,
-): { offenders: string[]; stale: string[] } {
-  const offenders: string[] = [];
-  const validCounts = new Map<string, number>();
-  for (const [file, code] of files) {
-    if (file === RAW_IS_COMPOSING_OWNER || !code.includes("isComposing")) continue;
-    const result = parseTsModule(file, code);
-    const spec = allowlist[file];
-    let allowedCount = 0;
-    walkWithAncestors(result.program, (node, ancestors) => {
-      if (node.type !== "MemberExpression" || !isNode(node.property)) return;
-      const matches =
-        (!node.computed &&
-          node.property.type === "Identifier" &&
-          node.property.name === "isComposing") ||
-        (node.computed &&
-          node.property.type === "Literal" &&
-          node.property.value === "isComposing");
-      if (!matches) return;
-      if (spec && isAllowedIsComposingSite(spec.kind, ancestors)) {
-        allowedCount++;
-      } else {
-        offenders.push(`${file}:${lineAt(code, node.start)}`);
-      }
-    });
-    if (allowedCount > 0) validCounts.set(file, allowedCount);
-    if (spec && allowedCount > spec.count) {
-      offenders.push(`${file}: listed ${spec.count}, found ${allowedCount}`);
-    }
-  }
-  const stale = Object.entries(allowlist)
-    .filter(([file, spec]) => (validCounts.get(file) ?? 0) !== spec.count)
-    .map(([file, spec]) => `${file}: listed ${spec.count}, found ${validCounts.get(file) ?? 0}`);
-  return { offenders, stale };
-}
-
-function findDuplicateFocusabilityOffenders(files: ReadonlyMap<string, string>): string[] {
-  const offenders: string[] = [];
-  for (const [file, code] of files) {
-    if (
-      !code.includes("tabindex") &&
-      !code.includes("canTakeFocus") &&
-      !code.includes("tabbableIn") &&
-      !code.includes("focusablesIn") &&
-      !code.includes("isFocusable") &&
-      !code.includes("focusableCandidate")
-    ) {
-      continue;
-    }
-    const result = parseTsModule(file, code);
-    walk(result.program, (node) => {
-      if (
-        node.type === "FunctionDeclaration" &&
-        isNode(node.id) &&
-        node.id.type === "Identifier" &&
-        typeof node.id.name === "string" &&
-        FOCUSABLE_HELPER_NAME_RE.test(node.id.name) &&
-        !FOCUSABLE_HELPER_OWNERS.has(file) &&
-        !(file === "src/lib/interaction/focusHandoff.ts" && node.id.name === "isFocusableTarget")
-      ) {
-        offenders.push(`${file}:${lineAt(code, node.start)} function ${node.id.name}`);
-      }
-      if (
-        node.type === "VariableDeclarator" &&
-        isNode(node.id) &&
-        node.id.type === "Identifier" &&
-        typeof node.id.name === "string" &&
-        isNode(node.init)
-      ) {
-        if (
-          FOCUSABLE_HELPER_NAME_RE.test(node.id.name) &&
-          (node.init.type === "ArrowFunctionExpression" ||
-            node.init.type === "FunctionExpression") &&
-          !FOCUSABLE_HELPER_OWNERS.has(file) &&
-          !(file === "src/lib/interaction/focusHandoff.ts" && node.id.name === "isFocusableTarget")
-        ) {
-          offenders.push(`${file}:${lineAt(code, node.start)} const ${node.id.name}`);
-        }
-        if (
-          !FOCUSABLE_SELECTOR_OWNERS.has(file) &&
-          node.init.type === "Literal" &&
-          typeof node.init.value === "string" &&
-          FOCUSABLE_SELECTOR_RE.test(node.init.value)
-        ) {
-          offenders.push(`${file}:${lineAt(code, node.start)} selector ${node.id.name}`);
-        }
-      }
-    });
-  }
-  return offenders;
 }
 
 function areaOf(file: string): string {
@@ -1739,9 +1103,6 @@ describe("repoContracts", () => {
   const srcFiles = listDirMatching(SRC, "src");
   const serverFiles = listDirMatching(SERVER, "server");
   const testFiles = srcFiles.filter(isTest);
-  const testSources = new Map(
-    testFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
-  );
   const shippedSrc = srcFiles.filter(
     (file) =>
       !isTest(file) &&
@@ -1756,9 +1117,6 @@ describe("repoContracts", () => {
       readFileSync(path.join(ROOT, file), "utf8"),
     ]),
   );
-  const daemonRenSources = new Map(
-    shippedDaemonRen.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
-  );
   const specs = new Map(
     [...sources].map(([file, code]) => [file, collectModuleSpecifiers(file, code)]),
   );
@@ -1769,11 +1127,7 @@ describe("repoContracts", () => {
     const area = areaOf(file);
     if (!folderSet.has(area)) return [];
     const { allImports } =
-      specs.get(file) ??
-      collectModuleSpecifiers(
-        file,
-        testSources.get(file) ?? readFileSync(path.join(ROOT, file), "utf8"),
-      );
+      specs.get(file) ?? collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"));
     return allImports.flatMap((spec) => {
       const target = resolveRelative(file, spec);
       return target ? [{ file, area, target, targetArea: areaOf(target) }] : [];
@@ -1835,43 +1189,13 @@ describe("repoContracts", () => {
     expect(shippedServer.length).toBeGreaterThan(0);
     expect(shippedDaemonRen.length).toBeGreaterThan(0);
     expect(sources.size).toBe(shippedSrc.length + shippedServer.length);
-    expect(daemonRenSources.size).toBe(shippedDaemonRen.length);
+    expect(new Set(shippedDaemonRen).size).toBe(shippedDaemonRen.length);
+    expect(shippedSrc.some((file) => file.startsWith("src/lib/"))).toBe(true);
     expect(listProductFolders().length).toBeGreaterThan(0);
     expect(allSrcFolders.length).toBeGreaterThan(0);
     expect(folderImports.length).toBeGreaterThan(0);
     expect(sources.has(MAIN_ENTRY_FILE)).toBe(true);
     expect(specs.get(MAIN_ENTRY_FILE)?.staticRuntimeImports.length ?? 0).toBeGreaterThan(0);
-  });
-
-  it("bans ?raw imports and references across all src test files", () => {
-    const offenders = testFiles.filter((file) => {
-      if (file === "src/test/contracts/repoContracts.test.ts") return false;
-      return RAW_QUERY.test(testSources.get(file)!);
-    });
-    expect(
-      offenders,
-      "Avoid ?raw source-pinning imports in tests; test behavior through public interfaces instead (see AGENTS.md)",
-    ).toEqual([]);
-  });
-
-  it("restricts readFileSync and readdirSync in src tests to the explicit allowlist", () => {
-    const offenders = testFiles.filter((file) => {
-      if (FS_SCAN_ALLOWLIST.has(file)) return false;
-      return FS_SCAN_CALL.test(testSources.get(file)!);
-    });
-    expect(
-      offenders,
-      "Avoid filesystem source scans in unit tests; test behavior directly or add contract checks in src/test/contracts/ (or update FS_SCAN_ALLOWLIST in src/test/contracts/repoContracts.test.ts)",
-    ).toEqual([]);
-  });
-
-  it("keeps the allowlist pruned to existing files", () => {
-    const existing = new Set(testFiles);
-    const stale = [...FS_SCAN_ALLOWLIST].filter((file) => !existing.has(file));
-    expect(
-      stale,
-      "Remove deleted test files from FS_SCAN_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
-    ).toEqual([]);
   });
 
   it("does not re-enable css raw imports in vitest.config.ts", () => {
@@ -2128,26 +1452,6 @@ describe("repoContracts", () => {
     ]);
   });
 
-  it("keeps src/lib free of runtime imports from src/components", () => {
-    const libFiles = shippedSrc.filter((entry) => entry.startsWith("src/lib/"));
-    expect(libFiles.length).toBeGreaterThan(0);
-    expect(
-      findLibComponentRuntimeImports(
-        libFiles,
-        (file) => specs.get(file)!.runtimeImports,
-        resolveRelative,
-      ),
-      "Keep src/lib independent of src/components at runtime; invert the dependency, use import type, or move UI code into src/components/",
-    ).toEqual([]);
-  });
-
-  it("keeps internal client imports in src/lib/daemon/", () => {
-    expect(
-      findInternalClientImports(sources),
-      "Use the types and helpers in src/lib/daemon/ instead of importing @ren/client/internal/*",
-    ).toEqual([]);
-  });
-
   it("keeps top-level src/lib modules shared across at least two areas", () => {
     const topLevel = shippedSrc.filter((file) => /^src\/lib\/[^/]+\.ts$/.test(file));
     const areasByTarget = new Map<string, Set<string>>(topLevel.map((file) => [file, new Set()]));
@@ -2169,22 +1473,6 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
-  it("bans wildcard and runtime re-export barrels in shipped src and server modules", () => {
-    const shipped = [...sources.keys()].filter((file) => file !== "src/env.d.ts");
-    expect(shipped.length).toBeGreaterThan(0);
-    const { wildcards, offenders } = findDisallowedReExportBarrels(shipped, (file) =>
-      specs.get(file)!,
-    );
-    expect(
-      wildcards,
-      "Replace export * wildcard re-exports with direct imports from the owning module",
-    ).toEqual([]);
-    expect(
-      offenders,
-      "Import directly from the owning module instead of adding runtime re-export barrels (export type is allowed)",
-    ).toEqual([]);
-  });
-
   it("requires explicit, existing file paths on every transitive runtime import from server/", () => {
     const offenders = findServerMissingExtensions(
       shippedServer,
@@ -2194,93 +1482,6 @@ describe("repoContracts", () => {
       offenders,
       "Add an explicit existing .ts/.mjs/.js/.json file extension on relative runtime imports reachable from server/ for Node ESM compatibility",
     ).toEqual([]);
-  });
-
-  it("centralizes prefers-reduced-motion checks in src/lib/platform/media.ts and src/lib/motion", () => {
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    expect(shippedSources.size).toBeGreaterThan(0);
-    const { offenders, stale } = findDisallowedReducedMotionQueries(
-      shippedSources,
-      REDUCED_MOTION_ALLOWLIST,
-    );
-    expect(
-      offenders,
-      "Use prefersReducedMotion from src/lib/platform/media.ts (or the motion listeners in src/lib/motion/) instead of querying (prefers-reduced-motion: reduce) directly",
-    ).toEqual([]);
-    expect(
-      stale,
-      "Remove files that no longer match prefers-reduced-motion from REDUCED_MOTION_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
-    ).toEqual([]);
-  });
-
-  it("keeps isRecord in the shared protocol", () => {
-    const offenders = [...sources.keys()].filter((file) => IS_RECORD_DEF.test(sources.get(file)!));
-    expect(
-      offenders,
-      "Use isRecord from @ren/protocol/ren/records instead of defining a duplicate helper",
-    ).toEqual([]);
-  });
-
-  it('centralizes "online" and "visibilitychange" listeners in src/lib/platform/wake.ts', () => {
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    expect(
-      findDirectOnlineListeners(shippedSources),
-      'Use onWake from src/lib/platform/wake.ts instead of adding direct "online" listeners',
-    ).toEqual([]);
-    expect(
-      ONLINE_LISTENER.test(sources.get(ONLINE_LISTENER_OWNER) ?? ""),
-      `Keep the centralized "online" listener in ${ONLINE_LISTENER_OWNER}`,
-    ).toBe(true);
-    expect(
-      findDirectVisibilityListeners(shippedSources, new Set([VISIBILITY_LISTENER_OWNER])),
-      'Use onWake or onVisibilityChange from src/lib/platform/wake.ts instead of raw "visibilitychange" listeners',
-    ).toEqual([]);
-    expect(
-      findDirectVisibilityListeners(
-        new Map([[VISIBILITY_LISTENER_OWNER, sources.get(VISIBILITY_LISTENER_OWNER) ?? ""]]),
-      ).length,
-      `Keep centralized "visibilitychange" listeners in ${VISIBILITY_LISTENER_OWNER}`,
-    ).toBeGreaterThan(0);
-  });
-
-  it("bans uncancelled raw requestAnimationFrame and setTimeout calls in shipped src/components/", () => {
-    const componentSources = new Map(
-      shippedSrc
-        .filter(
-          (file) =>
-            file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
-        )
-        .map((file) => [file, sources.get(file)!]),
-    );
-    expect(
-      findUncancelledComponentTimers(
-        componentSources,
-        "requestAnimationFrame",
-        "cancelAnimationFrame",
-      ),
-      "Use createAnimationFrames / scheduleAnimationFrame from src/lib/platform/clock.ts or pair every raw requestAnimationFrame with cancelAnimationFrame in shipped src/components/",
-    ).toEqual([]);
-    expect(
-      findUncancelledComponentTimers(componentSources, "setTimeout", "clearTimeout"),
-      "Use createTimeouts from src/lib/platform/clock.ts or pair every raw setTimeout with clearTimeout in shipped src/components/",
-    ).toEqual([]);
-  });
-
-  it("bans raw /api/* and /local-* route literals in shipped src/ and server route modules outside edgeContract.ts", () => {
-    const checkedSources = new Map(
-      [...shippedSrc, ...SERVER_EDGE_ROUTE_FILES].map((file) => [file, sources.get(file)!]),
-    );
-    expect(checkedSources.size).toBeGreaterThan(0);
-    expect(
-      findRawEdgeRouteLiterals(checkedSources, new Set([EDGE_CONTRACT_OWNER])),
-      "Import Edge HTTP and local media paths/builders from src/lib/platform/edgeContract.ts instead of hardcoding /api/* or /local-* literals",
-    ).toEqual([]);
-    expect(
-      findRawEdgeRouteLiterals(
-        new Map([[EDGE_CONTRACT_OWNER, sources.get(EDGE_CONTRACT_OWNER) ?? ""]]),
-      ).length,
-      `Keep canonical Edge route literals centralized in ${EDGE_CONTRACT_OWNER}`,
-    ).toBeGreaterThan(0);
   });
 
   it("keeps server/localRoutes.ts and server/localMediaRoutes.ts in exact parity with EDGE_ROUTES", () => {
@@ -2305,25 +1506,9 @@ describe("repoContracts", () => {
   });
 
   it("keeps oxlint.config.ts override file lists pruned to existing, non-duplicate paths", () => {
-    const problems: string[] = [];
-    for (const [index, override] of oxlint.overrides.entries()) {
-      const seen = new Set<string>();
-      const globPrefixes = override.files
-        .filter((entry) => entry.endsWith("/**/*.{ts,tsx}"))
-        .map((entry) => entry.slice(0, -"/**/*.{ts,tsx}".length) + "/");
-      for (const entry of override.files) {
-        if (seen.has(entry)) problems.push(`override[${index}]: duplicate ${entry}`);
-        seen.add(entry);
-        if (entry.includes("*")) continue;
-        if (!existsSync(path.join(ROOT, entry)))
-          problems.push(`override[${index}]: missing ${entry}`);
-        if (globPrefixes.some((prefix) => entry.startsWith(prefix))) {
-          problems.push(
-            `override[${index}]: ${entry} is already covered by a glob in the same override`,
-          );
-        }
-      }
-    }
+    const problems = overrideProblems(oxlint.overrides, (entry) =>
+      existsSync(path.join(ROOT, entry)),
+    );
     expect(
       problems,
       "Prune missing, duplicate, or glob-covered entries from overrides in oxlint.config.ts",
@@ -2382,25 +1567,7 @@ describe("repoContracts", () => {
     ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_CALLS);
   });
 
-  it("bans raw .isComposing accesses outside src/lib/interaction/inputGuards.ts and its exact allowlist", () => {
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    const result = findRawIsComposingAccesses(shippedSources, RAW_IS_COMPOSING_ALLOWLIST);
-    expect(
-      result.offenders,
-      "Use isImeKeyEvent or isImeComposing (src/lib/interaction/inputGuards.ts) instead of raw .isComposing so IME keyCode === 229 is never missed",
-    ).toEqual([]);
-    expect(
-      result.stale,
-      "Update or remove stale entries in RAW_IS_COMPOSING_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
-    ).toEqual([]);
-  });
-
-  it("bans duplicate focusability selectors and helpers outside src/lib/interaction/overlay.ts", () => {
-    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-    expect(
-      findDuplicateFocusabilityOffenders(shippedSources),
-      "Delegate focusability checks to canTakeFocus / tabbableIn in src/lib/interaction/overlay.ts (or focusHandoff.ts helpers) instead of copying focusability selectors or helpers",
-    ).toEqual([]);
+  it("keeps focus handoff and terminal actions delegated to overlay.ts", () => {
     const focusHandoff = sources.get("src/lib/interaction/focusHandoff.ts") ?? "";
     expect(
       focusHandoff,
@@ -2419,94 +1586,6 @@ describe("repoContracts", () => {
       terminalViewActions,
       "terminalViewActions.ts must not define a local focusableCandidate helper",
     ).not.toContain("focusableCandidate");
-  });
-
-  it("keeps host branding and data-host-tag inside their owners across shipped src/", () => {
-    const { checkedCasts, checkedTags, offenders } = findRawHostMarkers(
-      new Map([...sources].filter(([file]) => file.startsWith("src/"))),
-    );
-    expect(checkedCasts, "Expected host branding in src/lib/daemon/hostRef.ts").toBeGreaterThan(0);
-    expect(checkedTags, "Expected data-host-tag in src/components/ui/HostTag.tsx").toBeGreaterThan(
-      0,
-    );
-    expect(offenders).toEqual([]);
-  });
-
-  it("rejects raw host assertions including aliases, containers and angle brackets", () => {
-    const code = `import type { HostId as Peer } from "./lib/daemon/hostRef";
-      type LocalPeer = HostId;
-      const a = id as HostId;
-      const b = id as (HostKey);
-      const c = <RawId>id;
-      const d = id as hosts.RegistrationId;
-      const e = id as Peer | null;
-      const f = ids as HostId[];
-      const g = ids as readonly HostId[];
-      const h = map as Record<string, HostId>;
-      const i = row as { hostId: HostId };
-      const j = id as (HostId | null) | undefined;
-      const k = id as LocalPeer;
-      const l = map as { [key: string]: HostId };
-      const m = obj as { get(): HostId };
-      const fn = f as (id: HostId) => void;
-      const ok = "as HostId";
-      const input = id as HostIdInput;`;
-    const { offenders } = findRawHostMarkers(new Map([["src/sample.ts", code]]));
-    expect(offenders).toEqual(
-      [
-        ["HostId", 3],
-        ["HostKey", 4],
-        ["RawId", 5],
-        ["RegistrationId", 6],
-        ["Peer", 7],
-        ["HostId", 8],
-        ["HostId", 9],
-        ["HostId", 10],
-        ["HostId", 11],
-        ["HostId", 12],
-        ["LocalPeer", 13],
-        ["HostId", 14],
-        ["HostId", 15],
-      ].map(([name, line]) =>
-        expect.stringContaining(`src/sample.ts:${line} raw assertion to ${name} `),
-      ),
-    );
-  });
-
-  it("rejects raw data-host-tag attributes while allowing HostTag and selectors", () => {
-    const code = `
-      const view = <span data-host-tag="" />;
-      const bare = <Badge data-host-tag />;
-      const ok = <HostTag />;
-      const selector = "[data-host-tag]";
-    `;
-    const { offenders } = findRawHostMarkers(new Map([["src/sample.tsx", code]]));
-    expect(offenders).toEqual(
-      [2, 3].map((line) => expect.stringContaining(`src/sample.tsx:${line} raw data-host-tag`)),
-    );
-  });
-
-  it("bans unchecked JSON.parse(...) as casts in shipped src/, server/, and daemon ren/ files", () => {
-    const shippedAll = new Map([...sources, ...daemonRenSources]);
-    expect(shippedAll.size).toBeGreaterThan(0);
-    expect(daemonRenSources.size).toBeGreaterThan(0);
-    expect(
-      findCasts(shippedAll, "JSON", isJsonParseCall),
-      "Assign JSON.parse(...) to `unknown` (e.g. `const parsed: unknown = JSON.parse(...)`) and narrow with `isRecord` / `asRecord` or type guards instead of casting `JSON.parse(...) as T`",
-    ).toEqual([]);
-  });
-
-  it("bans `as unknown as` double casts in shipped non-fixture src/, server/, and daemon ren/ files", () => {
-    const runtimeFiles = new Map(
-      [...sources, ...daemonRenSources].filter(
-        ([file]) => !isFixture(file) && !file.startsWith("src/components/design/"),
-      ),
-    );
-    expect(runtimeFiles.size).toBeGreaterThan(0);
-    expect(
-      findCasts(runtimeFiles, "unknown", isUnknownCast),
-      "Replace `as unknown as` double casts in shipped runtime code with proper typing, `asRecord`/`isRecord`, or a runtime type guard",
-    ).toEqual([]);
   });
 
   it("keeps native and Homebrew release versions in sync across host-only releases", () => {
@@ -2735,54 +1814,6 @@ describe("contract detector non-vacuity", () => {
       stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
     });
 
-    const libCode: Record<string, string> = {
-      "src/lib/bad.ts": 'import { Foo } from "../components/Foo";\nexport const x = Foo;',
-      "src/lib/dynamic.ts":
-        'export const load = () => import(("./folder/../../components/Foo" as const));',
-      "src/lib/clean.ts": 'import type { Foo } from "../components/Foo";\nexport type T = Foo;',
-    };
-    const libBad = findLibComponentRuntimeImports(
-      Object.keys(libCode),
-      (f) => collectModuleSpecifiers(f, libCode[f] ?? "").runtimeImports,
-      (from, spec) =>
-        path.posix.normalize(path.posix.join(path.posix.dirname(from), `${spec}.tsx`)),
-    );
-    expect(libBad).toEqual([
-      "src/lib/bad.ts -> src/components/Foo.tsx",
-      "src/lib/dynamic.ts -> src/components/Foo.tsx",
-    ]);
-
-    const internal = 'import { DaemonClient } from "@ren/client/internal/daemon-client";';
-    expect(
-      findInternalClientImports(
-        new Map([
-          ["src/lib/daemon/client.ts", internal],
-          ["src/lib/git/runtime.ts", internal],
-          ["src/lib/git/types.ts", 'import type { Host } from "@ren/client/internal/hosts";'],
-          ["src/lib/git/inline.ts", 'type Host = import("@ren/client/internal/hosts").Host;'],
-          ["src/lib/git/public.ts", 'import type { RenAgent } from "@ren/client";'],
-        ]),
-      ),
-    ).toEqual([
-      "src/lib/git/inline.ts -> @ren/client/internal/hosts",
-      "src/lib/git/runtime.ts -> @ren/client/internal/daemon-client",
-      "src/lib/git/types.ts -> @ren/client/internal/hosts",
-    ]);
-
-    const barrelCode: Record<string, string> = {
-      "src/lib/wild.ts": 'export * from "./a";',
-      "src/lib/re.ts": 'export { x } from "./b";',
-      "src/lib/types.ts": 'export type { T } from "./c";',
-    };
-    expect(
-      findDisallowedReExportBarrels(Object.keys(barrelCode), (f) =>
-        collectModuleSpecifiers(f, barrelCode[f] ?? ""),
-      ),
-    ).toEqual({
-      wildcards: ["src/lib/wild.ts: export * from ./a"],
-      offenders: ["src/lib/re.ts: re-exports from ./b", "src/lib/wild.ts: re-exports from ./a"],
-    });
-
     const srv: Record<string, string> = {
       "server/a.ts": 'import "./b";\nimport "./missing.ts";\nimport "./ok.ts";',
       "server/b.ts": "export const b = 1;",
@@ -2799,52 +1830,6 @@ describe("contract detector non-vacuity", () => {
       'server/a.ts: literal Node import "./missing.ts" does not exist at server/missing.ts',
     ]);
 
-    const rm = findDisallowedReducedMotionQueries(
-      new Map([["src/components/a.ts", 'matchMedia("(prefers-reduced-motion: reduce)")']]),
-      new Set(["src/lib/platform/stale.ts"]),
-    );
-    expect(rm).toEqual({
-      offenders: ["src/components/a.ts"],
-      stale: ["src/lib/platform/stale.ts"],
-    });
-
-    expect(
-      findDirectOnlineListeners(new Map([["src/a.ts", 'window.addEventListener("online", fn);']])),
-    ).toEqual(["src/a.ts"]);
-    const vis = findDirectVisibilityListeners(
-      new Map([
-        [
-          "src/a.ts",
-          'document.addEventListener("visibilitychange", fn);\ndocument.onvisibilitychange = fn;',
-        ],
-      ]),
-    );
-    expect(vis).toEqual(["src/a.ts:1", "src/a.ts:2"]);
-
-    const timerFiles = new Map([
-      ["src/components/a.tsx", "requestAnimationFrame(cb);"],
-      [
-        "src/components/b.tsx",
-        "const id = setTimeout(cb, 1);\nclearTimeout(id);\nsetTimeout(cb, 2);",
-      ],
-    ]);
-    expect(
-      findUncancelledComponentTimers(timerFiles, "requestAnimationFrame", "cancelAnimationFrame"),
-    ).toEqual(["src/components/a.tsx:1"]);
-    expect(findUncancelledComponentTimers(timerFiles, "setTimeout", "clearTimeout")).toEqual([
-      "src/components/b.tsx:3",
-    ]);
-
-    const edge = findRawEdgeRouteLiterals(
-      new Map([
-        [
-          "src/a.ts",
-          'import x from "./api/ok";\nexport const u = "/api/foo";\nexport const r = /\\/local-image/;',
-        ],
-      ]),
-    );
-    expect(edge).toEqual(['src/a.ts:2 "/api/foo"', "src/a.ts:3 /\\/local-image/"]);
-
     const parity = findEdgeRouteParityProblems(
       [
         { path: "/api/a", methods: ["GET", "GET"] },
@@ -2859,50 +1844,6 @@ describe("contract detector non-vacuity", () => {
       "duplicate in server routes: GET /api/a",
       "missing in EDGE_ROUTES (registered on server): POST /api/srv",
       "missing on server (declared in EDGE_ROUTES): GET /api/contract",
-    ]);
-
-    expect(
-      findCasts(
-        new Map([
-          ["src/bad.ts", "const x = JSON.parse(s) as Foo;"],
-          ["src/ok.ts", "const x: unknown = JSON.parse(s);"],
-        ]),
-        "JSON",
-        isJsonParseCall,
-      ),
-    ).toEqual(["src/bad.ts:1"]);
-    expect(
-      findCasts(
-        new Map([
-          ["src/bad.ts", "const x = y as unknown as Foo;"],
-          ["src/angle.ts", "const x = <Foo>(<unknown>y);"],
-          ["src/ok.ts", "const x = y as Foo;"],
-        ]),
-        "unknown",
-        isUnknownCast,
-      ),
-    ).toEqual(["src/bad.ts:1", "src/angle.ts:1"]);
-
-    const ime = findRawIsComposingAccesses(
-      new Map([["src/components/a.tsx", "export const f = (e: KeyboardEvent) => e.isComposing;"]]),
-      { "src/components/stale.tsx": { kind: "input-handler", count: 1 } },
-    );
-    expect(ime).toEqual({
-      offenders: ["src/components/a.tsx:1"],
-      stale: ["src/components/stale.tsx: listed 1, found 0"],
-    });
-
-    const foc = findDuplicateFocusabilityOffenders(
-      new Map([
-        [
-          "src/components/a.ts",
-          'function isFocusableCustom() { return true; }\nconst SEL = "button, textarea, [tabindex]";',
-        ],
-      ]),
-    );
-    expect(foc).toEqual([
-      "src/components/a.ts:1 function isFocusableCustom",
-      "src/components/a.ts:2 selector SEL",
     ]);
   });
 });

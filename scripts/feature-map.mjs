@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseSync } from "vite";
+import { parseModule, staticString, unwrapExpr } from "./lib/ast.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUTPUT_REL_PATH = "docs/FEATURE_MAP.json";
@@ -26,32 +26,12 @@ function parseSource(
   relPath,
   code = fs.readFileSync(path.join(rootDir, relPath), "utf8"),
 ) {
-  const result = parseSync(relPath, code, { lang: relPath.endsWith(".tsx") ? "tsx" : "ts" });
-  if (result.errors.length > 0) throw new Error(`feature-map: failed to parse ${relPath}`);
-  return result;
-}
-
-function unwrapExpr(node) {
-  let cur = node;
-  while (
-    cur &&
-    (cur.type === "TSAsExpression" ||
-      cur.type === "TSSatisfiesExpression" ||
-      cur.type === "TSTypeAssertion" ||
-      cur.type === "TSNonNullExpression" ||
-      cur.type === "ParenthesizedExpression")
-  ) {
-    cur = cur.expression;
-  }
-  return cur;
+  return parseModule(relPath, code);
 }
 
 function readString(node, label) {
-  const expr = unwrapExpr(node);
-  if (expr?.type === "Literal" && typeof expr.value === "string") return expr.value;
-  if (expr?.type === "TemplateLiteral" && expr.expressions.length === 0) {
-    return expr.quasis[0]?.value?.cooked ?? "";
-  }
+  const value = staticString(node);
+  if (value !== null) return value;
   throw new Error(`feature-map: expected string literal for ${label}`);
 }
 
@@ -307,23 +287,10 @@ function extractShellCommands(rootDir) {
     ).map(([cmd]) => cmd),
   );
 
-  const rustPath = "src-tauri/src/native.rs";
-  const rustSource = fs.readFileSync(path.join(rootDir, rustPath), "utf8");
-  const blockRe =
-    /#\[cfg\((desktop|mobile)\)\]\s*pub\s+const\s+SHELL_COMMANDS\s*:\s*&\[\s*&str\s*\]\s*=\s*&\[([\s\S]*?)\];/g;
-  const targets = { desktop: null, mobile: null };
-  for (const match of rustSource.matchAll(blockRe)) {
-    const target = match[1];
-    if (target === "desktop" || target === "mobile") {
-      targets[target] = sortUnique(
-        [...(match[2] ?? "").matchAll(/"([a-z0-9_]+)"/g)].map((m) => m[1]),
-      );
-    }
-  }
-  if (!targets.desktop || !targets.mobile) {
-    throw new Error(`feature-map: missing desktop/mobile SHELL_COMMANDS in ${rustPath}`);
-  }
-  return { desktop: targets.desktop, mobile: targets.mobile, web };
+  const { desktop, mobile } = JSON.parse(
+    fs.readFileSync(path.join(rootDir, "src-tauri/src/bridge.json"), "utf8"),
+  );
+  return { desktop: sortUnique(desktop), mobile: sortUnique(mobile), web };
 }
 
 function extractQaScenarios(rootDir) {

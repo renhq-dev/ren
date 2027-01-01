@@ -1,0 +1,820 @@
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { focusManagedTags, overrideProblems } from "./lib/oxlint-coverage";
+import { importAliases, keyedRemount } from "./lib/oxlint-jsx.mjs";
+import { parseModule, walk } from "./lib/ast.mjs";
+import type { AstNode } from "../src/test/ast";
+import { RuleTester } from "oxlint/plugins-dev";
+import { describe, it, expect } from "vitest";
+import ren from "./oxlint-ren.mjs";
+
+RuleTester.describe = describe;
+RuleTester.it = it;
+
+const filename = "src/components/Picker.tsx";
+const tester = new RuleTester();
+tester.run("ren/solid-reactivity", ren.rules["solid-reactivity"], {
+  valid: [
+    { filename, code: `const options = [{id: 1}, {id: 2}] as const; <For each={options} />` },
+    { filename, code: `<For each={Object.freeze(["ok"])} />` },
+    { filename, code: `<For keyed={false} each={rows()} />` },
+    { filename, code: `<For keyed={(item) => item.id} each={rows()} />` },
+    { filename, code: `const key = (item) => item.id; <For keyed={key} each={rows()} />` },
+    { filename, code: `<Keyed><Button style={stable} /></Keyed>; <Button style={{color}} />` },
+    { filename, code: `createMemo(() => ({ icon: () => <Icon /> }));` },
+    { filename, code: `createMemo(() => { const render = () => <Icon />; return render; })` },
+    { filename, code: `<For keyed={false} each={rows()}>{() => <button style={{color}} />}</For>` },
+    { filename: "src/components/design/Examples.tsx", code: `<For each={rows()} />` },
+    { filename: "src/components/Picker.test.tsx", code: `<For each={rows()} />` },
+    { filename: "src/components/Picker.test.tsx", code: `let anchor!: object; void anchor;` },
+    { filename: "src/components/Picker.fixtures.tsx", code: `let anchor!: object; void anchor;` },
+    { filename: "src/components/design/Examples.tsx", code: `let anchor!: object; void anchor;` },
+    {
+      filename,
+      code: `function f() { let anchor: object | null = null; const ensure = () => (anchor ??= {}); onSettled(() => { ensure(); }); createEffect(() => x(), () => ensure()); }`,
+    },
+    {
+      filename,
+      code: `function f() { let settled = false; onSettled(() => { settled = true; return () => { settled = false; }; }); onCleanup(() => { void settled; }); }`,
+    },
+    {
+      filename,
+      code: `function f() { let sizes: (() => void) | undefined; onSettled(() => { sizes = () => {}; return () => sizes?.(); }); }`,
+    },
+    {
+      filename,
+      code: `function f() { let dirty = false; const onClick = () => onSettled(() => { dirty = true; }); createEffect(() => open(), () => { if (dirty) dirty = false; }); return onClick; }`,
+    },
+    {
+      filename: "packages/daemon/packages/server/src/server/ren/foo.ts",
+      code: `let release!: () => void; void release;`,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: object | null = null; const ensure = () => (anchor ??= {}); onSettled(ensure); createEffect(() => x(), () => ensure()); }`,
+    },
+    {
+      filename,
+      code: `function f() { let disposed = false; onSettled(() => () => { disposed = true; }); createEffect(() => x(), () => { if (!disposed) work(); }); }`,
+    },
+    { filename, code: `function f() { createEffect(() => x(), () => {}); }` },
+  ],
+  invalid: [
+    {
+      filename: "src/Rows.tsx",
+      code: `import {For as Each} from "solid-js";
+    const render = () => <Each each={items()} />; export function Items() { return show(render); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `const STATIC = ["a"], MUTATED = ["b"]; MUTATED.push(row);
+    function List({ STATIC }) { return <>
+      <For each={STATIC} /><For each={MUTATED} />
+      <For keyed={true} each={rows()} /><For keyed={flag()} each={rows()} />
+    </> }`,
+      errors: 4,
+    },
+    {
+      filename,
+      code: `<PickerList><For each={p.r()} /></PickerList>;
+    <Wrap><For each={p.r()} /></Wrap>; <div><For each={p.r()} /></div>`,
+      errors: 3,
+    },
+    { filename, code: `const rows = [read()] as const; <For each={rows} />`, errors: 1 },
+    { filename, code: `const rows = [1]; rows[0] = next; <For each={rows} />`, errors: 1 },
+    {
+      filename,
+      code: `import {createMemo as memo} from "solid-js"; memo(() => <Badge />)`,
+      errors: 1,
+    },
+    { filename: "src/lib/state.ts", code: `createSignal(null, {ownedWrite: true})`, errors: 1 },
+    {
+      filename,
+      code: `<Keyed>{(x) => <BaseButton style={{color: x().color}} />}</Keyed>`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `<For keyed={false} each={rows()}>{() => <Button style={{color}} />}</For>`,
+      errors: 1,
+    },
+    { filename, code: `createMemo(() => active() ? <LiveDot /> : null)`, errors: 1 },
+    { filename, code: `createMemo(() => { if (pending()) return <><Badge /></>; })`, errors: 1 },
+    { filename, code: `function f() { let el!: HTMLDivElement; return el; }`, errors: 1 },
+    {
+      filename: "src/lib/state.ts",
+      code: `function f() { let anchor!: object; return anchor; }`,
+      errors: 1,
+    },
+    { filename, code: `createEffect(() => undefined, () => {})`, errors: 1 },
+    { filename, code: `createEffect(() => { return null; }, () => {})`, errors: 1 },
+    {
+      filename,
+      code: `import {createEffect as eff} from "solid-js"; eff(() => 0, () => {})`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { grace(): void } | null = null; onSettled(() => { anchor = make(); }); createEffect(() => loaded(), () => { anchor?.grace(); }); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { sync(): void } | null = null; const sync = () => anchor?.sync(); onSettled(() => { anchor = make(); }); bindObserver(() => active(), sync); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { const once = () => undefined; createEffect(once, () => {}); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { function once() { return undefined; } createEffect(once, () => {}); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { sync(): void } | null = null; const setup = () => { anchor = make(); }; onSettled(setup); createEffect(() => ready(), () => anchor?.sync()); }`,
+      errors: 1,
+    },
+    {
+      filename,
+      code: `function f() { let anchor: { sync(): void; dispose(): void } | null = null; onSettled(() => { return (anchor = make()).dispose; }); createEffect(() => ready(), () => anchor?.sync()); }`,
+      errors: 1,
+    },
+  ],
+});
+
+function cases(
+  name: keyof typeof ren.rules,
+  valid: (string | RuleTester.ValidTestCase)[],
+  invalid: (string | RuleTester.InvalidTestCase)[],
+) {
+  tester.run(`ren/${name}`, ren.rules[name], {
+    valid: valid.map((item) => ({
+      filename,
+      ...(typeof item === "string" ? { code: item } : item),
+    })),
+    invalid: invalid.map((item) => ({
+      filename,
+      ...(typeof item === "string" ? { code: item, errors: 1 } : item),
+    })),
+  });
+}
+
+function lines(numbers: number[], message: RegExp) {
+  return numbers.map((line) => ({ line, message }));
+}
+
+it("enforces the configured import boundaries and daemon overrides through oxlint", ({
+  onTestFinished,
+}) => {
+  const root = path.resolve(import.meta.dirname, "..");
+  const cwd = mkdtempSync(path.join(os.tmpdir(), "ren-oxlint-"));
+  onTestFinished(() => rmSync(cwd, { force: true, recursive: true }));
+  copyFileSync(path.join(root, "oxlint.config.ts"), path.join(cwd, "oxlint.config.ts"));
+  for (const dir of ["scripts", "node_modules"])
+    symlinkSync(path.join(root, dir), path.join(cwd, dir), "dir");
+  const internal = 'import { DaemonClient } from "@ren/client/internal/daemon-client";';
+  const files = {
+    "src/lib/bad.ts": 'import { Foo } from "../components/Foo"; export const x = Foo;',
+    "src/lib/dynamic.ts":
+      'export const load = () => import(("./folder/../../components/Foo" as const));',
+    "src/lib/clean.ts": 'import type { Foo } from "../components/Foo"; export type T = Foo;',
+    "src/lib/daemon/client.ts": internal,
+    "src/lib/git/runtime.ts": internal,
+    "src/lib/git/types.ts": 'import type { Host } from "@ren/client/internal/hosts";',
+    "src/lib/git/inline.ts": 'type Host = import("@ren/client/internal/hosts").Host;',
+    "src/lib/git/public.ts": 'import type { RenAgent } from "@ren/client";',
+    "packages/daemon/packages/server/src/server/ren/bad.ts":
+      "const a = JSON.parse(s) as Foo; const b = x as unknown as T;",
+    "packages/daemon/packages/server/src/server/ren/testkit.ts": "const x = y as unknown as Foo;",
+    "src/components/ui/TooltipHost.test.ts": 'readFileSync("x");',
+    "src/lib/unit.test.ts": 'readFileSync("x?raw");',
+    "src/components/BadDialog.tsx":
+      '<div data-selectable="true"><time data-tooltip="Date" /></div>',
+    "src/components/design/Example.tsx": "const x = y as unknown as T;",
+    "server/sample.ts": 'export * from "./x";',
+  };
+  for (const [file, code] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+    writeFileSync(path.join(cwd, file), code);
+  }
+  const result = spawnSync(
+    path.join(root, "node_modules/.bin/oxlint"),
+    ["--format", "json", "src", "server", "packages/daemon"],
+    { cwd, encoding: "utf8", timeout: 30000 },
+  );
+  expect(result.status, result.stderr).toBe(1);
+  const { diagnostics } = JSON.parse(result.stdout) as {
+    diagnostics: { filename: string; code: string }[];
+  };
+  expect(
+    diagnostics
+      .filter((d) => d.code.startsWith("ren(") || d.code === "eslint(no-restricted-imports)")
+      .map((d) => `${d.filename} ${d.code}`)
+      .sort(),
+  ).toEqual(
+    [
+      "src/lib/bad.ts eslint(no-restricted-imports)",
+      "src/lib/dynamic.ts ren(module-boundaries)",
+      "src/lib/git/runtime.ts eslint(no-restricted-imports)",
+      "src/lib/git/types.ts eslint(no-restricted-imports)",
+      "src/lib/git/inline.ts ren(module-boundaries)",
+      "packages/daemon/packages/server/src/server/ren/bad.ts ren(no-json-cast)",
+      "packages/daemon/packages/server/src/server/ren/bad.ts ren(no-double-cast)",
+      "src/lib/unit.test.ts ren(no-test-raw)",
+      "src/lib/unit.test.ts ren(no-test-scan)",
+      "src/components/BadDialog.tsx ren(host-id)",
+      "src/components/BadDialog.tsx ren(static-tooltip)",
+      "server/sample.ts ren(no-barrels)",
+    ].sort(),
+  );
+});
+
+cases(
+  "jsx-lists",
+  ["const rows = items.map(render);"],
+  [
+    {
+      code: "const rows = items.map(render); const ui = <>{items.map(x => <Row item={x} />)}</>;",
+      errors: 1,
+      output: null,
+    },
+  ],
+);
+cases(
+  "no-test-raw",
+  ['import x from "./foo";'],
+  ['import x from "./foo?raw";', 'const ref = "foo?raw";'],
+);
+cases("no-test-scan", ["readFixture()"], ["readFileSync(file)", "readdirSync(dir)"]);
+cases(
+  "no-barrels",
+  ['export type { T } from "./c";', 'export { type T } from "./c";'],
+  ['export * from "./a";', 'export { x } from "./b";', 'export type * from "./bad";'],
+);
+cases(
+  "no-local-is-record",
+  ['import {isRecord} from "@ren/protocol/ren/records";'],
+  ["function isRecord() {}", "const isRecord = x => !!x;"],
+);
+cases(
+  "no-json-cast",
+  ["const x: unknown = JSON.parse(s);"],
+  ["const x = JSON.parse(s) as Foo;", 'const y = window.JSON["parse"](s) as Foo;'],
+);
+cases(
+  "no-double-cast",
+  ["const x = y as Foo;"],
+  [
+    "const x = y as unknown as Foo;",
+    { filename: "src/angle.ts", code: "const x = <Foo>(<unknown>y);", errors: 1 },
+  ],
+);
+const motionQuery = 'matchMedia("(prefers-reduced-motion: reduce)")';
+cases(
+  "no-reduced-motion-query",
+  ["prefersReducedMotion()", { code: motionQuery, options: ["owner"] }],
+  [motionQuery, { code: "other()", options: ["owner"], errors: [/stale/] }],
+);
+cases(
+  "no-online-listener",
+  ["onWake(fn)"],
+  ['window.addEventListener("online", fn);', "window.ononline = fn;"],
+);
+cases(
+  "no-visibility-listener",
+  ["onVisibilityChange(fn)"],
+  [
+    {
+      code: 'document.addEventListener("visibilitychange", fn);\ndocument.onvisibilitychange = fn;',
+      errors: lines([1, 2], /visibilitychange/),
+    },
+  ],
+);
+cases(
+  "component-timers",
+  ["const id = requestAnimationFrame(cb); cancelAnimationFrame(id);"],
+  [
+    "requestAnimationFrame(cb);",
+    "const id = window.setTimeout(cb, 1);",
+    {
+      code: "const id = setTimeout(cb, 1);\nclearTimeout(id);\nsetTimeout(cb, 2);",
+      errors: lines([3], /clearTimeout/),
+    },
+  ],
+);
+cases(
+  "no-edge-literals",
+  ['import x from "/api/ok";'],
+  [
+    {
+      code: 'import x from "./api/ok";\nexport const u = "/api/foo";\nexport const r = /\\/local-image/;',
+      errors: lines([2, 3], /edgeContract/),
+    },
+    "const url = `/local-video/${id}`;",
+    'const api = "https://host/api/foo";',
+  ],
+);
+cases(
+  "no-raw-composition",
+  [
+    {
+      code: "<input onBeforeInput={e => e.isComposing} onInput={e => e.isComposing} />",
+      options: ["input-handler", 2],
+    },
+    { code: "isImeComposing({keyCode, isComposing: e.isComposing})", options: ["ime-adapter", 1] },
+  ],
+  [
+    "export const f = (e: KeyboardEvent) => e.isComposing;",
+    'e["isComposing"]',
+    { code: "<div/>", options: ["input-handler", 1], errors: [/found 0/] },
+    { code: "isImeComposing({isComposing:e.isComposing})", options: ["ime-adapter", 1], errors: 2 },
+  ],
+);
+cases(
+  "shared-focusability",
+  ["canTakeFocus(el)", { code: "function isFocusableTarget() {}", options: ["handoff"] }],
+  [
+    {
+      code: 'function isFocusableCustom() { return true; }\nconst SEL = "button, textarea, [tabindex]";',
+      errors: lines([1, 2], /overlay/),
+    },
+  ],
+);
+
+const hostCasts = `import type { HostId as Peer } from "./lib/daemon/hostRef";
+      type LocalPeer = HostId;
+      const a = id as HostId;
+      const b = id as (HostKey);
+      const c = <RawId>id;
+      const d = id as hosts.RegistrationId;
+      const e = id as Peer | null;
+      const f = ids as HostId[];
+      const g = ids as readonly HostId[];
+      const h = map as Record<string, HostId>;
+      const i = row as { hostId: HostId };
+      const j = id as (HostId | null) | undefined;
+      const k = id as LocalPeer;
+      const l = map as { [key: string]: HostId };
+      const m = obj as { get(): HostId };
+      const fn = f as (id: HostId) => void;
+      const ok = "as HostId";
+      const input = id as HostIdInput;`;
+
+cases(
+  "no-host-cast",
+  ["const x = id as HostIdInput;", "const fn = f as (id: HostId) => void;"],
+  [
+    {
+      filename: "src/sample.ts",
+      code: hostCasts,
+      errors: [
+        "HostId",
+        "HostKey",
+        "RawId",
+        "RegistrationId",
+        "Peer",
+        "HostId",
+        "HostId",
+        "HostId",
+        "HostId",
+        "HostId",
+        "LocalPeer",
+        "HostId",
+        "HostId",
+      ].map((name, index) => ({
+        line: index + 3,
+        message: new RegExp(`raw assertion to ${name} `),
+      })),
+    },
+  ],
+);
+const hostTags = `
+      const view = <span data-host-tag="" />;
+      const bare = <Badge data-host-tag />;
+      const ok = <HostTag />;
+      const selector = "[data-host-tag]";
+    `;
+
+cases(
+  "no-host-tag",
+  ["<HostTag />"],
+  [{ code: hostTags, errors: lines([2, 3], /raw data-host-tag/) }],
+);
+const hostHelpers = `import { contentHostAttr, contentHostAttr as resolved, optionalContentHostAttr as optional } from "../../lib/daemon/hostRef";
+      import { previewHostAttr } from "../../lib/media/filePreview";
+      const preview = previewHostAttr(target);
+      function Shadow(contentHostAttr: (host: string) => undefined) {
+        return <div data-host-id={contentHostAttr(host)} />;
+      }
+      const view = <>
+        <div data-host-id={contentHostAttr(null)} />
+        <div data-host-id={resolved(host)} />
+        <div data-host-id={contentHostAttr(undefined)} />
+        <div data-host-id={resolved(void 0)} />
+        <div data-host-id={resolved(preview ?? "")} />
+        <div data-host-id={contentHostAttr(previewHostAttr(target)) ?? ""} />
+        <div data-host-id={optional(props.hostId)} />
+        <div data-host-id={optional(props.hostId) ?? ""} />
+      </>;`;
+const hostCases = `
+      import { previewHostAttr, previewHostAttr as hostAttr } from "../../lib/media/filePreview";
+      export function MemberClean(p: { host?: string }) { return <div data-host-id={p.host ?? ""} />; }
+      export function SiblingClean(p: { hostId?: string }) { const host = p.hostId; return <div data-host-id={host ?? ""} />; }
+      export function Shadowed() { const previewHostAttr = () => undefined; return <div data-host-id={previewHostAttr()} />; }
+      export function ParamFallbackOverride(read: () => string | undefined = () => "") { return <div data-host-id={read()} />; }
+      export function SwitchLeak(p: { kind: string; target?: { local: boolean } }) {
+        switch (p.kind) {
+          case "image":
+            const preview = previewHostAttr(p.target);
+            const id = preview;
+            return <div data-host-id={id ?? ""} />;
+          default:
+            return null;
+        }
+      }
+      export function ForOfLeak(p: { target?: { local: boolean }; hostId?: string }) {
+        const rows = [["preview", previewHostAttr(p.target)]] as const;
+        for (const [, id] of rows) {
+          return <div data-host-id={id ?? ""} />;
+        }
+        for (const { fallback = previewHostAttr(p.target), id = fallback } of [{}]) {
+          return <div data-host-id={id ?? ""} />;
+        }
+        const map = { key: previewHostAttr(p.target) };
+        for (const key in map) {
+          return <div data-host-id={key ?? ""} />;
+        }
+        return null;
+      }
+      export function MutableClosureLeak(p: { hostId?: string; target?: { local: boolean } }) {
+        let attrs = { id: p.hostId };
+        const render = () => {
+          const { id } = attrs;
+          return <div data-host-id={id ?? ""} />;
+        };
+        attrs = { id: previewHostAttr(p.target) };
+        return render();
+      }
+      export function AliasWriteLeak(p: { hostId?: string; target?: { local: boolean } }) {
+        const attrs = { id: p.hostId };
+        const ref = attrs;
+        ref.id = previewHostAttr(p.target);
+        const { id } = attrs;
+        return <div data-host-id={id ?? ""} />;
+      }
+      export function Sample(p: { hostId?: string; target?: { local: boolean }; remote?: boolean; box?: { id?: string } }) {
+        const fnAlias = previewHostAttr;
+        const hop1 = fnAlias(p.target);
+        const hop2 = hop1;
+        const memoHop = createMemo(() => hop2 ?? "");
+        const cleanObj = { cleanHost: p.hostId };
+        const { cleanHost } = cleanObj;
+        const mixed = { destr: hop2, sibling: p.hostId };
+        const { destr, sibling } = mixed;
+        const paramDefault = (id = previewHostAttr(p.target)) => id ?? "";
+        const destrDefault = createMemo(() => { const { id = previewHostAttr(p.target) } = p.box ?? {}; return id ?? ""; });
+        let reassigned: string | undefined = "";
+        reassigned = hop2;
+        const host = previewHostAttr(p.target);
+        const earlyUndef = createMemo(() => { if (p.remote) return undefined; return ""; });
+        const goodMemo = createMemo(() => (p.remote ? undefined : ""));
+        return (
+          <>
+            <div data-host-id="" />
+            <div data-host-id={p.hostId ?? ""} />
+            <div data-host-id={cleanHost ?? ""} />
+            <div data-host-id={previewHostAttr(p.target)} />
+            <div data-host-id={hostAttr(p.target)} />
+            <div data-host-id={goodMemo()} />
+            <div data-host-id />
+            <div data-host-id="srv_gpu" />
+            <div data-host-id={p.hostId} />
+            <div data-host-id={previewHostAttr(p.target) ?? ""} />
+            <div data-host-id={hop2 ?? ""} />
+            <div data-host-id={memoHop()} />
+            <div data-host-id={destr ?? ""} />
+            <div data-host-id={sibling ?? ""} />
+            <div data-host-id={paramDefault()} />
+            <div data-host-id={destrDefault()} />
+            <div data-host-id={reassigned ?? ""} />
+            <div data-host-id={host ?? ""} />
+            <div data-host-id={earlyUndef()} />
+            <div data-host-id={p.target?.local ? undefined : (p.hostId ?? "")} />
+          </>
+        );
+      }
+    `;
+
+it("rejects deleted required host surfaces even when there is no file left to lint", () => {
+  const missing = "src/components/f/MissingDialog.tsx";
+  const surface = "src/components/f/Surface.tsx";
+  expect(
+    overrideProblems(
+      [{ files: [missing, surface], rules: { "ren/host-id": ["error", "required"] } }],
+      (file) => file === surface,
+    ),
+  ).toEqual([`override[0]: missing ${missing}`]);
+});
+
+const goodDialog =
+  'export const O = (p: { hostId?: string }) => <div data-host-id={p.hostId ?? ""}><Markdown text="hi" /></div>;';
+const badDialog = 'export const B = () => <div data-selectable="true">Hi</div>;';
+cases(
+  "host-id",
+  [
+    { filename: "src/components/f/OkDialog.tsx", code: goodDialog },
+    { filename: "src/components/f/LocalDialog.tsx", code: badDialog, options: ["non-host"] },
+    'function host() { return id ?? ""; } <div data-host-id={host()} />',
+  ],
+  [
+    {
+      code: hostHelpers,
+      options: ["required"],
+      errors: lines([5, 10, 11, 12, 13, 14, 15], /data-host-id requires/),
+    },
+    { code: hostHelpers, errors: lines([5, 10, 11, 12, 13, 15], /data-host-id requires/) },
+    {
+      code: hostCases,
+      errors: [
+        ...lines([5, 6, 12, 20, 23, 35, 45], /data-host-id requires/),
+        ...lines([71], /has no value/),
+        ...lines([72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84], /data-host-id requires/),
+      ],
+    },
+    {
+      code: "export const A = () => <div />;",
+      options: ["required"],
+      errors: lines([1], /Missing data-host-id/),
+    },
+    {
+      filename: "src/components/f/Surface.tsx",
+      code: "const view = <main />;",
+      options: ["required"],
+      errors: lines([1], /Missing data-host-id/),
+    },
+    {
+      filename: "src/components/f/BadDialog.tsx",
+      code: badDialog,
+      errors: lines([1], /Missing data-host-id/),
+    },
+    {
+      filename: "src/components/f/OkDialog.tsx",
+      code: goodDialog,
+      options: ["non-host"],
+      errors: [/stale/],
+    },
+    "export const X = (p: any) => <div data-host-id={previewHostAttr(p)} />;",
+    'export const M = (p: { hostId?: string; cond?: boolean }) => { const h = createMemo(() => { if (p.cond) return p.hostId; return ""; }); return <div data-host-id={h()} />; };',
+    ...["void 0", "undefined as string | undefined", "null!"].map(
+      (value) =>
+        `const id = createMemo(() => { if (missing()) return ${value}; return ""; }); const view = <div data-host-id={id()} />;`,
+    ),
+  ],
+);
+
+const nested = '<div aria-hidden="true"><span role="status" title="hint" /></div>';
+cases(
+  "no-native-title",
+  ["<span />", '<iframe title="ok" />'],
+  [nested, 'export const A = () => <><div title="bad" /><iframe title="ok" /></>;'],
+);
+cases(
+  "no-disabled-tooltip",
+  ['<Button disabled data-tooltip="t" />'],
+  ['export const A = () => <button disabled data-tooltip="t" />;'],
+);
+cases("no-raw-kbd", ["<Kbd>K</Kbd>"], ["export const A = () => <kbd>K</kbd>;"]);
+cases(
+  "lucide-stroke",
+  ['import Check from "@lucide/solid/icons/check"; <Check strokeWidth={2} />'],
+  [
+    {
+      code: 'import { Check, Plus } from "@lucide/solid";\nexport const A = () => <><Plus size={16} strokeWidth={2} /><Check strokeWidth={1.85} /><Plus size={16} strokeWidth={1.85} /></>;',
+      errors: [
+        { line: 2, message: /1.85/ },
+        { line: 2, message: /Check/ },
+      ],
+    },
+    'import Tick from "@lucide/solid/icons/check"; <Tick strokeWidth={ok ? 2 : 1.85} />',
+  ],
+);
+cases(
+  "armed-button",
+  ['<Button data-arm role="menuitem" />', { code: "<BaseButton data-arm />", options: ["owner"] }],
+  [
+    'export const A = () => <><Button data-arm /><Button data-arm role="menuitem" /></>;',
+    { code: "<div/>", options: ["owner"], errors: [/stale/] },
+  ],
+);
+cases(
+  "instant-menu",
+  ['<Popover role="menu" instantOpen />'],
+  [
+    'export const A = () => <><Popover role="menu" /><Popover role="menu" instantOpen /></>;',
+    '<Popover role="menu" instantOpen={false} />',
+  ],
+);
+cases(
+  "no-textarea-combobox",
+  ["<textarea/>"],
+  [
+    'export const A = () => <textarea role="combobox" />;',
+    '<textarea role={open() ? "combobox" : undefined} />',
+  ],
+);
+cases(
+  "menu-label",
+  [
+    "<MenuPopover when={show()} aria-label={show() ? label : undefined}/>",
+    '<div role="menu" aria-labelledby="other"/>',
+  ],
+  [
+    {
+      code: 'export const A = () => <><MenuPopover /><div role="menu" /><MenuPopover aria-label="M" /></>;',
+      errors: 2,
+    },
+    '<Popover role="menu" aria-label={visible ? "Open" : ""}/>',
+  ],
+);
+cases(
+  "visible-live-region",
+  ['<div aria-hidden="true"><span aria-live="off" /></div>'],
+  [
+    nested,
+    'export const A = () => <div aria-hidden="true"><BusyLabel /></div>;',
+    '<span aria-hidden aria-live="polite" />',
+  ],
+);
+cases(
+  "listbox-content",
+  [
+    '<div role="listbox"><div role="group" aria-labelledby="h"><div id="h"/><div role="option"/></div></div>',
+    '<div role="menu"><div role="dialog"><ErrorBanner /></div></div>',
+  ],
+  [
+    {
+      code: 'export const A = () => <><div role="menu"><ErrorBanner /></div><div role="listbox"><div role="group"><div>x</div></div></div><Popover role="listbox"><InlineEmpty /></Popover></>;',
+      errors: [/ErrorBanner/, /group/, /inner option/],
+    },
+    '<MenuPopover><Show when={error()}><div role="alert"/></Show></MenuPopover>',
+  ],
+);
+cases(
+  "reactive-roving",
+  ['<div role="listbox" ref={el => attachRovingTabIndex(el)} />'],
+  [
+    "export const A = (p: { r: () => string }) => <div role={p.r()} ref={(el) => attachRovingTabIndex(el)} />;",
+    '<div role={ok ? "menu" : "listbox"}><Show when={ok}><div ref={el => attachRovingTabIndex(el)}/></Show></div>',
+  ],
+);
+const toggle = (when: string) => `<Show when={${when}}><CollapseToggle /></Show>`;
+cases(
+  "collapse-toggle",
+  ["shouldCollapseList(rows().length)", "rows().length >= 2", "dormantCount() > 1"].map(toggle),
+  ["rows().other.length > 0", "!searching() && dormantCount() > 0"].map(toggle),
+);
+
+const keyed = `
+      import { Match as Case } from "solid-js";
+      <><Show when={session()} keyed><Panel /></Show>
+        <Case keyed when={file()}><Video /></Case>
+        <Show keyed={false} when={label()}><LiveDot /></Show></>
+    `;
+it("identifies only active keyed resets for the remount inventory", () => {
+  const { program } = parseModule(filename, keyed);
+  const aliases = importAliases(program);
+  const resets: string[] = [];
+  walk(program, (node: AstNode) => {
+    if (node.type !== "JSXOpeningElement") return;
+    const reset = keyedRemount(node, aliases, keyed);
+    if (reset) resets.push(reset);
+  });
+  expect(resets).toEqual(["Show session()", "Match file()"]);
+});
+
+const live = [
+  "<Shimmer />",
+  "<LiveDot />",
+  "<FloatingNotice />",
+  '<span role={"status"} />',
+  '<div aria-live="polite" />',
+];
+cases(
+  "component-motion",
+  [
+    keyed,
+    ...live.map((child) => `<Show when={id()}>${child}</Show>`),
+    "<div data-arrive={arrival.motion()} onAnimationEnd={arrival.settle} onAnimationCancel={arrival.settle} />",
+  ],
+  [
+    ...live.flatMap((child) => [
+      `<Show keyed when={id()}>{() => <>${child}</>}</Show>`,
+      `<Match when={id()} keyed={true}>${child}</Match>`,
+    ]),
+    "<Solid.Show keyed when={id()}><UI.LiveDot /></Solid.Show>",
+    {
+      code: "<div data-arrive={active()}><span onAnimationEnd={done} onAnimationCancel={done}/></div>",
+      errors: 2,
+    },
+    "<div data-arrive={active()} onAnimationEnd={done} onAnimationCancel={undefined} />",
+    "<div data-arrive={active()} onAnimationCancel={done} />",
+  ],
+);
+const chipCases = `
+      function AccountTag(props) { return <Pill ref={tooltipFocusRef(active)} data-tooltip={props.tooltip} />; }
+      const view = <>
+        <AccountTag tooltip="Account" />
+        <AccountTag data-tooltip="Account" />
+        <FileChip onRemove={remove} removeTooltip="Remove" />
+        <FileChip interactive={false} onRemove={remove} data-tooltip="Path" />
+        <FileChip interactive data-tooltip="Open" />
+        <FileChip onClick={open} data-tooltip="Open" />
+        <Pill tabindex={full && short !== full ? 0 : undefined} data-tooltip={full} data-tooltip-overflow={short === full ? "true" : undefined} />
+        <Pill tabindex={unrelated ? 0 : undefined} data-tooltip={full} data-tooltip-overflow={short === full ? "true" : undefined} />
+        <dd tabindex={info ? 0 : undefined} data-tooltip={info?.text} />
+        <dd tabindex={ready ? 0 : undefined} data-tooltip={info?.text} />
+      </>;
+    `;
+const managed = [...focusManagedTags(new Map([[filename, chipCases]]))];
+it("recognizes the wrapper that supplies tooltip focus", () => {
+  expect(managed).toEqual(["AccountTag"]);
+});
+
+const synthetic = [
+  "export function Demo() {",
+  "  return (",
+  "    <div>",
+  "      <code>bad_code</code>",
+  '      <code translate="no">good_code</code>',
+  '      <pre translate="no"><code>inherited_code</code></pre>',
+  '      <pre translate="no"><code translate="yes">bad_override</code></pre>',
+  "    </div>",
+  "  );",
+  "}",
+].join("\n");
+
+cases(
+  "untranslated-code",
+  ['<code translate="no"/>'],
+  [{ code: synthetic, errors: lines([4, 7], /translate/) }],
+);
+const staticTags = [
+  "span",
+  "div",
+  "label",
+  "p",
+  "dd",
+  "dt",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "time",
+  "code",
+  "li",
+  "Pill",
+  "AccountTag",
+  "HostTag",
+  "FileChip",
+];
+cases(
+  "static-tooltip",
+  [
+    { code: chipCases, options: [4, managed] },
+    "const overflow = createMemo(() => active() ? true : undefined); <span data-tooltip={active() ? text : undefined} data-tooltip-overflow={overflow()} />",
+  ],
+  [
+    ...staticTags.map((tag) => {
+      const name = tag.endsWith("Tag") ? "tooltip" : "data-tooltip";
+      return {
+        code: `<>
+        <${tag} ${name}="Info" tabindex={-1} />
+        <${tag} ${name}="Info" data-tooltip-overflow="true" />
+        <${tag} ${name}="Info" tabIndex={0} />
+      </>`,
+        errors: lines([2], new RegExp(`<${tag} ${name}>`)),
+      };
+    }),
+    {
+      code: chipCases,
+      options: [0, managed],
+      errors: lines([5, 7, 11, 13], /keyboard reachable/),
+    },
+    { code: chipCases, options: [2, managed], errors: [/found 4/] },
+    { code: chipCases, options: [5, managed], errors: [/found 4/] },
+    { code: "<div/>", options: [1], errors: [/found 0/] },
+    {
+      code: 'export const A = () => <><span data-tooltip="b" /><span data-tooltip="o" data-tooltip-overflow="true" /><time data-tooltip="date" /><time tabindex={0} data-tooltip="date" /><h3 data-tooltip="path" /></>;',
+      errors: [/<span data-tooltip>/, /<time data-tooltip>/, /<h3 data-tooltip>/],
+    },
+  ],
+);

@@ -10,7 +10,7 @@ Run `pnpm run build:daemon` after `pnpm install`. Iterate with `pnpm vitest run 
 | Logic, state, protocol, or server | `pnpm run verify`, `pnpm vitest related --run <changed files>`, `pnpm vitest run src/test/contracts/` |
 | UI, CSS, layout, scroll, or motion | Above + `pnpm run qa:webkit` (reuse `--built`, inspect PNGs; run matching `--scenario`) |
 | Tokens, `src/styles/`, `src/components/ui/`, or `src/components/design/` | Above + `pnpm run a11y -- --built` |
-| Heavy scripts (`scripts/paseo/`, `scripts/sandbox/`, `scripts/pack.mjs`, `scripts/deploy-ios.sh`) | `pnpm run verify` + `pnpm run test:scripts` |
+| Custom oxlint rules or heavy scripts (`scripts/paseo/`, `scripts/sandbox/`, `scripts/pack.mjs`, `scripts/deploy-ios.sh`) | `pnpm run verify` + `pnpm run test:scripts` |
 | Daemon code (`packages/daemon/`) | `pnpm run build:daemon`, `pnpm run test:daemon [suite|--all]`, `pnpm run paseo check` |
 | Native shell code (`src-tauri/`) | Native Cargo/Clippy/Simulator checks in [src-tauri/AGENTS.md](../src-tauri/AGENTS.md#verification) |
 | Shared core / plumbing (`src/lib/daemon/`, global stores, `src/test/`, `vitest.config.ts`, `package.json`, `packages/daemon/`) or release | Full `pnpm run test` (or `pnpm run check`) once per change |

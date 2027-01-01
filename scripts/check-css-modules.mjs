@@ -1,12 +1,14 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseSync } from "vite";
-
-const stylelintReq = createRequire(import.meta.resolve("stylelint/package.json"));
-const postcss = stylelintReq("postcss");
-const selectorParser = stylelintReq("postcss-selector-parser");
+import {
+  parseModule,
+  childNodes,
+  expressionWrappers,
+  literalString,
+  unwrapParens,
+} from "./lib/ast.mjs";
+import { postcss, createSelectorParser as selectorParser } from "./lib/postcss.mjs";
 
 const KEYFRAMES_AT_RULE = /^(?:-\w+-)?keyframes$/i;
 const COMPOSES_FROM_GLOBAL_RE = /^(.+?)\s+from\s+global$/i;
@@ -26,14 +28,9 @@ const SKIP_CHILD_KEYS = new Set([
 
 const EXPRESSION_WRAPPERS = new Set([
   "ChainExpression",
-  "ParenthesizedExpression",
+  ...expressionWrappers,
   "JSXExpressionContainer",
   "JSXSpreadChild",
-  "TSAsExpression",
-  "TSSatisfiesExpression",
-  "TSNonNullExpression",
-  "TSTypeAssertion",
-  "TSInstantiationExpression",
 ]);
 
 function walkFiles(dir, predicate, out = []) {
@@ -131,26 +128,6 @@ function parseCssModule(absPath) {
   return { defined, keyframes, composes };
 }
 
-function unwrapParens(node) {
-  let cur = node;
-  while (cur?.type === "ParenthesizedExpression") cur = cur.expression;
-  return cur;
-}
-
-function staticKeyName(node, computed) {
-  if (!computed) return node.type === "Identifier" ? node.name : null;
-  if (node.type === "Literal" && typeof node.value === "string") return node.value;
-  if (
-    node.type === "TemplateLiteral" &&
-    node.expressions.length === 0 &&
-    node.quasis.length === 1 &&
-    typeof node.quasis[0].value.cooked === "string"
-  ) {
-    return node.quasis[0].value.cooked;
-  }
-  return null;
-}
-
 function addPatternNames(node, out) {
   if (!node) return;
   if (node.type === "Identifier") out.add(node.name);
@@ -209,8 +186,7 @@ function createLineCounter(code) {
 function parseSourceFile(absPath, onImport, onUnsupported) {
   const code = fs.readFileSync(absPath, "utf8");
   if (!code.includes(".module.css")) return;
-  const { program, errors } = parseSync(absPath, code, { sourceType: "module" });
-  if (errors.length > 0) throw new Error(`Failed to parse ${absPath}: ${errors[0].message}`);
+  const { program } = parseModule(absPath, code);
 
   const lineOf = createLineCounter(code);
   const isCssModule = (node) =>
@@ -246,21 +222,7 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
     onUnsupported(lineOf(offset), `uses "${name}" without reading a class from it`);
 
   const visitChildren = (node, shadowed) => {
-    for (const key in node) {
-      if (!Object.hasOwn(node, key) || SKIP_CHILD_KEYS.has(key)) continue;
-      const value = node[key];
-      if (!value || typeof value !== "object") continue;
-      if (Array.isArray(value)) {
-        for (let i = 0; i < value.length; i++) {
-          const item = value[i];
-          if (item && typeof item === "object" && typeof item.type === "string") {
-            visit(item, shadowed);
-          }
-        }
-      } else if (typeof value.type === "string") {
-        visit(value, shadowed);
-      }
-    }
+    for (const child of childNodes(node, SKIP_CHILD_KEYS)) visit(child, shadowed);
   };
 
   const visitPattern = (node, shadowed) => {
@@ -305,7 +267,11 @@ function parseSourceFile(absPath, onImport, onUnsupported) {
         if (obj?.type === "Identifier" && isActive(obj.name, shadowed)) {
           const info = bindings.get(obj.name);
           const prop = node.computed ? unwrapParens(node.property) : node.property;
-          const key = staticKeyName(prop, node.computed);
+          const key = node.computed
+            ? literalString(prop)
+            : prop.type === "Identifier"
+              ? prop.name
+              : null;
           if (key === null) {
             info.markDynamic();
             if (node.computed) visit(node.property, shadowed);

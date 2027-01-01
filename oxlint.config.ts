@@ -4,16 +4,12 @@ const lucide = {
   name: "@lucide/solid",
   message: "Use direct @lucide/solid/icons/<kebab-name> imports.",
 };
-const appImports = [
-  lucide,
-  {
-    name: "@ren/client/internal/daemon-client",
-    allowTypeImports: true,
-    message: "Import ren daemon client helpers from src/lib/daemon/daemon.ts.",
-  },
-];
+const internalClient = {
+  group: ["@ren/client/internal/**"],
+  message: "Import client helpers and types through src/lib/daemon/.",
+};
 const componentImports = [
-  ...appImports,
+  lucide,
   {
     name: "@lucide/solid/icons/copy",
     allowTypeImports: true,
@@ -78,6 +74,21 @@ function restrictApis(allow?: Api): NonNullable<OxlintOverride["rules"]> {
   };
 }
 
+export const managedTooltipTags = ["AccountTag", "HostTag"];
+export const staticTooltips = { "src/components/rightSidebar/RightSidebarDetails.tsx": 1 };
+const src = "src/**/*.{ts,tsx}";
+const server = "server/**/*.{ts,tsx}";
+const daemon = "packages/daemon/packages/*/src/**/ren/**/*.{ts,tsx}";
+const tests = "**/*.test.{ts,tsx}";
+const unshipped = [tests, "src/test/**", "src/styles/cssInvariants/**"];
+const fixtures = "**/*.fixtures.{ts,tsx}";
+const design = "src/components/design/**";
+const componentTsx = "src/components/**/*.tsx";
+const daemonExclusions = [
+  "packages/daemon/**/*.fixtures.{ts,tsx}",
+  "packages/daemon/**/testkit.ts",
+];
+
 export default defineConfig({
   ignorePatterns: [
     "src-tauri/**",
@@ -91,7 +102,7 @@ export default defineConfig({
     "!packages/daemon/packages/*/src/**/*.ren.test.ts",
   ],
   plugins: ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "jsx-a11y", "vitest"],
-  jsPlugins: ["eslint-plugin-solid", "./scripts/solid-lists.mjs"],
+  jsPlugins: ["eslint-plugin-solid", "./scripts/oxlint-ren.mjs"],
   settings: { solid: { version: 2 } },
   categories: { correctness: "error" },
   rules: {
@@ -243,6 +254,170 @@ export default defineConfig({
   },
   overrides: [
     {
+      files: [src, server, daemon],
+      excludeFiles: [...unshipped, ...daemonExclusions],
+      rules: { "ren/no-json-cast": "error" },
+    },
+    {
+      files: [src, server, daemon],
+      excludeFiles: [...unshipped, design, fixtures, "packages/daemon/**/testkit.ts"],
+      rules: { "ren/no-double-cast": "error" },
+    },
+    {
+      files: [src, server],
+      excludeFiles: unshipped,
+      rules: { "ren/no-barrels": "error", "ren/no-local-is-record": "error" },
+    },
+    { files: ["src/env.d.ts"], rules: { "ren/no-barrels": "off" } },
+    {
+      files: [src],
+      excludeFiles: unshipped,
+      rules: {
+        "ren/module-boundaries": "error",
+        "ren/no-reduced-motion-query": "error",
+        "ren/no-online-listener": "error",
+        "ren/no-visibility-listener": "error",
+        "ren/no-edge-literals": "error",
+        "ren/no-raw-composition": "error",
+        "ren/shared-focusability": "error",
+        "ren/no-host-cast": "error",
+        "ren/no-host-tag": "error",
+      },
+    },
+    {
+      files: [
+        "server/localRoutes.ts",
+        "server/localMediaRoutes.ts",
+        "server/probe.ts",
+        "server/hostRuntime.ts",
+        "server/update.ts",
+      ],
+      rules: { "ren/no-edge-literals": "error" },
+    },
+    {
+      files: ["src/lib/platform/edgeContract.ts"],
+      rules: { "ren/no-edge-literals": ["error", "owner"] },
+    },
+    {
+      files: ["src/lib/platform/media.ts"],
+      rules: { "ren/no-reduced-motion-query": ["error", "owner"] },
+    },
+    {
+      files: ["src/lib/platform/wake.ts"],
+      rules: {
+        "ren/no-online-listener": ["error", "owner"],
+        "ren/no-visibility-listener": ["error", "owner"],
+      },
+    },
+    { files: ["src/lib/daemon/hostRef.ts"], rules: { "ren/no-host-cast": ["error", "owner"] } },
+    { files: ["src/components/ui/HostTag.tsx"], rules: { "ren/no-host-tag": ["error", "owner"] } },
+    { files: ["src/lib/interaction/overlay.ts"], rules: { "ren/shared-focusability": "off" } },
+    {
+      files: ["src/lib/interaction/focusHandoff.ts"],
+      rules: { "ren/shared-focusability": ["error", "handoff"] },
+    },
+    { files: ["src/lib/interaction/inputGuards.ts"], rules: { "ren/no-raw-composition": "off" } },
+    {
+      files: ["src/components/composer/ComposerInput.tsx"],
+      rules: { "ren/no-raw-composition": ["error", "input-handler", 2] },
+    },
+    {
+      files: ["src/lib/interaction/shortcuts.ts"],
+      rules: { "ren/no-raw-composition": ["error", "ime-adapter", 1] },
+    },
+    {
+      files: ["src/**/*.test.{ts,tsx}"],
+      rules: { "ren/no-test-raw": "error", "ren/no-test-scan": "error" },
+    },
+    { files: ["src/test/contracts/repoContracts.test.ts"], rules: { "ren/no-test-raw": "off" } },
+    {
+      files: [
+        "src/components/settings/settingsBoundary.test.ts",
+        "src/components/ui/TooltipHost.test.ts",
+        "src/components/timeline/VisualDialog.test.ts",
+        "src/test/contracts/docsBudget.test.ts",
+        "src/test/contracts/repoContracts.test.ts",
+        "src/test/contracts/designSystem.test.ts",
+        "src/test/contracts/copy.test.ts",
+        "src/test/contracts/i18n.test.ts",
+        "src/test/contracts/terminology.test.ts",
+        "src/lib/platform/viewport.test.ts",
+      ],
+      rules: { "ren/no-test-scan": "off" },
+    },
+    {
+      files: ["src/**/*.tsx"],
+      excludeFiles: [tests],
+      rules: {
+        "ren/static-tooltip": ["error", 0, managedTooltipTags],
+        "ren/no-native-title": "error",
+        "ren/no-disabled-tooltip": "error",
+        "ren/no-raw-kbd": "error",
+        "ren/instant-menu": "error",
+        "ren/menu-label": "error",
+        "ren/no-textarea-combobox": "error",
+        "ren/visible-live-region": "error",
+        "ren/listbox-content": "error",
+        "ren/reactive-roving": "error",
+        "ren/collapse-toggle": "error",
+      },
+    },
+    ...Object.entries(staticTooltips).map(([file, count]): OxlintOverride => ({
+      files: [file],
+      rules: { "ren/static-tooltip": ["error", count, managedTooltipTags] },
+    })),
+    { files: ["src/components/ui/Kbd.tsx"], rules: { "ren/no-raw-kbd": "off" } },
+    {
+      files: [componentTsx],
+      excludeFiles: [tests],
+      rules: { "ren/lucide-stroke": "error", "ren/host-id": "error" },
+    },
+    {
+      files: [
+        "src/components/git/GitDialog.tsx",
+        "src/components/terminals/TerminalDialog.tsx",
+        "src/components/thread/HeartbeatDialog.tsx",
+        "src/components/thread/ThreadPeekDialog.tsx",
+        "src/components/thread/WorktreeSetupDialog.tsx",
+        "src/components/timeline/FilePreviewDialog.tsx",
+        "src/components/timeline/VisualDialog.tsx",
+        "src/components/composer/Composer.tsx",
+        "src/components/composer/LocationPicker.tsx",
+        "src/components/composer/NewThreadCanvas.tsx",
+        "src/components/rightSidebar/RightSidebar.tsx",
+        "src/components/timeline/Timeline.tsx",
+        "src/components/timeline/VisualDialogView.tsx",
+        "src/components/timeline/WaitingMenu.tsx",
+        "src/components/ui/MediaViewerDialog.tsx",
+      ],
+      rules: { "ren/host-id": ["error", "required"] },
+    },
+    {
+      files: [
+        "src/components/thread/ArchiveWarningDialog.tsx",
+        "src/components/timeline/RewindDialog.tsx",
+      ],
+      rules: { "ren/host-id": ["error", "non-host"] },
+    },
+    {
+      files: ["src/components/**/*.{ts,tsx}"],
+      excludeFiles: [tests, design],
+      rules: { "ren/component-timers": "error" },
+    },
+    {
+      files: [componentTsx],
+      excludeFiles: [tests, design],
+      rules: {
+        "ren/armed-button": "error",
+        "ren/component-motion": "error",
+        "ren/untranslated-code": "error",
+      },
+    },
+    {
+      files: ["src/components/ui/ArmedButton.tsx", "src/components/settings/SkillsSettings.tsx"],
+      rules: { "ren/armed-button": ["error", "owner"] },
+    },
+    {
       files: [
         "src/**/*.test.{ts,tsx}",
         "src/components/settings/settingsTrail.fixtures.tsx",
@@ -255,7 +430,7 @@ export default defineConfig({
     {
       files: ["packages/daemon/**/*.ts"],
       plugins: ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "vitest"],
-      jsPlugins: [],
+      jsPlugins: ["./scripts/oxlint-ren.mjs"],
     },
     {
       files: ["**/*.{ts,tsx}"],
@@ -273,17 +448,20 @@ export default defineConfig({
       rules: {
         "eslint/no-console": "error",
         ...restrictApis(),
-        "eslint/no-restricted-imports": ["error", { paths: appImports }],
+        "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [internalClient] }],
       },
     },
     {
       files: ["src/lib/**/*.{ts,tsx}"],
       rules: {
-        "eslint/no-restricted-imports": ["error", { paths: appImports, patterns: noComponents }],
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: [lucide], patterns: [internalClient, ...noComponents] },
+        ],
       },
     },
     {
-      files: ["src/lib/composer/composerDelivery.ts", "src/lib/daemon/**/*.{ts,tsx}"],
+      files: ["src/lib/daemon/**/*.{ts,tsx}"],
       rules: {
         "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: noComponents }],
       },
@@ -357,14 +535,17 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { paths: componentImports, patterns: noDirectCopy },
+          { paths: componentImports, patterns: [internalClient, ...noDirectCopy] },
         ],
       },
     },
     {
       files: ["src/components/ui/CopyIcon.tsx", "src/components/settings/HarnessesSettings.tsx"],
       rules: {
-        "eslint/no-restricted-imports": ["error", { paths: appImports, patterns: noDirectCopy }],
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: [lucide], patterns: [internalClient, ...noDirectCopy] },
+        ],
       },
     },
     {
@@ -372,11 +553,18 @@ export default defineConfig({
         "src/components/timeline/TimelineRow.tsx",
         "src/components/timeline/VisualDialogView.tsx",
       ],
-      rules: { "eslint/no-restricted-imports": ["error", { paths: componentImports }] },
+      rules: {
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: componentImports, patterns: [internalClient] },
+        ],
+      },
     },
     {
       files: ["src/components/ui/ContextMenu.tsx", "src/components/design/**/*.{ts,tsx}"],
-      rules: { "eslint/no-restricted-imports": ["error", { paths: appImports }] },
+      rules: {
+        "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [internalClient] }],
+      },
     },
     {
       files: ["src/components/design/**/*.{ts,tsx}"],

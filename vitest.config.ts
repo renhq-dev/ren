@@ -12,11 +12,12 @@ const stateDir = mkdtempSync(path.join(os.tmpdir(), "ren-vitest-"));
 process.once("exit", () => rmSync(stateDir, { recursive: true, force: true }));
 
 const SRC = path.join(import.meta.dirname, "src") + path.sep;
-const HEAVY_SCRIPT_TESTS = [
+const SCRIPT_PROJECT_TESTS = [
   "scripts/paseo/**/*.test.ts",
   "scripts/sandbox/sandbox.test.ts",
   "scripts/deployIos.test.ts",
   "scripts/pack.test.ts",
+  "scripts/oxlint-ren.test.ts",
 ];
 const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(import.meta.dirname);
 const catalogPlugin = createCatalogPlugin(import.meta.dirname);
@@ -117,7 +118,7 @@ export default defineConfig({
           isolate: false,
           sequence: { setupFiles: "list" },
           include: ["{src,server,scripts}/**/*.test.ts"],
-          exclude: [...configDefaults.exclude, ...HEAVY_SCRIPT_TESTS],
+          exclude: [...configDefaults.exclude, ...SCRIPT_PROJECT_TESTS],
           setupFiles: [
             "src/test/resetNode.ts",
             "src/test/solidDiagnostics.ts",
@@ -130,7 +131,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "scripts",
-          include: HEAVY_SCRIPT_TESTS,
+          include: SCRIPT_PROJECT_TESTS,
         },
       },
       domProject("dom", "vmThreads", ["src/**/*.test.tsx"], LOCATION_TESTS),
