@@ -164,12 +164,16 @@ export function formatMentionContext(
   const branch = (location?.gitRuntime?.currentBranch || location?.branch || "").trim() || null;
 
   const primary = projectName || locationName;
-  let contextLabel = primary;
-  if (parentTitle) contextLabel = t("composer.mentions.subagentOf", { title: parentTitle });
-  else if (primary && branch && branch.toLowerCase() !== primary.toLowerCase()) {
-    contextLabel = `${primary} / ${branch}`;
-  }
-  return { contextLabel, locationName, projectName, branch };
+  return {
+    contextLabel: parentTitle
+      ? t("composer.mentions.subagentOf", { title: parentTitle })
+      : primary && branch && branch.toLowerCase() !== primary.toLowerCase()
+        ? `${primary} / ${branch}`
+        : primary,
+    locationName,
+    projectName,
+    branch,
+  };
 }
 
 export function buildMentionCandidates(
@@ -414,8 +418,9 @@ export function applyMentionSelection(
 ) {
   const label = cleanMentionLabel(candidate.title) || t("composer.mentions.untitledThread");
   const after = text.slice(end);
-  const inserted = `@${label}${after.startsWith(" ") ? "" : " "}`;
-  const mentionEnd = start + label.length + 1;
+  const token = `@${label}`;
+  const inserted = after.startsWith(" ") ? token : `${token} `;
+  const mentionEnd = start + token.length;
   const bindings = replaceBindings(prevBindings, { start, end }, inserted.length - (end - start), [
     { start, end: mentionEnd, label, threadId: candidate.id },
   ]);
