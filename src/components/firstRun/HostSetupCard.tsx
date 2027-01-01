@@ -7,7 +7,7 @@ import Mic from "@lucide/solid/icons/mic";
 import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
 import Server from "@lucide/solid/icons/server";
 import { useBootGate } from "../../lib/bootBarrier";
-import { primaryHostConfig } from "../../lib/daemon/hostConfigStore";
+import { primaryHostConfig, primaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -194,8 +194,12 @@ export default function HostSetupCard(
   const access = getRemoteAccessStore();
   const voice = getVoiceConfigStore();
   const onMounted = createMemo(() => props.onMounted);
+  const hostConfigSettled = () => {
+    const store = primaryHostConfigStore();
+    return !store || store.loaded() || Boolean(store.error());
+  };
   const settled = createMemo(
-    () => Boolean(access.status() || access.loadError()) && voice.loaded(),
+    () => Boolean(access.status() || access.loadError()) && voice.loaded() && hostConfigSettled(),
   );
 
   useBootGate("host-setup", () => props.needsProject || settled());

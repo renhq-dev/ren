@@ -37,10 +37,18 @@ export interface NewThreadSettingsSource extends DraftOptionsTarget {
   onOptionsChange: (options: OptionValues | null) => void;
 }
 
+export interface UpcomingDraftSource {
+  draft: NewThreadSettingsSource;
+  client: RoutedRenDaemonClient | null;
+  hostId: string | null;
+  clientEpoch: number;
+}
+
 export function createComposerSettings(input: {
   thread: Accessor<RenAgent | null>;
   threadId: Accessor<string | null>;
   draft: Accessor<NewThreadSettingsSource | null>;
+  upcomingDraft?: Accessor<UpcomingDraftSource | null>;
   creating: Accessor<boolean>;
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
   profiles: Accessor<readonly Profile[]>;
@@ -195,11 +203,22 @@ export function createComposerSettings(input: {
   };
 
   const draftOptions = createDraftOptions({
-    client: input.client,
-    clientEpoch: input.clientEpoch,
-    hostId: input.hostId,
+    client: () => {
+      const upcoming = input.upcomingDraft?.();
+      return upcoming ? upcoming.client : input.client();
+    },
+    clientEpoch: () => {
+      const upcoming = input.upcomingDraft?.();
+      return upcoming ? upcoming.clientEpoch : input.clientEpoch();
+    },
+    hostId: () => {
+      const upcoming = input.upcomingDraft?.();
+      return upcoming ? upcoming.hostId : input.hostId();
+    },
     connState: input.connState,
     target: () => {
+      const upcoming = input.upcomingDraft?.();
+      if (upcoming) return upcoming.draft;
       const draft = input.draft();
       if (draft) return draft;
       const thread = input.thread();
@@ -211,7 +230,7 @@ export function createComposerSettings(input: {
     },
     fallbackHasOptions: () => liveHarnessOptions().length > 0,
     onOptionsChange: (options) => {
-      const draft = input.draft();
+      const draft = input.upcomingDraft?.()?.draft ?? input.draft();
       if (draft) draft.onOptionsChange(options);
       else patchPendingHarnessSwitch({ providerOptions: options, carriesOptions: false });
     },
@@ -219,7 +238,12 @@ export function createComposerSettings(input: {
 
   const usesDraftOptions = () =>
     Boolean(input.draft() || pendingHarnessSwitch() || input.creating());
-  const harnessOptions = () => (usesDraftOptions() ? draftOptions.options() : liveHarnessOptions());
+  const harnessOptions = () =>
+    usesDraftOptions()
+      ? input.draft() || !input.upcomingDraft?.()
+        ? draftOptions.options()
+        : []
+      : liveHarnessOptions();
   const optionsError = () => {
     const error = usesDraftOptions() ? draftOptions.error() : null;
     return error && t("composer.error.loadOptions", { error });
@@ -227,6 +251,9 @@ export function createComposerSettings(input: {
   const optionDefaults = () => (usesDraftOptions() ? draftOptions.defaults() : null);
   const optionsPending = () => usesDraftOptions() && !draftOptions.ready();
   const optionsSettled = () => !usesDraftOptions() || draftOptions.settled();
+  const draftOptionsSettled = createMemo(() =>
+    input.upcomingDraft?.() ? draftOptions.settled() : true,
+  );
   const optionsReserving = () => usesDraftOptions() && draftOptions.reserving();
   const optionValues = (): OptionValues | null => {
     const draft = input.draft();
@@ -433,6 +460,7 @@ export function createComposerSettings(input: {
     optionDefaults,
     optionsPending,
     optionsSettled,
+    draftOptionsSettled,
     optionsReserving,
     optionValues,
     dismissOptionsError: draftOptions.dismissError,

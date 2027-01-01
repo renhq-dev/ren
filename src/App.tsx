@@ -333,6 +333,14 @@ export default function App() {
       },
     },
     {
+      id: "host-config",
+      ready: () => {
+        if (!daemon.getClientForHost(null)) return true;
+        const store = primaryHostConfigStore();
+        return Boolean(store && (store.loaded() || store.error()));
+      },
+    },
+    {
       id: "voice",
       ready: () => !canDictate() || getVoiceConfigStore().loaded(),
     },
@@ -377,6 +385,22 @@ export default function App() {
   const readyThreadId = createMemo(() => readyThread()?.id);
   const activityThreadId = () => readyThreadId() ?? null;
 
+  const draftReady = createMemo(() => {
+    if (!newThread.newThreadOpen()) return true;
+    if (!newThread.defaultProjectSettled()) return false;
+    const remoteHost = newThread.newThreadHostId();
+    const hostOnline = remoteHost
+      ? newThread.draftHostOnline()
+      : daemon.connState() === "connected";
+    if (!hostOnline) return true;
+    const catalogReady = remoteHost
+      ? newThread.hostScope.remoteCatalogLoaded()
+      : harnessCatalog.loaded();
+    if (!catalogReady) return false;
+    if (newThread.hostScope.catalog().length === 0) return true;
+    return mainStage()?.draftOptionsSettled() ?? true;
+  });
+
   const stage = createStageSwitch({
     newThreadOpen: newThread.newThreadOpen,
     selectedId: daemon.selectedId,
@@ -387,6 +411,7 @@ export default function App() {
     turnActive: () => isTurnActive(selectedThread()?.status),
     settled: () => rightSidebarState.settled(),
     isCachedReady: (threadId, page) => areTimelineRowsWarm(cachedPage(page).visible, threadId),
+    draftReady,
   });
   stageSwitch = stage;
   const draftPresented = createMemo(() => stage.presented().kind === "draft");

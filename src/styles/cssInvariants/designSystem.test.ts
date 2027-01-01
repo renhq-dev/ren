@@ -534,7 +534,6 @@ function findBackdropFilterOwnerOffenders(
 const FADE_IN_ENTRANCE_ALLOWLIST = new Set([
   "src/components/composer/Composer.module.css .dictationCaret",
   "src/components/composer/Composer.module.css .ghostLayer",
-  "src/components/firstRun/HostSetupCard.module.css .card",
   'src/components/timeline/FilePreviewView.module.css .content[data-reveal="fade"]',
   'src/components/timeline/FilePreviewView.module.css .video[data-reveal="fade"]',
   "src/components/ui/DialogFooter.module.css .confirm",

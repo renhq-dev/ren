@@ -2464,10 +2464,10 @@ describe("design system TSX contracts", () => {
     const CEILINGS = {
       rawButtons: 1,
       keyedRemounts: 40,
-      allowlistEntries: 39,
+      allowlistEntries: 38,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
-        FADE_IN_ENTRANCE_ALLOWLIST: 12,
+        FADE_IN_ENTRANCE_ALLOWLIST: 11,
         RADIUS_FULL_BADGE_ALLOWLIST: 7,
         OUTLINE_NONE_SHELL_ALLOWLIST: 4,
         STATIC_DOT_ALLOWLIST: 4,

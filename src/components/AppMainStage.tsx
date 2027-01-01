@@ -42,6 +42,7 @@ export interface AppMainStageHandle {
   timelineAtBottom: Accessor<boolean>;
   searchOpen: Accessor<boolean>;
   offlinePaneOpen: Accessor<boolean>;
+  draftOptionsSettled: Accessor<boolean>;
 }
 
 interface AppMainStageProps {
@@ -64,7 +65,7 @@ export function AppMainStage(props: AppMainStageProps) {
     equals: (a, b) => a === b || (a !== null && b !== null && a.top === b.top && a.lift === b.lift),
   });
   let exitCanvas: (() => void) | null = null;
-  let composer: ComposerHandle | null = null;
+  const [composer, setComposer] = createSignal<ComposerHandle | null>(null);
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
   const forwardTimelineWheel = () => timeline()?.forwardWheel ?? null;
   const latestReply = createMemo<LatestReply | null>(() => timeline()?.latestReply() ?? null);
@@ -160,6 +161,20 @@ export function AppMainStage(props: AppMainStageProps) {
       clientEpoch: app.threadScope.epoch(),
     };
   });
+  const upcomingDraft = createMemo(() => {
+    if (!app.newThread.newThreadOpen()) return null;
+    const draft = app.newThread.composerDraft();
+    if (!draft) return null;
+    return {
+      draft,
+      client: app.newThread.hostScope.client(),
+      hostId: app.newThread.hostScope.hostId(),
+      clientEpoch: app.newThread.hostScope.epoch(),
+    };
+  });
+  const presentedDraft = createMemo(() =>
+    app.draftPresented() ? app.newThread.composerDraft() : null,
+  );
   const composerReply = app.stage.createHeld(latestReply);
   const timelineMounted = createMemo(
     () => !app.draftPresented() || app.stage.target().kind === "thread",
@@ -245,20 +260,23 @@ export function AppMainStage(props: AppMainStageProps) {
       findInThread,
       armLaunch: () => {
         exitCanvas?.();
-        composer?.armLaunchGlide();
+        composer()?.armLaunchGlide();
       },
-      toggleDictation: () => composer?.toggleDictation(),
-      stopThread: (id) => composer?.stopThread(id) ?? Promise.resolve(),
-      sendText: (threadId, text) =>
-        composer
-          ? composer.sendText(threadId, text)
-          : Promise.reject(new Error(t("chrome.errors.notConnected"))),
-      canAppendDraft: (threadId, text) => composer?.canAppendDraft(threadId, text) ?? false,
-      appendDraft: (threadId, text) => composer?.appendDraft(threadId, text) ?? false,
+      toggleDictation: () => composer()?.toggleDictation(),
+      stopThread: (id) => composer()?.stopThread(id) ?? Promise.resolve(),
+      sendText: (threadId, text) => {
+        const current = composer();
+        return current
+          ? current.sendText(threadId, text)
+          : Promise.reject(new Error(t("chrome.errors.notConnected")));
+      },
+      canAppendDraft: (threadId, text) => composer()?.canAppendDraft(threadId, text) ?? false,
+      appendDraft: (threadId, text) => composer()?.appendDraft(threadId, text) ?? false,
       hasTimelineNotice,
       timelineAtBottom: () => timeline()?.atBottom() ?? false,
       searchOpen: () => searchPresence.mounted(),
       offlinePaneOpen: () => timeline()?.offlinePaneOpen() ?? false,
+      draftOptionsSettled: () => composer()?.draftOptionsSettled() ?? true,
     });
     return () => props.handleRef(null);
   });
@@ -391,7 +409,7 @@ export function AppMainStage(props: AppMainStageProps) {
                     offstage={app.draftPresented()}
                     optimistic={app.optimistic}
                     onReadyChange={(id) => app.onReadyTimelineChange(id)}
-                    onBeforeCachedWrite={() => composer?.flushHeight()}
+                    onBeforeCachedWrite={() => composer()?.flushHeight()}
                     isMobile={app.layout.isMobile()}
                     refresh={app.timelineRefresh()}
                     historyDiverged={app.divergedIds().has(app.daemon.selectedId() ?? "")}
@@ -399,7 +417,7 @@ export function AppMainStage(props: AppMainStageProps) {
                       app.setDiverged(app.daemon.selectedId() ?? "", false)
                     }
                     onRewind={app.daemon.rewindThread}
-                    onRewound={(threadId, message) => composer?.restoreMessage(threadId, message)}
+                    onRewound={(threadId, message) => composer()?.restoreMessage(threadId, message)}
                     onReview={
                       app.readyThreadId() === app.daemon.selectedId() && app.locationGit.hasGit()
                         ? app.locationGit.reviewChanges
@@ -439,7 +457,8 @@ export function AppMainStage(props: AppMainStageProps) {
                 creating={composerCreating()}
                 held={app.stage.holding()}
                 upcoming={upcomingThread()}
-                newThread={app.newThread.composerDraft()}
+                upcomingDraft={upcomingDraft()}
+                newThread={presentedDraft()}
                 harnessCatalog={app.composerScope().catalog()}
                 alternateAccounts={app.composerScope().alternateAccounts()}
                 profiles={app.composerScope().profiles()}
@@ -450,7 +469,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 noHarnesses={composerNoHarnesses()}
                 onHeightChange={setComposerHeight}
                 centerAnchor={composerAnchor()}
-                handleRef={(handle) => (composer = handle)}
+                handleRef={setComposer}
                 readSentPrompts={(id, index) => timeline()?.readSentPrompts(id, index) ?? null}
                 skillCache={app.skillCache}
                 onEngage={app.attention.markThreadRead}

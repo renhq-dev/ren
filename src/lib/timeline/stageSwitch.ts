@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, untrack, type Accessor } from "
 import { readCachedTimeline, type CachedTimeline } from "./timelineCache";
 
 export const STAGE_SETTLE_MS = 150;
+export const DRAFT_STAGE_SETTLE_MS = 500;
 
 type Stage =
   | { kind: "none" | "draft"; threadId: null }
@@ -35,6 +36,7 @@ interface StageSwitchOptions {
   hasBooted: Accessor<boolean>;
   reachable: Accessor<boolean>;
   settled: Accessor<boolean>;
+  draftReady?: Accessor<boolean>;
   turnActive?: Accessor<boolean>;
   isCachedReady?: (threadId: string, page: CachedTimeline) => boolean;
 }
@@ -63,12 +65,13 @@ export function createStageSwitch(options: StageSwitchOptions) {
 
   const [committed, setCommitted] = createSignal<StageState | null>(null);
   const [timedOut, setTimedOut] = createSignal<StageState | null>(null);
+  const draftSettled = createMemo(() => options.draftReady?.() ?? true);
 
   const switchesAtOnce = (next: Stage, { target: from, presented }: StageState) =>
-    next.kind !== "thread" ||
+    (next.kind !== "thread" && (next.kind !== "draft" || draftSettled())) ||
     presented.kind === "none" ||
     !options.hasBooted() ||
-    !options.reachable() ||
+    (next.kind === "thread" && !options.reachable()) ||
     (presented.kind === "pending" &&
       (options.sentThreadId() === next.threadId ||
         (from.threadId === presented.threadId && !options.isPending(presented.threadId))));
@@ -77,6 +80,8 @@ export function createStageSwitch(options: StageSwitchOptions) {
     (prev = { target: EMPTY_STAGE, presented: EMPTY_STAGE, mode: null }) => {
       const next = target();
       const { presented } = prev;
+      const done = committed();
+      const expired = timedOut();
       if (next.threadId !== null && next.threadId === presented.threadId) {
         if (prev.target === next) return prev;
         const returned =
@@ -84,7 +89,14 @@ export function createStageSwitch(options: StageSwitchOptions) {
         return { target: next, presented: next, mode: returned ? "return" : null };
       }
       if (prev.target === next && prev.mode === null) return prev;
-      if (committed() === prev || switchesAtOnce(next, prev)) {
+      if (
+        done === prev ||
+        (prev.mode === "switch" &&
+          prev.target.kind === "draft" &&
+          next.kind === "draft" &&
+          (draftSettled() || expired === prev)) ||
+        switchesAtOnce(next, prev)
+      ) {
         return { target: next, presented: next, mode: null };
       }
       if (prev.target !== next && next.threadId && options.turnActive) {
@@ -112,7 +124,9 @@ export function createStageSwitch(options: StageSwitchOptions) {
   const holding = createMemo(() => state().mode === "switch");
   const released = createMemo<StageState | null>((prev) => {
     const current = state();
-    return current.mode === null || prev === current || options.settled() ? current : null;
+    if (current.mode === null || prev === current) return current;
+    if (current.target.kind === "draft") return draftSettled() ? current : null;
+    return options.settled() ? current : null;
   });
   const open = createMemo(() => released() === state() || timedOut() === state());
   const held = createMemo(() => holding() || (state().mode === "return" && !open()));
@@ -124,7 +138,8 @@ export function createStageSwitch(options: StageSwitchOptions) {
     () => (released() ? null : state()),
     (waitingFor) => {
       if (!waitingFor) return undefined;
-      const timer = setTimeout(() => setTimedOut(waitingFor), STAGE_SETTLE_MS);
+      const delay = waitingFor.target.kind === "draft" ? DRAFT_STAGE_SETTLE_MS : STAGE_SETTLE_MS;
+      const timer = setTimeout(() => setTimedOut(waitingFor), delay);
       return () => clearTimeout(timer);
     },
   );

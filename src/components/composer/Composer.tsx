@@ -17,6 +17,7 @@ import {
 import {
   createComposerSettings,
   type NewThreadSettingsSource,
+  type UpcomingDraftSource,
 } from "../../lib/composer/composerSettings";
 import { bindConfirmedSendReconciliation } from "../../lib/composer/composerInputLifecycle";
 import { ignoreHeldKey, isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -92,6 +93,7 @@ export interface ComposerHandle {
   appendDraft: (threadId: string, text: string) => boolean;
   armLaunchGlide: () => void;
   flushHeight: () => void;
+  draftOptionsSettled: () => boolean;
 }
 
 export interface ComposerProps {
@@ -112,6 +114,7 @@ export interface ComposerProps {
   creating: boolean;
   held?: boolean | undefined;
   upcoming?: ThreadQueueSource | null;
+  upcomingDraft?: UpcomingDraftSource | null | undefined;
   newThread: ComposerNewThreadConfig | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly AlternateAccount[];
@@ -233,6 +236,7 @@ export function Composer(props: ComposerProps) {
     thread,
     threadId,
     draft: newThread,
+    upcomingDraft: () => props.upcomingDraft ?? null,
     creating: isCreating,
     catalog: () => props.harnessCatalog,
     profiles: () => props.profiles,
@@ -591,6 +595,7 @@ export function Composer(props: ComposerProps) {
       appendDraft,
       armLaunchGlide: dock.armLaunchGlide,
       flushHeight: dock.flushHeight,
+      draftOptionsSettled: settings.draftOptionsSettled,
     }),
   );
   onCleanup(() => props.handleRef?.(null));

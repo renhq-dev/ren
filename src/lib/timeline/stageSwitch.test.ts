@@ -2,7 +2,7 @@ import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
-import { createStageSwitch, STAGE_SETTLE_MS } from "./stageSwitch";
+import { createStageSwitch, DRAFT_STAGE_SETTLE_MS, STAGE_SETTLE_MS } from "./stageSwitch";
 import { cacheTimeline } from "./timelineCache";
 import type { RawTimelinePageResult, TimelinePageFetchOptions } from "./timeline";
 import { createTimelineSession } from "./timelineSession";
@@ -24,6 +24,7 @@ function scene(start: string | null = "a") {
     const [hasBooted, setHasBooted] = createSignal(true);
     const [offline, setOffline] = createSignal<readonly string[]>([]);
     const [cold, setCold] = createSignal<readonly string[]>([]);
+    const [draftReady, setDraftReady] = createSignal(true);
     const [slot, setSlot] = createSignal(start);
     const stage = createStageSwitch({
       newThreadOpen: draftOpen,
@@ -33,6 +34,7 @@ function scene(start: string | null = "a") {
       hasBooted,
       reachable: () => !offline().includes(selectedId() ?? ""),
       settled: () => !cold().includes(selectedId() ?? ""),
+      draftReady,
     });
     const shownSlot = stage.createHeld(slot);
     const go = (id: string | null) => {
@@ -64,6 +66,7 @@ function scene(start: string | null = "a") {
       setHasBooted,
       setOffline,
       setCold,
+      setDraftReady,
     };
   });
 }
@@ -308,6 +311,44 @@ describe("createStageSwitch", () => {
     expect([held.alpha(), held.beta()]).toEqual(["a1", 1]);
     s.load("b");
     expect([held.alpha(), held.beta()]).toEqual(["b1", 2]);
+  });
+
+  it("holds thread-to-draft switches until draftReady settles or times out, and flips immediately when ready", () => {
+    const s = scene("a");
+    s.setDraftReady(false);
+    flushSync();
+
+    s.setDraftOpen(true);
+    flushSync();
+    expect([s.shown(), s.stage.holding()]).toEqual(["thread:a", true]);
+
+    vi.advanceTimersByTime(DRAFT_STAGE_SETTLE_MS - 1);
+    flushSync();
+    expect([s.shown(), s.stage.holding()]).toEqual(["thread:a", true]);
+
+    s.setDraftReady(true);
+    flushSync();
+    expect([s.shown(), s.stage.holding()]).toEqual(["draft", false]);
+
+    s.go("b");
+    s.load("b");
+    expect(s.shown()).toBe("thread:b");
+
+    s.setDraftOpen(true);
+    flushSync();
+    expect([s.shown(), s.stage.holding()]).toEqual(["draft", false]);
+
+    s.go("b");
+    s.load("b");
+    s.setDraftReady(false);
+    flushSync();
+    s.setDraftOpen(true);
+    flushSync();
+    expect([s.shown(), s.stage.holding()]).toEqual(["thread:b", true]);
+
+    vi.advanceTimersByTime(DRAFT_STAGE_SETTLE_MS);
+    flushSync();
+    expect([s.shown(), s.stage.holding()]).toEqual(["draft", false]);
   });
 
   it("prevents cross-thread leakage with timelineSession, honors draft/none exits, keeps behind lock sticky until tail refetch succeeds, and leaks zero subscriptions", async () => {

@@ -1,15 +1,22 @@
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BootBarrierContext, createBootBarrier } from "../../lib/bootBarrier";
+import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
+import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
+import { DEFAULT_VOICE_CONFIG_VIEW } from "../../lib/voice/voiceConfig";
+import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
 import { must } from "../../test/assert";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
-import { HostSetupCardView } from "./HostSetupCard";
+import HostSetupCard, { HostSetupCardView } from "./HostSetupCard";
 
 let dispose: (() => void) | null = null;
 afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  setPrimaryHostConfigStore(null);
+  vi.restoreAllMocks();
 });
 
 const mount = (initial: readonly HostSetupStep[]) => {
@@ -70,5 +77,94 @@ describe("HostSetupCard", () => {
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: true }]);
     flushSync();
     expect(root.querySelector("section")).toBeNull();
+  });
+
+  it("holds its boot gate until primaryHostConfigStore settles before computing dictation steps", async () => {
+    const configDeferred = Promise.withResolvers<{
+      config: { features: { dictation: { enabled: boolean } } };
+    }>();
+    const hostConfig = createHostConfigStore({
+      config: {
+        get: () => configDeferred.promise as never,
+        patch: vi.fn() as never,
+      },
+    });
+    setPrimaryHostConfigStore(hostConfig);
+    void hostConfig.refresh().catch(() => {});
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/remote-access")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              state: "active",
+              signedOut: false,
+              dnsName: "studio.ts.net",
+              url: "https://studio.ts.net",
+              servePort: 5173,
+              conflict: null,
+              exposure: "tailnet",
+              port: 5173,
+              command: null,
+              canManage: true,
+              serverMode: "service",
+              serviceInstalled: true,
+              serviceCommand: null,
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            },
+          ),
+        );
+      }
+      if (url.includes("/api/voice-config")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(DEFAULT_VOICE_CONFIG_VIEW), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${url}`));
+    });
+
+    void getVoiceConfigStore().load();
+    const barrier = createBootBarrier(() => true);
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <BootBarrierContext value={barrier}>
+          <HostSetupCard
+            needsProject={false}
+            hostLabel="studio"
+            harnessLabel="Claude"
+            onAddProject={vi.fn()}
+            onOpen={vi.fn()}
+            onDismiss={vi.fn()}
+          />
+        </BootBarrierContext>
+      ),
+      root,
+    );
+
+    await vi.waitFor(() => {
+      expect(getRemoteAccessStore().status()).not.toBeNull();
+      expect(getVoiceConfigStore().loaded()).toBe(true);
+    });
+    flushSync();
+
+    expect(barrier.settled()).toBe(false);
+    expect(barrier.pending()).toContain("host-setup");
+    expect(root.querySelector("section")).toBeNull();
+
+    configDeferred.resolve({ config: { features: { dictation: { enabled: false } } } });
+    await vi.waitFor(() => expect(hostConfig.loaded()).toBe(true));
+    flushSync();
+
+    expect(barrier.settled()).toBe(true);
+    expect(root.querySelector("section")).not.toBeNull();
   });
 });

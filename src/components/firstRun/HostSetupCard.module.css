@@ -1,6 +1,5 @@
 .card {
   max-width: 480px;
-  animation: global(ren-fade-in) var(--dur-popover) var(--ease-out);
 }
 
 .done {
