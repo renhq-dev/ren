@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../i18n/runtime";
 import type { BundleManifest } from "../platform/bundleManifest";
 import { WHATS_NEW_SEEN_VERSION_KEY, type ReleaseMetadata } from "../platform/changelog";
+import * as devServer from "../platform/devServer";
 import { createAppUpdateLifecycle } from "./appUpdateLifecycle";
 
 const CURRENT: BundleManifest = {
@@ -33,36 +34,101 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+function setup({
+  settingsOpen = false,
+  trigger = null,
+}: { settingsOpen?: boolean; trigger?: HTMLElement | null } = {}) {
+  const openOverlay = vi.fn();
+  const closeMobileLeftSidebar = vi.fn();
+  const openSettings = vi.fn();
+  const openLeftSidebar = vi.fn();
+  const lifecycle = createRoot((stop) => {
+    dispose = stop;
+    return createAppUpdateLifecycle({
+      current: CURRENT,
+      version: "0.3.0",
+      whatsNew: META,
+      autoCheck: false,
+      connState: () => "connected",
+      layout: {
+        isMobile: () => false,
+        main: () => undefined,
+        closeMobileLeftSidebar,
+        openLeftSidebar,
+      },
+      overlays: {
+        openWhatsNew: openOverlay,
+        whatsNewReturnFocus: () => trigger,
+      },
+      settings: {
+        open: () => settingsOpen,
+        openSettings,
+        close: () => {},
+      },
+    });
+  });
+
+  return { lifecycle, openOverlay, closeMobileLeftSidebar, openSettings, openLeftSidebar };
+}
+
 describe("createAppUpdateLifecycle", () => {
+  describe("Quick Switcher update checks", () => {
+    async function check({
+      manifest = CURRENT,
+      latestVersion = "0.4.0",
+      settingsOpen = false,
+    } = {}) {
+      vi.spyOn(devServer, "isLoopbackHost").mockReturnValue(false);
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
+        Response.json(
+          typeof url === "string" && url.includes("release-check")
+            ? { latestVersion, checkedAt: 1 }
+            : manifest,
+        ),
+      );
+      const { lifecycle, openSettings, openLeftSidebar } = setup({ settingsOpen });
+
+      lifecycle.checkForUpdates(true);
+      flush();
+      expect(openLeftSidebar).toHaveBeenCalledOnce();
+      expect(lifecycle.manualUpdateCheck.feedback().kind).toBe("checking");
+      await vi.waitFor(() =>
+        expect(lifecycle.manualUpdateCheck.feedback().kind).not.toBe("checking"),
+      );
+      return { ...lifecycle, openSettings };
+    }
+
+    it("opens Hosts for a remote host update alone", async () => {
+      const { openSettings } = await check();
+      expect(openSettings).toHaveBeenCalledExactlyOnceWith("hosts");
+    });
+
+    it("keeps a sidebar notice visible even with a remote host update", async () => {
+      const { appUpdates, openSettings } = await check({
+        manifest: { ...CURRENT, bundleId: "new" },
+      });
+      expect(appUpdates.notice()).toBe("update-ready");
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
+    it("leaves up-to-date feedback in the sidebar", async () => {
+      const { manualUpdateCheck, openSettings } = await check({
+        latestVersion: CURRENT.appVersion,
+      });
+      expect(manualUpdateCheck.feedback().kind).toBe("up-to-date");
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
+    it("preserves the current Settings tab when Settings is open", async () => {
+      const { appUpdates, openSettings } = await check({ settingsOpen: true });
+      expect(appUpdates.remoteHostUpdate()).toBe(true);
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+  });
+
   it("marks post-update notes seen via markWhatsNewViewed without opening standalone WhatsNewDialog", () => {
     localStorage.setItem(WHATS_NEW_SEEN_VERSION_KEY, "0.2.0");
-    const openOverlay = vi.fn();
-    const closeMobileLeftSidebar = vi.fn();
-
-    const lifecycle = createRoot((stop) => {
-      dispose = stop;
-      return createAppUpdateLifecycle({
-        current: CURRENT,
-        version: "0.3.0",
-        whatsNew: META,
-        autoCheck: false,
-        connState: () => "connected",
-        layout: {
-          isMobile: () => false,
-          main: () => undefined,
-          closeMobileLeftSidebar,
-          openLeftSidebar: () => {},
-        },
-        overlays: {
-          openWhatsNew: openOverlay,
-          whatsNewReturnFocus: () => null,
-        },
-        settings: {
-          open: () => true,
-          close: () => {},
-        },
-      });
-    });
+    const { lifecycle, openOverlay, closeMobileLeftSidebar } = setup({ settingsOpen: true });
 
     expect(lifecycle.postUpdateNotes()).toEqual(META);
 
@@ -76,34 +142,8 @@ describe("createAppUpdateLifecycle", () => {
 
   it("defers marking seen until display on openWhatsNew while explicit dismissPostUpdate marks seen immediately", async () => {
     localStorage.setItem(WHATS_NEW_SEEN_VERSION_KEY, "0.2.0");
-    const openOverlay = vi.fn();
-    const closeMobileLeftSidebar = vi.fn();
     const trigger = document.createElement("button");
-
-    const lifecycle = createRoot((stop) => {
-      dispose = stop;
-      return createAppUpdateLifecycle({
-        current: CURRENT,
-        version: "0.3.0",
-        whatsNew: META,
-        autoCheck: false,
-        connState: () => "connected",
-        layout: {
-          isMobile: () => false,
-          main: () => undefined,
-          closeMobileLeftSidebar,
-          openLeftSidebar: () => {},
-        },
-        overlays: {
-          openWhatsNew: openOverlay,
-          whatsNewReturnFocus: () => trigger,
-        },
-        settings: {
-          open: () => false,
-          close: () => {},
-        },
-      });
-    });
+    const { lifecycle, openOverlay, closeMobileLeftSidebar } = setup({ trigger });
 
     expect(lifecycle.postUpdateNotes()).toEqual(META);
 

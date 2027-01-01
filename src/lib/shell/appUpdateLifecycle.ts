@@ -33,6 +33,7 @@ interface AppUpdateLifecycleOptions {
   };
   settings: {
     open: Accessor<boolean>;
+    openSettings: (tab: "hosts") => void;
     close: () => void;
   };
 }
@@ -95,7 +96,16 @@ export function createAppUpdateLifecycle(options: AppUpdateLifecycleOptions) {
 
   const checkForUpdates = (openSidebar = false) => {
     if (openSidebar) layout.openLeftSidebar();
-    void manualUpdateCheck.run();
+    void manualUpdateCheck.run().then((outcome) => {
+      if (
+        outcome === "offered" &&
+        !appUpdates.notice() &&
+        appUpdates.remoteHostUpdate() &&
+        !settings.open()
+      ) {
+        settings.openSettings("hosts");
+      }
+    });
   };
 
   const showUpdateInSidebar = () => {
