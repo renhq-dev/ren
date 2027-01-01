@@ -66,7 +66,6 @@
   "ui.folderMenu.newFolderInputLabel": "Nom du nouveau dossier",
   "ui.folderMenu.newFolderPlaceholder": "Nom du dossier…",
   "ui.folderMenu.newFolderTitle": "Nouveau dossier",
-  "ui.imageError.clickToRetry": "Cliquer pour réessayer",
   "ui.imageError.loadFailed": "Impossible de charger l’image",
   "ui.imageError.retryAria": "Réessayer de charger l’image",
   "ui.locationForm.action.add": "Ajouter",

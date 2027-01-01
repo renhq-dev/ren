@@ -178,6 +178,8 @@ export function UsageMenu(props: UsageMenuProps) {
     return sidebarApiKeyEntries().filter((entry) => !listed.has(entry.reportId));
   });
   const apiKeyNote = createMemo(() => formatSidebarApiKeyNote(sidebarApiKeyEntries()));
+  const hasSummary = createMemo(() => sidebarSources().length > 0 || unlistedApiKeys().length > 0);
+  const refreshFailed = createMemo(() => sidebarSources().some((source) => source.hasError));
   const triggerTooltip = createMemo(() =>
     formatSidebarUsageTooltip(sidebarSources(), apiKeyNote()),
   );
@@ -298,11 +300,14 @@ export function UsageMenu(props: UsageMenuProps) {
         aria-controls={open() ? (props.isMobile ? sheetId : popoverId) : undefined}
         aria-haspopup="dialog"
         aria-label={triggerTooltip()}
-        data-tooltip={t("sidebar.usage.detailsTooltip")}
-        data-tooltip-detail={apiKeyNote() ?? undefined}
+        data-tooltip={hasSummary() ? t("sidebar.usage.detailsTooltip") : undefined}
+        data-tooltip-detail={
+          refreshFailed() ? t("sidebar.usage.refreshFailed") : (apiKeyNote() ?? undefined)
+        }
+        data-tooltip-tone={refreshFailed() ? "danger" : undefined}
       >
         <Show
-          when={sidebarSources().length > 0 || unlistedApiKeys().length > 0}
+          when={hasSummary()}
           fallback={
             <span class={styles.entryRow}>
               <Gauge size={15} strokeWidth={1.85} class={styles.triggerFallbackIcon ?? ""} />

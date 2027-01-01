@@ -535,7 +535,8 @@ export function ButtonsSection() {
                     icon
                     tone={tone}
                     aria-label={tone === "accent" ? "Options active" : "Permissions unresolved"}
-                    data-tooltip={tone === "accent" ? "Options active" : "Permissions unresolved"}
+                    data-tooltip={tone === "accent" ? "Options" : "Permissions"}
+                    data-tooltip-detail={tone === "accent" ? "Active" : "Unresolved"}
                   >
                     <Show
                       when={tone === "accent"}
@@ -709,7 +710,11 @@ export function ButtonsSection() {
             <Button variant="secondary" size="sm">
               Action button
             </Button>
-            <CopyButton text="pnpm run verify" label="Copy verify command" />
+            <CopyButton
+              text="pnpm run verify"
+              label="Copy verify command"
+              data-tooltip="Copy command"
+            />
             <Switch
               checked={switches().focusSwitch}
               onChange={flip("focusSwitch")}

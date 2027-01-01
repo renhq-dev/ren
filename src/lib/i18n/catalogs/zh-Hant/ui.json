@@ -62,7 +62,6 @@
   "ui.folderMenu.newFolderInputLabel": "新資料夾名稱",
   "ui.folderMenu.newFolderPlaceholder": "資料夾名稱…",
   "ui.folderMenu.newFolderTitle": "新增資料夾",
-  "ui.imageError.clickToRetry": "按一下以重試",
   "ui.imageError.loadFailed": "無法載入圖片",
   "ui.imageError.retryAria": "重試載入圖片",
   "ui.locationForm.action.add": "新增",

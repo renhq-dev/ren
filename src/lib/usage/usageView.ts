@@ -7,7 +7,6 @@ import {
   resolveParentHarness,
   type HarnessBrand,
 } from "../harnesses/models";
-import { t } from "../i18n/runtime";
 import { resolveUsageSectionIdentity, type UsageAccountRef } from "./usageIdentity";
 import { isAntigravitySource, resolveUsageHarnessId } from "./usagePrefs";
 import type { UsageReportEntry } from "./usageReconcile";
@@ -19,11 +18,6 @@ export interface UnresolvedUsageIdentity {
   accountBadge: string | null;
   hostLabel: string | null;
   accessibleLabel: string;
-}
-
-interface UsageCardHeaderTooltip {
-  tooltip: string | undefined;
-  detail: string | undefined;
 }
 
 export interface UsageDragGhostModel {
@@ -89,26 +83,6 @@ export function resolveUsageApiKeyKind(
     return "claude";
   }
   return null;
-}
-
-export function resolveUsageCardHeaderTooltip(options: {
-  editing: boolean;
-  hasSingleWindow: boolean;
-  planLabel: string | undefined;
-  staleAge: string | null;
-}): UsageCardHeaderTooltip {
-  if (options.editing) return { tooltip: undefined, detail: undefined };
-  const updated = options.staleAge ? t("usage.updated.age", { age: options.staleAge }) : undefined;
-  if (options.hasSingleWindow) {
-    return {
-      tooltip: options.planLabel ?? updated,
-      detail: options.planLabel && updated ? updated : undefined,
-    };
-  }
-  return {
-    tooltip: options.planLabel && updated ? updated : undefined,
-    detail: undefined,
-  };
 }
 
 export function resolveUsageDragGhost(

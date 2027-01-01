@@ -74,6 +74,5 @@
       "other": "{count} 個執行器無使用量資料"
     }
   },
-  "usage.updated.age": "更新於 {age}",
   "usage.updated.justNow": "剛剛"
 }

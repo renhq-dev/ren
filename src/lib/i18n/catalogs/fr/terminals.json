@@ -15,6 +15,7 @@
   "terminals.actions.stopping": "Arrêt en cours",
   "terminals.actions.toggleList": "Afficher ou masquer la liste des terminaux",
   "terminals.button.openAria": "Terminaux, ouverts",
+  "terminals.button.openDetail": "Ouverts",
   "terminals.canvas.hintDefault": "Appuyez sur Contrôle+Maj+Échap ou F6 pour sortir le focus du terminal, ou Contrôle+accent grave pour fermer.",
   "terminals.canvas.hintEscapeCloses": "Appuyez sur Contrôle+Maj+Échap ou F6 pour sortir le focus du terminal, ou Échap pour fermer.",
   "terminals.canvas.processExited": "Processus terminé",

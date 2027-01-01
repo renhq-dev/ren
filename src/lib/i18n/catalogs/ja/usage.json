@@ -74,6 +74,5 @@
       "other": "使用状況のないハーネス {count} 件"
     }
   },
-  "usage.updated.age": "{age} に更新",
   "usage.updated.justNow": "たった今"
 }

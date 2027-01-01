@@ -62,7 +62,6 @@
   "ui.folderMenu.newFolderInputLabel": "新しいフォルダ名",
   "ui.folderMenu.newFolderPlaceholder": "フォルダ名…",
   "ui.folderMenu.newFolderTitle": "新しいフォルダ",
-  "ui.imageError.clickToRetry": "クリックして再試行",
   "ui.imageError.loadFailed": "画像を読み込めませんでした",
   "ui.imageError.retryAria": "画像の読み込みを再試行",
   "ui.locationForm.action.add": "追加",

@@ -22,6 +22,7 @@ interface TopBarPopoverProps {
   align: "left" | "right";
   label: string;
   triggerLabel: string;
+  triggerDescription?: string | undefined;
   triggerTooltip: string;
   triggerTooltipDetail?: string | undefined;
   triggerTooltipTone?: "warn" | "danger" | undefined;
@@ -118,6 +119,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         aria-expanded={(props.expanded ?? props.open) ? "true" : "false"}
         aria-controls={props.open ? popoverId : undefined}
         aria-label={props.triggerLabel}
+        aria-description={props.triggerDescription}
         data-tooltip={props.triggerTooltip}
         data-tooltip-detail={props.triggerTooltipDetail}
         data-tooltip-tone={props.triggerTooltipTone}

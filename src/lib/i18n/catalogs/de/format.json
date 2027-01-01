@@ -22,7 +22,7 @@
   "format.git.note.renamedFrom": "Umbenannt von {path}",
   "format.git.note.tooLarge": "Diff zu groß zum Anzeigen",
   "format.git.note.whitespaceHidden": "Keine Zeilenänderungen bei ausgeblendeten Leerzeichen-Änderungen",
-  "format.git.view.changedSince": "Alle Änderungen seit {base}",
+  "format.git.view.changedSince": "Änderungen seit {base}",
   "format.git.view.commits": "Commits",
   "format.git.view.uncommitted": "Uncommittet",
   "format.git.view.vsBase": "vs {base}",

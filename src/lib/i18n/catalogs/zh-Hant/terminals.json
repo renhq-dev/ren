@@ -15,6 +15,7 @@
   "terminals.actions.stopping": "正在停止",
   "terminals.actions.toggleList": "切換終端機清單",
   "terminals.button.openAria": "終端機，已開啟",
+  "terminals.button.openDetail": "已開啟",
   "terminals.canvas.hintDefault": "按 Control+Shift+Escape 或 F6 將焦點移出終端機，或按 Control+反引號關閉。",
   "terminals.canvas.hintEscapeCloses": "按 Control+Shift+Escape 或 F6 將焦點移出終端機，或按 Escape 關閉。",
   "terminals.canvas.processExited": "處理程序已結束",

@@ -80,13 +80,14 @@
   "sidebar.usage.openHarness": "執行器設定",
   "sidebar.usage.openHarnessAria": "開啟 {harness} 執行器",
   "sidebar.usage.pinLabel": "釘選 {label}",
-  "sidebar.usage.pinTooltip": "釘選至側邊欄",
+  "sidebar.usage.pinTooltip": "釘選至左側邊欄",
   "sidebar.usage.refresh": "重新整理",
   "sidebar.usage.refreshAria": "重新整理使用量",
+  "sidebar.usage.refreshFailed": "重新整理失敗",
   "sidebar.usage.showLabel": "顯示 {label}",
   "sidebar.usage.showTooltip": "在使用量中顯示",
   "sidebar.usage.spend": "花費",
   "sidebar.usage.title": "使用量",
-  "sidebar.usage.unpinTooltip": "從側邊欄取消釘選",
+  "sidebar.usage.unpinTooltip": "從左側邊欄取消釘選",
   "sidebar.usage.updatedAge": "更新於 {age}"
 }

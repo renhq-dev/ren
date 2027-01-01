@@ -24,6 +24,7 @@
   "terminals.actions.stopping": "Stopping",
   "terminals.actions.toggleList": "Toggle terminal list",
   "terminals.button.openAria": "Terminals, open",
+  "terminals.button.openDetail": "Open",
   "terminals.canvas.hintDefault": "Press Control+Shift+Escape or F6 to move focus out of the terminal, or Control+backtick to close.",
   "terminals.canvas.hintEscapeCloses": "Press Control+Shift+Escape or F6 to move focus out of the terminal, or Escape to close.",
   "terminals.canvas.processExited": "Process exited",

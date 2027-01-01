@@ -15,6 +15,7 @@
   "terminals.actions.stopping": "停止中",
   "terminals.actions.toggleList": "ターミナル一覧を切り替え",
   "terminals.button.openAria": "ターミナル、開いています",
+  "terminals.button.openDetail": "開いています",
   "terminals.canvas.hintDefault": "Control+Shift+Escape または F6 でターミナルからフォーカスを外し、Control+バッククォートで閉じます。",
   "terminals.canvas.hintEscapeCloses": "Control+Shift+Escape または F6 でターミナルからフォーカスを外し、Escape で閉じます。",
   "terminals.canvas.processExited": "プロセスが終了しました",

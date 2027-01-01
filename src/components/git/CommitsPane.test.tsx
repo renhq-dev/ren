@@ -88,6 +88,25 @@ const menuOption = (label: string) =>
   )!;
 
 describe("CommitsPane", () => {
+  it("keeps push status on the focusable row and the exact date in the selected commit", () => {
+    open([{ ...OWN, subject: "" }, BASE], false);
+    const local = commitRow(OWN);
+    local.focus();
+    expect(document.activeElement).toBe(local);
+    expect(local.dataset.tooltip).toBe(
+      local.querySelector("[role=img]")?.getAttribute("aria-label"),
+    );
+    expect(local.dataset.tooltipOverflowText).toBeTruthy();
+    expect(local.textContent).toContain(local.dataset.tooltipOverflowText);
+    expect(commitRow(BASE).dataset.tooltipOverflow).toBe("true");
+    expect(commitRow(BASE).dataset.tooltip).toBe(BASE.subject);
+    const date = stageTitle().querySelector<HTMLTimeElement>("time")!;
+    date.focus();
+    expect(document.activeElement).toBe(date);
+    expect(date.dateTime).toBe(OWN.authorDate);
+    expect(date.dataset.tooltip).toBeTruthy();
+  });
+
   it("only revisits buttons affected by a move between commits", () => {
     open([OWN, SOLO, BASE], false);
     const untouched = vi.spyOn(commitRow(BASE), "nodeName", "get");

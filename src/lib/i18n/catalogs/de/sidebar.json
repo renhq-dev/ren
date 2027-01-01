@@ -81,13 +81,14 @@
   "sidebar.usage.openHarness": "Harness-Einstellungen",
   "sidebar.usage.openHarnessAria": "Harness {harness} öffnen",
   "sidebar.usage.pinLabel": "{label} anheften",
-  "sidebar.usage.pinTooltip": "An Seitenleiste anheften",
+  "sidebar.usage.pinTooltip": "An linke Seitenleiste anheften",
   "sidebar.usage.refresh": "Aktualisieren",
   "sidebar.usage.refreshAria": "Nutzung aktualisieren",
+  "sidebar.usage.refreshFailed": "Aktualisierung fehlgeschlagen",
   "sidebar.usage.showLabel": "{label} anzeigen",
   "sidebar.usage.showTooltip": "In Nutzung anzeigen",
   "sidebar.usage.spend": "Ausgaben",
   "sidebar.usage.title": "Nutzung",
-  "sidebar.usage.unpinTooltip": "Von Seitenleiste lösen",
+  "sidebar.usage.unpinTooltip": "Von linker Seitenleiste lösen",
   "sidebar.usage.updatedAge": "Aktualisiert {age}"
 }

@@ -169,7 +169,8 @@ export function terminalTooltipParts(
   terminal: Pick<TerminalInfo, "name" | "title">,
 ): TerminalTooltipParts {
   const label = terminalLabel(terminal);
-  return terminal.name === label ? { title: label } : { title: label, detail: terminal.name };
+  const alias = terminalAlias(terminal);
+  return alias ? { title: label, detail: alias } : { title: label };
 }
 
 export function readTerminalRename(current: string, draft: string): string | null {

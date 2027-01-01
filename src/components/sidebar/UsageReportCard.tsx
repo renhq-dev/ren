@@ -37,7 +37,6 @@ import {
 import {
   formatUsageAccessibleLabel,
   resolveUsageApiKeyKind,
-  resolveUsageCardHeaderTooltip,
   type UsageDragGhostModel,
 } from "../../lib/usage/usageView";
 import { AccountTag } from "../ui/AccountTag";
@@ -62,15 +61,17 @@ const TONE_CLASS: Record<UsagePaceTone, string> = {
 
 function ResetTime(props: { label: UsageResetLabel }) {
   return (
-    <span
+    <time
       class={styles.windowReset}
-      role="img"
+      tabindex={0}
+      datetime={props.label.datetime}
       aria-label={props.label.label}
       data-tooltip={props.label.tooltip}
+      data-tooltip-detail={props.label.detail}
     >
       <TimerReset size={11} strokeWidth={2} class={styles.resetIcon ?? ""} aria-hidden="true" />
       {props.label.compact}
-    </span>
+    </time>
   );
 }
 
@@ -288,14 +289,6 @@ export function UsageReportCard(props: UsageReportCardProps) {
     const pace = singleWindowPace();
     return pace ? TONE_CLASS[pace.tone] : "";
   });
-  const headerTooltipInfo = createMemo(() =>
-    resolveUsageCardHeaderTooltip({
-      editing: props.editing,
-      hasSingleWindow: Boolean(singleWindow()),
-      planLabel: identity(),
-      staleAge: staleAge(),
-    }),
-  );
   const headerMutedTone = createMemo(() =>
     props.editing && sectionHidden() ? ("muted" as const) : undefined,
   );
@@ -311,8 +304,6 @@ export function UsageReportCard(props: UsageReportCardProps) {
       <div
         class={`${styles.cardHeader} ${singleWindowToneClass()} ${props.editing && sectionHidden() ? styles.sectionHeaderHidden : ""}`}
         data-reorder-ghost-anchor="true"
-        data-tooltip={headerTooltipInfo().tooltip}
-        data-tooltip-detail={headerTooltipInfo().detail}
       >
         <Show when={props.editing && props.canReorder}>
           <span
@@ -351,25 +342,22 @@ export function UsageReportCard(props: UsageReportCardProps) {
         <Show
           when={props.editing}
           fallback={
-            <Show
-              when={singleWindow()}
-              fallback={
-                <Show
-                  when={(() => {
-                    const age = staleAge();
-                    return identity() || (age && t("sidebar.usage.updatedAge", { age }));
-                  })()}
-                >
-                  {(meta) => <span class={styles.planLabel}>{meta()}</span>}
-                </Show>
-              }
-            >
-              {(win) => (
-                <span class={styles.windowPct}>
-                  {formatPercent(resolveWindowRemainingPct(win()) ?? 0)}
-                </span>
-              )}
-            </Show>
+            <>
+              <Show when={identity()}>
+                {(meta) => (
+                  <span class={styles.planLabel} data-tooltip={meta()} data-tooltip-overflow="true">
+                    {meta()}
+                  </span>
+                )}
+              </Show>
+              <Show when={singleWindow()}>
+                {(win) => (
+                  <span class={styles.windowPct}>
+                    {formatPercent(resolveWindowRemainingPct(win()) ?? 0)}
+                  </span>
+                )}
+              </Show>
+            </>
           }
         >
           <span class={styles.sectionActions}>
@@ -392,6 +380,11 @@ export function UsageReportCard(props: UsageReportCardProps) {
       </div>
 
       <Show when={!sectionHidden()}>
+        <Show when={!props.editing && staleAge()}>
+          {(age) => (
+            <span class={styles.stateRow}>{t("sidebar.usage.updatedAge", { age: age() })}</span>
+          )}
+        </Show>
         <Show
           when={singleWindow()}
           fallback={

@@ -28,6 +28,7 @@ vi.mock("./TopBarPopover", () => ({
     returnFocus?: () => HTMLElement | null | undefined;
     triggerRef?: (el: HTMLButtonElement) => void;
     triggerLabel: string;
+    triggerDescription?: string;
     triggerTooltipDetail?: string;
     triggerTooltipTone?: string;
     trigger?: unknown;
@@ -38,6 +39,7 @@ vi.mock("./TopBarPopover", () => ({
       <div
         data-popover
         data-trigger-label={props.triggerLabel}
+        aria-description={props.triggerDescription}
         data-tooltip-detail={props.triggerTooltipDetail}
         data-tooltip-tone={props.triggerTooltipTone}
         aria-expanded={(props.expanded ?? props.open) ? "true" : "false"}
@@ -388,11 +390,15 @@ describe("RightSidebarButton", () => {
     expect(trigger.querySelector("[data-alert-glyph]")).not.toBeNull();
     expect(popover.getAttribute("data-tooltip-detail")).toBe("Subagent needs input");
     expect(popover.getAttribute("data-tooltip-tone")).toBe("warn");
+    expect(popover.getAttribute("aria-description")).toBe(
+      popover.getAttribute("data-tooltip-detail"),
+    );
 
     setDocked(true);
     flushSync();
     expect(trigger.querySelector("[data-live-dot]")).toBeNull();
     expect(trigger.querySelector("[data-alert-glyph]")).toBeNull();
     expect(popover.getAttribute("data-tooltip-detail")).toBeNull();
+    expect(popover.getAttribute("aria-description")).toBeNull();
   });
 });

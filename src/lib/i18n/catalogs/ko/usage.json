@@ -74,6 +74,5 @@
       "other": "사용량 없는 하네스 {count}개"
     }
   },
-  "usage.updated.age": "{age} 업데이트됨",
   "usage.updated.justNow": "방금 전"
 }

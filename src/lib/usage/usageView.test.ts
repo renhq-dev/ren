@@ -5,7 +5,6 @@ import {
   formatUsageAccessibleLabel,
   resolveUnresolvedUsageIdentity,
   resolveUsageApiKeyKind,
-  resolveUsageCardHeaderTooltip,
   resolveUsageDragGhost,
 } from "./usageView";
 
@@ -114,53 +113,6 @@ describe("usageView helpers", () => {
         personalClaudeReportId: "claude:default",
       }),
     ).toBeNull();
-  });
-
-  it("computes card header tooltips across edit, single-window, and multi-window modes", () => {
-    expect(
-      resolveUsageCardHeaderTooltip({
-        editing: true,
-        hasSingleWindow: true,
-        planLabel: "Max",
-        staleAge: "2h ago",
-      }),
-    ).toEqual({ tooltip: undefined, detail: undefined });
-
-    expect(
-      resolveUsageCardHeaderTooltip({
-        editing: false,
-        hasSingleWindow: true,
-        planLabel: "Max",
-        staleAge: "2h ago",
-      }),
-    ).toEqual({ tooltip: "Max", detail: "Updated 2h ago" });
-
-    expect(
-      resolveUsageCardHeaderTooltip({
-        editing: false,
-        hasSingleWindow: true,
-        planLabel: undefined,
-        staleAge: "2h ago",
-      }),
-    ).toEqual({ tooltip: "Updated 2h ago", detail: undefined });
-
-    expect(
-      resolveUsageCardHeaderTooltip({
-        editing: false,
-        hasSingleWindow: false,
-        planLabel: "Max",
-        staleAge: "2h ago",
-      }),
-    ).toEqual({ tooltip: "Updated 2h ago", detail: undefined });
-
-    expect(
-      resolveUsageCardHeaderTooltip({
-        editing: false,
-        hasSingleWindow: false,
-        planLabel: undefined,
-        staleAge: "2h ago",
-      }),
-    ).toEqual({ tooltip: undefined, detail: undefined });
   });
 
   it("builds a drag ghost model only when a drag is active for a visible report", () => {

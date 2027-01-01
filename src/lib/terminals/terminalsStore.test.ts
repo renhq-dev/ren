@@ -196,6 +196,9 @@ describe("live titles", () => {
       title: "~/Code/horizon",
       detail: "logs",
     });
+    expect(terminalTooltipParts({ name: "Terminal 1", title: "~/scratch" })).toEqual({
+      title: "~/scratch",
+    });
     expect(terminalTooltipParts(terminal("logs", { cwd: TREE }))).toEqual({ title: "logs" });
   });
 });

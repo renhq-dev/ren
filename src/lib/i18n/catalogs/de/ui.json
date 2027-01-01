@@ -64,7 +64,6 @@
   "ui.folderMenu.newFolderInputLabel": "Name des neuen Ordners",
   "ui.folderMenu.newFolderPlaceholder": "Ordnername…",
   "ui.folderMenu.newFolderTitle": "Neuer Ordner",
-  "ui.imageError.clickToRetry": "Klicken zum Wiederholen",
   "ui.imageError.loadFailed": "Bild konnte nicht geladen werden",
   "ui.imageError.retryAria": "Bild erneut laden",
   "ui.locationForm.action.add": "Hinzufügen",

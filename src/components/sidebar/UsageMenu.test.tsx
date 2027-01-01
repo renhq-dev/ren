@@ -153,6 +153,37 @@ describe("UsageMenu API key, pin/hide & captions", () => {
   const CLAUDE_PIN = usageWindowPinKey("claude:1", "weekly");
   const API_KEY_PIN = usageApiKeyKey("antigravity:1");
 
+  it("only warns about failed refreshes for pinned data and keeps cached values accessible", () => {
+    const cached = report("claude", "Claude Code", 80);
+    const failed = report("claude", "Claude Code", 80, {
+      report: { status: "error", error: "Long diagnostic" },
+      lastSuccessful: { report: cached.report, fetchedAt: cached.fetchedAt },
+    });
+    const { trigger } = mount(null, [CLAUDE_PIN], [failed]);
+    expect(trigger.dataset.tooltipTone).toBe("danger");
+    expect(trigger.dataset.tooltipDetail).toBeTruthy();
+    expect(trigger.dataset.tooltipDetail).not.toContain("Long diagnostic");
+    expect(trigger.getAttribute("aria-label")).toContain("80%");
+    expect(mount(null, [], [failed]).trigger.dataset.tooltip).toBeUndefined();
+  });
+
+  it("shows a stale single-window plan and exposes its date-only reset on focus", () => {
+    const entry = report("codex", "Codex", 80);
+    if (entry.report.status !== "available") throw new Error("Expected usage");
+    entry.report.planLabel = "Pro";
+    const reset = "2026-12-28T09:00:00Z";
+    must(entry.report.windows[0]).resetsAt = reset;
+    mount(null, undefined, [entry]).openRow();
+    expect(dialogText()).toContain("Pro");
+    expect(dialogText()).toContain("1h ago");
+    const time = document.querySelector<HTMLTimeElement>("[role=dialog] time")!;
+    time.focus();
+    expect(document.activeElement).toBe(time);
+    expect(time.dateTime).toBe(reset);
+    expect(time.dataset.tooltipDetail).toBe(time.getAttribute("aria-label"));
+    expect(time.dataset.tooltipDetail).not.toBe(time.textContent);
+  });
+
   it("shows On pill only when key mode is active, including with only key pinned or empty reports", () => {
     expect(mount(keyView(true, "subscription")).tags()).toHaveLength(0);
     expect(mount(keyView(true, "key")).trigger.textContent).toBe("0%On80%");
@@ -297,6 +328,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     );
     const trigger = host.querySelector<HTMLButtonElement>("button")!;
     expect(trigger.textContent).toBe("80%On90%");
+    expect(trigger.dataset.tooltipDetail).toContain("Claude Code");
     trigger.click();
     flushSync();
     const sections = [...document.querySelectorAll<HTMLElement>("[role=dialog] section")];
@@ -349,11 +381,10 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     ]).trigger.click();
     flushSync();
     const resets = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[role=dialog] [role="img"][aria-label^="Resets "]',
-      ),
+      ...document.querySelectorAll<HTMLElement>('[role=dialog] time[aria-label^="Resets "]'),
     ];
     expect(resets).toHaveLength(1);
+    expect(must(resets[0]).dataset.tooltipDetail).toBeUndefined();
     expect(must(resets[0], "reset label").textContent).not.toMatch(/Resets/);
     expect(dialogText()).toContain("Runs out in 1d");
     expect(dialogText()).toContain("Limit reached");

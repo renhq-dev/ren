@@ -1231,7 +1231,7 @@ export function StatesSection() {
             <HarnessIcon brand="codex" label="Codex" size={15} />
             <span>Codex</span>
             <AccountTag
-              label={copy("Personal", "Enterprise Research Sandbox Organization")}
+              label={copy("Default", "Enterprise Research Sandbox Organization")}
               tooltip="alex@enterprise.example"
             />
           </span>

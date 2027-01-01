@@ -388,15 +388,5 @@
     },
     "description": "Summary count of harnesses that do not report usage data"
   },
-  "usage.updated.age": {
-    "message": "Updated {age}",
-    "description": "Stale usage timestamp shown in usage tooltips",
-    "placeholders": {
-      "age": {
-        "type": "string",
-        "description": "Formatted relative age since last update"
-      }
-    }
-  },
   "usage.updated.justNow": "Just now"
 }

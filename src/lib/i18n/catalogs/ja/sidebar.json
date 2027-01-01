@@ -80,13 +80,14 @@
   "sidebar.usage.openHarness": "ハーネス設定",
   "sidebar.usage.openHarnessAria": "{harness} ハーネスを開く",
   "sidebar.usage.pinLabel": "{label} をピン留め",
-  "sidebar.usage.pinTooltip": "サイドバーにピン留め",
+  "sidebar.usage.pinTooltip": "左サイドバーにピン留め",
   "sidebar.usage.refresh": "更新",
   "sidebar.usage.refreshAria": "使用状況を更新",
+  "sidebar.usage.refreshFailed": "更新できませんでした",
   "sidebar.usage.showLabel": "{label} を表示",
   "sidebar.usage.showTooltip": "使用状況に表示",
   "sidebar.usage.spend": "利用額",
   "sidebar.usage.title": "使用状況",
-  "sidebar.usage.unpinTooltip": "サイドバーからピン留め解除",
+  "sidebar.usage.unpinTooltip": "左サイドバーからピン留め解除",
   "sidebar.usage.updatedAge": "{age} に更新"
 }

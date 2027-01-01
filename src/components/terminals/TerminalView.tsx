@@ -5,6 +5,7 @@ import PanelLeft from "@lucide/solid/icons/panel-left";
 import Pencil from "@lucide/solid/icons/pencil";
 import Square from "@lucide/solid/icons/square";
 import TerminalIcon from "@lucide/solid/icons/terminal";
+import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostValue } from "../../lib/daemon/hostOptions";
 import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
@@ -115,6 +116,11 @@ function TerminalListItem(props: TerminalListItemProps) {
   const tip = createMemo(() => terminalTooltipParts(props.terminal));
   const showClose = () => !inMenu() || selected();
   const isFailedStart = () => props.terminal.startup?.kind === "failed";
+  const offline = useBlockedAction(
+    () => hostIdFromKey(terminalId()),
+    () => props.connected,
+  );
+  const stopBlocked = createMemo(() => (props.terminal.startup ? undefined : offline()));
   const stopAriaLabel = () =>
     props.stopping
       ? t("terminals.item.stoppingAria", { name: spoken() })
@@ -207,19 +213,15 @@ function TerminalListItem(props: TerminalListItemProps) {
           tabindex={-1}
           class={`${styles.railClose} ${props.armed || props.stopping ? styles.railCloseArmed : ""}`}
           data-arm={terminalId()}
-          disabled={props.stopping || (!props.connected && !props.terminal.startup)}
+          disabled={props.stopping || Boolean(stopBlocked())}
           aria-label={stopAriaLabel()}
+          aria-description={stopBlocked()}
           data-tooltip={
-            props.stopping || props.armed
-              ? undefined
-              : isFailedStart()
-                ? t("terminals.actions.dismiss")
-                : t("terminals.actions.stop")
+            stopBlocked() ??
+            (isFailedStart() ? t("terminals.actions.dismiss") : t("terminals.actions.stop"))
           }
           data-tooltip-detail={
-            props.stopping || props.armed || isFailedStart()
-              ? undefined
-              : t("terminals.actions.stopDetail")
+            stopBlocked() || isFailedStart() ? undefined : t("terminals.actions.stopDetail")
           }
           onClick={(e) => onClosePress()(isKeyboardActivation(e))}
           onBlur={() => onCloseBlur()()}
@@ -433,10 +435,12 @@ export default function TerminalView(props: TerminalViewProps) {
       detach();
     };
   };
+  const createBlocked = useBlockedAction(() => null, store.connected);
   const createButton = (variant?: "ghost") => (
     <TerminalCreateButton
       variant={variant}
       disabled={ctrl.pickDisabled()}
+      blocked={createBlocked()}
       creatingSlow={ctrl.creatingSlow()}
       opensPicker={ctrl.opensPicker()}
       pickerTrigger={ctrl.actions.picker()}
@@ -512,28 +516,35 @@ export default function TerminalView(props: TerminalViewProps) {
           <LoadingPane label={t("terminals.loading.starting")} />
         </Match>
         <Match when={ctrl.failure()}>
-          {(failure) => (
-            <MessagePane error title={t("terminals.error.startTitle")} detail={failure().message}>
-              <div class={styles.failureActions}>
-                <PaneAction
-                  onClick={(e) =>
-                    ctrl.pressItemClose(failure().terminal, false, isKeyboardActivation(e))
-                  }
-                >
-                  {t("terminals.actions.dismiss")}
-                </PaneAction>
-                <PaneAction
-                  primary
-                  disabled={ctrl.pickDisabled() || !store.isTerminalOnline(failure().terminal.id)}
-                  onClick={(e) =>
-                    ctrl.actions.retryCreate(failure().terminal, isKeyboardActivation(e))
-                  }
-                >
-                  {t("terminals.actions.retry")}
-                </PaneAction>
-              </div>
-            </MessagePane>
-          )}
+          {(failure) => {
+            const blocked = useBlockedAction(
+              () => hostIdFromKey(failure().terminal.id),
+              () => store.isTerminalOnline(failure().terminal.id),
+            );
+            return (
+              <MessagePane error title={t("terminals.error.startTitle")} detail={failure().message}>
+                <div class={styles.failureActions}>
+                  <PaneAction
+                    onClick={(e) =>
+                      ctrl.pressItemClose(failure().terminal, false, isKeyboardActivation(e))
+                    }
+                  >
+                    {t("terminals.actions.dismiss")}
+                  </PaneAction>
+                  <PaneAction
+                    primary
+                    disabled={ctrl.pickDisabled() || Boolean(blocked())}
+                    data-tooltip={blocked()}
+                    onClick={(e) =>
+                      ctrl.actions.retryCreate(failure().terminal, isKeyboardActivation(e))
+                    }
+                  >
+                    {t("terminals.actions.retry")}
+                  </PaneAction>
+                </div>
+              </MessagePane>
+            );
+          }}
         </Match>
         <Match when={store.activeId()} keyed>
           {(id) => {
@@ -614,6 +625,8 @@ export default function TerminalView(props: TerminalViewProps) {
                       aria-expanded={ctrl.switcher() !== null ? "true" : "false"}
                       aria-keyshortcuts="F2"
                       aria-label={switcherAriaLabel()}
+                      data-tooltip={ctrl.activeTitle()}
+                      data-tooltip-overflow="true"
                       onPointerDown={ctrl.switcherPress.press}
                       onClick={ctrl.onSwitcherClick}
                       onKeyDown={ctrl.onSwitcherKeyDown}
@@ -623,9 +636,7 @@ export default function TerminalView(props: TerminalViewProps) {
                           tone={ctrl.failure() ? "danger" : ctrl.startup() ? "accent" : "neutral"}
                         />
                       </Show>
-                      <span class={styles.switcherTitle} aria-hidden="true">
-                        {ctrl.activeTitle()}
-                      </span>
+                      <span class={styles.switcherTitle}>{ctrl.activeTitle()}</span>
                       <HostTag compact label={ctrl.activeHostLabel()} />
                       <Show when={ctrl.tabs().length > 1}>
                         <Pill size="sm" tone="neutral" aria-hidden="true">
@@ -757,15 +768,7 @@ export default function TerminalView(props: TerminalViewProps) {
               titleContent={
                 !store.active() && !props.railCollapsed ? (
                   <span class={styles.srOnly}>{t("terminals.singleTitle")}</span>
-                ) : (
-                  <span
-                    class={styles.paneTitle}
-                    data-tooltip={ctrl.paneTitle()}
-                    data-tooltip-overflow="true"
-                  >
-                    {ctrl.paneTitle()}
-                  </span>
-                )
+                ) : undefined
               }
               meta={<HostTag class={styles.paneHostTag} label={ctrl.activeHostLabel()} />}
               action={
@@ -805,7 +808,10 @@ export default function TerminalView(props: TerminalViewProps) {
         }}
       >
         {(terminal) => {
-          const online = () => store.isTerminalOnline(terminal().id);
+          const blocked = useBlockedAction(
+            () => hostIdFromKey(terminal().id),
+            () => store.isTerminalOnline(terminal().id),
+          );
           const stopping = () => store.isStopping(terminal().id);
           const confirming = () => ctrl.actions.menuStopConfirm.isArmed() || stopping();
           return (
@@ -813,7 +819,8 @@ export default function TerminalView(props: TerminalViewProps) {
               <BaseButton
                 role="menuitem"
                 class={rows.row}
-                disabled={!online()}
+                disabled={Boolean(blocked())}
+                data-tooltip={blocked()}
                 onClick={() => ctrl.actions.startRename(terminal())}
               >
                 <span class={rows.rowLeft}>
@@ -831,7 +838,8 @@ export default function TerminalView(props: TerminalViewProps) {
                 role="menuitem"
                 data-arm={terminal().id}
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
-                disabled={!online() || stopping()}
+                disabled={Boolean(blocked()) || stopping()}
+                data-tooltip={blocked()}
                 onKeyDown={(e) => {
                   blockRepeatedEnter(e);
                 }}

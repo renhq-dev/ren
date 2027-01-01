@@ -15,6 +15,7 @@
   "terminals.actions.stopping": "Parando",
   "terminals.actions.toggleList": "Alternar lista de terminais",
   "terminals.button.openAria": "Terminais, abertos",
+  "terminals.button.openDetail": "Abertos",
   "terminals.canvas.hintDefault": "Pressione Control+Shift+Esc ou F6 para mover o foco para fora do terminal, ou Control+crase para fechar.",
   "terminals.canvas.hintEscapeCloses": "Pressione Control+Shift+Esc ou F6 para mover o foco para fora do terminal, ou Esc para fechar.",
   "terminals.canvas.processExited": "Processo encerrado",

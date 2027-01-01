@@ -79,6 +79,5 @@
       "other": "{count} Harnesses ohne Nutzung"
     }
   },
-  "usage.updated.age": "Aktualisiert {age}",
   "usage.updated.justNow": "Gerade eben"
 }

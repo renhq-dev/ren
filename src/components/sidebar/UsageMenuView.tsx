@@ -403,7 +403,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       pending={props.refreshSlow}
       onClick={() => void props.onRefreshAll()}
       aria-label={t("sidebar.usage.refreshAria")}
-      data-tooltip={t("sidebar.usage.refreshAria")}
+      data-tooltip={t("sidebar.usage.refresh")}
     >
       <RefreshCw size={14} strokeWidth={1.85} />
     </Button>

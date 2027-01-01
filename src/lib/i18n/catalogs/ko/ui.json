@@ -62,7 +62,6 @@
   "ui.folderMenu.newFolderInputLabel": "새 폴더 이름",
   "ui.folderMenu.newFolderPlaceholder": "폴더 이름…",
   "ui.folderMenu.newFolderTitle": "새 폴더",
-  "ui.imageError.clickToRetry": "클릭하여 다시 시도",
   "ui.imageError.loadFailed": "이미지를 불러올 수 없음",
   "ui.imageError.retryAria": "이미지 불러오기 다시 시도",
   "ui.locationForm.action.add": "추가",

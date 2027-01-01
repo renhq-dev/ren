@@ -240,10 +240,6 @@
     "message": "New folder",
     "description": "Title of the dialog to create a new sidebar folder"
   },
-  "ui.imageError.clickToRetry": {
-    "message": "Click to retry",
-    "description": "Tooltip detail on a compact failed image tile"
-  },
   "ui.imageError.loadFailed": {
     "message": "Couldn't load image",
     "description": "Title and tooltip shown when an inline image fails to load"

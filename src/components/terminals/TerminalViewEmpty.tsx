@@ -111,6 +111,7 @@ function ConfirmedEmpty(props: EmptyStateProps) {
 interface TerminalCreateButtonProps extends PickerTriggerProps {
   variant?: "ghost" | undefined;
   disabled: boolean;
+  blocked: string | undefined;
   creatingSlow: boolean;
 }
 
@@ -139,7 +140,8 @@ export function TerminalCreateButton(props: TerminalCreateButtonProps) {
         props.opensPicker ? (props.pickerTrigger === buttonEl ? "true" : "false") : undefined
       }
       aria-label={t("terminals.actions.new")}
-      data-tooltip={t("terminals.actions.new")}
+      aria-description={props.blocked}
+      data-tooltip={props.blocked ?? t("terminals.actions.new")}
     >
       <Plus size={15} strokeWidth={1.85} />
     </Button>

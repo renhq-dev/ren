@@ -15,6 +15,7 @@
   "terminals.actions.stopping": "중지 중",
   "terminals.actions.toggleList": "터미널 목록 전환",
   "terminals.button.openAria": "터미널, 열림",
+  "terminals.button.openDetail": "열림",
   "terminals.canvas.hintDefault": "Control+Shift+Escape 또는 F6을 눌러 터미널에서 포커스를 이동하거나, Control+백틱으로 닫으세요.",
   "terminals.canvas.hintEscapeCloses": "Control+Shift+Escape 또는 F6을 눌러 터미널에서 포커스를 이동하거나, Escape로 닫으세요.",
   "terminals.canvas.processExited": "프로세스가 종료됨",

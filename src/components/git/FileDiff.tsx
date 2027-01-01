@@ -85,15 +85,7 @@ export function FileDiff(props: FileDiffProps) {
           <div class={styles.head}>
             <Show when={dir()}>
               {(shown) => (
-                <h3
-                  class={styles.title}
-                  data-tooltip={
-                    props.file?.oldPath
-                      ? t("git.diff.renamedPath", { from: props.file.oldPath, to: path() })
-                      : path()
-                  }
-                  data-tooltip-overflow={props.file?.oldPath ? undefined : "true"}
-                >
+                <h3 class={styles.title} data-tooltip={path()} data-tooltip-overflow="true">
                   <MiddleTruncate class={styles.dir} text={shown()} />
                 </h3>
               )}

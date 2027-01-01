@@ -74,6 +74,5 @@
       "other": "{count} 个运行器无用量数据"
     }
   },
-  "usage.updated.age": "更新于 {age}",
   "usage.updated.justNow": "刚刚"
 }

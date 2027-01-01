@@ -80,13 +80,14 @@
   "sidebar.usage.openHarness": "하네스 설정",
   "sidebar.usage.openHarnessAria": "{harness} 하네스 열기",
   "sidebar.usage.pinLabel": "{label} 고정",
-  "sidebar.usage.pinTooltip": "사이드바에 고정",
+  "sidebar.usage.pinTooltip": "왼쪽 사이드바에 고정",
   "sidebar.usage.refresh": "새로고침",
   "sidebar.usage.refreshAria": "사용량 새로고침",
+  "sidebar.usage.refreshFailed": "새로고침 실패",
   "sidebar.usage.showLabel": "{label} 표시",
   "sidebar.usage.showTooltip": "사용량에 표시",
   "sidebar.usage.spend": "지출",
   "sidebar.usage.title": "사용량",
-  "sidebar.usage.unpinTooltip": "사이드바에서 고정 해제",
+  "sidebar.usage.unpinTooltip": "왼쪽 사이드바에서 고정 해제",
   "sidebar.usage.updatedAge": "{age} 업데이트됨"
 }

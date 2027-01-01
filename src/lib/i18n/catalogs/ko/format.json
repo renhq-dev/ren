@@ -21,7 +21,7 @@
   "format.git.note.renamedFrom": "{path}에서 이름 변경됨",
   "format.git.note.tooLarge": "변경 내용이 너무 커서 표시할 수 없습니다",
   "format.git.note.whitespaceHidden": "공백 변경 사항을 숨기면 줄 변경 사항이 없습니다",
-  "format.git.view.changedSince": "{base} 이후 변경된 모든 항목",
+  "format.git.view.changedSince": "{base} 이후 변경 사항",
   "format.git.view.commits": "커밋",
   "format.git.view.uncommitted": "커밋 전",
   "format.git.view.vsBase": "vs {base}",

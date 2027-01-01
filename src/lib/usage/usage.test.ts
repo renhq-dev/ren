@@ -449,14 +449,18 @@ describe("usage pins, hide, and order", () => {
         claude: true,
         ...opts,
       }),
-    ).toEqual([{ harness: "claude", reportId: "claude", brand: "claude-code", label: "Claude" }]);
+    ).toEqual([
+      { harness: "claude", reportId: "claude", brand: "claude-code", label: "Claude Code" },
+    ]);
     expect(
       selectSidebarApiKeyEntries([], new Set(), new Set(), {
         antigravity: false,
         claude: true,
         ...opts,
       }),
-    ).toEqual([{ harness: "claude", reportId: "claude", brand: "claude-code", label: "Claude" }]);
+    ).toEqual([
+      { harness: "claude", reportId: "claude", brand: "claude-code", label: "Claude Code" },
+    ]);
     expect(
       selectSidebarApiKeyEntries([], new Set(), new Set(["claude:1.org-personal/api-key"]), {
         antigravity: false,

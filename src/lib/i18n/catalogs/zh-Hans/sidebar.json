@@ -80,13 +80,14 @@
   "sidebar.usage.openHarness": "运行器设置",
   "sidebar.usage.openHarnessAria": "打开 {harness} 运行器",
   "sidebar.usage.pinLabel": "置顶 {label}",
-  "sidebar.usage.pinTooltip": "固定到侧边栏",
+  "sidebar.usage.pinTooltip": "固定到左侧边栏",
   "sidebar.usage.refresh": "刷新",
   "sidebar.usage.refreshAria": "刷新用量",
+  "sidebar.usage.refreshFailed": "刷新失败",
   "sidebar.usage.showLabel": "显示 {label}",
   "sidebar.usage.showTooltip": "在用量中显示",
   "sidebar.usage.spend": "消费",
   "sidebar.usage.title": "用量",
-  "sidebar.usage.unpinTooltip": "从侧边栏取消固定",
+  "sidebar.usage.unpinTooltip": "从左侧边栏取消固定",
   "sidebar.usage.updatedAge": "更新于 {age}"
 }

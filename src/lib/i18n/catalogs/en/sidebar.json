@@ -206,9 +206,10 @@
       }
     }
   },
-  "sidebar.usage.pinTooltip": "Pin to sidebar",
+  "sidebar.usage.pinTooltip": "Pin to left sidebar",
   "sidebar.usage.refresh": "Refresh",
   "sidebar.usage.refreshAria": "Refresh usage",
+  "sidebar.usage.refreshFailed": "Refresh failed",
   "sidebar.usage.showLabel": {
     "message": "Show {label}",
     "description": "Accessible label for showing a hidden usage harness or metric",
@@ -222,7 +223,7 @@
   "sidebar.usage.showTooltip": "Show in usage",
   "sidebar.usage.spend": "Spend",
   "sidebar.usage.title": "Usage",
-  "sidebar.usage.unpinTooltip": "Unpin from sidebar",
+  "sidebar.usage.unpinTooltip": "Unpin from left sidebar",
   "sidebar.usage.updatedAge": {
     "message": "Updated {age}",
     "description": "Stale usage timestamp shown in a usage report header",

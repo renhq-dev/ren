@@ -15,6 +15,7 @@
   "terminals.actions.stopping": "Deteniendo",
   "terminals.actions.toggleList": "Alternar lista de terminales",
   "terminals.button.openAria": "Terminales, abiertos",
+  "terminals.button.openDetail": "Abiertos",
   "terminals.canvas.hintDefault": "Pulsa Control+Mayús+Esc o F6 para salir del foco del terminal, o Control+acento grave para cerrar.",
   "terminals.canvas.hintEscapeCloses": "Pulsa Control+Mayús+Esc o F6 para salir del foco del terminal, o Esc para cerrar.",
   "terminals.canvas.processExited": "El proceso finalizó",

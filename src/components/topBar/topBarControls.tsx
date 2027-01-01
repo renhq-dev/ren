@@ -174,6 +174,7 @@ export function TerminalsButton(props: {
       onFocus={preloadTerminal}
       aria-label={terminalsButtonLabel(props.hasTerminals)}
       data-tooltip={t("chrome.topBar.terminals")}
+      data-tooltip-detail={props.hasTerminals ? t("terminals.button.openDetail") : undefined}
     >
       <TerminalGlyph badge={props.hasTerminals} size={18} />
     </Button>

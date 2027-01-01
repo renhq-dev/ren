@@ -215,11 +215,24 @@ function ShaButton(props: { commit: GitCommit }) {
   );
 }
 
+function CommitAuthor(props: { name: string }) {
+  return (
+    <span class={styles.author} data-tooltip={props.name} data-tooltip-overflow="true">
+      {props.name}
+    </span>
+  );
+}
+
 function CommitTime(props: { commit: GitCommit }) {
   return (
-    <span class={styles.fixed} data-tooltip={formatFullTimestamp(props.commit.authorDate)}>
+    <time
+      class={styles.fixed}
+      datetime={props.commit.authorDate}
+      tabindex={0}
+      data-tooltip={formatFullTimestamp(props.commit.authorDate)}
+    >
       {formatRelativeTime(props.commit.authorDate)}
-    </span>
+    </time>
   );
 }
 
@@ -243,7 +256,7 @@ function CommitBanner(props: { commit: GitCommit }) {
       </p>
       <div class={styles.bannerMeta}>
         <ShaButton commit={props.commit} />
-        <span class={styles.author}>{props.commit.authorName}</span>
+        <CommitAuthor name={props.commit.authorName} />
         <CommitTime commit={props.commit} />
         <DiffCounts added={totals().additions} removed={totals().deletions} hideZero />
         <Unpushed commit={props.commit} />
@@ -287,7 +300,7 @@ function CommitStrip(props: { commit: GitCommit }) {
         {props.commit.subject || t("git.commits.noMessage")}
       </span>
       <span class={styles.stripMeta}>
-        <span class={styles.author}>{props.commit.authorName}</span>
+        <CommitAuthor name={props.commit.authorName} />
         <CommitTime commit={props.commit} />
       </span>
     </div>
@@ -300,6 +313,7 @@ function CommitTitle(props: { state: CommitsState }) {
       {(meta) => (
         <FileTitle
           path={meta().path}
+          oldPath={props.state.shownFile()?.oldPath ?? undefined}
           additions={props.state.shownFile()?.additions ?? meta().additions}
           deletions={props.state.shownFile()?.deletions ?? meta().deletions}
           tag={commitFileTag(meta())}
@@ -317,7 +331,7 @@ function CommitTitle(props: { state: CommitsState }) {
               when={props.state.single() && props.state.path() !== null}
               fallback={
                 <span class={styles.commitByline}>
-                  <span class={styles.author}>{commit().authorName}</span>
+                  <CommitAuthor name={commit().authorName} />
                   <CommitTime commit={commit()} />
                 </span>
               }
@@ -398,6 +412,7 @@ export function CommitsRail(props: CommitsPaneProps) {
   });
 
   const renderCommit = (entry: Accessor<GitCommit>) => {
+    const subject = createMemo(() => entry().subject || t("git.commits.noMessage"));
     const selected = () => !props.isMobile && entry().sha === props.state.commit()?.sha;
     return (
       <RailRow
@@ -405,28 +420,22 @@ export function CommitsRail(props: CommitsPaneProps) {
         selected={selected()}
         tabbable={entry().sha === tabbableSha()}
         drill={props.isMobile}
-        tooltip={entry().subject}
-        tooltipOverflow
-        primary={entry().subject || t("git.commits.noMessage")}
+        tooltip={entry().isOnRemote ? subject() : t("git.commits.notPushed")}
+        tooltipOverflow={entry().isOnRemote}
+        tooltipOverflowText={entry().isOnRemote ? undefined : subject()}
+        primary={subject()}
         secondary={
           <span class={styles.commitMeta}>
             <span class={styles.commitSha} translate="no">
               {entry().shortSha}
             </span>{" "}
-            <span data-tooltip={formatFullTimestamp(entry().authorDate)}>
-              {formatRelativeTime(entry().authorDate)}
-            </span>
+            {formatRelativeTime(entry().authorDate)}
             {t("git.commits.metaFilesSuffix", { files: formatFileCount(entry().files.length) })}
           </span>
         }
         end={
           <Show when={!entry().isOnRemote}>
-            <span
-              class={styles.unpushedCue}
-              role="img"
-              aria-label={t("git.commits.notPushed")}
-              data-tooltip={t("git.commits.notPushed")}
-            >
+            <span class={styles.unpushedCue} role="img" aria-label={t("git.commits.notPushed")}>
               <CloudUpload size={13} strokeWidth={1.85} aria-hidden="true" />
             </span>
           </Show>

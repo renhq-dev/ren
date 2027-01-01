@@ -151,6 +151,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         expanded() ? t("chrome.topBar.closeRightSidebar") : t("chrome.topBar.openRightSidebar")
       }
       triggerTooltip={t("chrome.topBar.toggleRightSidebar")}
+      triggerDescription={badgeTooltipDetail()}
       triggerTooltipDetail={badgeTooltipDetail()}
       triggerTooltipTone={badgeTone()}
       triggerIcon

@@ -204,13 +204,10 @@ const NON_HOST_CONTENT_DIALOG_ALLOWLIST = new Set([
   "src/components/timeline/RewindDialog.tsx",
 ]);
 
-const STATIC_TOOLTIP_TAGS = new Set(["span", "div", "label", "p"]);
+const STATIC_TOOLTIP_TAGS = new Set(["span", "div", "label", "p", "time", "h3"]);
 
 const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
-  "src/components/git/CommitsPane.tsx": 3,
-  "src/components/git/gitNav.tsx": 1,
   "src/components/rightSidebar/RightSidebarDetails.tsx": 1,
-  "src/components/sidebar/UsageReportCard.tsx": 2,
 };
 
 const CONTROL_FLOW_TAGS = new Set(["Show", "For", "Keyed", "Switch", "Match", "Index"]);
@@ -2496,7 +2493,7 @@ describe("design system TSX contracts", () => {
     const result = findStaticTagTooltipOffenders(tsxFiles, sources, STATIC_TOOLTIP_ALLOWLIST);
     expect(
       result.offenders,
-      'Do not attach data-tooltip to static <span>, <div>, <label>, or <p> elements without guaranteed overflow-only data-tooltip-overflow="true" or tabbable tabIndex (>= 0); move tooltips onto focusable controls so keyboard users can reach them',
+      'Do not attach data-tooltip to static <span>, <div>, <label>, <p>, <time>, or <h3> elements without guaranteed overflow-only data-tooltip-overflow="true" or tabbable tabIndex (>= 0); move tooltips onto focusable controls so keyboard users can reach them',
     ).toEqual([]);
     expect(
       result.stale,
@@ -2957,13 +2954,17 @@ describe("design system TSX detector non-vacuity", () => {
         new Map([
           [
             "src/components/f/a.tsx",
-            'export const A = () => <><span data-tooltip="b" /><span data-tooltip="o" data-tooltip-overflow="true" /></>;',
+            'export const A = () => <><span data-tooltip="b" /><span data-tooltip="o" data-tooltip-overflow="true" /><time data-tooltip="date" /><time tabindex={0} data-tooltip="date" /><h3 data-tooltip="path" /></>;',
           ],
         ]),
         { "src/components/f/stale.tsx": 1 },
       ),
     ).toEqual({
-      offenders: ["src/components/f/a.tsx:1 <span data-tooltip>"],
+      offenders: [
+        "src/components/f/a.tsx:1 <span data-tooltip>",
+        "src/components/f/a.tsx:1 <time data-tooltip>",
+        "src/components/f/a.tsx:1 <h3 data-tooltip>",
+      ],
       stale: ["src/components/f/stale.tsx: listed 1, found 0"],
     });
     expect(

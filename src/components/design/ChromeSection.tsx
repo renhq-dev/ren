@@ -921,7 +921,7 @@ function LeftSidebarFooterSpecimen() {
         />
         <Tabs
           variant="rail"
-          aria-label="Claude API key"
+          aria-label="Claude Code API key"
           items={API_KEY_STATES}
           value={claudeKey()}
           onChange={setClaudeKey}
@@ -1833,7 +1833,8 @@ function ComposerToolbarSpecimen() {
                       icon
                       class={composer.queueBtn}
                       aria-label="Queue message"
-                      data-tooltip="Queue for after current turn"
+                      data-tooltip="Queue message"
+                      data-tooltip-detail="After current turn"
                     >
                       <ListPlus size={17} strokeWidth={2} />
                     </Button>
@@ -1896,7 +1897,7 @@ export function ChromeSection() {
       <Specimen
         title="Sidebar footer"
         source="App.tsx .paneFooter UsageMenu.tsx UsageUnresolvedSection.tsx"
-        note="The 260px sidebar's one-row footer pairs the 32px left-clustered usage trigger with the Settings gear on both desktop and phone (44px drawer footer on a phone), aligned to the row ink rail and flush with the stage's bottom edge. While Antigravity or Claude runs on its API key, a neutral key pill follows its value, or stands alone after its mark when only the key is pinned. Opening the card shows both available quota cards and unresolved sources (UsageUnresolvedFooter for attention items, and UsageNotReportingSection under Edit alongside Pin and Hide buttons)."
+        note="The 260px sidebar's one-row footer pairs the 32px left-clustered usage trigger with the Settings gear on both desktop and phone (44px drawer footer on a phone), aligned to the row ink rail and flush with the stage's bottom edge. While Antigravity or Claude Code runs on its API key, a neutral key pill follows its value, or stands alone after its mark when only the key is pinned. Opening the card shows both available quota cards and unresolved sources (UsageUnresolvedFooter for attention items, and UsageNotReportingSection under Edit alongside Pin and Hide buttons)."
       >
         <LeftSidebarFooterSpecimen />
       </Specimen>

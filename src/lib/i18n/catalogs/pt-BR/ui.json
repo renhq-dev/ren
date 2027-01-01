@@ -66,7 +66,6 @@
   "ui.folderMenu.newFolderInputLabel": "Nome da nova pasta",
   "ui.folderMenu.newFolderPlaceholder": "Nome da pasta…",
   "ui.folderMenu.newFolderTitle": "Nova pasta",
-  "ui.imageError.clickToRetry": "Clique para tentar novamente",
   "ui.imageError.loadFailed": "Não foi possível carregar a imagem",
   "ui.imageError.retryAria": "Tentar carregar a imagem novamente",
   "ui.locationForm.action.add": "Adicionar",

@@ -82,13 +82,14 @@
   "sidebar.usage.openHarness": "Configurações de harnesses",
   "sidebar.usage.openHarnessAria": "Abrir o harness {harness}",
   "sidebar.usage.pinLabel": "Fixar {label}",
-  "sidebar.usage.pinTooltip": "Fixar na barra lateral",
+  "sidebar.usage.pinTooltip": "Fixar na barra lateral esquerda",
   "sidebar.usage.refresh": "Atualizar",
   "sidebar.usage.refreshAria": "Atualizar uso",
+  "sidebar.usage.refreshFailed": "Falha ao atualizar",
   "sidebar.usage.showLabel": "Mostrar {label}",
   "sidebar.usage.showTooltip": "Mostrar em uso",
   "sidebar.usage.spend": "Gasto",
   "sidebar.usage.title": "Uso",
-  "sidebar.usage.unpinTooltip": "Desafixar da barra lateral",
+  "sidebar.usage.unpinTooltip": "Desafixar da barra lateral esquerda",
   "sidebar.usage.updatedAge": "Atualizado {age}"
 }

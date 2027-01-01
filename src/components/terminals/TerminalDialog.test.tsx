@@ -110,6 +110,7 @@ function openDialog(
     onlineHosts?: HostOption[];
     locationsFor?: (serverId?: string | null) => TerminalLocationSections;
     actionError?: string;
+    connected?: () => boolean;
     isTerminalOnline?: (id: string) => boolean;
     suppressLocalNotices?: () => boolean;
     scope?: TerminalScope;
@@ -150,7 +151,7 @@ function openDialog(
     isTerminalOnline: (id: string) => extra?.isTerminalOnline?.(id) ?? true,
     keyHostLabelFor: (id: string) => extra?.keyHostLabelFor?.(id) ?? null,
     onlineHosts,
-    connected: () => true,
+    connected: extra?.connected ?? (() => true),
     creating: () => false,
     groups: () => ({ local: local(), other: other() }),
     ordered: all,
@@ -900,6 +901,8 @@ describe("TerminalDialog phone switcher", () => {
     expect(dialog.querySelector('[role="group"][aria-label="Terminals"]')).toBeNull();
     const trigger = switcherButton(dialog);
     expect(trigger.textContent).toContain("3");
+    expect(trigger.dataset.tooltip).toBe("one");
+    expect(trigger.dataset.tooltipOverflow).toBe("true");
     trigger.focus();
     trigger.click();
     flushSync();
@@ -1699,6 +1702,40 @@ describe("TerminalDialog phone switcher", () => {
     }
   });
 
+  it("explains and guards terminal actions when the primary disconnects with the menu open", () => {
+    const [connected, setConnected] = createSignal(true);
+    const { dialog, create, stop, rename } = openDialog(false, "t1", {
+      local: [term("t1", { title: "one" })],
+      connected,
+      isTerminalOnline: connected,
+    });
+    const row = dialog.querySelector('[data-terminal-row="t1"]')!;
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    flushSync();
+    const actions = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Terminal actions"] [role="menuitem"]',
+      ),
+    ];
+    expect(actions).toHaveLength(2);
+    setConnected(false);
+    flushSync();
+    for (const button of [...actions, createButton(dialog)]) {
+      expect(button.getAttribute("aria-disabled")).toBe("true");
+      expect(button.dataset.tooltip).toBe(t("errors.common.notConnected"));
+      expect(button.disabled).toBe(false);
+      button.click();
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(stop).not.toHaveBeenCalled();
+    expect(rename).not.toHaveBeenCalled();
+    setConnected(true);
+    flushSync();
+    expect(actions.every((el) => !el.dataset.tooltip && !el.hasAttribute("aria-disabled"))).toBe(
+      true,
+    );
+  });
+
   it("disables Stop and Rename for a retained offline remote terminal while keeping online terminals actionable", () => {
     const { dialog, stop } = openDialog(false, "srv_gpu:t1", {
       local: [term("local-1", { title: "local" }), term("srv_gpu:t1", { title: "remote" })],
@@ -1707,6 +1744,8 @@ describe("TerminalDialog phone switcher", () => {
     const remoteStop = dialog.querySelector<HTMLButtonElement>('[aria-label="Stop remote"]')!;
     const localStop = dialog.querySelector<HTMLButtonElement>('[aria-label="Stop local"]')!;
     expect(remoteStop.getAttribute("aria-disabled")).toBe("true");
+    expect(remoteStop.dataset.tooltip).toBe(t("timeline.workflow.offline"));
+    expect(remoteStop.dataset.tooltipDetail).toBeUndefined();
     expect(localStop.getAttribute("aria-disabled")).toBeNull();
     remoteStop.click();
     flushSync();

@@ -15,6 +15,7 @@
   "terminals.actions.stopping": "Wird gestoppt",
   "terminals.actions.toggleList": "Terminalliste umschalten",
   "terminals.button.openAria": "Terminals, geöffnet",
+  "terminals.button.openDetail": "Geöffnet",
   "terminals.canvas.hintDefault": "Drücke Strg+Umschalt+Esc oder F6, um den Fokus aus dem Terminal zu bewegen, oder Strg+Backtick zum Schließen.",
   "terminals.canvas.hintEscapeCloses": "Drücke Strg+Umschalt+Esc oder F6, um den Fokus aus dem Terminal zu bewegen, oder Esc zum Schließen.",
   "terminals.canvas.processExited": "Prozess beendet",

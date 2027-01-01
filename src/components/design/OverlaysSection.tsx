@@ -265,7 +265,7 @@ function FileTreeSpecimen() {
   });
 
   const detail = createMemo(
-    () => `${layout() === "tree" ? "Tree" : "List"} · ${order() === "smart" ? "Smart" : "Path"}`,
+    () => `${layout() === "tree" ? "Tree" : "List"}, ${order() === "smart" ? "Smart" : "Path"}`,
   );
 
   const toggleFolder = (key: string) => {
@@ -306,8 +306,8 @@ function FileTreeSpecimen() {
           ref={(el) => (viewBtn = el)}
           aria-haspopup="menu"
           aria-expanded={viewOpen() ? "true" : "false"}
-          aria-label={`View files: ${detail()}`}
-          data-tooltip="View files"
+          aria-label={`Diff options: ${detail()}`}
+          data-tooltip="Diff options"
           data-tooltip-detail={detail()}
           onKeyDown={(e) => void blockRepeatedEnter(e)}
           onClick={(e) => {
@@ -394,7 +394,7 @@ function FileTreeSpecimen() {
         when={viewOpen()}
         anchor={() => viewBtn}
         place={placeClippedMenu}
-        aria-label="View files"
+        aria-label="Diff options"
         motion={viewMotion()}
         byKeyboard={viewByKeyboard()}
         initialFocus={viewInitialFocus()}
@@ -919,7 +919,7 @@ function TooltipDemo() {
             variant="secondary"
             aria-label="Permissions: Full access"
             data-tooltip="Permissions"
-            data-tooltip-detail={"Full access\nCodex has nothing as strict as Plan"}
+            data-tooltip-detail="Full access"
             data-tooltip-tone="warn"
           >
             <ShieldExclamationPoint size={16} strokeWidth={1.85} />
@@ -1274,7 +1274,7 @@ export function OverlaysSection() {
                     size="xs"
                     variant="ghost"
                     aria-label="Refresh harnesses"
-                    data-tooltip="Refresh harnesses"
+                    data-tooltip="Refresh"
                   >
                     <RefreshCw size={14} strokeWidth={1.85} />
                   </Button>
@@ -1379,7 +1379,7 @@ export function OverlaysSection() {
       <Specimen
         title="Hover glide"
         source="hoverGlide.ts HoverGlide.module.css menuGlide.ts"
-        note="One plane follows the pointer: it fades in where it lands over 120ms, glides between rows on SPRING_UI, crosses the divider within its 120ms grace, tints toward danger, and rests under the selected row, which keeps its own fill. Touch and reduced motion keep each row's own hover."
+        note="One plane follows the pointer: it fades in where it lands over 120ms, glides between rows on SPRING_CONTROL, crosses the divider within its 120ms grace, tints toward danger, and rests under the selected row, which keeps its own fill. Touch and reduced motion keep each row's own hover."
       >
         <HoverGlideDemo />
       </Specimen>
@@ -1610,7 +1610,7 @@ export function OverlaysSection() {
       <Specimen
         title="FileTree & View popover"
         source="FileTree.tsx"
-        note="Disconnected local FileTree specimen: arrow keys walk folders and files, Right expands and Left collapses or climbs to the owning folder via aria-owns, and the View files popover switches between Tree and List layouts with roving menuitemradio focus."
+        note="Disconnected local FileTree specimen: arrow keys walk folders and files, Right expands and Left collapses or climbs to the owning folder via aria-owns, and the Diff options popover switches between Tree and List layouts with roving menuitemradio focus."
       >
         <FileTreeSpecimen />
       </Specimen>
@@ -1618,7 +1618,7 @@ export function OverlaysSection() {
       <Specimen
         title="Tooltip"
         source="TooltipHost.tsx tooltip.ts"
-        note="One delegated G1 Micro glass host with 420ms cold hover, a 0ms warm window shared with LinkPreview, a SPRING_UI position glide with immediate box sizing and a 90ms text fade between triggers within 220px, a 0ms snap past it, zero shortcut hints, overflow gating, and instant dismissal on click, scroll, Escape, or expanded popovers."
+        note="One delegated G1 Micro glass host with 420ms cold hover, a 300ms warm window shared with LinkPreview, a SPRING_CONTROL position glide with immediate box sizing and a 90ms text fade between triggers within 220px, a 0ms snap past it, zero shortcut hints, overflow gating, and instant dismissal on click, scroll, Escape, or expanded popovers."
         wide
       >
         <TooltipDemo />

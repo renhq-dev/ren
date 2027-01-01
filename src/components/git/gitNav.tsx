@@ -470,6 +470,7 @@ export function RailRow(props: {
   drill: boolean;
   tooltip?: string;
   tooltipOverflow?: boolean;
+  tooltipOverflowText?: string | undefined;
   primary: JSX.Element;
   secondary?: JSX.Element;
   end?: JSX.Element;
@@ -493,6 +494,7 @@ export function RailRow(props: {
       data-git-row=""
       class={`${split.railRow} ${split.railRowTall} ${selected() ? split.railRowActive : ""} ${styles.row}`}
       data-tooltip={tooltip()}
+      data-tooltip-overflow-text={props.tooltipOverflowText}
       data-tooltip-overflow={tooltipOverflow() ? "true" : undefined}
       onClick={(e) => onSelect()(e)}
     >
@@ -561,17 +563,15 @@ export function FileTitle(
   return (
     <span class={styles.fileTitle}>
       <span class={styles.srOnly} translate="no">
-        {props.path}
+        {props.oldPath
+          ? t("git.diff.renamedPath", { from: props.oldPath, to: props.path })
+          : props.path}
       </span>
       <span
         class={styles.filePath}
         aria-hidden="true"
-        data-tooltip={
-          props.oldPath
-            ? t("git.diff.renamedPath", { from: props.oldPath, to: props.path })
-            : props.path
-        }
-        data-tooltip-overflow={!props.oldPath ? "true" : undefined}
+        data-tooltip={props.path}
+        data-tooltip-overflow="true"
       >
         <Show when={parts().dir}>
           {(dir) => <MiddleTruncate class={styles.fileDir} text={dir()} />}

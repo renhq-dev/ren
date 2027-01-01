@@ -109,9 +109,13 @@ describe("GitView changes pane", () => {
     expect(headingText(stageTitle())).toBe("src/a.ts 2 additions, 1 deletion");
     host.querySelector<HTMLElement>('[data-key="src/new.ts"]')!.click();
     flushSync();
-    expect(headingText(stageTitle())).toBe("src/new.ts Renamed");
-    expect(stageTitle().querySelector("[data-tooltip]")!.getAttribute("data-tooltip")).toBe(
-      "src/old.ts → src/new.ts",
+    expect(headingText(stageTitle())).toContain(renamed.oldPath);
+    expect(headingText(stageTitle())).toContain(renamed.path);
+    const title = stageTitle().querySelector<HTMLElement>("[data-tooltip]")!;
+    expect(title.dataset.tooltip).toBe(renamed.path);
+    expect(title.dataset.tooltipOverflow).toBe("true");
+    expect(host.querySelector("[role=region][data-selectable]")?.textContent).toContain(
+      renamed.oldPath,
     );
   });
 

@@ -1795,6 +1795,7 @@ export interface PlainMessageArgs {
   "sidebar.usage.pinTooltip": never;
   "sidebar.usage.refresh": never;
   "sidebar.usage.refreshAria": never;
+  "sidebar.usage.refreshFailed": never;
   "sidebar.usage.showLabel": { readonly label: string };
   "sidebar.usage.showTooltip": never;
   "sidebar.usage.spend": never;
@@ -1909,6 +1910,7 @@ export interface PlainMessageArgs {
   "terminals.actions.stopping": never;
   "terminals.actions.toggleList": never;
   "terminals.button.openAria": never;
+  "terminals.button.openDetail": never;
   "terminals.canvas.hintDefault": never;
   "terminals.canvas.hintEscapeCloses": never;
   "terminals.canvas.processExited": never;
@@ -2637,7 +2639,6 @@ export interface PlainMessageArgs {
   "ui.folderMenu.newFolderInputLabel": never;
   "ui.folderMenu.newFolderPlaceholder": never;
   "ui.folderMenu.newFolderTitle": never;
-  "ui.imageError.clickToRetry": never;
   "ui.imageError.loadFailed": never;
   "ui.imageError.retryAria": never;
   "ui.locationForm.action.add": never;
@@ -2805,7 +2806,6 @@ export interface PlainMessageArgs {
   "usage.turnFailure.defaultTitle": never;
   "usage.turnFailure.rateLimit": never;
   "usage.unresolved.count": { readonly count: number };
-  "usage.updated.age": { readonly age: string };
   "usage.updated.justNow": never;
   "whatsNew.closeLabel": never;
   "whatsNew.done": never;

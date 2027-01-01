@@ -119,7 +119,7 @@ export const API_KEY_DESCRIPTORS: readonly ApiKeyHarnessDescriptor[] = [
   {
     harness: "claude",
     sourceId: CLAUDE_HARNESS_ID,
-    label: "Claude",
+    label: "Claude Code",
     brand: resolveHarnessBrand(CLAUDE_HARNESS_ID),
     hasLocalReports: (local, parentHarnessByAccountId) =>
       local.some((entry) =>

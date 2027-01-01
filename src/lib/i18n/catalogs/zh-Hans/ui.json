@@ -62,7 +62,6 @@
   "ui.folderMenu.newFolderInputLabel": "新建文件夹名称",
   "ui.folderMenu.newFolderPlaceholder": "文件夹名称…",
   "ui.folderMenu.newFolderTitle": "新建文件夹",
-  "ui.imageError.clickToRetry": "点击重试",
   "ui.imageError.loadFailed": "无法加载图片",
   "ui.imageError.retryAria": "重试加载图片",
   "ui.locationForm.action.add": "添加",

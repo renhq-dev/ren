@@ -21,7 +21,7 @@
   "format.git.note.renamedFrom": "{path} から名前変更",
   "format.git.note.tooLarge": "差分が大きすぎるため表示できません",
   "format.git.note.whitespaceHidden": "空白の変更を非表示にすると行の変更はありません",
-  "format.git.view.changedSince": "{base} 以降に変わったすべての変更",
+  "format.git.view.changedSince": "{base} 以降の変更",
   "format.git.view.commits": "コミット",
   "format.git.view.uncommitted": "未コミット",
   "format.git.view.vsBase": "vs {base}",

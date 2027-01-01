@@ -13,6 +13,8 @@ export interface UsageResetLabel {
   label: string;
   compact: string;
   tooltip: string;
+  detail: string | undefined;
+  datetime: string;
 }
 
 interface UsageResetFormatOptions {
@@ -204,7 +206,7 @@ export function formatUsageReset(
   options?: UsageResetFormatOptions,
 ): UsageResetLabel | null {
   const parts = computeUsageResetParts(resetsAt, nowMs, options);
-  if (!parts) return null;
+  if (!parts || !resetsAt) return null;
   const { translator } = parts;
   let label: string;
   let compact: string;
@@ -227,7 +229,13 @@ export function formatUsageReset(
       : translator.t("usage.reset.inDuration", {
           duration: formatUsageDuration(parts.diffMs, translator),
         });
-  return { label, compact, tooltip };
+  return {
+    label,
+    compact,
+    tooltip,
+    detail: parts.kind === "date" ? label : undefined,
+    datetime: resetsAt,
+  };
 }
 
 export function formatUsageResetPhrase(

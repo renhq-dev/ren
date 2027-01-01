@@ -406,7 +406,8 @@
     color var(--dur-press) var(--ease-out);
 }
 
-.sha:focus-visible {
+.sha:focus-visible,
+.fixed:focus-visible {
   outline-offset: -2px;
 }
 
@@ -437,6 +438,9 @@
 
 .fixed {
   flex-shrink: 0;
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
   font-variant-numeric: tabular-nums;
 }
 
