@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { optionalContentHostAttr, contentHostId } from "../daemon/hostRef";
 import { activeStatusSentence, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
@@ -25,7 +25,7 @@ export function threadLinkIntent(press: ThreadLinkPress): ThreadLinkIntent | nul
 }
 
 interface ThreadLinkTarget {
-  thread: Pick<RenAgent, "id" | "title" | "archivedAt" | "model" | "provider"> | null;
+  thread: Pick<Thread, "id" | "title" | "archivedAt" | "model" | "provider"> | null;
   statusKind: ThreadStatusKind;
   context: string | null;
   pending?: boolean;

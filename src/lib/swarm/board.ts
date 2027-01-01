@@ -1,5 +1,5 @@
 import type { SwarmMessage, SwarmPeer, SwarmRun } from "@ren/protocol/ren/swarm";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { daemonErrorText } from "../daemon/daemonRpc";
 import { toHostKey, type HostId } from "../daemon/hostRef";
@@ -9,7 +9,7 @@ import type { SwarmStore, SwarmTarget } from "./swarmStore";
 export function peerState(
   peer: SwarmPeer,
   host: HostId | null,
-  threads: readonly RenAgent[],
+  threads: readonly Thread[],
 ): NonNullable<SwarmPeer["activity"]> | "stopped" | "signed_off" {
   if (peer.status !== "active") return peer.status;
   if (peer.activity) return peer.activity;

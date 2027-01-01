@@ -1,4 +1,4 @@
-import type { RenWorkspace } from "@ren/client";
+import type { Location } from "../daemon/domain";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { describe, expect, it } from "vitest";
 import { makeThread } from "../../test/builders";
@@ -73,7 +73,7 @@ describe("cross-host parent-child trees", () => {
         workspaceDirectory: "/home/ml/app",
         projectId: "prj_1",
         projectKind: "git",
-      } as unknown as RenWorkspace,
+      } as unknown as Location,
       "srv_gpu",
       "srv_mac",
     );

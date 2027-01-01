@@ -1,6 +1,6 @@
 import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../daemon/domain";
 import { findArrivals, planLiveLanding } from "../timeline/arrivals";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { imagePreviewRefs } from "./images";
@@ -14,7 +14,7 @@ import { findMatchedOptimisticIds, mergeOptimisticItems } from "../timeline/time
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 
-const queueItem = (id: string, extra: Partial<RenAgentQueueItem> = {}): RenAgentQueueItem => ({
+const queueItem = (id: string, extra: Partial<ThreadQueueItem> = {}): ThreadQueueItem => ({
   id,
   seq: 1,
   enqueuedAt: "2026-12-17T00:00:00.000Z",
@@ -179,8 +179,8 @@ describe("send now", () => {
   });
 
   function setup() {
-    let listener = (_state: { items: RenAgentQueueItem[] }) => {};
-    let serverItems: RenAgentQueueItem[] = [];
+    let listener = (_state: { items: ThreadQueueItem[] }) => {};
+    let serverItems: ThreadQueueItem[] = [];
     const client = fakeRoutedClient({
       agents: {
         ref: () => ({
@@ -205,12 +205,12 @@ describe("send now", () => {
       });
       return {
         optimistic,
-        push: (...items: RenAgentQueueItem[]) => {
+        push: (...items: ThreadQueueItem[]) => {
           serverItems = items;
           listener({ items });
           flush();
         },
-        promote: (item: RenAgentQueueItem, delayMs = PROMOTE_HANDOFF_DELAY_MS) => {
+        promote: (item: ThreadQueueItem, delayMs = PROMOTE_HANDOFF_DELAY_MS) => {
           const handoff = optimistic.startSendNow({
             threadId: "t1",
             item,

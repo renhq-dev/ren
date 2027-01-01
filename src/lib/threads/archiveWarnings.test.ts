@@ -1,5 +1,5 @@
-import { ProjectRemoveBlockedError } from "@ren/client/internal/daemon-client";
-import type { RenArchiveWarning } from "@ren/client";
+import { ProjectRemoveBlockedError } from "../daemon/client";
+import type { ArchiveWarning } from "../daemon/domain";
 import { describe, expect, it, vi } from "vitest";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
@@ -15,12 +15,12 @@ import {
 } from "./archiveWarnings";
 import { must } from "../../test/assert";
 
-const DIRTY: RenArchiveWarning = {
+const DIRTY: ArchiveWarning = {
   code: "worktree.uncommitted_changes",
   message: "3 files have uncommitted changes that will be deleted.",
   params: { files: 3, additions: 48, deletions: 12 },
 };
-const RUNNING: RenArchiveWarning = {
+const RUNNING: ArchiveWarning = {
   code: "agents.running",
   message: "2 agents are still running and will be stopped.",
   params: { count: 2 },
@@ -33,7 +33,7 @@ const archived = (overrides: Partial<SafeArchiveResult> = {}): SafeArchiveResult
 });
 
 function fakeClient(options: {
-  inspect?: readonly RenArchiveWarning[] | Error;
+  inspect?: readonly ArchiveWarning[] | Error;
   archive?: SafeArchiveResult[];
 }) {
   const results = [...(options.archive ?? [])];
@@ -42,7 +42,7 @@ function fakeClient(options: {
     return {
       results: ids.map((workspaceId) => ({
         workspaceId,
-        warnings: [...((options.inspect as RenArchiveWarning[] | undefined) ?? [])],
+        warnings: [...((options.inspect as ArchiveWarning[] | undefined) ?? [])],
       })),
     };
   });

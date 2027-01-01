@@ -1,5 +1,5 @@
 import { isRecord } from "@ren/protocol/ren/records";
-import type { RenWorkspaceCreateOptions } from "@ren/client";
+import type { LocationCreateOptions } from "../daemon/domain";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 
@@ -84,7 +84,7 @@ export function parseWorktreeForm(
 export function buildWorktreeSource(
   projectId: string,
   options: NewWorktreeOptions | null | undefined,
-): RenWorkspaceCreateOptions["source"] {
+): LocationCreateOptions["source"] {
   const base = { kind: "worktree", projectId } as const;
   if (options?.mode === "checkout-branch") {
     return { ...base, action: "checkout", refName: options.branch };

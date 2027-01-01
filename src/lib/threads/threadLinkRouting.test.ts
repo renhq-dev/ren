@@ -1,6 +1,6 @@
 import { fakeHostPool } from "../../test/fakeDaemon";
 import { asHostId, type HostId } from "../daemon/hostRef";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { HarnessCatalogEntry } from "../harnesses/models";
@@ -17,7 +17,7 @@ type Options = Parameters<typeof createThreadLinkRouting>[0];
 const LOCAL = "aaaaaaaa-1111-4111-8111-111111111111";
 const REMOTE = "bbbbbbbb-2222-4222-8222-222222222222";
 const UNLISTED = "cccccccc-3333-4333-8333-333333333333";
-const thread = (id: string, extra: Partial<RenAgent> = {}) =>
+const thread = (id: string, extra: Partial<Thread> = {}) =>
   ({
     id,
     title: id,
@@ -27,7 +27,7 @@ const thread = (id: string, extra: Partial<RenAgent> = {}) =>
     labels: {},
     pendingPermissions: [],
     ...extra,
-  }) as unknown as RenAgent;
+  }) as unknown as Thread;
 const catalogNaming = (label: string): HarnessCatalogEntry[] => [
   {
     provider: "claude",
@@ -39,7 +39,7 @@ const catalogNaming = (label: string): HarnessCatalogEntry[] => [
 
 function setup() {
   const clients = new Map<string, RenDaemonClient>();
-  const looked = new Map<string, RenAgent | null>();
+  const looked = new Map<string, Thread | null>();
   const spies = {
     peek: vi.fn(),
     close: vi.fn(),

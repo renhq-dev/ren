@@ -1,5 +1,5 @@
 import { createMemo, createSignal, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { OPEN_STAGE_GATE, type StageGate } from "./stageSwitch";
 import type {
@@ -24,10 +24,10 @@ export interface TimelineSessionOptions {
   threadId: () => string | null;
   creating: () => boolean;
   connState: () => DaemonConnState | undefined;
-  threadStatus: () => RenAgent["status"] | null | undefined;
+  threadStatus: () => Thread["status"] | null | undefined;
   refresh: () => { threadId: string } | null;
   optimistic: () => TimelineOptimisticStore | undefined;
-  onTurnStatusChange: (status: RenAgent["status"]) => void;
+  onTurnStatusChange: (status: Thread["status"]) => void;
   onReadyChange: (threadId: string | null) => void;
   onLiveMessages: () => void;
   preloadSenders?: (items: readonly TimelineItem[], threadId: string) => void;

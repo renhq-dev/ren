@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import { createByteLru } from "../byteLru";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { hostIdFromKey, senderThreadKey } from "../daemon/hostRef";
 import { browserStorage, readStoredJson, writeStoredJson } from "../platform/browserStorage";
@@ -19,7 +19,7 @@ interface SenderModel {
 
 export type SenderLookupClient = Pick<RoutedRenDaemonClient, "fetchAgent">;
 
-type LiveThread = Pick<RenAgent, "id" | "title" | "model" | "provider">;
+type LiveThread = Pick<Thread, "id" | "title" | "model" | "provider">;
 
 const EMPTY_THREADS: readonly LiveThread[] = [];
 const threadIndexes = new WeakMap<readonly LiveThread[], Map<string, LiveThread>>();

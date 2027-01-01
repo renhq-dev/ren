@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { toTimelineItem } from "./timeline";
 import {
   cacheTimeline,
@@ -86,7 +86,7 @@ describe("cached timelines", () => {
 
   it("marks a thread stale when it moved on or is running, and fresh again when it is unchanged", () => {
     const thread = seed();
-    const stale = (status: RenAgent["status"], updatedAt: string) => {
+    const stale = (status: Thread["status"], updatedAt: string) => {
       reconcileCachedTimelines([{ id: thread, status, updatedAt }]);
       return readCachedTimeline(thread)!.stale;
     };

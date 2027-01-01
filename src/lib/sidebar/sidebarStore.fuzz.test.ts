@@ -1,6 +1,6 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { DaemonRpcError } from "../daemon/client";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { runSeeded } from "../../test/prng";
 import { dismissActionFailure } from "../actionFailure";

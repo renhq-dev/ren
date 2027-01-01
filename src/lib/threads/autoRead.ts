@@ -1,10 +1,10 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { onVisibilityChange } from "../platform/wake";
 
 export const ACTIVE_IDLE_WINDOW_MS = 60_000;
 
-type AttentionFields = Pick<RenAgent, "status" | "requiresAttention" | "attentionReason"> & {
-  pendingPermissions?: RenAgent["pendingPermissions"];
+type AttentionFields = Pick<Thread, "status" | "requiresAttention" | "attentionReason"> & {
+  pendingPermissions?: Thread["pendingPermissions"];
 };
 
 export interface PeekPresence {
@@ -105,7 +105,7 @@ export function createPresenceTracker(options: PresenceTrackerOptions): Presence
   };
 }
 
-type GuardedThread = Pick<RenAgent, "id" | "requiresAttention" | "attentionTimestamp">;
+type GuardedThread = Pick<Thread, "id" | "requiresAttention" | "attentionTimestamp">;
 
 interface AttentionClearGuard {
   begin: (threadId: string, attentionTimestamp: string | null | undefined) => () => void;
@@ -139,7 +139,7 @@ export function createAttentionClearGuard(): AttentionClearGuard {
   };
 }
 
-export function withoutAttention<T extends Pick<RenAgent, "requiresAttention" | "attentionReason">>(
+export function withoutAttention<T extends Pick<Thread, "requiresAttention" | "attentionReason">>(
   thread: T,
 ): T {
   return { ...thread, requiresAttention: false, attentionReason: null };

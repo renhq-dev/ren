@@ -1,6 +1,6 @@
 import { flush as flushSync, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { isTurnActive } from "../daemon/threads";
 import type { DaemonConnState } from "../daemon/daemon";
 import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
@@ -153,9 +153,9 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         const [connState, setConnState] = createSignal<DaemonConnState>("connected");
         const [clientEpoch, setClientEpoch] = createSignal(1);
         const [coldSet, setColdSet] = createSignal<ReadonlySet<string>>(new Set());
-        const [statusByThread, setStatusByThread] = createSignal<
-          Record<string, RenAgent["status"]>
-        >({});
+        const [statusByThread, setStatusByThread] = createSignal<Record<string, Thread["status"]>>(
+          {},
+        );
 
         const threadStatus = () => {
           const id = selectedId();

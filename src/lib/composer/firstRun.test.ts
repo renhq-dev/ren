@@ -1,4 +1,4 @@
-import type { RenProject } from "@ren/client";
+import type { Project } from "../daemon/domain";
 import { describe, expect, it } from "vitest";
 import { harnessesMissing, needsProjectCue } from "./firstRun";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
@@ -9,7 +9,7 @@ const project = {
   projectDisplayName: "toolkit",
   projectRootPath: "/Users/h/toolkit",
   projectKind: "git",
-} as RenProject;
+} as Project;
 
 describe("harnessesMissing", () => {
   const missing = { connState: "connected" as const, catalogLoaded: true, harnessCount: 0 };

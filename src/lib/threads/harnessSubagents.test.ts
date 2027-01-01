@@ -1,7 +1,7 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { selectRunningHarnessSubagents } from "./activeWork";
 import type { HarnessSubagentInfo, DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { createSubagentTimeline } from "./subagentTimeline";
@@ -52,7 +52,7 @@ function setupTracker(initial: HarnessSubagentsByThread = new Map()) {
       current = next;
     },
   });
-  const statuses = (agents: RenAgent[]) =>
+  const statuses = (agents: Thread[]) =>
     Object.fromEntries(
       buildSidebarSections(agents, [], DEFAULT_SIDEBAR_STATE, {
         waitingThreadIds: selectThreadIdsWithRunningSubagents(agents, current),

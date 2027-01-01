@@ -1,6 +1,6 @@
 import { isHostSettingsTab } from "./settingsTabs";
 import type { HostIdInput, RegistrationIdInput } from "../daemon/hostRef";
-import type { HostAdd, HostDirectory, HostSummary, HostUpdate, RenProject } from "@ren/client";
+import type { HostAdd, HostDirectory, HostSummary, HostUpdate, Project } from "../daemon/domain";
 import type { SchedulesClient } from "../daemon/client";
 import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../daemon/daemon";
 import type { PeerSnapshot } from "../daemon/hostPool";
@@ -68,7 +68,7 @@ export interface SchedulesSettingsData {
   harnessCatalog: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly RegisteredAlternateAccount[];
   profiles: readonly Profile[];
-  projects: readonly RenProject[];
+  projects: readonly Project[];
   hostId: HostIdInput | null;
   readFile: RenDaemonClient["readFile"] | null;
   canOpenThread: (threadId: string) => boolean;

@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { DaemonStore } from "../daemon/daemon";
 import { isFullThreadId, threadRefKey, resolveThreadRef } from "../daemon/threadLinks";
 import { formatOfflineHostNotice } from "../daemon/hostsAdmin";
@@ -52,7 +52,7 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
     return client ? hostHarnessCatalog(client).getCached() : [];
   };
 
-  const summarizeThread = (thread: RenAgent): ThreadPeekSummary => {
+  const summarizeThread = (thread: Thread): ThreadPeekSummary => {
     const node = navigation.sidebarNodeMap().get(thread.id);
     const location =
       node?.location ??

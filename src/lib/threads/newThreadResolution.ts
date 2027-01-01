@@ -1,5 +1,5 @@
 import type { DraftTargetIssue } from "../composer/composerController";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import {
   formatHarnessLabel,
   pickDefaultModel,
@@ -253,9 +253,9 @@ export function resolveHostSwitchPatch(
 }
 
 export function resolveForkDraftPatch(
-  source: RenAgent,
+  source: Thread,
   sourceHostId: string | null,
-  locations: readonly RenWorkspace[],
+  locations: readonly Location[],
   sourceCatalog: NewThreadCatalog,
 ): Partial<NewThreadDraft> {
   return {

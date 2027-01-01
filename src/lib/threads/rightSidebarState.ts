@@ -1,5 +1,5 @@
 import { createEffect, createMemo, untrack, type Accessor } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import {
   hostIdFromKey,
   isRemoteHostKey,
@@ -27,7 +27,7 @@ interface StageInstructionsView {
 }
 
 interface RightSidebarStateOptions {
-  thread: Accessor<RenAgent | null>;
+  thread: Accessor<Thread | null>;
   shown: Accessor<boolean>;
   locationGit: Pick<
     LocationGitStore,

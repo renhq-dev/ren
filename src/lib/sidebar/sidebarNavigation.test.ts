@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { makeThread } from "../../test/builders";
 import { buildSidebarSections, indexSidebarNodes } from "./sidebar";
@@ -11,7 +11,7 @@ import {
 
 describe("sidebar keyboard navigation", () => {
   const childOf = (p: string) => ({ labels: { "ren.parent-agent-id": p } });
-  const build = (unreadIds: string[] = [], extra: RenAgent[] = []) => {
+  const build = (unreadIds: string[] = [], extra: Thread[] = []) => {
     const map = new Map(extra.map((a) => [a.id, a]));
     const agents = [
       makeThread("inbox-1"),

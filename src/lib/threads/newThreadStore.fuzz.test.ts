@@ -1,6 +1,6 @@
 import { NEW_THREAD } from "../composer/draftStore";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../daemon/domain";
 import {
   DEFAULT_SIDEBAR_STATE,
   type NewThreadLocation,
@@ -432,14 +432,14 @@ const P1 = {
   projectDisplayName: "ren",
   projectRootPath: "/ren",
   projectKind: "git",
-} as RenProject;
+} as Project;
 
 const P2 = {
   projectId: "p2",
   projectDisplayName: "acme",
   projectRootPath: "/acme",
   projectKind: "git",
-} as RenProject;
+} as Project;
 
 const ws = (id: string, projectId = "p1") =>
   ({
@@ -451,7 +451,7 @@ const ws = (id: string, projectId = "p1") =>
     workspaceKind: "worktree",
     workspaceDirectory: `/${projectId}/${id}`,
     branch: id,
-  }) as RenWorkspace;
+  }) as Location;
 
 const hostClient = (entries: HarnessCatalogEntry[]) =>
   ({
@@ -712,8 +712,8 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
 
         const makeStore = (remoteCatalog: HarnessCatalogEntry[] = [CATALOG[1]!]) =>
           createRoot((dispose) => {
-            const [agents, setAgents] = createSignal<RenAgent[]>([]);
-            const workspacesValue: RenWorkspace[] = [
+            const [agents, setAgents] = createSignal<Thread[]>([]);
+            const workspacesValue: Location[] = [
               ws("w1", "p1"),
               ws("w2", "p2"),
               ws(toHostKey("srv_gpu", "r1"), "p1"),
@@ -735,9 +735,9 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             ];
             const profiles = () => profilesValue;
             const harnesses = (): HarnessCatalogEntry[] => CATALOG;
-            const projectsValue: RenProject[] = [P1, P2];
+            const projectsValue: Project[] = [P1, P2];
             const projects = () => projectsValue;
-            const remoteProjectsValue: RenProject[] = [P1];
+            const remoteProjectsValue: Project[] = [P1];
             const remoteProjects = () => remoteProjectsValue;
             const connState = (): DaemonConnState => "connected";
             const calls: CreateThreadOptions[] = [];

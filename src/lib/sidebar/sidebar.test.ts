@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { findNextAttentionTarget } from "./sidebarNavigation";
 import { readParentThreadId } from "../daemon/threads";
 import { setUsageHidden } from "../usage/usageSidebar";
@@ -34,7 +34,7 @@ import {
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 
-const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWorkspace =>
+const makeWorkspace = (overrides: Partial<Location> & { id: string }): Location =>
   ({
     projectId: "prj_1",
     projectDisplayName: "personal",
@@ -44,7 +44,7 @@ const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWo
     name: "personal",
     branch: "main",
     ...overrides,
-  }) as RenWorkspace;
+  }) as Location;
 
 describe("sidebar state, grouping, and sorting", () => {
   it("clears just the removed project's pin, profile and main checkout", () => {
@@ -312,7 +312,7 @@ describe("sidebar state, grouping, and sorting", () => {
   });
 
   it("rolls a parent up to waiting only for the subagents it awaits", () => {
-    const sub = (id: string, parent: string, extra: Partial<RenAgent> = {}) =>
+    const sub = (id: string, parent: string, extra: Partial<Thread> = {}) =>
       makeThread(id, { status: "running", labels: { "ren.parent-agent-id": parent }, ...extra });
     const nodes = indexSidebarNodes(
       buildSidebarSections(

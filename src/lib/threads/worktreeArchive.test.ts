@@ -1,5 +1,5 @@
-import type { RenArchiveWarning } from "@ren/client";
-import type { ConnectionState } from "@ren/client/internal/daemon-client";
+import type { ArchiveWarning } from "../daemon/domain";
+import type { ConnectionState } from "../daemon/client";
 import { describe, expect, it, vi } from "vitest";
 import type { ArchiveConfirmRequest } from "./archiveWarnings";
 import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "./worktreeArchive";
@@ -18,7 +18,7 @@ function fakeClient(
   threads: FakeThread[],
   terminalWorkspaceIds: string[] = [],
   hasMore = false,
-  warnings: RenArchiveWarning[] = [],
+  warnings: ArchiveWarning[] = [],
 ) {
   const archive = vi.fn(async (_workspaceId: string, _options?: { force?: boolean }) => ({
     archivedAt: "2026-12-21T10:00:00.000Z",
@@ -128,7 +128,7 @@ describe("archiveWorktreeIfEmpty", () => {
     async (_, addThread, addTerminal) => {
       const threads: FakeThread[] = [];
       const terminals: string[] = [];
-      const dirty: RenArchiveWarning = {
+      const dirty: ArchiveWarning = {
         code: "worktree.uncommitted_changes",
         message: "",
         params: { files: 1 },
@@ -146,7 +146,7 @@ describe("archiveWorktreeIfEmpty", () => {
   );
 
   it("forces the archive once confirmed when the worktree is still empty", async () => {
-    const dirty: RenArchiveWarning = {
+    const dirty: ArchiveWarning = {
       code: "worktree.uncommitted_changes",
       message: "",
       params: { files: 1 },
@@ -190,7 +190,7 @@ describe("archiveWorktreeIfEmpty", () => {
 
   it("skips the warning dialog when aborted while archive returns warnings", async () => {
     const controller = new AbortController();
-    const dirty: RenArchiveWarning = {
+    const dirty: ArchiveWarning = {
       code: "worktree.uncommitted_changes",
       message: "",
       params: { files: 1 },

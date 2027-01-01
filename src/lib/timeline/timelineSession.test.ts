@@ -7,7 +7,7 @@ import {
   untrack,
 } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { DaemonConnState } from "../daemon/daemon";
 import {
   timelineAtBottom,
@@ -188,7 +188,7 @@ describe("thread switch hold and arrival", () => {
 
   it("settles stream markers and holds the outgoing thread on the first render", async () => {
     const a = nextThread();
-    const [status, setStatus] = createSignal<RenAgent["status"]>("running");
+    const [status, setStatus] = createSignal<Thread["status"]>("running");
     const t = mount(a, { status });
     await loadInitial(t, [user(1)]);
     must(t.subs[0]).emit({ type: "turn_started" });
@@ -369,7 +369,7 @@ describe("thread switch hold and arrival", () => {
     const b = nextThread();
     const c = nextThread();
     const [cold, setCold] = createSignal<string | null>(null);
-    const [status, setStatus] = createSignal<Record<string, RenAgent["status"]>>({});
+    const [status, setStatus] = createSignal<Record<string, Thread["status"]>>({});
     const t = mount(b, {
       settled: (id) => id !== cold(),
       status: (id) => (id ? (status()[id] ?? "idle") : null),
@@ -576,7 +576,7 @@ describe("switches that share the stage", () => {
   ] as const)(
     "keeps cached rows and reading position on reconnect (status %s, delayed inspector %s)",
     async (status, delayed) => {
-      const [turn, setTurn] = createSignal<RenAgent["status"]>("idle");
+      const [turn, setTurn] = createSignal<Thread["status"]>("idle");
       const [settled, setSettled] = createSignal(true);
       const id = nextThread();
       const t = mount(id, { settled, status: turn });
@@ -1467,8 +1467,8 @@ describe("stale cached thread switch", () => {
   ) {
     const a = nextThread();
     const b = nextThread();
-    const statusById = new Map<string, RenAgent["status"]>();
-    const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
+    const statusById = new Map<string, Thread["status"]>();
+    const [threads, setThreads] = createSignal<{ id: string; status: Thread["status"] }[]>([
       { id: a, status: "idle" },
       { id: b, status: "idle" },
     ]);
@@ -1864,7 +1864,7 @@ describe("stale cached thread switch", () => {
   it("measures every row it mounts when the reader pages older while a fallback's fresh tail is measuring", async () => {
     const a = nextThread();
     const b = nextThread();
-    const statusById = new Map<string, RenAgent["status"]>();
+    const statusById = new Map<string, Thread["status"]>();
     const gate = Promise.withResolvers<void>();
     let gated = false;
     const t = mount(a, {

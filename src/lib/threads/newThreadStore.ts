@@ -1,6 +1,6 @@
 import type { StoreAccessors } from "../storeAccessors";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { createDraftFork, type ForkSourceRef } from "./draftFork";
 import { createDraftLocation } from "./draftLocation";
 import type { NewThreadLocation, ProjectDefault } from "@ren/protocol/ren/sidebar";
@@ -593,7 +593,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
 
   const startForkDraft = (
-    source: RenAgent,
+    source: Thread,
     attachment: ForkContextAttachment,
     boundary?: ForkBoundary,
   ) => {

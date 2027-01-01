@@ -1,7 +1,7 @@
 import { HostRuntimeContext, defaultHostRuntime } from "../hostRuntime";
 import { createComponent, createRoot, flush } from "solid-js";
 import { asHostId } from "../daemon/hostRef";
-import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { DaemonConnectionError, DaemonRpcError } from "../daemon/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { createComposerDelivery, deliveryPlan, type DeliveryRequest } from "./composerDelivery";

@@ -1,5 +1,5 @@
 import { createRoot, createSignal, flush } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppShortcuts } from "./appShortcuts";
 import type * as OverlayModule from "../interaction/overlay";
@@ -54,8 +54,8 @@ const CMD_RB: Key = { key: "]", code: "BracketRight", metaKey: true };
 const CMD_SHIFT_E: Key = { key: "E", code: "KeyE", metaKey: true, shiftKey: true };
 const CMD_SLASH: Key = { key: "/", code: "Slash", metaKey: true };
 const OPT_SPACE: Key = { key: " ", code: "Space", altKey: true };
-const thread = (status: RenAgent["status"]) =>
-  ({ id: "a", title: "a", status, labels: {}, pendingPermissions: [] }) as unknown as RenAgent;
+const thread = (status: Thread["status"]) =>
+  ({ id: "a", title: "a", status, labels: {}, pendingPermissions: [] }) as unknown as Thread;
 
 const modalEl = (attr?: string) =>
   ({ hasAttribute: (name: string) => name === attr }) as unknown as HTMLElement;
@@ -130,7 +130,7 @@ describe("createAppShortcuts", () => {
       const [newThreadOpen, setDraftOpen] = createSignal(false);
       const [draftHasContent, setDraftHasContent] = createSignal(false);
       const [canCloseDraft, setCanCloseDraft] = createSignal(true);
-      const [ready, setReady] = createSignal<RenAgent | null>(null);
+      const [ready, setReady] = createSignal<Thread | null>(null);
       const [failedPendingId, setFailedPendingId] = createSignal<string | null>(null);
       const [connected, setConnected] = createSignal(true);
       const [holding, setHolding] = createSignal(false);

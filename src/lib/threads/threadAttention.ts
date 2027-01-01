@@ -1,5 +1,5 @@
 import { createEffect, createMemo, onCleanup, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import {
   canAutoClearAttention,
   createPresenceTracker,
@@ -14,14 +14,14 @@ interface ThreadAttentionOptions {
   win: PresenceTrackerOptions["win"];
   hasBooted: () => boolean;
   selectedId: () => string | null;
-  selectedThread: () => RenAgent | null;
+  selectedThread: () => Thread | null;
   newThreadOpen: () => boolean;
   readyTimelineThreadId: () => string | null;
   timelineAtBottom: () => boolean;
   clearThreadAttention: (threadId: string) => Promise<unknown>;
   sidebar: Pick<SidebarStore, "state" | "setThreadUnread">;
   peek?: () => PeekPresence | null;
-  peekThread?: () => RenAgent | null;
+  peekThread?: () => Thread | null;
 }
 
 export function createThreadAttention(options: ThreadAttentionOptions) {
@@ -33,7 +33,7 @@ export function createThreadAttention(options: ThreadAttentionOptions) {
   });
   onCleanup(userPresence.dispose);
 
-  const canAutoClearNow = (thread: RenAgent) =>
+  const canAutoClearNow = (thread: Thread) =>
     untrack(() =>
       canAutoClearAttention({
         hasBooted: options.hasBooted(),

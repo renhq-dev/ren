@@ -1,6 +1,6 @@
 import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import type { Thread, ThreadBackgroundWorkItem } from "../daemon/domain";
 import type { LocationDiffStore } from "../git/locationDiff";
 import type { DraftSidebarInfo } from "../locations/newThreadSidebar";
 import { createRightSidebarState } from "./rightSidebarState";
@@ -20,7 +20,7 @@ const loop = {
   id: "loop",
   kind: "heartbeat",
   label: "Nightly check",
-} as unknown as RenAgentBackgroundWorkItem;
+} as unknown as ThreadBackgroundWorkItem;
 
 const diff = {
   files: () => [],
@@ -47,7 +47,7 @@ function scene() {
     const [applied, setApplied] = createSignal<Readonly<Record<string, null>>>({ a: null });
     const [host, setHost] = createSignal<string | null>(null);
     const loadApplied = vi.fn(async (_id: string) => {});
-    const stopWork = vi.fn(async (_id: string, _item: RenAgentBackgroundWorkItem) => {});
+    const stopWork = vi.fn(async (_id: string, _item: ThreadBackgroundWorkItem) => {});
     const [loaded, setLoaded] = createSignal(true);
     const target = () =>
       ({
@@ -56,7 +56,7 @@ function scene() {
         model: "opus",
         status: loaded() ? "idle" : "closed",
         ...(loaded() ? { backgroundWork: { runningCount: 0 } } : {}),
-      }) as unknown as RenAgent;
+      }) as unknown as Thread;
     const child = { thread: { id: "srv_gpu:child" }, children: [] } as unknown as SidebarNode;
     const nodes = new Map(
       ["a", "b", "srv_gpu:c"].map((id) => [

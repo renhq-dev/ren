@@ -1,4 +1,4 @@
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../daemon/domain";
 import { describe, expect, it } from "vitest";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
@@ -28,18 +28,18 @@ const makeTerminal = (
   location: { label, kind },
 });
 const build = ({
-  agents = [] as RenAgent[],
-  workspaces = [] as RenWorkspace[],
-  projects = [] as RenProject[],
+  agents = [] as Thread[],
+  workspaces = [] as Location[],
+  projects = [] as Project[],
   state = {},
   terminals = [] as QuickSwitcherTerminal[],
   hasRightSidebarContent = false,
   hasGit = false,
   keyHostLabelFor,
 }: {
-  agents?: RenAgent[];
-  workspaces?: RenWorkspace[];
-  projects?: RenProject[];
+  agents?: Thread[];
+  workspaces?: Location[];
+  projects?: Project[];
   state?: Partial<SidebarState>;
   terminals?: QuickSwitcherTerminal[];
   hasRightSidebarContent?: boolean;

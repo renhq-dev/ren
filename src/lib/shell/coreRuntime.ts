@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { createEffect, createMemo, createSignal } from "solid-js";
 import { type HostId, hostIdFromKey } from "../daemon/hostRef";
 import { createConnectionLifecycle } from "../daemon/daemon";
@@ -39,7 +39,7 @@ export function createCoreRuntime() {
   const primaryHostId = createMemo(daemon.primaryHostId);
   const hostConnected = (id: HostId | null) =>
     daemon.connState() === "connected" && (!id || daemon.getClientForHost(id) !== null);
-  const forkLocation = (thread: RenAgent) => {
+  const forkLocation = (thread: Thread) => {
     const hostId = hostIdFromKey(thread.id);
     const location = daemon.locations().find((entry) => entry.id === thread.workspaceId);
     return {

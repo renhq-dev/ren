@@ -1,7 +1,7 @@
 import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { must } from "../../test/assert";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { RenProject, RenWorkspace } from "@ren/client";
+import type { Project, Location } from "../daemon/domain";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { hostHomeDir } from "../daemon/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -132,7 +132,7 @@ describe("terminal helpers", () => {
           projectRootPath: "/home/me/ren",
           projectKind: "git",
         },
-      ] as RenProject[],
+      ] as Project[],
       [
         {
           id: "wks_tree",
@@ -144,7 +144,7 @@ describe("terminal helpers", () => {
           workspaceKind: "worktree",
           workspaceDirectory: TREE,
         },
-      ] as RenWorkspace[],
+      ] as Location[],
       [],
     );
     expect(draftTerminalScope({ kind: "workspace", workspaceId: "wks_tree" }, catalog)).toEqual(

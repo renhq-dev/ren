@@ -1,6 +1,6 @@
 import { asHostId, type HostId } from "../daemon/hostRef";
 import { flush as flushSolid, createRoot, createSignal } from "solid-js";
-import type { HostSummary } from "@ren/client";
+import type { HostSummary } from "../daemon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";

@@ -5,7 +5,7 @@ import {
   type OptionsToolbarMode,
 } from "../harnesses/options";
 import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
-import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
+import type { Thread, ThreadPermissionResponse } from "../daemon/domain";
 import { useBootGate } from "../bootBarrier";
 import { createComposerCardHandlers } from "./composerCardInteraction";
 import { createComposerDelivery, type DeliveryMode } from "./composerDelivery";
@@ -89,7 +89,7 @@ export interface ComposerControllerProps {
   client: RoutedRenDaemonClient | null;
   hostId?: string | null;
   clientEpoch: number;
-  thread: RenAgent | null;
+  thread: Thread | null;
   connState: DaemonConnState;
   optimistic: OptimisticStore;
   creating: boolean;
@@ -451,7 +451,7 @@ export function createComposerController<D extends DictationControls>(
     });
   };
 
-  const respondToPrompt = async (requestId: string, response: RenAgentPermissionResponse) => {
+  const respondToPrompt = async (requestId: string, response: ThreadPermissionResponse) => {
     const daemon = client();
     const targetId = threadId();
     if (held()) throw new Error(t("composer.error.switchingThreads"));

@@ -1,4 +1,4 @@
-import type { RenAgentTimelineHandle, RenAgentTimelineRefetchOptions } from "@ren/client";
+import type { ThreadTimelineHandle, ThreadTimelineRefetchOptions } from "../daemon/domain";
 import type {
   AgentTaskItem,
   AgentTimelineItem,
@@ -147,12 +147,12 @@ export type TimelineRetirement = NonNullable<FetchedPage["retirements"]>[number]
 
 export interface TimelinePageFetchOptions
   extends
-    Pick<RenAgentTimelineRefetchOptions, "cursor">,
-    Required<Pick<RenAgentTimelineRefetchOptions, "limit" | "wholeTurns">> {
-  direction: Extract<RenAgentTimelineRefetchOptions["direction"], "tail" | "before">;
+    Pick<ThreadTimelineRefetchOptions, "cursor">,
+    Required<Pick<ThreadTimelineRefetchOptions, "limit" | "wholeTurns">> {
+  direction: Extract<ThreadTimelineRefetchOptions["direction"], "tail" | "before">;
 }
 
-type FetchedPage = Awaited<ReturnType<RenAgentTimelineHandle["refetch"]>>;
+type FetchedPage = Awaited<ReturnType<ThreadTimelineHandle["refetch"]>>;
 
 export type RawTimelinePageEntry = Pick<
   FetchedPage["entries"][number],

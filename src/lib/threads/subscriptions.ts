@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import {
   crossHostLabel,
   parseHostKey,
@@ -14,7 +14,7 @@ import { threadDisplayName } from "../daemon/threads";
 import { truncateText } from "../timeFormat";
 import { i18n } from "../i18n/runtime";
 
-export type SubscribingThread = Pick<RenAgent, "id" | "title" | "subscribedTo">;
+export type SubscribingThread = Pick<Thread, "id" | "title" | "subscribedTo">;
 
 export interface WakeTarget {
   threadId: HostKey;

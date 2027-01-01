@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { StoreAccessors } from "../storeAccessors";
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../daemon/domain";
 import { createKeyedSignal } from "../interaction/reactive";
 import {
   EMPTY_QUEUE,
@@ -35,7 +35,7 @@ interface ThreadQueueOptions {
   upcoming?: () => ThreadQueueSource | null;
   optimistic: OptimisticStore;
   running: () => boolean;
-  onEdit: (threadId: string, item: RenAgentQueueItem) => void;
+  onEdit: (threadId: string, item: ThreadQueueItem) => void;
   onError: (threadId: string, message: string) => void;
   onEngage: (threadId: string) => void;
 }
@@ -45,9 +45,9 @@ type QueueAction = "sendNow" | "edit" | "remove";
 export type ThreadQueue = StoreAccessors<ReturnType<typeof createThreadQueue>>;
 
 function reuseQueueItems(
-  prev: readonly RenAgentQueueItem[],
-  next: readonly RenAgentQueueItem[],
-): RenAgentQueueItem[] {
+  prev: readonly ThreadQueueItem[],
+  next: readonly ThreadQueueItem[],
+): ThreadQueueItem[] {
   const byId = new Map(prev.map((it) => [it.id, it]));
   return next.map((it) => {
     const old = byId.get(it.id);
@@ -74,7 +74,7 @@ export function keyQueueAttachments<T extends FileAttachmentEntry>(
 
 export function createThreadQueue(options: ThreadQueueOptions) {
   const { threadId, optimistic } = options;
-  const [serverByThread, setServerByThread] = createSignal<Record<string, RenAgentQueueItem[]>>({});
+  const [serverByThread, setServerByThread] = createSignal<Record<string, ThreadQueueItem[]>>({});
   const [actions, setActions] = createSignal(new Map<string, QueueAction>());
   const intents = new Map<string, QueueExit>();
 
@@ -136,7 +136,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
 
     let active = true;
     let hydrated = false;
-    const onState = (state: { items: RenAgentQueueItem[] }) => {
+    const onState = (state: { items: ThreadQueueItem[] }) => {
       if (!active) return;
       untrack(() => {
         const known = serverItemsFor(id);
@@ -188,7 +188,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     };
   });
 
-  const serverItem = (id: string, messageId: string): RenAgentQueueItem | null =>
+  const serverItem = (id: string, messageId: string): ThreadQueueItem | null =>
     serverItemsFor(id).find((it) => it.id === messageId) ?? null;
 
   const actionKey = (id: string | null, messageId: string) => [id, messageId].join("\0");
@@ -221,7 +221,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     return { id, item, queue, finish };
   };
 
-  const sendNow = async (row: RenAgentQueueItem) => {
+  const sendNow = async (row: ThreadQueueItem) => {
     const target = beginAction(row.id, "sendNow");
     if (!target) return;
     const { id, item, queue, finish } = target;
@@ -289,7 +289,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     isPending: (messageId: string) => pendingItems().some((it) => it.id === messageId),
     actionFor,
     sendNow,
-    editItem: (item: RenAgentQueueItem) => takeBack(item.id, "edit"),
+    editItem: (item: ThreadQueueItem) => takeBack(item.id, "edit"),
     withdraw: (messageId: string) => takeBack(messageId, "remove"),
   };
 }

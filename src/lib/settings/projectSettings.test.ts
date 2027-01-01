@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RenProject } from "@ren/client";
+import type { Project } from "../daemon/domain";
 import {
   buildProjectDefaultOptions,
   describeRemoval,
@@ -31,7 +31,7 @@ describe("project settings", () => {
         projectDefaultBaseBranch: "develop",
         projectKind: "git",
       },
-    ] as RenProject[]);
+    ] as Project[]);
     expect(rows).toEqual([
       {
         projectId: "p1",
@@ -66,7 +66,7 @@ describe("project settings", () => {
         projectRootPath: "/srv/docs-a",
         projectKind: "git",
       },
-    ] as RenProject[];
+    ] as Project[];
     expect(toProjectRows(tied).map((row) => row.projectId)).toEqual(["proj-a", "proj-b"]);
     expect(toProjectRows(tied.toReversed()).map((row) => row.projectId)).toEqual([
       "proj-a",

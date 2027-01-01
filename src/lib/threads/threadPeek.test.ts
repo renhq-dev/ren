@@ -1,6 +1,6 @@
 import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import {
   createThreadLookup,
   createThreadPeek,
@@ -178,9 +178,9 @@ describe("threadPeek", () => {
   it("retries a failed peer lookup after reconnect without caching a miss", async () => {
     const id = `gpu:${A}`;
     let online = true;
-    const pending = Promise.withResolvers<RenAgent | null>();
+    const pending = Promise.withResolvers<Thread | null>();
     const fetch = vi
-      .fn(async (): Promise<RenAgent | null> => null)
+      .fn(async (): Promise<Thread | null> => null)
       .mockReturnValueOnce(pending.promise);
     const lookup = createThreadLookup(fetch, () => online);
     lookup.request(id);
@@ -200,18 +200,18 @@ describe("threadPeek", () => {
   });
 
   it("refreshes a cached background peer without dropping the current preview", async () => {
-    const fetch = vi.fn(async () => ({ id: A, requiresAttention: false }) as RenAgent);
+    const fetch = vi.fn(async () => ({ id: A, requiresAttention: false }) as Thread);
     const lookup = createThreadLookup(fetch);
     lookup.request(A);
     await vi.waitFor(() => expect(lookup.get(A)?.requiresAttention).toBe(false));
-    fetch.mockResolvedValueOnce({ id: A, requiresAttention: true } as RenAgent);
+    fetch.mockResolvedValueOnce({ id: A, requiresAttention: true } as Thread);
     lookup.request(A, true);
     expect(lookup.get(A)?.requiresAttention).toBe(false);
     await vi.waitFor(() => expect(lookup.get(A)?.requiresAttention).toBe(true));
   });
 
   it("evicts old thread lookups and misses while keeping recently read previews", async () => {
-    const lookup = createThreadLookup(async (id) => (id === A ? ({ id } as RenAgent) : null));
+    const lookup = createThreadLookup(async (id) => (id === A ? ({ id } as Thread) : null));
     lookup.request(A);
     lookup.request(B);
     for (let i = 0; i < 126; i++) lookup.request(String(i));
@@ -230,14 +230,14 @@ describe("threadPeek", () => {
 
   it("caches lookups/misses, drops pre-reset replies, and resolves remote Default tag before catalog loads", async () => {
     await createRoot(async (dispose) => {
-      const replies = new Map<string, (t: RenAgent | null) => void>();
+      const replies = new Map<string, (t: Thread | null) => void>();
       const fetchThread = vi.fn(
-        (id: string) => new Promise<RenAgent | null>((r) => replies.set(id, r)),
+        (id: string) => new Promise<Thread | null>((r) => replies.set(id, r)),
       );
       const lookup = createThreadLookup(fetchThread);
       lookup.request(A);
       lookup.request(A);
-      replies.get(A)?.({ id: A } as RenAgent);
+      replies.get(A)?.({ id: A } as Thread);
       await Promise.resolve();
       await Promise.resolve();
       expect([fetchThread.mock.calls.length, lookup.get(A)?.id]).toEqual([1, A]);

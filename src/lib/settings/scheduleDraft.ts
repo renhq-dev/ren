@@ -1,4 +1,4 @@
-import type { RenProject } from "@ren/client";
+import type { Project } from "../daemon/domain";
 import {
   pickDefaultModel,
   resolveParentHarness,
@@ -22,7 +22,7 @@ export interface ScheduleProject {
 
 export function listScheduleProjects(
   projects: readonly Pick<
-    RenProject,
+    Project,
     "projectId" | "projectDisplayName" | "projectCustomName" | "projectRootPath" | "projectKind"
   >[],
 ): ScheduleProject[] {

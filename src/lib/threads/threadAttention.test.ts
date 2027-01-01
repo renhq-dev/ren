@@ -1,5 +1,5 @@
 import { flush, createRoot, createSignal } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PeekPresence } from "./autoRead";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -15,7 +15,7 @@ vi.mock("../interaction/overlay", () => ({
   },
 }));
 
-function finished(id: string, overrides: Partial<RenAgent> = {}): RenAgent {
+function finished(id: string, overrides: Partial<Thread> = {}): Thread {
   return {
     id,
     title: id,
@@ -27,7 +27,7 @@ function finished(id: string, overrides: Partial<RenAgent> = {}): RenAgent {
     requiresAttention: true,
     attentionReason: "finished",
     ...overrides,
-  } as RenAgent;
+  } as Thread;
 }
 
 class FakeDocument extends EventTarget {
@@ -50,11 +50,11 @@ describe("createThreadAttention", () => {
     return createRoot((dispose) => {
       const [timelineAtBottom, setTimelineAtBottom] = createSignal(false);
       const [booted, setBooted] = createSignal(false);
-      const [thread, setThread] = createSignal<RenAgent | null>(finished("a"));
+      const [thread, setThread] = createSignal<Thread | null>(finished("a"));
       const [readyTimelineId, setReadyTimelineId] = createSignal<string | null>("a");
       const [newThreadOpen, setDraftOpen] = createSignal(false);
       const [peek, setPeek] = createSignal<PeekPresence | null>(null);
-      const [peekThread, setPeekThread] = createSignal<RenAgent | null>(null);
+      const [peekThread, setPeekThread] = createSignal<Thread | null>(null);
       const [state, setState] = createSignal<SidebarState>({
         ...DEFAULT_SIDEBAR_STATE,
         unreadIds: initial.unreadIds ?? [],

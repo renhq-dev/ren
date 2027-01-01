@@ -1,7 +1,7 @@
 import { createRoot, createRenderEffect, createSignal, flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
-import type { RenWorkspace } from "@ren/client";
+import type { Location } from "../daemon/domain";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { buildSidebarSections, landDetachedThread } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
@@ -44,7 +44,7 @@ it("keeps fork scope and location concise across local and remote actions", () =
 
 const PARENT = "ren.parent-agent-id";
 const PARENT_SERVER = "ren.parent-server-id";
-const ws = (id: string, o: Partial<RenWorkspace> = {}) =>
+const ws = (id: string, o: Partial<Location> = {}) =>
   ({
     id,
     projectId: "p1",
@@ -55,7 +55,7 @@ const ws = (id: string, o: Partial<RenWorkspace> = {}) =>
     workspaceDirectory: `/ren/${id}`,
     branch: id,
     ...o,
-  }) as RenWorkspace;
+  }) as Location;
 const row = (raw: Partial<AgentTimelineItem>, seq = 7) =>
   toTimelineItem({ text: "hi", ...raw } as AgentTimelineItem, `e1:${seq}`, undefined, {
     epoch: "e1",

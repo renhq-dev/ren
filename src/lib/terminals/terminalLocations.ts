@@ -1,4 +1,4 @@
-import type { RenProject, RenWorkspace } from "@ren/client";
+import type { Project, Location } from "../daemon/domain";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { fileBaseName, formatHomePath } from "../links";
@@ -13,7 +13,7 @@ export interface TerminalScope {
 }
 
 export type LocationRecord = Pick<
-  RenWorkspace,
+  Location,
   | "id"
   | "projectId"
   | "projectDisplayName"
@@ -28,7 +28,7 @@ export type LocationRecord = Pick<
 >;
 
 type LocatedProject = Pick<
-  RenProject,
+  Project,
   "projectId" | "projectKind" | "projectRootPath" | "projectDisplayName" | "projectCustomName"
 >;
 

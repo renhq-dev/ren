@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { describe, expect, it } from "vitest";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import {
@@ -146,7 +146,7 @@ function makeThread(
   rng: SeededPrng,
   entry: HarnessCatalogEntry,
 ): Pick<
-  RenAgent,
+  Thread,
   | "provider"
   | "model"
   | "thinkingOptionId"
@@ -187,7 +187,7 @@ function makeThread(
 
 function findOfferedPermission(
   entries: readonly HarnessCatalogEntry[],
-  thread: Pick<RenAgent, "provider" | "availableModes">,
+  thread: Pick<Thread, "provider" | "availableModes">,
   harnessId: string,
   modeId: string | null | undefined,
 ): PermissionOption | null {

@@ -1,4 +1,4 @@
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../daemon/domain";
 import { describe, expect, it } from "vitest";
 import {
   buildProjectList,
@@ -24,7 +24,7 @@ import { createTranslator } from "../i18n/messages.ts";
 import { setLocale } from "../i18n/runtime";
 import { buildNewThreadCatalog } from "./locationCatalog";
 
-const makeWorkspace = (overrides: Partial<RenWorkspace>): RenWorkspace => ({
+const makeWorkspace = (overrides: Partial<Location>): Location => ({
   id: "wks_1",
   projectId: "prj_1",
   projectDisplayName: "repo",
@@ -183,8 +183,8 @@ describe("location lists, pills, and Details rows", () => {
       projectDisplayName: id,
       projectRootPath: `/Users/h/Developer/${id}`,
       projectKind: kind,
-    }) as RenProject;
-  const ws = (id: string, projectId: string, overrides: Partial<RenWorkspace> = {}) =>
+    }) as Project;
+  const ws = (id: string, projectId: string, overrides: Partial<Location> = {}) =>
     makeWorkspace({
       id,
       projectId,
@@ -222,7 +222,7 @@ describe("location lists, pills, and Details rows", () => {
         labels: {},
         createdAt: "2026-12-15T09:00:00Z",
         updatedAt: "2026-12-15T09:00:00Z",
-      }) as RenAgent,
+      }) as Thread,
   );
   const catalog = buildNewThreadCatalog(
     [project("ren"), project("toolkit"), project("notes", "non_git"), project("dotfiles")],
@@ -231,7 +231,7 @@ describe("location lists, pills, and Details rows", () => {
   );
 
   it("reports how stale the main checkout is", () => {
-    const mainFor = (gitRuntime: RenWorkspace["gitRuntime"]) => {
+    const mainFor = (gitRuntime: Location["gitRuntime"]) => {
       const root = ws("root", "ren", {
         workspaceKind: "local_checkout",
         workspaceDirectory: "/Users/h/Developer/ren",

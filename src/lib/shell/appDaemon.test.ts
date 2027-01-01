@@ -1,8 +1,8 @@
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { flush, createEffect, createRenderEffect, createRoot } from "solid-js";
 import { onTestFinished, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostDirectory, RenAgent, RenWorkspace } from "@ren/client";
-import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import type { HostDirectory, Thread, Location } from "../daemon/domain";
+import { DaemonRpcError } from "../daemon/client";
 import { createNewThreadStore } from "../threads/newThreadStore";
 import { createOptimisticStore } from "../composer/optimistic";
 import { createClaudeKeyStore } from "../usage/apiKeyStore";
@@ -80,17 +80,17 @@ function createFakeSub<T>(initial?: T): FakeSub<T> {
 const mockState = vi.hoisted(() => ({
   statusHandlers: new Set<(state: Record<string, unknown>) => void>(),
   statusHandler: null as ((state: Record<string, unknown>) => void) | null,
-  agentSubs: [] as FakeSub<{ entries: Array<{ agent: RenAgent }> }>[],
-  workspaceSubs: [] as FakeSub<{ entries: RenWorkspace[] }>[],
+  agentSubs: [] as FakeSub<{ entries: Array<{ agent: Thread }> }>[],
+  workspaceSubs: [] as FakeSub<{ entries: Location[] }>[],
   eventSubs: new Map<string, FakeSub<Record<string, unknown>>[]>(),
   deferInitialSnapshots: false,
-  initialAgents: [] as RenAgent[],
-  initialWorkspaces: [] as RenWorkspace[],
+  initialAgents: [] as Thread[],
+  initialWorkspaces: [] as Location[],
   listCommands: vi.fn(),
   configGetCount: 0,
   projectsListCount: 0,
   hosts: null as HostDirectory | null,
-  listAgents: vi.fn<() => Promise<{ entries: Array<{ agent: RenAgent }> }>>(),
+  listAgents: vi.fn<() => Promise<{ entries: Array<{ agent: Thread }> }>>(),
   attentionHandlers: new Set<(event: unknown) => void>(),
   messageHandlers: new Map<string, (msg: { payload: unknown }) => void>(),
   threadRpcs: {
@@ -206,7 +206,7 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
       };
     };
     observeAgents = () => {
-      const sub = createFakeSub<{ entries: Array<{ agent: RenAgent }> }>(
+      const sub = createFakeSub<{ entries: Array<{ agent: Thread }> }>(
         mockState.deferInitialSnapshots
           ? undefined
           : { entries: mockState.initialAgents.map((agent) => ({ agent })) },
@@ -215,7 +215,7 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
       return sub;
     };
     observeWorkspaces = () => {
-      const sub = createFakeSub<{ entries: RenWorkspace[] }>(
+      const sub = createFakeSub<{ entries: Location[] }>(
         mockState.deferInitialSnapshots ? undefined : { entries: mockState.initialWorkspaces },
       );
       mockState.workspaceSubs.push(sub);
@@ -780,7 +780,7 @@ describe("createDaemonStore", () => {
     const attention = (
       reason: "finished" | "permission" | "error",
       ts: string,
-    ): Partial<RenAgent> => ({
+    ): Partial<Thread> => ({
       status: reason === "error" ? "error" : "idle",
       requiresAttention: true,
       attentionReason: reason,
@@ -806,7 +806,7 @@ describe("createDaemonStore", () => {
       return { store: created, dispose: d };
     });
     await store.connect();
-    const finish = (patch: Partial<RenAgent>) =>
+    const finish = (patch: Partial<Thread>) =>
       must(mockState.agentSubs[0]).emitUpdate({
         type: "agent_update",
         payload: { kind: "upsert", agent: makeThread("a1", patch) },
@@ -1228,12 +1228,12 @@ describe("createDaemonStore", () => {
         store,
         thread: (id: string) => store.threads().find((a) => a.id === id),
         location: (id: string) => store.locations().find((w) => w.id === id),
-        push: (agent: RenAgent) =>
+        push: (agent: Thread) =>
           must(mockState.agentSubs[serverId ? 1 : 0]).emitUpdate({
             type: "agent_update",
             payload: { kind: "upsert", agent },
           }),
-        pushLocation: (workspace: RenWorkspace) =>
+        pushLocation: (workspace: Location) =>
           must(mockState.workspaceSubs[serverId ? 1 : 0]).emitUpdate({
             type: "workspace_update",
             payload: { kind: "upsert", workspace },
@@ -1251,7 +1251,7 @@ describe("createDaemonStore", () => {
       return release;
     };
 
-    const recordBaseBranch = (location: (id: string) => RenWorkspace | undefined) => {
+    const recordBaseBranch = (location: (id: string) => Location | undefined) => {
       const seen: (string | null | undefined)[] = [];
       const stopRecording = createRoot((dispose) => {
         createEffect(

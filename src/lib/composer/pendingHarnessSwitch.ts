@@ -1,4 +1,4 @@
-import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import type { Thread, ThreadQueueItem } from "../daemon/domain";
 import { t } from "../i18n/runtime";
 import { formatNewThreadBlockedReason } from "./firstRun";
 import type { RegisteredAlternateAccount } from "../harnesses/accountRegistry";
@@ -29,15 +29,15 @@ export interface TransferPlan {
   delivery: "send" | "queue";
 }
 
-type ThreadSettings = Pick<RenAgent, "provider" | "model" | "thinkingOptionId" | "currentModeId">;
-type HomeThread = ThreadSettings & Pick<RenAgent, "availableModes">;
-type LiveThread = ThreadSettings & Pick<RenAgent, "options" | "controls">;
+type ThreadSettings = Pick<Thread, "provider" | "model" | "thinkingOptionId" | "currentModeId">;
+type HomeThread = ThreadSettings & Pick<Thread, "availableModes">;
+type LiveThread = ThreadSettings & Pick<Thread, "options" | "controls">;
 
 export interface PickContext {
   thread: HomeThread;
   pending: LiveSettings;
   pendingHarnessSwitch: HarnessSelection | null;
-  queuedSwitch: NonNullable<RenAgentQueueItem["providerSwitch"]> | null;
+  queuedSwitch: NonNullable<ThreadQueueItem["providerSwitch"]> | null;
   sending: SendState;
   entries: readonly HarnessCatalogEntry[];
 }
@@ -55,7 +55,7 @@ interface PermissionSource {
 export function offeredPermissions(
   harnessId: string | null,
   entry: HarnessCatalogEntry | null,
-  thread: (Pick<RenAgent, "provider"> & { availableModes?: RenAgent["availableModes"] }) | null,
+  thread: (Pick<Thread, "provider"> & { availableModes?: Thread["availableModes"] }) | null,
 ): readonly PermissionOption[] {
   const permissions = entry?.provider === harnessId ? entry.modes : [];
   return thread?.provider === harnessId

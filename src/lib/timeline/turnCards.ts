@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { threadDisplayName } from "../daemon/threads";
 import {
   buildParentHarnessByAccountId,
@@ -113,7 +113,7 @@ export function threadMessagePreview(text: string): string {
 
 export function threadSenderName(
   message: Pick<ThreadMessage, "senderTitle">,
-  thread?: Pick<RenAgent, "id" | "title">,
+  thread?: Pick<Thread, "id" | "title">,
   resolvedTitle?: string,
   translator: Translator = i18n(),
 ): string {

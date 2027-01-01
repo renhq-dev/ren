@@ -1,4 +1,4 @@
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../daemon/domain";
 import type { FileAttachmentEntry } from "./fileAttachments";
 import { i18n, t } from "../i18n/runtime";
 import { isVideoPath } from "../links";
@@ -12,7 +12,7 @@ import {
   type UserImageRef,
 } from "../timeline/timeline";
 
-export type QueueAttachment = NonNullable<RenAgentQueueItem["attachments"]>[number];
+export type QueueAttachment = NonNullable<ThreadQueueItem["attachments"]>[number];
 
 export type QueueAttachmentKind = "image" | "video" | "file" | "text";
 
@@ -47,19 +47,19 @@ export function isForkTranscript(att: FileAttachmentEntry): boolean {
   return att.type === "text" && att.contextKind === "chat_history";
 }
 
-export function canRoundTripEdit(item: RenAgentQueueItem): boolean {
+export function canRoundTripEdit(item: ThreadQueueItem): boolean {
   if (item.state !== "queued") return false;
   if (item.sender.kind !== "user") return false;
   if (item.providerSwitch) return false;
   return Boolean(item.text.trim() || item.attachments?.length);
 }
 
-export function landsAsUserMessage(item: RenAgentQueueItem): boolean {
+export function landsAsUserMessage(item: ThreadQueueItem): boolean {
   return item.sender.kind === "user";
 }
 
 export function queuedThreadMessage(
-  item: RenAgentQueueItem,
+  item: ThreadQueueItem,
   hostId: string | null = null,
   primaryHostId: string | null = null,
 ): ThreadMessage | null {
@@ -69,7 +69,7 @@ export function queuedThreadMessage(
   return { ...rest, senderId: senderThreadKey(message, hostId, primaryHostId) };
 }
 
-function readQueuedThreadMessage({ sender, text }: RenAgentQueueItem): ThreadMessage | undefined {
+function readQueuedThreadMessage({ sender, text }: ThreadQueueItem): ThreadMessage | undefined {
   if (sender.kind !== "agent_message" && sender.kind !== "agent_notification") return undefined;
   const { agentId: id, title, serverId } = sender;
   return sender.kind === "agent_message"
@@ -84,17 +84,17 @@ function sameAttachments(a?: readonly QueueAttachment[], b?: readonly QueueAttac
 }
 
 function sameSwitch(
-  a: RenAgentQueueItem["providerSwitch"],
-  b: RenAgentQueueItem["providerSwitch"],
+  a: ThreadQueueItem["providerSwitch"],
+  b: ThreadQueueItem["providerSwitch"],
 ): boolean {
   return a?.provider === b?.provider && (a?.modeId ?? null) === (b?.modeId ?? null);
 }
 
-function senderServer(sender: RenAgentQueueItem["sender"]): string | undefined {
+function senderServer(sender: ThreadQueueItem["sender"]): string | undefined {
   return "serverId" in sender ? sender.serverId : undefined;
 }
 
-export function sameQueueItem(a: RenAgentQueueItem, b: RenAgentQueueItem | undefined) {
+export function sameQueueItem(a: ThreadQueueItem, b: ThreadQueueItem | undefined) {
   if (!b) return false;
   return (
     a.id === b.id &&
@@ -108,10 +108,7 @@ export function sameQueueItem(a: RenAgentQueueItem, b: RenAgentQueueItem | undef
   );
 }
 
-export function sameQueue(
-  a: readonly RenAgentQueueItem[],
-  b: readonly RenAgentQueueItem[],
-): boolean {
+export function sameQueue(a: readonly ThreadQueueItem[], b: readonly ThreadQueueItem[]): boolean {
   return a.length === b.length && a.every((item, index) => sameQueueItem(item, b[index]));
 }
 

@@ -1,5 +1,5 @@
 import { blockedWorktrees } from "../daemon/client";
-import type { RenArchiveWarning, RenWorkspace, RenWorkspaceArchiveResult } from "@ren/client";
+import type { ArchiveWarning, Location, LocationArchiveResult } from "../daemon/domain";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 
@@ -50,8 +50,8 @@ interface InspectResult {
   results: readonly BlockedWorktree[];
 }
 
-export interface SafeArchiveResult extends Pick<RenWorkspaceArchiveResult, "archivedAt" | "error"> {
-  warnings?: readonly RenArchiveWarning[] | undefined;
+export interface SafeArchiveResult extends Pick<LocationArchiveResult, "archivedAt" | "error"> {
+  warnings?: readonly ArchiveWarning[] | undefined;
   directoryLeftBehind?: DirectoryLeftBehind | undefined;
 }
 
@@ -62,11 +62,11 @@ export interface SafeArchiveClient {
 
 interface BlockedWorktree {
   workspaceId: string;
-  warnings: readonly RenArchiveWarning[];
+  warnings: readonly ArchiveWarning[];
 }
 
 export function worktreeDisplayName(
-  worktree: Pick<RenWorkspace, "title" | "worktreeSlug" | "branch" | "name">,
+  worktree: Pick<Location, "title" | "worktreeSlug" | "branch" | "name">,
 ): string {
   return (
     worktree.title?.trim() ||
@@ -76,12 +76,12 @@ export function worktreeDisplayName(
   );
 }
 
-function numberParam(warning: RenArchiveWarning, key: string): number | null {
+function numberParam(warning: ArchiveWarning, key: string): number | null {
   const value = warning.params?.[key];
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-function describeWarning(warning: RenArchiveWarning, translator: Translator): string {
+function describeWarning(warning: ArchiveWarning, translator: Translator): string {
   switch (warning.code) {
     case "agents.running": {
       const count = numberParam(warning, "count");
@@ -105,7 +105,7 @@ function describeWarning(warning: RenArchiveWarning, translator: Translator): st
 }
 
 export function toArchiveWarningLines(
-  warnings: readonly RenArchiveWarning[],
+  warnings: readonly ArchiveWarning[],
   translator: Translator = i18n(),
 ): ArchiveWarningLine[] {
   return warnings.flatMap((warning) => {
@@ -137,7 +137,7 @@ export function toArchiveWarningGroups(
 async function inspectWarnings(
   client: SafeArchiveClient,
   worktreeId: string,
-): Promise<readonly RenArchiveWarning[]> {
+): Promise<readonly ArchiveWarning[]> {
   try {
     const { results } = await client.inspect([worktreeId]);
     return results.find((entry) => entry.workspaceId === worktreeId)?.warnings ?? [];
@@ -160,7 +160,7 @@ export async function archiveWorktreeSafely(input: {
 }): Promise<SafeArchiveOutcome> {
   const { client, worktreeId } = input;
   const forceAfterConfirm = async (
-    warnings: readonly RenArchiveWarning[],
+    warnings: readonly ArchiveWarning[],
   ): Promise<SafeArchiveOutcome> => {
     const confirmed = await input.confirm({
       action: "archive",

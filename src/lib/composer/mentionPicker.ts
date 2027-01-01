@@ -1,5 +1,5 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { crossHostLabel, parseHostKey, type HostId } from "../daemon/hostRef";
 import { t } from "../i18n/runtime";
 import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
@@ -56,7 +56,7 @@ function parseTimestampMs(raw: string | null | undefined): number {
   return (raw && Date.parse(raw)) || 0;
 }
 
-function resolveMentionTitle(thread: RenAgent, location: RenWorkspace | null): string {
+function resolveMentionTitle(thread: Thread, location: Location | null): string {
   const title = cleanMentionLabel(thread.title ?? "");
   if (title) return title;
   const project = cleanMentionLabel(
@@ -105,8 +105,8 @@ export function findCollidingIds<T>(
 }
 
 export function formatMentionContext(
-  thread: RenAgent,
-  location: RenWorkspace | null,
+  thread: Thread,
+  location: Location | null,
   parentTitle: string | null,
 ) {
   const projectName =
@@ -128,15 +128,15 @@ export function formatMentionContext(
 }
 
 export function buildMentionCandidates(
-  threads: readonly RenAgent[],
-  locations: readonly RenWorkspace[],
+  threads: readonly Thread[],
+  locations: readonly Location[],
   options: MentionBuildOptions = {},
 ): MentionCandidate[] {
   const active = threads.filter((a) => !a.archivedAt && !a.background);
   if (active.length === 0) return [];
 
   const locationById = new Map(locations.map((w) => [w.id, w]));
-  const locationFor = ({ workspaceId }: RenAgent) =>
+  const locationFor = ({ workspaceId }: Thread) =>
     workspaceId ? (locationById.get(workspaceId) ?? null) : null;
   const activeById = new Map(active.map((a) => [a.id, a]));
   const shortIds = computeUniqueShortIds(active.map((a) => parseHostKey(a.id).rawId));
@@ -276,8 +276,8 @@ export function formatMentionAnnouncementLabel(candidate: MentionCandidate): str
 }
 
 export function createMentions(input: {
-  threads: Accessor<readonly RenAgent[]>;
-  locations: Accessor<readonly RenWorkspace[]>;
+  threads: Accessor<readonly Thread[]>;
+  locations: Accessor<readonly Location[]>;
   threadId: Accessor<string | null>;
   locked: Accessor<boolean>;
   buildOptions: () => MentionBuildOptions;

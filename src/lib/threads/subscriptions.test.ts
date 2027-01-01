@@ -1,6 +1,6 @@
 import { asHostKey } from "../daemon/hostRef";
 import { describe, expect, it } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { SidebarNode } from "../sidebar/sidebar";
 import {
   describeWakePill,
@@ -14,7 +14,7 @@ const SELF = "srv_self";
 const thread = (
   id: string,
   title: string,
-  subscribedTo?: RenAgent["subscribedTo"],
+  subscribedTo?: Thread["subscribedTo"],
 ): SubscribingThread => ({
   id,
   title,
@@ -22,7 +22,7 @@ const thread = (
 });
 
 const node = (agent: SubscribingThread, children: SidebarNode[] = []): SidebarNode => ({
-  thread: agent as RenAgent,
+  thread: agent as Thread,
   location: null,
   parentId: null,
   contextLabel: null,

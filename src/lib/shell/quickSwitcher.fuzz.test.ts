@@ -1,4 +1,4 @@
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../daemon/domain";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { describe, expect, it } from "vitest";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
@@ -123,7 +123,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
   const translator = usePseudo ? PSEUDO_TRANSLATOR : undefined;
 
   const workspaceCount = 1 + rng.int(8);
-  const workspaces: RenWorkspace[] = [];
+  const workspaces: Location[] = [];
   for (let i = 0; i < workspaceCount; i++) {
     const projectId = `proj-${i % Math.max(1, Math.min(4, workspaceCount))}`;
     workspaces.push(
@@ -136,7 +136,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
   }
 
   const projectCount = rng.int(8);
-  const projects: RenProject[] = [];
+  const projects: Project[] = [];
   for (let i = 0; i < projectCount; i++) {
     const isDir = rng.bool(0.35);
     const ghost = isDir && rng.bool(0.2);
@@ -152,7 +152,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
   }
 
   const remoteProjectCount = rng.int(5);
-  const remoteProjects: RenProject[] = [];
+  const remoteProjects: Project[] = [];
   for (let i = 0; i < remoteProjectCount; i++) {
     remoteProjects.push(
       makeProject(`rp-${seed}-${i}`, {
@@ -169,7 +169,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
   }));
 
   const threadCount = 1 + rng.int(65);
-  const agents: RenAgent[] = [];
+  const agents: Thread[] = [];
   const pinnedIds: string[] = [];
   const agentFolders: Record<string, string> = {};
   const remotePrefix = "srv_gpu:";
@@ -190,7 +190,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
       labels["ren.parent-agent-id"] = sameHostParent.id.replace(remotePrefix, "");
     }
     const ws = rng.bool(0.8) ? rng.pick(workspaces) : null;
-    const status = rng.pick<RenAgent["status"]>(["idle", "running", "error"]);
+    const status = rng.pick<Thread["status"]>(["idle", "running", "error"]);
     const requiresAttention = rng.bool(0.2);
     const title = rng.bool(0.75) ? rng.pick(TITLE_SAMPLES) : `Thread ${i}`;
     agents.push(

@@ -1,5 +1,5 @@
 import { createSignal, getOwner } from "solid-js";
-import type { RenAgent, RenAgentQueueItem, RenAgentQueuePromoteResult } from "@ren/client";
+import type { Thread, ThreadQueueItem, ThreadQueuePromoteResult } from "../daemon/domain";
 import { isTurnActive } from "../daemon/threads";
 import { createByteLru } from "../byteLru";
 import { t } from "../i18n/runtime";
@@ -24,8 +24,8 @@ export const queueNotFoundError = (): string => t("composer.queue.notFound");
 type PromoteReceipt =
   | {
       kind: "result";
-      result: RenAgentQueuePromoteResult;
-      serverItemState: RenAgentQueueItem["state"] | null;
+      result: ThreadQueuePromoteResult;
+      serverItemState: ThreadQueueItem["state"] | null;
     }
   | { kind: "error"; message: string };
 
@@ -54,7 +54,7 @@ type StartSendOptions = Omit<PendingOptimisticMessage, "state"> & { threadId: st
 
 interface StartSendNowOptions {
   threadId: string;
-  item: RenAgentQueueItem;
+  item: ThreadQueueItem;
   delayMs: number;
   startWorking: boolean;
 }
@@ -65,7 +65,7 @@ interface StartQueueOptions {
   text: string;
   images?: readonly UserImageRef[] | undefined;
   attachments?: readonly QueueAttachment[] | undefined;
-  providerSwitch?: RenAgentQueueItem["providerSwitch"] | undefined;
+  providerSwitch?: ThreadQueueItem["providerSwitch"] | undefined;
 }
 
 interface SendNowHandle {
@@ -76,7 +76,7 @@ export type OptimisticStore = ReturnType<typeof createOptimisticStore>;
 
 const POST_ACK_TTL_MS = 12_000;
 const POST_ACK_QUEUE_TTL_MS = 1_500;
-export const EMPTY_QUEUE: readonly RenAgentQueueItem[] = [];
+export const EMPTY_QUEUE: readonly ThreadQueueItem[] = [];
 const EMPTY_MASK: ReadonlySet<string> = new Set();
 
 const sendNowKey = (threadId: string, id: string) => `sendNow:${threadId}:${id}`;
@@ -152,7 +152,7 @@ export function optimisticUserItem({
 }
 
 function promotedTimelineItem(
-  item: RenAgentQueueItem,
+  item: ThreadQueueItem,
   previews: readonly UserImageRef[] | undefined,
 ): UserItem {
   const uploaded = extractUploadedImageRefs(item.attachments);
@@ -179,7 +179,7 @@ function clearStarting(prev: PendingMessages, threadId: string): PendingMessages
   };
 }
 
-export function createOptimisticStore(threads?: () => readonly RenAgent[]) {
+export function createOptimisticStore(threads?: () => readonly Thread[]) {
   const [messagesByThread, setMessagesByThread] = createSignal((prev: PendingMessages = {}) => {
     const listed = threads?.();
     if (!listed || !Object.keys(prev).length) return prev;
@@ -189,7 +189,7 @@ export function createOptimisticStore(threads?: () => readonly RenAgent[]) {
     }
     return next;
   });
-  const [queueByThread, setQueueByThread] = createSignal<ThreadRows<RenAgentQueueItem>>({});
+  const [queueByThread, setQueueByThread] = createSignal<ThreadRows<ThreadQueueItem>>({});
   const [lastSend, setLastSend] = createSignal<{
     readonly threadId: string;
     readonly seq: number;
@@ -351,7 +351,7 @@ export function createOptimisticStore(threads?: () => readonly RenAgent[]) {
       if (!threadId) return [];
       return messagesByThread()[threadId] ?? [];
     },
-    queueFor(threadId: string | null): readonly RenAgentQueueItem[] {
+    queueFor(threadId: string | null): readonly ThreadQueueItem[] {
       if (!threadId) return EMPTY_QUEUE;
       return queueByThread()[threadId] ?? EMPTY_QUEUE;
     },
@@ -417,7 +417,7 @@ export function createOptimisticStore(threads?: () => readonly RenAgent[]) {
         },
       };
     },
-    syncQueueSnapshot(threadId: string, items: readonly RenAgentQueueItem[]): ReadonlySet<string> {
+    syncQueueSnapshot(threadId: string, items: readonly ThreadQueueItem[]): ReadonlySet<string> {
       const masked = new Set<string>();
       for (const entry of sendNowEntries.values()) {
         if (entry.threadId !== threadId || !entry.queue) continue;
@@ -466,7 +466,7 @@ export function createOptimisticStore(threads?: () => readonly RenAgent[]) {
       rememberImages(id, allPreviewImages);
       if (confirmedByThread.peek(threadId)?.has(id)) return;
       const optimisticAttachments = buildOptimisticQueueAttachments(images, attachments);
-      const item: RenAgentQueueItem = {
+      const item: ThreadQueueItem = {
         id,
         seq: Number.MAX_SAFE_INTEGER,
         enqueuedAt: new Date().toISOString(),

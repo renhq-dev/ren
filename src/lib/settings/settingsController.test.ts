@@ -1,7 +1,7 @@
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { asHostId, type HostId } from "../daemon/hostRef";
 import { createEffect, createRoot, createSignal, flush as flushSolid } from "solid-js";
-import type { RenProject, RenWorkspace } from "@ren/client";
+import type { Project, Location } from "../daemon/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -279,7 +279,7 @@ describe("createSettingsController", () => {
     } = {},
   ) {
     const out = createRoot((dispose) => {
-      const [workspace, setWorkspace] = createSignal<RenWorkspace | null>(null);
+      const [workspace, setWorkspace] = createSignal<Location | null>(null);
       const [state, setState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
       const [isMobile, setMobile] = createSignal(options.mobile ?? false);
       const refreshProfiles = vi.fn(async () => []);
@@ -305,7 +305,7 @@ describe("createSettingsController", () => {
                 schedules: "schedules",
                 providers: { subscribe: () => () => {} },
               } as unknown as RenDaemonClient),
-        locations: () => [{ workspaceDirectory: "/first" }] as unknown as RenWorkspace[],
+        locations: () => [{ workspaceDirectory: "/first" }] as unknown as Location[],
         profiles: fakeProfiles({
           loaded: () => options.profilesLoaded ?? false,
           refresh: refreshProfiles,
@@ -408,7 +408,7 @@ describe("createSettingsController", () => {
           setMobile(next);
           flushSolid();
         },
-        setWorkspace: (next: RenWorkspace | null) => {
+        setWorkspace: (next: Location | null) => {
           setWorkspace(next);
           flushSolid();
         },
@@ -648,7 +648,7 @@ describe("createSettingsController", () => {
     try {
       const ctx = setup();
       expect(ctx.settings.profiles.defaultCwd).toBe("/first");
-      ctx.setWorkspace({ workspaceDirectory: "/picked" } as RenWorkspace);
+      ctx.setWorkspace({ workspaceDirectory: "/picked" } as Location);
       expect(ctx.settings.profiles.defaultCwd).toBe("/picked");
       ctx.settings.projectDefaults!.setProfile("p1", { kind: "profile", profileId: "fast" });
       expect(ctx.state().projectDefaults).toEqual({ p1: { kind: "profile", profileId: "fast" } });
@@ -696,7 +696,7 @@ describe("settings host accessors & remote catalog", () => {
   });
 
   it("only notifies fetch keys on real connection changes and caches host schedule bindings", () => {
-    const [projects, setProjects] = createSignal<RenProject[]>([]);
+    const [projects, setProjects] = createSignal<Project[]>([]);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const client = { schedules: {} } as unknown as RenDaemonClient;
     const runs: Record<string, number> = {};
@@ -707,7 +707,7 @@ describe("settings host accessors & remote catalog", () => {
         getClient: () => client,
         connState,
         projects,
-        locations: () => [{ workspaceDirectory: "/Users/me/app" }] as unknown as RenWorkspace[],
+        locations: () => [{ workspaceDirectory: "/Users/me/app" }] as unknown as Location[],
       });
       const hostRegistry = fakeHostRegistry(daemon);
       const settings = createSettingsController({
@@ -722,7 +722,7 @@ describe("settings host accessors & remote catalog", () => {
             setState(setProjectDefault(state(), projectId, value)),
         },
         currentLocation: () =>
-          ({ id: "srv_gpu:w1", workspaceDirectory: "/home/peer/ren" }) as unknown as RenWorkspace,
+          ({ id: "srv_gpu:w1", workspaceDirectory: "/home/peer/ren" }) as unknown as Location,
         canOpenThread: () => false,
         openThread: () => {},
         beforeOpen: () => {},
@@ -747,7 +747,7 @@ describe("settings host accessors & remote catalog", () => {
     });
     flushSolid();
     for (let i = 0; i < 3; i++) {
-      setProjects([{ projectId: `p${i}` } as RenProject]);
+      setProjects([{ projectId: `p${i}` } as Project]);
       flushSolid();
     }
     expect(runs).toEqual({ connected: 1, client: 1, schedules: 1, profilesCwd: 1 });

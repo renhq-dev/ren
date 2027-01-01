@@ -1,4 +1,4 @@
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../daemon/domain";
 import { parseHostKey } from "../daemon/hostRef";
 import { readParentThreadId } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
@@ -11,7 +11,7 @@ import type {
 } from "@ren/protocol/ren/sidebar";
 
 export interface CatalogLocation {
-  location: RenWorkspace;
+  location: Location;
   projectId: string;
   projectLabel: string;
   label: string;
@@ -57,7 +57,7 @@ export function isSameOrDescendantPath(candidatePath: string, parentPath: string
   return c.startsWith(`${p}/`);
 }
 
-function resolveLocationBranchLabel(location: RenWorkspace, projectLabel: string): string {
+function resolveLocationBranchLabel(location: Location, projectLabel: string): string {
   const branch = location.branch?.trim();
   if (branch) return branch;
   const title = location.title?.trim();
@@ -67,7 +67,7 @@ function resolveLocationBranchLabel(location: RenWorkspace, projectLabel: string
   return location.workspaceKind === "worktree" ? "main" : projectLabel;
 }
 
-type ProjectLocation = RenWorkspace & { projectId: string };
+type ProjectLocation = Location & { projectId: string };
 
 function hasProject<T extends { projectId: string | null }>(
   location: T,
@@ -75,23 +75,20 @@ function hasProject<T extends { projectId: string | null }>(
   return location.projectId !== null;
 }
 
-function isSubagentOnlyLocation(
-  location: RenWorkspace,
-  threadsAtLocation: readonly RenAgent[],
-): boolean {
+function isSubagentOnlyLocation(location: Location, threadsAtLocation: readonly Thread[]): boolean {
   if (threadsAtLocation.length === 0) return false;
   return threadsAtLocation.every((a) => readParentThreadId(a, location) !== null);
 }
 
 export function buildNewThreadCatalog(
-  projects: readonly RenProject[],
-  locations: readonly RenWorkspace[],
-  threads: readonly RenAgent[],
+  projects: readonly Project[],
+  locations: readonly Location[],
+  threads: readonly Thread[],
   hostId?: string | null,
   loaded?: boolean,
 ): NewThreadCatalog {
   const visibleThreads = threads.filter((a) => !a.archivedAt);
-  const threadsByLocation = new Map<string, RenAgent[]>();
+  const threadsByLocation = new Map<string, Thread[]>();
   for (const a of visibleThreads) {
     if (!a.workspaceId) continue;
     const list = threadsByLocation.get(a.workspaceId);

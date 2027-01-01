@@ -1,5 +1,5 @@
 import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { PeerChannel } from "../daemon/hostPool";
@@ -9,8 +9,8 @@ import { createSelectedThread } from "./selectedThread";
 
 const REMOTE = "srv_gpu:t1";
 const thread = (id: string, workspaceId: string | null = null) =>
-  ({ id, workspaceId }) as unknown as RenAgent;
-const location = (id: string) => ({ id }) as unknown as RenWorkspace;
+  ({ id, workspaceId }) as unknown as Thread;
+const location = (id: string) => ({ id }) as unknown as Location;
 
 let dispose = () => {};
 afterEach(() => dispose());

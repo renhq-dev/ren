@@ -1,5 +1,5 @@
 import { createMemo, type Accessor } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import type { DaemonStore } from "../daemon/daemon";
 import { hostIdFromKey, isRemoteHostKey } from "../daemon/hostRef";
 import type { StageSwitch } from "../timeline/stageSwitch";
@@ -29,8 +29,8 @@ export function createSelectedThread(options: SelectedThreadOptions) {
       () => daemon.connState() === "connected" && peer()?.route === null,
     );
     const retainedRemote = createMemo<{
-      thread: RenAgent;
-      location: RenWorkspace | null;
+      thread: Thread;
+      location: Location | null;
     } | null>((prev) => {
       const key = id();
       if (!key || !isRemoteHostKey(key)) return null;

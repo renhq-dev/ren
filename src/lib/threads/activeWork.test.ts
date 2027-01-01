@@ -1,7 +1,7 @@
 import { asHostKey } from "../daemon/hostRef";
 import { describe, expect, it } from "vitest";
 import { must } from "../../test/assert";
-import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import type { Thread, ThreadBackgroundWorkItem } from "../daemon/domain";
 import { setLocale } from "../i18n/runtime";
 import type { ThreadStatusKind } from "../daemon/threads";
 import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
@@ -34,7 +34,7 @@ const node = (
   effectiveStatus: ThreadStatusKind = ownStatus,
   latestActivityAt = "2026-12-14T08:00:00.000Z",
 ): SidebarNode => ({
-  thread: { id, title, provider: "codex", model: "gpt-6.3-astra" } as RenAgent,
+  thread: { id, title, provider: "codex", model: "gpt-6.3-astra" } as Thread,
   location: null,
   parentId: asHostKey("parent-1"),
   contextLabel: null,
@@ -48,7 +48,7 @@ const task = (
   description: string,
   startedAt = "2026-12-14T08:00:00.000Z",
   kind = "shell",
-) => ({ id, kind, description, startedAt }) as RenAgentBackgroundWorkItem;
+) => ({ id, kind, description, startedAt }) as ThreadBackgroundWorkItem;
 
 describe("activeWork", () => {
   it("identifies only daemon heartbeat ids and counts down through the due time", () => {
@@ -248,7 +248,7 @@ describe("activeWork", () => {
         [],
       )?.startedAtMs,
     ).toBe(Date.parse("2026-12-14T07:30:00.000Z"));
-    const turnChild = (activeTurn?: RenAgent["activeTurn"]) => {
+    const turnChild = (activeTurn?: Thread["activeTurn"]) => {
       const c = node("c1", "w1", "working");
       return {
         ...c,
@@ -257,7 +257,7 @@ describe("activeWork", () => {
     };
     expect(
       resolveWaitingActivity(
-        parent([turnChild({ startedAt: "2026-12-14T07:59:30.000Z" } as RenAgent["activeTurn"])]),
+        parent([turnChild({ startedAt: "2026-12-14T07:59:30.000Z" } as Thread["activeTurn"])]),
         [],
         [],
         awaited("c1"),
@@ -312,9 +312,9 @@ describe("activeWork", () => {
       ].map((n) => [n.thread.id, n]),
     );
     const wait = (
-      waitingPeers: RenAgent["waitingPeers"],
+      waitingPeers: Thread["waitingPeers"],
       children: SidebarNode[] = [],
-      bg: RenAgentBackgroundWorkItem[] = [],
+      bg: ThreadBackgroundWorkItem[] = [],
       id = "p",
     ) => {
       const base = node(id, "ren", "waiting");
@@ -383,7 +383,7 @@ describe("activeWork", () => {
       ...task("bg1", "flake-patrol-1h", "2026-12-14T08:00:00.000Z", "heartbeat"),
       canStop: true,
       stopToken: "tok-1",
-    } as RenAgentBackgroundWorkItem;
+    } as ThreadBackgroundWorkItem;
     expect(stopConfirmKey({ ...bg })).toBe(stopConfirmKey(bg));
     expect(stopConfirmKey({ ...bg, stopToken: "tok-2" })).not.toBe(stopConfirmKey(bg));
     expect(formatStopConfirmLabel(bg)).toBe("Confirm stop flake-patrol-1h");
@@ -422,7 +422,7 @@ describe("activeWork", () => {
     ): SidebarNode => ({
       ...node(id, id, status, status, at),
       parentId: null,
-      thread: { id, title: id, workspaceId, provider: "codex", model: "gpt-6.3-astra" } as RenAgent,
+      thread: { id, title: id, workspaceId, provider: "codex", model: "gpt-6.3-astra" } as Thread,
     });
     const nodes = [
       top("self", "w1", "working", "2026-12-14T08:00:00Z"),

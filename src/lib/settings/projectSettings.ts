@@ -1,5 +1,5 @@
 import { shortDisplayPath } from "../links";
-import type { RenProject } from "@ren/client";
+import type { Project } from "../daemon/domain";
 import type { ProjectConfig, ProjectConfigError, ProjectConfigSnapshot } from "../daemon/projects";
 import { hostDisabledBaseHarnesses, resolveAccountTag } from "../harnesses/accountRegistry";
 import type { AlternateAccount } from "../harnesses/harnessAccounts";
@@ -29,7 +29,7 @@ export interface ProjectRow {
   defaultBaseBranch: string;
 }
 
-export function toProjectRows(projects: readonly RenProject[]): ProjectRow[] {
+export function toProjectRows(projects: readonly Project[]): ProjectRow[] {
   return projects
     .map((project) => ({
       projectId: project.projectId,

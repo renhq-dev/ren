@@ -1,5 +1,5 @@
 import { createEffect, createSignal, createMemo, type Accessor } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
 import { isRemoteHostKey, parseHostKey, toHostKey } from "../daemon/hostRef";
@@ -141,7 +141,7 @@ export function createInterruptConfirm(options: {
 }
 
 export function availableRewindModes(
-  capabilities: Partial<RenAgent["capabilities"]> | null | undefined,
+  capabilities: Partial<Thread["capabilities"]> | null | undefined,
 ): RewindMode[] {
   const modes: RewindMode[] = [];
   const {
@@ -262,8 +262,8 @@ export function replaceForkAttachment(
 }
 
 export function resolveForkLocation(
-  source: Pick<RenAgent, "cwd" | "workspaceId"> & { id?: string },
-  locations: readonly RenWorkspace[],
+  source: Pick<Thread, "cwd" | "workspaceId"> & { id?: string },
+  locations: readonly Location[],
   catalog: NewThreadCatalog,
 ): NewThreadLocation | null {
   const listed = source.workspaceId ? catalog.locationById.get(source.workspaceId) : undefined;
@@ -303,7 +303,7 @@ export function resolveForkLocation(
 }
 
 export function canDetachThread(
-  thread: { labels?: RenAgent["labels"] },
+  thread: { labels?: Thread["labels"] },
   isCreating = false,
 ): boolean {
   return Boolean(thread.labels?.[PARENT_AGENT_ID_LABEL]) && !isCreating;

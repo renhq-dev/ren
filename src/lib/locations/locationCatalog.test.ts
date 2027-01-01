@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RenWorkspace } from "@ren/client";
+import type { Location } from "../daemon/domain";
 import {
   buildNewThreadCatalog,
   formatLocationLabel,
@@ -11,7 +11,7 @@ import { locationKey } from "@ren/protocol/ren/sidebar";
 import { makeProject, makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 
-const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWorkspace =>
+const makeWorkspace = (overrides: Partial<Location> & { id: string }): Location =>
   ({
     projectId: "prj_1",
     projectDisplayName: "toolkit",
@@ -22,7 +22,7 @@ const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWo
     branch: "main",
     workspaceDirectory: "/Users/h/toolkit",
     ...overrides,
-  }) as RenWorkspace;
+  }) as Location;
 
 describe("locationCatalog", () => {
   it("uses a valid host pin and reuses the root checkout, never a feature worktree", () => {

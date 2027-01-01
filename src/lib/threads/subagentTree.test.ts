@@ -1,6 +1,6 @@
 import { asHostKey } from "../daemon/hostRef";
 import { describe, expect, it } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import { buildSidebarSections, indexSidebarNodes, type SidebarNode } from "../sidebar/sidebar";
@@ -15,11 +15,11 @@ function makeThread(
   id: string,
   title: string,
   opts: {
-    status?: RenAgent["status"];
+    status?: Thread["status"];
     createdAt?: string;
     updatedAt?: string;
   } = {},
-): RenAgent {
+): Thread {
   const createdAt = opts.createdAt ?? "2026-12-25T00:00:00.000Z";
   return {
     id,
@@ -33,7 +33,7 @@ function makeThread(
     labels: {},
     requiresAttention: false,
     attentionReason: null,
-  } as unknown as RenAgent;
+  } as unknown as Thread;
 }
 
 function makeNode(
@@ -367,13 +367,13 @@ describe("subagentTree", () => {
     const threadB = {
       ...makeThread("b", "Middle B", { createdAt: "2026-12-25T00:01:00.000Z" }),
       labels: { "ren.parent-agent-id": "a" },
-    } as unknown as RenAgent;
+    } as unknown as Thread;
     const threadC = {
       ...makeThread("c", "Leaf C", { createdAt: "2026-12-25T00:02:00.000Z" }),
       labels: { "ren.parent-agent-id": "b" },
       requiresAttention: true,
       attentionReason: "permission",
-    } as unknown as RenAgent;
+    } as unknown as Thread;
 
     const sections = buildSidebarSections([threadA, threadB, threadC], [], DEFAULT_SIDEBAR_STATE);
     const nodeById = indexSidebarNodes(sections);

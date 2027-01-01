@@ -1,5 +1,5 @@
 import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
-import type { RenProject, RenWorkspace } from "@ren/client";
+import type { Project, Location } from "../daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { PeerChannel } from "../daemon/hostPool";
@@ -113,8 +113,8 @@ describe("createThreadDialogs", () => {
     } as unknown as RenDaemonClient;
 
     const ctx = createRoot((dispose) => {
-      const [locations, setLocations] = createSignal<RenWorkspace[]>([]);
-      const [projects, setProjects] = createSignal<RenProject[]>([]);
+      const [locations, setLocations] = createSignal<Location[]>([]);
+      const [projects, setProjects] = createSignal<Project[]>([]);
       const peerChannel = {
         hostId: "srv_gpu",
         client: peerClient,
@@ -168,7 +168,7 @@ describe("createThreadDialogs", () => {
         gitRuntime: null,
         archivingAt: null,
         activityAt: null,
-      } as unknown as RenWorkspace,
+      } as unknown as Location,
     ]);
     flush();
     ctx.setProjects([
@@ -177,7 +177,7 @@ describe("createThreadDialogs", () => {
         projectKind: "git",
         projectRootPath: "/srv/me/app",
         projectDisplayName: "app",
-      } as unknown as RenProject,
+      } as unknown as Project,
     ]);
     flush();
     expect([observePeer.mock.calls.length, ctx.listRuns()]).toEqual([1, 1]);

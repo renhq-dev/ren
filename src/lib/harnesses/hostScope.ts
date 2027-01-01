@@ -1,7 +1,7 @@
 import { createCatalogLease, type HostCatalog } from "./hostCatalog";
 import type { HostId, HostInfo } from "../daemon/hostRef";
 import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
-import type { HostSummary } from "@ren/client";
+import type { HostSummary } from "../daemon/domain";
 import { registeredAlternateAccounts } from "./accountRegistry";
 import type { AlternateAccount } from "../daemon/hostRouting";
 import {

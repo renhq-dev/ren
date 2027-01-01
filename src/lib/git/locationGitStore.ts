@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { baseName, createCheckoutStatusStore, createGitHistoryStore } from "./gitHistory";
 import { type HostInfo, hostIdFromKey, type HostId } from "../daemon/hostRef";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
@@ -213,9 +213,9 @@ interface LocationGitStoreOptions {
     composerDraft: () => { provider: string | null; modelId: string | null } | null;
   };
   harnessBlocked?: () => boolean;
-  readyThread: () => RenAgent | null;
+  readyThread: () => Thread | null;
   readyThreadId: () => string | undefined;
-  currentLocation: () => RenWorkspace | null;
+  currentLocation: () => Location | null;
   rightSidebarVisible: () => boolean;
   rightSidebarSlot: () => boolean;
 }

@@ -1,6 +1,6 @@
-import { ProjectAddError } from "@ren/client/internal/daemon-client";
+import { ProjectAddError } from "../daemon/client";
 import { describe, expect, it, vi } from "vitest";
-import type { RenProject, RenWorkspace } from "@ren/client";
+import type { Project, Location } from "../daemon/domain";
 import { buildNewThreadCatalog } from "./locationCatalog";
 import {
   addLocalProject,
@@ -17,7 +17,7 @@ import {
   typedDirectoryPath,
 } from "./projectOnboarding";
 
-const project = (overrides: Partial<RenProject> = {}): RenProject => ({
+const project = (overrides: Partial<Project> = {}): Project => ({
   projectId: "p1",
   projectDisplayName: "ren",
   projectRootPath: "/Users/me/code/ren",
@@ -25,7 +25,7 @@ const project = (overrides: Partial<RenProject> = {}): RenProject => ({
   ...overrides,
 });
 
-const workspace = (overrides: Partial<RenWorkspace> = {}) =>
+const workspace = (overrides: Partial<Location> = {}) =>
   ({
     id: "w1",
     projectId: "p1",
@@ -36,7 +36,7 @@ const workspace = (overrides: Partial<RenWorkspace> = {}) =>
     workspaceDirectory: "/Users/me/code/ren",
     name: "ren",
     ...overrides,
-  }) as RenWorkspace;
+  }) as Location;
 
 const asLocalDaemon = (rpcs: Record<string, unknown>) => rpcs as unknown as LocalDaemon;
 const asCloneDaemon = (rpcs: Record<string, unknown>) => rpcs as unknown as CloneDaemon;

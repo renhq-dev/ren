@@ -1,6 +1,6 @@
 import { flush as flushSync, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { WaitingActivity } from "./waitingActivity";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import type { TimelineTurnFloor } from "./turns";
@@ -26,7 +26,7 @@ function mount() {
   const [activeView, setActiveView] = createSignal(true);
   const [renderedId, setRenderedId] = createSignal<string | null>("a");
   const [clockResets, setClockResets] = createSignal(0);
-  const [threadStatus, setThreadStatus] = createSignal<RenAgent["status"] | null>(null);
+  const [threadStatus, setThreadStatus] = createSignal<Thread["status"] | null>(null);
   const [turnStartedAt, setTurnStartedAt] = createSignal<string | null>(null);
   const [creatingStatus, setCreatingStatus] = createSignal<WorkingStatus | null>(null);
   const [creating, setCreating] = createSignal(false);
@@ -553,7 +553,7 @@ describe("createTimelineActivity", () => {
     const [itemsSignal, setItemsSignal] = createSignal<readonly TimelineItem[]>([]);
     const [renderedId, setRenderedId] = createSignal<string | null>("a");
     const [clockResets, setClockResets] = createSignal(0);
-    const [threadStatus, setThreadStatus] = createSignal<RenAgent["status"] | null>(null);
+    const [threadStatus, setThreadStatus] = createSignal<Thread["status"] | null>(null);
     const [turnStartedAt, setTurnStartedAt] = createSignal<string | null>(null);
     const [creating, setCreating] = createSignal(false);
     const [liveStart, setLiveStart] = createSignal<number | null>(null);

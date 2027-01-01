@@ -1,4 +1,4 @@
-import type { HostSummary } from "@ren/client";
+import type { HostSummary } from "../daemon/domain";
 import {
   Errored,
   flush,

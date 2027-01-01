@@ -1,5 +1,5 @@
 import { createEffect, onSettled } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { createAnimationFrames } from "../platform/clock";
 import { isCoarsePointer } from "../platform/media";
 import { createDeferredClose } from "../interaction/dialog";
@@ -60,7 +60,7 @@ interface AppShortcutsWorkspace {
     dismissFailed: (threadId: string) => void;
     powerState: (threadId: string) => { pending: unknown } | null;
   };
-  readyThread: () => RenAgent | null;
+  readyThread: () => Thread | null;
   threadScope: {
     connected: () => boolean;
   };
@@ -164,7 +164,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     }
   };
 
-  const confirmArchiveRunningThread = (thread: RenAgent, returnFocus: () => HTMLElement | null) => {
+  const confirmArchiveRunningThread = (thread: Thread, returnFocus: () => HTMLElement | null) => {
     if (threadActions.powerState(thread.id)?.pending) return Promise.resolve(false);
     return requestArchiveConfirm(
       runningThreadArchiveRequest({

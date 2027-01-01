@@ -8,7 +8,7 @@ import {
   type Accessor,
 } from "solid-js";
 import { createByteLru } from "../byteLru";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { DaemonConnState } from "../daemon/daemon";
 import { t } from "../i18n/runtime";
 import { hostIdFromKey } from "../daemon/hostRef";
@@ -96,10 +96,10 @@ export function routeThreadLink(input: ThreadLinkRouteInput): ThreadLinkRoute {
 }
 
 export function createThreadLookup(
-  fetchThread: (threadId: string) => Promise<RenAgent | null>,
+  fetchThread: (threadId: string) => Promise<Thread | null>,
   available: (threadId: string) => boolean = () => true,
 ) {
-  const entries = createByteLru<RenAgent | null>({ maxEntries: 128 });
+  const entries = createByteLru<Thread | null>({ maxEntries: 128 });
   const [revision, changed] = createSignal(undefined, { equals: false });
   const inflight = new Set<string>();
   let generation = 0;

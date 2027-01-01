@@ -10,7 +10,7 @@ import type {
 import { API_KEY_SWITCH_TYPE, type TimelineItem } from "../timeline/timeline";
 import { SYSTEM_ERROR_PREFIX } from "./turnFailure";
 import { isRecord } from "@ren/protocol/ren/records";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { isRemoteHostKey } from "../daemon/hostRef";
 import {
   ANTIGRAVITY_HARNESS_ID,
@@ -352,15 +352,13 @@ export interface OutOfQuotaCard {
   resetsAt: string | null;
 }
 
-export function isAntigravityThread(
-  thread: Pick<RenAgent, "provider"> | null | undefined,
-): boolean {
+export function isAntigravityThread(thread: Pick<Thread, "provider"> | null | undefined): boolean {
   return thread?.provider === ANTIGRAVITY_HARNESS_ID;
 }
 
 export function isDefaultClaudeThread(
   thread:
-    | Pick<RenAgent, "id" | "provider" | "background" | "internal" | "workspaceId">
+    | Pick<Thread, "id" | "provider" | "background" | "internal" | "workspaceId">
     | null
     | undefined,
 ): boolean {

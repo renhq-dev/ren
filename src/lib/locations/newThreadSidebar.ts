@@ -1,4 +1,4 @@
-import type { RenWorkspace } from "@ren/client";
+import type { Location } from "../daemon/domain";
 import {
   newThreadLocationKind,
   parseRepoRemote,
@@ -31,7 +31,7 @@ export interface DraftWorktreeBase {
 
 export interface DraftSidebarInfo {
   location: ThreadLocationInfo;
-  locationRecord: RenWorkspace | null;
+  locationRecord: Location | null;
   projectId: string | null;
   projectLabel: string;
   worktreeBase: DraftWorktreeBase | null;

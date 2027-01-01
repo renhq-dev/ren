@@ -1,13 +1,13 @@
 import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../daemon/domain";
 import { createOptimisticStore, queueNotFoundError } from "./optimistic";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import type { DaemonConnState } from "../daemon/daemon";
 import { createThreadQueue, keyQueueAttachments, type ThreadQueueSource } from "./threadQueue";
 import { must } from "../../test/assert";
 
-const item = (id: string, provider?: string, modeId?: string): RenAgentQueueItem => ({
+const item = (id: string, provider?: string, modeId?: string): ThreadQueueItem => ({
   id,
   seq: 1,
   enqueuedAt: "2026-12-14T00:00:00.000Z",
@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 function setup() {
-  const listeners = new Map<string, (state: { items: RenAgentQueueItem[] }) => void>();
+  const listeners = new Map<string, (state: { items: ThreadQueueItem[] }) => void>();
   const subscribes = vi.fn();
   const rpc = { promote: vi.fn(), withdraw: vi.fn() };
   const calls = { onEdit: vi.fn(), onError: vi.fn(), onEngage: vi.fn() };
@@ -34,7 +34,7 @@ function setup() {
         queue: {
           promote: (messageId: string, behavior: string) => rpc.promote(id, messageId, behavior),
           withdraw: (messageId: string) => rpc.withdraw(id, messageId),
-          subscribe: (l: (s: { items: RenAgentQueueItem[] }) => void) => (
+          subscribe: (l: (s: { items: ThreadQueueItem[] }) => void) => (
             subscribes(id),
             listeners.set(id, l),
             () => listeners.delete(id)
@@ -79,7 +79,7 @@ function setup() {
       optimistic,
       rpc,
       calls,
-      push: (id: string, ...items: RenAgentQueueItem[]) => {
+      push: (id: string, ...items: ThreadQueueItem[]) => {
         listeners.get(id)!({ items });
         flush();
       },
@@ -378,7 +378,7 @@ describe("createThreadQueue", () => {
   it("keeps the queue subscription open across brief reconnects and renews on error via subscribeWithRenewal", () => {
     const statusListeners = new Set<(state: { status: string }) => void>();
     const activeSubs: Array<{
-      push: (items: RenAgentQueueItem[]) => void;
+      push: (items: ThreadQueueItem[]) => void;
       fail: (err: unknown) => void;
       closed: boolean;
     }> = [];
@@ -395,11 +395,11 @@ describe("createThreadQueue", () => {
             promote: vi.fn(),
             withdraw: vi.fn(),
             subscribe: (
-              listener: (s: { items: RenAgentQueueItem[] }) => void,
+              listener: (s: { items: ThreadQueueItem[] }) => void,
               options?: { onError?: (err: unknown) => void },
             ) => {
               const entry = {
-                push: (items: RenAgentQueueItem[]) => listener({ items }),
+                push: (items: ThreadQueueItem[]) => listener({ items }),
                 fail: (err: unknown) => options?.onError?.(err),
                 closed: false,
               };

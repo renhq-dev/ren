@@ -1,6 +1,6 @@
 import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenProject, RenWorkspace } from "@ren/client";
+import type { Project, Location } from "../daemon/domain";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import {
   createLocationFlow,
@@ -19,7 +19,7 @@ const project = {
   projectDisplayName: "ren",
   projectRootPath: "/code/ren",
   projectKind: "git",
-} as RenProject;
+} as Project;
 const workspace = {
   id: "w1",
   projectId: "p1",
@@ -30,7 +30,7 @@ const workspace = {
   worktreeSlug: "fix",
   branch: "fix",
   baseBranch: "refs/remotes/origin/main",
-} as RenWorkspace;
+} as Location;
 const worktree: NewThreadLocation = { kind: "worktree", projectId: "p1", label: "ren" };
 const added: NewThreadLocation = { kind: "worktree", projectId: "p2", label: "new" };
 

@@ -1,6 +1,6 @@
 import { mergeOptionValues } from "../daemon/profileRecords";
 import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
-import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import type { Thread, ThreadQueueItem } from "../daemon/domain";
 import { t } from "../i18n/runtime";
 import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
 import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesses";
@@ -45,7 +45,7 @@ export interface DraftOptionsScope {
 }
 
 export function createComposerSettings(input: {
-  thread: Accessor<RenAgent | null>;
+  thread: Accessor<Thread | null>;
   threadId: Accessor<string | null>;
   draft: Accessor<NewThreadSettingsSource | null>;
   draftScope?: Accessor<DraftOptionsScope | undefined>;
@@ -59,7 +59,7 @@ export function createComposerSettings(input: {
   connState: Accessor<DaemonConnState>;
   running: Accessor<boolean>;
   sendState: Accessor<SendState>;
-  queuedSwitch: Accessor<NonNullable<RenAgentQueueItem["providerSwitch"]> | null>;
+  queuedSwitch: Accessor<NonNullable<ThreadQueueItem["providerSwitch"]> | null>;
   setError: (id: string, message: string | null) => void;
   setComposerError: (message: string | null) => void;
 }) {

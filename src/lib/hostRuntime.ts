@@ -1,5 +1,5 @@
 import { createContext, type Accessor } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "./daemon/domain";
 import type { RenDaemonClient } from "./daemon/daemon";
 import type { HostId } from "./daemon/hostRef";
 import type { ForkLocation } from "./threads/threadActions";
@@ -9,7 +9,7 @@ interface HostRuntime {
   hostLabel: (id: HostId | null) => string | null;
   hostConnected: (id: HostId | null) => boolean;
   fileReader: (id: HostId | null) => RenDaemonClient["readFile"] | null;
-  forkLocation: (thread: RenAgent) => ForkLocation;
+  forkLocation: (thread: Thread) => ForkLocation;
 }
 
 export const defaultHostRuntime: HostRuntime = {

@@ -6,7 +6,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { ThreadBackgroundWorkItem } from "../daemon/domain";
 import type { RenDaemonClient, SchedulesClient } from "../daemon/client";
 import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import { errorText } from "../errorText";
@@ -39,7 +39,7 @@ export interface HeartbeatSource {
     schedules: Pick<SchedulesClient, "scheduleInspect" | "scheduleRunOnce" | "scheduleDelete">;
     readFile: RenDaemonClient["readFile"];
   } | null;
-  bgItems: Accessor<readonly RenAgentBackgroundWorkItem[]>;
+  bgItems: Accessor<readonly ThreadBackgroundWorkItem[]>;
 }
 
 export function createHeartbeatDialog(

@@ -1,5 +1,5 @@
 import { createMemo, createSignal, onSettled } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { isRemoteHostKey, hostIdFromKey, type HostId, type HostKeyInput } from "../daemon/hostRef";
 import { i18n } from "../i18n/runtime";
 import type { ThreadLocationInfo } from "../locations/location";
@@ -24,7 +24,7 @@ interface ThreadDialogsOptions {
     "connState" | "locations" | "projects" | "getClientForHost" | "hostPool" | "primaryHostId"
   >;
   newThread: Pick<NewThreadStore, "newThreadOpen" | "location" | "catalog">;
-  readyThread: () => RenAgent | null;
+  readyThread: () => Thread | null;
   readyThreadId: () => HostKeyInput | undefined;
   threadLocation: () => ThreadLocationInfo | null;
 }

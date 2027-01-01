@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { t } from "../i18n/runtime";
 import {
   cleanMentionLabel,
@@ -159,7 +159,7 @@ export function resolveMentionPaste(
   range: TextRange,
   pasted: string,
   prevBindings: readonly DraftMentionBinding[],
-  threads: readonly Pick<RenAgent, "id">[],
+  threads: readonly Pick<Thread, "id">[],
 ): { inserted: string; bindings: DraftMentionBinding[] } | null {
   const hydrated = hydrateDraftFromWireText(pasted.replace(/\r\n?/g, "\n"), threads);
   if (hydrated.bindings.length === 0) return null;

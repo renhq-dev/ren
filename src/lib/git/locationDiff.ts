@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { StoreAccessors } from "../storeAccessors";
-import type { DiffCompare, DiffState } from "@ren/client";
+import type { DiffCompare, DiffState } from "../daemon/domain";
 import { createByteLru } from "../byteLru";
 import { estimateDiffFilesBytes, MAX_DIFF_CACHE_BYTES } from "./diffBytes";
 import { ignoreWhitespace } from "./diffWhitespace";

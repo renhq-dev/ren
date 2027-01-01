@@ -1,4 +1,4 @@
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import {
   hostIdFromKey,
   type HostId,
@@ -313,8 +313,8 @@ export function recordHarnessPref(
 }
 
 export interface SidebarNode {
-  thread: RenAgent;
-  location: RenWorkspace | null;
+  thread: Thread;
+  location: Location | null;
   parentId: HostKey | null;
   contextLabel: string | null;
   ownStatus: ThreadStatusKind;
@@ -406,7 +406,7 @@ function computeRollups(node: SidebarNode): void {
   node.latestActivityAt = latest;
 }
 
-function lastPromptedAt(thread: RenAgent): string {
+function lastPromptedAt(thread: Thread): string {
   return thread.lastUserMessageAt ?? thread.createdAt;
 }
 
@@ -464,7 +464,7 @@ function sortRoots(
   };
 }
 
-function locationContextLabel(thread: RenAgent, location: RenWorkspace | null): string | null {
+function locationContextLabel(thread: Thread, location: Location | null): string | null {
   if (!location) return null;
   const label = (location.projectDisplayName || location.name || "").trim();
   if (!label) return null;
@@ -474,13 +474,13 @@ function locationContextLabel(thread: RenAgent, location: RenWorkspace | null): 
 }
 
 export function buildSidebarSections(
-  threads: readonly RenAgent[],
-  locations: readonly RenWorkspace[],
+  threads: readonly Thread[],
+  locations: readonly Location[],
   state: SidebarState,
   options: SidebarBuildOptions = {},
 ): BuiltSidebarSections {
   const visible = threads.filter((a) => !a.archivedAt);
-  const locationById = new Map<HostKeyInput, RenWorkspace>();
+  const locationById = new Map<HostKeyInput, Location>();
   for (const w of locations) locationById.set(w.id, w);
 
   const unreadSet = new Set(state.unreadIds);

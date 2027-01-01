@@ -1,7 +1,7 @@
 import { createRoot, createSignal, flush, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RenAgentQueueItem } from "@ren/client";
-import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
+import type { ThreadQueueItem } from "../daemon/domain";
+import { DaemonConnectionError } from "../daemon/client";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import type { DaemonConnState } from "../daemon/daemon";
 import { runSeeded } from "../../test/prng";
@@ -37,8 +37,8 @@ function assertInvariant(condition: boolean, context: string, detail: string): v
 function makeQueueItem(
   id: string,
   seq: number,
-  extra: Partial<RenAgentQueueItem> = {},
-): RenAgentQueueItem {
+  extra: Partial<ThreadQueueItem> = {},
+): ThreadQueueItem {
   return {
     id,
     seq,
@@ -93,7 +93,7 @@ interface PendingWithdrawRpc {
   settled: boolean;
   resolve: (res: {
     withdrawn: boolean;
-    item?: RenAgentQueueItem;
+    item?: ThreadQueueItem;
     reason?: "not_found" | "already_dispatching";
   }) => void;
   reject: (err: Error) => void;
@@ -114,12 +114,10 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
         const drafts: Record<string, ThreadDraft> = Object.fromEntries(
           threads.map((t) => [t, { ...EMPTY_DRAFT }]),
         );
-        const serverQueue = new Map<string, RenAgentQueueItem[]>(threads.map((t) => [t, []]));
-        const observedServerQueue = new Map<string, RenAgentQueueItem[]>(
-          threads.map((t) => [t, []]),
-        );
+        const serverQueue = new Map<string, ThreadQueueItem[]>(threads.map((t) => [t, []]));
+        const observedServerQueue = new Map<string, ThreadQueueItem[]>(threads.map((t) => [t, []]));
         const serverTimeline = new Map<string, UserItem[]>(threads.map((t) => [t, []]));
-        const listeners = new Map<string, (state: { items: RenAgentQueueItem[] }) => void>();
+        const listeners = new Map<string, (state: { items: ThreadQueueItem[] }) => void>();
         const sendRpcs: PendingSendRpc[] = [];
         const promoteRpcs: PendingPromoteRpc[] = [];
         const withdrawRpcs: PendingWithdrawRpc[] = [];
@@ -209,7 +207,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
           agents: {
             ref: (threadId: string) => ({
               queue: {
-                subscribe: (listener: (state: { items: RenAgentQueueItem[] }) => void) => {
+                subscribe: (listener: (state: { items: ThreadQueueItem[] }) => void) => {
                   listeners.set(threadId, listener);
                   return () => {
                     if (listeners.get(threadId) === listener) listeners.delete(threadId);
@@ -244,7 +242,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
                 withdraw: (messageId: string) => {
                   const deferred = Promise.withResolvers<{
                     withdrawn: boolean;
-                    item?: RenAgentQueueItem;
+                    item?: ThreadQueueItem;
                     reason?: "not_found" | "already_dispatching";
                   }>();
                   const id = ++rpcSeq;

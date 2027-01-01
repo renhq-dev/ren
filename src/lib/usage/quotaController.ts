@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { resolveAccountTag } from "../harnesses/accountRegistry";
 import {
   findTrailingTurnFailure,
@@ -25,7 +25,7 @@ type KeyTailStore = Pick<
 >;
 
 export interface OutOfQuotaTailDeps {
-  threads: () => readonly RenAgent[];
+  threads: () => readonly Thread[];
   store: KeyTailStore;
   claudeStore?: KeyTailStore;
   reports: () => readonly UsageReportEntry[];
@@ -36,7 +36,7 @@ export interface OutOfQuotaTailDeps {
 }
 
 function isThreadOnKey(
-  thread: Pick<RenAgent, "labels" | "createdAt">,
+  thread: Pick<Thread, "labels" | "createdAt">,
   view: { mode: "subscription" | "key"; keySince: string | null },
 ): boolean {
   if (view.mode !== "key") return false;

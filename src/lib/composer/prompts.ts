@@ -1,11 +1,11 @@
-import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
+import type { Thread, ThreadPermissionResponse } from "../daemon/domain";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import { t } from "../i18n/runtime";
 import { asRecord } from "@ren/protocol/ren/records";
 import { extractMarkdownLinks, renderMarkdownBlocks } from "../timeline/markdown";
 import { parseMarkdownCodeSegments, renderMarkdownSegments } from "../timeline/segments";
 
-export type PromptRequest = RenAgent["pendingPermissions"][number];
+export type PromptRequest = Thread["pendingPermissions"][number];
 
 interface PromptScopeEntry {
   rules: string;
@@ -28,7 +28,7 @@ interface PromptAction {
   label: string;
   scopeEntries?: readonly PromptScopeEntry[];
   variant: "primary" | "secondary" | "ghost";
-  response: RenAgentPermissionResponse;
+  response: ThreadPermissionResponse;
 }
 
 interface PromptOption {
@@ -301,7 +301,7 @@ export function buildAnswerResponse(
   request: PromptRequest,
   questions: readonly PromptQuestion[],
   answers: readonly PromptAnswer[],
-): RenAgentPermissionResponse {
+): ThreadPermissionResponse {
   const out: Record<string, string> = {};
   questions.forEach((q, i) => {
     const text = formatAnswer(answers[i] ?? EMPTY_ANSWER);

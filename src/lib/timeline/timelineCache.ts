@@ -1,5 +1,5 @@
 import { createEffect } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { DaemonConnState } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
 import type { TimelineCursor, TimelineItem } from "./timeline";
@@ -112,7 +112,7 @@ function markCachedTimelineStale(threadId: string) {
 }
 
 export function reconcileCachedTimelines(
-  threads: readonly Pick<RenAgent, "id" | "status" | "updatedAt">[],
+  threads: readonly Pick<Thread, "id" | "status" | "updatedAt">[],
 ) {
   for (const { id, status, updatedAt } of threads) {
     const cached = timelineCache.get(id);
@@ -128,7 +128,7 @@ export function reconcileCachedTimelines(
 }
 
 export function bindTimelineCache(options: {
-  threads: () => readonly Pick<RenAgent, "id" | "status">[];
+  threads: () => readonly Pick<Thread, "id" | "status">[];
   connState: () => DaemonConnState | undefined;
 }) {
   createEffect(

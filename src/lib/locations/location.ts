@@ -1,4 +1,4 @@
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import {
   existingNewThreadLocation,
   projectLocations,
@@ -85,7 +85,7 @@ export function formatLocationKindLabel(
 }
 
 export function resolveLocationKind(
-  location: Pick<RenWorkspace, "workspaceKind"> | null | undefined,
+  location: Pick<Location, "workspaceKind"> | null | undefined,
 ): LocationKind {
   if (location?.workspaceKind === "worktree") return "worktree";
   if (location?.workspaceKind === "checkout" || location?.workspaceKind === "local_checkout") {
@@ -169,7 +169,7 @@ export function repoFields(remote: ReturnType<typeof parseRepoRemote>) {
   };
 }
 
-function countAheadBehind(git: RenWorkspace["gitRuntime"]): { ahead: number; behind: number } {
+function countAheadBehind(git: Location["gitRuntime"]): { ahead: number; behind: number } {
   return git?.aheadBehind ?? { ahead: git?.aheadOfOrigin ?? 0, behind: git?.behindOfOrigin ?? 0 };
 }
 
@@ -189,11 +189,7 @@ export function formatAheadBehind(
   return aheadText || behindText;
 }
 
-function resolvePathLabel(
-  location: RenWorkspace | null,
-  rawCwd: string,
-  displayCwd: string,
-): string {
+function resolvePathLabel(location: Location | null, rawCwd: string, displayCwd: string): string {
   if (!displayCwd) return "";
   if (location?.workspaceKind === "worktree") {
     const slug = location.worktreeSlug?.trim();
@@ -206,8 +202,8 @@ function resolvePathLabel(
 }
 
 export function resolveThreadLocation(
-  thread: Pick<RenAgent, "cwd"> | null,
-  location: RenWorkspace | null,
+  thread: Pick<Thread, "cwd"> | null,
+  location: Location | null,
   translator: Translator = i18n(),
 ): ThreadLocationInfo | null {
   return thread && describeCheckout(thread.cwd, location, translator);
@@ -215,7 +211,7 @@ export function resolveThreadLocation(
 
 export function describeCheckout(
   cwd: string,
-  location: RenWorkspace | null,
+  location: Location | null,
   translator: Translator,
 ): ThreadLocationInfo {
   const rootPath = location?.projectRootPath || "";

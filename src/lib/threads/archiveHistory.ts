@@ -1,9 +1,9 @@
 import { shortDisplayPath } from "../links";
 import { createMemo, createSignal, type Accessor } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type {
-  FetchAgentHistoryEntry,
-  FetchRecentProviderSessionEntry,
+  ThreadHistoryEntry,
+  RecentHarnessSessionEntry,
   HistoryClient,
   HistoryImportClient,
   HistoryRestoreClient,
@@ -55,9 +55,7 @@ export interface ArchivedWorktree extends HistoryItem {
 }
 
 export interface RecentSession
-  extends
-    HistoryItem,
-    Pick<FetchRecentProviderSessionEntry, "providerId" | "providerHandleId" | "cwd"> {
+  extends HistoryItem, Pick<RecentHarnessSessionEntry, "providerId" | "providerHandleId" | "cwd"> {
   harness: string;
 }
 
@@ -72,7 +70,7 @@ function collapseSpaces(value: string | null | undefined): string {
   return value?.replace(/\s+/g, " ").trim() ?? "";
 }
 
-function isSubagent(thread: RenAgent): boolean {
+function isSubagent(thread: Thread): boolean {
   return readParentThreadId(thread, null) !== null;
 }
 
@@ -92,7 +90,7 @@ function toSearchText(...values: (string | null | undefined)[]): string {
   return values.filter(Boolean).join("\n").toLowerCase();
 }
 
-function describeUnavailable(thread: RenAgent, harness: string): string | null {
+function describeUnavailable(thread: Thread, harness: string): string | null {
   if (thread.providerUnavailable) {
     return i18n().t("threads.history.harnessUnavailable", { harness });
   }
@@ -100,10 +98,7 @@ function describeUnavailable(thread: RenAgent, harness: string): string | null {
   return null;
 }
 
-export function toArchivedThread({
-  agent: thread,
-  project,
-}: FetchAgentHistoryEntry): ArchivedThread {
+export function toArchivedThread({ agent: thread, project }: ThreadHistoryEntry): ArchivedThread {
   const title = threadDisplayName(thread);
   const harness = formatHarnessLabel(thread.provider);
   const branch = project?.checkout.currentBranch;
@@ -150,7 +145,7 @@ export function toArchivedWorktree(entry: ArchivedWorktreeEntry): ArchivedWorktr
   };
 }
 
-export function toRecentSession(entry: FetchRecentProviderSessionEntry): RecentSession {
+export function toRecentSession(entry: RecentHarnessSessionEntry): RecentSession {
   const harness = formatHarnessLabel(entry.providerId, entry.providerLabel);
   const path = shortDisplayPath(entry.cwd);
   const title =
@@ -563,9 +558,9 @@ const recoverWorktree = sharePendingRestore(async (client: HistoryRestoreClient,
 export async function restoreArchivedWorktree(
   client: HistoryRestoreClient,
   worktree: Pick<ArchivedWorktree, "id" | "lastThreadId">,
-): Promise<RenAgent | null> {
+): Promise<Thread | null> {
   await recoverWorktree(client, worktree.id);
-  const restored: RenAgent[] = [];
+  const restored: Thread[] = [];
   let cursor: string | null = null;
   do {
     const { entries, pageInfo }: Awaited<ReturnType<typeof client.fetchAgents>> =
@@ -588,6 +583,6 @@ export function importRecentSession(
     providerHandleId,
     cwd,
   }: Pick<RecentSession, "providerId" | "providerHandleId" | "cwd">,
-): Promise<RenAgent> {
+): Promise<Thread> {
   return client.importAgent({ providerId, providerHandleId, cwd });
 }

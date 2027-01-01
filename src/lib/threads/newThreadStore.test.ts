@@ -1,6 +1,6 @@
 import { NEW_THREAD } from "../composer/draftStore";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../daemon/domain";
 import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDraftOptions } from "../composer/newThreadOptions";
@@ -91,7 +91,7 @@ const project = {
   projectDisplayName: "ren",
   projectRootPath: "/ren",
   projectKind: "git",
-} as RenProject;
+} as Project;
 const workspace = (id: string, projectId = "p1") =>
   ({
     id,
@@ -102,8 +102,8 @@ const workspace = (id: string, projectId = "p1") =>
     workspaceKind: "worktree",
     workspaceDirectory: `/ren/${id}`,
     branch: id,
-  }) as RenWorkspace;
-const agent = (id: string, overrides: Partial<RenAgent> = {}) =>
+  }) as Location;
+const agent = (id: string, overrides: Partial<Thread> = {}) =>
   ({
     id,
     title: id,
@@ -113,7 +113,7 @@ const agent = (id: string, overrides: Partial<RenAgent> = {}) =>
     status: "idle",
     updatedAt: "2026-12-14T00:00:00.000Z",
     ...overrides,
-  }) as RenAgent;
+  }) as Thread;
 const image = (id: string): ImageAttachment => ({
   id,
   name: `${id}.png`,
@@ -160,10 +160,10 @@ function setup(
   opts: {
     primaryHost?: () => { serverId: string; label: string } | null;
     initialCatalog?: HarnessCatalogEntry[];
-    initialProjects?: RenProject[];
-    initialWorkspaces?: RenWorkspace[];
+    initialProjects?: Project[];
+    initialWorkspaces?: Location[];
     initialSidebar?: Partial<SidebarState>;
-    initialAgents?: RenAgent[];
+    initialAgents?: Thread[];
     initialSelected?: string | null;
     remoteCatalog?: HarnessCatalogEntry[];
     initialProfiles?: Profile[];
@@ -173,7 +173,7 @@ function setup(
   } = {},
 ) {
   return createRoot((dispose) => {
-    const [agents, setAgents] = createSignal<RenAgent[]>(opts.initialAgents ?? [agent("a1")]);
+    const [agents, setAgents] = createSignal<Thread[]>(opts.initialAgents ?? [agent("a1")]);
     const [workspaces, setWorkspaces] = createSignal(opts.initialWorkspaces ?? [workspace("w1")]);
     const [selectedId, setSelectedId] = createSignal<string | null>(
       opts.initialSelected === undefined ? "a1" : opts.initialSelected,
@@ -194,7 +194,7 @@ function setup(
     const [poolLoaded, setPoolLoaded] = createSignal(true);
     const [channelReady, setChannelReady] = createSignal(true);
     const [catalogReady, setCatalogReady] = createSignal(true);
-    const [remoteProjects, setRemoteProjects] = createSignal<RenProject[]>([]);
+    const [remoteProjects, setRemoteProjects] = createSignal<Project[]>([]);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const expandFolder = vi.fn();
     const expandSection = vi.fn();
@@ -918,7 +918,7 @@ describe("newThreadStore", () => {
       projectDisplayName: "acme-mono",
       projectRootPath: "/acme-mono",
       projectKind: "git",
-    } as RenProject;
+    } as Project;
     ctx.dispose();
     ctx = setup({
       initialProjects: [project, p2],
@@ -1213,7 +1213,7 @@ describe("newThreadStore", () => {
       projectDisplayName: "acme-mono",
       projectRootPath: "/acme-mono",
       projectKind: "git",
-    } as RenProject;
+    } as Project;
     const openEarly = (opts: Parameters<typeof setup>[0]) => {
       ctx.dispose();
       localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
@@ -1303,7 +1303,7 @@ describe("newThreadStore", () => {
     projectDisplayName: "acme-mono",
     projectRootPath: "/acme-mono",
     projectKind: "git",
-  } as RenProject;
+  } as Project;
   const twoProjects = {
     initialProjects: [project, p2],
     initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
@@ -2419,7 +2419,7 @@ describe("newThreadStore", () => {
       projectDisplayName: "acme-mono",
       projectRootPath: "/acme-mono",
       projectKind: "git",
-    } as RenProject;
+    } as Project;
     ctx.dispose();
     localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     ctx = setup({

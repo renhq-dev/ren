@@ -7,7 +7,7 @@ import {
   onSettled,
   untrack,
 } from "solid-js";
-import type { HostSummary, HostUpdate } from "@ren/client";
+import type { HostSummary, HostUpdate } from "../daemon/domain";
 import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
 import { switchPrimaryHost } from "../platform/platform";
 import { createAction } from "../actionStatus";

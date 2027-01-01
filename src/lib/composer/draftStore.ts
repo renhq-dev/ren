@@ -7,7 +7,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
@@ -218,7 +218,7 @@ export interface SentMessage {
 export function mergeSentMessage(
   cur: ThreadDraft,
   message: SentMessage,
-  threads: readonly Pick<RenAgent, "id">[],
+  threads: readonly Pick<Thread, "id">[],
   origin?: ThreadLinkOrigin,
 ): { draft: ThreadDraft; selectFrom: number | null } {
   const hydrated = hydrateDraftFromWireText(message.text.trim(), threads, origin);
@@ -326,7 +326,7 @@ export type DraftStore = ReturnType<typeof createDraftStore>;
 
 export function createDraftStore(input: {
   primaryHostId: Accessor<string | null>;
-  threads: Accessor<readonly Pick<RenAgent, "id">[]>;
+  threads: Accessor<readonly Pick<Thread, "id">[]>;
   initialText: string;
   shown: Accessor<boolean>;
   handoff: Accessor<unknown>;

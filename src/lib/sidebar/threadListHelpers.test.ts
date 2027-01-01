@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { describe, expect, it } from "vitest";
 import type { SidebarFolderGroup, SidebarNode } from "./sidebar";
@@ -21,7 +21,7 @@ const makeNode = (id: string, title: string): SidebarNode => ({
     updatedAt: "2026-12-14T04:00:00.000Z",
     labels: {},
     pendingPermissions: [],
-  } as unknown as RenAgent,
+  } as unknown as Thread,
   location: null,
   parentId: null,
   contextLabel: null,

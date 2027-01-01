@@ -1,6 +1,6 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import type { Thread, ThreadQueueItem } from "../daemon/domain";
 import { createComposerSettings } from "./composerSettings";
 import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../harnesses/models";
@@ -38,7 +38,7 @@ const codex = harness("codex", [
   ["auto", "moderate"],
   ["full-access", "dangerous"],
 ]);
-const thread = (patch: Partial<RenAgent> = {}) =>
+const thread = (patch: Partial<Thread> = {}) =>
   ({
     id: "a",
     provider: "claude",
@@ -52,8 +52,8 @@ const thread = (patch: Partial<RenAgent> = {}) =>
     status: "idle",
     pendingPermissions: [],
     ...patch,
-  }) as unknown as RenAgent;
-type QueuedSwitch = NonNullable<RenAgentQueueItem["providerSwitch"]>;
+  }) as unknown as Thread;
+type QueuedSwitch = NonNullable<ThreadQueueItem["providerSwitch"]>;
 
 let dispose = () => {};
 afterEach(() => {
@@ -85,7 +85,7 @@ function setup(
   const errors: Record<string, string | null> = {};
   const out = createRoot((d) => {
     dispose = d;
-    const [agent, setAgent] = createSignal<RenAgent | null>(initial);
+    const [agent, setAgent] = createSignal<Thread | null>(initial);
     const [queuedSwitch, setQueuedSwitch] = createSignal<QueuedSwitch | null>(null);
     const [sendState, setSendState] = createSignal<SendState>("idle");
     const [running, setRunning] = createSignal(false);

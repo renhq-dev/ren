@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import type { RenWorkspace } from "@ren/client";
+import type { Location } from "../daemon/domain";
 import type {
   HostsSettingsData,
   ProfilesSettingsData,
@@ -32,7 +32,7 @@ interface SettingsControllerOptions {
   >;
   sidebar: ProjectDefaultsStore;
   hostRegistry: HostRegistry;
-  currentLocation: () => RenWorkspace | null;
+  currentLocation: () => Location | null;
   canOpenThread: (threadId: string) => boolean;
   openThread: (threadId: string) => void;
   beforeOpen: () => void;

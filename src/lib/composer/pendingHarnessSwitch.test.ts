@@ -1,5 +1,5 @@
 import { flush } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { describe, expect, it } from "vitest";
 import { createLiveSettings, type LiveSettings } from "./liveSettings";
 import {
@@ -96,7 +96,7 @@ const untiered = (entry: HarnessCatalogEntry, ...ids: string[]) => ({
 const agentOn = (
   entry: HarnessCatalogEntry,
   currentModeId: string | null,
-  patch: Partial<RenAgent> = {},
+  patch: Partial<Thread> = {},
 ) =>
   ({
     provider: entry.provider,
@@ -105,7 +105,7 @@ const agentOn = (
     currentModeId,
     availableModes: [],
     ...patch,
-  }) as unknown as RenAgent;
+  }) as unknown as Thread;
 const switchTo = (
   entry: HarnessCatalogEntry,
   modeId: string | null,
@@ -117,7 +117,7 @@ const switchTo = (
   permissionId: modeId,
   ...patch,
 });
-const context = (agent: RenAgent, patch: Partial<PickContext> = {}): PickContext => ({
+const context = (agent: Thread, patch: Partial<PickContext> = {}): PickContext => ({
   thread: agent,
   pending: {},
   pendingHarnessSwitch: null,

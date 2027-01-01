@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import {
   EMPTY_DRAFT,
@@ -49,7 +49,7 @@ const THREAD_POOL: readonly { id: string; label: string }[] = [
   { id: "66666666-ffff-4000-8000-000000000006", label: "𠮷野家 🚀" },
 ];
 
-const AGENT_POOL: readonly Pick<RenAgent, "id">[] = THREAD_POOL.map(({ id }) => ({ id }));
+const AGENT_POOL: readonly Pick<Thread, "id">[] = THREAD_POOL.map(({ id }) => ({ id }));
 
 const WHITESPACE_CHUNKS = [
   "",

@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import { createListReconciler, sameValue } from "../sameValue";
 import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
@@ -125,7 +125,7 @@ export function hasPotentialWireMention(text: string): boolean {
 
 function wireMention(
   link: ThreadLocation,
-  threads: readonly Pick<RenAgent, "id">[],
+  threads: readonly Pick<Thread, "id">[],
   origin: ThreadLinkOrigin,
 ): DraftMentionBinding | null {
   const { ref, label: raw } = link;
@@ -144,7 +144,7 @@ function wireMention(
 
 export function hydrateDraftFromWireText(
   wireText: string,
-  threads: readonly Pick<RenAgent, "id">[] = [],
+  threads: readonly Pick<Thread, "id">[] = [],
   origin: ThreadLinkOrigin = { primaryHostId: null, sourceHostId: "" },
 ): { text: string; bindings: DraftMentionBinding[] } {
   let text = "";
@@ -171,7 +171,7 @@ export function hydrateDraftFromWireText(
 
 export function stripMentionIdsForDisplay(
   wireText: string,
-  threads: readonly Pick<RenAgent, "id">[] = [],
+  threads: readonly Pick<Thread, "id">[] = [],
 ): string {
   return hydrateDraftFromWireText(wireText, threads).text;
 }
@@ -182,7 +182,7 @@ export function hasPotentialRichUserText(text: string): boolean {
 
 export function parseUserMessageMentions(
   wireText: string,
-  threads: readonly Pick<RenAgent, "id">[],
+  threads: readonly Pick<Thread, "id">[],
   skills: readonly SkillEntry[] | null = null,
   origin: ThreadLinkOrigin = { primaryHostId: null },
 ): UserMessageSegment[] {

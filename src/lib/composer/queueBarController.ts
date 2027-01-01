@@ -6,7 +6,7 @@ import {
   onCleanup,
   untrack,
 } from "solid-js";
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../daemon/domain";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { createKeyedSignal } from "../interaction/reactive";
 import { createArmConfirm } from "../interaction/confirm";
@@ -32,7 +32,7 @@ import { ownedRef } from "../ownedRef";
 import type { ThreadQueue } from "./threadQueue";
 
 export function queueSwitchTarget(
-  sw: RenAgentQueueItem["providerSwitch"],
+  sw: ThreadQueueItem["providerSwitch"],
   catalog: readonly HarnessCatalogEntry[] | undefined,
   accounts: readonly RegisteredAlternateAccount[] | undefined,
 ) {
@@ -137,7 +137,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   });
 
   const isOffline = () => options.connState() !== "connected";
-  const busy = (item: RenAgentQueueItem) =>
+  const busy = (item: ThreadQueueItem) =>
     isOffline() ||
     item.state === "dispatching" ||
     options.queue().actionFor(item.id) !== null ||
@@ -147,7 +147,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     scope,
     () => null,
   );
-  const menu = createMemo<{ request: QueueRowMenuState; item: RenAgentQueueItem | null } | null>(
+  const menu = createMemo<{ request: QueueRowMenuState; item: ThreadQueueItem | null } | null>(
     (prev) => {
       const request = menuRequest();
       if (!request) return null;
@@ -166,7 +166,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
 
   const handOffQueueFocus = (
     exited: ReturnType<typeof diffQueueItems>["exited"],
-    next: readonly RenAgentQueueItem[],
+    next: readonly ThreadQueueItem[],
   ) => {
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const exitedIds = new Set(exited.map((entry) => entry.id));
@@ -225,7 +225,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   };
 
   let prevScope: string | symbol = Symbol();
-  let prevItems: readonly RenAgentQueueItem[] = [];
+  let prevItems: readonly ThreadQueueItem[] = [];
   let hadVisibleItems = false;
   let prevExpanded = false;
   let pendingCommit: PendingCommit | null = null;
@@ -414,7 +414,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
   });
 
-  const sendNow = (item: RenAgentQueueItem, byKeyboard: boolean) => {
+  const sendNow = (item: ThreadQueueItem, byKeyboard: boolean) => {
     if (byKeyboard) ignoreHeldKey("Enter");
     armFocusAction(item.id, "send-now");
     void options

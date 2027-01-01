@@ -1,6 +1,6 @@
 import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { buildNewThreadCatalog, resolvePendingLocation } from "../locations/locationCatalog";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import {
@@ -66,7 +66,7 @@ describe("pendingThreads & draft storage", () => {
         {
           id: "t1",
           provider: "claude",
-          capabilities: { supportsRewindConversation: false } as RenAgent["capabilities"],
+          capabilities: { supportsRewindConversation: false } as Thread["capabilities"],
         },
       ]),
     ).toEqual({ supportsRewindConversation: false });
@@ -93,7 +93,7 @@ describe("pendingThreads & draft storage", () => {
             capabilities: {
               supportsRewindConversation: false,
               supportsRewindFiles: false,
-            } as RenAgent["capabilities"],
+            } as Thread["capabilities"],
           },
         ],
         [{ provider: "claude" }, { provider: "claude-remote", parentProvider: "claude" }],
@@ -226,8 +226,8 @@ describe("pendingThreads & draft storage", () => {
     };
     const clearDraftIfFor = vi.fn();
     const { overlay, dispose, sidebarState, setThreads } = createRoot((dispose) => {
-      const [threads, setThreads] = createSignal<RenAgent[]>([]);
-      const locationsValue: RenWorkspace[] = [];
+      const [threads, setThreads] = createSignal<Thread[]>([]);
+      const locationsValue: Location[] = [];
       const locations = () => locationsValue;
       const [selectedId, setSelectedId] = createSignal<string | null>("ag-p");
       const [sidebarState, setSidebarState] = createSignal({
@@ -310,9 +310,9 @@ describe("pendingThreads & draft storage", () => {
       selectedId,
       setSelectedId,
     } = createRoot((dispose) => {
-      const threadsValue: RenAgent[] = [];
+      const threadsValue: Thread[] = [];
       const threads = () => threadsValue;
-      const locationsValue: RenWorkspace[] = [];
+      const locationsValue: Location[] = [];
       const locations = () => locationsValue;
       const [selectedId, setSelectedId] = createSignal<string | null>("ag-fail");
       const [sidebarState, setSidebarState] = createSignal({

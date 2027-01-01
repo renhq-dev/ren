@@ -1,6 +1,6 @@
 import type { StoreAccessors } from "../storeAccessors";
 import { createEffect, createSignal, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import {
   CREDENTIALS_PLUGIN_ID,
   type HarnessKeyMode,
@@ -30,7 +30,7 @@ import { ANTIGRAVITY_HARNESS_ID, findDefaultClaudeUsageReport } from "./usagePre
 import type { UsageReportEntry } from "./usageReconcile";
 
 export type ApiKeyThread = Pick<
-  RenAgent,
+  Thread,
   | "id"
   | "provider"
   | "status"

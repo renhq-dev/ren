@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { expect, it } from "vitest";
 import { must } from "../../test/assert";
@@ -14,7 +14,7 @@ function child(id: string, parent: string) {
   });
 }
 
-function checkIndex(threads: RenAgent[], sections: ReturnType<typeof buildSidebarSections>) {
+function checkIndex(threads: Thread[], sections: ReturnType<typeof buildSidebarSections>) {
   const index = indexSidebarNodes(sections);
   const ids = threads.map(({ id }) => id).sort();
   expect([...index.keys()].sort()).toEqual(ids);

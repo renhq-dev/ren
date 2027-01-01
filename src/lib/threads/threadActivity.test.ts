@@ -1,7 +1,7 @@
 import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createMemo, createRenderEffect, flush, createRoot, createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
-import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { ThreadBackgroundWorkItem } from "../daemon/domain";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { makeThread } from "../../test/builders";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -40,7 +40,7 @@ it("keeps empty relations stable through sidebar rebuilds", () => {
 it("follows one thread's background work and shows its last known items at once on return", () => {
   const subs: {
     threadId: string;
-    emit: (items: RenAgentBackgroundWorkItem[]) => void;
+    emit: (items: ThreadBackgroundWorkItem[]) => void;
     release: () => void;
   }[] = [];
   const stop = vi.fn(async () => {});
@@ -49,7 +49,7 @@ it("follows one thread's background work and shows its last known items at once 
     agents: { ref },
     subscribeBackgroundWork: (
       threadId: string,
-      emit: (items: RenAgentBackgroundWorkItem[]) => void,
+      emit: (items: ThreadBackgroundWorkItem[]) => void,
     ) => {
       if (threadId === "srv_off:x") throw new Error("Host is offline.");
       const release = vi.fn();
@@ -80,7 +80,7 @@ it("follows one thread's background work and shows its last known items at once 
   flush();
   const shown = () => store.bgItems().map((item) => item.id);
   expect(store.bgKnown()).toBe(false);
-  must(subs[0]).emit([{ id: "bash_1" } as RenAgentBackgroundWorkItem]);
+  must(subs[0]).emit([{ id: "bash_1" } as ThreadBackgroundWorkItem]);
   flush();
   expect(store.bgKnown()).toBe(true);
   setThreadId("srv_off:x");
@@ -108,7 +108,7 @@ it("follows one thread's background work and shows its last known items at once 
     id: "bash_1",
     canStop: true,
     stopToken: "from-a",
-  } as unknown as RenAgentBackgroundWorkItem;
+  } as unknown as ThreadBackgroundWorkItem;
   void store.stopWork("a", item);
   expect([stop.mock.calls.length, store.stoppingIds()]).toEqual([0, {}]);
   void store.stopWork("b", item);
@@ -152,14 +152,14 @@ it("follows one thread's background work and shows its last known items at once 
 it("clears stale cached background work on return when the node reports none without reacting to live node updates", () => {
   const subs: {
     threadId: string;
-    emit: (items: RenAgentBackgroundWorkItem[]) => void;
+    emit: (items: ThreadBackgroundWorkItem[]) => void;
     release: () => void;
   }[] = [];
   const client = fakeRoutedClient({
     agents: { ref: vi.fn() },
     subscribeBackgroundWork: (
       threadId: string,
-      emit: (items: RenAgentBackgroundWorkItem[]) => void,
+      emit: (items: ThreadBackgroundWorkItem[]) => void,
     ) => {
       const release = vi.fn();
       subs.push({ threadId, emit, release });
@@ -198,23 +198,23 @@ it("clears stale cached background work on return when the node reports none wit
   flush();
   const shown = () => store.bgItems().map((item) => item.id);
 
-  must(subs[0]).emit([{ id: "heartbeat:1" } as RenAgentBackgroundWorkItem]);
+  must(subs[0]).emit([{ id: "heartbeat:1" } as ThreadBackgroundWorkItem]);
   flush();
   expect(shown()).toEqual(["heartbeat:1"]);
 
   setThreadId("stale-zero");
   flush();
-  must(subs[1]).emit([{ id: "heartbeat:2" } as RenAgentBackgroundWorkItem]);
+  must(subs[1]).emit([{ id: "heartbeat:2" } as ThreadBackgroundWorkItem]);
   flush();
 
   setThreadId("active-cached");
   flush();
-  must(subs[2]).emit([{ id: "heartbeat:3" } as RenAgentBackgroundWorkItem]);
+  must(subs[2]).emit([{ id: "heartbeat:3" } as ThreadBackgroundWorkItem]);
   flush();
 
   setThreadId("null-node");
   flush();
-  must(subs[3]).emit([{ id: "heartbeat:4" } as RenAgentBackgroundWorkItem]);
+  must(subs[3]).emit([{ id: "heartbeat:4" } as ThreadBackgroundWorkItem]);
   flush();
 
   setThreadId("other");
@@ -246,7 +246,7 @@ it("clears stale cached background work on return when the node reports none wit
   setThreadId("stale-undef");
   flush();
   const liveSub = subs[subs.length - 1];
-  must(liveSub).emit([{ id: "heartbeat:new" } as RenAgentBackgroundWorkItem]);
+  must(liveSub).emit([{ id: "heartbeat:new" } as ThreadBackgroundWorkItem]);
   flush();
   expect(shown()).toEqual(["heartbeat:new"]);
 
@@ -266,7 +266,7 @@ it("surfaces offline or disconnected errors when stopping cached work without a 
     id: "bash_1",
     canStop: true,
     stopToken: "tok",
-  } as unknown as RenAgentBackgroundWorkItem;
+  } as unknown as ThreadBackgroundWorkItem;
   const { store, setThreadId, setClient, dispose } = createRoot((d) => {
     const [threadId, setThreadId] = createSignal("srv_mini:t1");
     const [client, setClient] = createSignal<RoutedRenDaemonClient | null>(null);

@@ -1,5 +1,5 @@
 import type { StoreAccessors } from "../storeAccessors";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { reportActionFailure } from "../actionFailure";
 import {
   createDaemonStore,
@@ -48,8 +48,8 @@ export type { CreateThreadOptions };
 
 interface AppDaemonOptions {
   reconcileSelectedId?: (currentId: string | null) => string | null;
-  canAutoClearAttention?: (thread: RenAgent) => boolean;
-  onThreadsListed?: (threads: readonly RenAgent[]) => void;
+  canAutoClearAttention?: (thread: Thread) => boolean;
+  onThreadsListed?: (threads: readonly Thread[]) => void;
 }
 
 export function createAppDaemon(options: AppDaemonOptions) {
@@ -73,11 +73,11 @@ export function createAppDaemon(options: AppDaemonOptions) {
   };
 
   const admitThread = (
-    thread: RenAgent,
+    thread: Thread,
     hostId: HostId | null,
     daemonClient: DaemonClient | null,
     context: DaemonAdmitContext,
-  ): RenAgent => {
+  ): Thread => {
     const selfId = context.primaryHostId();
     const rawId = asRawId(thread.id);
     const key = toHostKey(hostId, rawId, selfId);
@@ -278,7 +278,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
       });
   };
 
-  const adoptThread = async (target: ResolvedThreadTarget, thread: RenAgent): Promise<HostKey> => {
+  const adoptThread = async (target: ResolvedThreadTarget, thread: Thread): Promise<HostKey> => {
     const key = toHostKey(target.hostId, asRawId(thread.id), base.primaryHostId());
     if (base.isCurrentTarget(target)) target.threadList.upsertLocalThread(thread);
     await target.threadList.refreshThreads();

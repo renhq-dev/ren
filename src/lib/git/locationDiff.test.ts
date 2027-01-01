@@ -1,6 +1,6 @@
 import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DiffState } from "@ren/client";
+import type { DiffState } from "../daemon/domain";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { estimateDiffFilesBytes, MAX_DIFF_CACHE_BYTES } from "./diffBytes";
 import {

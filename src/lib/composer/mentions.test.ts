@@ -1,7 +1,7 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { assert, describe, expect, it } from "vitest";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import {
   applyMentionSelection,
   reconcileMentionBindings,
@@ -31,10 +31,10 @@ import { findSkillTokens, type SkillEntry } from "./skills";
 import { must } from "../../test/assert";
 import { makeLocation, makeThread } from "../../test/builders";
 
-const makeAgent = ({ id, ...overrides }: Partial<RenAgent> & { id: string }) =>
+const makeAgent = ({ id, ...overrides }: Partial<Thread> & { id: string }) =>
   makeThread(id, { provider: "antigravity", cwd: "/Users/dev/Developer/ren", ...overrides });
 
-const makeWorkspace = ({ id, ...overrides }: Partial<RenWorkspace> & { id: string }) =>
+const makeWorkspace = ({ id, ...overrides }: Partial<Location> & { id: string }) =>
   makeLocation(id, { name: "ren", branch: "main", ...overrides });
 
 describe("mention candidates & search", () => {
@@ -500,7 +500,7 @@ describe("createMentions order stability", () => {
   it("freezes recency ordering while open across background updates, filters against the frozen baseline, and refreshes on trigger change or reopen", () => {
     const { mentions, setThreads, dispose } = createRoot((dispose) => {
       const ws = makeWorkspace({ id: "ws-1", projectDisplayName: "ren", branch: "main" });
-      const [threads, setThreads] = createSignal<readonly RenAgent[]>([
+      const [threads, setThreads] = createSignal<readonly Thread[]>([
         makeAgent({
           id: "11111111-1111-4000-8000-000000000001",
           title: "Fix alpha",

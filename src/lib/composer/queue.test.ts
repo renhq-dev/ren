@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RenAgentQueueItem } from "@ren/client";
+import type { ThreadQueueItem } from "../daemon/domain";
 import {
   buildOptimisticQueueAttachments,
   canRoundTripEdit,
@@ -15,7 +15,7 @@ import {
 } from "./queue";
 import { threadMessagePreview, threadSenderName } from "../timeline/turnCards";
 
-const mkItem = (overrides: Partial<RenAgentQueueItem> = {}): RenAgentQueueItem => ({
+const mkItem = (overrides: Partial<ThreadQueueItem> = {}): ThreadQueueItem => ({
   id: "q1",
   seq: 1,
   enqueuedAt: "2026-12-14T00:00:00.000Z",
@@ -122,7 +122,7 @@ describe("queue helpers", () => {
   });
 
   it("reads agent notices from their structured fields, scopes sender IDs to owning host, and leaves user messages editable", () => {
-    type Notice = Extract<NonNullable<RenAgentQueueItem["sender"]>, { kind: "agent_notification" }>;
+    type Notice = Extract<NonNullable<ThreadQueueItem["sender"]>, { kind: "agent_notification" }>;
     const notice = (sender: Omit<Notice, "kind" | "agentId">) =>
       queuedThreadMessage(
         mkItem({

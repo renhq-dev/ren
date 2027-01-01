@@ -3,7 +3,7 @@ import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { asHostKey } from "../daemon/hostRef";
 import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import type { Thread, Project, Location } from "../daemon/domain";
 import {
   DEFAULT_SIDEBAR_STATE,
   type NewThreadLocation,
@@ -61,7 +61,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
       projectDisplayName: "ren",
       projectRootPath: "/ren",
       projectKind: "git",
-    } as RenProject;
+    } as Project;
     const workspace = (id: string) =>
       ({
         id,
@@ -73,7 +73,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
         workspaceKind: "worktree",
         workspaceDirectory: `/ren/${id}`,
         branch: id,
-      }) as RenWorkspace;
+      }) as Location;
     const harnessCatalog: HarnessCatalogEntry[] = [
       {
         provider: "claude",
@@ -101,7 +101,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
             () => `11111111-1111-4000-8000-${String(++uuidSeq).padStart(12, "0")}`,
           );
 
-        const [threads, setThreads] = createSignal<RenAgent[]>([]);
+        const [threads, setThreads] = createSignal<Thread[]>([]);
         const [connState, setConnState] = createSignal<DaemonConnState>("connected");
         const [selectedId, setSelectedId] = createSignal<string | null>(null);
         const sidebarState = (): SidebarState => DEFAULT_SIDEBAR_STATE;
@@ -298,7 +298,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                       provider: "claude",
                       workspaceId: "w1",
                       status: "idle",
-                    } as RenAgent,
+                    } as Thread,
                   ]);
                   flush();
                   rpc.resolve();
@@ -314,7 +314,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                       provider: "claude",
                       workspaceId: "w1",
                       status: "idle",
-                    } as RenAgent,
+                    } as Thread,
                   ]);
                   flush();
                   rpc.reject(new Error("timeout after create"));
@@ -369,7 +369,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                         provider: "claude",
                         workspaceId: "w1",
                         status: "idle",
-                      } as RenAgent,
+                      } as Thread,
                     ],
               );
               flush();
@@ -397,7 +397,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                         provider: "claude",
                         workspaceId: "w1",
                         status: "idle",
-                      } as RenAgent,
+                      } as Thread,
                     ],
               );
               flush();

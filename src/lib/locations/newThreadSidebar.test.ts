@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { draftWorktreeBase, resolveDraftSidebarInfo } from "./newThreadSidebar";
 import { buildNewThreadCatalog } from "./locationCatalog";
 import { makeProject } from "../../test/builders";
 
-const workspace = (id: string, overrides: Partial<RenWorkspace> = {}) =>
+const workspace = (id: string, overrides: Partial<Location> = {}) =>
   ({
     id,
     projectId: "ren",
@@ -23,10 +23,10 @@ const workspace = (id: string, overrides: Partial<RenWorkspace> = {}) =>
       isDirty: true,
     },
     ...overrides,
-  }) as RenWorkspace;
+  }) as Location;
 
 const agent = (id: string, workspaceId: string) =>
-  ({ id, workspaceId, cwd: "/Users/h/ren", updatedAt: "2026-12-13T10:00:00.000Z" }) as RenAgent;
+  ({ id, workspaceId, cwd: "/Users/h/ren", updatedAt: "2026-12-13T10:00:00.000Z" }) as Thread;
 
 const catalog = buildNewThreadCatalog(
   [makeProject("ren"), makeProject("notes", { projectKind: "non_git" })],

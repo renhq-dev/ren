@@ -1,6 +1,6 @@
 import { HostRuntimeContext, defaultHostRuntime } from "../hostRuntime";
 import { hydrateDraftFromWireText } from "./mentionWire";
-import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { DaemonRpcError } from "../daemon/client";
 import { createComponent, createRoot } from "solid-js";
 import { asHostId } from "../daemon/hostRef";
 import { describe, expect, it, vi } from "vitest";

@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { applyHarnessSubagentDelta } from "./activeWork";
 import { hostIdFromKey } from "../daemon/hostRef";
@@ -100,7 +100,7 @@ export function createHarnessSubagentTracker(options: {
 }
 
 export function selectThreadIdsWithRunningSubagents(
-  threads: readonly Pick<RenAgent, "id" | "status">[],
+  threads: readonly Pick<Thread, "id" | "status">[],
   byThread: HarnessSubagentsByThread,
 ): Set<string> {
   const ids = new Set<string>();
@@ -114,7 +114,7 @@ export function selectThreadIdsWithRunningSubagents(
 const NO_HARNESS_SUBAGENTS: HarnessSubagentInfo[] = [];
 
 export function selectHarnessSubagents(
-  thread: Pick<RenAgent, "id" | "status"> | null | undefined,
+  thread: Pick<Thread, "id" | "status"> | null | undefined,
   byThread: HarnessSubagentsByThread,
 ): readonly HarnessSubagentInfo[] {
   const subs = thread && byThread.get(thread.id);
@@ -197,7 +197,7 @@ export function createHarnessSubagentStore(options: {
   client: Accessor<RoutedRenDaemonClient | null>;
   clientEpoch: Accessor<number>;
   connState: Accessor<DaemonConnState>;
-  threads: Accessor<readonly RenAgent[]>;
+  threads: Accessor<readonly Thread[]>;
   activeThreadId: Accessor<string | null>;
   extraThreadId?: Accessor<string | null>;
   reconnect: () => void;
@@ -217,7 +217,7 @@ export function createHarnessSubagentStore(options: {
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
 
   const threadsById = createMemo(() => {
-    const map = new Map<string, Pick<RenAgent, "id" | "status">>();
+    const map = new Map<string, Pick<Thread, "id" | "status">>();
     for (const thread of options.threads()) {
       if (!map.has(thread.id)) map.set(thread.id, thread);
     }

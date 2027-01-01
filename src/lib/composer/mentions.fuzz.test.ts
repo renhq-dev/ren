@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { runSeeded } from "../../test/prng";
 import {
   applyMentionSelection,
@@ -35,7 +35,7 @@ const CANDIDATE_POOL: readonly { id: string; title: string }[] = [
   { id: "aaaaaaaa-4444-4000-8000-000000000010", title: `${"a".repeat(199)}😀tail` },
   { id: "bbbbbbbb-5555-4000-8000-000000000011", title: "𠮷野家 テスト 🚀" },
 ];
-const AGENT_POOL: readonly Pick<RenAgent, "id">[] = CANDIDATE_POOL.map(({ id }) => ({ id }));
+const AGENT_POOL: readonly Pick<Thread, "id">[] = CANDIDATE_POOL.map(({ id }) => ({ id }));
 const INSERT_CHUNKS = ["a", " ", "\n", "@", "@al", "(", ")", '"', "😀", "𠮷", "日本語", "foo@bar"];
 const ATOMIC_INPUT_TYPES = [
   "deleteContentBackward",

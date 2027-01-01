@@ -1,5 +1,5 @@
 import { asHostId } from "../daemon/hostRef";
-import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
+import type { HostSummary, Thread, Location } from "../daemon/domain";
 import {
   flush as flushSync,
   createEffect,
@@ -46,7 +46,7 @@ vi.mock("../locations/newThreadSidebar", async (importOriginal) => ({
 const MAIN = "refs/remotes/origin/main";
 const file = (path: string, additions = 1, deletions = 0) =>
   ({ path, additions, deletions, hunks: [] }) as unknown as LocationDiffFile;
-const ws = (projectKind: string) => ({ projectKind }) as RenWorkspace;
+const ws = (projectKind: string) => ({ projectKind }) as Location;
 const summary = (
   state: GitSummary["state"],
   files = 0,
@@ -108,7 +108,7 @@ describe("locationGitStore & detailsView contract", () => {
 
   it("holds counts on reload, never reads clean for another worktree, and retries only failed comparisons", () => {
     const [thread, setThread] = createSignal<{ cwd: string } | null>({ cwd: "/a" });
-    const [current, setWorkspace] = createSignal<RenWorkspace | null>(ws("git"));
+    const [current, setWorkspace] = createSignal<Location | null>(ws("git"));
     const [baseRef, setBaseRef] = createSignal<string | null>(MAIN);
     const uncommitted = comparison({ hostId: null, cwd: "/a", baseRef: null }, [
       file("a.ts", 3, 1),
@@ -294,8 +294,8 @@ describe("locationGitStore & detailsView contract", () => {
       }[]
     >([]);
     const [selected, setSelected] = createSignal<string | null>(null);
-    const [ready, setReady] = createSignal<RenAgent | null>(null);
-    const [location, setLocation] = createSignal<RenWorkspace | null>(null);
+    const [ready, setReady] = createSignal<Thread | null>(null);
+    const [location, setLocation] = createSignal<Location | null>(null);
     const [multiHost, setMultiHost] = createSignal(true);
     const [peerStatus, setPeerStatus] = createSignal<PeerStatus>("online");
     const [peerOpen, setPeerOpen] = createSignal(false);
@@ -350,7 +350,7 @@ describe("locationGitStore & detailsView contract", () => {
     });
     const view = createRightSidebarView({ location: git.location, diff: git.locationDiff });
     const open = (id: string, cwd: string, branch = "main") => {
-      setReady({ id, cwd } as RenAgent);
+      setReady({ id, cwd } as Thread);
       setLocation({
         ...ws("git"),
         id: cwd,
@@ -358,7 +358,7 @@ describe("locationGitStore & detailsView contract", () => {
         branch,
         gitRuntime: { currentBranch: branch, isDirty: dirty },
         ...opts,
-      } as unknown as RenWorkspace);
+      } as unknown as Location);
       flushSync();
     };
     return {

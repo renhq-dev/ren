@@ -1,5 +1,5 @@
 import { createMemo, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { hasWaitingWork, type WaitingActivity } from "./waitingActivity";
 import { t } from "../i18n/runtime";
 import { hostIdFromKey } from "../daemon/hostRef";
@@ -42,8 +42,8 @@ interface PaneState {
 export interface TimelineControllerProps {
   clientEpoch?: number;
   threadId: string | null;
-  thread?: RenAgent | null;
-  threads?: readonly RenAgent[];
+  thread?: Thread | null;
+  threads?: readonly Thread[];
   waitingActivity?: WaitingActivity | null;
   connState?: DaemonConnState;
   hostOffline?: string | null;
@@ -52,7 +52,7 @@ export interface TimelineControllerProps {
   creating?: boolean;
   creatingStatus?: WorkingStatus | null;
   creatingError?: string | null;
-  onTurnStatusChange?: (status: RenAgent["status"]) => void;
+  onTurnStatusChange?: (status: Thread["status"]) => void;
   onReadyChange?: ((threadId: string | null) => void) | undefined;
   searchOpen: boolean;
   topOverlays?: ReturnType<typeof createTopOverlayStack>;
@@ -77,7 +77,7 @@ interface TimelineBindings {
   promptStatus: () => string | null;
   preloadSenders: (items: readonly TimelineItem[], threadId: string) => void;
   createItems: (
-    renderedThread: () => RenAgent | null,
+    renderedThread: () => Thread | null,
     displayedItems: () => TimelineItem[],
   ) => () => readonly TimelineItem[];
   createViews: (

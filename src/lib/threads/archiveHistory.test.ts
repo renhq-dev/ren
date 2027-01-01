@@ -1,8 +1,5 @@
-import type { RenAgent } from "@ren/client";
-import type {
-  FetchAgentHistoryEntry,
-  FetchRecentProviderSessionEntry,
-} from "@ren/client/internal/daemon-client";
+import type { Thread } from "../daemon/domain";
+import type { ThreadHistoryEntry, RecentHarnessSessionEntry } from "../daemon/client";
 import { flush as flushSolid, createRoot, createSignal, untrack } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -39,7 +36,7 @@ const ARCHIVED_AT = "2026-12-14T10:00:00.000Z";
 const CHILD = { labels: { "ren.parent-agent-id": "parent" } };
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const makeEntry = (agent: Partial<RenAgent> = {}, project: Record<string, unknown> = {}) =>
+const makeEntry = (agent: Partial<Thread> = {}, project: Record<string, unknown> = {}) =>
   ({
     agent: {
       id: "thread-1",
@@ -59,7 +56,7 @@ const makeEntry = (agent: Partial<RenAgent> = {}, project: Record<string, unknow
       checkout: { currentBranch: "login-fix" },
       ...project,
     },
-  }) as unknown as FetchAgentHistoryEntry;
+  }) as unknown as ThreadHistoryEntry;
 
 const makeWorktree = (overrides: Partial<Parameters<typeof toArchivedWorktree>[0]> = {}) => ({
   workspaceId: "ws-1",
@@ -73,8 +70,8 @@ const makeWorktree = (overrides: Partial<Parameters<typeof toArchivedWorktree>[0
 });
 
 const makeSession = (
-  overrides: Partial<FetchRecentProviderSessionEntry> = {},
-): FetchRecentProviderSessionEntry => ({
+  overrides: Partial<RecentHarnessSessionEntry> = {},
+): RecentHarnessSessionEntry => ({
   providerId: "claude",
   providerLabel: "Claude",
   providerHandleId: "handle-1",
@@ -475,8 +472,8 @@ describe("resume, restore, and import recovery", () => {
 
   it("resumes an archived thread under its own ID, leaves a live one alone, and fails without a session", async () => {
     const persistence = { provider: "claude", sessionId: "s1" };
-    const resumeAgent = vi.fn(async () => ({ id: "thread-1", archivedAt: null }) as RenAgent);
-    const resume = (agent: Partial<RenAgent> | null) =>
+    const resumeAgent = vi.fn(async () => ({ id: "thread-1", archivedAt: null }) as Thread);
+    const resume = (agent: Partial<Thread> | null) =>
       resumeArchivedThread(
         {
           fetchAgent: async () =>
@@ -594,7 +591,7 @@ describe("resume, restore, and import recovery", () => {
   });
 
   it("imports a session by its handle and folder", async () => {
-    const importAgent = vi.fn(async () => ({ id: "imported" }) as RenAgent);
+    const importAgent = vi.fn(async () => ({ id: "imported" }) as Thread);
     const session = toRecentSession({
       providerId: "claude",
       providerLabel: "Claude",

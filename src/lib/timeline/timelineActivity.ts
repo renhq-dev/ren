@@ -1,6 +1,6 @@
 import { sameValue } from "../sameValue";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import { isTurnActive } from "../daemon/threads";
 import { prefersReducedMotion } from "../platform/media";
 import type { TimelineItem } from "./timeline";
@@ -24,7 +24,7 @@ interface TimelineActivityOptions {
   handoffPending?: () => boolean;
   creatingError: () => string | null | undefined;
   creatingStatus: () => WorkingStatus | null | undefined;
-  threadStatus: () => RenAgent["status"] | null | undefined;
+  threadStatus: () => Thread["status"] | null | undefined;
   turnStartedAt: () => string | null | undefined;
   promptStatus: () => string | null | undefined;
   waitingActivity: () => WaitingActivity | null | undefined;
@@ -68,7 +68,7 @@ export function nextStartupOrigin(
   prev: StartupOrigin | null,
   input: {
     creating: boolean;
-    status: RenAgent["status"] | null | undefined;
+    status: Thread["status"] | null | undefined;
     sendMs: number | null;
     nowMs: number;
     turnMs: number | null;

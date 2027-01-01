@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createRenderEffect, onCleanup, untrack } from "solid-js";
 import { observeSize } from "../motion/observeSize";
-import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
+import type { Thread, ThreadPermissionResponse } from "../daemon/domain";
 import {
   findComposerInput,
   focusablesInScope,
@@ -24,10 +24,10 @@ export interface PromptCardProps {
   hostId: string | null;
   readFile: RenDaemonClient["readFile"] | null;
   cwd: string | null;
-  threads: readonly RenAgent[];
+  threads: readonly Thread[];
   requests: readonly PromptRequest[];
   disabled: boolean;
-  onRespond: (requestId: string, response: RenAgentPermissionResponse) => Promise<void>;
+  onRespond: (requestId: string, response: ThreadPermissionResponse) => Promise<void>;
 }
 
 export const answerDrafts = new Map<string, PromptAnswer[]>();
@@ -198,7 +198,7 @@ export function createPromptCardController(props: PromptCardProps) {
 
   createEffect(
     () => {
-      const permissionsOf = (thread: { pendingPermissions?: RenAgent["pendingPermissions"] }) =>
+      const permissionsOf = (thread: { pendingPermissions?: Thread["pendingPermissions"] }) =>
         thread.pendingPermissions ?? [];
       return new Set(
         [...props.requests, ...props.threads.flatMap(permissionsOf)].map((request) => request.id),

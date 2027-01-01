@@ -1,4 +1,4 @@
-import type { RenAgent, RenAgentBackgroundWorkItem, RenWorkspace } from "@ren/client";
+import type { Thread, ThreadBackgroundWorkItem, Location } from "../daemon/domain";
 import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import { statusRank, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
 import type { HarnessSubagentInfo, HarnessSubagentUpdate } from "../daemon/daemon";
@@ -62,7 +62,7 @@ export function harnessSubagentStatusSentence(status: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function isHeartbeatItem(item: Pick<RenAgentBackgroundWorkItem, "kind">): boolean {
+function isHeartbeatItem(item: Pick<ThreadBackgroundWorkItem, "kind">): boolean {
   const k = item.kind.toLowerCase();
   return k === "heartbeat" || k === "schedule" || k === "cron";
 }
@@ -78,7 +78,7 @@ export const swarmWorkItemId = (runId: string) => SWARM_PREFIX + runId;
 export const isSwarmItem = (item: { id: string }) => item.id.startsWith(SWARM_PREFIX);
 
 export function backgroundWorkIconKind(
-  item: Pick<RenAgentBackgroundWorkItem, "id" | "kind" | "command">,
+  item: Pick<ThreadBackgroundWorkItem, "id" | "kind" | "command">,
 ): "workflow" | "swarm" | "heartbeat" | "terminal" | "wait" {
   if (isWorkflowItem(item)) return WORKFLOW_KIND;
   if (isSwarmItem(item)) return SWARM_KIND;
@@ -90,11 +90,11 @@ export function backgroundWorkIconKind(
 const PR_WATCH_PREFIX = "daemon:change-request-watch:";
 const PR_NUMBER = /\/(?:pull|pulls|merge_requests)\/(\d+)/;
 
-function isPrWatchItem(item: Pick<RenAgentBackgroundWorkItem, "id">): boolean {
+function isPrWatchItem(item: Pick<ThreadBackgroundWorkItem, "id">): boolean {
   return item.id.startsWith(PR_WATCH_PREFIX);
 }
 
-function prWatchNumber(item: Pick<RenAgentBackgroundWorkItem, "id">): string | null {
+function prWatchNumber(item: Pick<ThreadBackgroundWorkItem, "id">): string | null {
   return PR_NUMBER.exec(item.id)?.[1] ?? null;
 }
 
@@ -124,7 +124,7 @@ export function applyHarnessSubagentDelta(
   return list.map((s, i) => (i === idx ? ev.subagent : s));
 }
 
-export function heartbeatScheduleId(item: RenAgentBackgroundWorkItem): string | null {
+export function heartbeatScheduleId(item: ThreadBackgroundWorkItem): string | null {
   const prefix = "heartbeat:";
   return item.id.startsWith(prefix) ? item.id.slice(prefix.length) || null : null;
 }
@@ -139,7 +139,7 @@ export function formatHeartbeatCountdown(nextRunAt: string, nowMs: number): stri
   return format.relativeTime(Math.floor(minutes / 1440), "day", { style: "narrow" });
 }
 
-export function formatBgWorkLabel(item: RenAgentBackgroundWorkItem): string {
+export function formatBgWorkLabel(item: ThreadBackgroundWorkItem): string {
   if (heartbeatScheduleId(item)) return item.description?.trim() || t("timeline.waiting.heartbeat");
   const fallback = isHeartbeatItem(item)
     ? t("timeline.waiting.heartbeat")
@@ -147,7 +147,7 @@ export function formatBgWorkLabel(item: RenAgentBackgroundWorkItem): string {
   return (item.description || item.command || fallback).trim();
 }
 
-export function formatBgWorkDetail(item: RenAgentBackgroundWorkItem): string {
+export function formatBgWorkDetail(item: ThreadBackgroundWorkItem): string {
   if (isWorkflowItem(item)) return t("timeline.workflow.single");
   if (isSwarmItem(item)) return t("timeline.swarm.title");
   const label = formatBgWorkLabel(item);
@@ -182,7 +182,7 @@ function waitingLabel(text: string): string {
     : ensureEllipsis(truncateText(label, WAITING_LABEL_MAX));
 }
 
-function taskParts(tasks: readonly RenAgentBackgroundWorkItem[]): string[] {
+function taskParts(tasks: readonly ThreadBackgroundWorkItem[]): string[] {
   const prs = tasks.filter(isPrWatchItem).length;
   const flows = tasks.filter(isWorkflowItem).length;
   const swarms = tasks.filter(isSwarmItem).length;
@@ -201,7 +201,7 @@ function formatWaitingParts(parts: readonly string[]): string {
   return tr.t("timeline.waiting.label", { items });
 }
 
-function onlyTaskSummary(tasks: readonly RenAgentBackgroundWorkItem[]): {
+function onlyTaskSummary(tasks: readonly ThreadBackgroundWorkItem[]): {
   label: string;
   parts: readonly string[];
 } {
@@ -245,7 +245,7 @@ function earliestMs(timestamps: readonly (string | null | undefined)[]): number 
   return times.length > 0 ? Math.min(...times) : null;
 }
 
-function threadWaitStart(thread: Pick<RenAgent, "activeTurn">): string | null {
+function threadWaitStart(thread: Pick<Thread, "activeTurn">): string | null {
   return thread.activeTurn?.startedAt ?? null;
 }
 
@@ -271,7 +271,7 @@ function resolveWaitingTarget(
   awaitedCount: number,
   targets: WaitingTargets,
   single: SingleWaitingTarget | null,
-  tasks: readonly RenAgentBackgroundWorkItem[],
+  tasks: readonly ThreadBackgroundWorkItem[],
 ): WaitingTarget | null {
   const total =
     targets.threadIds.length + targets.harnessSubagentIds.length + targets.bgItemIds.length;
@@ -293,7 +293,7 @@ export function resolveWaitingActivity(
   runningHarnessSubagents: readonly (Pick<HarnessSubagentInfo, "id" | "title"> & {
     createdAt?: string;
   })[],
-  bgItems: readonly RenAgentBackgroundWorkItem[],
+  bgItems: readonly ThreadBackgroundWorkItem[],
   waitingPeers: readonly WaitingPeer[] = [],
 ): WaitingActivity | null {
   if (!node || node.ownStatus === "needs_input" || node.ownStatus === "failed") return null;
@@ -389,13 +389,13 @@ export function resolveWaitingActivity(
   };
 }
 
-export function formatStopConfirmLabel(item: RenAgentBackgroundWorkItem): string {
+export function formatStopConfirmLabel(item: ThreadBackgroundWorkItem): string {
   const raw = formatBgWorkLabel(item);
   const short = raw.length > 22 ? `${raw.slice(0, 21).trimEnd()}…` : raw;
   return t("timeline.waiting.stopConfirm", { label: short });
 }
 
-export function stopConfirmKey(item: Pick<RenAgentBackgroundWorkItem, "id" | "stopToken">): string {
+export function stopConfirmKey(item: Pick<ThreadBackgroundWorkItem, "id" | "stopToken">): string {
   return JSON.stringify([item.id, item.stopToken ?? null]);
 }
 
@@ -415,7 +415,7 @@ export function formatTokenCount(tokens: number): string {
 }
 
 export function resolveContextUsage(
-  lastUsage: RenAgent["lastUsage"] | null | undefined,
+  lastUsage: Thread["lastUsage"] | null | undefined,
 ): ContextUsageInfo | null {
   if (!lastUsage) return null;
   const max = lastUsage.contextWindowMaxTokens;
@@ -454,7 +454,7 @@ export function selectWaitingThreads(
 
 export function waitingPopupRole(input: {
   hasThreads: boolean;
-  tasks: readonly RenAgentBackgroundWorkItem[];
+  tasks: readonly ThreadBackgroundWorkItem[];
   commands?: readonly RunningTurnCommand[] | undefined;
   stopError: string | null;
 }): "menu" | "dialog" {
@@ -468,7 +468,7 @@ export function waitingPopupRole(input: {
 
 export function selectSameWorktreeThreads(
   excludedIds: ReadonlySet<string>,
-  location: Pick<RenWorkspace, "id" | "workspaceKind"> | null,
+  location: Pick<Location, "id" | "workspaceKind"> | null,
   nodes: Iterable<SidebarNode>,
 ): SidebarNode[] {
   if (location?.workspaceKind !== "worktree") return [];

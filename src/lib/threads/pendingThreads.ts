@@ -1,5 +1,5 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
-import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { Thread, Location } from "../daemon/domain";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import {
   hostIdFromKey,
@@ -25,7 +25,7 @@ export interface PendingThreadInput extends PendingLocationInfo {
   providerOptions?: Record<string, unknown> | null;
   prompt: string;
   createdAt: string;
-  capabilities?: Partial<RenAgent["capabilities"]> | null;
+  capabilities?: Partial<Thread["capabilities"]> | null;
   sidebarInfo?: DraftSidebarInfo | null;
 }
 
@@ -34,9 +34,9 @@ const DEFAULT_REWIND_HARNESSES = new Set(["claude", "codex", "opencode", "pi", "
 export function resolvePendingCapabilities(
   harnessId: string,
   hostId: string | null,
-  threads: readonly Pick<RenAgent, "id" | "provider" | "capabilities">[],
+  threads: readonly Pick<Thread, "id" | "provider" | "capabilities">[],
   harnesses: readonly { provider: string; parentProvider?: string | null }[] = [],
-): Partial<RenAgent["capabilities"]> {
+): Partial<Thread["capabilities"]> {
   const exact = threads.find((t) => hostIdFromKey(t.id) === hostId && t.provider === harnessId);
   if (exact?.capabilities) return exact.capabilities;
   const parentByProvider = new Map<string, string>();
@@ -88,15 +88,15 @@ export function buildPendingThreadPreview(
   input: PendingThreadInput,
   phase: CreationPhase["phase"],
 ): {
-  thread: RenAgent;
-  placeholderLocation: RenWorkspace;
+  thread: Thread;
+  placeholderLocation: Location;
 } {
   const { hostId, rawId } = parseHostKey(input.threadId);
   const effectiveLocationId =
     input.locationId ?? toHostKey(hostId, PREVIEW_PREFIX + encodeURIComponent(rawId));
 
   const failed = phase === "failed";
-  const placeholderLocation: RenWorkspace = {
+  const placeholderLocation: Location = {
     id: effectiveLocationId,
     projectId: input.projectId ?? "",
     projectDisplayName: input.projectLabel,
@@ -112,7 +112,7 @@ export function buildPendingThreadPreview(
     status: failed ? "failed" : "running",
   };
 
-  const capabilities: RenAgent["capabilities"] = {
+  const capabilities: Thread["capabilities"] = {
     supportsStreaming: true,
     supportsSessionPersistence: true,
     supportsDynamicModes: true,
@@ -126,7 +126,7 @@ export function buildPendingThreadPreview(
     }
   }
 
-  const thread: RenAgent = {
+  const thread: Thread = {
     id: input.threadId,
     provider: input.harnessId,
     cwd: input.rootPath,
@@ -151,8 +151,8 @@ export function buildPendingThreadPreview(
 }
 
 interface PendingThreadsOverlayOptions {
-  threads: Accessor<readonly RenAgent[]>;
-  locations: Accessor<readonly RenWorkspace[]>;
+  threads: Accessor<readonly Thread[]>;
+  locations: Accessor<readonly Location[]>;
   selectedId: Accessor<string | null>;
   setSelectedId: (id: string | null) => void;
   sidebarState: Accessor<SidebarState>;
@@ -185,7 +185,7 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
       ),
   );
   const pendingThreadIds = createMemo(() => new Set(pendingList().map((p) => p.threadId)));
-  const visibleThreads = createMemo<readonly RenAgent[]>(() => {
+  const visibleThreads = createMemo<readonly Thread[]>(() => {
     const real = options.threads();
     const previews = pendingPreviews();
     if (previews.length === 0) return real;
@@ -197,7 +197,7 @@ export function createPendingThreadsOverlay(options: PendingThreadsOverlayOption
     const previews = pendingPreviews();
     if (previews.length === 0) return real;
     const realIds = new Set(real.map((w) => w.id));
-    const extras: RenWorkspace[] = [];
+    const extras: Location[] = [];
     for (const p of previews) {
       if (!realIds.has(p.placeholderLocation.id)) {
         realIds.add(p.placeholderLocation.id);

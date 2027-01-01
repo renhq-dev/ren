@@ -2,7 +2,7 @@ import type { StoreAccessors } from "../storeAccessors";
 import { createEffect, createMemo, type Accessor } from "solid-js";
 import { createKeyedSignal } from "../interaction/reactive";
 import { createByteLru } from "../byteLru";
-import type { RenAgentBackgroundWorkItem } from "@ren/client";
+import type { ThreadBackgroundWorkItem } from "../daemon/domain";
 import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
 import { errorText } from "../errorText";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../daemon/daemon";
@@ -19,7 +19,7 @@ import { resolveSubscriptionRows, type SubscriptionRows } from "./subscriptions"
 import { buildSubagentTree, type SubagentTreeModel } from "./subagentTree";
 
 const NO_SUBAGENTS: SidebarNode[] = [];
-const NO_BACKGROUND_WORK: RenAgentBackgroundWorkItem[] = [];
+const NO_BACKGROUND_WORK: ThreadBackgroundWorkItem[] = [];
 
 export interface ThreadRelations {
   subagents: Accessor<SidebarNode[]>;
@@ -104,7 +104,7 @@ export function createThreadActivityStore(
     clientEpoch: Accessor<number>;
   },
 ) {
-  const bgWorkCache = createByteLru<RenAgentBackgroundWorkItem[]>({ maxEntries: 128 });
+  const bgWorkCache = createByteLru<ThreadBackgroundWorkItem[]>({ maxEntries: 128 });
   const source = createMemo(() => ({
     client: options.client(),
     threadId: options.threadId(),
@@ -152,7 +152,7 @@ export function createThreadActivityStore(
 
   const relations = createThreadRelations(options);
 
-  const stopWork = async (targetId: HostKeyInput, item: RenAgentBackgroundWorkItem) => {
+  const stopWork = async (targetId: HostKeyInput, item: ThreadBackgroundWorkItem) => {
     if (targetId !== options.threadId() || !item.canStop || stoppingIds()[item.id]) return;
     const client = options.client();
     if (!client) {

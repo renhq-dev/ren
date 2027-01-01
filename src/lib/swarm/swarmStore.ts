@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { Thread } from "../daemon/domain";
 import type { GitTab } from "../git/locationDiff";
 import type { SWARM_PLUGIN_ID, SwarmRun } from "@ren/protocol/ren/swarm";
 import { createSignal } from "solid-js";
@@ -26,7 +26,7 @@ export interface SwarmGitTarget {
 
 export function createSwarmStore(
   options: PluginHosts,
-  threads: () => readonly RenAgent[] = () => [],
+  threads: () => readonly Thread[] = () => [],
 ) {
   const [gitTarget, setGitTarget] = createSignal<SwarmGitTarget | null>(null);
   const { hostState, clientFor, available, pending } = createPluginSnapshots(options, plugin);

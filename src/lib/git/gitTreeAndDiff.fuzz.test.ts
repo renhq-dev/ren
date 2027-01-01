@@ -1,6 +1,6 @@
 import { flush as flushSync, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DiffState } from "@ren/client";
+import type { DiffState } from "../daemon/domain";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import { compareDiffPaths, orderDiffFiles } from "./diffOrder";

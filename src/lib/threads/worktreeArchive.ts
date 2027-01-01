@@ -1,4 +1,4 @@
-import type { RenApi } from "@ren/client";
+import type { RenApi } from "../daemon/domain";
 import type { AdminClient } from "../daemon/client";
 import {
   archiveWorktreeSafely,
