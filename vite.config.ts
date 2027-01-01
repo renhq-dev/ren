@@ -53,6 +53,7 @@ const BUNDLE_MANIFEST = createBundleManifest({
 });
 
 export default defineConfig({
+  ...(process.env.REN_SANDBOX_VITE_CACHE && { cacheDir: process.env.REN_SANDBOX_VITE_CACHE }),
   define: {
     __REN_VERSION__: JSON.stringify(REN_VERSION),
     __REN_BUNDLE_MANIFEST__: JSON.stringify(BUNDLE_MANIFEST),

@@ -457,6 +457,7 @@ async function startWebServer(options: {
     XDG_STATE_HOME: xdgStateHome,
     REN_STATE_DIR: stateDir,
     REN_DAEMON_URL: daemonUrl,
+    REN_SANDBOX_VITE_CACHE: path.join(stateDir, "vite"),
     ...(serverMode && { REN_SERVER_MODE: serverMode, REN_DEV_SERVER_MODE: serverMode }),
     ...hostEnv,
   });
