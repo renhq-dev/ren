@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
 import {
@@ -9,12 +9,7 @@ import {
   resolveThreadRef,
   rebaseThreadLinksForHost,
 } from "../daemon/threadLinks";
-import {
-  bindThreadLinks,
-  describeThreadTarget,
-  setThreadLinkHandler,
-  threadLinkIntent,
-} from "./threadLinks";
+import { describeThreadTarget, threadLinkIntent } from "./threadLinks";
 
 const ID = "4f8e2b1c-1111-4000-8000-000000000001";
 
@@ -152,94 +147,5 @@ describe("describeThreadTarget", () => {
     expect(isFullThreadId(ID)).toBe(true);
     expect(isFullThreadId(ID.slice(0, 13))).toBe(false);
     expect(isFullThreadId(`${ID}0`)).toBe(false);
-  });
-});
-
-describe("bindThreadLinks", () => {
-  type Listener = (e: Event) => void;
-  const host = () => {
-    const listeners = new Map<string, Listener>();
-    return {
-      addEventListener: (type: string, fn: Listener) => listeners.set(type, fn),
-      removeEventListener: (type: string) => listeners.delete(type),
-      fire: (
-        type: string,
-        init: {
-          target: unknown;
-          button?: number;
-          metaKey?: boolean;
-          ctrlKey?: boolean;
-          altKey?: boolean;
-          shiftKey?: boolean;
-          key?: string;
-          keyCode?: number;
-          repeat?: boolean;
-          isComposing?: boolean;
-          defaultPrevented?: boolean;
-        },
-      ) => {
-        const event = {
-          type,
-          button: 0,
-          metaKey: false,
-          ctrlKey: false,
-          defaultPrevented: false,
-          ...init,
-        } as unknown as MouseEvent & {
-          defaultPrevented: boolean;
-        };
-        (event as { preventDefault: () => void }).preventDefault = () => {
-          event.defaultPrevented = true;
-        };
-        listeners.get(type)?.(event);
-        return event;
-      },
-      size: () => listeners.size,
-    };
-  };
-  const link = {
-    closest: () => null,
-    getAttribute: (name: string) => (name === "data-thread-id" ? "abc" : null),
-  };
-  const inside = { closest: (selector: string) => (selector === "[data-thread-id]" ? link : null) };
-  const outside = { closest: () => null };
-
-  it("routes clicks and middle clicks on thread links to the handler and leaves other presses alone", () => {
-    const follow = vi.fn();
-    const release = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });
-    const target = host();
-    const unbind = bindThreadLinks(target);
-    expect(target.fire("click", { target: inside }).defaultPrevented).toBe(true);
-    target.fire("click", { target: inside, metaKey: true });
-    target.fire("auxclick", { target: inside, button: 1 });
-    target.fire("auxclick", { target: inside, button: 2 });
-    expect(target.fire("click", { target: outside }).defaultPrevented).toBe(false);
-    target.fire("click", { target: inside, defaultPrevented: true });
-    expect(target.fire("mousedown", { target: inside, button: 1 }).defaultPrevented).toBe(true);
-    expect(target.fire("mousedown", { target: inside, button: 0 }).defaultPrevented).toBe(false);
-    vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mac OS X" });
-    expect(
-      target.fire("keydown", {
-        target: inside,
-        key: "Enter",
-        metaKey: true,
-        ctrlKey: false,
-        altKey: false,
-        shiftKey: false,
-        repeat: false,
-        isComposing: false,
-        keyCode: 13,
-      }).defaultPrevented,
-    ).toBe(true);
-    expect(follow.mock.calls).toEqual([
-      ["abc", "peek"],
-      ["abc", "open"],
-      ["abc", "open"],
-      ["abc", "open", undefined, true],
-    ]);
-    vi.unstubAllGlobals();
-    unbind();
-    release();
-    expect(target.size()).toBe(0);
   });
 });

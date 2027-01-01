@@ -254,6 +254,55 @@ it("keeps primary draft links distinct from peer-authored links in a remote time
   expect(ids()).toEqual(["gpu:abc", "gpu:abc"]);
 });
 
+it("handles nested thread link presses and modified Enter only while bound", () => {
+  vi.stubGlobal("navigator", { platform: "MacIntel", userAgent: "Mac OS X" });
+  const follow = vi.fn();
+  const release = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });
+  const link = document.createElement("button");
+  const label = document.createElement("span");
+  link.dataset.threadId = "abc";
+  link.append(label);
+  host.append(link);
+  const unbind = bindThreadLinks(host);
+  const press = (type: string, button = 0, metaKey = false) =>
+    new MouseEvent(type, { button, metaKey, bubbles: true, cancelable: true, detail: 1 });
+  const enter = (init: KeyboardEventInit = {}) =>
+    new KeyboardEvent("keydown", {
+      key: "Enter",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+  try {
+    expect(label.dispatchEvent(press("click"))).toBe(false);
+    label.dispatchEvent(press("click", 0, true));
+    label.dispatchEvent(press("auxclick", 1));
+    label.dispatchEvent(press("auxclick", 2));
+    expect(host.dispatchEvent(press("click"))).toBe(true);
+    const handled = press("click");
+    handled.preventDefault();
+    label.dispatchEvent(handled);
+    expect(label.dispatchEvent(press("mousedown", 1))).toBe(false);
+    expect(label.dispatchEvent(press("mousedown"))).toBe(true);
+    expect(label.dispatchEvent(enter({ repeat: true }))).toBe(true);
+    expect(label.dispatchEvent(enter({ isComposing: true }))).toBe(true);
+    expect(label.dispatchEvent(enter())).toBe(false);
+    unbind();
+    expect(label.dispatchEvent(press("click"))).toBe(true);
+    expect(label.dispatchEvent(enter())).toBe(true);
+    expect(follow.mock.calls).toEqual([
+      ["abc", "peek"],
+      ["abc", "open"],
+      ["abc", "open"],
+      ["abc", "open", undefined, true],
+    ]);
+  } finally {
+    unbind();
+    release();
+  }
+});
+
 it("preserves explicit primary, peer and absent origins on authored links", () => {
   const follow = vi.fn();
   const release = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });

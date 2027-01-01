@@ -110,22 +110,17 @@ export function threadLinkId(ref: string, source?: ThreadLinkSource): string {
   return handler?.resolve(ref, source) ?? ref;
 }
 
-type ThreadLinkEventTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">;
-
 function threadLinkTarget(
   target: EventTarget | null,
 ): { ref: string; source: ThreadLinkSource } | null {
-  const closest = (target as Partial<Element> | null)?.closest;
-  if (typeof closest !== "function") return null;
-  const link = closest.call(target, THREAD_LINK_SELECTOR);
+  const link = target instanceof Element && target.closest(THREAD_LINK_SELECTOR);
   if (!link) return null;
   const ref = link.getAttribute("data-thread-id");
   return ref ? { ref, source: threadLinkSource(link) } : null;
 }
 
-export function bindThreadLinks(target: ThreadLinkEventTarget): () => void {
-  const onPress = (e: Event) => {
-    const press = e as MouseEvent;
+export function bindThreadLinks(target: Pick<GlobalEventHandlers, "addEventListener">): () => void {
+  const onPress = (press: MouseEvent) => {
     if (press.defaultPrevented) return;
     const found = threadLinkTarget(press.target);
     if (!found) return;
@@ -139,8 +134,7 @@ export function bindThreadLinks(target: ThreadLinkEventTarget): () => void {
     const byKeyboard = press.type === "click" && isKeyboardActivation(press);
     followThreadLink(found.ref, intent, found.source, byKeyboard);
   };
-  const onKeyDown = (e: Event) => {
-    const keyEvent = e as KeyboardEvent;
+  const onKeyDown = (keyEvent: KeyboardEvent) => {
     if (
       keyEvent.defaultPrevented ||
       keyEvent.repeat ||
@@ -157,14 +151,10 @@ export function bindThreadLinks(target: ThreadLinkEventTarget): () => void {
     keyEvent.preventDefault();
     followThreadLink(found.ref, "open", found.source, true);
   };
-  target.addEventListener("click", onPress);
-  target.addEventListener("auxclick", onPress);
-  target.addEventListener("mousedown", onPress);
-  target.addEventListener("keydown", onKeyDown);
-  return () => {
-    target.removeEventListener("click", onPress);
-    target.removeEventListener("auxclick", onPress);
-    target.removeEventListener("mousedown", onPress);
-    target.removeEventListener("keydown", onKeyDown);
-  };
+  const listeners = new AbortController();
+  for (const type of ["click", "auxclick", "mousedown"] as const) {
+    target.addEventListener(type, onPress, { signal: listeners.signal });
+  }
+  target.addEventListener("keydown", onKeyDown, { signal: listeners.signal });
+  return () => listeners.abort();
 }
