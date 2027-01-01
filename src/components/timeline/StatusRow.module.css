@@ -44,12 +44,16 @@
   composes: srOnly from "../../styles/layout.module.css";
 }
 
-.pillButton {
+.pillOverlay {
   position: absolute;
   inset: 0;
   border-radius: inherit;
   background: transparent;
   cursor: pointer;
+}
+
+.pillOverlay,
+.interactive {
   outline-offset: 2px;
 }
 
@@ -67,12 +71,13 @@
   transition: color var(--dur-press) var(--ease-out);
 }
 
-.interactive:has(> .pillButton:focus-visible) {
+.interactive:focus-visible,
+.interactive:has(> .pillOverlay:focus-visible) {
   z-index: var(--z-raised);
   color: var(--text-primary);
 }
 
-.interactive:has(> .pillButton:focus-visible) .body {
+.interactive:has(> .pillOverlay:focus-visible) .body {
   color: var(--text-primary);
   --shimmer-crest-muted: var(--text-secondary);
 }
@@ -106,7 +111,8 @@
     min-height: 20px;
   }
 
-  .pillButton::before {
+  button.interactive::before,
+  .pillOverlay::before {
     content: "";
     position: absolute;
     inset: -12px -4px;

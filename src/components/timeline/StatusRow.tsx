@@ -183,7 +183,7 @@ export function StatusRow(props: StatusRowProps) {
           <DisclosureChevron down={opensMenu()} open={Boolean(props.expanded)} />
           <BaseButton
             ref={bindButton}
-            class={styles.pillButton}
+            class={styles.pillOverlay}
             data-tooltip={
               props.tooltip ?? (overflows() && !props.expanded ? props.label : undefined)
             }

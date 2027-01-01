@@ -63,7 +63,7 @@ export function TodoPopover(props: TodoPopoverProps) {
         ref={(el) => {
           anchor = el;
         }}
-        class={`${row.pill} ${row.pillButton} ${styles.trigger}`}
+        class={`${row.pill} ${row.interactive} ${styles.trigger}`}
         aria-haspopup="dialog"
         aria-expanded={open() ? "true" : "false"}
         aria-label={label()}
