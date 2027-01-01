@@ -933,3 +933,4 @@ a2929f2b4f2a6317d86f20ac9aaff286d56e7c41	adapt	Keep queued messages claimed whil
 78c57a0af0ec9ce3252eab5c1dc97761fc371b75	take	fix(server): allow usage requests for reopened chats after restart (#15424)	Allow usage requests for reopened chats after daemon restart.
 964d58b2de9129db712e6d49ee56176ad34f1891	take	fix(server): reject Claude turn starts when query preparation fails (#15431)	Reject Claude turn starts when query preparation fails.
 804f7e4e02c444c77a27d95136482381f98d81c7	take	fix(server): verify active Codex threads after a failed unarchive (#15313)	Verify active Codex threads via thread/list after a failed unarchive.
+b1f48a0e69716ea7dadd4e40042a76928f56392e	take	fix(server): deliver queued questions after agent commands (#15577)	Deliver queued questions after agent commands.
