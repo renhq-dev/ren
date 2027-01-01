@@ -258,6 +258,7 @@ describe("local restart route", () => {
   async function start(
     opts: {
       serverMode?: "dev" | "terminal" | "service" | undefined;
+      managed?: boolean;
       platform?: NodeJS.Platform;
       restartService?: () => void | Promise<void>;
       onFinish?: () => void;
@@ -268,6 +269,7 @@ describe("local restart route", () => {
     const routes = createLocalRoutes({
       stateDir,
       ...(opts.serverMode !== undefined ? { serverMode: opts.serverMode } : {}),
+      managed: opts.managed ?? false,
       platform: opts.platform ?? "darwin",
       restartService,
     });
@@ -356,6 +358,7 @@ describe("local restart route", () => {
       { serverMode: "dev" as const, platform: "darwin" as const },
       { serverMode: undefined, platform: "darwin" as const },
       { serverMode: "service" as const, platform: "linux" as const },
+      { serverMode: "service" as const, platform: "darwin" as const, managed: true },
     ]) {
       const target = await start(bad);
       const res = await target.send({

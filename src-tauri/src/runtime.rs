@@ -89,6 +89,7 @@ fn unregister() -> Result<(), SetupError> {
 
 pub struct Paths {
     host: Option<Host>,
+    registration: fn() -> SMAppServiceStatus,
     pub plist: PathBuf,
     pub port: u16,
     pub launchctl: PathBuf,
@@ -103,6 +104,7 @@ impl Paths {
         let uid = unsafe { libc::getuid() };
         Self {
             host: Host::standard().ok(),
+            registration,
             plist: home
                 .join("Library/LaunchAgents")
                 .join(format!("{LABEL}.plist")),
@@ -223,7 +225,11 @@ impl Runtime {
         };
         let owner = host.owner().map_err(|e| e.message)?;
         Ok(match owner["kind"].as_str() {
-            Some("managed") if registration() == SMAppServiceStatus::RequiresApproval => "approval",
+            Some("managed")
+                if (self.paths.registration)() == SMAppServiceStatus::RequiresApproval =>
+            {
+                "approval"
+            }
             Some("managed") if host.has_tools() => "installed",
             Some("managed") => "managed",
             Some("npm") if ENABLED => "npm",
@@ -245,14 +251,8 @@ impl Runtime {
 
     fn start_managed(&self, host: &Host, port: u16) -> Result<(), SetupError> {
         let url = Self::url_for(port);
-        if Self::healthy(&url)?.is_none() {
-            let started = Command::new(&self.paths.launchctl)
-                .args(["kickstart", &format!("gui/{}/{AGENT}", self.paths.uid)])
-                .status()
-                .map_err(failure)?;
-            if !started.success() {
-                return Err(failure("Could not start the managed service"));
-            }
+        if Self::healthy(&url)?.is_none() && !self.kickstart_label(AGENT) {
+            return Err(failure("Could not start the managed service"));
         }
         let deadline = Instant::now() + Duration::from_secs(45);
         let root = host.dir.join("current");
@@ -441,11 +441,17 @@ impl Runtime {
         if let Some(host) = &self.paths.host {
             let owner = host.owner()?;
             if owner["kind"] == "managed" {
-                return Err(if registration() == SMAppServiceStatus::RequiresApproval {
-                    approval()
-                } else {
-                    SetupError::new("host_stopped", "Managed host stopped")
-                });
+                let status = (self.paths.registration)();
+                if status == SMAppServiceStatus::RequiresApproval {
+                    return Err(approval());
+                }
+                if status == SMAppServiceStatus::Enabled && !update_failed(&host.state)? {
+                    self.kickstart_label(AGENT);
+                    if let Some(verified) = self.wait_for_server(&url)? {
+                        return Ok(verified);
+                    }
+                }
+                return Err(SetupError::new("host_stopped", "Managed host stopped"));
             }
             if !owner.is_null() && !self.paths.plist.exists() {
                 return Err(SetupError::new(
@@ -460,28 +466,43 @@ impl Runtime {
         if !self.paths.plist.is_file() {
             return Err(Self::missing_error("local_server_not_installed", port));
         }
-        if !self.kickstart() {
+        if !self.kickstart_label(LABEL) {
             return Err(Self::missing_error("local_server_kickstart_failed", port));
         }
+        self.wait_for_server(&url)?
+            .ok_or_else(|| Self::missing_error("local_server_timeout", port))
+    }
+
+    fn wait_for_server(&self, url: &str) -> Result<Option<Url>, SetupError> {
         let deadline = Instant::now() + self.paths.wait_limit;
         while Instant::now() < deadline {
             sleep(Duration::from_millis(250));
-            if let Some(verified) = Self::healthy(&url)? {
-                return Ok(verified);
+            if let Some(verified) = Self::healthy(url)? {
+                return Ok(Some(verified));
             }
         }
-        Err(Self::missing_error("local_server_timeout", port))
+        Ok(None)
     }
 
-    fn kickstart(&self) -> bool {
+    fn kickstart_label(&self, label: &str) -> bool {
         Command::new(&self.paths.launchctl)
-            .args(["kickstart", &format!("gui/{}/{LABEL}", self.paths.uid)])
+            .args(["kickstart", &format!("gui/{}/{label}", self.paths.uid)])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|status| status.success())
     }
+}
+
+fn update_failed(state: &Path) -> Result<bool, SetupError> {
+    let bytes = match fs::read(state.join("pending-update.json")) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(failure(err)),
+    };
+    let pending: Value = serde_json::from_slice(&bytes).map_err(failure)?;
+    Ok(pending["state"] == "failed")
 }
 
 #[cfg(test)]
@@ -546,6 +567,7 @@ mod tests {
             fs::write(self.dir.join("port"), port.to_string()).unwrap();
             Runtime::new(Paths {
                 host: None,
+                registration: || SMAppServiceStatus::NotRegistered,
                 plist: self.dir.join(format!("{LABEL}.plist")),
                 port,
                 launchctl: self.dir.join("launchctl"),
@@ -757,6 +779,32 @@ mod tests {
             format!("http://127.0.0.1:{port}/")
         );
         assert_eq!(fixture.calls(), format!("kickstart gui/501/{LABEL}\n"));
+    }
+
+    #[test]
+    fn managed_startup_waits_for_the_enabled_agent_unless_recovery_is_required() {
+        let fixture = Fixture::new("managed", true);
+        let port = free_port();
+        let mut runtime = fixture.runtime(port);
+        let mut host = Host::standard().unwrap();
+        host.state.clone_from(&fixture.dir);
+        host.dir = fixture.dir.join("runtimes");
+        fs::create_dir(&host.dir).unwrap();
+        host.claim("1.0.0", &Value::Null).unwrap();
+        runtime.paths.host = Some(host);
+        assert_eq!(runtime.ensure().unwrap_err().code, "host_stopped");
+        runtime.paths.registration = || SMAppServiceStatus::RequiresApproval;
+        assert_eq!(runtime.ensure().unwrap_err().code, "host_approval");
+
+        runtime.paths.registration = || SMAppServiceStatus::Enabled;
+        let pending = fixture.dir.join("pending-update.json");
+        fs::write(&pending, r#"{"state":"failed"}"#).unwrap();
+        assert_eq!(runtime.ensure().unwrap_err().code, "host_stopped");
+        assert_eq!(fixture.calls(), "");
+
+        fs::remove_file(pending).unwrap();
+        assert_eq!(runtime.ensure().unwrap().port(), Some(port));
+        assert_eq!(fixture.calls(), format!("kickstart gui/501/{AGENT}\n"));
     }
 
     #[test]

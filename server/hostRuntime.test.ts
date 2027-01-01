@@ -219,6 +219,19 @@ it("resolves login tools and filters the private node directory even via a symli
   expect(dirs).not.toContain(privateBin);
 });
 
+it("rolls back a failed boot before the daemon creates its database", async () => {
+  await runService("install", ctx);
+  const previous = resolveLayout(path.join(dir, "1.0.0/bin/ren.mjs"), ctx.env);
+  const next = await fixture(path.join(dir, "2.0.0"), "2.0.0");
+  await expect(
+    activateRuntime(previous, next.version, ctx.env, "", async () => {
+      throw new Error("bad boot");
+    }),
+  ).rejects.toThrow("bad boot");
+  expect(await fsp.readlink(path.join(dir, "current"))).toBe("1.0.0");
+  await expect(fsp.stat(db)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
 it.each(["healthy", "failed", "breaking"] as const)(
   "stages verified bytes and handles %s activation",
   async (outcome) => {

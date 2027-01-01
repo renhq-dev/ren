@@ -239,7 +239,8 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
       handle: ({ res }) => {
         if (
           options.serverMode !== "service" ||
-          (options.platform ?? process.platform) !== "darwin"
+          (options.platform ?? process.platform) !== "darwin" ||
+          options.managed
         ) {
           sendJson(res, 501, {
             error: "Local background service restart isn't available on this host.",

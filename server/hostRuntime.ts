@@ -267,6 +267,7 @@ export async function managedEnvironment({
 
 function schemaFloors(home: string) {
   const db = path.join(home, "ren.db");
+  if (!existsSync(db)) return new Map<string, number>();
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
   const connection = new DatabaseSync(db, { readOnly: true });
   try {
