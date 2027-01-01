@@ -75,7 +75,9 @@ describe("service-account steer delivery", () => {
           idleOnly: request.idleOnly,
           clearPendingPermissions: request.clearPendingPermissions,
         });
-        return running && request.activeTurnBehavior === "steer" ? "steered" : "turn_started";
+        return running && request.activeTurnBehavior === "steer"
+          ? { disposition: "steered" }
+          : { disposition: "turn_started", started: Promise.resolve() };
       },
       onError: (error) => {
         throw error;
@@ -167,7 +169,7 @@ describe("service-account steer delivery", () => {
           replaceRunning: request.replaceRunning,
           idleOnly: request.idleOnly,
         });
-        return "turn_started";
+        return { disposition: "turn_started", started: Promise.resolve() };
       },
       onError: (error) => {
         throw error;

@@ -535,7 +535,7 @@ describe("send reconnect recovery (daemon server)", () => {
       },
       dispatch: async (batch) => {
         dispatched.push(...batch.messageIds);
-        return "turn_started";
+        return { disposition: "turn_started", started: Promise.resolve() };
       },
       onError: (error) => {
         throw error;
@@ -617,7 +617,7 @@ describe("send reconnect recovery (daemon server)", () => {
       },
       dispatch: async (batch) => {
         dispatched.push(...batch.messageIds);
-        return "turn_started";
+        return { disposition: "turn_started", started: Promise.resolve() };
       },
       onError: (error) => {
         throw error;
@@ -716,7 +716,7 @@ describe("send reconnect recovery (daemon server)", () => {
           await receipts.complete({ agentId: recipientId, messageId: id, fingerprint });
         }
       },
-      dispatch: async () => "turn_started",
+      dispatch: async () => ({ disposition: "turn_started", started: Promise.resolve() }),
       onError: (error) => {
         throw error;
       },
@@ -813,7 +813,7 @@ describe("send reconnect recovery (daemon server)", () => {
       },
       dispatch: async (batch) => {
         dispatched.push(...batch.messageIds);
-        return "turn_started";
+        return { disposition: "turn_started", started: Promise.resolve() };
       },
       onError: (error) => {
         throw error;

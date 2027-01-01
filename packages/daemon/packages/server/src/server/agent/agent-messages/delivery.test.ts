@@ -49,7 +49,7 @@ test("a queued child report and completion reach the recipient in one prompt aft
     schedule: clock.schedule,
     dispatch: async (batch) => {
       sent.push(batch);
-      return "steered";
+      return { disposition: "steered" };
     },
     onError: (error) => {
       throw error;
@@ -107,7 +107,7 @@ test("recipient timers are independent, later messages form another batch, and a
     schedule: clock.schedule,
     dispatch: async (request) => {
       sent.push(`${request.recipientId}:${request.messageIds.join(",")}`);
-      return "steered";
+      return { disposition: "steered" };
     },
     onError: (error) => {
       throw error;
@@ -155,7 +155,7 @@ test("explicit interrupt and conflicting session modes retain ordered dispatch b
     schedule: clock.schedule,
     dispatch: async (request) => {
       sent.push(request);
-      return "steered";
+      return { disposition: "steered" };
     },
     onError: (error) => {
       throw error;
@@ -225,7 +225,7 @@ test("dispatch failures hold queued batches instead of discarding them and recov
     dispatch: async (request) => {
       if (shouldFail && request.messageIds.includes("bad")) throw failed;
       sent.push([...request.messageIds]);
-      return "steered";
+      return { disposition: "steered" };
     },
     onError: (error) => {
       errors.push(error);
@@ -265,7 +265,7 @@ test("canceling a completion wait leaves queued delivery intact", async () => {
   const delivery = createAgentMessageDelivery({
     store: createMemoryAgentMessageQueueStore(),
     schedule: clock.schedule,
-    dispatch: async () => "steered",
+    dispatch: async () => ({ disposition: "steered" }),
     onError: (error) => {
       throw error;
     },
@@ -295,7 +295,7 @@ test("batches retain each sender's attachment context and image order", async ()
     schedule: clock.schedule,
     dispatch: async (request) => {
       prompt = request.prompt;
-      return "steered";
+      return { disposition: "steered" };
     },
     onError: (error) => {
       throw error;
@@ -364,7 +364,7 @@ test("runtime safety sees queued messages until provider dispatch settles", asyn
     schedule: clock.schedule,
     dispatch: async () => {
       await dispatched;
-      return "steered";
+      return { disposition: "steered" };
     },
     onError: (error) => {
       throw error;
@@ -395,7 +395,7 @@ test("messages wait across quiet windows and batch after the recipient turn ends
     isRunning: () => running,
     dispatch: async (request) => {
       sent.push(request.messageIds);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -439,7 +439,7 @@ test("a turn starting during dispatch preparation keeps receipts queued and join
     dispatch: async (request) => {
       if (busy) throw new AgentTurnBusyError("concurrent turn");
       sent.push(request.messageIds);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -475,7 +475,7 @@ test("an interrupt takes the messages queued before it along in one replacing di
         behavior: request.activeTurnBehavior,
         idleOnly: request.idleOnly,
       });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -555,7 +555,7 @@ test("conflicting modes dispatch on separate turn ends without changing the acti
       if (busy) throw new AgentTurnBusyError("concurrent turn");
       sent.push({ ids: request.messageIds, mode });
       busy = true;
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -593,7 +593,7 @@ test("each interrupt releases at admission and keeps its own mode choice", async
     isRunning: () => true,
     dispatch: async (request) => {
       sent.push({ ids: request.messageIds, mode: request.sessionMode });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -639,7 +639,7 @@ test("a queued message whose session mode the agent rejects is dropped alone and
         throw new AgentModeUnavailableError('Invalid Codex mode "code"');
       }
       sent.push({ ids: request.messageIds, mode: request.sessionMode });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       reported.push(error);
@@ -687,7 +687,7 @@ test("a settled-turn event releases a ready batch without waiting for the next t
     },
     dispatch: async (request) => {
       sent.push(request.recipientId);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -728,7 +728,7 @@ test.each([false, true])(
       },
       dispatch: async () => {
         sent++;
-        return "turn_started";
+        return { disposition: "turn_started", started: Promise.resolve() };
       },
       onError: (error) => {
         throw error;
@@ -774,7 +774,7 @@ test("a busy admission retry stays ready for the next settled-turn event", async
         throw new AgentTurnBusyError("next turn started");
       }
       sent.push(request.recipientId);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -822,7 +822,7 @@ test("out-of-band acceptance owns callbacks and receipts; a failed attempt does 
     },
     dispatch: async (request) => {
       sent.push(...parseAgentMessages(String(request.prompt)).map((message) => message.text));
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       errors.push(error);
@@ -893,7 +893,7 @@ test("shutdown waits for an in-flight out-of-band attempt and keeps its unhandle
     },
     dispatch: async (request) => {
       dispatched.push(request.idleOnly);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -938,7 +938,7 @@ test("a declined out-of-band message is offered once across running-turn retries
     },
     dispatch: async () => {
       dispatched++;
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -1034,7 +1034,7 @@ test.each([false, true])(
           throw new Error("batch was withdrawn");
         }
         starts.push(parseAgentMessages(String(batch.prompt))!.map(({ text }) => text));
-        return "turn_started";
+        return { disposition: "turn_started", started: Promise.resolve() };
       },
       onError(error) {
         throw error;
@@ -1091,7 +1091,7 @@ test("a declined child command offer cannot bring back a withdrawn digest", asyn
     async dispatch(batch) {
       if (!batch.admit()) throw new Error("batch was withdrawn");
       starts.push(parseAgentMessages(String(batch.prompt))!.map(({ text }) => text));
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError(error) {
       throw error;
@@ -1210,14 +1210,14 @@ function createRecipient(
       running = true;
       await providerAnswer;
       if (
-        options.steerDisposition &&
+        options.steerDisposition === "steered" &&
         wasRunning &&
         request.activeTurnBehavior === "steer" &&
         !request.replaceRunning
       ) {
-        return options.steerDisposition;
+        return { disposition: "steered" };
       }
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -1436,7 +1436,7 @@ test("a steer that misses the turn's end goes again with the messages it carries
         throw new AgentTurnChangedError("Active turn changed before steering could be delivered");
       }
       sent.push({ ids: request.messageIds, behavior: request.activeTurnBehavior });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -2245,7 +2245,7 @@ test("a non-agent queued message starts immediately on an idle recipient as a ra
         idleOnly: request.idleOnly,
         clearPendingPermissions: request.clearPendingPermissions,
       });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -2299,7 +2299,7 @@ test("a non-agent queued message waits behind a running turn and delivers unwrap
         idleOnly: request.idleOnly,
         clearPendingPermissions: request.clearPendingPermissions,
       });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -2348,7 +2348,7 @@ test("multiple queued non-agent and agent messages preserve FIFO order and user 
     },
     dispatch: async (request) => {
       sent.push(request.prompt);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -2450,7 +2450,7 @@ test("a queued non-agent slash command dispatches raw and alone in FIFO order", 
     dispatch: async (request) => {
       sent.push(request.prompt);
       running = true;
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -2503,7 +2503,7 @@ test("a message is saved before admission resolves, and shutdown leaves it queue
     isRunning: () => true,
     dispatch: async (request) => {
       sent.push(...request.messageIds);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -3008,7 +3008,7 @@ test("a direct broader-mode send runs alone without disturbing a plan-mode dispa
       if (!request.admit()) throw new Error("not admitted");
       dispatched.push({ ids: request.messageIds, mode: request.sessionMode });
       busy = true;
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -3599,7 +3599,7 @@ test("deliver preserves queued batches across AgentTurnBusyError on steer and tr
       if (mode === "rpc_error") throw new Error("turn/steer RPC rejected");
       if (!request.admit()) throw new Error("not admitted");
       sent.push({ ids: request.messageIds, idleOnly: request.idleOnly });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       errors.push(error);
@@ -3674,7 +3674,7 @@ test("promote (Send now) with steer on a non-steering provider still replaces th
         behavior: request.activeTurnBehavior,
         replaceRunning: request.replaceRunning,
       });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -3774,7 +3774,7 @@ test("finish notice after waiting human message does not demote phase to collect
     },
     dispatch: async (request) => {
       sent.push({ ids: request.messageIds, idleOnly: request.idleOnly });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -3823,7 +3823,7 @@ test("unheld sendDirect does not block a rescue interrupt behind a stalled turn 
     store: createMemoryAgentMessageQueueStore(),
     isRunning: () => false,
     awaitStart: async (_recipientId, started) => await started,
-    dispatch: async () => "turn_started",
+    dispatch: async () => ({ disposition: "turn_started", started: Promise.resolve() }),
     onError: (error) => {
       throw error;
     },
@@ -3893,7 +3893,7 @@ test("finish notices under a waiting human message still honor the 10-second col
         behavior: request.activeTurnBehavior,
         idleOnly: request.idleOnly,
       });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -4015,7 +4015,7 @@ test("offerOutOfBand asks before marking dispatching, awaits markDispatching bef
     },
     dispatch: async (request) => {
       dispatched.push([...request.messageIds]);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       errors.push(error);
@@ -4135,7 +4135,7 @@ test("multi-message batches carry per-message uploadedImagesByMessageId without 
     },
     dispatch: async (request) => {
       requests.push(request);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -4187,7 +4187,7 @@ test("hasReadyFollowUp ignores collecting notifications, notifyTurnEnded preserv
     onFollowUpCleared: (recipientId) => cleared.push(recipientId),
     dispatch: async (request) => {
       sent.push([...request.messageIds]);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -4266,7 +4266,7 @@ test("out-of-band command stays queued and retryable when store.markDispatching 
   const delivery = createAgentMessageDelivery({
     store,
     isRunning: () => running,
-    dispatch: async () => "turn_started",
+    dispatch: async () => ({ disposition: "turn_started", started: Promise.resolve() }),
     tryRunOutOfBand: async (request, onAccepted) => {
       const admitted = await onAccepted?.();
       if (admitted === false) return false;
@@ -4330,7 +4330,7 @@ test("promote resolves dispatched: [] and holds the row queued when Stop or fail
       dispatchEntered();
       await dispatchGate;
       if (!request.admit()) throw new Error("Stopped before admission");
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: () => undefined,
   });
@@ -4370,7 +4370,7 @@ test("promote resolves dispatched: [] and holds the row queued when Stop or fail
         failStart = false;
         throw new Error("provider unavailable");
       }
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       errors.push(error);
@@ -4416,7 +4416,7 @@ test("clearRecipient still announces in-memory removals without stale replay whe
     dispatch: async (request) => {
       if (!request.admit()) throw new Error("not admitted");
       dispatched.push([...request.messageIds]);
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: () => {},
   });
@@ -4486,7 +4486,7 @@ test("queued synthetic schedule sender preserves account and origin when access 
         permissions: request.caller.account.permissions,
         origin: { ...request.caller.origin },
       });
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: () => {},
   });
@@ -4667,7 +4667,7 @@ test("bounded wait uses delivery schedule, stays unsettled before deadline, and 
       if (!request.admit()) throw new Error("not admitted");
       admitted = true;
       await slowDispatch.promise;
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onError: (error) => {
       throw error;
@@ -4751,7 +4751,7 @@ test("concurrent idempotent retry shares the in-flight urgent attempt and post-c
       dispatchCalls += 1;
       await dispatchGate.promise;
       if (!request.admit()) throw new Error("not admitted");
-      return "steered";
+      return { disposition: "steered" };
     },
     onError: (error) => {
       throw error;
@@ -4809,7 +4809,7 @@ test("sendDirect returns dispatched (not queued) when retrying a message that al
     dispatch: async (request) => {
       if (!request.admit()) throw new Error("not admitted");
       dispatchCalls += 1;
-      return "steered";
+      return { disposition: "steered" };
     },
     onDelivered: async () => {
       await deliveredGate.promise;
@@ -4912,7 +4912,7 @@ test("mixed batch carried by an interrupt reports the applied interrupt behavior
         throw new AgentTurnBusyError("steer unavailable");
       }
       refuse = false;
-      return "turn_started";
+      return { disposition: "turn_started", started: Promise.resolve() };
     },
     onDelivered: async () => {
       await deliveredGate.promise;
