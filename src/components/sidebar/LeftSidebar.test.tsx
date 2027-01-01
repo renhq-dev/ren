@@ -93,6 +93,7 @@ function createLeftSidebarProps(
     },
     usage: {
       reports: () => [],
+      primaryReports: () => [],
       loaded: () => true,
       refreshingAll: () => false,
       refreshingIds: () => new Set(),

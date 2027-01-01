@@ -218,6 +218,102 @@ function collectUsageDedupeKeys(
   return [...keys];
 }
 
+function usageReportHealthRank(entry: UsageReportEntry): number {
+  if (entry.report.status === "available") {
+    return entry.refreshDeferred ? 3 : 4;
+  }
+  if (entry.defaultEnabled === false) return 0;
+  if (entry.report.status === "error" && entry.lastSuccessful?.report) {
+    return 2;
+  }
+  return 1;
+}
+
+const OPAQUE_HASH_TAIL_RE = /^[0-9a-f]{64}$/;
+
+function verifiedCrossHostAccountIdentity(
+  entry: UsageReportEntry,
+): { source: string; tail: string } | null {
+  const source = entry.sourceId.trim().toLowerCase();
+  const rawId = (entry.rawReportId ?? entry.id).trim().toLowerCase();
+  const colonIdx = rawId.indexOf(":");
+  const tail = colonIdx > 0 && colonIdx < rawId.length - 1 ? rawId.slice(colonIdx + 1) : "";
+  if (!tail || tail === "default") return null;
+  if (source === "codex" || source === "claude") {
+    return OPAQUE_HASH_TAIL_RE.test(tail) ? null : { source, tail };
+  }
+  if (source === "cursor") {
+    return tail.startsWith("account-") ? { source, tail } : null;
+  }
+  return null;
+}
+
+function canSubstituteUsageReport(
+  existing: UsageReportEntry,
+  candidate: UsageReportEntry,
+): boolean {
+  const existingId = verifiedCrossHostAccountIdentity(existing);
+  const candidateId = verifiedCrossHostAccountIdentity(candidate);
+  if (!existingId || !candidateId) return false;
+  if (existingId.source !== candidateId.source || existingId.tail !== candidateId.tail) {
+    return false;
+  }
+  const existingAcct = (existing.account.label ?? "").trim().toLowerCase();
+  const candidateAcct = (candidate.account.label ?? "").trim().toLowerCase();
+  return !existingAcct || !candidateAcct || existingAcct === candidateAcct;
+}
+
+function hasVisibleEffectiveQuota(entry: UsageReportEntry): boolean {
+  return (
+    getEffectiveAvailableReport(entry) !== null &&
+    (entry.defaultEnabled !== false || entry.report.status === "available")
+  );
+}
+
+function compareUsageReportCandidates(
+  candidate: UsageReportEntry,
+  existing: UsageReportEntry,
+): number {
+  const candidateQuota = hasVisibleEffectiveQuota(candidate) ? 1 : 0;
+  const existingQuota = hasVisibleEffectiveQuota(existing) ? 1 : 0;
+  if (candidateQuota !== existingQuota) return candidateQuota - existingQuota;
+  if (candidateQuota === 1) {
+    const candidateTs = Date.parse(getReportSuccessTimestamp(candidate) ?? "");
+    const existingTs = Date.parse(getReportSuccessTimestamp(existing) ?? "");
+    const candidateValid = Number.isFinite(candidateTs);
+    const existingValid = Number.isFinite(existingTs);
+    if (candidateValid !== existingValid) return candidateValid ? 1 : -1;
+    if (candidateValid && candidateTs !== existingTs) return candidateTs - existingTs;
+  }
+  return usageReportHealthRank(candidate) - usageReportHealthRank(existing);
+}
+
+function adoptHealthierPeerReport(
+  primary: UsageReportEntry,
+  peerEntry: UsageReportEntry,
+): UsageReportEntry {
+  const {
+    defaultEnabled: _primaryDefaultEnabled,
+    lastSuccessful: _primaryLastSuccessful,
+    loginErrors: _primaryLoginErrors,
+    refreshDeferred: _primaryRefreshDeferred,
+    successfulAt: _primarySuccessfulAt,
+    refresh: _primaryRefresh,
+    ...primaryIdentity
+  } = primary;
+  return {
+    ...primaryIdentity,
+    account: peerEntry.account.label?.trim() ? peerEntry.account : primary.account,
+    fetchedAt: peerEntry.fetchedAt,
+    report: peerEntry.report,
+    ...(peerEntry.successfulAt !== undefined ? { successfulAt: peerEntry.successfulAt } : {}),
+    ...(peerEntry.refreshDeferred !== undefined
+      ? { refreshDeferred: peerEntry.refreshDeferred }
+      : {}),
+    ...(peerEntry.refresh !== undefined ? { refresh: peerEntry.refresh } : {}),
+  };
+}
+
 export function mergeMultiHostUsageReports(
   primary: readonly UsageReportEntry[],
   peers: readonly PeerUsageSource[],
@@ -226,28 +322,55 @@ export function mergeMultiHostUsageReports(
   if (peers.length === 0) return sortUsageReports(primary);
   const parentHarnessByAccountId =
     options.parentHarnessByAccountId ?? registeredParentHarnessByAccountId();
-  const seenKeys = new Set<string>();
+  const winnerByKey = new Map<string, number>();
   const merged: UsageReportEntry[] = [...primary];
-  for (const entry of primary) {
+  for (const [index, entry] of merged.entries()) {
     if (entry.unresolved) continue;
     for (const key of collectUsageDedupeKeys(entry, parentHarnessByAccountId)) {
-      seenKeys.add(key);
+      if (!winnerByKey.has(key)) winnerByKey.set(key, index);
     }
   }
   for (const peer of peers) {
     for (const entry of peer.reports) {
-      if (!entry.unresolved) {
-        const keys = collectUsageDedupeKeys(entry, parentHarnessByAccountId);
-        if (keys.some((key) => seenKeys.has(key))) continue;
-        for (const key of keys) seenKeys.add(key);
-      }
-      merged.push({
+      const peerStamped: UsageReportEntry = {
         ...entry,
         id: `${entry.id}@${peer.serverId}`,
         rawReportId: entry.rawReportId ?? entry.id,
         hostId: peer.serverId,
         hostLabel: peer.hostLabel,
-      });
+      };
+      if (entry.unresolved) {
+        merged.push(peerStamped);
+        continue;
+      }
+      const keys = collectUsageDedupeKeys(entry, parentHarnessByAccountId);
+      const matchedIndex = keys
+        .map((key) => winnerByKey.get(key))
+        .find((index) => index !== undefined);
+      if (matchedIndex === undefined) {
+        const nextIndex = merged.length;
+        merged.push(peerStamped);
+        for (const key of keys) winnerByKey.set(key, nextIndex);
+        continue;
+      }
+      const existing = merged[matchedIndex];
+      if (!existing) continue;
+      const origin = matchedIndex < primary.length ? primary[matchedIndex] : undefined;
+      const compatible = canSubstituteUsageReport(origin ?? existing, entry);
+      const eligible = origin
+        ? entry.report.status === "available" &&
+          usageReportHealthRank(entry) > usageReportHealthRank(origin)
+        : true;
+      if (compatible && eligible && compareUsageReportCandidates(entry, existing) > 0) {
+        merged[matchedIndex] = origin
+          ? adoptHealthierPeerReport(origin, entry)
+          : { ...peerStamped, id: existing.id };
+      }
+      if (compatible) {
+        for (const key of keys) {
+          if (!winnerByKey.has(key)) winnerByKey.set(key, matchedIndex);
+        }
+      }
     }
   }
   return sortUsageReports(merged);

@@ -614,7 +614,7 @@ export default function App() {
     refreshTimeline: (threadId) => setTimelineRefresh({ threadId }),
   });
 
-  const primaryUsageReports = createMemo(() => usage.reports().filter((r) => !r.hostId));
+  const primaryUsageReports = usage.primaryReports;
   const apiKeyStoreOptions: ApiKeyStoreOptions = {
     client: daemon.getClient,
     connected: () => daemon.connState() === "connected",

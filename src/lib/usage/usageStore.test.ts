@@ -2,6 +2,7 @@ import { flush, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import type { UsageReportEntry } from "./usageReconcile";
+import { evaluateAccountAuthStatus } from "./accountAuth";
 import { createUsageStore } from "./usageStore";
 import { must } from "../../test/assert";
 
@@ -638,5 +639,82 @@ describe("createUsageStore", () => {
     dispose = () => {};
     expect(primaryRelease).toHaveBeenCalledOnce();
     expect(peerRelease).toHaveBeenCalledOnce();
+  });
+
+  it("keeps primaryReports honest for Settings auth while reports adopts a healthy peer reading", async () => {
+    const primaryRejected: UsageReportEntry = {
+      id: "codex:acct-shared",
+      sourceId: "codex",
+      providerId: "codex",
+      sourceLabel: "Codex",
+      account: { label: "sam@example.com" },
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: { kind: "rejected", status: 401, refreshedBy: "codex" },
+      },
+    };
+    const peerHealthy: UsageReportEntry = {
+      id: "codex:acct-shared",
+      sourceId: "codex",
+      providerId: "codex",
+      sourceLabel: "Codex",
+      account: { label: "sam@example.com" },
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      successfulAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 100, usedPct: 0 }],
+      },
+    };
+    const primaryClient = {
+      listUsageReports: vi.fn(async () => ({ reports: [primaryRejected] })),
+      subscribeUsageReportChanges: vi.fn(() => () => {}),
+    } as unknown as RenDaemonClient;
+    const peerClient = {
+      listUsageReports: vi.fn(async () => ({ reports: [peerHealthy] })),
+      subscribeUsageReportChanges: vi.fn(() => () => {}),
+    } as unknown as RenDaemonClient;
+    const { store, cleanup } = createRoot((d) => ({
+      store: createUsageStore({
+        getClient: () => primaryClient,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        getPeers: () => [{ serverId: "srv_mini", hostLabel: "mini", client: peerClient }],
+      }),
+      cleanup: d,
+    }));
+    dispose = cleanup;
+    flush();
+    await settle();
+
+    expect(store.reports()).toHaveLength(1);
+    expect(store.reports()[0]?.report.status).toBe("available");
+    expect(store.reports()[0]?.id).toBe("codex:acct-shared");
+
+    expect(store.primaryReports()).toHaveLength(1);
+    expect(store.primaryReports()[0]?.report).toEqual(primaryRejected.report);
+    expect(
+      evaluateAccountAuthStatus({
+        account: { id: "codex", parentHarnessId: "codex" },
+        harnesses: [
+          {
+            provider: "codex",
+            label: "Codex",
+            status: "ready",
+            authStatus: "ready",
+            error: null,
+            modelCount: 1,
+            enabled: true,
+          },
+        ],
+        usageReports: store.primaryReports(),
+        parentHarnessByAccountId: new Map(),
+      }),
+    ).toEqual({ kind: "error", message: "Access rejected (401)" });
+
+    cleanup();
+    dispose = () => {};
   });
 });

@@ -2,6 +2,7 @@
  * A Codex login kept outside `auth.json`, such as in the OS keyring. Only Codex can read it, so its
  * account and limits come from a short-lived `codex app-server`.
  */
+import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { spawnProcess, terminateProcess } from "@ren/plugin/server";
 import { hashAccountKey } from "@ren/plugin/server/usage";
@@ -40,6 +41,8 @@ export interface CodexKeyringLogins {
   ): Promise<KeyringLogin | (KeyringLogin & KeyringUsage) | null>;
   /** Reads the limits of the account `find` reported, from the launch it named. */
   read(launch: string, accountKey: string): Promise<KeyringReading>;
+  rememberAuthLaunch?(authPath: string, launch: CodexLaunch, explicit: boolean): void;
+  refreshAuth?(authPath: string, signal?: AbortSignal): Promise<boolean>;
 }
 
 /** What `codex app-server` said; it may not name the account when it cannot read its limits. */
@@ -57,6 +60,12 @@ interface KnownLaunch {
   account?: KeyringAccount | null;
   at: number;
   reading?: Promise<KeyringReading | null>;
+}
+
+interface KnownAuthLaunch {
+  launch: CodexLaunch;
+  explicit: boolean;
+  refreshing?: Promise<boolean>;
 }
 
 // The key of an account Codex has not named.
@@ -85,6 +94,7 @@ export function createCodexKeyringLogins({
   deadline = () => AbortSignal.timeout(TIMEOUT_MS),
 }: { now?: () => number; deadline?: () => AbortSignal } = {}): CodexKeyringLogins {
   const launches = new Map<string, KnownLaunch>();
+  const authLaunches = new Map<string, KnownAuthLaunch>();
 
   function read(known: KnownLaunch): Promise<KeyringReading | null> {
     known.reading ??= readFromAppServer(known.launch, deadline())
@@ -138,6 +148,31 @@ export function createCodexKeyringLogins({
       if (reading.key !== expected && unnamedKey(reading.label, known.codexHome) !== expected)
         throw new Error("Codex is signed in to another account");
       return reading;
+    },
+
+    rememberAuthLaunch(authPath, how, explicit) {
+      const existing = authLaunches.get(authPath);
+      if (existing && existing.explicit && !explicit) return;
+      const launch = { ...how, env: { ...how.env, CODEX_HOME: dirname(authPath) } };
+      if (existing) {
+        existing.launch = launch;
+        existing.explicit = explicit;
+      } else {
+        authLaunches.set(authPath, { launch, explicit });
+      }
+    },
+
+    async refreshAuth(authPath, signal) {
+      const known = authLaunches.get(authPath);
+      if (!known || signal?.aborted) return false;
+      if (!known.refreshing) {
+        const refreshSignal = signal ? AbortSignal.any([deadline(), signal]) : deadline();
+        known.refreshing = refreshViaAppServer(known.launch, refreshSignal).finally(() => {
+          known.refreshing = undefined;
+        });
+      }
+      if (!signal) return known.refreshing;
+      return raceWithAbort(known.refreshing, signal);
     },
   };
 }
@@ -254,6 +289,35 @@ async function readFromAppServer(
     } catch (error) {
       return { ...identity, error: (error as Error).message };
     }
+  });
+}
+
+async function refreshViaAppServer(launch: CodexLaunch, deadline: AbortSignal): Promise<boolean> {
+  try {
+    await withAppServer(launch, deadline, async (request) => {
+      await request("account/read", { refreshToken: true });
+    });
+  } catch (error) {
+    console.warn("Could not refresh Codex login:", (error as Error).message);
+  }
+  return true;
+}
+
+function raceWithAbort(task: Promise<boolean>, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => resolve(false);
+    signal.addEventListener("abort", onAbort, { once: true });
+    task.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
   });
 }
 

@@ -409,7 +409,7 @@ export function AppOverlays() {
         harnessCatalog={app.settings.harnessCatalog()}
         primaryHarnessCatalog={app.harnessCatalog.catalog()}
         alternateAccounts={app.settings.alternateAccounts()}
-        usageReports={app.usage.reports()}
+        usageReports={app.usage.primaryReports()}
         apiKeys={app.apiKeys}
         hosts={app.settings.hosts}
         hostScope={app.settings.hostScope()}

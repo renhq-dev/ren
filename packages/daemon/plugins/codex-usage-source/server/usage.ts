@@ -126,13 +126,21 @@ export async function discover(
   const present: UsageAccount[] = keyring ? [keyring] : [];
   for (const input of routes) {
     const auth = await readAuth(input, lookup);
-    if (auth)
+    if (auth) {
+      if (input.route.store === "codex") {
+        lookup.keyring?.rememberAuthLaunch?.(
+          input.route.path,
+          keyringLaunch(scope),
+          scope.launch !== undefined,
+        );
+      }
       present.push({
         ...accountIdentity(auth, input),
         harness: harnessLabel(input),
         provider: providerId(input.route.store),
         input,
       });
+    }
   }
   return present;
 }
@@ -518,6 +526,39 @@ function individualLimitBalance(
   };
 }
 
+const REQUEST_TIMEOUT_MS = 15_000;
+const FETCH_BUDGET_MS = 17_000;
+const RETRY_RESERVE_MS = 3_000;
+
+async function requestCodexUsage(
+  auth: Auth,
+  fetchApi: typeof fetch,
+  signal: AbortSignal,
+): Promise<Response> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${auth.token}`,
+    Accept: "application/json",
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  };
+  if (auth.accountId) headers["ChatGPT-Account-Id"] = auth.accountId;
+  return fetchApi("https://chatgpt.com/backend-api/wham/usage", {
+    headers,
+    signal,
+  });
+}
+
+async function parseCodexUsageResponse(
+  response: Response,
+  refreshedBy: string,
+): Promise<UsageReport> {
+  if (response.status === 401 || response.status === 403)
+    return unavailable({ kind: "rejected", status: response.status, refreshedBy });
+  if (!response.ok) throw new Error(`Codex usage API returned ${response.status}`);
+  const text = await response.text();
+  if (text.trim().startsWith("<")) throw new Error("Codex usage API returned HTML");
+  return reportFromUsage(responseSchema.parse(JSON.parse(text)));
+}
+
 export async function fetchUsage(
   input: CodexUsageInput,
   fetchApi: typeof fetch = fetch,
@@ -530,28 +571,46 @@ export async function fetchUsage(
   const auth = await readAuth(input, lookup);
   if (!auth) throw new Error("Codex login store no longer exists");
   const refreshedBy = providerId(input.route.store);
-  if (auth.expires !== undefined && auth.expires <= (lookup.now ?? Date.now)())
+  const now = lookup.now ?? Date.now;
+  const startedAt = now();
+  if (auth.expires !== undefined && auth.expires <= startedAt)
     return unavailable({
       kind: "expired",
       expiresAt: new Date(auth.expires).toISOString(),
       refreshedBy,
     });
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${auth.token}`,
-    Accept: "application/json",
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-  };
-  if (auth.accountId) headers["ChatGPT-Account-Id"] = auth.accountId;
-  const response = await fetchApi("https://chatgpt.com/backend-api/wham/usage", {
-    headers,
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (response.status === 401 || response.status === 403)
-    return unavailable({ kind: "rejected", status: response.status, refreshedBy });
-  if (!response.ok) throw new Error(`Codex usage API returned ${response.status}`);
-  const text = await response.text();
-  if (text.trim().startsWith("<")) throw new Error("Codex usage API returned HTML");
-  return reportFromUsage(responseSchema.parse(JSON.parse(text)));
+  const budgetDeadline = startedAt + FETCH_BUDGET_MS;
+  const response = await requestCodexUsage(auth, fetchApi, AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+  if (response.status === 401 && input.route.store === "codex" && lookup.keyring?.refreshAuth) {
+    let refreshed = await readAuth(input, lookup);
+    if (!refreshed || refreshed.token === auth.token) {
+      const refreshBudgetMs = budgetDeadline - now() - RETRY_RESERVE_MS;
+      if (refreshBudgetMs > 0) {
+        if (
+          await lookup.keyring.refreshAuth(input.route.path, AbortSignal.timeout(refreshBudgetMs))
+        ) {
+          refreshed = await readAuth(input, lookup);
+        }
+      }
+    }
+    if (refreshed && refreshed.token !== auth.token) {
+      if (accountIdentity(refreshed, input).key !== accountIdentity(auth, input).key) {
+        throw new Error("Codex is signed in to another account");
+      }
+      const retryBudgetMs = budgetDeadline - now();
+      if (retryBudgetMs > 0) {
+        const retrySignal = AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, retryBudgetMs));
+        try {
+          const retryResponse = await requestCodexUsage(refreshed, fetchApi, retrySignal);
+          return await parseCodexUsageResponse(retryResponse, refreshedBy);
+        } catch (error) {
+          if (!retrySignal.aborted) throw error;
+          return unavailable({ kind: "rejected", status: 401, refreshedBy });
+        }
+      }
+    }
+  }
+  return parseCodexUsageResponse(response, refreshedBy);
 }
 
 function reportFromUsage(usage: z.infer<typeof responseSchema>): UsageReport {

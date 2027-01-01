@@ -615,6 +615,543 @@ describe("usage multi-account and multi-host identity", () => {
     expect(orgMerged).toHaveLength(2);
   });
 
+  it("prefers a healthier peer reading for a shared account while preserving primary card identity", () => {
+    const primaryRejected: UsageReportEntry = {
+      id: "codex:acct-shared",
+      sourceId: "codex",
+      providerId: "codex",
+      sourceLabel: "Codex",
+      account: {},
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: { kind: "rejected", status: 401, refreshedBy: "codex" },
+      },
+      loginErrors: [
+        {
+          harness: "Codex",
+          report: {
+            status: "unavailable",
+            problem: { kind: "rejected", status: 401, refreshedBy: "codex" },
+          },
+        },
+      ],
+      lastSuccessful: {
+        fetchedAt: "2026-12-14T04:00:00.000Z",
+        report: {
+          status: "available",
+          windows: [{ id: "weekly", label: "Weekly", remainingPct: 0, usedPct: 100 }],
+        },
+      },
+    };
+    const peerAvailable: UsageReportEntry = {
+      id: "codex:acct-shared",
+      sourceId: "codex",
+      providerId: "codex",
+      sourceLabel: "Codex",
+      account: { label: "sam@personal.test" },
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      successfulAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 100, usedPct: 0 }],
+      },
+    };
+    const merged = mergeMultiHostUsageReports(
+      [primaryRejected],
+      [
+        { serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] },
+        {
+          serverId: "srv_other",
+          hostLabel: "other",
+          reports: [{ ...peerAvailable, id: "codex:other-tail" }],
+        },
+      ],
+      { parentHarnessByAccountId },
+    );
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({
+      id: "codex:acct-shared",
+      providerId: "codex",
+      account: { label: "sam@personal.test" },
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      successfulAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", remainingPct: 100, usedPct: 0 }],
+      },
+    });
+    expect(merged[0]?.hostId).toBeUndefined();
+    expect(merged[0]?.hostLabel).toBeUndefined();
+    expect(merged[0]?.loginErrors).toBeUndefined();
+    expect(merged[0]?.lastSuccessful).toBeUndefined();
+
+    const primaryDeferred: UsageReportEntry = {
+      ...peerAvailable,
+      refreshDeferred: { reason: "rate limited", retryAt: "2026-12-14T04:10:00.000Z" },
+    };
+    const fromDeferred = mergeMultiHostUsageReports(
+      [primaryDeferred],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
+      { parentHarnessByAccountId },
+    );
+    expect(fromDeferred[0]?.refreshDeferred).toBeUndefined();
+
+    const primaryDisabled: UsageReportEntry = {
+      ...primaryRejected,
+      defaultEnabled: false,
+    };
+    const fromDisabled = mergeMultiHostUsageReports(
+      [primaryDisabled],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
+      { parentHarnessByAccountId },
+    );
+    expect(fromDisabled[0]?.defaultEnabled).toBeUndefined();
+    expect(fromDisabled[0]?.report.status).toBe("available");
+
+    const peerOnly = mergeMultiHostUsageReports(
+      [],
+      [
+        { serverId: "srv_bad", hostLabel: "Bad", reports: [primaryRejected] },
+        { serverId: "srv_good", hostLabel: "Good", reports: [peerAvailable] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    expect(
+      peerOnly.map((r) => [r.id, r.rawReportId, r.hostId, r.hostLabel, r.report.status]),
+    ).toEqual([
+      ["codex:acct-shared@srv_bad", "codex:acct-shared", "srv_good", "Good", "available"],
+    ]);
+    expect(
+      selectSidebarUsageSources(peerOnly, {
+        pins: [usageWindowPinKey("codex:acct-shared@srv_bad", "weekly")],
+        parentHarnessByAccountId,
+      }).map((source) => [source.id, source.values.map((value) => value.valueText)]),
+    ).toEqual([["codex:acct-shared@srv_bad", ["100%"]]]);
+
+    const personalRejected: UsageReportEntry = {
+      ...primaryRejected,
+      id: "codex:acct-personal",
+      account: { label: "sam@personal.test" },
+    };
+    const teamAvailable: UsageReportEntry = {
+      ...peerAvailable,
+      id: "codex:acct-team",
+      account: { label: "sam@personal.test" },
+    };
+    const crossWorkspace = mergeMultiHostUsageReports(
+      [personalRejected],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [teamAvailable] }],
+      { parentHarnessByAccountId },
+    );
+    expect(crossWorkspace).toHaveLength(1);
+    expect(crossWorkspace[0]?.id).toBe("codex:acct-personal");
+    expect(crossWorkspace[0]?.report.status).toBe("unavailable");
+
+    const copilotPrimaryRejected: UsageReportEntry = {
+      id: "copilot:default",
+      sourceId: "copilot",
+      providerId: "copilot",
+      sourceLabel: "Copilot",
+      account: { label: "octocat" },
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: { kind: "rejected", status: 401, refreshedBy: "copilot" },
+      },
+    };
+    const copilotOtherUserAvailable: UsageReportEntry = {
+      id: "copilot:default",
+      sourceId: "copilot",
+      providerId: "copilot",
+      sourceLabel: "Copilot",
+      account: { label: "hubot" },
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        windows: [{ id: "monthly", label: "Monthly", remainingPct: 90, usedPct: 10 }],
+      },
+    };
+    const crossCopilot = mergeMultiHostUsageReports(
+      [copilotPrimaryRejected],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [copilotOtherUserAvailable] }],
+      { parentHarnessByAccountId },
+    );
+    expect(crossCopilot[0]?.report.status).toBe("unavailable");
+
+    const peerDisabledError: UsageReportEntry = {
+      id: "codex:acct-shared",
+      sourceId: "codex",
+      providerId: "codex",
+      sourceLabel: "Codex",
+      account: { label: "sam@personal.test" },
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      defaultEnabled: false,
+      report: { status: "error", error: "Temporary outage" },
+      lastSuccessful: {
+        fetchedAt: "2026-12-14T04:00:00.000Z",
+        report: {
+          status: "available",
+          windows: [{ id: "weekly", label: "Weekly", remainingPct: 80, usedPct: 20 }],
+        },
+      },
+    };
+    const peerEnabledError: UsageReportEntry = {
+      ...peerDisabledError,
+      defaultEnabled: undefined,
+    };
+    const withPeerDisabledError = mergeMultiHostUsageReports(
+      [primaryRejected],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerDisabledError] }],
+      { parentHarnessByAccountId },
+    );
+    expect(filterVisibleUsageReports(withPeerDisabledError)).toHaveLength(1);
+    expect(withPeerDisabledError[0]?.report.status).toBe("unavailable");
+
+    const withPeerEnabledError = mergeMultiHostUsageReports(
+      [primaryRejected],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerEnabledError] }],
+      { parentHarnessByAccountId },
+    );
+    expect(withPeerEnabledError[0]?.report.status).toBe("unavailable");
+
+    const pathHash = "a".repeat(64);
+    const openCodePrimaryRejected: UsageReportEntry = {
+      id: `opencode-go:${pathHash}`,
+      sourceId: "opencode-go",
+      providerId: "opencode",
+      sourceLabel: "OpenCode Go",
+      account: {},
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: { kind: "rejected", status: 401, refreshedBy: "opencode" },
+      },
+    };
+    const openCodePeerAvailable: UsageReportEntry = {
+      id: `opencode-go:${pathHash}`,
+      sourceId: "opencode-go",
+      providerId: "opencode",
+      sourceLabel: "OpenCode Go",
+      account: {},
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 80, usedPct: 20 }],
+      },
+    };
+    const unlabeledPathHash = mergeMultiHostUsageReports(
+      [openCodePrimaryRejected],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [openCodePeerAvailable] }],
+      { parentHarnessByAccountId },
+    );
+    expect(unlabeledPathHash[0]?.report.status).toBe("unavailable");
+
+    const musePrimaryRejected: UsageReportEntry = {
+      id: `muse:${pathHash}`,
+      sourceId: "muse",
+      providerId: "muse",
+      sourceLabel: "Muse Code",
+      account: { label: "Muse Code" },
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: { kind: "rejected", status: 401, refreshedBy: "muse" },
+      },
+    };
+    const musePeerAvailable: UsageReportEntry = {
+      ...musePrimaryRejected,
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 75, usedPct: 25 }],
+      },
+    };
+    expect(
+      mergeMultiHostUsageReports(
+        [musePrimaryRejected],
+        [{ serverId: "srv_mini", hostLabel: "mini", reports: [musePeerAvailable] }],
+        { parentHarnessByAccountId },
+      )[0]?.report.status,
+    ).toBe("unavailable");
+
+    const openRouterPrimaryRejected: UsageReportEntry = {
+      id: "openrouter:key",
+      sourceId: "openrouter",
+      sourceLabel: "OpenRouter",
+      account: { label: "API key spend" },
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: { kind: "rejected", status: 401 },
+      },
+    };
+    const openRouterPeerAvailable: UsageReportEntry = {
+      ...openRouterPrimaryRejected,
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        windows: [],
+        balances: [{ id: "spend", label: "Spend", remaining: 10, unit: "usd" }],
+      },
+    };
+    expect(
+      mergeMultiHostUsageReports(
+        [openRouterPrimaryRejected],
+        [{ serverId: "srv_mini", hostLabel: "mini", reports: [openRouterPeerAvailable] }],
+        { parentHarnessByAccountId },
+      )[0]?.report.status,
+    ).toBe("unavailable");
+
+    const cursorStorePrimaryRejected: UsageReportEntry = {
+      id: "cursor:store-abc123",
+      sourceId: "cursor",
+      sourceLabel: "Cursor",
+      account: {},
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "unavailable",
+        problem: { kind: "rejected", status: 401, refreshedBy: "cursor" },
+      },
+    };
+    const cursorStorePeerAvailable: UsageReportEntry = {
+      ...cursorStorePrimaryRejected,
+      fetchedAt: "2026-12-14T04:05:01.000Z",
+      report: {
+        status: "available",
+        windows: [{ id: "plan", label: "Plan usage", remainingPct: 60, usedPct: 40 }],
+      },
+    };
+    expect(
+      mergeMultiHostUsageReports(
+        [cursorStorePrimaryRejected],
+        [{ serverId: "srv_mini", hostLabel: "mini", reports: [cursorStorePeerAvailable] }],
+        { parentHarnessByAccountId },
+      )[0]?.report.status,
+    ).toBe("unavailable");
+
+    const cursorAccountPrimaryRejected: UsageReportEntry = {
+      ...cursorStorePrimaryRejected,
+      id: "cursor:account-abc123",
+    };
+    const cursorAccountPeerAvailable: UsageReportEntry = {
+      ...cursorStorePeerAvailable,
+      id: "cursor:account-abc123",
+    };
+    expect(
+      mergeMultiHostUsageReports(
+        [cursorAccountPrimaryRejected],
+        [{ serverId: "srv_mini", hostLabel: "mini", reports: [cursorAccountPeerAvailable] }],
+        { parentHarnessByAccountId },
+      )[0]?.report.status,
+    ).toBe("available");
+
+    const primaryNewerError: UsageReportEntry = {
+      id: "codex:acct-shared",
+      sourceId: "codex",
+      providerId: "codex",
+      sourceLabel: "Codex",
+      account: { label: "sam@personal.test" },
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      report: { status: "error", error: "Temporary 500" },
+      lastSuccessful: {
+        fetchedAt: "2026-12-14T04:04:00.000Z",
+        report: {
+          status: "available",
+          windows: [{ id: "weekly", label: "Weekly", remainingPct: 0, usedPct: 100 }],
+        },
+      },
+    };
+    const stalePeerAvailable: UsageReportEntry = {
+      ...peerAvailable,
+      fetchedAt: "2026-12-14T01:00:00.000Z",
+      successfulAt: "2026-12-14T01:00:00.000Z",
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 90, usedPct: 10 }],
+      },
+    };
+    const keptNewerLocal = mergeMultiHostUsageReports(
+      [primaryNewerError],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [stalePeerAvailable] }],
+      { parentHarnessByAccountId },
+    );
+    expect(keptNewerLocal[0]?.report.status).toBe("error");
+    expect(keptNewerLocal[0]?.lastSuccessful?.fetchedAt).toBe("2026-12-14T04:04:00.000Z");
+
+    const replacedWithFresherPeer = mergeMultiHostUsageReports(
+      [primaryNewerError],
+      [{ serverId: "srv_mini", hostLabel: "mini", reports: [peerAvailable] }],
+      { parentHarnessByAccountId },
+    );
+    expect(replacedWithFresherPeer[0]?.report.status).toBe("available");
+    expect(replacedWithFresherPeer[0]?.successfulAt).toBe("2026-12-14T04:05:01.000Z");
+
+    const newerExhaustedPeer: UsageReportEntry = {
+      ...peerAvailable,
+      fetchedAt: "2026-12-14T04:04:00.000Z",
+      successfulAt: "2026-12-14T04:04:00.000Z",
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 0, usedPct: 100 }],
+      },
+    };
+    const peerStaleFirst = mergeMultiHostUsageReports(
+      [primaryRejected],
+      [
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [stalePeerAvailable] },
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerExhaustedPeer] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    const peerFreshFirst = mergeMultiHostUsageReports(
+      [primaryRejected],
+      [
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerExhaustedPeer] },
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [stalePeerAvailable] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    expect(peerStaleFirst[0]?.successfulAt).toBe("2026-12-14T04:04:00.000Z");
+    expect(peerFreshFirst[0]?.successfulAt).toBe("2026-12-14T04:04:00.000Z");
+    expect(
+      peerStaleFirst[0]?.report.status === "available"
+        ? peerStaleFirst[0].report.windows[0]?.remainingPct
+        : null,
+    ).toBe(0);
+    expect(
+      peerFreshFirst[0]?.report.status === "available"
+        ? peerFreshFirst[0].report.windows[0]?.remainingPct
+        : null,
+    ).toBe(0);
+
+    const olderHealthyPeer: UsageReportEntry = {
+      ...peerAvailable,
+      fetchedAt: "2026-12-14T04:00:00.000Z",
+      successfulAt: "2026-12-14T04:00:00.000Z",
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 90, usedPct: 10 }],
+      },
+    };
+    const newerDeferredPeer: UsageReportEntry = {
+      ...peerAvailable,
+      fetchedAt: "2026-12-14T04:41:00.000Z",
+      successfulAt: "2026-12-14T04:40:00.000Z",
+      refreshDeferred: { reason: "rate limited", retryAt: "2026-12-14T04:45:00.000Z" },
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 0, usedPct: 100 }],
+      },
+    };
+    const deferredOrderAB = mergeMultiHostUsageReports(
+      [primaryRejected],
+      [
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    const deferredOrderBA = mergeMultiHostUsageReports(
+      [primaryRejected],
+      [
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    expect(deferredOrderAB[0]?.successfulAt).toBe("2026-12-14T04:40:00.000Z");
+    expect(deferredOrderBA[0]?.successfulAt).toBe("2026-12-14T04:40:00.000Z");
+    expect(
+      deferredOrderAB[0]?.report.status === "available"
+        ? deferredOrderAB[0].report.windows[0]?.remainingPct
+        : null,
+    ).toBe(0);
+    expect(
+      deferredOrderBA[0]?.report.status === "available"
+        ? deferredOrderBA[0].report.windows[0]?.remainingPct
+        : null,
+    ).toBe(0);
+
+    const peerOnlyNewerError: UsageReportEntry = {
+      ...primaryNewerError,
+      fetchedAt: "2026-12-14T04:41:00.000Z",
+      lastSuccessful: {
+        fetchedAt: "2026-12-14T04:40:00.000Z",
+        report: {
+          status: "available",
+          windows: [{ id: "weekly", label: "Weekly", remainingPct: 0, usedPct: 100 }],
+        },
+      },
+    };
+    const peerOnlyAB = mergeMultiHostUsageReports(
+      [],
+      [
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [peerOnlyNewerError] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    const peerOnlyBA = mergeMultiHostUsageReports(
+      [],
+      [
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [peerOnlyNewerError] },
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [olderHealthyPeer] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    expect(peerOnlyAB[0]?.hostId).toBe("srv_b");
+    expect(peerOnlyBA[0]?.hostId).toBe("srv_b");
+
+    const deferredPrimaryBase: UsageReportEntry = {
+      ...peerAvailable,
+      fetchedAt: "2026-12-14T04:01:00.000Z",
+      successfulAt: "2026-12-14T04:00:00.000Z",
+      refreshDeferred: { reason: "rate limited", retryAt: "2026-12-14T04:05:00.000Z" },
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 20, usedPct: 80 }],
+      },
+    };
+    const peerHealthyMid: UsageReportEntry = {
+      ...peerAvailable,
+      fetchedAt: "2026-12-14T04:05:00.000Z",
+      successfulAt: "2026-12-14T04:05:00.000Z",
+      report: {
+        status: "available",
+        planLabel: "pro",
+        windows: [{ id: "weekly", label: "Weekly", remainingPct: 10, usedPct: 90 }],
+      },
+    };
+    const deferredPrimaryAB = mergeMultiHostUsageReports(
+      [deferredPrimaryBase],
+      [
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [peerHealthyMid] },
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    const deferredPrimaryBA = mergeMultiHostUsageReports(
+      [deferredPrimaryBase],
+      [
+        { serverId: "srv_b", hostLabel: "Peer B", reports: [newerDeferredPeer] },
+        { serverId: "srv_a", hostLabel: "Peer A", reports: [peerHealthyMid] },
+      ],
+      { parentHarnessByAccountId },
+    );
+    expect(deferredPrimaryAB[0]?.successfulAt).toBe("2026-12-14T04:05:00.000Z");
+    expect(deferredPrimaryBA[0]?.successfulAt).toBe("2026-12-14T04:05:00.000Z");
+    expect(deferredPrimaryAB[0]?.refreshDeferred).toBeUndefined();
+    expect(deferredPrimaryBA[0]?.refreshDeferred).toBeUndefined();
+  });
+
   it("partitions unresolved reports, keeps remote unresolved distinct, excludes them from sidebar pill, and replaces on retry", () => {
     const unresolvedClaude: UsageReportEntry = {
       id: "claude:__unresolved__",

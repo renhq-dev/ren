@@ -11,6 +11,7 @@ import {
   pickNewerUsageReport,
   reconcileTargetedUsageRefresh,
   reconcileUsageReportList,
+  sortUsageReports,
   type UsageReportEntry,
 } from "./usageReconcile";
 import { loadUsageCache, saveUsageCache, type PeerUsage } from "./usageCache";
@@ -41,7 +42,9 @@ const CLOCK_TICK_MS = 30_000;
 
 export function createUsageStore(options: UsageStoreOptions) {
   const cached = loadUsageCache();
-  const [primaryReports, setPrimaryReports] = createSignal<UsageReportEntry[]>(cached.primary);
+  const [primaryReports, setPrimaryReports] = createSignal<UsageReportEntry[]>(
+    sortUsageReports(cached.primary),
+  );
   const [peerUsageById, setPeerUsageById] = createSignal<ReadonlyMap<string, PeerUsage>>(
     cached.peers,
   );
@@ -202,7 +205,9 @@ export function createUsageStore(options: UsageStoreOptions) {
 
   const refreshReport = async (reportId: string) => {
     if (options.connState() !== "connected") return;
-    const entry = reports().find((item) => item.id === reportId);
+    const entry =
+      reports().find((item) => item.id === reportId) ??
+      primaryReports().find((item) => item.id === reportId);
     if (!entry) return;
     const refresh = entry.hostId ? peerRefreshes.get(entry.hostId) : undefined;
     const peer = refresh?.peer;
@@ -364,6 +369,7 @@ export function createUsageStore(options: UsageStoreOptions) {
 
   return {
     reports,
+    primaryReports,
     loaded,
     refreshingAll,
     refreshingIds,
