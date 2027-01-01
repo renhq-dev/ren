@@ -1,4 +1,5 @@
 import { getOwner, onCleanup } from "solid-js";
+import { observeSize } from "./observeSize";
 import styles from "./HoverGlide.module.css";
 import {
   ANY_HOVER_QUERY,
@@ -125,20 +126,24 @@ export function attachHoverGlide(
     const childList = records.some((record) => record.type === "childList");
     sync(childList);
   });
-  const sizes = new ResizeObserver((entries) => {
-    const entry = entries.find((item) => item.target === row);
-    const boxSize = entry?.borderBoxSize[0];
-    if (
-      entry &&
-      boxSize &&
-      pose &&
-      Math.abs(boxSize.inlineSize - pose.width) < 0.5 &&
-      Math.abs(boxSize.blockSize - pose.height) < 0.5
-    ) {
-      return;
-    }
-    sync(true);
-  });
+  const sizes = observeSize(
+    [],
+    (entries = []) => {
+      const entry = entries.find((item) => item.target === row);
+      const boxSize = entry?.borderBoxSize[0];
+      if (
+        entry &&
+        boxSize &&
+        pose &&
+        Math.abs(boxSize.inlineSize - pose.width) < 0.5 &&
+        Math.abs(boxSize.blockSize - pose.height) < 0.5
+      ) {
+        return;
+      }
+      sync(true);
+    },
+    { immediate: false },
+  );
 
   const measure = (el: HTMLElement): Pose | null => {
     const rect = el.getBoundingClientRect();
@@ -278,7 +283,7 @@ export function attachHoverGlide(
     row = null;
     pose = null;
     mutations.disconnect();
-    sizes.disconnect();
+    sizes();
     setInstant(true);
     hide();
     plane.removeAttribute("style");

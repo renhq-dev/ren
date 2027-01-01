@@ -9,9 +9,7 @@ const DEFAULT_SURFACE: Surface = "slate";
 type SurfaceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 interface SurfaceDocument {
-  documentElement: {
-    dataset: Record<string, string | undefined>;
-  };
+  documentElement: HTMLElement | Pick<HTMLElement, "dataset">;
 }
 
 interface SurfaceWindow {
@@ -124,17 +122,12 @@ export function bindSurface(
   };
 
   let vibrancyObserver: MutationObserver | null = null;
-  const root = doc.documentElement as unknown;
-  if (
-    typeof MutationObserver === "function" &&
-    root &&
-    typeof root === "object" &&
-    "nodeType" in root
-  ) {
+  const root = doc.documentElement;
+  if (typeof MutationObserver === "function" && "nodeType" in root) {
     vibrancyObserver = new MutationObserver(() => {
       syncDocument(currentSurface, doc);
     });
-    vibrancyObserver.observe(root as Node, {
+    vibrancyObserver.observe(root, {
       attributes: true,
       attributeFilter: ["data-vibrancy"],
     });

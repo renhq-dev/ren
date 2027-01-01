@@ -16,6 +16,7 @@ const { JSDOM } = (await import("jsdom")) as {
 };
 vi.stubGlobal("DOMParser", new JSDOM("").window.DOMParser);
 
+const noAnalysis = () => ({});
 const CSP =
   "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'";
 const META_POLICY =
@@ -89,7 +90,7 @@ describe("visualDocs cache & multi-host loading", () => {
 
   it("deduplicates concurrent loads, swaps fresh tokens per mount, enforces LRU/deadline, and aborts abandoned fetches", async () => {
     const request = server();
-    const docs = createVisualDocs(VISUAL_DOC_LIMIT, request);
+    const docs = createVisualDocs(VISUAL_DOC_LIMIT, request, noAnalysis);
     const [a, b] = await Promise.all([
       docs.load("/v/a.html", "one"),
       docs.load("/v/a.html", "two"),
@@ -110,7 +111,7 @@ describe("visualDocs cache & multi-host loading", () => {
           init.signal.addEventListener("abort", () => rej(new Error("aborted"))),
         ),
     );
-    const d2 = createVisualDocs(VISUAL_DOC_LIMIT, stall);
+    const d2 = createVisualDocs(VISUAL_DOC_LIMIT, stall, noAnalysis);
     const pending = d2.load("/v/slow.html", "t");
     await vi.advanceTimersByTimeAsync(VISUAL_DOC_DEADLINE_MS);
     expect(await pending).toBeNull();
@@ -118,7 +119,7 @@ describe("visualDocs cache & multi-host loading", () => {
 
   it("bounds failed loads in the LRU, retries explicitly and ignores abandoned reads", async () => {
     const request = server();
-    const docs = createVisualDocs(2, request);
+    const docs = createVisualDocs(2, request, noAnalysis);
     request.mockResolvedValueOnce({ ok: false, headers: new Headers(), text: async () => "" });
     await docs.fetchDoc("/missing.html");
     expect(docs.peek("/missing.html").kind).toBe("failed");
@@ -153,7 +154,7 @@ describe("visualDocs cache & multi-host loading", () => {
       kind: "text",
       bytes: new TextEncoder().encode("<!DOCTYPE html><html><body><p>GPU</p></body></html>"),
     }));
-    const docs = createVisualDocs(VISUAL_DOC_LIMIT, request);
+    const docs = createVisualDocs(VISUAL_DOC_LIMIT, request, noAnalysis);
     const html = await docs.load("/shared/chart.html", "tok-gpu", undefined, {
       hostId: "srv_gpu",
       readFile,
@@ -168,7 +169,7 @@ describe("visualDocs cache & multi-host loading", () => {
       await docs.load("/shared/notes.txt", "tok-bad", undefined, { hostId: "srv_gpu", readFile }),
     ).toBeNull();
 
-    const sized = createVisualDocs(48, server(), undefined, 2000);
+    const sized = createVisualDocs(48, server(), noAnalysis, 2000);
     await sized.load("/v/a.html", "t");
     await sized.load("/v/b.html", "t");
     expect(sized.size()).toBe(2);
@@ -221,7 +222,7 @@ describe("visualDocs cache & multi-host loading", () => {
           rawWithAuthorSurfaceRef.replace("</body>", `${legacyBridge(token)}</body>`),
       };
     });
-    const docs = createVisualDocs(VISUAL_DOC_LIMIT, request);
+    const docs = createVisualDocs(VISUAL_DOC_LIMIT, request, noAnalysis);
     const loadedBlack = await docs.load("/v/theme.html", "t-black", undefined, null, {
       "--bg": "#0f1217",
     });

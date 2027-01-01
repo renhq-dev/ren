@@ -174,15 +174,17 @@ const HOST_ERROR_KEYS = {
   unsupported_capability: "locations.host.error.unsupportedCapability",
 } as const;
 
-type KnownHostErrorCode = keyof typeof HOST_ERROR_KEYS;
+function isHostErrorCode(code: string): code is keyof typeof HOST_ERROR_KEYS {
+  return Object.hasOwn(HOST_ERROR_KEYS, code);
+}
 
 export function describeHostError(
   error: HostSummary["error"] | null | undefined,
   translator: Translator = i18n(),
 ): string | null {
   if (!error) return null;
-  if (Object.hasOwn(HOST_ERROR_KEYS, error.code)) {
-    return translator.t(HOST_ERROR_KEYS[error.code as KnownHostErrorCode]);
+  if (isHostErrorCode(error.code)) {
+    return translator.t(HOST_ERROR_KEYS[error.code]);
   }
   return errorText(error.message, { fallback: "", translator }) || null;
 }

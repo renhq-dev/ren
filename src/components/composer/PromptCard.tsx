@@ -8,6 +8,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import {
   findComposerInput,
@@ -560,10 +561,9 @@ export function PromptCard(props: PromptCardProps) {
       }
       card.style.setProperty("--prompt-floor", `${Math.ceil(floor)}px`);
     };
-    const observer = new ResizeObserver(sync);
-    for (const child of group.children) observer.observe(child);
+    const stop = observeSize([...group.children], sync, { immediate: false });
     sync();
-    return () => observer.disconnect();
+    return stop;
   });
 
   let lastAnnouncedThreadId = untrack(() => props.threadId);

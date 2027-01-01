@@ -170,7 +170,7 @@ export function bindTrailSlide(binding: TrailSlideBinding) {
   createEffect(binding.host, (host) => {
     if (!host) return undefined;
     const onClick = (e: MouseEvent) => {
-      const pointerType = "pointerType" in e ? (e as PointerEvent).pointerType : "";
+      const pointerType = "pointerType" in e ? e.pointerType : "";
       if (e.detail > 0 || Boolean(pointerType)) intent.mark();
       else intent.clear();
     };

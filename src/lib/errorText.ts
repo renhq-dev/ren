@@ -1,3 +1,4 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import type { Translator } from "./i18n/messages.ts";
 import {
   parseEdgeErrorCode,
@@ -232,7 +233,7 @@ function readable(text: unknown, stripRequestFailed: boolean): string {
 
 function extractRawText(err: unknown, stripRequestFailed: boolean): string {
   if (typeof err === "string") return readable(err, stripRequestFailed);
-  if (!err || typeof err !== "object") {
+  if (!isRecord(err)) {
     return typeof err === "number" ||
       typeof err === "boolean" ||
       typeof err === "bigint" ||
@@ -240,11 +241,7 @@ function extractRawText(err: unknown, stripRequestFailed: boolean): string {
       ? readable(String(err), stripRequestFailed)
       : "";
   }
-  const { userMessage, message, error } = err as {
-    userMessage?: unknown;
-    message?: unknown;
-    error?: unknown;
-  };
+  const { userMessage, message, error } = err;
   return (
     readable(userMessage, stripRequestFailed) ||
     readable(message, stripRequestFailed) ||
@@ -296,11 +293,10 @@ function matchLegacySdk(text: string): readonly LegacySdkSegment[] | null {
 
 export function classifyError(err: unknown, options: ClassifyErrorOptions = {}): ClassifiedError {
   const rawMessage = extractRawText(err, options.stripRequestFailed === true);
-  if (err && typeof err === "object") {
-    const rec = err as Record<string, unknown>;
-    const voiceReason = parseVoiceLiveErrorReason(rec.reason);
+  if (isRecord(err)) {
+    const voiceReason = parseVoiceLiveErrorReason(err.reason);
     if (voiceReason) {
-      const params = parseEdgeErrorParams(rec.params);
+      const params = parseEdgeErrorParams(err.params);
       return {
         kind: "voice_live",
         reason: voiceReason,
@@ -308,9 +304,9 @@ export function classifyError(err: unknown, options: ClassifyErrorOptions = {}):
         rawMessage,
       };
     }
-    const edgeCode = parseEdgeErrorCode(rec.code);
+    const edgeCode = parseEdgeErrorCode(err.code);
     if (edgeCode) {
-      const params = parseEdgeErrorParams(rec.params);
+      const params = parseEdgeErrorParams(err.params);
       return {
         kind: "edge",
         code: edgeCode,
@@ -318,11 +314,11 @@ export function classifyError(err: unknown, options: ClassifyErrorOptions = {}):
         rawMessage,
       };
     }
-    const daemonCode = parseKnownDaemonCode(rec.code);
+    const daemonCode = parseKnownDaemonCode(err.code);
     if (daemonCode) {
       return { kind: "daemon_code", code: daemonCode, rawMessage };
     }
-    if (rec.localized === true) {
+    if (err.localized === true) {
       return rawMessage ? { kind: "localized", text: rawMessage } : { kind: "empty" };
     }
   }

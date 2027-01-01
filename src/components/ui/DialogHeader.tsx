@@ -218,7 +218,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
               variant="underline"
               class={styles.tabs}
               items={tabs()}
-              value={props.tab as T}
+              value={props.tab}
               aria-label={props.tabsLabel}
               onChange={(tab) => props.onTabChange?.(tab)}
             />

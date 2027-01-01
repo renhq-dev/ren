@@ -1,4 +1,5 @@
 import { createEffect, createSignal, createUniqueId, onSettled, Show, untrack } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
 import { Portal } from "@solidjs/web";
 import { ownedRef } from "../../lib/ownedRef";
 import { clipsAround, createHoverSurface } from "../../lib/interaction/hoverSurface";
@@ -284,14 +285,13 @@ export function TooltipHost() {
     });
     domObserver.observe(scope, { childList: true, subtree: true });
 
-    const resizeObserver = new ResizeObserver(schedule);
-    resizeObserver.observe(target);
+    const stopResize = observeSize([target], schedule, { immediate: false });
     surface.startPointerTracking();
 
     stopTracking = () => {
       attrObserver.disconnect();
       domObserver.disconnect();
-      resizeObserver.disconnect();
+      stopResize();
       surface.stopPointerTracking();
       cancelAnimationFrame(trackRaf);
       trackRaf = 0;

@@ -271,9 +271,7 @@ export function Markdown(props: MarkdownProps) {
     a.length === b.length && a.every((html, i) => html === b[i]);
   const mountStatic = (root: HTMLElement, next: readonly string[]) => {
     for (let i = 0; i < next.length; i++) {
-      const el =
-        (root.children[i] as HTMLElement | undefined) ??
-        root.appendChild(document.createElement("div"));
+      const el = root.children.item(i) ?? root.appendChild(document.createElement("div"));
       el.className = blockClass;
       el.innerHTML = next[i] ?? "";
     }

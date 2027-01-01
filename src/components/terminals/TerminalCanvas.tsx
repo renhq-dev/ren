@@ -1,4 +1,5 @@
 import type { RawIdInput } from "../../lib/daemon/hostRef";
+import { observeSize } from "../../lib/motion/observeSize";
 import { createEffect, createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
@@ -249,8 +250,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       term.textarea.setAttribute("aria-describedby", hintId);
     }
 
-    const resizeObserver = new ResizeObserver(scheduleFit);
-    resizeObserver.observe(host);
+    const stopResize = observeSize([host], scheduleFit, { immediate: false });
     const unbindTouchScroll = bindTouchScroll(term, host);
 
     const focus = () => {
@@ -277,7 +277,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       onFocusChange()?.(false);
       hintNode?.remove();
       setHintEl(undefined);
-      resizeObserver.disconnect();
+      stopResize();
       unbindTouchScroll();
       created.dispose();
     };

@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { observeSize } from "../../lib/motion/observeSize";
 import {
   createEffect,
   createMemo,
@@ -137,10 +138,10 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
       props.onLift?.(0);
       return undefined;
     }
-    const ro = new ResizeObserver(measure);
-    for (const el of [canvasEl, innerEl, slotEl, belowEl]) if (el) ro.observe(el);
+    const elements = [canvasEl, innerEl, slotEl, belowEl].filter((el) => el !== undefined);
+    const stop = observeSize(elements, measure, { immediate: false });
     untrack(measure);
-    return () => ro.disconnect();
+    return stop;
   });
 
   onSettled(() => {

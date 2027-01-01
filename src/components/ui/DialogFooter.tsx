@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createUniqueId, onCleanup, onSettled, Show } from "solid-js";
 import type { DialogFooterConfirm } from "../../lib/interaction/dialog";
-import { firstFocusable, tabbableIn } from "../../lib/interaction/overlay";
+import { firstFocusable, focusTarget, tabbableIn } from "../../lib/interaction/overlay";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import { Button } from "./Button";
@@ -62,7 +62,7 @@ export function DialogFooter(props: DialogFooterProps) {
         }
       >
         {(confirm) => {
-          const previous = document.activeElement as HTMLElement | null;
+          const previous = focusTarget(document.activeElement);
           const promptId = createUniqueId();
           let barEl: HTMLDivElement | undefined;
           onCleanup(() => {

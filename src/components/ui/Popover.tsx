@@ -8,6 +8,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
 import { Portal } from "@solidjs/web";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
@@ -18,6 +19,7 @@ import { hasAnyHover, isCoarsePointer, prefersReducedMotion } from "../../lib/pl
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
   attachOverlay,
+  focusTarget,
   tabbableIn,
   tabLeaves,
   topModalPanel,
@@ -161,24 +163,28 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     });
   };
   const onScroll = (e: Event) => {
-    if ((e.target as Node).contains(anchor.element)) schedule();
+    if (e.target instanceof Node && e.target.contains(anchor.element)) schedule();
   };
 
   const { container, main, size } = apply();
   let initial = true;
-  const resizes = new ResizeObserver((entries) => {
-    if (initial) {
-      initial = false;
-      const box = entries.find((entry) => entry.target === panel)?.borderBoxSize[0];
-      if (
-        box &&
-        Math.round(box.inlineSize) === size.width &&
-        Math.round(box.blockSize) === size.height
-      )
-        return;
-    }
-    schedule();
-  });
+  const resizes = observeSize(
+    [],
+    (entries = []) => {
+      if (initial) {
+        initial = false;
+        const box = entries.find((entry) => entry.target === panel)?.borderBoxSize[0];
+        if (
+          box &&
+          Math.round(box.inlineSize) === size.width &&
+          Math.round(box.blockSize) === size.height
+        )
+          return;
+      }
+      schedule();
+    },
+    { immediate: false },
+  );
   resizes.observe(panel, { box: "border-box" });
   if (container) resizes.observe(container);
   if (main && main !== container) resizes.observe(main);
@@ -198,7 +204,7 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
   return () => {
     cancelAnimationFrame(raf);
     rowChanges.disconnect();
-    resizes.disconnect();
+    resizes();
     window.removeEventListener("resize", schedule);
     document.removeEventListener("scroll", onScroll, true);
     stopViewport();
@@ -289,7 +295,7 @@ export function Popover<T>(props: PopoverProps<T>) {
   const anchorOwns = (target: Node) => {
     const anchor = anchorElement();
     if (!anchor) return false;
-    const labels = (anchor as Partial<HTMLButtonElement>).labels ?? [];
+    const labels = "labels" in anchor && anchor.labels instanceof NodeList ? anchor.labels : [];
     return anchor.contains(target) || [...labels].some((label) => label.contains(target));
   };
 
@@ -343,14 +349,14 @@ export function Popover<T>(props: PopoverProps<T>) {
 
   const movePastExiting = (
     panelEl: HTMLElement,
-    active: HTMLElement | null,
+    active: HTMLElement | SVGElement | null,
     shiftKey: boolean,
     force = false,
   ): boolean => {
     const scope = topModalPanel() ?? document.body;
     const inExiting = (node: Node | null | undefined) =>
       Boolean(node && containsAcrossShadows(panelEl, node));
-    const all = tabbableIn(scope, { includeAriaHidden: true });
+    const all: (HTMLElement | SVGElement)[] = tabbableIn(scope, { includeAriaHidden: true });
     const idx = active ? all.indexOf(active) : -1;
     const nextInAll = idx >= 0 ? all[idx + (shiftKey ? -1 : 1)] : undefined;
     if (!force && !inExiting(active) && !inExiting(nextInAll)) return false;
@@ -398,7 +404,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       e.preventDefault();
       return;
     }
-    if (movePastExiting(el, document.activeElement as HTMLElement | null, e.shiftKey, true)) {
+    if (movePastExiting(el, focusTarget(document.activeElement), e.shiftKey, true)) {
       e.preventDefault();
     }
   };
@@ -514,7 +520,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       if (!panelEl) return undefined;
       return bindExitingFocus(panelEl, (e) => {
         flushRestore();
-        if (movePastExiting(panelEl, document.activeElement as HTMLElement | null, e.shiftKey)) {
+        if (movePastExiting(panelEl, focusTarget(document.activeElement), e.shiftKey)) {
           e.preventDefault();
         }
       });

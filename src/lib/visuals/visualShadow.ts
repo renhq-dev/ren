@@ -110,9 +110,11 @@ function rulesAreSafe(rules: CSSRuleList): boolean {
   for (const rule of Array.from(rules)) {
     const text = rule.cssText;
     if (/^@import\b/i.test(text)) return false;
-    const nested = (rule as { cssRules?: CSSRuleList }).cssRules;
+    const {
+      cssRules: nested,
+      style,
+    }: CSSRule & { cssRules?: CSSRuleList; style?: CSSStyleDeclaration } = rule;
     if (nested && !rulesAreSafe(nested)) return false;
-    const style = (rule as { style?: CSSStyleDeclaration }).style;
     if (style && !declarationsAreSafe(style.cssText, /^@font-face\b/i.test(text))) return false;
     if (!style && !nested && !declarationsAreSafe(text, false)) return false;
   }
@@ -178,6 +180,10 @@ function copyAttributes(source: Element, out: Element, ns: string): boolean {
   return true;
 }
 
+function isElement(node: EventTarget): node is Element {
+  return "nodeType" in node && node.nodeType === 1;
+}
+
 function cloneTree(fromRoot: Node, intoRoot: Node, target: Document): void {
   const stack: { node: Node; into: Node }[] = [];
   const pushChildren = (parent: Node, into: Node) => {
@@ -193,11 +199,11 @@ function cloneTree(fromRoot: Node, intoRoot: Node, target: Document): void {
     if (!item) break;
     const { node, into } = item;
     if (node.nodeType === 3) {
-      into.appendChild(target.createTextNode((node as Text).data));
+      into.appendChild(target.createTextNode(node.textContent ?? ""));
       continue;
     }
-    if (node.nodeType !== 1) continue;
-    const el = node as Element;
+    if (!isElement(node)) continue;
+    const el = node;
     const ns = el.namespaceURI ?? "";
     if (ns !== HTML_NS && ns !== SVG_NS && ns !== MATHML_NS) continue;
     const name = el.localName;
@@ -280,10 +286,9 @@ export function analyzeVisual(
 export function visualPathOpens(path: readonly EventTarget[], boundary: EventTarget): boolean {
   for (const node of path) {
     if (node === boundary) return true;
-    const el = node as Partial<Element>;
-    if (typeof el.hasAttribute === "function" && el.hasAttribute("data-ren-draft")) return false;
-    const name = el.localName;
-    if (typeof name === "string" && OPEN_TAGS.has(name.toLowerCase())) return false;
+    if (!isElement(node)) continue;
+    if (node.hasAttribute("data-ren-draft") || OPEN_TAGS.has(node.localName.toLowerCase()))
+      return false;
   }
   return true;
 }
@@ -291,16 +296,13 @@ export function visualPathOpens(path: readonly EventTarget[], boundary: EventTar
 function draftControlIn(path: readonly EventTarget[], boundary: EventTarget): Element | null {
   for (const node of path) {
     if (node === boundary) return null;
-    const el = node as Partial<Element>;
-    if (typeof el.hasAttribute === "function" && el.hasAttribute("data-ren-draft")) {
-      return el as Element;
-    }
+    if (isElement(node) && node.hasAttribute("data-ren-draft")) return node;
   }
   return null;
 }
 
 function isDisabledDraftControl(el: Element): boolean {
-  if ((el as { disabled?: unknown }).disabled === true) return true;
+  if ("disabled" in el && el.disabled === true) return true;
   if (el.hasAttribute("disabled") || el.getAttribute("aria-disabled") === "true") return true;
   try {
     return typeof el.matches === "function" && el.matches(":disabled");
@@ -312,8 +314,8 @@ function isDisabledDraftControl(el: Element): boolean {
 function linkIn(path: readonly EventTarget[], boundary: EventTarget): Element | null {
   for (const node of path) {
     if (node === boundary) return null;
-    const el = node as Element;
-    if (typeof el.localName !== "string" || typeof el.getAttribute !== "function") continue;
+    if (!isElement(node)) continue;
+    const el = node;
     if (
       (el.localName === "a" || el.localName === "area") &&
       (el.hasAttribute("href") || el.hasAttributeNS(XLINK_NS, "href"))
@@ -492,10 +494,7 @@ export function shadowSelectionActive(host: Element | undefined): boolean {
   const ranged = (sel: Selection | null | undefined) =>
     Boolean(sel && (sel.type === "Range" || !sel.isCollapsed));
   if (ranged(win?.getSelection())) return true;
-  const root = host?.shadowRoot;
-  const getShadowSelection =
-    root && "getSelection" in root && typeof root.getSelection === "function"
-      ? (root.getSelection as (this: ShadowRoot) => Selection | null)
-      : undefined;
-  return ranged(root && getShadowSelection ? getShadowSelection.call(root) : undefined);
+  const root: (ShadowRoot & { getSelection?: () => Selection | null }) | null | undefined =
+    host?.shadowRoot;
+  return ranged(root?.getSelection?.());
 }

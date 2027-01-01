@@ -172,9 +172,10 @@ export function isPointInside(el: HTMLElement, x: number, y: number): boolean {
 
 const GESTURE_IGNORE_SELECTOR = "[data-gesture-ignore]";
 
-export function isGestureIgnored(target: EventTarget | null): boolean {
-  const el = target as Element | null;
-  return typeof el?.closest === "function" && el.closest(GESTURE_IGNORE_SELECTOR) !== null;
+export function isGestureIgnored(
+  target: (EventTarget & Partial<Pick<Element, "closest">>) | null,
+): boolean {
+  return typeof target?.closest === "function" && target.closest(GESTURE_IGNORE_SELECTOR) !== null;
 }
 
 export function isGestureLocked(el: HTMLElement): boolean {

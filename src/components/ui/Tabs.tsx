@@ -41,7 +41,7 @@ export interface TabItem<T extends string> {
 interface TabsProps<T extends string> {
   variant: "underline" | "rail";
   items: readonly TabItem<T>[];
-  value: T;
+  value: T | undefined;
   stretch?: boolean;
   scrollable?: boolean;
   disabled?: boolean | undefined;
@@ -61,6 +61,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   let inkLayer: HTMLDivElement | undefined;
   const buttons = new Map<T, HTMLButtonElement>();
   const inkTabs = new Map<T, HTMLSpanElement>();
+  const buttonFor = (id: T | undefined) => (id === undefined ? undefined : buttons.get(id));
   let intent: T | null = null;
   let focusTarget: T | null = null;
   const [visited, setVisited] = createSignal<T | null>(null);
@@ -99,7 +100,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   });
 
   const measure = (show: boolean) => {
-    const el = buttons.get(props.value);
+    const el = buttonFor(props.value);
     if (!el || !list) return null;
     const box = list.getBoundingClientRect();
     const listStyle = getComputedStyle(list);
@@ -238,7 +239,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       if (focusTarget !== target.id) return;
       focusTarget = null;
       const current = untrack(() => props.value);
-      const btn = buttons.get(current);
+      const btn = buttonFor(current);
       if (btn?.isConnected) btn.focus();
     });
   };
@@ -268,7 +269,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       onFlush(() => {
         const next = untrack(() => props.value);
         if (id !== next && document.activeElement === el) {
-          const btn = buttons.get(next);
+          const btn = buttonFor(next);
           if (btn?.isConnected) btn.focus();
         }
       });

@@ -6,6 +6,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { observeSize } from "../motion/observeSize";
 import { prefersReducedMotion } from "../platform/media";
 import type { WaapiSpringHandle } from "../motion/spring";
 import { addFlightPart, retargetFlight } from "../platform/keyboardFlight";
@@ -67,13 +68,16 @@ export function createComposerDock(options: ComposerDockOptions) {
         sync();
       });
     };
-    let ro: ResizeObserver | null = null;
+    let stopResize: (() => void) | undefined;
     if (typeof ResizeObserver === "function") {
-      ro = new ResizeObserver((entries) => {
-        options.onHeightChange(measure(el, entries[0]?.borderBoxSize[0]?.blockSize));
-        setHeightMeasured(true);
-      });
-      ro.observe(el, { box: "border-box" });
+      stopResize = observeSize(
+        [el],
+        (entries) => {
+          options.onHeightChange(measure(el, entries?.[0]?.borderBoxSize[0]?.blockSize));
+          setHeightMeasured(true);
+        },
+        { box: "border-box", immediate: false },
+      );
     } else {
       sync();
     }
@@ -97,7 +101,7 @@ export function createComposerDock(options: ComposerDockOptions) {
     window.addEventListener("resize", scheduleSync);
     return () => {
       cancelResize();
-      ro?.disconnect();
+      stopResize?.();
       offViewport();
       offFlight();
       window.removeEventListener("resize", scheduleSync);
@@ -193,11 +197,13 @@ export function createComposerDock(options: ComposerDockOptions) {
       setColumnWidth(el.clientWidth);
       return undefined;
     }
-    const ro = new ResizeObserver((entries) => {
-      setColumnWidth(entries[0]?.contentBoxSize[0]?.inlineSize ?? el.clientWidth);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
+    return observeSize(
+      [el],
+      (entries) => {
+        setColumnWidth(entries?.[0]?.contentBoxSize[0]?.inlineSize ?? el.clientWidth);
+      },
+      { immediate: false },
+    );
   });
 
   const armLaunchGlide = () => {

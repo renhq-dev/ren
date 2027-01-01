@@ -8,8 +8,8 @@ export interface BaseButtonProps extends Omit<
   "data-tooltip"?: string | undefined;
 }
 
-function blockDisabledClick(e: MouseEvent) {
-  if ((e.currentTarget as HTMLElement).getAttribute("aria-disabled") !== "true") return;
+function blockDisabledClick(this: HTMLButtonElement, e: MouseEvent) {
+  if (this.getAttribute("aria-disabled") !== "true") return;
   e.preventDefault();
   e.stopImmediatePropagation();
 }

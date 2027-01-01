@@ -1,4 +1,5 @@
 import { ownedRef } from "../ownedRef";
+import { observeSize } from "./observeSize";
 import { createEffect, getOwner, onCleanup, untrack } from "solid-js";
 import { onVisualViewportResize } from "../platform/viewport";
 
@@ -261,9 +262,8 @@ function observeScroll(
   };
 
   el.addEventListener("scroll", schedule, { passive: true });
-  const ro = new ResizeObserver(refresh);
-  ro.observe(el);
-  if (options.contentEl && options.contentEl !== el) ro.observe(options.contentEl);
+  const stopResize = observeSize([el], refresh, { immediate: false });
+  if (options.contentEl && options.contentEl !== el) stopResize.observe(options.contentEl);
   const mo =
     options.mutations && typeof MutationObserver !== "undefined"
       ? new MutationObserver(schedule)
@@ -275,7 +275,7 @@ function observeScroll(
     disposed = true;
     cancelAnimationFrame(raf);
     el.removeEventListener("scroll", schedule);
-    ro.disconnect();
+    stopResize();
     mo?.disconnect();
     options.clear();
   };

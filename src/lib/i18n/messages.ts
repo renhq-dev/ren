@@ -46,7 +46,7 @@ export type ZeroParamKey = {
 }[PlainMessageKey];
 
 export type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
-  arg: infer I,
+  arg: infer I extends MessageParams,
 ) => void
   ? I
   : never;
@@ -368,7 +368,7 @@ export function createTranslator(options: CreateTranslatorOptions): Translator {
   const translate: TranslateFn = <K extends PlainMessageKey>(
     key: K,
     ...args: PlainTranslateArgs<K>
-  ): string => formatKey(key, args[0] as MessageParams | undefined);
+  ): string => formatKey(key, args[0]);
 
   const resolveRichTemplate = (key: RichMessageKey): string => {
     const resolved = lookup(key);

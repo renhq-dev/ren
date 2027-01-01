@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { observeSize } from "../../lib/motion/observeSize";
 import { createEffect, createMemo, createSignal, createUniqueId, omit, Show } from "solid-js";
 import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
 import {
@@ -437,10 +438,7 @@ export function FloatingNotice(props: FloatingNoticeProps) {
       }
       const sync = () => setTextScrollable(el.scrollHeight > el.clientHeight + 1);
       sync();
-      if (typeof ResizeObserver !== "function") return undefined;
-      const observer = new ResizeObserver(sync);
-      observer.observe(el);
-      return () => observer.disconnect();
+      return observeSize([el], sync, { immediate: false });
     },
   );
 

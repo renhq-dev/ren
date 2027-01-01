@@ -7,6 +7,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { observeSize } from "../motion/observeSize";
 import {
   attachScrollFade,
   type ScrollFadeHandle,
@@ -290,18 +291,21 @@ export function createVirtualLineScroller<T>(options: {
     ensureFade()?.update();
     const onScroll = () => setScrollTop(el.scrollTop);
     el.addEventListener("scroll", onScroll, { passive: true });
-    const ro = new ResizeObserver(() => {
-      syncVerticalPadding(el);
+    const stopResize = observeSize(
+      [el],
+      () => {
+        syncVerticalPadding(el);
 
-      setViewportHeight(el.clientHeight);
-      setScrollTop(el.scrollTop);
+        setViewportHeight(el.clientHeight);
+        setScrollTop(el.scrollTop);
 
-      onSettled(() => ensureFade()?.refresh());
-    });
-    ro.observe(el);
+        onSettled(() => ensureFade()?.refresh());
+      },
+      { immediate: false },
+    );
     return () => {
       el.removeEventListener("scroll", onScroll);
-      ro.disconnect();
+      stopResize();
       verticalPadding = fallbackPadding;
     };
   });

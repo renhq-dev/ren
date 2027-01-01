@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
 import type { RenAgent } from "@ren/client";
 import type { InstructionsFile } from "@ren/protocol/ren/instructions";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
@@ -1603,11 +1604,13 @@ function ComposerToolbarSpecimen() {
   let columnEl!: HTMLDivElement;
 
   onSettled(() => {
-    const ro = new ResizeObserver((entries) => {
-      setColumnWidth(entries[0]?.contentBoxSize[0]?.inlineSize ?? columnEl.clientWidth);
-    });
-    ro.observe(columnEl);
-    return () => ro.disconnect();
+    return observeSize(
+      [columnEl],
+      (entries) => {
+        setColumnWidth(entries?.[0]?.contentBoxSize[0]?.inlineSize ?? columnEl.clientWidth);
+      },
+      { immediate: false },
+    );
   });
 
   const entry = createMemo(() => catalog().find((e) => e.provider === harness()) ?? null);

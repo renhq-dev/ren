@@ -28,6 +28,7 @@ import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import {
   dialogLayers,
+  focusTarget,
   hasPopover,
   tabbableIn,
   wrapFocus,
@@ -294,7 +295,7 @@ export function Dialog<T>(props: DialogProps<T>) {
         const stops = tabbableIn(document.body).filter(
           (el) => !inExiting(el) && !el.closest('[data-dialog-host][aria-hidden="true"]'),
         );
-        const active = document.activeElement as HTMLElement | null;
+        const active = focusTarget(document.activeElement);
         if (stops.length === 0) {
           if (inExiting(active)) {
             e.preventDefault();

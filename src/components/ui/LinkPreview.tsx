@@ -1,4 +1,5 @@
 import { createMemo, createSignal, flush, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
 import { Portal } from "@solidjs/web";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import FileIcon from "@lucide/solid/icons/file";
@@ -178,15 +179,15 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
       characterData: true,
       attributes: true,
     });
-    const resizes = new ResizeObserver(requestTrack);
-    resizes.observe(scope);
-    if (link !== scope) resizes.observe(link);
+    const stopResize = observeSize(link === scope ? [scope] : [scope, link], requestTrack, {
+      immediate: false,
+    });
     scope.addEventListener("load", requestTrack, { passive: true, capture: true });
     surface.startPointerTracking();
 
     stopTracking = () => {
       mutations.disconnect();
-      resizes.disconnect();
+      stopResize();
       scope.removeEventListener("load", requestTrack, { capture: true });
       surface.stopPointerTracking();
       cancelAnimationFrame(trackRaf);

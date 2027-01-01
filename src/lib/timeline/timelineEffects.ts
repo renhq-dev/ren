@@ -122,15 +122,18 @@ export function createTopOverlayStack() {
       () => (visible() ? element() : undefined),
       (el) => {
         if (!el) return undefined;
-        const resize = new ResizeObserver(([entry]) => {
-          const size = entry?.borderBoxSize[0];
-          if (!size) return;
-          heights.set(el, Math.ceil(size.blockSize));
-          sync();
-        });
-        resize.observe(el, { box: "border-box" });
+        const stopResize = observeSize(
+          [el],
+          ([entry] = []) => {
+            const size = entry?.borderBoxSize[0];
+            if (!size) return;
+            heights.set(el, Math.ceil(size.blockSize));
+            sync();
+          },
+          { box: "border-box", immediate: false },
+        );
         return () => {
-          resize.disconnect();
+          stopResize();
           heights.delete(el);
           sync();
         };

@@ -146,11 +146,11 @@ export function nearestFocusable(from: Element, stop: string): HTMLElement | und
   return undefined;
 }
 
-export function firstFocusable(
-  candidates: readonly (HTMLElement | null | undefined)[],
+export function firstFocusable<T extends HTMLElement | SVGElement>(
+  candidates: readonly (T | null | undefined)[],
   options?: FocusabilityOptions,
-): HTMLElement | undefined {
-  return candidates.find((el): el is HTMLElement => el != null && canTakeFocus(el, options));
+): T | undefined {
+  return candidates.find((el): el is T => el != null && canTakeFocus(el, options));
 }
 
 function reachesPage(e: KeyboardEvent): boolean {

@@ -47,16 +47,8 @@ type FileChipStaticProps = FileChipSharedProps &
 export type FileChipProps = FileChipInteractiveProps | FileChipStaticProps;
 
 export function FileChip(props: FileChipProps) {
-  const local = props as FileChipSharedProps & {
-    interactive?: boolean;
-    onClick?: BaseButtonProps["onClick"];
-    disabled?: boolean;
-    onRemove?: () => void;
-    removeLabel?: string;
-    removeTooltip?: string;
-  };
-  const rest = omit(
-    local,
+  const rest: DataAttributes = omit(
+    props,
     "compact",
     "label",
     "detail",
@@ -74,13 +66,13 @@ export function FileChip(props: FileChipProps) {
     "removeTooltip",
   );
 
-  const compact = createMemo(() => Boolean(local.compact));
+  const compact = createMemo(() => Boolean(props.compact));
   const iconSize = createMemo(() => (compact() ? 12 : 13));
-  const icon = createMemo(() => local.icon);
-  const thumb = createMemo(() => local.thumb);
-  const onRemove = createMemo(() => local.onRemove);
-  const hasThumb = createMemo(() => Boolean(thumb()) && !local.busy);
-  const isButton = createMemo(() => Boolean(local.interactive || local.onClick));
+  const icon = createMemo(() => props.icon);
+  const thumb = createMemo(() => props.thumb);
+  const onRemove = createMemo(() => props.onRemove);
+  const hasThumb = createMemo(() => Boolean(thumb()) && !props.busy);
+  const isButton = createMemo(() => Boolean(props.interactive || props.onClick));
   const isRemovable = createMemo(() => !isButton() && Boolean(onRemove()));
 
   const classes = () =>
@@ -90,21 +82,21 @@ export function FileChip(props: FileChipProps) {
       isButton() ? styles.action : "",
       isRemovable() ? styles.removable : "",
       hasThumb() ? styles.withThumb : "",
-      local.busy ? styles.busy : "",
-      local.class ?? "",
+      props.busy ? styles.busy : "",
+      props.class ?? "",
     ]
       .filter(Boolean)
       .join(" ");
 
-  const enterAttr = () => (local.enter ? "true" : undefined);
+  const enterAttr = () => (props.enter ? "true" : undefined);
   const removeLabel = createMemo(
-    () => local.removeLabel ?? t("ui.fileChip.removeNamed", { label: local.label }),
+    () => props.removeLabel ?? t("ui.fileChip.removeNamed", { label: props.label }),
   );
-  const removeTooltip = createMemo(() => local.removeTooltip ?? t("ui.fileChip.remove"));
+  const removeTooltip = createMemo(() => props.removeTooltip ?? t("ui.fileChip.remove"));
 
   const leading = () => (
     <Show
-      when={local.busy}
+      when={props.busy}
       fallback={
         <Show
           when={thumb()}
@@ -112,7 +104,7 @@ export function FileChip(props: FileChipProps) {
             <Show
               when={icon()}
               fallback={
-                <Show when={local.kind}>
+                <Show when={props.kind}>
                   {(kind) => (
                     <span class={styles.icon} aria-hidden="true">
                       <AttachmentKindIcon kind={kind()} size={iconSize()} />
@@ -141,8 +133,8 @@ export function FileChip(props: FileChipProps) {
   const content = () => (
     <>
       {leading()}
-      <MiddleTruncate text={local.label} class={styles.label} tooltip={!hasOuterTooltip()} />
-      <Show when={local.detail}>
+      <MiddleTruncate text={props.label} class={styles.label} tooltip={!hasOuterTooltip()} />
+      <Show when={props.detail}>
         {(detail) => (
           <>
             {" "}
@@ -176,8 +168,8 @@ export function FileChip(props: FileChipProps) {
       <BaseButton
         class={classes()}
         data-enter={enterAttr()}
-        disabled={local.disabled}
-        onClick={local.onClick}
+        disabled={props.disabled}
+        onClick={props.onClick}
         {...rest}
       >
         {content()}

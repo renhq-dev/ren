@@ -1,4 +1,5 @@
 import { clampUnit } from "../math";
+import { observeSize } from "./observeSize";
 import { untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
 import { bindAxisDrag, dragTarget, type AxisDrag, type AxisDragSurface } from "./axisDrag";
@@ -69,10 +70,13 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions) {
       360,
     ));
   const height = () => measured || measure();
-  const resizes = new ResizeObserver(([entry]) => {
-    if (entry?.contentRect.height) measure();
-  });
-  resizes.observe(sheetEl, { box: "border-box" });
+  const stopResize = observeSize(
+    [sheetEl],
+    ([entry] = []) => {
+      if (entry?.contentRect.height) measure();
+    },
+    { box: "border-box", immediate: false },
+  );
   const isCatching = () =>
     isDismissing?.() ||
     (control.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed"));
@@ -147,7 +151,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions) {
   };
 
   const dispose = () => {
-    resizes.disconnect();
+    stopResize();
     control.dispose();
   };
   return { syncOpen, dispose };
@@ -206,8 +210,10 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
   const invalidateWidth = () => {
     widthValid = false;
   };
-  const resizes = new ResizeObserver(invalidateWidth);
-  resizes.observe(asideEl, { box: "border-box" });
+  const stopResize = observeSize([asideEl], invalidateWidth, {
+    box: "border-box",
+    immediate: false,
+  });
   window.addEventListener("resize", invalidateWidth);
 
   const ensureWidth = () => {
@@ -322,7 +328,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
   };
 
   const dispose = () => {
-    resizes.disconnect();
+    stopResize();
     window.removeEventListener("resize", invalidateWidth);
     if (!untrack(isDrawer)) control.stop();
     control.dispose();

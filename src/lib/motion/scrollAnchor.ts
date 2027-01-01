@@ -1,4 +1,5 @@
 import { flush } from "solid-js";
+import { observeSize } from "./observeSize";
 import { evaluateSpring } from "../platform/springPhysics";
 import { prefersReducedMotion } from "../platform/media";
 import { isEditableTarget } from "../platform/viewport";
@@ -237,12 +238,20 @@ function isElementOverflowing(el: Element, deltaY: number): boolean {
   return deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
 }
 
+function hasScrollMetrics(node: unknown): node is Element {
+  return (
+    typeof node === "object" &&
+    node !== null &&
+    "scrollHeight" in node &&
+    "clientHeight" in node &&
+    "scrollTop" in node
+  );
+}
+
 function parentAcrossShadow(node: Element): Element | null {
   if (node.parentElement) return node.parentElement;
-  const root = node.parentNode as { host?: unknown } | null;
-  return root?.host && typeof (root.host as Element).scrollHeight === "number"
-    ? (root.host as Element)
-    : null;
+  const root = node.parentNode;
+  return root && "host" in root && hasScrollMetrics(root.host) ? root.host : null;
 }
 
 function nestedScrollerConsumes(
@@ -255,20 +264,17 @@ function nestedScrollerConsumes(
   if (path && path.length > 0) {
     for (const node of path) {
       if (node === boundary) return false;
-      if (
-        typeof (node as Element).scrollHeight === "number" &&
-        typeof (node as Element).clientHeight === "number" &&
-        isElementOverflowing(node as Element, deltaY)
-      ) {
+      if (hasScrollMetrics(node) && isElementOverflowing(node, deltaY)) {
         return true;
       }
     }
     return false;
   }
-  let el: Element | null =
-    target && typeof (target as Element).parentElement !== "undefined"
-      ? (target as Element)
-      : ((target as Node | null)?.parentElement ?? null);
+  let el = hasScrollMetrics(target)
+    ? target
+    : target && "parentElement" in target && hasScrollMetrics(target.parentElement)
+      ? target.parentElement
+      : null;
   while (el && el !== boundary) {
     if (isElementOverflowing(el, deltaY)) return true;
     el = parentAcrossShadow(el);
@@ -817,9 +823,9 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || options.isKeyBlocked?.(e, scrollEl)) return;
-    const target = e.target as HTMLElement | null;
+    const target = e.target;
     const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
-    const origin = (path?.[0] ?? target) as HTMLElement | null;
+    const origin = path?.[0] ?? target;
     if (isEditableTarget(origin) || isEditableTarget(target)) return;
     if (
       !isScrollKey(e) ||
@@ -945,13 +951,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   window.addEventListener("touchcancel", onTouchEnd, passive);
   window.addEventListener("blur", cancelTouch, passive);
   onVisibilityChange(onVisibility, passive);
-  scrollEl.addEventListener("keydown", onKeyDown as EventListener, passive);
+  scrollEl.addEventListener("keydown", onKeyDown, passive);
   scrollEl.addEventListener("scroll", onScroll, passive);
   scrollEl.addEventListener("scrollend", onScrollEnd, passive);
 
-  const ro = new ResizeObserver(scheduleResize);
-  ro.observe(contentEl);
-  ro.observe(scrollEl);
+  const stopResize = observeSize([contentEl, scrollEl], scheduleResize, { immediate: false });
 
   const reset = () => {
     cancelResizeRaf();
@@ -1104,7 +1108,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     reset,
     dispose: () => {
       listeners.abort();
-      ro.disconnect();
+      stopResize();
       cancelAnimationFrame(initRaf);
       reset();
     },

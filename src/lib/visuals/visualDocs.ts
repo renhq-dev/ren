@@ -284,10 +284,10 @@ export type VisualLookup<D> =
   | { kind: "failed"; doc: null }
   | { kind: "miss"; doc: undefined };
 
-export function createVisualDocs<A extends object = object>(
-  limit = VISUAL_DOC_LIMIT,
-  request?: Request,
-  analyze: Analyze<A> = () => ({}) as A,
+export function createVisualDocs<A extends object>(
+  limit: number,
+  request: Request | undefined,
+  analyze: Analyze<A>,
   maxBytes = VISUAL_DOC_MAX_BYTES,
 ) {
   type VisualDoc = VisualDocEntry<A>;

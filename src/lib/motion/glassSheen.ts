@@ -289,10 +289,10 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
   const watchMedia = (on: boolean) => {
     if (on) {
       let initialized = false;
-      const entries = Object.entries(SHEEN_QUERIES) as Array<[keyof typeof SHEEN_QUERIES, string]>;
-      unsubs = entries.map(([key, query]) =>
+      const keys = ["hover", "reducedMotion", "reducedTransparency"] as const;
+      unsubs = keys.map((key) =>
         subscribeMediaQuery(
-          query,
+          SHEEN_QUERIES[key],
           (matches) => {
             mediaMatches[key] = matches;
             if (initialized) sync();

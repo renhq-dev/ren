@@ -82,9 +82,7 @@ export function Localized<K extends RichMessageKey>(props: LocalizedProps<K>): J
     const template = translator.resolveRichTemplate(props.id);
     const nodes = getParsedRichNodes(template);
     const numberFormat = getNumberFormat(translator.formatLocale);
-    const params = props.params as MessageParams | undefined;
-    const slots = props.slots as Readonly<Record<string, RichSlotRenderer>> | undefined;
-    return renderNodes(nodes, params, slots, numberFormat);
+    return renderNodes(nodes, props.params, props.slots, numberFormat);
   });
 
   return <>{content()}</>;

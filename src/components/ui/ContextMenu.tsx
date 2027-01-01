@@ -116,7 +116,9 @@ const reveal = (file: LocalFileRef) =>
 function itemsFor(target: Element): { el: Element; items: readonly ContextMenuItem[] } | null {
   const found = resolveContextTarget(target, (el) => providers.get(el));
   if (!found) return null;
-  const open = () => (found.el as HTMLElement).click();
+  const open = () => {
+    if (found.el instanceof HTMLElement) found.el.click();
+  };
   if (found.kind === "thread") {
     const { threadRef } = found;
     const threadSource = threadLinkSource(found.el);
@@ -151,7 +153,9 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
     };
   }
   if (found.kind === "image") {
-    const src = stripImageRetryParam((found.el as HTMLImageElement).src || found.src);
+    const src = stripImageRetryParam(
+      found.el instanceof HTMLImageElement && found.el.src ? found.el.src : found.src,
+    );
     return { el: found.el, items: imageMenuItems(open, () => void saveImage(src)) };
   }
   return found;

@@ -70,18 +70,20 @@ function readGlobalDocument(): SurfaceDocumentLike | null {
   return value;
 }
 
+function isStyleLookup(value: unknown): value is StyleLookup {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "getPropertyValue" in value &&
+    typeof value.getPropertyValue === "function"
+  );
+}
+
 function readGlobalComputedStyle(el: SurfaceRootElement): StyleLookup | null {
   const fn: unknown = Reflect.get(globalThis, "getComputedStyle");
   if (typeof fn !== "function") return null;
   const result: unknown = Reflect.apply(fn, globalThis, [el]);
-  if (
-    !result ||
-    typeof result !== "object" ||
-    typeof Reflect.get(result, "getPropertyValue") !== "function"
-  ) {
-    return null;
-  }
-  return result as StyleLookup;
+  return isStyleLookup(result) ? result : null;
 }
 
 function readComputedFromDocument<E extends SurfaceRootElement>(

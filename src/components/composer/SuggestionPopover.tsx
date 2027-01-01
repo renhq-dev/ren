@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createUniqueId, Show, type Accessor } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
+import { createEffect, createMemo, createUniqueId, Show, untrack, type Accessor } from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
@@ -67,13 +68,16 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
     },
   );
 
-  const dismissWhenHidden = (el: HTMLElement) => {
-    const sizes = new ResizeObserver(() => {
-      if (props.open && el.clientHeight < MIN_LIST_HEIGHT) props.onClose("dismiss");
-    });
-    sizes.observe(el);
-    return () => sizes.disconnect();
-  };
+  const dismiss = createMemo(() => (props.open ? props.onClose : undefined));
+  const dismissWhenHidden = (el: HTMLElement) =>
+    observeSize(
+      [el],
+      () => {
+        const close = untrack(dismiss);
+        if (close && el.clientHeight < MIN_LIST_HEIGHT) close("dismiss");
+      },
+      { immediate: false },
+    );
 
   const onPointerMove = (e: PointerEvent, index: number) => {
     if (e.pointerType !== "mouse") return;

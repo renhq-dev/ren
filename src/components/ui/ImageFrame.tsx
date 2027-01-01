@@ -1,4 +1,5 @@
 import { createMemo, createSignal, Show, untrack } from "solid-js";
+import { observeSize } from "../../lib/motion/observeSize";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
@@ -161,11 +162,9 @@ export function ImageFrame(props: ImageFrameProps) {
     (el) => {
       const update = () => setFrameWidth(el.clientWidth);
       update();
-      if (typeof ResizeObserver === "undefined") return () => setFrameWidth(0);
-      const observer = new ResizeObserver(update);
-      observer.observe(el);
+      const stop = observeSize([el], update, { immediate: false });
       return () => {
-        observer.disconnect();
+        stop();
         setFrameWidth(0);
       };
     },
@@ -207,8 +206,9 @@ export function ImageFrame(props: ImageFrameProps) {
 
   const onInlineClick = (e: MouseEvent) => {
     if (isLoaded()) return;
-    const innerButton = (e.target as Element | null)?.closest("button");
-    if (innerButton && (e.currentTarget as Element).contains(innerButton)) return;
+    const innerButton = e.target instanceof Element ? e.target.closest("button") : null;
+    if (innerButton && e.currentTarget instanceof Element && e.currentTarget.contains(innerButton))
+      return;
     e.preventDefault();
     e.stopPropagation();
   };
