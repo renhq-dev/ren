@@ -91,6 +91,8 @@ Scan the QR code in Settings or open the printed `https://<your-mac>.<your-tailn
   - **Instructions:** injects instructions for every thread, one harness, or one model when a thread opens (`Settings > Instructions`).
   - **Sidebar tools:** lets a thread read and organize your sidebar (`sidebar.json`).
   - **Pull request watches:** lets a thread watch GitHub pull requests with your `gh` login and wake on checks, reviews, conflicts, or merges. Active watches appear under `Background` in the right sidebar, where you can stop them.
+  - **Workflows:** runs reusable JavaScript workflows in isolated QuickJS workers with persistent history and resume (`run_workflow`, `list_workflows`). Active runs appear under `Background` in the right sidebar.
+  - **Swarms:** coordinates peer threads on a shared SQLite board inside one worktree with scoped tools and serialized commits (`start_swarm`, `swarm_status`). Active swarms appear under `Background` in the right sidebar.
 - **Remote hosts.** Open `Settings > Hosts > Add host` and enter an SSH address, `host:port` or a `wss://` URL. Turning off `Manage sidebar folders` keeps the host connection.
 - **Sending files between threads:** the `create_agent` and `send_agent_prompt` tools take up to 16 absolute paths in `files` (regular files up to 50 MiB each). Paths belong to the calling host even when you specify a remote `serverId`. The destination saves a copy. The recipient sees PNG, JPEG, GIF and WebP images inline and gets destination-local paths for other files.
 - **Voice dictation:** pick host dictation or bring your own Gemini API key in `Settings > General > Voice dictation`.
