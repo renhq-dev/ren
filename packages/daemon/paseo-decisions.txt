@@ -897,3 +897,32 @@ f5ac2dfa462561e320b91ee27620d2008f8961fa	adapt	chore(release): cut 0.23.0	Use pa
 bb2fc3a2b5b41f288866282a2856f75688b1fc69	skip	docs(changelog): add 0.23.2 release notes	Paseo changelogs are not vendored.
 5272af598c252b9375489e4b968cc357f88c1637	adapt	chore(release): cut 0.23.2	Set all seven private manifests via paseo take v0.23.2, keeping workspace:* dependencies and excluding removed packages.
 c5fe6c9d1b3555a069217630cb24a47bd1f29877	skip	chore(release): update nix npm-deps hash for 0.23.2	No Nix npm dependency hash in ren.
+7b6c909bef73e46822d040a473b7f29060826a4d	skip	fix(app): keep sticky diff headers stationary as incoming files slide under (#15366)	only touches what ren doesn't have: app
+f484ad30c2fa022aa0a67fb24cc2d85fbb5768f0	skip	fix(app): keep Files usable when an expanded directory disappears on refresh (#15364)	only touches what ren doesn't have: app
+a49d6750045f86671babdfb59ca3d7ac5208c1dd	skip	fix(app): [gpui-speed 1/5] Fix WorkspaceScriptSchema tunnel drift in replica cache (#15404)	only touches what ren doesn't have: app
+16ed202f35ad7fbfe17d00a08b58e25ce482ab08	skip	fix(app): hide disabled usage sources in Context Window (#15430)	only touches what ren doesn't have: app
+3007e2e84aba4df34a0c8141034b4996c909f42c	skip	fix(app): show text instead of translation keys in offline, save, and service labels (#15489)	only touches what ren doesn't have: app
+465cc3e4512880269571adc610db792a58cb6189	skip	fix(app): restore tooltip hover on menu buttons and non-Pressable triggers (#15599)	only touches what ren doesn't have: app
+007068d560faccddfa7d0c131b493d593fe88d88	skip	fix(app): keep subagent tracks active while descendants work (#8279)	only touches what ren doesn't have: app
+fdefabe71415c2e83a021fedd267edcbc6ec52e1	skip	fix(app): remember speed in new chats without a project (#15644)	only touches what ren doesn't have: app
+2e2f9fd92171f28664b43dd714d8205c73b1e355	skip	fix(app): match English plugin listing fields when searching in localized UI (#15660)	only touches what ren doesn't have: app
+e3034248498396f9ade620bf63b879b7bd92dc48	skip	fix(attachments): keep a pasted or dropped batch until it is in the draft (#15667)	only touches what ren doesn't have: app
+4944330e1fd270a493e101f7b524b899928cd3dd	skip	fix(app): align narrow wide-touch headers with docked sidebar top row (#15753)	only touches what ren doesn't have: app
+249e187e4a2b53db5f89d039ccdee403a2fa5620	skip	fix(app): move the released Android drawer on every display frame (#15704)	only touches what ren doesn't have: app
+b76b51e3a0baa2e32fa93feeaf02e8be8d1a774e	skip	fix(app): keep screen awake while dictation is recording (#14528)	only touches what ren doesn't have: app
+c5dc714668ae5a36d7cd853bbde20e58b6d0906e	skip	fix(app): [gpui-chat-outline-and-search 2/7] treat line breaks as whitespace in web chat find (#15761)	only touches what ren doesn't have: app
+af9ffcd39a1c0cf156429bd627462e11d21e2469	skip	fix(app): let chats start when browser storage is full (#15786)	only touches what ren doesn't have: app
+e8d8d672a06ab6ed215d72da2851ed42f255a798	skip	fix(app): match NumpadEnter for Enter shortcuts such as dictation confirm (#15790) (#15796)	only touches what ren doesn't have: app
+aad8d748b57481a07d68bbc18b3f05cc271a9fc6	skip	feat(app): confirm before disabling a required plugin (#15343)	only touches what ren doesn't have: app
+79a54a032a84b85368d24695651969a9d1157314	skip	fix(app): restore the host icon on Settings titles (#15661)	only touches what ren doesn't have: app
+80cb046eeaba090faf02021581516bcbf3691d9f	skip	feat(app): move an installed plugin's switch into its row menu (#15815)	only touches what ren doesn't have: app
+76650d0ae574760ffbbd63f9f45e322ab3ee619f	skip	fix(app): keep Settings routes mounted across desktop startup reloads (#15505)	only touches what ren doesn't have: app and desktop
+5a577c580a633f487435a85eb540d4946f44fed5	skip	feat(app): search keyboard shortcuts in Settings (#15511)	only touches what ren doesn't have: app and desktop
+a965da827fa4797482eda0d5d0600351f16dbf0c	skip	feat(app): give each host its own section in Settings (#15653)	only touches what ren doesn't have: app and desktop
+72d6bea8862909281e18199b2ff135d5d8d4bdd5	skip	fix(desktop): avoid WMI for Windows browser-proxy socket-owner checks (#12631)	only touches what ren doesn't have: desktop
+11d86e7a9bd134e29016b217c095195fefc277ee	skip	feat(app): replace per-host Settings Plugins rows with one global Plugins entry (#15811)	only touches what ren doesn't have: app and public-docs
+333dfe50ad4f52258145269003f03add6b713774	skip	fix(app): even out Settings title spacing and text alignment (#15754)	only touches what ren doesn't have: app and Paseo oxlint plugin
+5efa4d940e7deeaec54c9af1097f58d6c7477178	skip	Allow inspecting agent-target schedules (#15675)	schedule CLI commands are removed
+bbbb4227cbb204cd536fd271bc7fc213af1ac738	skip	fix(cli): show full permission IDs and require <req_id> or --all (#15736)	permit CLI commands are removed
+d28303a83c5b5f31599ad9023d6bf2a1510c82b6	skip	docs(changelog): add 0.23.3 release notes	Paseo changelogs are not vendored
+1fa35614e14b05f0b959873708618f52c7325dbe	skip	chore(release): update nix npm-deps hash for 0.23.3	No Nix npm dependency hash in ren
