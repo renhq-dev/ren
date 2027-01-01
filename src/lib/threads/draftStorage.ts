@@ -3,42 +3,26 @@ import { normalizeLocation, type NewThreadLocation } from "@ren/protocol/ren/sid
 import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import { locationHostId } from "../locations/locationCatalog";
 import { normalizeWorktreeOptions } from "../locations/worktreeOptions";
-import { browserStorage } from "../platform/browserStorage";
-import { FORBIDDEN_RECORD_KEYS, isRecord, isSafeRecordKey } from "@ren/protocol/ren/records";
+import { browserStorage, readStoredJson, writeStoredJson } from "../platform/browserStorage";
+import {
+  FORBIDDEN_RECORD_KEYS,
+  asRecord,
+  isRecord,
+  isSafeRecordKey,
+} from "@ren/protocol/ren/records";
 import type { NewThreadDraft } from "./newThreadResolution";
 
 export const NEW_THREAD_DRAFT_STORAGE_KEY = "ren.newThreadDraft.v1";
 
 export function createEmptyNewThreadDraft(): NewThreadDraft {
-  return {
-    text: "",
-    hostId: null,
-    destination: null,
-    worktreeOptions: null,
-    folderId: null,
-    hasExplicitFolder: false,
-    provider: null,
-    modelId: null,
-    thinkingOptionId: null,
-    modeId: null,
-    systemPrompt: null,
-    systemPromptSource: null,
-    providerOptions: null,
-    carriesOptions: false,
-    createdWorkspaceId: null,
-    pendingAgentId: null,
-    pendingClientMessageId: null,
-    pendingHadImages: false,
-    pendingHadAttachments: false,
-  };
+  return parseNewThreadDraftRecord({});
 }
 
 export function hasMeaningfulNewThreadDraft(
   draft: Pick<NewThreadDraft, "text"> | null | undefined,
   attachedCount = 0,
 ): boolean {
-  if (!draft && attachedCount === 0) return false;
-  return Boolean(attachedCount > 0 || (draft?.text && draft.text.trim().length > 0));
+  return attachedCount > 0 || Boolean(draft?.text.trim());
 }
 
 function isSafePendingAgentId(id: string): boolean {
@@ -82,87 +66,56 @@ function sameLocationIdentity(a: NewThreadLocation, b: NewThreadLocation): boole
   return Object.entries(identityFields(a)).every(([key, value]) => target[key] === value);
 }
 
+function storedString(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
 function parseNewThreadDraftRecord(parsed: Record<string, unknown>): NewThreadDraft {
-  const pendingThreadId =
-    typeof parsed.pendingAgentId === "string" && parsed.pendingAgentId
-      ? parsed.pendingAgentId
-      : null;
   const keepsFolder = Boolean(parsed.hasExplicitFolder);
+  const profileId = storedString(parsed.profileId);
+  const prompt = storedString(parsed.systemPrompt);
+  const { harnessOrigin } = parsed;
   return {
-    text: typeof parsed.text === "string" ? parsed.text : "",
-    hostId: typeof parsed.hostId === "string" && parsed.hostId.trim() ? parsed.hostId.trim() : null,
+    text: storedString(parsed.text) ?? "",
+    hostId: storedString(parsed.hostId)?.trim() || null,
     ...(parsed.hasExplicitHost === true && { hasExplicitHost: true }),
     destination: normalizeLocation(parsed.destination),
     worktreeOptions: normalizeWorktreeOptions(parsed.worktreeOptions),
-    folderId:
-      keepsFolder && typeof parsed.folderId === "string" && parsed.folderId
-        ? parsed.folderId
-        : null,
+    folderId: keepsFolder ? storedString(parsed.folderId) : null,
     hasExplicitFolder: keepsFolder,
-    provider: typeof parsed.provider === "string" && parsed.provider ? parsed.provider : null,
-    modelId: typeof parsed.modelId === "string" && parsed.modelId ? parsed.modelId : null,
-    thinkingOptionId:
-      typeof parsed.thinkingOptionId === "string" && parsed.thinkingOptionId
-        ? parsed.thinkingOptionId
-        : null,
-    modeId: typeof parsed.modeId === "string" && parsed.modeId ? parsed.modeId : null,
-    ...(parsed.harnessOrigin === "global" ||
-    parsed.harnessOrigin === "project" ||
-    parsed.harnessOrigin === "manual"
-      ? { harnessOrigin: parsed.harnessOrigin }
+    provider: storedString(parsed.provider),
+    modelId: storedString(parsed.modelId),
+    thinkingOptionId: storedString(parsed.thinkingOptionId),
+    modeId: storedString(parsed.modeId),
+    ...(harnessOrigin === "global" || harnessOrigin === "project" || harnessOrigin === "manual"
+      ? { harnessOrigin }
       : {}),
-    ...(typeof parsed.profileId === "string" && parsed.profileId
-      ? { profileId: parsed.profileId }
-      : {}),
-    systemPrompt:
-      typeof parsed.systemPrompt === "string" && parsed.systemPrompt.trim()
-        ? parsed.systemPrompt
-        : null,
-    systemPromptSource:
-      typeof parsed.systemPromptSource === "string" && parsed.systemPromptSource.trim()
-        ? parsed.systemPromptSource.trim()
-        : null,
-    providerOptions:
-      parsed.providerOptions &&
-      typeof parsed.providerOptions === "object" &&
-      !Array.isArray(parsed.providerOptions)
-        ? (parsed.providerOptions as Record<string, unknown>)
-        : null,
+    ...(profileId && { profileId }),
+    systemPrompt: prompt?.trim() ? prompt : null,
+    systemPromptSource: storedString(parsed.systemPromptSource)?.trim() || null,
+    providerOptions: asRecord(parsed.providerOptions),
     carriesOptions: Boolean(parsed.carriesOptions),
-    createdWorkspaceId:
-      typeof parsed.createdWorkspaceId === "string" && parsed.createdWorkspaceId
-        ? parsed.createdWorkspaceId
-        : null,
-    pendingAgentId: pendingThreadId,
-    pendingClientMessageId:
-      typeof parsed.pendingClientMessageId === "string" && parsed.pendingClientMessageId
-        ? parsed.pendingClientMessageId
-        : null,
+    createdWorkspaceId: storedString(parsed.createdWorkspaceId),
+    pendingAgentId: storedString(parsed.pendingAgentId),
+    pendingClientMessageId: storedString(parsed.pendingClientMessageId),
     pendingHadImages: Boolean(parsed.pendingHadImages),
     pendingHadAttachments: Boolean(parsed.pendingHadAttachments),
   };
 }
 
 export function load(storage: Pick<Storage, "getItem"> | null = browserStorage()): NewThreadDraft {
-  const empty = createEmptyNewThreadDraft();
-  if (!storage) return empty;
-  try {
-    const raw = storage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY);
-    if (!raw) return empty;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return empty;
-    const draft = parseNewThreadDraftRecord(parsed);
-    sanitizeStoredOptions(draft.providerOptions);
-    const dropPending =
-      (draft.pendingAgentId !== null && !isSafePendingAgentId(draft.pendingAgentId)) ||
-      locationWasTruncated(parsed.destination, draft.destination);
-    return {
-      ...draft,
-      ...(dropPending ? { pendingAgentId: null, pendingClientMessageId: null } : {}),
-    };
-  } catch {
-    return empty;
+  const parsed = asRecord(readStoredJson(NEW_THREAD_DRAFT_STORAGE_KEY, storage));
+  if (!parsed) return createEmptyNewThreadDraft();
+  const draft = parseNewThreadDraftRecord(parsed);
+  sanitizeStoredOptions(draft.providerOptions);
+  if (
+    (draft.pendingAgentId !== null && !isSafePendingAgentId(draft.pendingAgentId)) ||
+    locationWasTruncated(parsed.destination, draft.destination)
+  ) {
+    draft.pendingAgentId = null;
+    draft.pendingClientMessageId = null;
   }
+  return draft;
 }
 
 export function canReusePendingSubmissionIds(
@@ -195,29 +148,23 @@ export function save(
   draft: NewThreadDraft,
   storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
 ): void {
-  if (!storage) return;
-  try {
-    if (
-      !hasMeaningfulNewThreadDraft(draft) &&
-      !draft.createdWorkspaceId &&
-      !draft.pendingAgentId &&
-      !draft.hasExplicitFolder
-    ) {
-      storage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
-      return;
-    }
-    storage.setItem(NEW_THREAD_DRAFT_STORAGE_KEY, JSON.stringify(draft));
-  } catch {
-    return;
+  if (
+    hasMeaningfulNewThreadDraft(draft) ||
+    draft.createdWorkspaceId ||
+    draft.pendingAgentId ||
+    draft.hasExplicitFolder
+  ) {
+    writeStoredJson(NEW_THREAD_DRAFT_STORAGE_KEY, draft, storage);
+  } else {
+    clearNewThreadDraft(storage);
   }
 }
 
 export function clearNewThreadDraft(
   storage: Pick<Storage, "removeItem"> | null = browserStorage(),
 ): void {
-  if (!storage) return;
   try {
-    storage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+    storage?.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
   } catch {
     return;
   }
