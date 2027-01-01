@@ -28,6 +28,7 @@
     "deploy": "node scripts/deploy.ts",
     "deploy:app": "sh scripts/deploy-app.sh",
     "deploy:ios": "bash scripts/deploy-ios.sh",
+    "release:bump": "node scripts/release-bump.mjs",
     "release:pack": "node scripts/pack.mjs",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",

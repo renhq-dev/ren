@@ -336,12 +336,20 @@ export default defineConfig({
       rules: { "eslint/complexity": ["error", 30] },
     },
     {
-      files: [
-        "server/**/*.{ts,tsx}",
-        "src/lib/{composer,git,harnesses,interaction,locations,media,platform,prWatch,settings,shell,sidebar,terminals,threads,timeline,usage,voice,workflows}/**/*.{ts,tsx}",
-        "src/components/{composer,git,rightSidebar,settings,sidebar,terminals,thread,timeline,topBar}/**/*.{ts,tsx}",
+      files: ["server/**/*.{ts,tsx}", "src/**/*.{ts,tsx}"],
+      excludeFiles: [
+        "src/components/design/{ChromeSection,DesignSystemPage,InputsSection,PrWatchSpecimens,SetupSpecimens}.tsx",
+        "src/components/design/fixtures.ts",
+        "src/components/git/git.fixtures.ts",
+        "src/components/ui/{BaseButton,ContextMenu,Dialog,DialogFooter,DialogHeader,FileChip,ImageFrame,Localized,Markdown,Popover}.tsx",
+        "src/components/ui/DialogTrail.ts",
+        "src/lib/{errorText,surface}.ts",
+        "src/lib/daemon/{clientSubscriptions,daemonRpc,hostRef,hostsAdmin}.ts",
+        "src/lib/i18n/messages.ts",
+        "src/lib/motion/{gestureMath,glassSheen,scrollAnchor}.ts",
+        "src/lib/visuals/{visualDocs,visualShadow,visualTheme}.ts",
+        "src/styles/cssInvariants/parse.ts",
       ],
-      excludeFiles: ["**/*.fixtures.{ts,tsx}"],
       rules: { "typescript/no-unsafe-type-assertion": "error" },
     },
     {

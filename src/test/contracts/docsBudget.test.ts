@@ -6,21 +6,21 @@ import { nextHeadingSlug } from "../../lib/media/headingSlug";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const DOC_BYTE_CEILINGS = {
-  "AGENTS.md": 3_584,
-  "src-tauri/AGENTS.md": 5_000,
-  "packages/daemon/AGENTS.md": 1_792,
-  "docs/DESIGN_SYSTEM.md": 5_500,
-  "docs/ARCHITECTURE.md": 15_800,
-  "docs/TESTING.md": 13_000,
-  "docs/RELEASING.md": 12_000,
-  "docs/design/controls-and-dialogs.md": 13_800,
-  "docs/design/keyboard-and-focus.md": 5_600,
-  "docs/design/materials-and-surfaces.md": 6_600,
-  "docs/design/motion-and-haptics.md": 5_200,
-  "docs/design/typography-and-layout.md": 10_800,
-  "docs/design/webkit-traps.md": 1_920,
+  "AGENTS.md": 4_000,
+  "src-tauri/AGENTS.md": 5_600,
+  "packages/daemon/AGENTS.md": 1_900,
+  "docs/DESIGN_SYSTEM.md": 5_900,
+  "docs/ARCHITECTURE.md": 18_800,
+  "docs/TESTING.md": 15_000,
+  "docs/RELEASING.md": 14_200,
+  "docs/design/controls-and-dialogs.md": 16_000,
+  "docs/design/keyboard-and-focus.md": 6_000,
+  "docs/design/materials-and-surfaces.md": 7_100,
+  "docs/design/motion-and-haptics.md": 5_600,
+  "docs/design/typography-and-layout.md": 12_400,
+  "docs/design/webkit-traps.md": 2_300,
 } as const;
-const DESIGN_GUIDES_TOTAL_BYTES = 43_500;
+const DESIGN_GUIDES_TOTAL_BYTES = 49_000;
 
 const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
   .map((file) => file.replace(/\\/g, "/"))

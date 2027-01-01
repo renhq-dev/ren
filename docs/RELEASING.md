@@ -67,17 +67,14 @@ See the [workflow](../.github/workflows/release.yml) for secret names and consum
 
 ### Release Checklist
 
-1. **Bump `package.json` to `X.Y.Z`**. Tauri reads this version at build time. Leave native manifests unchanged for host-only releases. When shipping native changes, also update these files together.
+1. Run `pnpm run release:bump X.Y.Z`. Add `--dry-run` to preview the files and next steps. For host-only releases, add `--host-only` to update just `package.json`, which Tauri reads at build time.
 
-   - `src-tauri/Cargo.toml` (`version`), then run `cargo test` in `src-tauri/` to update `src-tauri/Cargo.lock`
-   - `src-tauri/gen/apple/project.yml` (`CFBundleShortVersionString` and `CFBundleVersion`)
-   - `src-tauri/gen/apple/ren_iOS/Info.plist` (`CFBundleShortVersionString` and `CFBundleVersion`)
-   - `packaging/homebrew/ren.rb` (`version`)
+   A full bump also updates `src-tauri/Cargo.toml`, both bundle versions in `src-tauri/gen/apple/project.yml` and `src-tauri/gen/apple/ren_iOS/Info.plist`, and the cask in `packaging/homebrew/ren.rb`. Run `cargo test` in `src-tauri/` to sync `Cargo.lock`.
 
 2. **Update `CHANGELOG.md`** (Keep a Changelog format):
    - Move items under `## [Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD` section (group under `Added`, `Changed`, `Fixed`, `Removed` as needed) and leave `## [Unreleased]` empty above it.
    - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
-   - Run `pnpm run i18n:whats-new:check` to confirm exact version, structure, and digest parity across enabled locales.
+   - Update localized release notes in `src/lib/i18n/whats-new/locales/`. Run `pnpm run i18n:whats-new:check` to verify versions, structure and digests, then `pnpm run i18n:review` to refresh review manifests.
 3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
 4. **Verify locally:** run `pnpm run build && pnpm run check`, `pnpm run test:scripts`, `pnpm run test:daemon --all` and the [native checks](../src-tauri/AGENTS.md#verification). Exercise both tarballs with `node scripts/pack.mjs --out /tmp/ren-pack && node scripts/smoke-pack.mjs --dir /tmp/ren-pack`.
 5. Push a conventional release commit to `main` and wait for [CI](TESTING.md#continuous-integration). Check `gh run list --branch main --workflow rust.yml --limit 3` separately because Check runs can fill the default list.

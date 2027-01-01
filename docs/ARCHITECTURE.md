@@ -7,7 +7,7 @@ The daemon (`:6768`) owns threads, terminals, worktrees and credentials. The edg
 ### What to restart
 
 - Node loads `server/` and transitive `src/lib/` imports once. Keep `.ts` extensions and restart the serving process after edits. An edge-only restart preserves sessions and terminals.
-- Rebuild daemon changes with `pnpm run build:daemon`. Operators can restart from `Settings > Hosts`. Both `pnpm run service:restart` and `ren up` on a [version or build mismatch](../packages/daemon/UPSTREAM.md#versioning) can restart a running daemon. Observe [agent restrictions](../AGENTS.md#live-services-and-host-isolation).
+- Rebuild daemon changes with `pnpm run build:daemon`. Operators can restart from `Settings > Hosts` or with `pnpm run service:restart`. On a [version or build mismatch](../packages/daemon/UPSTREAM.md#versioning), `ren up` can also restart the daemon. Follow [agent restrictions](../AGENTS.md#live-services-and-host-isolation).
 
 ## Browser Support
 
@@ -92,7 +92,7 @@ In-process plugins bypass `pluginsEnabled` and `listPlugins()`. Pass the client 
 
 [Bundle checks](../scripts/check-bundle.mjs) follow module scripts, preloads and static imports. Keep secondary surfaces, release notes and non-English catalogs off the initial graph.
 
-Keep `Dialog` eager and bodies in `LazyBoundary` (supply fallback `header` if needed). Defer right sidebar content, switcher results/history and visuals. Mount `MediaViewerDialog` closed before passing the image. Keep xterm behind `loadTerminalRenderer`, Tauri API out of main and Zod out of the browser (`@ren/client` checks envelopes/defaults).
+Load `Dialog` eagerly and wrap bodies in `LazyBoundary` (optional fallback `header`). Defer right sidebar content, switcher results/history and visuals. Mount `MediaViewerDialog` closed before passing the image. Keep xterm behind `loadTerminalRenderer`, Tauri API out of main and Zod out of the browser (`@ren/client` checks envelopes/defaults).
 
 ## Localization
 
