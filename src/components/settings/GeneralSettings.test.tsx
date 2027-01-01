@@ -121,6 +121,26 @@ const mountWith = (
 };
 
 describe("GeneralSettings contract", () => {
+  it("keeps ready preferences independent of speech model loading and errors", () => {
+    const [error, setError] = createRoot(() => createSignal<string | null>(null));
+    const s = mountWith(
+      {},
+      {
+        loaded: () => Boolean(error()),
+        loadError: (sources?: readonly string[]) =>
+          !sources || sources.includes("models") ? error() : null,
+      },
+    );
+    expect(s.container.querySelector("[data-titles]")).not.toBeNull();
+    expect(s.container.querySelector('[aria-busy="true"]')).toBeNull();
+
+    setError("Speech model request failed");
+    flushSync();
+    expect(s.container.querySelector('[role="alert"]')).toBeNull();
+    s.click("[data-dictation]");
+    expect(s.container.querySelector('[role="alert"]')?.textContent).toContain(error());
+  });
+
   it("drills into Voice dictation, Thread titles, and Prompt predictions, toggles in place, restores focus, and rebinds on client swap", async () => {
     const toggles: string[] = [];
     const titleToggles = vi.fn();

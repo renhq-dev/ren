@@ -182,14 +182,17 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     back: goBack,
   });
 
-  const banner = () => <HostBanner store={store()} connected={props.connected} />;
-
-  const hostPending = () => {
-    const current = store();
-    return !current || (!current.loaded() && !current.loadError());
-  };
+  const banner = () => (
+    <HostBanner
+      store={store()}
+      connected={props.connected}
+      sources={["config"]}
+      onRetry={() => void store()?.loadConfig()}
+    />
+  );
 
   const hasThreadAssistance = () => Boolean(store()?.titles() || store()?.predictions());
+  const hostPending = createMemo(() => !hasThreadAssistance() && !store()?.loadError(["config"]));
 
   return (
     <div

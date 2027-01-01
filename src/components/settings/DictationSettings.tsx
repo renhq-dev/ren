@@ -188,7 +188,7 @@ function DaemonDictation(props: {
 
   return (
     <div class={styles.models}>
-      <Show when={empty() && !store.loadError()}>
+      <Show when={empty() && !store.loadError(["config", "models"])}>
         <Switch>
           <Match when={store.loaded()}>
             <InlineEmpty class={parts.pending}>
@@ -580,7 +580,7 @@ function DictationView(props: DictationSettingsProps & { store: SystemStore }) {
 
   return (
     <div class={parts.view}>
-      <HostBanner store={store} connected={props.connected} />
+      <HostBanner store={store} connected={props.connected} sources={["config", "models"]} />
       <ErrorBanner
         class={parts.banner}
         message={voiceLoadError()}
