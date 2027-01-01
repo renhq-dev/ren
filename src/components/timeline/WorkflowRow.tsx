@@ -48,7 +48,7 @@ import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
 import { DiagnosticBlock } from "../ui/Callout";
 import type { workflowLaunch } from "../../lib/timeline/daemonTools";
-import { TurnFooter } from "./TurnFooter";
+import { TurnFooter, TurnFooterReserve } from "./TurnFooter";
 
 type Reference = { thread: string | null; id: string };
 
@@ -304,9 +304,12 @@ export default function WorkflowRow(
             when={pending() && !stalled()}
             fallback={<div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>}
           >
-            <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
-              <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
-            </div>
+            <>
+              <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
+                <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
+              </div>
+              <TurnFooterReserve />
+            </>
           </Show>
         }
       >

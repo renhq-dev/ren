@@ -125,6 +125,10 @@ export async function checkDraftSwitchStability(
     });
     assertScenario(started, "Stability observer missing during draft switch check");
     await probe.waitForTimeout(700);
+    const optionControl = mobile
+      ? probe.getByRole("button", { name: /^Options:/ })
+      : probe.locator('button[aria-label="Fast mode"]');
+    await waitForVisible(optionControl);
     const switchReport = await probe.evaluate(() => {
       const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
       return api ? api.endWindow() : null;
@@ -133,10 +137,6 @@ export async function checkDraftSwitchStability(
       switchReport?.label === "draft-switch",
       "Stability observer did not produce a draft-switch report",
     );
-    const optionControl = mobile
-      ? probe.getByRole("button", { name: /^Options:/ })
-      : probe.locator('button[aria-label="Fast mode"]');
-    await waitForVisible(optionControl);
     assertScenario(
       switchReport.events.length === 0 && switchReport.syntheticCls === 0,
       `Thread -> draft switch shifted after reveal (cls=${switchReport.syntheticCls}): ${formatStabilityCulprits(switchReport.events)}`,

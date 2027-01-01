@@ -161,17 +161,12 @@ export function AppMainStage(props: AppMainStageProps) {
       clientEpoch: app.threadScope.epoch(),
     };
   });
-  const upcomingDraft = createMemo(() => {
-    if (!app.newThread.newThreadOpen()) return null;
-    const draft = app.newThread.composerDraft();
-    if (!draft) return null;
-    return {
-      draft,
-      client: app.newThread.hostScope.client(),
-      hostId: app.newThread.hostScope.hostId(),
-      clientEpoch: app.newThread.hostScope.epoch(),
-    };
-  });
+  const draftScope = {
+    draft: () => (app.newThread.newThreadOpen() ? app.newThread.composerDraft() : null),
+    client: app.newThread.hostScope.client,
+    hostId: app.newThread.hostScope.hostId,
+    clientEpoch: app.newThread.hostScope.epoch,
+  };
   const presentedDraft = createMemo(() =>
     app.draftPresented() ? app.newThread.composerDraft() : null,
   );
@@ -457,7 +452,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 creating={composerCreating()}
                 held={app.stage.holding()}
                 upcoming={upcomingThread()}
-                upcomingDraft={upcomingDraft()}
+                draftScope={draftScope}
                 newThread={presentedDraft()}
                 harnessCatalog={app.composerScope().catalog()}
                 alternateAccounts={app.composerScope().alternateAccounts()}

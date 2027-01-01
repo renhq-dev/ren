@@ -55,11 +55,16 @@ function isPluginEvent<P extends keyof PluginEvents>(
 export function subscribePlugin<P extends keyof PluginEvents>(
   client: PluginRpcClient,
   pluginId: P,
-  handlers: { onEvent: (event: PluginEvents[P]) => void; onUnavailable?: () => void },
+  handlers: {
+    onStart?: () => void;
+    onEvent: (event: PluginEvents[P]) => void;
+    onUnavailable?: () => void;
+  },
 ): () => void {
   return subscribeWithRenewal(
     client,
     (lost, _renewed, resetBackoff) => {
+      handlers.onStart?.();
       let active = true;
       let sub: ReturnType<PluginRpcClient["observePluginRpc"]>;
       try {

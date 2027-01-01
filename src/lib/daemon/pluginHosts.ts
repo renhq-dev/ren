@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { createDaemonStore } from "./daemon";
 import { observeHosts } from "./observeHosts";
 import { subscribePlugin, type PluginEvents, type PluginRpcClient } from "./pluginSubscription";
@@ -42,47 +42,53 @@ export function createPluginHosts(
   };
 }
 
-type HostState<T> =
-  | { available: true; snapshot: T; pending: false }
-  | { available: false; snapshot: T | null; pending: boolean };
+type HostState<T> = { available: true; snapshot: T } | { available: false; snapshot: T | null };
 
 export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | "ren-pr-watch">(
   { hosts, primaryHostId, registeredPeers, connected }: PluginHosts,
   plugin: P,
 ) {
   const [states, setStates] = createSignal(new Map<string, HostState<PluginEvents[P]>>());
+  const [pendingHosts, setPendingHosts] = createSignal(new Set<string>());
   observeHosts(
     () => hosts().map(({ serverId, client }) => ({ key: serverId, client })),
     ({ key, client }, current) => {
-      setStates((prev) => {
-        const existing = prev.get(key);
-        return new Map(prev).set(key, {
-          available: false,
-          snapshot: existing?.snapshot ?? null,
-          pending: !existing?.snapshot,
+      const markPending = () => {
+        if (untrack(states).get(key)?.snapshot) return;
+        setPendingHosts((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
+      };
+      const clearPending = () =>
+        setPendingHosts((prev) => {
+          if (!prev.has(key)) return prev;
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
         });
-      });
       const offline = () =>
         setStates((prev) =>
           new Map(prev).set(key, {
             available: false,
             snapshot: prev.get(key)?.snapshot ?? null,
-            pending: false,
           }),
         );
       const close = subscribePlugin(client, plugin, {
+        onStart() {
+          if (current()) markPending();
+        },
         onEvent(snapshot) {
           if (!current()) return;
-          setStates((prev) =>
-            new Map(prev).set(key, { available: true, snapshot, pending: false }),
-          );
+          clearPending();
+          setStates((prev) => new Map(prev).set(key, { available: true, snapshot }));
         },
         onUnavailable() {
-          if (current()) offline();
+          if (!current()) return;
+          clearPending();
+          offline();
         },
       });
       return () => {
         close();
+        clearPending();
         offline();
       };
     },
@@ -103,10 +109,6 @@ export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | 
   const clientFor = (id?: string | null) => hosts().find((h) => h.serverId === resolve(id))?.client;
   const available = (id?: string | null) =>
     Boolean(hostState(id)?.available && (connected?.() ?? true) && clientFor(id));
-  const pending = (id: string | null) => {
-    if (!clientFor(id)) return false;
-    const state = hostState(id);
-    return !state || state.pending;
-  };
+  const pending = (id: string | null) => Boolean(clientFor(id) && pendingHosts().has(resolve(id)));
   return { hostState, clientFor, available, pending };
 }

@@ -13,7 +13,7 @@ import { Button } from "../ui/Button";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { DelayedSpinner } from "../ui/States";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
-import { TurnFooter } from "./TurnFooter";
+import { TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import row from "./TimelineRow.module.css";
 import styles from "./SwarmRow.module.css";
 
@@ -110,9 +110,12 @@ export default function SwarmRow(
             when={pending() && !stalled()}
             fallback={<div class={row.threadMessageCard}>{t("timeline.swarm.unavailable")}</div>}
           >
-            <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
-              <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
-            </div>
+            <>
+              <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
+                <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
+              </div>
+              <TurnFooterReserve />
+            </>
           </Show>
         }
       >

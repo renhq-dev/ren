@@ -1,6 +1,7 @@
 import { flush, createRoot, createSignal } from "solid-js";
 import { expect, it } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
+import { createPluginSnapshots } from "../daemon/pluginHosts";
 import { createWorkflowStore } from "./workflowStore";
 import { activeWorkflows, workflowWakeId } from "./workflow";
 import { wakeMessageId, parseWakeMessageId } from "@ren/protocol/ren/workflows";
@@ -113,7 +114,7 @@ it("scopes interruption successors to the originating host and thread", () => {
   }
 });
 
-it("marks a reconnecting peer pending when it previously disconnected before its first snapshot", () => {
+it("marks a reconnecting peer pending when it previously disconnected before its first snapshot and on same-client renewal", () => {
   const local = fakePluginClient();
   const initialPeer = fakePluginClient();
   const reconnectedPeer = fakePluginClient();
@@ -136,6 +137,14 @@ it("marks a reconnecting peer pending when it previously disconnected before its
   flush();
   try {
     expect(store.pending("peer")).toBe(true);
+    expect(store.available("peer")).toBe(false);
+    initialPeer.close();
+    flush();
+    expect(store.pending("peer")).toBe(false);
+    initialPeer.setStatus("disconnected");
+    initialPeer.setStatus("connected");
+    flush();
+    expect(store.pending("peer")).toBe(true);
     setHosts([primary]);
     flush();
     expect(store.pending("peer")).toBe(false);
@@ -152,6 +161,33 @@ it("marks a reconnecting peer pending when it previously disconnected before its
     flush();
     expect(store.pending("peer")).toBe(false);
     expect(store.runsFor("peer:a")[0]?.name).toBe("fresh");
+  } finally {
+    dispose();
+  }
+});
+
+it("keeps hostState null while the initial plugin snapshot is pending", () => {
+  const peer = fakePluginClient();
+  const { snapshots, dispose } = createRoot((dispose) => ({
+    snapshots: createPluginSnapshots(
+      {
+        hosts: () => [{ serverId: "peer", client: peer.client }],
+        primaryHostId: () => "home",
+        registeredPeers: () => ["peer"],
+        connected: () => true,
+      },
+      "ren-pr-watch",
+    ),
+    dispose,
+  }));
+  flush();
+  try {
+    expect(snapshots.pending("peer")).toBe(true);
+    expect(snapshots.hostState("peer")).toBeNull();
+    peer.push({ watches: [] });
+    flush();
+    expect(snapshots.pending("peer")).toBe(false);
+    expect(snapshots.hostState("peer")).toEqual({ available: true, snapshot: { watches: [] } });
   } finally {
     dispose();
   }

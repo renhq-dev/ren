@@ -16,8 +16,8 @@ import {
 } from "../../lib/composer/composerDrafts";
 import {
   createComposerSettings,
+  type DraftOptionsScope,
   type NewThreadSettingsSource,
-  type UpcomingDraftSource,
 } from "../../lib/composer/composerSettings";
 import { bindConfirmedSendReconciliation } from "../../lib/composer/composerInputLifecycle";
 import { ignoreHeldKey, isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -114,7 +114,7 @@ export interface ComposerProps {
   creating: boolean;
   held?: boolean | undefined;
   upcoming?: ThreadQueueSource | null;
-  upcomingDraft?: UpcomingDraftSource | null | undefined;
+  draftScope?: DraftOptionsScope | undefined;
   newThread: ComposerNewThreadConfig | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly AlternateAccount[];
@@ -236,7 +236,7 @@ export function Composer(props: ComposerProps) {
     thread,
     threadId,
     draft: newThread,
-    upcomingDraft: () => props.upcomingDraft ?? null,
+    draftScope: () => props.draftScope,
     creating: isCreating,
     catalog: () => props.harnessCatalog,
     profiles: () => props.profiles,

@@ -315,4 +315,102 @@ describe("createComposerSettings contract", () => {
     flush();
     expect(t.settings.pendingHarnessSwitch()?.looserThan).toBe("default in Claude Code");
   });
+
+  it("keeps live switch options intact while prefetching draftScope and preserves the draft cache across draft-thread-draft round trips", async () => {
+    const listControls = vi.fn(async (req: { provider: string }) => ({
+      controls:
+        req.provider === "codex/m1"
+          ? [{ type: "toggle", key: "live_flag", label: "Live flag" }]
+          : [{ type: "toggle", key: "fast_mode", label: "Fast mode" }],
+      defaults: {},
+    }));
+    const client = {
+      setAgentModel: vi.fn(async () => {}),
+      setAgentThinkingOption: vi.fn(async () => {}),
+      setAgentMode: vi.fn(async () => {}),
+      setAgentOptions: vi.fn(async () => {}),
+      applyAgentConfig: vi.fn(async () => {}),
+      providers: {
+        listControls,
+        listModels: vi.fn(async () => null),
+        listModes: vi.fn(async () => null),
+      },
+    };
+    const draftSource = {
+      provider: "claude",
+      modelId: "m1",
+      thinkingOptionId: "high",
+      permissionId: "auto",
+      providerOptions: null,
+      carriesOptions: false,
+      cwd: "/ren",
+      matchedProfileId: null,
+      onModelChange: () => {},
+      onApplyProfile: () => {},
+      onReasoningChange: () => {},
+      onPermissionsChange: () => {},
+      onOptionsChange: () => {},
+    };
+    const { settings, setDraftOpen, setDraftPresented } = createRoot((d) => {
+      dispose = d;
+      const [draftOpen, setDraftOpen] = createSignal(false);
+      const [draftPresented, setDraftPresented] = createSignal(false);
+      const settings = createComposerSettings({
+        thread: () => thread(),
+        threadId: () => "a",
+        draft: () => (draftPresented() ? draftSource : null),
+        draftScope: () => ({
+          draft: () => (draftOpen() ? draftSource : null),
+          client: () => client as never,
+          hostId: () => null,
+          clientEpoch: () => 1,
+        }),
+        creating: () => false,
+        catalog: () => [claude, codex],
+        profiles: () => [],
+        harnessPrefs: () => ({}),
+        client: () => client as never,
+        clientEpoch: () => 1,
+        hostId: () => null,
+        connState: () => "connected",
+        running: () => false,
+        sendState: () => "idle",
+        queuedSwitch: () => null,
+        setError: () => {},
+        setComposerError: () => {},
+      });
+      return { settings, setDraftOpen, setDraftPresented };
+    });
+    flush();
+
+    settings.pickModel("codex", "m1");
+    flush();
+    await vi.waitFor(() =>
+      expect(settings.harnessOptions().map((option) => option.key)).toEqual(["live_flag"]),
+    );
+
+    setDraftOpen(true);
+    flush();
+    expect(settings.harnessOptions().map((option) => option.key)).toEqual(["live_flag"]);
+    await vi.waitFor(() => expect(settings.draftOptionsSettled()).toBe(true));
+    expect(settings.harnessOptions().map((option) => option.key)).toEqual(["live_flag"]);
+
+    setDraftPresented(true);
+    flush();
+    expect(settings.harnessOptions().map((option) => option.key)).toEqual(["fast_mode"]);
+    const callsAfterEnter = listControls.mock.calls.length;
+
+    setDraftOpen(false);
+    setDraftPresented(false);
+    flush();
+    expect(listControls.mock.calls.length).toBe(callsAfterEnter);
+
+    setDraftOpen(true);
+    flush();
+    expect(settings.draftOptionsSettled()).toBe(true);
+    setDraftPresented(true);
+    flush();
+    expect(settings.harnessOptions().map((option) => option.key)).toEqual(["fast_mode"]);
+    expect(listControls.mock.calls.length).toBe(callsAfterEnter);
+  });
 });
