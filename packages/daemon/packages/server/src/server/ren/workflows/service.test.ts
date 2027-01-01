@@ -271,7 +271,7 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
     );
     expect(create).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith(expect.stringContaining("Cache invalidation) interrupted"), {
-      activeTurnBehavior: "queue",
+      activeTurnBehavior: "steer",
       messageId: wakeMessageId(id),
     });
     expect(parseWakeMessageId(wakeMessageId(id))).toEqual({ runId: id });

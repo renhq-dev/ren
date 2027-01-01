@@ -53,7 +53,7 @@ Register these on `server` in `index.server.ts`.
 
 Examples live in [`plugin-examples/`](https://github.com/getpaseo/paseo/tree/main/plugin-examples): `lifecycle-actions`, `lifecycle-logger`, `diff-watch`, `provider-direct`, `provider-acp-transformer`, and `worktrunk`. Copy only their server code.
 
-Server handlers and hooks receive `{ ren }`, and the contribution itself gets the same API as `server.ren`, usable from load. To wake or message an agent without interrupting an active turn, call `ren.agents.ref(agentId).send(message, { activeTurnBehavior: "queue" })`. Plugins default to `"interrupt"`. `@ren/plugin/server` also exports `defineAgentTool`, `execCommand`, `spawnProcess`, and `terminateProcess`. Tools defined with `defineAgentTool` receive `{ agent, ren, signal }` in `execute` (`AgentToolContext`).
+Server handlers and hooks receive `{ ren }`, and the contribution itself gets the same API as `server.ren`, usable from load. To wake or message an agent without interrupting an active turn, call `ren.agents.ref(agentId).send(message, { activeTurnBehavior: "steer" })` (joins a running turn when the provider supports steering, otherwise waits for turn end) or `"queue"` (always waits for turn end). Plugins default to `"interrupt"`. `@ren/plugin/server` also exports `defineAgentTool`, `execCommand`, `spawnProcess`, and `terminateProcess`. Tools defined with `defineAgentTool` receive `{ agent, ren, signal }` in `execute` (`AgentToolContext`).
 
 ## Create the project
 

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { predictionActionForKey, submitModeForKey, suggestionActionForKey } from "./composerKeys";
+import {
+  isPersistentThinking,
+  predictionActionForKey,
+  submitModeForKey,
+  suggestionActionForKey,
+} from "./composerKeys";
 
 const BASE_ENTER = {
   key: "Enter",
@@ -62,6 +67,28 @@ describe("submitModeForKey", () => {
 
   it("keeps plain Enter as a newline on touch keyboards", () => {
     expect(submitModeForKey(BASE_ENTER, TOUCH_RUNNING)).toBeNull();
+  });
+});
+
+describe("isPersistentThinking", () => {
+  it("checks runtimeInfo, effectiveThinkingOptionId, and thinkingOptionId in order", () => {
+    expect(isPersistentThinking(null)).toBe(false);
+    expect(isPersistentThinking({ thinkingOptionId: "high" })).toBe(false);
+    expect(isPersistentThinking({ thinkingOptionId: "persistent" })).toBe(true);
+    expect(isPersistentThinking({ effectiveThinkingOptionId: "persistent" })).toBe(true);
+    expect(
+      isPersistentThinking({
+        thinkingOptionId: "high",
+        effectiveThinkingOptionId: "high",
+        runtimeInfo: { thinkingOptionId: "persistent" },
+      }),
+    ).toBe(true);
+    expect(
+      isPersistentThinking({
+        thinkingOptionId: "persistent",
+        runtimeInfo: { thinkingOptionId: "high" },
+      }),
+    ).toBe(false);
   });
 });
 

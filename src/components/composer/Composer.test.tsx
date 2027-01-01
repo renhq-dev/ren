@@ -178,6 +178,57 @@ describe("Composer", () => {
     expect(placeholder()).toBe(t("composer.input.placeholder"));
   });
 
+  it("steers on plain Enter during a running persistent turn while keeping the explicit Queue button", async () => {
+    const sendAgentMessage = vi.fn(async () => ({ messageId: "m-1" }));
+    const client = fakeRoutedClient({ sendAgentMessage });
+    const container = mountComposer({
+      client,
+      catalog: [entry("codex", "Codex")],
+      thread: {
+        id: "t-persistent",
+        provider: "codex",
+        model: "codex-m",
+        cwd: "/repo",
+        status: "running",
+        thinkingOptionId: "persistent",
+        effectiveThinkingOptionId: "persistent",
+      } as RenAgent,
+    });
+    const input = container.querySelector("textarea")!;
+    const queueButton = () =>
+      container.querySelector<HTMLButtonElement>(
+        `button[aria-label="${t("composer.toolbar.queueMessage")}"]`,
+      );
+    expect(input.placeholder).toBe(t("composer.input.placeholder"));
+
+    input.value = "Steer mid-turn";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    expect(queueButton()).toBeTruthy();
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await vi.waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(1));
+    expect(sendAgentMessage).toHaveBeenCalledWith(
+      "t-persistent",
+      "Steer mid-turn",
+      expect.objectContaining({ activeTurnBehavior: "steer" }),
+    );
+
+    input.value = "Explicitly queued";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    await vi.waitFor(() => expect(queueButton()?.disabled).toBe(false));
+    queueButton()!.click();
+    await vi.waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(2));
+    expect(sendAgentMessage).toHaveBeenLastCalledWith(
+      "t-persistent",
+      "Explicitly queued",
+      expect.objectContaining({ activeTurnBehavior: "queue" }),
+    );
+  });
+
   it("keeps focus and editable input during new-thread handoff, blocks premature drops, and prevents button blur", async () => {
     const pending = {
       id: "t-new",

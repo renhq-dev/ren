@@ -419,7 +419,8 @@ const isUrgent = (message: Admitted): boolean => isQueued(message) && message.ur
 const isHumanQueued = (message: Admitted): boolean =>
   message.source === null && message.urgency === null;
 const isDirectUrgent = (message: Admitted): boolean =>
-  isUrgent(message) && (message.promoted || message.source === null);
+  isUrgent(message) &&
+  (message.promoted || (message.source === null && message.author?.service !== true));
 const canInterruptOrDirectSteer = (message: Admitted): boolean =>
   isUrgent(message) && (message.urgency === "interrupt" || isDirectUrgent(message));
 const isOfferable = (message: Admitted): boolean =>

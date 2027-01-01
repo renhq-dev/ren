@@ -615,7 +615,7 @@ describe("pr watch contribution", () => {
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
       expect(ref).toHaveBeenCalledWith("t1");
       expect(send).toHaveBeenCalledWith(expect.stringContaining("acme/app"), {
-        activeTurnBehavior: "queue",
+        activeTurnBehavior: "steer",
         messageId: "pr-watch:pw_unsent:1",
       });
       await dispose?.();

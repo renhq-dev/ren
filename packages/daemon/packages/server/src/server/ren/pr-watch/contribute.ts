@@ -95,7 +95,7 @@ export function createPrWatch(host: PrWatchHost): PrWatch {
       run: defaultRunner,
       isThreadActive: (threadId) => host.isThreadActive(threadId),
       send: async (agentId, text, messageId) => {
-        await server.ren.agents.ref(agentId).send(text, { activeTurnBehavior: "queue", messageId });
+        await server.ren.agents.ref(agentId).send(text, { activeTurnBehavior: "steer", messageId });
       },
     });
     const stop = async (watchId: string, pr: string | null) => {

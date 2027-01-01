@@ -32,6 +32,24 @@ export function predictionActionForKey(
   return null;
 }
 
+export function isPersistentThinking(
+  thread:
+    | {
+        thinkingOptionId?: string | null | undefined;
+        effectiveThinkingOptionId?: string | null | undefined;
+        runtimeInfo?: { thinkingOptionId?: string | null | undefined } | null | undefined;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!thread) return false;
+  const reasoning =
+    thread.runtimeInfo?.thinkingOptionId ??
+    thread.effectiveThinkingOptionId ??
+    thread.thinkingOptionId;
+  return reasoning?.trim().toLowerCase() === "persistent";
+}
+
 export function submitModeForKey(
   event: ComposerKeyEvent,
   {

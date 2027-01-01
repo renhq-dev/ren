@@ -8592,6 +8592,10 @@ export class Session {
       // An agent's message never reads as a person's, and no client names its own author.
       const author = msg.sourceAgentId ? undefined : this.accessSession?.promptAuthor();
       const identity = this.promptIdentity(author, msg.sourceAgentId);
+      const isServiceSteer =
+        !msg.sourceAgentId &&
+        requested === "steer" &&
+        identity?.caller?.account.service === true;
       let messageReceipt: AgentMessageReceipt | undefined;
       const enqueue = async () => {
         const receipt = await this.enqueueAgentMessage({
@@ -8604,7 +8608,11 @@ export class Session {
           ...(msg.sourceAgentId
             ? { sender: { agentId: msg.sourceAgentId, serverId: msg.sourceAgentServerId } }
             : {}),
-          activeTurnBehavior: msg.sourceAgentId ? this.agentSenderBehavior(requested) : "queue",
+          activeTurnBehavior: msg.sourceAgentId
+            ? this.agentSenderBehavior(requested)
+            : isServiceSteer
+              ? "steer"
+              : "queue",
           sessionMode: msg.sessionMode,
           providerSwitch: msg.providerSwitch,
         });
@@ -8660,7 +8668,7 @@ export class Session {
           );
         }
       };
-      if (msg.sourceAgentId || requested === "queue") {
+      if (msg.sourceAgentId || requested === "queue" || isServiceSteer) {
         // The queue owns the message until it is delivered, so a retry is answered at once.
         if (messageId)
           await this.messageReceipts.accept({

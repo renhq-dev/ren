@@ -54,7 +54,7 @@ export function createService(host: WorkerHost & PrWatchHost, ren: RenApi, direc
       const message = `Workflow ${label} ${run.status}. ${summary}\nUse workflow_status with runId ${run.id} for the result.`;
       await ren.agents
         .ref(run.originAgentId)
-        .send(message, { activeTurnBehavior: "queue", messageId: wakeMessageId(run.id) });
+        .send(message, { activeTurnBehavior: "steer", messageId: wakeMessageId(run.id) });
       if (!isDisposed()) store.delivered(run.id);
     } catch (error) {
       if (isDisposed()) return;

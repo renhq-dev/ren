@@ -5,6 +5,7 @@ import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { createComposerCardHandlers } from "../../lib/composer/composerCardInteraction";
 import { createComposerDelivery, type DeliveryMode } from "../../lib/composer/composerDelivery";
 import { createComposerDock } from "../../lib/composer/composerDock";
+import { isPersistentThinking } from "../../lib/composer/composerKeys";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import {
   appendDraftText,
@@ -276,7 +277,9 @@ export function Composer(props: ComposerProps) {
     isDraftMode() || isCreating() ? [] : (thread()?.pendingPermissions ?? []),
   );
   const promptPending = createMemo(() => prompts().length > 0);
-  const canQueue = createMemo(() => isRunning() && !promptPending());
+  const canQueue = createMemo(
+    () => isRunning() && !promptPending() && !isPersistentThinking(thread()),
+  );
   const hasAttachments = createMemo(
     () =>
       drafts.images().length > 0 ||
