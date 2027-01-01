@@ -2,54 +2,46 @@ import { flush as flushSync, createEffect, createRoot, createSignal } from "soli
 import { describe, expect, it } from "vitest";
 
 import { createTimelineStatusArrival } from "./timelineEffects";
-import {
-  computeTimelineTail,
-  phaseIsReady,
-  phaseLoadError,
-  phaseRenderedThreadId,
-  reduceTimelinePhase,
-  type TimelinePhase,
-} from "./timelineState";
+import { computeTimelineTail, createTimelinePhase } from "./timelineState";
 
-describe("timelineState reducers", () => {
-  it("keeps leaving, loading, and error states valid across TimelinePhase transitions", () => {
-    let phase: TimelinePhase = { kind: "idle" };
+describe("timelineState", () => {
+  it("holds the ready thread through a switch and a stream error until it is cleared", () => {
+    const { phase, dispose } = createRoot((dispose) => ({ phase: createTimelinePhase(), dispose }));
+    const read = () => {
+      flushSync();
+      return [phase.renderedThreadId(), phase.loading(), phase.ready(), phase.loadError()];
+    };
+    phase.startLeaving();
+    phase.resume();
+    phase.stopLoading();
+    phase.setError("boom");
+    expect(read()).toEqual([null, false, false, null]);
+    expect(phase.leaving()).toBe(false);
 
-    expect(reduceTimelinePhase(phase, { type: "start-leaving" })).toBe(phase);
-    expect(reduceTimelinePhase(phase, { type: "cancel-switching" })).toBe(phase);
-    expect(reduceTimelinePhase(phase, { type: "stop-loading" })).toBe(phase);
-    expect(reduceTimelinePhase(phase, { type: "set-error", error: "boom" })).toBe(phase);
+    phase.startLoading("t1");
+    expect(read()).toEqual(["t1", true, false, null]);
+    phase.stopLoading();
+    expect(read()).toEqual(["t1", false, false, null]);
+    phase.markReady("t1");
+    expect(read()).toEqual(["t1", false, true, null]);
+    phase.markReady("t1");
+    phase.startSwitching();
+    expect(read()).toEqual(["t1", false, true, null]);
+    expect([phase.switching(), phase.leaving()]).toEqual([true, false]);
+    phase.startLeaving();
+    flushSync();
+    expect([phase.switching(), phase.leaving()]).toEqual([true, true]);
+    phase.resume();
+    expect(read()).toEqual(["t1", false, true, null]);
+    expect([phase.switching(), phase.leaving()]).toEqual([false, false]);
 
-    phase = reduceTimelinePhase(phase, { type: "start-loading", threadId: "t1" });
-    expect(phase.kind).toBe("loading");
-    expect(phaseIsReady(phase)).toBe(false);
-    phase = reduceTimelinePhase(phase, { type: "stop-loading" });
-    expect(phase.kind).toBe("pending");
-    expect(phaseIsReady(phase)).toBe(false);
-    expect(phaseRenderedThreadId(phase)).toBe("t1");
-    phase = reduceTimelinePhase(phase, { type: "mark-ready", threadId: "t1" });
-    expect([phase.kind, phaseIsReady(phase), phaseLoadError(phase)]).toEqual(["ready", true, null]);
-    expect(reduceTimelinePhase(phase, { type: "mark-ready", threadId: "t1" })).toBe(phase);
-    phase = reduceTimelinePhase(phase, { type: "start-switching" });
-    expect(phase).toMatchObject({ kind: "switching", leaving: false });
-    expect(phaseIsReady(phase)).toBe(true);
-    phase = reduceTimelinePhase(phase, { type: "start-leaving" });
-    expect(phase).toMatchObject({ kind: "switching", leaving: true });
-    phase = reduceTimelinePhase(phase, { type: "cancel-switching" });
-    expect(phase).toEqual({ kind: "ready", renderedThreadId: "t1" });
-
-    phase = reduceTimelinePhase(phase, { type: "set-error", error: "Lost stream" });
-    expect([phase.kind, phaseIsReady(phase), phaseLoadError(phase)]).toEqual([
-      "error",
-      true,
-      "Lost stream",
-    ]);
-
-    phase = reduceTimelinePhase(phase, { type: "set-error", error: null });
-    expect([phase.kind, phaseIsReady(phase), phaseLoadError(phase)]).toEqual(["ready", true, null]);
-
-    phase = reduceTimelinePhase(phase, { type: "show-thread", threadId: null, error: null });
-    expect(phase).toEqual({ kind: "idle" });
+    phase.setError("Lost stream");
+    expect(read()).toEqual(["t1", false, true, "Lost stream"]);
+    phase.setError(null);
+    expect(read()).toEqual(["t1", false, true, null]);
+    phase.show(null, null);
+    expect(read()).toEqual([null, false, false, null]);
+    dispose();
   });
 
   it("tracks shownThreadId and handoffThreadId reactively in createTimelineStatusArrival", async () => {

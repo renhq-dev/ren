@@ -1,3 +1,4 @@
+import { createMemo, createSignal } from "solid-js";
 import type { RenThreadHandle } from "../daemon/client";
 import type { BottomAnchor } from "../motion/scrollAnchor";
 import type { TimelineCursor, TimelineItem, TimelineRetirement } from "./timeline";
@@ -10,97 +11,79 @@ import {
 } from "./timelineReconcile";
 import { timelineStep, type TimelineTurnFloor } from "./turns";
 
-export type TimelinePhase =
-  | { kind: "idle" }
-  | { kind: "loading" | "pending" | "ready"; renderedThreadId: string }
-  | { kind: "error"; renderedThreadId: string; error: string; wasReady: boolean }
+type TimelinePhase =
+  | { kind: "idle"; threadId: null; error: null }
+  | { kind: "loading"; threadId: string; error: null }
+  | { kind: "pending" | "ready"; threadId: string; error: string | null }
   | {
       kind: "switching";
-      renderedThreadId: string | null;
+      threadId: string | null;
       error: string | null;
-      wasReady: boolean;
+      ready: boolean;
       leaving: boolean;
     };
 
-export type TimelinePhaseEvent =
-  | { type: "show-thread"; threadId: string | null; error: string | null }
-  | { type: "start-loading"; threadId: string }
-  | { type: "stop-loading" }
-  | { type: "mark-ready"; threadId: string }
-  | { type: "start-switching" }
-  | { type: "start-leaving" }
-  | { type: "cancel-switching" }
-  | { type: "set-error"; error: string | null };
+const IDLE: TimelinePhase = { kind: "idle", threadId: null, error: null };
 
-export function phaseRenderedThreadId(phase: TimelinePhase): string | null {
-  return phase.kind === "idle" ? null : phase.renderedThreadId;
+const isReady = (phase: TimelinePhase) =>
+  phase.kind === "switching" ? phase.ready : phase.kind === "ready";
+
+function shown(prev: TimelinePhase, threadId: string | null, error: string | null): TimelinePhase {
+  if (threadId === null) return IDLE;
+  if (prev.kind !== "switching" && prev.threadId === threadId && prev.error === error) return prev;
+  if (prev.kind === "loading" && error === null) return { kind: "loading", threadId, error };
+  return { kind: isReady(prev) ? "ready" : "pending", threadId, error };
 }
 
-export function phaseIsReady(phase: TimelinePhase): boolean {
-  return "wasReady" in phase ? phase.wasReady : phase.kind === "ready";
-}
-
-export function phaseLoadError(phase: TimelinePhase): string | null {
-  return "error" in phase ? phase.error : null;
-}
-
-function showThread(
-  prev: TimelinePhase,
-  renderedThreadId: string | null,
-  error: string | null,
-): TimelinePhase {
-  if (
-    prev.kind !== "switching" &&
-    phaseRenderedThreadId(prev) === renderedThreadId &&
-    phaseLoadError(prev) === error
-  )
-    return prev;
-  if (renderedThreadId === null) return prev.kind === "idle" ? prev : { kind: "idle" };
-  const wasReady = phaseIsReady(prev);
-  if (error !== null) return { kind: "error", renderedThreadId, error, wasReady };
+export function createTimelinePhase() {
+  const [phase, setPhase] = createSignal<TimelinePhase>(IDLE);
+  const stopLoading = (prev: TimelinePhase): TimelinePhase =>
+    prev.kind === "loading" ? { ...prev, kind: "pending" } : prev;
+  const renderedThreadId = createMemo(() => phase().threadId);
+  const loadError = createMemo(() => phase().error);
+  const ready = createMemo(() => isReady(phase()));
+  const loading = createMemo(() => phase().kind === "loading");
+  const switching = createMemo(() => phase().kind === "switching");
+  const leaving = createMemo(() => {
+    const current = phase();
+    return current.kind === "switching" && current.leaving;
+  });
   return {
-    kind: wasReady ? "ready" : prev.kind === "loading" ? "loading" : "pending",
     renderedThreadId,
-  };
-}
-
-export function reduceTimelinePhase(prev: TimelinePhase, event: TimelinePhaseEvent): TimelinePhase {
-  switch (event.type) {
-    case "show-thread":
-      return showThread(prev, event.threadId, event.error);
-    case "start-loading":
-      return { kind: "loading", renderedThreadId: event.threadId };
-    case "stop-loading":
-      return prev.kind === "loading" ? { ...prev, kind: "pending" } : prev;
-    case "mark-ready": {
-      const renderedThreadId = event.threadId;
-      const error = phaseLoadError(prev);
-      if (error !== null && phaseRenderedThreadId(prev) === renderedThreadId)
-        return { kind: "error", renderedThreadId, error, wasReady: true };
-      if (prev.kind === "switching") return { ...prev, wasReady: true };
-      return prev.kind === "ready" && prev.renderedThreadId === renderedThreadId
-        ? prev
-        : { kind: "ready", renderedThreadId };
-    }
-    case "start-switching":
-      return {
+    loadError,
+    ready,
+    loading,
+    switching,
+    leaving,
+    show: (threadId: string | null, error: string | null) =>
+      setPhase((prev) => shown(prev, threadId, error)),
+    startLoading: (threadId: string) => setPhase({ kind: "loading", threadId, error: null }),
+    stopLoading: () => setPhase(stopLoading),
+    markReady: (threadId: string) =>
+      setPhase((prev) => {
+        if (prev.kind === "ready" && prev.threadId === threadId) return prev;
+        const error = prev.threadId === threadId ? prev.error : null;
+        if (prev.kind === "switching" && error === null) return { ...prev, ready: true };
+        return { kind: "ready", threadId, error };
+      }),
+    startSwitching: () =>
+      setPhase((prev) => ({
+        ...prev,
         kind: "switching",
+        ready: isReady(prev),
         leaving: false,
-        renderedThreadId: phaseRenderedThreadId(prev),
-        wasReady: phaseIsReady(prev),
-        error: phaseLoadError(prev),
-      };
-    case "start-leaving":
-      return prev.kind === "switching" ? { ...prev, leaving: true } : prev;
-    case "cancel-switching":
-      return prev.kind === "switching" ? showThread(prev, prev.renderedThreadId, prev.error) : prev;
-    case "set-error":
-      return prev.kind === "switching"
-        ? { ...prev, error: event.error }
-        : showThread(prev, phaseRenderedThreadId(prev), event.error);
-    default:
-      return event satisfies never;
-  }
+      })),
+    startLeaving: () =>
+      setPhase((prev) => (prev.kind === "switching" ? { ...prev, leaving: true } : prev)),
+    resume: () =>
+      setPhase((prev) =>
+        prev.kind === "switching" ? shown(prev, prev.threadId, prev.error) : stopLoading(prev),
+      ),
+    setError: (error: string | null) =>
+      setPhase((prev) =>
+        prev.kind === "switching" ? { ...prev, error } : shown(prev, prev.threadId, error),
+      ),
+  };
 }
 
 export type OlderPageState =
