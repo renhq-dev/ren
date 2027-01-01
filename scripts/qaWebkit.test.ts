@@ -571,6 +571,21 @@ describe("qa-webkit CLS rounding and budget evaluation", () => {
         message: "CLS 0.05004 exceeded --max-cls budget 0.05",
       },
     });
+    expect(evaluateClsBudget("desktop", 0, undefined, false)).toEqual({
+      cls: 0,
+      error: null,
+    });
+    expect(evaluateClsBudget("desktop", 0, 0.05, false)).toEqual({
+      cls: 0,
+      error: {
+        viewport: "desktop",
+        kind: "cls-unsupported",
+        cls: 0,
+        maxCls: 0.05,
+        message:
+          "--max-cls budget 0.05 requires layout-shift API support, which this browser lacks",
+      },
+    });
   });
 });
 

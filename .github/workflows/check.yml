@@ -42,6 +42,7 @@ jobs:
     outputs:
       daemon: ${{ steps.changes.outputs.daemon }}
       gallery: ${{ steps.changes.outputs.gallery }}
+      timeline_qa: ${{ steps.changes.outputs.timeline_qa }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +80,10 @@ jobs:
             vite.config.ts tsconfig.json package.json pnpm-lock.yaml pnpm-workspace.yaml \
             .github/actions .github/workflows/check.yml; then
             echo "gallery=true" >> "$GITHUB_OUTPUT"
+            echo "timeline_qa=true" >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet --no-renames "$range" -- \
+            scripts/qa-webkit.mjs scripts/qa-cli.ts scripts/qa-scenarios scripts/sandbox; then
+            echo "timeline_qa=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: ./.github/actions/setup
 
@@ -169,6 +174,30 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: pnpm run a11y -- --built --concurrency 2
+
+  timeline-qa:
+    needs: [build-daemon, verify]
+    if: needs.build-daemon.outputs.timeline_qa == 'true'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: web
+          path: dist
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright-core install webkit
+      - run: |
+          for scenario in timeline-scroll-and-stream thread-switch-stability timeline-preload tool-stream-stability; do
+            pnpm run qa:webkit -- --scenario "$scenario" --built --viewports desktop,phone
+          done
 
   pack:
     needs: verify
