@@ -10,6 +10,7 @@ import {
   AgentProviderSwitchError,
   DaemonConnectionError,
   DaemonRpcError,
+  ProjectRemoveBlockedError,
   type AgentMessageReceipt,
   type DaemonClient,
   type SendMessageOptions,
@@ -263,6 +264,10 @@ export function isUnsupportedDaemonRequest(err: unknown): boolean {
     err instanceof DaemonRpcError &&
     (err.code === "unknown_schema" || err.code === "invalid_message")
   );
+}
+
+export function blockedWorktrees(err: unknown) {
+  return err instanceof ProjectRemoveBlockedError && err.blocked.length ? err.blocked : null;
 }
 
 export function isAgentProviderSwitchError(err: unknown): err is AgentProviderSwitchError {

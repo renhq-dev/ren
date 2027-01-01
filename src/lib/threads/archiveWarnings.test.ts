@@ -1,3 +1,4 @@
+import { ProjectRemoveBlockedError } from "@ren/client/internal/daemon-client";
 import type { RenArchiveWarning } from "@ren/client";
 import { describe, expect, it, vi } from "vitest";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
@@ -193,7 +194,9 @@ describe("archiveWorktreeSafely", () => {
 
 describe("removeProjectSafely", () => {
   const blockedError = () =>
-    Object.assign(new Error("Project removal blocked"), {
+    new ProjectRemoveBlockedError("Project removal blocked", {
+      projectId: "ren",
+      removedWorkspaceIds: [],
       blocked: [
         { workspaceId: "ws-a", warnings: [DIRTY] },
         {
@@ -254,7 +257,7 @@ describe("removeProjectSafely", () => {
     expect(remove.mock.calls).toEqual([[{ force: false }]]);
 
     const failing = vi.fn(async () => {
-      throw new Error("Host is offline.");
+      throw Object.assign(new Error("Host is offline."), { blocked: ["unrelated"] });
     });
     await expect(
       removeProjectSafely({

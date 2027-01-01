@@ -1,3 +1,4 @@
+import { blockedWorktrees } from "../daemon/client";
 import type { RenArchiveWarning, RenWorkspace, RenWorkspaceArchiveResult } from "@ren/client";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -194,12 +195,6 @@ export async function archiveWorktreeSafely(input: {
     });
   }
   return "archived";
-}
-
-function blockedWorktrees(err: unknown): readonly BlockedWorktree[] | null {
-  if (!err || typeof err !== "object") return null;
-  const blocked = (err as { blocked?: unknown }).blocked;
-  return Array.isArray(blocked) && blocked.length > 0 ? (blocked as BlockedWorktree[]) : null;
 }
 
 export function runningThreadArchiveRequest(input: {

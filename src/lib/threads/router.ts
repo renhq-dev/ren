@@ -1,3 +1,4 @@
+import { asRecord } from "@ren/protocol/ren/records";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { isPhoneViewport, isStandaloneApp } from "../platform/media";
 
@@ -24,7 +25,7 @@ export function buildThreadUrl(location: UrlParts, threadId: string | null): str
 }
 
 function isDraftHistoryState(state: unknown): boolean {
-  return (state as { renView?: unknown } | null)?.renView === DRAFT_HISTORY_STATE.renView;
+  return asRecord(state)?.renView === DRAFT_HISTORY_STATE.renView;
 }
 
 export function planHistorySync(
