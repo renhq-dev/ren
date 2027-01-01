@@ -5,22 +5,22 @@ import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import {
-  buildAllowedDevHosts,
+  buildAllowedHosts,
   DEFAULT_DAEMON_URL,
   isAllowedHost,
   isCompressibleContentType,
   parseDaemonTarget,
   resolveDaemonUrl,
   resolveServerMode,
-} from "./devServer.ts";
-import {
+  IMAGE_MIME,
   hasAllowedOrigin,
   matchOriginFormPath,
   parseOriginFormUrl,
   sendCompressed,
 } from "./httpUtils.ts";
-import { canonicalPath, field, formatHost, parsePort, resolveStateDir } from "./layout.ts";
-import { isInsideDir } from "./localMediaRoutes.ts";
+import { canonicalPath, formatHost, parsePort, resolveStateDir } from "./layout.ts";
+import { field } from "./json.ts";
+import { isInsideDir } from "./fsAtomic.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
 
 const DOCUMENT_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
@@ -33,12 +33,7 @@ const STATIC_MIME: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".webmanifest": "application/manifest+json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
+  ...IMAGE_MIME,
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
   ".woff": "font/woff",
@@ -168,7 +163,7 @@ export function createRenServer(options: RenServerOptions = {}): {
   const appRoot = canonicalPath(options.appDir ?? path.join(stateDir, "app"));
   const daemonTarget = parseDaemonTarget(options.daemonUrl ?? DEFAULT_DAEMON_URL);
   const allowedHosts =
-    options.allowedHosts ?? buildAllowedDevHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
+    options.allowedHosts ?? buildAllowedHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
   const localRoutes = createLocalRoutes({ ...options, stateDir, appDir: appRoot });
 
   const serveStatic = async (req: http.IncomingMessage, res: http.ServerResponse) => {

@@ -7,19 +7,14 @@ import type http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
-import { hasAllowedOrigin } from "./server/httpUtils.ts";
+import { buildAllowedHosts, hasAllowedOrigin, resolveDaemonUrl } from "./server/httpUtils.ts";
 import { createLocalRoutes } from "./server/localRoutes.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
 import { createCatalogPlugin } from "./scripts/i18n/catalogs.mjs";
 import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
-import {
-  buildAllowedDevHosts,
-  isOptimizedDepModuleId,
-  resolveDaemonUrl,
-  resolveDevServerMode,
-} from "./server/devServer.ts";
+import { isOptimizedDepModuleId, resolveDevServerMode } from "./server/devServer.ts";
 
-const ALLOWED_DEV_HOSTS = buildAllowedDevHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
+const ALLOWED_DEV_HOSTS = buildAllowedHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
 const REN_VERSION = (
   JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "package.json"), "utf8")) as {
     version: string;

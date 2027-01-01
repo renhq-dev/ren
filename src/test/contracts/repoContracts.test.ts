@@ -46,7 +46,8 @@ const EDGE_ROUTE_REGEX_RE =
 const SERVER_EDGE_ROUTE_FILES = [
   "server/localRoutes.ts",
   "server/localMediaRoutes.ts",
-  "server/service.ts",
+  "server/probe.ts",
+  "server/hostRuntime.ts",
   "server/update.ts",
 ] as const;
 const MAIN_ENTRY_FILE = "src/index.tsx";

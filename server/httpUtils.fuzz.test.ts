@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EDGE_ERROR_CODE_HEADER } from "../src/lib/platform/edgeContract.ts";
 import {
-  buildAllowedDevHosts,
+  buildAllowedHosts,
   forwardedScheme,
   isAllowedHost,
   isAllowedSameOrigin,
@@ -11,8 +11,6 @@ import {
   isLoopbackHostHeader,
   isStrictSameOrigin,
   selectContentEncoding,
-} from "./devServer.ts";
-import {
   createRouteDispatcher,
   hasAllowedOrigin,
   hasStrictOrigin,
@@ -155,7 +153,7 @@ describe("host, origin, loopback, and forwarding adversarial boundary checks", (
       expect(isLoopbackHostHeader(host), `loopback host ${host}`).toBe(true);
     }
 
-    const allowed = buildAllowedDevHosts("devbox.local");
+    const allowed = buildAllowedHosts("devbox.local");
     for (const host of [
       undefined,
       "",

@@ -1,39 +1,28 @@
+import { bundleId, matchesBundle, probeBundle } from "./probe.ts";
 import { hostRelease } from "./hostRuntime.ts";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { isLoopbackHost } from "../src/lib/platform/devServer.ts";
 import { EDGE_ROUTES, type HostUpdateAction } from "../src/lib/platform/edgeContract.ts";
 import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
+import { bin, run, seconds, waitFor } from "./process.ts";
 import {
-  bin,
   canonicalPath,
   checkOwner,
   CliError,
   daemonRelease,
-  daemonStatus,
-  field,
-  isDaemonOutdated,
   PACKAGE_NAME,
-  probe,
-  readJsonFile,
   readVersion,
   release,
-  run,
-  seconds,
   SERVICE_LABEL,
   stateDirOf,
   type Env,
   type CliContext,
 } from "./layout.ts";
-import {
-  guardInstallation,
-  installHint,
-  serviceRuns,
-  kickstartService,
-  restartDaemonKeepingTerminals,
-  servicePaths,
-  waitFor,
-} from "./service.ts";
+import { daemonStatus, isDaemonOutdated, restartDaemonKeepingTerminals } from "./daemonControl.ts";
+import { field, parseJson, readJsonFileSync } from "./json.ts";
+import { guardInstallation, installHint, serviceRuns, servicePaths } from "./installation.ts";
+import { kickstartService } from "./launchd.ts";
 
 type UpdateContext = Omit<CliContext, "platform">;
 
@@ -143,24 +132,10 @@ async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
   out(`update: ${PACKAGE_NAME} ${from} → ${layout.version}`);
   const childEnv: Env = { ...env, REN_STATE_DIR: paths.stateDir };
   if (serviceRuns(paths, layout.entry)) {
-    const bundleId = layout.appSource
-      ? field(readJsonFile(path.join(layout.appSource, "manifest.json")), "bundleId")
-      : "";
+    const expected = layout.appSource ? bundleId(layout.appSource) : "";
     const serving = async () => {
-      const result = await probe(
-        `${paths.server}${EDGE_ROUTES.bundleManifest.path}`,
-        "application/json",
-        {
-          fetcher: ctx.fetch,
-        },
-      );
-      if (result === null) return false;
-      try {
-        const parsed: unknown = JSON.parse(result.body);
-        return asRecord(parsed)?.bundleId === bundleId;
-      } catch {
-        return false;
-      }
+      const manifest = await probeBundle(paths.server, ctx.fetch);
+      return manifest !== null && matchesBundle(parseJson(manifest.body), expected);
     };
     if (await waitFor(serving, seconds(env, "UPDATE_RELAUNCH_SECONDS", 15))) {
       out(`update: ${SERVICE_LABEL} relaunched on ${PACKAGE_NAME} ${layout.version}`);
@@ -272,7 +247,7 @@ async function serviceUpdate(
   const server =
     ctx.layout.mode === "managed"
       ? ctx.env.REN_SERVICE_URL ||
-        field(readJsonFile(path.join(paths.stateDir, "owner.json")), "serviceUrl") ||
+        field(readJsonFileSync(path.join(paths.stateDir, "owner.json")), "serviceUrl") ||
         fail("Start the managed host service first.")
       : paths.server;
   const url = new URL(EDGE_ROUTES.hostUpdateStatus.path, server);

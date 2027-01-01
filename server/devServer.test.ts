@@ -3,20 +3,20 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  buildAllowedDevHosts,
+  buildAllowedHosts,
   forwardedScheme,
   isAllowedHost,
   isAllowedSameOrigin,
   isCompressibleContentType,
-  isOptimizedDepModuleId,
   isStrictSameOrigin,
   parseDaemonTarget,
   resolveDaemonUrl,
-  resolveDevServerMode,
   resolveServerMode,
   selectContentEncoding,
-} from "./devServer.ts";
-import { matchOriginFormPath, parseOriginFormUrl } from "./httpUtils.ts";
+  matchOriginFormPath,
+  parseOriginFormUrl,
+} from "./httpUtils.ts";
+import { isOptimizedDepModuleId, resolveDevServerMode } from "./devServer.ts";
 import { formatHost, parsePort, reachableHost, resolveStateDir, stateDirOf } from "./layout.ts";
 
 describe("selectContentEncoding", () => {
@@ -94,27 +94,27 @@ describe("isOptimizedDepModuleId", () => {
   });
 });
 
-describe("buildAllowedDevHosts", () => {
+describe("buildAllowedHosts", () => {
   it("allows Tailscale, mDNS .local, and the machine short hostname", () => {
-    expect(buildAllowedDevHosts("Dev-MacBook-Pro.local")).toEqual([
+    expect(buildAllowedHosts("Dev-MacBook-Pro.local")).toEqual([
       ".ts.net",
       ".local",
       "dev-macbook-pro",
     ]);
-    expect(buildAllowedDevHosts("mybox")).toEqual([".ts.net", ".local", "mybox"]);
-    expect(buildAllowedDevHosts("box.corp.example.com")).toEqual([".ts.net", ".local"]);
+    expect(buildAllowedHosts("mybox")).toEqual([".ts.net", ".local", "mybox"]);
+    expect(buildAllowedHosts("box.corp.example.com")).toEqual([".ts.net", ".local"]);
   });
 
   it("adds trimmed REN_ALLOWED_HOSTS entries and skips empty or repeated ones", () => {
-    expect(buildAllowedDevHosts("mybox", " Ren.Example.com , ,.corp.internal,mybox,")).toEqual([
+    expect(buildAllowedHosts("mybox", " Ren.Example.com , ,.corp.internal,mybox,")).toEqual([
       ".ts.net",
       ".local",
       "mybox",
       "ren.example.com",
       ".corp.internal",
     ]);
-    expect(buildAllowedDevHosts("mybox", "")).toEqual([".ts.net", ".local", "mybox"]);
-    const allowed = buildAllowedDevHosts("mybox", "ren.example.com,.corp.internal");
+    expect(buildAllowedHosts("mybox", "")).toEqual([".ts.net", ".local", "mybox"]);
+    const allowed = buildAllowedHosts("mybox", "ren.example.com,.corp.internal");
     expect(isAllowedHost("ren.example.com:5173", allowed)).toBe(true);
     expect(isAllowedHost("box.corp.internal", allowed)).toBe(true);
     expect(isAllowedHost("evil.example.com", allowed)).toBe(false);
@@ -197,7 +197,7 @@ describe("isAllowedSameOrigin", () => {
 
 describe("isAllowedHost", () => {
   it("allows loopback, IP literals, and configured hostnames while rejecting arbitrary Host headers", () => {
-    const allowed = buildAllowedDevHosts("dev-mac.local");
+    const allowed = buildAllowedHosts("dev-mac.local");
     expect(isAllowedHost("localhost:5173", allowed)).toBe(true);
     expect(isAllowedHost("sub.localhost:5173", allowed)).toBe(true);
     expect(isAllowedHost("127.0.0.1:5173", allowed)).toBe(true);

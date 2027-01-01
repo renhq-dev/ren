@@ -5,7 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseRemoteAccessStatus } from "../src/lib/platform/remoteAccess.ts";
 import { CliError, DEFAULT_SERVICE_URL, SERVICE_LABEL } from "./layout.ts";
 import { describeTailscale, findAdminUrl, hasCompleteAdminUrl } from "./remoteAccess.ts";
-import { parseDaemonPort, serverUp, servicePaths } from "./service.ts";
+import { parseDaemonPort } from "./daemonControl.ts";
+import { serverUp } from "./probe.ts";
+import { servicePaths } from "./installation.ts";
 
 const VALID_STATES = new Set(["missing", "stopped", "no_https", "ready", "active", "conflict"]);
 const VALID_EXPOSURES = new Set(["none", "tailnet", "public"]);

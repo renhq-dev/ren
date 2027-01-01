@@ -6,12 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EDGE_ERROR_CODE_HEADER } from "../src/lib/platform/edgeContract.ts";
 import { VISUAL_CSP } from "../src/lib/visuals/visualBridge.ts";
 import { createRouteDispatcher } from "./httpUtils.ts";
-import {
-  createLocalMediaRoutes,
-  isInsideDir,
-  parseByteRange,
-  type LocalOpener,
-} from "./localMediaRoutes.ts";
+import { createLocalMediaRoutes, parseByteRange, type LocalOpener } from "./localMediaRoutes.ts";
+import { isInsideDir } from "./fsAtomic.ts";
 import { httpRequest } from "./test/rawHttp.ts";
 
 const BLOCKED_EXTENSIONS = [

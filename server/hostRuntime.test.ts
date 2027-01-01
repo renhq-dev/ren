@@ -10,17 +10,14 @@ import {
   activateRuntime,
   managedEnvironment,
   RecoveryRequired,
+  runtimeHealthy,
   unpackRuntime,
   verifyManifest,
 } from "./hostRuntime.ts";
-import {
-  checkOwner,
-  readJsonFile,
-  resolveLayout,
-  runtimeDirectory,
-  type CliContext,
-} from "./layout.ts";
-import { claimOwner, runService } from "./service.ts";
+import { checkOwner, resolveLayout, runtimeDirectory, type CliContext } from "./layout.ts";
+import { readJsonFileSync } from "./json.ts";
+import { claimOwner } from "./installation.ts";
+import { runService } from "./service.ts";
 import { runUpdate } from "./update.ts";
 
 let home: string;
@@ -104,7 +101,9 @@ it("installs from a tarball directory once, tracks current across versions and k
   const unit = path.join(home, ".config/systemd/user/ren-host.service");
   expect(await fsp.readFile(unit, "utf8")).toContain(`"${dir}/current/ren" up`);
   expect(await fsp.readlink(path.join(dir, "current"))).toBe("1.0.0");
-  expect(readJsonFile(path.join(state, "owner.json"))).toMatchObject({
+  const owner = path.join(state, "owner.json");
+  expect((await fsp.stat(owner)).mode & 0o777).toBe(0o600);
+  expect(readJsonFileSync(owner)).toMatchObject({
     kind: "managed",
     root: dir,
   });
@@ -186,6 +185,38 @@ it.each(["checkout", "npm"])("refuses to claim %s state during bootstrap", async
   await write(state, "owner.json", JSON.stringify({ kind, root: home }));
   await expect(runService("install", ctx)).rejects.toThrow(/belongs to/);
   await expect(fsp.stat(dir)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("requires the running managed host to serve the installed bundle and app version", async () => {
+  const { layout, env } = ctx;
+  await write(
+    layout.root,
+    "libexec/node",
+    `#!/bin/sh
+echo '{"localDaemon":"running","daemonVersion":"0.1.0","renBuild":"abcdef012345"}'
+`,
+  );
+  const local = "http://127.0.0.1:12345";
+  const bundle = {
+    bundleId: layout.version,
+    appVersion: layout.version,
+    builtAt: "today",
+    minNativeApi: 1,
+  };
+  const check = (manifest: unknown) => {
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(url === local + "/api/daemon" ? { address: "127.0.0.1:12346" } : manifest),
+    );
+    return runtimeHealthy(layout, env, local);
+  };
+  try {
+    expect(await check({ bundleId: layout.version })).toBe(false);
+    expect(await check({ ...bundle, appVersion: "2.0.0" })).toBe(false);
+    expect(await check({ ...bundle, bundleId: "stale" })).toBe(false);
+    expect(await check(bundle)).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it("routes even a forced managed update through the local service and never npm", async () => {

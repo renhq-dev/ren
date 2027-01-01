@@ -6,21 +6,20 @@ import type {
   RemoteAccessStatus,
   TailscaleAccess,
 } from "../src/lib/platform/remoteAccess.ts";
-import { isRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
+import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
+import { bin, run, seconds, TIMED_OUT } from "./process.ts";
 import {
-  bin,
   CLI_ENTRY,
   CliError,
   DEFAULT_SERVICE_URL,
   parsePort,
   resolveLayout,
-  run,
-  seconds,
-  TIMED_OUT,
   type Env,
   type Layout,
 } from "./layout.ts";
-import { installHint, runService, servicePaths } from "./service.ts";
+import { parseJson } from "./json.ts";
+import { installHint, servicePaths } from "./installation.ts";
+import { runLaunchdService } from "./launchd.ts";
 
 const MAC_APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 const MAX_ERROR_CHARS = 400;
@@ -83,15 +82,6 @@ function disableArgs(servePort: number): string[] {
   return ["serve", `--https=${servePort}`, "off"];
 }
 
-const parseJson = (text: string): Record<string, unknown> | null => {
-  try {
-    const value: unknown = JSON.parse(text);
-    return isRecord(value) ? value : null;
-  } catch {
-    return null;
-  }
-};
-
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value.trim() : null;
 
@@ -123,7 +113,7 @@ const DEFAULT_PORTS: Partial<Record<string, number>> = {
   "https+insecure:": 443,
 };
 
-const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
+const record = (value: unknown): Record<string, unknown> => asRecord(value) ?? {};
 
 function readSections(
   config: Record<string, unknown>,
@@ -185,7 +175,7 @@ function mayReachPort(target: string, port: number): boolean {
 }
 
 function parseServeConfig(output: string): Record<string, unknown> | null {
-  return output.trim() === "null" ? {} : parseJson(output);
+  return output.trim() === "null" ? {} : asRecord(parseJson(output));
 }
 
 export function describeTailscale(input: {
@@ -203,7 +193,7 @@ export function describeTailscale(input: {
     conflict: null,
     exposure: "none" as const,
   };
-  const status = parseJson(input.status);
+  const status = asRecord(parseJson(input.status));
   if (status?.BackendState !== "Running") {
     return { ...base, state: "stopped", signedOut: status?.BackendState === "NeedsLogin" };
   }
@@ -414,7 +404,7 @@ export function createRemoteAccess(options: RemoteAccessOptions) {
     let error: string | null = null;
     if (canInstallService()) {
       try {
-        await runService("install", {
+        await runLaunchdService("install", {
           layout: readLayout(),
           env: { ...env, PORT: String(port) },
           platform,

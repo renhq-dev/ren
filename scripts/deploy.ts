@@ -3,8 +3,9 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { canonicalPath, field, readJsonFile, resolveLayout, stateDirOf } from "../server/layout.ts";
-import { guardInstallation } from "../server/service.ts";
+import { canonicalPath, resolveLayout, stateDirOf } from "../server/layout.ts";
+import { field, readJsonFileSync } from "../server/json.ts";
+import { guardInstallation } from "../server/installation.ts";
 import { syncApp } from "../server/up.ts";
 import { watchCommands } from "./command-group.ts";
 import { bin, reportResults, runPlan } from "./run-parallel.mjs";
@@ -95,7 +96,7 @@ async function resolveDeployLayout(
   const localLayout = resolveLayout(path.join(cwd, "server/cli.ts"), env);
   const ownerFile = path.join(stateDir, "owner.json");
   if (!existsSync(ownerFile)) return localLayout;
-  const owner = readJsonFile(ownerFile);
+  const owner = readJsonFileSync(ownerFile);
   const kind = field(owner, "kind");
   const ownerRoot = field(owner, "root").trim();
   if (kind !== "checkout" || !ownerRoot || canonicalPath(ownerRoot) === canonicalPath(cwd)) {

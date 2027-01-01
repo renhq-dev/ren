@@ -7,7 +7,7 @@ import path from "node:path";
 import config from "../src-tauri/tauri.conf.json" with { type: "json" };
 import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
 import { WorkerTargetSchema } from "../packages/daemon/packages/protocol/src/ren/host-update.ts";
-import { parseBundleManifest } from "../src/lib/platform/bundleManifest.ts";
+import { installedBundle, matchesBundle, probe, probeBundle } from "./probe.ts";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import { isNewerVersion, readReleaseVersion } from "../src/lib/platform/releaseCheck.ts";
 import {
@@ -15,21 +15,17 @@ import {
   checkOwner,
   CliError,
   daemonRelease,
-  daemonStatus,
-  field,
-  isDaemonOutdated,
-  probe,
-  readJsonFile,
   resolveLayout,
-  run,
   runtimeDirectory,
   type CliContext,
-  sleep,
   stateDirOf,
   tryRealpath,
   type Env,
   type Layout,
 } from "./layout.ts";
+import { daemonStatus, isDaemonOutdated } from "./daemonControl.ts";
+import { field } from "./json.ts";
+import { run, sleep } from "./process.ts";
 
 const releases = "https://github.com/renhq-dev/ren/releases";
 const platform = `${process.platform}-${process.arch}`;
@@ -130,7 +126,7 @@ export async function hostRelease(target?: string, fetcher = fetch) {
 
 function runtime(root: string, version: string) {
   const layout = resolveLayout(path.join(root, "bin/ren.mjs"), {});
-  const bundle = parseBundleManifest(readJsonFile(path.join(root, "dist/manifest.json")));
+  const bundle = installedBundle(root);
   const daemon = daemonRelease(layout);
   if (
     layout.mode !== "managed" ||
@@ -281,13 +277,11 @@ function schemaFloors(home: string) {
 export async function runtimeHealthy(layout: Layout, env: Env, local: string) {
   const [daemon, manifest] = await Promise.all([
     probe(local + EDGE_ROUTES.daemon.path, "application/json"),
-    probe(local + EDGE_ROUTES.bundleManifest.path, "application/json"),
+    probeBundle(local),
   ]);
   if (!daemon || !manifest || !field(JSON.parse(daemon.body), "address")) return false;
   const expected = runtime(layout.root, layout.version);
-  const bundle = parseBundleManifest(JSON.parse(manifest.body));
-  if (bundle?.bundleId !== expected.bundle.bundleId || bundle.appVersion !== layout.version)
-    return false;
+  if (!matchesBundle(JSON.parse(manifest.body), expected.bundle)) return false;
   const status = await daemonStatus(layout, env, path.join(stateDirOf(env), "daemon"), 5000);
   return status.state === "running" && !isDaemonOutdated(status, daemonRelease(layout));
 }

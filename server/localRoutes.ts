@@ -17,8 +17,10 @@ import {
 } from "../src/lib/voice/voiceConfig.ts";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
 import { parseRemoteAccessAction } from "../src/lib/platform/remoteAccess.ts";
-import { DEFAULT_DAEMON_URL, formatDaemonAddress, isAllowedHost } from "./devServer.ts";
 import {
+  DEFAULT_DAEMON_URL,
+  formatDaemonAddress,
+  isAllowedHost,
   abortOnClose,
   createRouteDispatcher,
   hasStrictOrigin,
@@ -38,7 +40,8 @@ import { createLocalMediaRoutes, macOpener, type LocalOpener } from "./localMedi
 import { canonicalPath, CliError, isPackageInstall, resolveStateDir } from "./layout.ts";
 import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts";
 import { createRemoteAccess } from "./remoteAccess.ts";
-import { spawnDetachedServiceRestart } from "./service.ts";
+import { readJsonFile } from "./json.ts";
+import { spawnDetachedServiceRestart } from "./launchd.ts";
 import { createVoiceLive, isVoiceLivePath, type ConnectUpstream } from "./voiceLive.ts";
 import { createVoiceService } from "./voiceService.ts";
 
@@ -61,14 +64,6 @@ export interface LocalRoutesOptions {
   platform?: NodeJS.Platform;
   hostUpdate?: HostUpdate;
   restartService?: () => void | Promise<void>;
-}
-
-async function readJsonFile<T>(file: string, parse: (raw: unknown) => T, fallback: T): Promise<T> {
-  try {
-    return parse(JSON.parse(await fsp.readFile(file, "utf8")));
-  } catch {
-    return fallback;
-  }
 }
 
 export function createLocalRoutes(options: LocalRoutesOptions = {}): {
@@ -109,7 +104,7 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
 
   const readBundleManifest = async (): Promise<BundleManifest | null> =>
     options.bundleManifest ??
-    readJsonFile(path.join(appDir, BUNDLE_MANIFEST_FILE), parseBundleManifest, null);
+    parseBundleManifest(await readJsonFile(path.join(appDir, BUNDLE_MANIFEST_FILE)));
 
   const voice = createVoiceService({
     file: path.join(stateDir, "voice.json"),

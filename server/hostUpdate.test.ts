@@ -12,7 +12,7 @@ import {
   recordActivationFailure,
   type HostUpdate,
 } from "./hostUpdate.ts";
-import { claimOwner } from "./service.ts";
+import { claimOwner } from "./installation.ts";
 import { SERVICE_LABEL, type Layout } from "./layout.ts";
 import { createLocalRoutes } from "./localRoutes.ts";
 import { createReleaseChecker } from "./releaseCheck.ts";
@@ -124,6 +124,7 @@ it("allows cancellation until the final fenced assessment completes", async () =
 
 it("resumes a pinned release, rechecks under the fence and waits for verified relaunch", async () => {
   await updates.act({ action: "when-idle", targetVersion: "2.0.0" });
+  expect((await fsp.stat(pending)).mode & 0o777).toBe(0o600);
   await updates.poll();
   expect(work).toHaveBeenCalledWith(target);
   expect(install).not.toHaveBeenCalled();

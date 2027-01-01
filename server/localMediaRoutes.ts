@@ -11,6 +11,7 @@ import {
 } from "../src/lib/platform/edgeContract.ts";
 import { injectVisualBridge, VISUAL_CSP } from "../src/lib/visuals/visualBridge.ts";
 import {
+  IMAGE_MIME,
   sameOriginRead,
   sendCompressed,
   sendJson,
@@ -18,19 +19,15 @@ import {
   strictJsonMutation,
   type EdgeRoute,
 } from "./httpUtils.ts";
+import { isInsideDir } from "./fsAtomic.ts";
 
 const TOKEN_RE = /^[0-9a-f-]{8,64}$/i;
 const MAX_OPEN_BODY_BYTES = 8192;
 
-const IMAGE_MIME: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
+const LOCAL_IMAGE_MIME: Record<string, string> = {
+  ...IMAGE_MIME,
   ".avif": "image/avif",
   ".bmp": "image/bmp",
-  ".svg": "image/svg+xml",
 };
 
 const VIDEO_MIME: Record<string, string> = {
@@ -85,10 +82,6 @@ export const macOpener: LocalOpener = (args) =>
     );
   });
 
-export function isInsideDir(target: string, root: string): boolean {
-  return target.startsWith(root + path.sep);
-}
-
 function parseRangeSpec(spec: string, size: number): RangeSpec {
   const match = /^(\d*)-(\d*)$/.exec(spec.trim());
   if (!match || (!match[1] && !match[2])) return "invalid";
@@ -119,7 +112,7 @@ export function parseByteRange(header: string | undefined, size: number): ByteRa
   return specs.length === 1 && typeof first === "object" ? first : null;
 }
 
-const imageMime = (file: string) => IMAGE_MIME[path.extname(file).toLowerCase()];
+const imageMime = (file: string) => LOCAL_IMAGE_MIME[path.extname(file).toLowerCase()];
 const videoMime = (file: string) => VIDEO_MIME[path.extname(file).toLowerCase()];
 
 function failVideo(res: http.ServerResponse): void {

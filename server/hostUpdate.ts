@@ -21,8 +21,10 @@ import {
   readReleaseVersion,
   type ReleaseCheck,
 } from "../src/lib/platform/releaseCheck.ts";
-import { writeAtomic } from "./fsAtomic.ts";
-import { CliError, field, readJsonFile } from "./layout.ts";
+import { createSerialQueue } from "./serialQueue.ts";
+import { writeAtomic, writeJsonAtomic } from "./fsAtomic.ts";
+import { CliError } from "./layout.ts";
+import { field, readJsonFileSync } from "./json.ts";
 
 type Request = EdgeJsonRouteMap["hostUpdateAction"]["body"];
 
@@ -43,7 +45,7 @@ export async function daemonWork(
   target?: WorkerTarget,
 ): Promise<BlockingWork> {
   const { createHostClient } = await import("@ren/client/node");
-  const ownerEndpoint = field(readJsonFile(path.join(daemonHome, "ren.pid")), "ownerEndpoint");
+  const ownerEndpoint = field(readJsonFileSync(path.join(daemonHome, "ren.pid")), "ownerEndpoint");
   const client = createHostClient(ownerEndpoint || daemonUrl, {
     clientId: `host-update-${randomUUID()}`,
     connectTimeoutMs: 3000,
@@ -70,7 +72,7 @@ interface HostOptions {
 }
 
 function readPending(file: string): PendingUpdate | null {
-  const raw = readJsonFile(file);
+  const raw = readJsonFileSync(file);
   if (!isRecord(raw)) return null;
   const { mode, requestedAt, state, lastError } = raw;
   const targetVersion = readReleaseVersion(raw.targetVersion);
@@ -99,7 +101,7 @@ export async function recordActivationFailure(stateDir: string, error: unknown) 
   const request = readPending(file);
   if (request?.state !== "applying") return;
   await fsp.rm(path.join(stateDir, "daemon", HOST_UPDATE_FENCE), { force: true });
-  await writeAtomic(file, JSON.stringify(failure(request, error)) + "\n", 0o600);
+  await writeJsonAtomic(file, failure(request, error), 0o600);
 }
 
 function failure(request: PendingUpdate, error: unknown): PendingUpdate {
@@ -113,7 +115,7 @@ function failure(request: PendingUpdate, error: unknown): PendingUpdate {
 export function createHostUpdate(options: HostOptions) {
   const { stateDir, version } = options;
   const cachedRelease = () =>
-    parseReleaseCheck(readJsonFile(path.join(stateDir, "release-check.json")));
+    parseReleaseCheck(readJsonFileSync(path.join(stateDir, "release-check.json")));
   const file = path.join(stateDir, "pending-update.json");
   const fence = path.join(stateDir, "daemon", HOST_UPDATE_FENCE);
   let pending = readPending(file);
@@ -121,19 +123,10 @@ export function createHostUpdate(options: HostOptions) {
   let restart: (() => void) | undefined;
   let running = false;
   let staged: PendingUpdate | undefined;
-  let queue = Promise.resolve();
-
-  function serialize<T>(fn: () => Promise<T>) {
-    const result = queue.then(fn);
-    queue = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
-  }
+  const serialize = createSerialQueue();
 
   async function save(next: PendingUpdate | null) {
-    if (next) await writeAtomic(file, JSON.stringify(next) + "\n", 0o600);
+    if (next) await writeJsonAtomic(file, next, 0o600);
     else await fsp.rm(file, { force: true });
     pending = next;
   }

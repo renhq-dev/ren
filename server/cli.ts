@@ -2,26 +2,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CliError,
-  field,
-  probe,
   reachableHost,
-  readJsonFile,
   daemonRelease,
   EX_TEMPFAIL,
   PACKAGE_NAME,
   release,
   resolveLayout,
-  run,
   stateDirOf,
   type CliContext,
   type Env,
   type Io,
   type Layout,
 } from "./layout.ts";
+import { run } from "./process.ts";
 import { runRestart, runService } from "./service.ts";
 import { runUp, serve, watchForUpgrade } from "./up.ts";
-import { parseBundleManifest } from "../src/lib/platform/bundleManifest.ts";
-import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
+import { bundleId, installedBundle, matchesBundle, probeBundle } from "./probe.ts";
 import {
   createHostUpdate,
   daemonWork,
@@ -229,23 +225,15 @@ export async function main(argv: readonly string[], options: CliOptions = {}): P
                   return;
                 }
                 await installPackage(shared, target);
-                const bundle = parseBundleManifest(
-                  readJsonFile(path.join(layout.root, "dist/manifest.json")),
-                );
+                const bundle = installedBundle(layout.root);
                 if (bundle?.appVersion !== target)
                   throw new CliError(`Installed app does not match renhq ${target}.`);
               },
               ready: async () => {
                 if (managed) return runtimeHealthy(layout, shared.env, local);
-                const manifest = await probe(
-                  local + EDGE_ROUTES.bundleManifest.path,
-                  "application/json",
-                );
-                const bundle = field(
-                  readJsonFile(path.join(layout.root, "dist/manifest.json")),
-                  "bundleId",
-                );
-                if (!manifest || !bundle || field(JSON.parse(manifest.body), "bundleId") !== bundle)
+                const manifest = await probeBundle(local);
+                const expected = bundleId(path.join(layout.root, "dist"));
+                if (!manifest || !expected || !matchesBundle(JSON.parse(manifest.body), expected))
                   return false;
                 await daemonWork(daemonHome, daemonUrl);
                 return true;

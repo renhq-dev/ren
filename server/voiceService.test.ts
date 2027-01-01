@@ -458,6 +458,7 @@ describe("voice service replies", () => {
     await expect(svc.update({ engine: "gemini" })).rejects.toThrow("rename boom");
     renameSpy.mockRestore();
     rmSpy.mockRestore();
+    await expect(svc.update({ engine: "host" })).resolves.toMatchObject({ engine: "host" });
   });
 });
 

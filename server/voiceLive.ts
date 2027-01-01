@@ -16,6 +16,7 @@ import {
   VOICE_LIVE_PATH,
   type VoiceLiveServerMessage,
 } from "../src/lib/voice/voiceLiveProtocol.ts";
+import { parseJson } from "./json.ts";
 import { matchOriginFormPath, rejectUpgrade } from "./httpUtils.ts";
 import {
   classifyGeminiFailure,
@@ -122,13 +123,7 @@ function transcriptText(value: unknown): string | null {
 }
 
 export function readGeminiEvent(raw: string): GeminiEvent | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  const rec = asRecord(parsed);
+  const rec = asRecord(parseJson(raw));
   if (!rec) return null;
   const content = asRecord(rec.serverContent);
   const activity = asRecord(rec.voiceActivity)?.type;

@@ -2,41 +2,36 @@ import { existsSync, unwatchFile, watchFile } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import type { ServerMode } from "../src/lib/platform/devServer.ts";
-import { parseDaemonTarget, resolveServerMode } from "./devServer.ts";
-import { copyAtomic, writeAtomic } from "./fsAtomic.ts";
+import { parseDaemonTarget, resolveServerMode } from "./httpUtils.ts";
+import { copyAtomic, isInsideDir, writeAtomic } from "./fsAtomic.ts";
 import { HOST_UPDATE_FENCE } from "../packages/daemon/packages/protocol/src/ren/host-update.ts";
 import { recordActivationFailure, type HostUpdate } from "./hostUpdate.ts";
 import { createRenServer } from "./index.ts";
-import { isInsideDir } from "./localMediaRoutes.ts";
+import { bin, run, seconds } from "./process.ts";
 import {
-  bin,
   CliError,
   daemonRelease,
-  field,
   formatHost,
-  isDaemonOutdated,
   parsePort,
   reachableHost,
-  readJsonFile,
   readVersion,
   release,
-  run,
-  seconds,
   stateDirOf,
-  type DaemonStatus,
   type Env,
   type Io,
   type CliContext,
 } from "./layout.ts";
+import { field, readJsonFileSync } from "./json.ts";
+import { bundleId } from "./probe.ts";
 import { inspectTailscale } from "./remoteAccess.ts";
 import {
   ensureDaemonHomeConfig,
-  guardInstallation,
-  installHint,
+  isDaemonOutdated,
   parseDaemonPort,
   settleDaemonStatus,
-  upHint,
-} from "./service.ts";
+  type DaemonStatus,
+} from "./daemonControl.ts";
+import { guardInstallation, installHint, upHint } from "./installation.ts";
 
 const ASSET_GRACE_MS = 24 * 60 * 60 * 1000;
 const CURRENT_ASSETS = ".deploy-current-assets";
@@ -85,8 +80,6 @@ export async function syncApp(
   stateDir: string,
   now = Date.now(),
 ): Promise<boolean> {
-  const bundleId = (dir: string) =>
-    field(readJsonFile(path.join(dir, "manifest.json")), "bundleId");
   const incomingId = bundleId(source);
   if (!incomingId) fail(`${source} has no manifest.json; reinstall renhq`);
   if (existsSync(path.join(app, "index.html")) && bundleId(app) === incomingId) return false;
@@ -240,7 +233,7 @@ async function startOwnedHost(
   const wantedPort = wantedRaw ? parseDaemonPort(wantedRaw, "up") : null;
   const configFile = path.join(daemonHome, "config.json");
   const created = await ensureDaemonHomeConfig(ctx, env, daemonHome, "up", wantedPort);
-  const config = readJsonFile(configFile);
+  const config = readJsonFileSync(configFile);
   if (!created && wantedPort !== null) {
     const configured = field(config, "daemon.listen");
     const first = firstAddress(configured);

@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CliError, type Layout } from "./layout.ts";
-import { runRestart, runService, spawnDetachedServiceRestart, stableNode } from "./service.ts";
+import { runRestart, runService } from "./service.ts";
+import { spawnDetachedServiceRestart, stableNode } from "./launchd.ts";
 
 const LABEL = "dev.renhq.server";
 const ODD = ` & <x> "q" 'a'`;

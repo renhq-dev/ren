@@ -18,7 +18,9 @@ import {
   isInsideSurrogatePair,
   isRecord,
 } from "../packages/daemon/packages/protocol/src/ren/records.ts";
-import { writeAtomic } from "./fsAtomic.ts";
+import { parseJson } from "./json.ts";
+import { createSerialQueue } from "./serialQueue.ts";
+import { writeJsonAtomic } from "./fsAtomic.ts";
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const LIVE_METHOD = "bidiGenerateContent";
@@ -116,12 +118,7 @@ export function scrubSecrets(
 }
 
 function upstreamError(body: string): { message: string; status?: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    return { message: "" };
-  }
+  const parsed = parseJson(body);
   if (!isRecord(parsed)) return { message: "" };
   if (typeof parsed.error === "string") return { message: parsed.error };
   if (isRecord(parsed.error)) {
@@ -169,14 +166,10 @@ async function readLimited(res: Response, max: number): Promise<string> {
 }
 
 export function supportsLive(body: string): boolean {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (!isRecord(parsed)) return true;
-    const methods = parsed.supportedGenerationMethods;
-    return !Array.isArray(methods) || methods.includes(LIVE_METHOD);
-  } catch {
-    return true;
-  }
+  const parsed = parseJson(body);
+  if (!isRecord(parsed)) return true;
+  const methods = parsed.supportedGenerationMethods;
+  return !Array.isArray(methods) || methods.includes(LIVE_METHOD);
 }
 
 interface VoiceServiceOptions {
@@ -189,7 +182,7 @@ interface VoiceServiceOptions {
 export function createVoiceService(options: VoiceServiceOptions) {
   const doFetch = options.fetch ?? fetch;
   const testTimeout = options.testTimeoutMs ?? TEST_TIMEOUT_MS;
-  let writeChain: Promise<unknown> = Promise.resolve();
+  const serialize = createSerialQueue();
   const depletedKeys = new Set<string>();
   const noteOutcome = (outcome: GeminiFailureCode | "ok", apiKey: string) => {
     if (outcome === "quota") {
@@ -219,12 +212,7 @@ export function createVoiceService(options: VoiceServiceOptions) {
         { cause: err },
       );
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      throw new Error("Voice settings file is corrupted and wasn't overwritten.");
-    }
+    const parsed = parseJson(raw);
     if (!isRecord(parsed)) {
       throw new Error("Voice settings file is corrupted and wasn't overwritten.");
     }
@@ -234,15 +222,12 @@ export function createVoiceService(options: VoiceServiceOptions) {
   const read = (): Promise<StoredVoiceConfig> =>
     readStrict().catch(() => normalizeStoredVoiceConfig(null));
 
-  const update = (patch: VoiceConfigUpdate): Promise<VoiceConfigView> => {
-    const run = writeChain.then(async () => {
+  const update = (patch: VoiceConfigUpdate): Promise<VoiceConfigView> =>
+    serialize(async () => {
       const next = applyVoiceConfigUpdate(await readStrict(), patch);
-      await writeAtomic(options.file, JSON.stringify(next, null, 2) + "\n", 0o600);
+      await writeJsonAtomic(options.file, next, 0o600);
       return redact(next);
     });
-    writeChain = run.catch(() => {});
-    return run;
-  };
 
   const fetchModel = async (target: VoiceTarget, signal?: AbortSignal): Promise<string> => {
     let res: Response;

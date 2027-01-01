@@ -1,8 +1,8 @@
 import { hostRelease } from "./hostRuntime.ts";
-import fsp from "node:fs/promises";
+import { readJsonFile } from "./json.ts";
 import { parseReleaseCheck, type ReleaseCheck } from "../src/lib/platform/releaseCheck.ts";
 import { isRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
-import { writeJsonAtomic } from "./httpUtils.ts";
+import { writeJsonAtomic } from "./fsAtomic.ts";
 
 export const RELEASE_URL = "https://registry.npmjs.org/renhq/latest";
 export const RELEASE_TTL_MS = 4 * 60 * 60 * 1000;
@@ -30,12 +30,8 @@ export function createReleaseChecker(options: ReleaseCheckerOptions) {
 
   const readSaved = async (): Promise<SavedRelease | null> => {
     if (saved) return saved;
-    try {
-      const file = parseReleaseCheck(JSON.parse(await fsp.readFile(options.cacheFile, "utf8")));
-      if (file?.checkedAt != null) saved ??= { ...file, checkedAt: file.checkedAt };
-    } catch {
-      return saved;
-    }
+    const file = parseReleaseCheck(await readJsonFile(options.cacheFile));
+    if (file?.checkedAt != null) saved ??= { ...file, checkedAt: file.checkedAt };
     return saved;
   };
 
