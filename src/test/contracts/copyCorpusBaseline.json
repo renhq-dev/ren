@@ -891,7 +891,7 @@
       "return:literal": 3
     },
     "src/lib/platform/platform.ts": {
-      "prop:status:literal": 6,
+      "prop:status:literal": 2,
       "return:literal": 4,
       "return:template": 1
     },

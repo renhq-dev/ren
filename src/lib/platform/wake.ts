@@ -4,12 +4,6 @@ export const IDLE_FOCUS_MS = 30_000;
 export const NATIVE_WAKE_EVENT = "ren-native-wake";
 const COALESCE_MS = 1_000;
 
-type NativeWakeReason = "foreground" | "network";
-
-interface NativeWakeDetail {
-  reason?: NativeWakeReason;
-}
-
 interface WakeTarget {
   document?: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
   window?: Pick<Window, "addEventListener" | "removeEventListener">;
@@ -39,8 +33,9 @@ export function createWakeSource(
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted && sinceLastWake() >= COALESCE_MS) emit();
     };
-    const onNativeWake = (event: Event) => {
-      const detail = (event as CustomEvent<NativeWakeDetail | undefined>).detail;
+    const onNativeWake = ({
+      detail,
+    }: Event & { detail?: { reason?: "foreground" | "network" } }) => {
       if (detail?.reason === "network" || sinceLastWake() >= COALESCE_MS) emit();
     };
     const onBlur = () => {

@@ -4,18 +4,17 @@ export async function copyText(text: string): Promise<boolean> {
   if (hasNativeClipboard() && (await writeNativeClipboard(text))) return true;
   const clipboard: Clipboard | undefined =
     typeof navigator !== "undefined" ? navigator.clipboard : undefined;
-  if (clipboard && typeof clipboard.writeText === "function") {
-    let wrote = false;
-    try {
-      await clipboard.writeText(text);
-      wrote = true;
-    } catch {
-      wrote = false;
-    }
-    if (wrote) return true;
+  if (typeof clipboard?.writeText !== "function") return copySelection(text);
+  try {
+    await clipboard.writeText(text);
+    return true;
+  } catch {
+    return copySelection(text);
   }
+}
 
-  const prev = document.activeElement as HTMLElement | null;
+function copySelection(text: string): boolean {
+  const prev: (Element & Partial<Pick<HTMLElement, "focus">>) | null = document.activeElement;
   let ta: HTMLTextAreaElement | null = null;
   try {
     ta = document.createElement("textarea");
@@ -32,7 +31,7 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   } finally {
     ta?.remove();
-    prev?.focus({ preventScroll: true });
+    prev?.focus?.({ preventScroll: true });
   }
 }
 

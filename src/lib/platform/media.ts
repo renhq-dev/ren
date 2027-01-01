@@ -18,23 +18,15 @@ export interface MediaQueryHost {
   matchMedia?: (query: string) => MediaQueryHandle;
 }
 
-type StandaloneNavigator = {
-  readonly standalone?: boolean;
-};
-
 type StandaloneHost = MediaQueryHost & {
-  navigator?: Navigator | StandaloneNavigator;
+  navigator?: Navigator | { readonly standalone?: unknown };
 };
 
-function resolveNavigator(host?: StandaloneHost): StandaloneNavigator | null {
-  if (host) return (host.navigator as StandaloneNavigator | undefined) ?? null;
-  if (typeof window !== "undefined" && "navigator" in window) {
-    return (window.navigator as StandaloneNavigator | undefined) ?? null;
-  }
-  if (typeof navigator !== "undefined") {
-    return navigator as StandaloneNavigator;
-  }
-  return null;
+function hasStandaloneFlag(host?: StandaloneHost): boolean {
+  const source =
+    host ?? (typeof window !== "undefined" && "navigator" in window ? window : globalThis);
+  const nav = source.navigator;
+  return Boolean(nav && "standalone" in nav && nav.standalone === true);
 }
 
 function resolveMatchMedia(host?: MediaQueryHost): ((query: string) => MediaQueryHandle) | null {
@@ -80,7 +72,7 @@ export function isStandaloneApp(host?: StandaloneHost): boolean {
   return (
     isStandaloneDisplay(host) ||
     matchesMediaQuery(FULLSCREEN_DISPLAY_QUERY, host) ||
-    resolveNavigator(host)?.standalone === true
+    hasStandaloneFlag(host)
   );
 }
 

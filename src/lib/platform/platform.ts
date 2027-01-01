@@ -46,11 +46,8 @@ function isPlatform(value: unknown): value is NativePlatform {
 }
 
 export function readNativeShell(value: unknown): NativeShell | null {
-  if (!value || typeof value !== "object") return null;
-  const { platform, home, nativeApi, appVersion, commands, locale } = value as Record<
-    string,
-    unknown
-  >;
+  if (!isRecord(value)) return null;
+  const { platform, home, nativeApi, appVersion, commands, locale } = value;
   if (!isPlatform(platform) || typeof home !== "string" || !home) return null;
   const shell: NativeShell = { platform, home };
   if (typeof nativeApi === "number" && Number.isInteger(nativeApi) && nativeApi >= 1)
@@ -76,8 +73,8 @@ export function shellNativeApi(shell: NativeShell): number {
 }
 
 export function nativeShell(): NativeShell | null {
-  if (typeof window === "undefined") return null;
-  return readNativeShell((window as { __REN_SHELL__?: unknown }).__REN_SHELL__);
+  if (typeof window === "undefined" || !("__REN_SHELL__" in window)) return null;
+  return readNativeShell(window.__REN_SHELL__);
 }
 
 export function previewShell(search: string, origin: string): NativeShell | null {
@@ -275,11 +272,14 @@ function shellHasCommand(shell: NativeShell | null, command: NativeCommand): boo
   return shell?.commands?.includes(command) ?? false;
 }
 
+function isTauriInternals(value: unknown): value is TauriInternals {
+  return isRecord(value) && typeof value.invoke === "function";
+}
+
 function tauriInternals(command: NativeCommand): TauriInternals | null {
   if (typeof window === "undefined" || !shellHasCommand(nativeShell(), command)) return null;
-  const internals = (window as { __TAURI_INTERNALS__?: Partial<TauriInternals> })
-    .__TAURI_INTERNALS__;
-  return typeof internals?.invoke === "function" ? (internals as TauriInternals) : null;
+  const internals = "__TAURI_INTERNALS__" in window && window.__TAURI_INTERNALS__;
+  return isTauriInternals(internals) ? internals : null;
 }
 
 function hasNativeCommand(command: NativeCommand): boolean {
@@ -297,10 +297,7 @@ async function invokeNative<K extends NativeCommand>(
   const internals = tauriInternals(command);
   if (!internals) return { available: false };
   const raw = await internals.invoke(command, { ...args });
-  const decode = NATIVE_COMMAND_MAP[command].decode as (
-    value: unknown,
-  ) => NativeCommandMap[K]["result"];
-  return { available: true, value: decode(raw) };
+  return { available: true, value: NATIVE_COMMAND_MAP[command].decode(raw) };
 }
 
 export async function switchPrimaryHost(url: string | null): Promise<void> {
@@ -381,16 +378,11 @@ export async function saveNativeMedia(request: NativeMediaSave): Promise<{ saved
 }
 
 export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | null {
-  if (!value || typeof value !== "object") return null;
-  const { status, version, message, code } = value as Record<string, unknown>;
-  if (status === "idle") return { status: "idle" };
-  if (status === "checking") return { status: "checking" };
-  if (status === "installing" && typeof version === "string") {
-    return { status: "installing", version };
-  }
-  if (status === "ready" && typeof version === "string") {
-    return { status: "ready", version };
-  }
+  if (!isRecord(value)) return null;
+  const { status, version, message, code } = value;
+  if (status === "idle" || status === "checking") return { status };
+  if ((status === "installing" || status === "ready") && typeof version === "string")
+    return { status, version };
   if (status === "error" && typeof message === "string") {
     const parsed: Extract<NativeUpdateStatus, { status: "error" }> = { status: "error", message };
     if (isNativeUpdateErrorCode(code)) parsed.code = code;
@@ -399,20 +391,15 @@ export function parseNativeUpdateStatus(value: unknown): NativeUpdateStatus | nu
   return null;
 }
 
+const UPDATE_COMMANDS = ["native_update_status", "check_native_update", "relaunch_app"] as const;
+
 export function hasNativeUpdater(shell?: NativeShell | null): boolean {
-  if (shell !== undefined) {
-    return (
-      shell?.platform === "macos" &&
-      shellHasCommand(shell, "native_update_status") &&
-      shellHasCommand(shell, "check_native_update") &&
-      shellHasCommand(shell, "relaunch_app")
-    );
-  }
+  const target = shell === undefined ? nativeShell() : shell;
   return (
-    nativeShell()?.platform === "macos" &&
-    hasNativeCommand("native_update_status") &&
-    hasNativeCommand("check_native_update") &&
-    hasNativeCommand("relaunch_app")
+    target?.platform === "macos" &&
+    UPDATE_COMMANDS.every((command) =>
+      shell === undefined ? hasNativeCommand(command) : shellHasCommand(target, command),
+    )
   );
 }
 

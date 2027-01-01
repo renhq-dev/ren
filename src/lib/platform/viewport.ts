@@ -61,25 +61,24 @@ function isPinchZoomed(scale: number): boolean {
 
 const EDITABLE_TARGET_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
-export function isEditableTarget(target: EventTarget | null): boolean {
-  const el = target as Partial<HTMLElement> | null;
+type Field = EventTarget &
+  Partial<
+    Pick<HTMLInputElement, "tagName" | "readOnly" | "disabled" | "type" | "isContentEditable">
+  >;
+
+export function isEditableTarget(el: Field | null): boolean {
   return Boolean(el?.isContentEditable || (el?.tagName && EDITABLE_TARGET_TAGS.has(el.tagName)));
 }
 
 export function isEditableElement(el: Element | null): boolean {
   if (!el) return false;
   if (el.shadowRoot?.activeElement) return isEditableElement(el.shadowRoot.activeElement);
-  const tag = typeof el.tagName === "string" ? el.tagName.toUpperCase() : "";
-  if (tag === "TEXTAREA") {
-    const ta = el as HTMLTextAreaElement;
-    return !ta.readOnly && !ta.disabled;
-  }
-  if (tag === "INPUT") {
-    const input = el as HTMLInputElement;
-    if (input.readOnly || input.disabled) return false;
-    return !NON_TEXT_INPUT_TYPES.has((input.type || "text").toLowerCase());
-  }
-  return Boolean((el as Partial<HTMLElement>).isContentEditable);
+  const field: Field = el;
+  const tag = field.tagName?.toUpperCase();
+  const textarea = tag === "TEXTAREA";
+  if (!textarea && tag !== "INPUT") return Boolean(field.isContentEditable);
+  if (field.readOnly || field.disabled) return false;
+  return textarea || !NON_TEXT_INPUT_TYPES.has((field.type || "text").toLowerCase());
 }
 
 export function computeVisualViewportState(input: VisualViewportInput): VisualViewportState {
@@ -156,8 +155,8 @@ function finiteNonNegative(value: unknown): number | null {
 }
 
 export function readNativeKeyboard(detail: unknown): NativeKeyboard | null {
-  if (!detail || typeof detail !== "object") return null;
-  const { inset, duration, ease, spring } = detail as Record<string, unknown>;
+  if (!isRecord(detail)) return null;
+  const { inset, duration, ease, spring } = detail;
   const px = finiteNonNegative(inset);
   if (px === null) return null;
   return {
@@ -494,8 +493,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     scheduleSettle();
   };
 
-  const onNativeKeyboard = (e: Event) => {
-    const { detail } = e as CustomEvent<unknown>;
+  const onNativeKeyboard = ({ detail }: Event & { detail?: unknown }) => {
     if (isRecord(detail) && typeof detail.liveInset === "number") {
       flight.trackInteractive(detail.liveInset);
       return;

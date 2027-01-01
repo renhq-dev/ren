@@ -28,17 +28,17 @@ export function normalizeWheelDeltaY(e: WheelDeltaInput, pageHeight: number): nu
   return null;
 }
 
-function asElement(target: EventTarget | null): Element | null {
-  if (!target) return null;
-  if (typeof (target as Element).matches === "function") return target as Element;
-  const parent = (target as Node).parentElement ?? (target as Node).parentNode;
-  return parent && typeof (parent as Element).matches === "function" ? (parent as Element) : null;
+function isElement(target: EventTarget | null | undefined): target is Element {
+  return Boolean(target && "matches" in target && typeof target.matches === "function");
 }
 
-function parentOf(el: Element): Element | null {
-  if (el.parentElement) return el.parentElement;
-  const parent = el.parentNode;
-  return parent && typeof (parent as Element).matches === "function" ? (parent as Element) : null;
+function parentOf(node: EventTarget & Partial<Pick<Node, "parentNode" | "parentElement">>) {
+  const parent = node.parentElement ?? node.parentNode;
+  return isElement(parent) ? parent : null;
+}
+
+function asElement(target: EventTarget | null) {
+  return !target || isElement(target) ? target : parentOf(target);
 }
 
 function scrollsVertically(el: Element): boolean {
