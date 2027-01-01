@@ -587,7 +587,7 @@ describe("timeline viewport send effects", () => {
       send("m2", "a");
       await flushMicrotasks();
       expect(cancelArrival).toHaveBeenCalledTimes(2);
-      expect(grace).toHaveBeenCalledTimes(2);
+      expect(grace).not.toHaveBeenCalled();
       expect(glide).toHaveBeenCalledTimes(2);
       expect(prepareForSentTurn.mock.calls).toEqual([["a"], ["a"]]);
 

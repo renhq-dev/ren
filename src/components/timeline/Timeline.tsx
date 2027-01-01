@@ -65,6 +65,7 @@ import { readCachedTimeline } from "../../lib/timeline/timelineCache";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
 import {
+  createReplyClearance,
   createTimelineStatusArrival,
   createTopOverlayStack,
 } from "../../lib/timeline/timelineEffects";
@@ -171,6 +172,7 @@ export function Timeline(props: TimelineProps) {
   let wrapEl!: HTMLDivElement;
   let scrollEl!: HTMLDivElement;
   let columnEl!: HTMLDivElement;
+  let clearanceEl!: HTMLDivElement;
   let jumpEl: HTMLButtonElement | undefined;
   const liveJumpEl = () => (jumpEl?.isConnected ? jumpEl : null);
   const embedded = untrack(() => Boolean(props.embedded));
@@ -571,18 +573,20 @@ export function Timeline(props: TimelineProps) {
         : "calc(var(--space-4) + var(--peek-safe-bottom, 0px))"
       : `max(96px, calc(${props.bottomInset}px + var(--space-4) - var(--composer-drop, 0px)))`,
   );
+  const reserveReply = createReplyClearance(
+    replyKey,
+    () => scrollEl,
+    () => columnEl,
+    () => clearanceEl,
+    viewport.replyTop,
+  );
+  const buttonClearance = createMemo(
+    () => `max(${baseClearance()}, calc(${jumpBtnBottom()} + 36px + var(--space-2)))`,
+  );
   const scrollPaddingBottom = createMemo(() =>
-    jumpTarget()
-      ? `max(${baseClearance()}, calc(${jumpBtnBottom()} + 36px + var(--space-2)))`
-      : baseClearance(),
+    jumpTarget() ? buttonClearance() : baseClearance(),
   );
-  const timelineClearance = createMemo(() =>
-    jumpTarget() === "reply" ? scrollPaddingBottom() : baseClearance(),
-  );
-  bindObserver(
-    () => jumpTarget() === "reply",
-    () => viewport.sessionView.write(),
-  );
+  bindObserver(reserveReply, () => viewport.sessionView.sync());
 
   const focusTop = createMemo(() => {
     if (embedded) return undefined;
@@ -841,8 +845,16 @@ export function Timeline(props: TimelineProps) {
           <div class={styles.workingSlot} data-slot={workingSlotState()} aria-hidden="true" />
         </div>
         <div
+          ref={(el) => {
+            clearanceEl = el;
+          }}
           class={styles.clearance}
-          style={{ "--timeline-clearance": timelineClearance() }}
+          style={{
+            "--timeline-clearance": baseClearance(),
+            "margin-bottom": reserveReply()
+              ? `calc(${buttonClearance()} - var(--timeline-clearance))`
+              : undefined,
+          }}
           aria-hidden="true"
         />
       </div>

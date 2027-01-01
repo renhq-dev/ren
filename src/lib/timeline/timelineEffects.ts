@@ -7,6 +7,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { observeSize } from "../motion/observeSize";
 import {
   bindBottomAnchor,
   createArrivalMark,
@@ -145,6 +146,33 @@ const REPLY_TOP_GAP_PX = 16;
 const REPLY_JUMP_HYSTERESIS_PX = 8;
 const LATEST_JUMP_HYSTERESIS_PX = 32;
 
+export function createReplyClearance(
+  replyKey: Accessor<string | null>,
+  scrollEl: Accessor<HTMLElement>,
+  columnEl: Accessor<HTMLElement>,
+  clearanceEl: Accessor<HTMLElement>,
+  replyTop: () => number | null,
+) {
+  const [reserved, setReserved] = createSignal(false);
+  createEffect(replyKey, (key) => {
+    if (!key) {
+      setReserved(false);
+      return undefined;
+    }
+    const scroll = scrollEl();
+    const clearance = clearanceEl();
+    return observeSize([scroll, columnEl(), clearance], () => {
+      const top = replyTop();
+      const baseBottom = clearance.offsetTop + clearance.offsetHeight;
+      setReserved(
+        top !== null &&
+          baseBottom - scroll.clientHeight - top > REPLY_TOP_GAP_PX + REPLY_JUMP_HYSTERESIS_PX,
+      );
+    });
+  });
+  return reserved;
+}
+
 type JumpTarget = "reply" | "latest" | null;
 
 export function resolveTimelineJumpTarget(
@@ -272,7 +300,6 @@ export function bindTimelineViewportEffects(options: {
       if (!sameThread && !creating) return;
       threadArrival.cancel();
       const message = untrack(() => options.optimistic()?.messagesFor(id) ?? []).at(-1);
-      anchor.grace(450);
       queueMicrotask(() => {
         if (!session.prepareForSentTurn(id) || !message) return;
         anchor.glide(!prefersReducedMotion());

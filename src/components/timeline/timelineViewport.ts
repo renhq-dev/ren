@@ -162,7 +162,6 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
           liveArrivals.clear();
           const smooth = !prefersReducedMotion();
           if (landing.kind === "scroll") {
-            anchor().grace(450);
             anchor().glide(smooth);
           } else if (landing.kind === "glide") {
             anchor().arrive(smooth);

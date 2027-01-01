@@ -129,6 +129,21 @@ export const timelineScrollAndStreamScenario: QaScenario = {
       return Boolean(row && button && row.y + row.height < button.y);
     }, "reply footer above the jump button");
 
+    const settled = await readMetrics();
+    await scroller.focus();
+    await page.keyboard.press("PageUp");
+    await waitForVisible(latestBtn);
+    const reading = await readMetrics();
+    assertScenario(
+      reading.scrollHeight === settled.scrollHeight,
+      `jump direction changed the scroll range (before=${settled.scrollHeight}, after=${reading.scrollHeight})`,
+    );
+    await page.keyboard.press("End");
+    await waitForCondition(async () => {
+      const { scrollHeight, clientHeight, scrollTop } = await readMetrics();
+      return scrollHeight - clientHeight - scrollTop <= 2;
+    }, "one End key to reach the bottom of the completed reply");
+
     const input = page.locator("main textarea").first();
     await waitForVisible(input);
     const settlePrompt = `Confirm stream settle (${name})`;
