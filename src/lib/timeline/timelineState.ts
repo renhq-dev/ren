@@ -137,7 +137,7 @@ export interface EarlyTail {
 
 export interface TimelineSessionView extends Pick<
   BottomAnchor,
-  "grace" | "stick" | "write" | "sync" | "follow" | "isStuck" | "holdOffset"
+  "grace" | "stick" | "write" | "sync" | "isStuck" | "holdOffset"
 > {
   measure: (items: readonly TimelineItem[], threadId: string) => Promise<void>;
   requestFrame: (run: () => void) => number;
@@ -242,7 +242,15 @@ export function computeTimelineTail(
   );
   const usePageCursor = reset || (prefix.length === 0 && base.length === page.items.length);
   const { items, streamingKey } = applyLiveBatch(base, uncovered);
-  const { older, visible } = slice ? sliceCachedTimelineTail(items) : { older: [], visible: items };
+  const head = current.visible[0];
+  const cut =
+    !reset && head?.epoch === page.epoch ? items.findIndex((item) => item.key === head.key) : -1;
+  const { older, visible } =
+    slice || (!reset && cut < 0 && retirements?.length)
+      ? sliceCachedTimelineTail(items)
+      : cut > 0
+        ? { older: items.slice(0, cut), visible: items.slice(cut) }
+        : { older: [], visible: items };
   const kept = uncovered.length || older.length ? stripReplacedTimelineKeys(prefix, items) : prefix;
   return {
     visible,

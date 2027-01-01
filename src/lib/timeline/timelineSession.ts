@@ -317,15 +317,10 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       setItems(visible);
       phase.markReady(threadId);
     }
-    if (!view.isStuck()) view.stick();
-
-    view.grace(450);
     queueMicrotask(() => {
       if (!session.isCurrent()) return;
       options.preloadSenders?.(visible, threadId);
       confirmOptimistic(threadId, visible);
-      view.beforeWrite?.();
-      view.write();
     });
     revealAtBottom(session, arrive);
   };
@@ -395,13 +390,15 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     });
   };
 
-  const holdForStage = (session: LoadSession, cached: CachedTimeline) => {
+  const holdForStage = (session: LoadSession, cached: CachedTimeline, hasPending: boolean) => {
     adoptCache(session.threadId, cached);
     beginWait();
     phase.startSwitching();
     whenStageOpens(session, () => {
-      if (untrack(renderedThreadId) === session.threadId && !untrack(landing)) return;
-      showCached(session, readCachedTimeline(session.threadId) ?? cached);
+      if (untrack(renderedThreadId) === session.threadId) return;
+      const page = readCachedTimeline(session.threadId) ?? cached;
+      if (canUseCache(page, false, hasPending)) showCached(session, page);
+      else waitForPage(session, "hold");
     });
   };
 
@@ -551,7 +548,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     if (nextStreamingKey !== undefined) setStreamingItemKey(nextStreamingKey);
 
     if (batchEntries.some(({ item }) => item.type.endsWith("_message"))) options.onLiveMessages();
-    (landed ?? view.follow)();
+    (landed ?? view.write)();
   };
 
   const enqueueLiveEntry = (session: LoadSession, entry: PendingLiveEntry) => {
@@ -807,7 +804,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     } else if (returning && resumeShown(session, cached)) {
       reportReady(threadId);
     } else if (usableCache) {
-      if (untrack(stage.holding)) holdForStage(session, cached);
+      if (untrack(stage.holding)) holdForStage(session, cached, hasPending);
       else showCached(session, cached);
     } else if (sameThread && untrack(switching) && !untrack(leaving)) {
       holdSwitch(session, Math.max(0, switchStartedAt + SWITCH_HOLD_MS - performance.now()), true);
@@ -910,8 +907,9 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       const arrive = takeArrival(threadId);
       const wasReadyNow = untrack(ready);
       const swapsStage = untrack(stage.holding);
+      const changesThread = untrack(renderedThreadId) !== threadId;
       const needsReveal =
-        untrack(renderedThreadId) !== threadId ||
+        changesThread ||
         (wasInitial &&
           (!wasReadyNow ||
             reportedReadyThreadId !== threadId ||
@@ -985,10 +983,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
 
       if (needsReveal) {
         view.grace(450);
-        if (wasReadyNow || swapsStage) {
-          view.beforeWrite?.();
-          view.write();
-        }
+        if (!changesThread && wasReadyNow) view.write();
         revealAtBottom(session, arrive);
       } else if (wasInitial) {
         if (view.isStuck()) {
@@ -996,7 +991,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           view.sync();
         }
       } else {
-        (landed ?? view.follow)();
+        (landed ?? view.write)();
       }
     };
 
@@ -1296,6 +1291,14 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       return;
     }
     untrack(() => void load(client, threadId));
+  });
+
+  const presentedThread = createMemo(() => (ready() ? renderedThreadId() : null));
+  createEffect(presentedThread, (threadId) => {
+    if (!threadId || !untrack(items).length) return;
+    if (!view.isStuck()) view.stick();
+    view.beforeWrite?.();
+    view.write();
   });
 
   createEffect(

@@ -780,7 +780,7 @@ describe("scrollAnchor", () => {
     h.anchor.dispose();
   });
 
-  it("leaves a live flush's follow to the post-layout resize without a synchronous layout read and defers it during touch", () => {
+  it("pins committed content immediately but defers during touch and leaves reading alone", () => {
     const settle = (h: ReturnType<typeof makeHarness>) => {
       for (let i = 0; i < 40 && h.pendingRafs() > 0; i++) h.flushFrame(16);
     };
@@ -789,13 +789,7 @@ describe("scrollAnchor", () => {
     vi.advanceTimersByTime(600);
 
     h.setScrollHeight(2120);
-    const reads = h.layoutReads();
-    h.anchor.follow();
-    expect([h.layoutReads(), h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([reads, 1500, 0]);
-    h.triggerResize();
-    h.flushFrame(16);
-    expect(h.scrollEl.scrollTop).toBeGreaterThan(1500);
-    settle(h);
+    h.anchor.write();
     expect([h.scrollEl.scrollTop, h.anchor.mode()]).toEqual([1620, "follow"]);
 
     h.scrollEl.emit("touchstart", {
@@ -803,7 +797,7 @@ describe("scrollAnchor", () => {
       changedTouches: [{ identifier: 1, clientY: 300 }],
     });
     h.setScrollHeight(2220);
-    h.anchor.follow();
+    h.anchor.write();
     h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1620, 0]);
     h.scrollEl.emit("touchend", { touches: [], changedTouches: [{ identifier: 1, clientY: 300 }] });
@@ -812,10 +806,30 @@ describe("scrollAnchor", () => {
 
     h.anchor.wheel(-30);
     h.setScrollHeight(2320);
-    h.anchor.follow();
+    h.anchor.write();
     h.triggerResize();
     h.flushFrame(16);
     expect([h.scrollEl.scrollTop, h.anchor.mode(), h.pendingRafs()]).toEqual([1720, "reading", 0]);
+    h.anchor.dispose();
+  });
+
+  it("pins late growth before paint only while settling and yields to a glide", () => {
+    const h = makeHarness();
+    h.flushFrame();
+    h.anchor.settleContent(450);
+    h.setScrollHeight(2100);
+    h.triggerResize();
+    expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1600, 0]);
+    vi.advanceTimersByTime(451);
+    h.setScrollHeight(2200);
+    h.triggerResize();
+    expect([h.scrollEl.scrollTop, h.pendingRafs()]).toEqual([1600, 1]);
+    h.anchor.glide();
+    h.anchor.settleContent(300);
+    h.setScrollHeight(2300);
+    h.anchor.write();
+    h.triggerResize();
+    expect(h.scrollEl.scrollTop).toBe(1600);
     h.anchor.dispose();
   });
 
@@ -968,7 +982,6 @@ describe("scrollAnchor", () => {
     h.anchor.glide(true);
     expect([h.scrollEl.scrollTop, h.anchor.mode()]).toEqual([1600, "follow"]);
     h.setScrollHeight(2180);
-    h.anchor.follow();
     h.scrollEl.emit("scroll");
     expect([h.anchor.mode(), h.lastChange()?.pill]).toEqual(["follow", false]);
     h.triggerResize();

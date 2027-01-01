@@ -249,7 +249,6 @@ function openTimeline(app: ReturnType<typeof createDaemonStore>) {
         stick: vi.fn(),
         write: vi.fn(),
         sync: vi.fn(),
-        follow: vi.fn(),
         isStuck: () => true,
         holdOffset: (run) => run(),
         reset: vi.fn(),

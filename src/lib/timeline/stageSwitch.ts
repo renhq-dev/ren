@@ -86,13 +86,9 @@ export function createStageSwitch(options: StageSwitchOptions) {
       if (committed() === prev || switchesAtOnce(next, prev)) {
         return { target: next, presented: next, mode: null };
       }
-      if (next.threadId && options.turnActive && !options.turnActive()) {
+      if (prev.target !== next && next.threadId && options.turnActive) {
         const page = readCachedTimeline(next.threadId);
-        if (
-          page?.items.length &&
-          !page.stale &&
-          (options.settled() || (prev.target === next && timedOut() === prev))
-        ) {
+        if (page?.items.length && !page.stale && !options.turnActive() && options.settled()) {
           return {
             target: next,
             presented: next,

@@ -387,7 +387,11 @@ describe("switches that share the stage", () => {
     });
     flushSync();
     firstRender.length = 0;
+    warm.t.setStuck(false);
+    warm.t.write.mockClear();
     warm.t.setThreadId(warm.b);
+    expect(warm.t.isStuck()).toBe(true);
+    expect(warm.t.write).toHaveBeenCalledOnce();
     expect(firstRender).toEqual([[warm.b, warm.b, warm.b, false, "1:from b"]]);
     expect(warm.frames).toEqual([`${warm.a}/${warm.a}/true/true`, `${warm.b}/${warm.b}/true/true`]);
 
@@ -395,6 +399,8 @@ describe("switches that share the stage", () => {
     let cold = "";
     const s = await startStage((id) => id === cold);
     cold = s.b;
+    s.t.setStuck(false);
+    s.t.write.mockClear();
     s.t.setThreadId(s.b);
     await vi.advanceTimersByTimeAsync(STAGE_SETTLE_MS - 1);
     expect([s.t.session.renderedThreadId(), s.t.session.switching(), s.t.texts()[0]]).toEqual([
@@ -402,10 +408,83 @@ describe("switches that share the stage", () => {
       true,
       "1:from a",
     ]);
+    expect(s.t.write).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
+    expect(s.t.isStuck()).toBe(true);
+    expect(s.t.write).toHaveBeenCalledOnce();
     expect(s.t.texts()).toEqual(["1:from b"]);
     expect(s.frames).toEqual([`${s.a}/${s.a}/true/true`, `${s.b}/${s.b}/true/true`]);
   });
+
+  it("keeps waiting for the requested tail even if a relist revalidates the cache", async () => {
+    const a = nextThread();
+    const b = nextThread();
+    const [settled, setSettled] = createSignal(true);
+    const updatedAt = "2026-12-22T08:00:00.000Z";
+    const t = mount(b, { settled });
+    await loadInitial(t, [user(1)], { agent: { status: "idle", updatedAt } });
+    t.setThreadId(a);
+    await loadInitial(t, [user(1, "from a")]);
+    reconcileCachedTimelines([{ id: b, status: "running", updatedAt }]);
+    setSettled(false);
+    t.setThreadId(b);
+    reconcileCachedTimelines([{ id: b, status: "idle", updatedAt }]);
+    setSettled(true);
+    flushSync();
+    expect(readCachedTimeline(b)?.stale).toBe(false);
+    expect([t.stage.presented().threadId, t.session.renderedThreadId()]).toEqual([a, a]);
+    await loadInitial(t, [user(1, "fresh")]);
+    expect(t.texts()).toEqual(["1:fresh"]);
+  });
+
+  it.each(["during hold", "with selection"])(
+    "never presents an outdated page when a cached turn ends %s",
+    async (timing) => {
+      const a = nextThread();
+      const b = nextThread();
+      const [running, setRunning] = createSignal(false);
+      const threads = () => [
+        { id: a, status: "idle" as const },
+        { id: b, status: running() ? ("running" as const) : ("idle" as const) },
+      ];
+      createRoot((dispose) => {
+        disposers.push(dispose);
+        trackCachedTimelineFreshness({ threads, connState: () => "connected" });
+      });
+      const t = mount(b, {
+        settled: () => true,
+        status: (id) => threads().find((thread) => thread.id === id)?.status ?? null,
+      });
+      await loadInitial(t, [user(1, "partial")]);
+      t.setThreadId(a);
+      await loadInitial(t, [user(1, "reading")]);
+      t.setStuck(false);
+      t.write.mockClear();
+      setRunning(true);
+      flushSync();
+      if (timing === "with selection") setRunning(false);
+      t.setThreadId(b);
+      setRunning(false);
+      flushSync();
+      expect(readCachedTimeline(b)?.stale).toBe(true);
+      expect([t.stage.presented().threadId, t.session.renderedThreadId(), t.texts()]).toEqual([
+        a,
+        a,
+        ["1:reading"],
+      ]);
+      expect(t.isStuck()).toBe(false);
+      expect(t.write).not.toHaveBeenCalled();
+
+      await loadInitial(t, [user(1, "complete")]);
+      expect([t.stage.presented().threadId, t.session.renderedThreadId(), t.texts()]).toEqual([
+        b,
+        b,
+        ["1:complete"],
+      ]);
+      expect(t.isStuck()).toBe(true);
+      expect(t.write).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each([
     ["idle", false],
@@ -2271,6 +2350,35 @@ describe("bounded cached timeline return", () => {
       [41, 20],
       [21, 20],
     ]);
+  });
+
+  it("keeps the visible head across completion, explicit paging and recovery while reading", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, users(101, 250), { hasOlder: true });
+    const head = t.session.items()[0];
+    t.subs.at(-1)!.emit({ type: "turn_completed" });
+    t.requests.at(-1)!.respond(page(users(102, 251), { hasOlder: true }));
+    await drain();
+    expect(t.session.items()[0]).toBe(head);
+    expect(t.session.items().at(-1)?.seqEnd).toBe(251);
+    const requests = t.requests.length;
+    await t.session.loadOlder();
+    expect(t.requests).toHaveLength(requests);
+    expect(t.session.items()[0]?.seqStart).toBe(211);
+
+    t.setStuck(false);
+    t.subs.at(-1)!.emit({ type: "subscription_restored" });
+    t.requests.at(-1)!.respond(page(users(103, 252), { hasOlder: true }));
+    await drain();
+    expect(t.session.items().map((item) => item.seqStart)).toEqual(
+      users(211, 252).map((entry) => entry.seqStart),
+    );
+    const source = t.session.promptSource(t.session.items());
+    expect(source.items.map((item) => item.seqStart)).toEqual(
+      users(101, 252).map((entry) => entry.seqStart),
+    );
+    expect(source.beforeSeq).toBe(101);
+    expect(t.isStuck()).toBe(false);
   });
 
   it("slices multi-page cache on return, drains bufferedOlder with holdOffset before network handoff, and preserves ref stability", async () => {

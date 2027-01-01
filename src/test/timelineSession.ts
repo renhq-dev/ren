@@ -67,7 +67,6 @@ export function mount(
   const landed: string[][] = [];
   const landedFrom: string[] = [];
   const land = vi.fn();
-  const follow = vi.fn();
   const grace = vi.fn();
   const write = vi.fn();
   const sync = vi.fn();
@@ -182,7 +181,6 @@ export function mount(
         },
         write,
         sync,
-        follow,
         isStuck: () => stuck,
         holdOffset,
         holdReadingAnchor,
@@ -229,7 +227,6 @@ export function mount(
     landed,
     landedFrom,
     land,
-    follow,
     grace,
     write,
     sync,

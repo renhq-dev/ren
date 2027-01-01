@@ -436,7 +436,6 @@ describe("createStageSwitch", () => {
           },
           stick: () => {},
           reset: () => {},
-          follow: () => {},
           grace: () => {},
           holdOffset: (u) => u(),
           holdReadingAnchor: (u) => u(),

@@ -104,7 +104,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       };
       const visible = untrack(options.ready);
       if (visible) arriveNow();
-      anchor().grace(450);
+      anchor().settleContent(450);
       cancelAnimationFrame(revealFrame);
       revealFrame = requestAnimationFrame(() => {
         if (!isCurrent()) return;
@@ -126,13 +126,12 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     write: () => anchor().write(),
     beforeWrite: () => options.beforeWrite?.(),
     sync: () => anchor().sync(),
-    follow: () => anchor().follow(),
     isStuck: () => anchor().isStuck(),
     holdOffset: (update) => anchor().holdOffset(update),
     holdReadingAnchor: (update, options) => anchor().holdReadingAnchor(update, options),
     landLive: (threadId, items, snapshot) => {
       const binding = bound;
-      if (!binding) return () => anchor().follow();
+      if (!binding) return () => anchor().write();
       if (!snapshot) {
         liveCommit.begin();
       }
@@ -163,8 +162,8 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
             anchor().glide(smooth);
           } else if (landing.kind === "glide") {
             anchor().arrive(smooth);
-          } else {
-            anchor().follow();
+          } else if (snapshot) {
+            anchor().write();
           }
         });
     },
@@ -184,8 +183,8 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
           (e.type === VISUAL_LOAD_EVENT || e.target instanceof HTMLImageElement) &&
           session.ready()
         ) {
-          anchor().grace();
-          anchor().follow();
+          anchor().settleContent(300);
+          anchor().write();
         }
       };
       scrollEl.addEventListener("load", onMediaLoad, true);

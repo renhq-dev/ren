@@ -551,7 +551,7 @@ describe("scrollAnchor stateful fuzz", () => {
               } else if (rng.bool(0.5)) {
                 const sub = rng.int(3);
                 if (sub === 0) h.anchor.write();
-                else if (sub === 1) h.anchor.follow();
+                else if (sub === 1) h.anchor.settleContent(450);
                 else h.anchor.arrive(rng.bool());
                 trace.push(`api(${sub})`);
               } else {

@@ -21,7 +21,7 @@ export interface BottomAnchor {
   grace: (ms?: number) => void;
   stick: () => void;
   write: () => void;
-  follow: () => void;
+  settleContent: (ms: number) => void;
   glide: (smooth?: boolean) => void;
   arrive: (smooth: boolean) => void;
   reveal: (resolveTop: () => number | null, smooth: boolean) => void;
@@ -222,6 +222,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let lastClientWidth = scrollEl.clientWidth;
   let lastClientHeight = scrollEl.clientHeight;
   let graceUntil = 0;
+  let settleUntil = 0;
   let intentUntil = 0;
   let smoothTarget: { kind: "glide" | "reveal"; top: number } | null = null;
   let glideEndTimer: ReturnType<typeof setTimeout> | null = null;
@@ -412,6 +413,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
   const grace = (ms = 300) => {
     graceUntil = Math.max(graceUntil, performance.now() + ms);
+  };
+  const write = () => {
+    if (!isFollowing() || smoothTarget || performance.now() < intentUntil) return;
+    if (touchActive) deferredFollow = true;
+    else snapBottom();
   };
   const keepBottomOnResize = () => {
     const { clientWidth, clientHeight } = scrollEl;
@@ -767,6 +773,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       deferredFollow = true;
       return;
     }
+    if (isFollowing() && performance.now() < settleUntil) {
+      write();
+      return;
+    }
     if (resizeRaf || chaseRaf) return;
     resizeQueuedAt = performance.now();
     resizeRaf = requestAnimationFrame((now) => {
@@ -827,6 +837,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     cancelChase();
     clearTouch();
     intentUntil = 0;
+    settleUntil = 0;
     lastScrollTop = scrollEl.scrollTop;
   };
 
@@ -847,13 +858,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       enterFollow();
       snapBottom();
     },
-    write: () => {
-      if (!isFollowing()) return;
-      if (touchActive) deferredFollow = true;
-      else snapBottom();
-    },
-    follow: () => {
-      if (isFollowing() && touchActive) deferredFollow = true;
+    write,
+    settleContent: (ms) => {
+      settleUntil = Math.max(settleUntil, performance.now() + ms);
+      grace(ms);
     },
     glide: (smooth = true) => {
       enterFollow();

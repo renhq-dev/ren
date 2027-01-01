@@ -163,6 +163,26 @@ describe("computeTimelineTail", () => {
     expect(next.visible.at(-1)).toBe(reply);
   });
 
+  it("buffers history before the surviving head even when the snapshot starts earlier", () => {
+    const next = computeTimelineTail(
+      current,
+      { ...page, items: [row(1), row(2), row(3), reply, row(5)] },
+      { ...options, pageMinSeq: 1 },
+    );
+    expect(next.visible).toEqual([...current.visible, row(5)]);
+    expect(next.bufferedOlder).toEqual(current.bufferedOlder);
+  });
+
+  it("uses the new tail when a rewind retires the entire visible window", () => {
+    const next = computeTimelineTail(
+      current,
+      { ...page, items: [row(1), row(2)] },
+      { ...options, pageMinSeq: 1, retirements: [{ retireFromSeq: 3, seq: 5 }] },
+    );
+    expect(next.visible).toEqual([row(1), row(2)]);
+    expect(next.bufferedOlder).toEqual([]);
+  });
+
   it("prunes a retirement spanning buffered and visible prefixes without changing the input", () => {
     const next = computeTimelineTail(current, page, {
       ...options,
