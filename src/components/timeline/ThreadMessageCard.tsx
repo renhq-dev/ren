@@ -39,6 +39,7 @@ interface ThreadMessageCardProps extends MessageCardRowProps {
   threads?: readonly Thread[] | undefined;
   catalog: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
+  searchActive?: boolean | undefined;
 }
 
 export function ThreadMessageCard(props: ThreadMessageCardProps) {
@@ -88,6 +89,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
     <div
       class={`${styles.threadMessageBlock} ${props.isTurnStart ? styles.turnStart : ""}`}
       data-timeline-key={props.itemKey}
+      data-search-match={props.searchActive ? "active" : undefined}
     >
       <MessageCard
         bodyId={bodyId()}
@@ -101,6 +103,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
         peek={peek()}
         arrival={props.arrival}
         holdPosition={props.holdPosition}
+        timestamp={props.timestamp}
         preview={preview()}
         head={
           <>
@@ -181,7 +184,9 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
           </Keyed>
         </div>
       </MessageCard>
-      <TurnFooter text={bodyText()} align="right" timestamp={props.timestamp} />
+      <Show when={bodyText().trim()}>
+        <TurnFooter text={bodyText()} align="right" />
+      </Show>
     </div>
   );
 }

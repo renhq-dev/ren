@@ -40,6 +40,7 @@ function mountRow(options: {
   provider?: string;
   harnessId?: string | null;
   canSignIn?: boolean;
+  searchActive?: boolean;
 }) {
   const onOpenHarnesses = vi.fn();
   const onSignInHarness = vi.fn();
@@ -67,6 +68,7 @@ function mountRow(options: {
           onOpenHarnesses={onOpenHarnesses}
           onSignInHarness={onSignInHarness}
           canSignInHarness={() => options.canSignIn ?? true}
+          searchActive={options.searchActive}
         />
       </HarnessScopeContext>
     ),
@@ -81,15 +83,20 @@ describe("TimelineRow sign-in recovery", () => {
   it("renders an EditorialCompactCard with account tag, diagnostic, and recovery actions for auth turn failures", () => {
     const { host, button, onOpenHarnesses, onSignInHarness } = mountRow({
       text: "[System Error] Authentication failed: Run `/login` to continue.\n\ncode: authentication_failed",
+      searchActive: true,
     });
 
-    const card = host.querySelector("[data-sign-in-recovery]")!;
+    const card = host.querySelector<HTMLElement>("[data-sign-in-recovery]")!;
     expect(card).not.toBeNull();
+    expect(card.className).toContain("notice");
+    expect(card.dataset.searchMatch).toBe("active");
     expect(card.textContent).toContain("Claude Code needs sign-in");
     expect(card.querySelector("[data-account-tag]")?.textContent).toBe("Alternate");
     expect(card.textContent).toContain("authentication_failed: Authentication failed");
 
-    button("Harness settings")!.click();
+    const settingsBtn = button("Harness settings")!;
+    expect(settingsBtn.className).toContain("secondary");
+    settingsBtn.click();
     expect(onOpenHarnesses).toHaveBeenCalledWith("claude", expect.any(HTMLElement));
     button("Sign in")!.click();
     expect(onSignInHarness).toHaveBeenCalledWith("claude-alt", expect.any(HTMLElement));

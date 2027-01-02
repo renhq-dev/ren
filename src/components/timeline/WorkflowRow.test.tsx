@@ -231,12 +231,16 @@ it("discloses plain text, copies the full badge and peeks at the peer worker", a
   expect(document.body.textContent).toContain("2 fixes");
   expect(document.body.textContent).toContain("Key migration");
   const toggle = button("[aria-expanded]");
-  const badgeBtn = button("[data-copied]");
+  const badgeBtn = button("[data-workflow-badge]");
+  expect(badgeBtn.dataset.copied).toBeUndefined();
   expect(document.querySelectorAll("button")).toHaveLength(2);
   expect(badgeBtn.dataset.tooltipOverflowText).toBe("sha");
   badgeBtn.click();
   flushSync();
-  await vi.waitFor(() => expect(badgeBtn.dataset.tooltipOverflowText).toBeUndefined());
+  await vi.waitFor(() => {
+    expect(badgeBtn.dataset.copied).toBe("true");
+    expect(badgeBtn.dataset.tooltipOverflowText).toBeUndefined();
+  });
   expect(copyText).toHaveBeenCalledWith("full sha");
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   const summary = [...document.querySelectorAll("div")].find((el) => el.textContent === "2 fixes");
@@ -773,7 +777,7 @@ it("keeps an in-flight resume pending and preserves late errors across collapse 
   flushSync();
   await vi.waitFor(() => {
     expect(
-      document.querySelector('[data-workflow-id="r"] [role="status"]')?.textContent,
+      document.querySelector('[data-workflow-id="r"] [role="alert"]')?.textContent,
     ).toBeTruthy();
   });
   expect(resumeBtn().getAttribute("aria-disabled")).toBe("false");
@@ -844,7 +848,7 @@ it("hides unreached pending stages on succeeded runs and omits empty disclosures
     display: { summary: "Infra only", badge: { text: "a2179d3", mono: true } },
   });
   expect(button("[aria-expanded]")).toBeNull();
-  expect(button("[data-copied]").textContent).toContain("a2179d3");
+  expect(button("[data-workflow-badge]").textContent).toContain("a2179d3");
 });
 
 it("keeps executed phases reset to pending visible on completed build cards", async () => {
@@ -981,12 +985,74 @@ it("exposes inline Resume on a collapsed interrupted wake card and surfaces fail
   resumeBtn.click();
   flushSync();
   await vi.waitFor(() => {
-    expect(document.querySelector('[role="status"]')?.textContent).toContain("Host unreachable");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Host unreachable");
   });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume", { runId: "r" });
   toggle.click();
   flushSync();
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+  expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+});
+
+it("pairs timestamp with elapsed duration in the header, aligns untitled badges with the preview, and marks raw disclosures", async () => {
+  const startedAt = new Date(Date.now() - 240_000).toISOString();
+  const finishedAt = new Date().toISOString();
+  const wakeWithTime: TimelineItem = { ...wake, timestamp: finishedAt };
+  const peer = fakePluginClient();
+  cleanup.push(
+    render(() => {
+      const store = createWorkflowStore({
+        hosts: () => [{ serverId: "peer", client: peer.client }],
+        primaryHostId: () => "local",
+      });
+      return (
+        <PluginFeaturesContext
+          value={{
+            ...defaultPluginFeatures,
+            workflows: { store: () => store, reveal: vi.fn(), target: () => null, clear: () => {} },
+          }}
+        >
+          <TimelineRow item={launch} threadId="peer:a" hostId="peer" />
+          <TimelineRow item={wakeWithTime} threadId="peer:a" hostId="peer" />
+        </PluginFeaturesContext>
+      );
+    }, document.body),
+  );
+  peer.push({
+    runs: [
+      {
+        ...base,
+        startedAt,
+        finishedAt,
+        status: "succeeded",
+        title: undefined,
+        display: {
+          verdict: { label: "ready", tone: "ok" },
+          summary: "Cache invalidation verified",
+          badge: { text: "a2179d3", mono: true },
+        },
+        result: { checked: 14, cycles: 0 },
+      },
+    ],
+  });
+  flushSync();
+
+  expect(
+    document.querySelector('[data-timeline-key="tool"]')?.hasAttribute("data-launch-receipt"),
+  ).toBe(true);
+  const wakeBlock = document.querySelector<HTMLElement>('[data-timeline-key="wake"]')!;
+  const timeEl = wakeBlock.querySelector("time")!;
+  expect(timeEl.textContent).toBe(
+    t("timeline.footer.metaPair", {
+      relative: t("format.relative.justNow"),
+      duration: formatElapsedSeconds(240_000),
+    }),
+  );
+  const badgeBtn = wakeBlock.querySelector<HTMLButtonElement>("[data-workflow-badge]")!;
+  expect(badgeBtn.closest("[class*='threadMessagePreviewRow']")).not.toBeNull();
+  wakeBlock.querySelector<HTMLButtonElement>("[aria-expanded]")!.click();
+  flushSync();
+  const rawToggle = wakeBlock.querySelector<HTMLButtonElement>("[data-disclosure]");
+  expect(rawToggle?.textContent).toContain(t("timeline.workflow.rawResult"));
 });

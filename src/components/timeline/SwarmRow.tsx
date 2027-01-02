@@ -1,7 +1,10 @@
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import Check from "@lucide/solid/icons/check";
+import GitBranch from "@lucide/solid/icons/git-branch";
 import Network from "@lucide/solid/icons/network";
 import { createMemo, createUniqueId, Match, Show, Switch, useContext } from "solid-js";
+import { createCopyFeedback } from "../../lib/copyFeedback";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
 import { i18n, t } from "../../lib/i18n/runtime";
@@ -11,8 +14,10 @@ import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import type { swarmLaunch } from "../../lib/timeline/daemonTools";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { CopyIcon } from "../ui/CopyIcon";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { DelayedSpinner } from "../ui/EmptyPane";
+import { Pill } from "../ui/Pill";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
 import styles from "./SwarmRow.module.css";
@@ -32,12 +37,34 @@ export function QueuedSwarm(props: Reference) {
   const run = useRun(props);
   const name = createMemo(() => run()?.name || t("timeline.swarm.title"));
   return (
-    <span class={styles.line} data-host-id={hostIdFromKey(props.thread) ?? ""}>
+    <span class={[styles.line, styles.queued]} data-host-id={hostIdFromKey(props.thread) ?? ""}>
       <Network size={14} strokeWidth={1.85} aria-hidden="true" />
       <span class={styles.clip} translate="no" data-tooltip={name()} data-tooltip-overflow="true">
         <bdi>{name()}</bdi>
       </span>
     </span>
+  );
+}
+
+function SwarmBranch(props: { branch: string }) {
+  const feedback = createCopyFeedback();
+  const branch = createMemo(() => props.branch);
+  const copied = createMemo(() => feedback.isCopied(branch()));
+  return (
+    <BaseButton
+      class={styles.branch}
+      data-copied={copied() ? "true" : undefined}
+      aria-label={
+        copied() ? t("git.branch.copiedAria") : t("git.branch.copyAria", { branch: branch() })
+      }
+      data-tooltip={copied() ? t("common.actions.copied") : t("git.branch.copyTooltip")}
+      data-tooltip-overflow-text={copied() ? undefined : branch()}
+      onClick={() => void feedback.copy(branch(), branch(), t("git.branch.copiedAria"))}
+    >
+      <GitBranch size={12} strokeWidth={2} aria-hidden="true" />
+      <MiddleTruncate text={branch()} class={styles.branchText} />
+      <CopyIcon copied={copied()} size={12} checkClass={styles.copied} />
+    </BaseButton>
   );
 }
 
@@ -76,8 +103,8 @@ export default function SwarmRow(
     const current = terminal();
     if (!current) return "";
     return current.status === "stopped"
-      ? t("timeline.swarm.statusSentence.stopped")
-      : t("threads.statusSentence.finished");
+      ? t("timeline.swarm.stopped")
+      : t("threads.status.finished");
   });
   const counts = createMemo(() => {
     const current = run();
@@ -93,7 +120,7 @@ export default function SwarmRow(
   });
   const heading = () => (
     <>
-      <Network size={15} strokeWidth={1.85} aria-hidden="true" />
+      <Network size={14} strokeWidth={1.85} aria-hidden="true" />
       <span class={styles.clip} translate="no" data-tooltip={name()} data-tooltip-overflow="true">
         <bdi>{name()}</bdi>
       </span>
@@ -105,6 +132,7 @@ export default function SwarmRow(
       data-host-id={host() ?? ""}
       data-swarm-id={id()}
       data-timeline-key={props.itemKey}
+      data-launch-receipt={props.launch ? "" : undefined}
       data-search-match={props.searchActive ? "active" : undefined}
     >
       <Switch
@@ -127,11 +155,24 @@ export default function SwarmRow(
             disabled={!run()}
           >
             {heading()}
-            <span class={[styles.meta, peerCount() && styles.started]}>
-              {t("timeline.swarm.started")}
-            </span>
+            <Pill size="xs" tone="neutral" class={styles.verdict}>
+              <span
+                class={styles.verdictLabel}
+                data-tooltip={t("timeline.swarm.started")}
+                data-tooltip-overflow="true"
+              >
+                {t("timeline.swarm.started")}
+              </span>
+            </Pill>
             <Show when={peerCount()}>{(count) => <span class={styles.meta}>{count()}</span>}</Show>
-            <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
+            <Show when={run()}>
+              <ArrowUpRight
+                size={14}
+                strokeWidth={1.85}
+                class={styles.arrow ?? ""}
+                aria-hidden="true"
+              />
+            </Show>
           </BaseButton>
         </Match>
         <Match when={terminal()}>
@@ -147,14 +188,29 @@ export default function SwarmRow(
               toggleLabel={() => [name(), outcome()].join(" ")}
               preview={counts()}
               head={
-                <span class={[styles.line, styles.summary]} data-outcome={current().status}>
+                <span class={styles.line}>
                   {heading()}
-                  <span class={styles.meta}>{outcome()}</span>
+                  <Pill
+                    size="xs"
+                    tone={current().status === "stopped" ? "neutral" : "success"}
+                    class={styles.verdict}
+                  >
+                    <Show when={current().status !== "stopped"}>
+                      <Check size={11} strokeWidth={2} aria-hidden="true" />
+                    </Show>
+                    <span
+                      class={styles.verdictLabel}
+                      data-tooltip={outcome()}
+                      data-tooltip-overflow="true"
+                    >
+                      {outcome()}
+                    </span>
+                  </Pill>
                 </span>
               }
             >
-              <div class={styles.details}>
-                <MiddleTruncate class={styles.branch} text={current().branch} tooltip />
+              <div class={styles.details} data-selectable="true">
+                <Show when={current().branch}>{(branch) => <SwarmBranch branch={branch()} />}</Show>
                 <Keyed each={current().recentCommits} by={(commit) => commit.sha}>
                   {(commit) => (
                     <BaseButton
@@ -183,11 +239,9 @@ export default function SwarmRow(
                     onClick={(event) => git(event.currentTarget)}
                   >
                     {t("rightSidebar.section.git")}
-                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
                   </Button>
                   <Button size="sm" variant="secondary" data-host-id={host() ?? ""} onClick={open}>
                     {t("timeline.swarm.open")}
-                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
                   </Button>
                 </div>
               </div>

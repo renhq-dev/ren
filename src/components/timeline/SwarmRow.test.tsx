@@ -4,6 +4,7 @@ import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { wakeMessageId } from "@ren/protocol/ren/swarm";
+import * as clipboard from "../../lib/platform/clipboard";
 import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { makeToolItem } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -15,6 +16,7 @@ afterEach(() => {
   dispose?.();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it("opens the remote board from a launch and routes terminal highlights to that worktree", async () => {
@@ -79,15 +81,30 @@ it("opens the remote board from a launch and routes terminal highlights to that 
     flush();
     expect(button("[data-swarm-id] > button")).toBeTruthy();
   });
+  const launchBlock = document.querySelector<HTMLElement>("[data-swarm-id]")!;
+  expect(launchBlock.hasAttribute("data-launch-receipt")).toBe(true);
+  expect(button("[data-swarm-id] > button").querySelectorAll("svg")).toHaveLength(2);
   button("[data-swarm-id] > button").click();
   flush();
   expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });
   store.close();
   push("finished");
   expect(document.body.textContent).not.toContain(wake.text);
+  const wakeBlock = document.querySelector<HTMLElement>('[data-timeline-key="wake"]')!;
+  expect(wakeBlock.textContent).toContain("finished");
+  const copySpy = vi.spyOn(clipboard, "copyText").mockResolvedValueOnce(true);
   const toggle = button("button[aria-expanded]");
   toggle.click();
   flush();
+  expect(wakeBlock.querySelector('[data-selectable="true"]')).not.toBeNull();
+  const branchBtn = wakeBlock.querySelector<HTMLButtonElement>(
+    'button[aria-label*="test/branch"]',
+  )!;
+  expect(branchBtn.dataset.copied).toBeUndefined();
+  branchBtn.click();
+  flush();
+  await vi.waitFor(() => expect(branchBtn.dataset.copied).toBe("true"));
+  expect(copySpy).toHaveBeenCalledWith("test/branch");
   const commit = button("button:has(code)");
   expect(commit.dataset.hostId).toBe("mac");
   commit.click();
@@ -102,6 +119,8 @@ it("opens the remote board from a launch and routes terminal highlights to that 
   const actions = Array.from(
     document.querySelectorAll<HTMLButtonElement>('[data-timeline-key="wake"] button'),
   );
+  expect(actions.at(-2)?.querySelector("svg")).toBeNull();
+  expect(actions.at(-1)?.querySelector("svg")).toBeNull();
   setConnected(false);
   flush();
   for (const blocked of [commit, actions.at(-2)!]) {
@@ -116,4 +135,8 @@ it("opens the remote board from a launch and routes terminal highlights to that 
   actions.at(-1)?.click();
   flush();
   expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });
+  peer.push({ runs: [] });
+  flush();
+  expect(button("[data-swarm-id] > button").disabled).toBe(true);
+  expect(button("[data-swarm-id] > button").querySelectorAll("svg")).toHaveLength(1);
 });

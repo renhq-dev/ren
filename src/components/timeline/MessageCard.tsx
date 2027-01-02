@@ -56,6 +56,7 @@ interface MessageCardProps extends MessageCardMotion {
   inlineAction?: JSX.Element | undefined;
   inlineNote?: JSX.Element | undefined;
   timestamp?: string | undefined;
+  duration?: string | null | undefined;
   peek?: MessageCardPeek | null | undefined;
   initialOpen?: boolean | undefined;
   children?: JSX.Element | undefined;
@@ -70,6 +71,12 @@ export function MessageCard(props: MessageCardProps) {
   const relativeTime = createMemo(() =>
     props.timestamp ? formatRelativeTime(props.timestamp, nowTick()) : null,
   );
+  const timeLabel = createMemo(() => {
+    const rel = relativeTime();
+    const dur = props.duration;
+    if (rel && dur) return t("timeline.footer.metaPair", { relative: rel, duration: dur });
+    return rel || dur || null;
+  });
   const fullTime = createMemo(() =>
     props.timestamp ? formatFullTimestamp(props.timestamp) : null,
   );
@@ -185,9 +192,9 @@ export function MessageCard(props: MessageCardProps) {
         <div class={styles.threadMessageMain}>
           <div class={styles.threadMessageHead}>
             {props.head}
-            <Show when={relativeTime() || expandable()}>
+            <Show when={timeLabel() || expandable()}>
               <span class={styles.threadMessageHeadEnd}>
-                <Show when={relativeTime()}>
+                <Show when={timeLabel()}>
                   {(text) => (
                     <Show
                       when={fullTime()}

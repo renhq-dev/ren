@@ -506,4 +506,55 @@ describe("thread message arrival motion", () => {
     flushSync();
     expect(card.hasAttribute("data-arrive")).toBe(false);
   });
+
+  it("places timestamps in the card header, omits empty-body footers, and wires active search state", () => {
+    const ts = new Date().toISOString();
+    const emptyItem = {
+      ...toTimelineItem(
+        makeToolCall("m6", {
+          name: "agent_message",
+          status: "completed",
+          agentMessage: { event: "finished", sender: { id: "s1", title: "Token audit" }, text: "" },
+        }),
+        "15",
+      ),
+      timestamp: ts,
+    };
+    const bodyItem = {
+      ...toTimelineItem(
+        makeToolCall("m7", {
+          name: "agent_message",
+          status: "completed",
+          agentMessage: {
+            event: "message",
+            sender: { id: "s1", title: "Token audit" },
+            text: "All checks passed.",
+          },
+        }),
+        "16",
+      ),
+      timestamp: ts,
+    };
+    dispose = render(
+      () => (
+        <>
+          <TimelineRow item={emptyItem} searchActive threads={[]} />
+          <TimelineRow item={bodyItem} threads={[]} />
+        </>
+      ),
+      document.body,
+    );
+
+    const emptyBlock = document.querySelector<HTMLElement>(
+      `[data-timeline-key="${emptyItem.key}"]`,
+    )!;
+    expect(emptyBlock.dataset.searchMatch).toBe("active");
+    expect(emptyBlock.querySelector("[class*='threadMessageCard'] time")).not.toBeNull();
+    expect(emptyBlock.querySelector("[class*='footer']")).toBeNull();
+
+    const bodyBlock = document.querySelector<HTMLElement>(`[data-timeline-key="${bodyItem.key}"]`)!;
+    expect(bodyBlock.querySelectorAll("time")).toHaveLength(1);
+    expect(bodyBlock.querySelector("[class*='threadMessageCard'] time")).not.toBeNull();
+    expect(bodyBlock.querySelector('button[aria-label="Copy message"]')).not.toBeNull();
+  });
 });

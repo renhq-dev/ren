@@ -1,35 +1,29 @@
 .line {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--gap-inline);
   min-width: 0;
   color: var(--text-primary);
 }
-.line svg {
+.line > svg {
   flex: none;
+  color: var(--text-muted);
+}
+.queued .clip {
+  pointer-events: auto;
 }
 .receipt.line {
-  container-type: inline-size;
-  min-height: 36px;
-  padding-block: var(--space-1);
   width: 100%;
   text-align: start;
   transition:
     background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out),
     color var(--dur-press) var(--ease-out);
 }
 .receipt.line:focus-visible {
   outline-offset: -2px;
 }
-@container (max-width: 360px) {
-  .receipt .started {
-    display: none;
-  }
-}
-.receipt svg {
-  color: var(--accent);
-}
-.receipt svg:last-child {
+.arrow {
   margin-left: auto;
 }
 .clip,
@@ -42,30 +36,64 @@
 .clip {
   font-weight: 500;
 }
-.meta,
-.branch {
+.meta {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
-.summary[data-outcome="finished"] :is(svg, .meta) {
-  color: var(--success);
+.verdict {
+  max-width: 46%;
+}
+.verdict > svg {
+  flex: none;
+}
+.verdictLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .details {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  padding-top: var(--space-2);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
-.branch,
-.commit code {
+.branch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  justify-self: start;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 1px var(--gap-inline);
+  margin-inline: calc(-1 * var(--gap-inline));
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-code-inline);
   letter-spacing: 0;
+  text-align: start;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+.branch > svg {
+  flex: none;
+}
+.branchText {
+  min-width: 0;
+}
+.copied {
+  color: var(--success);
 }
 .commit {
   position: relative;
   isolation: isolate;
+  gap: var(--space-2);
   min-height: 32px;
   padding-inline: var(--space-1);
   text-align: start;
@@ -88,16 +116,31 @@
 }
 .commit code {
   flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-code-inline);
+  letter-spacing: 0;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 .actions {
+  gap: var(--space-2);
   justify-content: flex-end;
   margin-top: var(--space-2);
   flex-wrap: wrap;
 }
+.receipt.line:is(:disabled, [aria-disabled="true"]),
+.commit:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+  cursor: default;
+}
 @media (any-hover: hover) {
-  .receipt.line:hover:not(:disabled, [aria-disabled="true"]),
+  .receipt.line:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
+    border-color: var(--border-default);
+    color: var(--text-primary);
+    transition-duration: 0ms;
+  }
+  .branch:hover:not(:disabled, [aria-disabled="true"]),
   .commit:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
@@ -105,15 +148,25 @@
   }
 }
 .receipt.line:active:not(:disabled, [aria-disabled="true"]),
+.branch:active:not(:disabled, [aria-disabled="true"]),
 .commit:active:not(:disabled, [aria-disabled="true"]) {
+  --text-muted: var(--text-muted-raised);
   background: var(--bg-active);
   color: var(--text-primary);
   transition-duration: var(--dur-press-in);
 }
 @media (max-width: 767px) {
   .receipt.line,
-  .commit,
-  .actions button {
+  .commit {
     min-height: 44px;
+  }
+  .branch::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
 }

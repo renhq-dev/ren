@@ -6,7 +6,7 @@ import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Callout.module.css";
 
-export type CalloutTone = "danger" | "warn";
+export type CalloutTone = "danger" | "warn" | "neutral";
 
 export function NoticeDismiss(props: Omit<BaseButtonProps, "children"> & { "aria-label": string }) {
   const rest = omit(props, "class", "onKeyDown");
@@ -85,7 +85,7 @@ export function Callout(props: CalloutProps) {
   );
 
   return (
-    <div ref={props.ref} class={classes()} role={props.role} {...rest}>
+    <div ref={props.ref} class={classes()} data-callout="" role={props.role} {...rest}>
       <Show when={icon()}>{(el) => <span class={styles.icon}>{el()}</span>}</Show>
       <div class={styles.body}>{props.children}</div>
       <Show when={hasControls()}>

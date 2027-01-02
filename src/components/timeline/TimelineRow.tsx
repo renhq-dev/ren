@@ -93,7 +93,7 @@ export interface TimelineRowProps {
   turnDurationMs?: number | undefined;
   streaming?: boolean;
   hydrating?: boolean;
-  searchActive?: boolean;
+  searchActive?: boolean | undefined;
   rewindModes?: readonly RewindMode[];
   rewindBlocked?: string | null;
   onRewind?: ((item: UserItem, preview: string, byKeyboard?: boolean) => void) | undefined;
@@ -386,11 +386,18 @@ function AssistantMessageRow(
   );
 }
 
-function ErrorBox(props: Pick<TimelineRowProps, "item" | "arrival">) {
+function ErrorBox(props: Pick<TimelineRowProps, "item" | "arrival" | "searchActive">) {
   const card = createMemo(() =>
     resolveErrorBoxCard(props.item.type === "error" ? props.item.text : undefined),
   );
-  return <TimelineErrorCard itemKey={props.item.key} arrival={props.arrival} card={card()} />;
+  return (
+    <TimelineErrorCard
+      itemKey={props.item.key}
+      arrival={props.arrival}
+      searchActive={props.searchActive}
+      card={card()}
+    />
+  );
 }
 
 function SignInRecovery(props: {
@@ -439,6 +446,7 @@ function SignInRecovery(props: {
     <TimelineSignInCard
       itemKey={props.row.item.key}
       arrival={props.row.arrival}
+      searchActive={props.row.searchActive}
       kind={props.kind}
       harnessLabel={harnessIdentity().baseLabel || t("timeline.signIn.harnessFallback")}
       accountTag={harnessIdentity().accountTag}
@@ -556,6 +564,7 @@ export function TimelineRow(props: TimelineRowProps) {
           <TimelineNotice
             itemKey={item().key}
             arrival={props.arrival}
+            searchActive={props.searchActive}
             level="error"
             text={failed().lead}
             detail={failed().detail}
@@ -577,6 +586,7 @@ export function TimelineRow(props: TimelineRowProps) {
             <ThreadMessageCard
               itemKey={item().key}
               arrival={props.arrival}
+              searchActive={props.searchActive}
               message={message()}
               timestamp={item().timestamp}
               isTurnStart={props.isTurnStart}
@@ -628,6 +638,7 @@ export function TimelineRow(props: TimelineRowProps) {
           <TimelineNotice
             itemKey={row().key}
             arrival={props.arrival}
+            searchActive={props.searchActive}
             level={row().level}
             text={row().text}
           />

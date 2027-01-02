@@ -200,6 +200,10 @@ describe("Harness switch rule", () => {
       catalog: () => [gemini("antigravity", "Antigravity"), gemini("gemini", "Gemini CLI")],
     });
     const rule = document.body.querySelector<HTMLDivElement>('[role="separator"]')!;
+    const from = rule.querySelector('[data-rule-side="from"]')!;
+    const to = rule.querySelector('[data-rule-side="to"]')!;
+    expect(parts(from)).toEqual(["Antigravity", "icon", "Gemini 3 Pro", "→"]);
+    expect(parts(to)).toEqual(["icon", "Gemini 3 Flash"]);
     expect(rule.textContent).toBe("AntigravityGemini 3 Pro→Gemini 3 Flash");
     expect(rule.getAttribute("aria-label")).toBe("Antigravity / Gemini 3 Pro to Gemini 3 Flash");
   });

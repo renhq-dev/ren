@@ -95,8 +95,46 @@ describe("TimelineNotice", () => {
     flushSync();
     expect(document.body.querySelector('[data-timeline-key="notice-1"]')).toBe(root);
     expect(root?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Error");
-    expect(root?.querySelector('section[data-tone="danger"]')).not.toBeNull();
+    expect(root?.querySelector('section[data-tone="danger"]')).toBeNull();
+    expect(root?.querySelector("[data-callout]")).not.toBeNull();
     expect(findRowRanges(document.body, buildSearchPattern("Stop hook")!).length).toBe(1);
+  });
+
+  it("renders plain one-line error notifications as compact danger Callouts and wires active search matches", () => {
+    dispose = render(
+      () => (
+        <>
+          <TimelineRow
+            item={{
+              key: "note-err",
+              type: "notification",
+              level: "error",
+              text: "The harness exited with code 1.",
+            }}
+            searchActive
+          />
+          <TimelineRow
+            item={{
+              key: "err-box",
+              type: "error",
+              text: "Command exited with code 1: missing binary in PATH",
+            }}
+            searchActive
+          />
+        </>
+      ),
+      document.body,
+    );
+
+    const noticeRoot = document.body.querySelector<HTMLElement>('[data-timeline-key="note-err"]')!;
+    expect(noticeRoot.dataset.searchMatch).toBe("active");
+    expect(noticeRoot.querySelector("[data-callout]")).not.toBeNull();
+    expect(noticeRoot.querySelector('section[data-tone="danger"]')).toBeNull();
+    expect(noticeRoot.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Error");
+
+    const errorRoot = document.body.querySelector<HTMLElement>('[data-timeline-key="err-box"]')!;
+    expect(errorRoot.dataset.searchMatch).toBe("active");
+    expect(errorRoot.querySelector('section[data-tone="danger"]')).not.toBeNull();
   });
 
   it("renders raw ErrorBox rows as editorial error cards without duplicating single-line text", () => {

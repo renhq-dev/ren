@@ -1,6 +1,6 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
-import { createMemo, Show, untrack, useContext } from "solid-js";
+import { createMemo, Match, Show, Switch, untrack, useContext } from "solid-js";
 import type { Thread } from "../../lib/daemon/domain";
 import ArrowsToAxis from "@lucide/solid/icons/arrows-to-axis-horizontal";
 import CircleAlert from "@lucide/solid/icons/circle-exclamation-point";
@@ -47,6 +47,7 @@ import styles from "./TimelineRow.module.css";
 interface MarkerProps {
   itemKey: string;
   arrival?: ArrivalMotion | null | undefined;
+  searchActive?: boolean | undefined;
 }
 
 function Chapter(
@@ -200,11 +201,8 @@ export function HarnessSwitchRule(
       },
     );
   };
-  const modelOnlyLabel = () => (
-    <span class={styles.ruleLabel}>
-      <Show when={modelOnlyHarness()}>
-        {(harness) => <span class={styles.ruleText}>{harness()}</span>}
-      </Show>
+  const modelOnlyLabel = () => {
+    const fromIcon = () => (
       <ModelIcon
         brand={resolveModelBrand(
           props.change.fromModel,
@@ -219,12 +217,10 @@ export function HarnessSwitchRule(
         )}
         size={14}
         monochrome
-        class={`${styles.ruleIcon} ${styles.ruleFromIcon}`}
+        class={`${styles.ruleIcon}${modelOnlyHarness() ? ` ${styles.ruleModelIcon}` : ""} ${styles.ruleFromIcon}`}
       />
-      <span class={styles.ruleText}>{fromLabel()}</span>
-      <span class={styles.ruleArrow} aria-hidden="true">
-        →
-      </span>
+    );
+    const toIcon = () => (
       <ModelIcon
         brand={resolveModelBrand(
           props.change.toModel,
@@ -240,10 +236,44 @@ export function HarnessSwitchRule(
         size={14}
         class={styles.ruleIcon}
       />
-      <span class={`${styles.ruleText} ${styles.ruleTo}`}>{toLabel()}</span>
-      <AccountTag label={toTag()} />
-    </span>
-  );
+    );
+    const arrow = () => (
+      <span class={styles.ruleArrow} aria-hidden="true">
+        →
+      </span>
+    );
+    return (
+      <Show
+        when={modelOnlyHarness()}
+        fallback={
+          <span class={styles.ruleLabel}>
+            {fromIcon()}
+            <span class={styles.ruleText}>{fromLabel()}</span>
+            {arrow()}
+            {toIcon()}
+            <span class={`${styles.ruleText} ${styles.ruleTo}`}>{toLabel()}</span>
+            <AccountTag label={toTag()} />
+          </span>
+        }
+      >
+        {(harness) => (
+          <span class={`${styles.ruleLabel} ${styles.ruleSwitch}`}>
+            <span class={styles.ruleSide} data-rule-side="from">
+              <span class={styles.ruleText}>{harness()}</span>
+              {fromIcon()}
+              <span class={styles.ruleText}>{fromLabel()}</span>
+              {arrow()}
+            </span>
+            <span class={`${styles.ruleSide} ${styles.ruleTo}`} data-rule-side="to">
+              {toIcon()}
+              <span class={styles.ruleText}>{toLabel()}</span>
+              <AccountTag label={toTag()} />
+            </span>
+          </span>
+        )}
+      </Show>
+    );
+  };
   const harnessLabel = () => (
     <span class={`${styles.ruleLabel} ${styles.ruleSwitch}`}>
       <HarnessSwitchSide
@@ -503,6 +533,7 @@ export function TimelineErrorCard(
       class={styles.notice}
       data-timeline-key={props.itemKey}
       data-selectable="true"
+      data-search-match={props.searchActive ? "active" : undefined}
       data-arrive={arrival.motion()}
       onAnimationEnd={arrival.settle}
       onAnimationCancel={arrival.settle}
@@ -523,8 +554,18 @@ export function TimelineNotice(
 ) {
   const arrival = createArrival(untrack(() => props.arrival));
   const level = createMemo<NoticeLevel>(() => props.level ?? "info");
+  const hasStructuredError = createMemo(
+    () =>
+      level() === "error" &&
+      Boolean(
+        props.detail?.trim() ||
+        props.diagnostic?.trim() ||
+        props.code?.trim() ||
+        props.text.includes("\n"),
+      ),
+  );
   const errorCard = createMemo(() =>
-    level() === "error"
+    hasStructuredError()
       ? resolveTimelineErrorCard({
           text: props.text,
           detail: props.detail,
@@ -533,10 +574,10 @@ export function TimelineNotice(
         })
       : null,
   );
-  const calloutTone = createMemo<CalloutTone>(() => (level() === "warning" ? "warn" : "danger"));
-  const bannerClass = createMemo(() =>
-    level() === "warning" ? styles.noticeWarn : styles.noticeInfo,
+  const calloutTone = createMemo<CalloutTone>(() =>
+    level() === "warning" ? "warn" : level() === "error" ? "danger" : "neutral",
   );
+  const bannerClass = createMemo(() => (level() === "warning" ? styles.noticeWarn : undefined));
 
   const bodyClass = createMemo(
     () => `${styles.noticeBody} ${props.code ? styles.noticeCoded : ""}`,
@@ -547,6 +588,7 @@ export function TimelineNotice(
       class={styles.notice}
       data-timeline-key={props.itemKey}
       data-selectable="true"
+      data-search-match={props.searchActive ? "active" : undefined}
       data-arrive={arrival.motion()}
       onAnimationEnd={arrival.settle}
       onAnimationCancel={arrival.settle}
@@ -564,12 +606,14 @@ export function TimelineNotice(
                 role="img"
                 aria-label={t(NOTICE_LABEL_KEYS[level()])}
               >
-                <Show
-                  when={level() === "warning"}
-                  fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}
-                >
-                  <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
-                </Show>
+                <Switch fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}>
+                  <Match when={level() === "warning"}>
+                    <TriangleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </Match>
+                  <Match when={level() === "error"}>
+                    <CircleAlert size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </Match>
+                </Switch>
               </span>
             }
           >
@@ -632,9 +676,10 @@ export function TimelineSignInCard(
 
   return (
     <div
-      class={styles.row}
+      class={styles.notice}
       data-timeline-key={props.itemKey}
       data-sign-in-recovery={isApiKey() ? "api_key" : "sign_in"}
+      data-search-match={props.searchActive ? "active" : undefined}
       data-arrive={arrival.motion()}
       onAnimationEnd={arrival.settle}
       onAnimationCancel={arrival.settle}
@@ -652,7 +697,7 @@ export function TimelineSignInCard(
               <Show when={onOpenHarnesses()}>
                 {(run) => (
                   <Button
-                    variant={onSignIn() ? "ghost" : "primary"}
+                    variant={onSignIn() ? "secondary" : "primary"}
                     size="sm"
                     onClick={(e) => run()(e.currentTarget)}
                   >

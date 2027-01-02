@@ -15,6 +15,7 @@ import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
+import { formatElapsedSeconds } from "../../lib/timeFormat";
 import {
   activeWorkflows,
   createWorkflowActionState,
@@ -95,7 +96,10 @@ function OmittedResult(props: WorkflowProps & { stripDisplay?: boolean }) {
       .catch(() => null);
   });
   return (
-    <Loading on={[id(), host(), attempt()]} fallback={t("timeline.workflow.loading")}>
+    <Loading
+      on={[id(), host(), attempt()]}
+      fallback={<DelayedSpinner size={14} label={t("timeline.workflow.loading")} />}
+    >
       <Show
         when={result()}
         fallback={
@@ -132,7 +136,8 @@ function WorkflowBadge(props: { badge: NonNullable<WorkflowDisplay["badge"]> }) 
   return (
     <BaseButton
       class={styles.badge}
-      data-copied={copied() ? "true" : ""}
+      data-workflow-badge=""
+      data-copied={copied() ? "true" : undefined}
       aria-label={[copyLabel(), badge().text].join(" ")}
       data-tooltip={copyLabel()}
       data-tooltip-overflow-text={copied() ? undefined : badge().text}
@@ -143,7 +148,7 @@ function WorkflowBadge(props: { badge: NonNullable<WorkflowDisplay["badge"]> }) 
       <span class={styles.badgeText} data-mono={badge().mono} translate="no">
         {badge().text}
       </span>
-      <CopyIcon copied={copied()} size={12} />
+      <CopyIcon copied={copied()} size={12} checkClass={styles.copied} />
     </BaseButton>
   );
 }
@@ -160,6 +165,7 @@ function RawResultDisclosure(props: WorkflowProps) {
     <div class={styles.rawSection}>
       <BaseButton
         class={styles.rawToggle}
+        data-disclosure=""
         aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? bodyId : undefined}
         onClick={() => setOpen((value) => !value)}
@@ -301,7 +307,7 @@ export default function WorkflowRow(
       class={`${row.threadMessageBlock} ${props.isTurnStart ? row.turnStart : ""}`}
       data-host-id={host() ?? ""}
       data-timeline-key={props.itemKey}
-      data-workflow-launch={props.launch ? "" : undefined}
+      data-launch-receipt={props.launch ? "" : undefined}
       data-search-match={props.searchActive ? "active" : undefined}
     >
       <Switch
@@ -361,10 +367,22 @@ export default function WorkflowRow(
         </Match>
         <Match when={terminal()}>
           {(current) => {
+            const title = createMemo(() => workflowTitle(current()));
+            const preview = createMemo(() => workflowPreview(current()));
             const badge = createMemo(() => current().display?.badge);
-            const hasSubhead = createMemo(() => Boolean(workflowTitle(current()) || badge()));
             const actionState = createWorkflowActionState();
             const isInterrupted = createMemo(() => current().status === "interrupted");
+            const inlineBadge = createMemo(() =>
+              !title() && Boolean(preview()) && !isInterrupted() ? badge() : undefined,
+            );
+            const subheadBadge = createMemo(() => (inlineBadge() ? undefined : badge()));
+            const hasSubhead = createMemo(() => Boolean(title() || subheadBadge()));
+            const duration = createMemo(() => {
+              const end = current().finishedAt;
+              if (!end) return undefined;
+              const ms = Date.parse(end) - Date.parse(current().startedAt);
+              return Number.isFinite(ms) ? formatElapsedSeconds(ms) : undefined;
+            });
             return (
               <MessageCard
                 bodyId={bodyId}
@@ -375,18 +393,24 @@ export default function WorkflowRow(
                 arrival={props.arrival}
                 holdPosition={props.holdPosition}
                 timestamp={props.timestamp}
+                duration={duration()}
                 toggleLabel={() =>
                   [
                     current().name,
-                    workflowTitle(current()),
+                    title(),
                     workflowVerdict(current().display?.verdict?.label, current().status),
                   ]
                     .filter(Boolean)
                     .join(" ")
                 }
-                preview={workflowPreview(current())}
+                preview={preview()}
                 inlineAction={
-                  <Show when={isInterrupted()}>
+                  <Show
+                    when={isInterrupted()}
+                    fallback={
+                      <Show when={inlineBadge()}>{(item) => <WorkflowBadge badge={item()} />}</Show>
+                    }
+                  >
                     <WorkflowAction
                       thread={thread() ?? ""}
                       run={current()}
@@ -398,18 +422,20 @@ export default function WorkflowRow(
                 inlineNote={
                   <Show when={isInterrupted() && actionState.error()}>
                     {(message) => (
-                      <span class={styles.error} role="status">
+                      <span class={styles.error} role="alert">
                         {message()}
                       </span>
                     )}
                   </Show>
                 }
-                head={<RunHeading run={current()} />}
+                head={<RunHeading run={current()} showElapsed={false} />}
                 subhead={
                   <Show when={hasSubhead()}>
                     <div class={styles.titleRow}>
                       <WorkflowTitle run={current()} />
-                      <Show when={badge()}>{(item) => <WorkflowBadge badge={item()} />}</Show>
+                      <Show when={subheadBadge()}>
+                        {(item) => <WorkflowBadge badge={item()} />}
+                      </Show>
                     </div>
                   </Show>
                 }

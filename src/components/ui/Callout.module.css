@@ -21,6 +21,13 @@
     --callout-banner-ink: var(--warn);
   }
 
+  .neutral {
+    --callout-bg: var(--bg-surface);
+    --callout-border: var(--border-subtle);
+    --callout-icon: var(--text-muted);
+    --callout-banner-ink: var(--text-secondary);
+  }
+
   .filled {
     display: flex;
     align-items: flex-start;

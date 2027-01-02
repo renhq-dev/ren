@@ -176,12 +176,12 @@
   margin-top: calc(-1 * var(--space-4));
 }
 
-.column > [data-workflow-launch] + .workingSlot {
+.column > [data-launch-receipt] + .workingSlot {
   margin-top: calc(-1 * var(--space-4));
 }
 
 @media (min-width: 768px) {
-  .column > [data-workflow-launch] + .workingSlot {
+  .column > [data-launch-receipt] + .workingSlot {
     margin-top: calc(-1 * var(--space-3));
   }
 }

@@ -105,9 +105,14 @@ export function WorkflowHeading(props: {
   );
 }
 
-export function RunHeading(props: { run: WorkflowRun; now?: number | undefined }) {
+export function RunHeading(props: {
+  run: WorkflowRun;
+  now?: number | undefined;
+  showElapsed?: boolean | undefined;
+}) {
   const run = createMemo(() => props.run);
   const elapsed = createMemo(() => {
+    if (props.showElapsed === false) return undefined;
     const end = run().finishedAt;
     return (end ? Date.parse(end) : (props.now ?? Number.NaN)) - Date.parse(run().startedAt);
   });
@@ -336,7 +341,7 @@ export function WorkflowAction(
         </Show>
       </Show>
       <Show when={!props.resumeOnly && !onError() && error()}>
-        <span class={styles.error} role="status">
+        <span class={styles.error} role="alert">
           {error()}
         </span>
       </Show>

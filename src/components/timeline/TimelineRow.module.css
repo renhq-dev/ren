@@ -521,6 +521,25 @@
 }
 
 @media (forced-colors: active) {
+  .row[data-search-match="active"]::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .userBlock[data-search-match="active"] .userBubble,
+  .threadMessageBlock[data-search-match="active"] .threadMessageCard,
+  .notice[data-search-match="active"] :is(section, [data-callout]) {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+  }
+
+  .videoPlayBadge {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+
   .rule::before,
   .rule::after {
     background: transparent;
@@ -553,11 +572,8 @@
   contain: layout style;
 }
 
-.noticeInfo {
-  --callout-bg: var(--bg-surface);
-  --callout-border: var(--border-subtle);
-  --callout-icon: var(--text-muted);
-  --callout-banner-ink: var(--text-secondary);
+.notice[data-search-match="active"] :is(section, [data-callout]) {
+  border-color: var(--accent);
 }
 
 .noticeWarn {
@@ -704,22 +720,22 @@
 }
 
 .threadMessageBlock {
-  --workflow-launch-gap: var(--space-4);
-  margin-bottom: var(--workflow-launch-gap);
+  --launch-receipt-gap: var(--space-4);
+  margin-bottom: var(--launch-receipt-gap);
   contain: layout style;
 }
 
 @media (min-width: 768px) {
-  [data-workflow-launch] {
-    --workflow-launch-gap: var(--space-3);
+  [data-launch-receipt] {
+    --launch-receipt-gap: var(--space-3);
   }
 }
 
-[data-workflow-launch] + [data-workflow-launch] {
-  margin-top: calc(var(--space-2) - var(--workflow-launch-gap));
+[data-launch-receipt] + [data-launch-receipt]:not(.turnStart) {
+  margin-top: calc(var(--space-2) - var(--launch-receipt-gap));
 }
 
-.threadMessageBlock:not([data-workflow-launch]) + .threadMessageBlock {
+.threadMessageBlock:not([data-launch-receipt]) + .threadMessageBlock:not(.turnStart) {
   margin-top: 0;
 }
 
@@ -811,10 +827,12 @@
 @media (any-hover: hover) {
   .threadMessageCard:has(.threadMessageToggle:hover) {
     border-color: var(--border-default);
+    transition-duration: 0ms;
   }
 
   .threadMessageCard[data-expandable="true"]:hover {
     border-color: var(--border-default);
+    transition-duration: 0ms;
   }
 }
 
@@ -849,7 +867,7 @@
   align-items: center;
   gap: var(--gap-inline);
   flex-shrink: 0;
-  height: 20px;
+  min-height: 20px;
   min-width: 0;
 }
 
@@ -988,7 +1006,8 @@
   min-width: 0;
 }
 
-.threadMessagePreviewRow:has(> .threadMessageInlineAction) > .threadMessagePreview {
+.threadMessagePreviewRow:has(> .threadMessageInlineAction > button:not([data-workflow-badge]))
+  > .threadMessagePreview {
   padding-top: calc((28px - var(--text-sm) * var(--text-sm-prose-leading)) / 2);
 }
 
@@ -997,6 +1016,10 @@
   z-index: 1;
   flex-shrink: 0;
   pointer-events: auto;
+}
+
+.threadMessageInlineAction:empty {
+  display: none;
 }
 
 .threadMessagePreview,
