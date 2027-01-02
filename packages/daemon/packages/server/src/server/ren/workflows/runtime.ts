@@ -1,8 +1,19 @@
 import type { SandboxEvent } from "./sandbox.js";
 import { Worker } from "node:worker_threads";
+import { isRecord } from "@ren/protocol/ren/records";
 import type { WorkflowMeta } from "@ren/protocol/ren/workflows";
 import { errorText } from "../utils.js";
 import { RunError } from "../run-host.js";
+
+export class WorkflowScriptError extends Error {
+  readonly rawMessage: string;
+  readonly parallelErrors: readonly string[];
+  constructor(rawMessage: string, parallelErrors: readonly string[]) {
+    super(parallelErrors.length ? `${rawMessage} (${parallelErrors.join("; ")})` : rawMessage);
+    this.rawMessage = rawMessage;
+    this.parallelErrors = parallelErrors;
+  }
+}
 
 export const budgets = {
   maxAgentCalls: 64,
@@ -137,7 +148,22 @@ export async function executeScript(
               resolve(value);
               break;
             case "error":
-              reject(new Error(String(value)));
+              if (
+                isRecord(value) &&
+                typeof value.message === "string" &&
+                Array.isArray(value.parallelErrors)
+              ) {
+                reject(
+                  new WorkflowScriptError(
+                    value.message,
+                    value.parallelErrors.filter(
+                      (entry): entry is string => typeof entry === "string",
+                    ),
+                  ),
+                );
+              } else {
+                reject(new Error(typeof value === "string" ? value : JSON.stringify(value)));
+              }
               break;
           }
         } catch (error) {

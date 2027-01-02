@@ -8,7 +8,8 @@ export type SandboxEvent =
   | { kind: "agent"; value: Request }
   | { kind: "summary"; value: { index: number; badge: unknown } }
   | { kind: "phase" | "log"; value: string }
-  | { kind: "result" | "error" | "waiting"; value?: unknown };
+  | { kind: "error"; value: string | { message: string; parallelErrors: string[] } }
+  | { kind: "result" | "waiting"; value?: unknown };
 
 function parseSandboxWorkerData(raw: unknown): {
   body: string;
@@ -95,7 +96,6 @@ const program = `
     }
     return value;
   };
-  const fromAgent = Symbol("agentError");
   const errorMessage = error => {
     if (error && typeof error === "object" && typeof error.message === "string" && error.message) {
       return error.message;
@@ -112,10 +112,8 @@ const program = `
     return Promise.all(thunks.map(async thunk => {
       try { return await thunk(); }
       catch (error) {
-        if (!error || !error[fromAgent]) {
-          const msg = errorMessage(error);
-          if (msg && !parallelErrors.includes(msg)) parallelErrors.push(msg);
-        }
+        const msg = errorMessage(error);
+        if (msg && !parallelErrors.includes(msg)) parallelErrors.push(msg);
         return null;
       }
     }));
@@ -134,15 +132,11 @@ const program = `
     .catch(error => {
       const base = String(error);
       const extra = parallelErrors.filter(msg => !base.includes(msg));
-      emit("error", extra.length ? base + " (" + extra.join("; ") + ")" : base);
+      emit("error", extra.length ? { message: base, parallelErrors: extra } : base);
     });
   return response => {
     const {index,value,error} = parse(response);
-    if(error !== undefined) {
-      const err = new Error(error);
-      err[fromAgent] = true;
-      waiting[index].reject(err);
-    }
+    if(error !== undefined) waiting[index].reject(new Error(error));
     else waiting[index].resolve(value);
   };
 })(dispatch,JSON.stringify,JSON.parse,async (args,agent,parallel,pipeline,phase,log,meta,parallelSettled) => {

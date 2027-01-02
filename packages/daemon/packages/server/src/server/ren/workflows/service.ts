@@ -20,7 +20,7 @@ import {
 } from "../run-host.js";
 import { createWakeRetry } from "../wake-retry.js";
 import { errorText, sliceSafeHead } from "../utils.js";
-import { executeScript, type Request } from "./runtime.js";
+import { executeScript, WorkflowScriptError, type Request } from "./runtime.js";
 import { type LaunchInput, parseScript, source, templates } from "./scripts.js";
 import { WorkflowStore, type Program } from "./store.js";
 import { badge, compact, display, finish, stripDisplay } from "./view.js";
@@ -81,7 +81,7 @@ export function createService(
     );
   }
 
-  function collectWorkerIds(run: WorkflowRun, includeAncestors: boolean): string[] {
+  function collectWorkerIds(run: WorkflowRun): string[] {
     const ids = new Set<string>();
     const visited = new Set<string>();
     let currentRun: WorkflowRun = run;
@@ -90,7 +90,7 @@ export function createService(
       for (const call of currentRun.calls) {
         if (call.childThreadId) ids.add(call.childThreadId);
       }
-      if (!includeAncestors || !currentRun.resumeRunId) break;
+      if (!currentRun.resumeRunId) break;
       try {
         currentRun = store.get(currentRun.resumeRunId, currentRun.originAgentId);
       } catch {
@@ -128,23 +128,31 @@ export function createService(
   function end(
     run: WorkflowRun,
     status: Exclude<WorkflowRun["status"], "running">,
-    error?: string,
+    options?: {
+      error?: string;
+      parallelErrors?: readonly string[];
+      historyResult?: unknown;
+    },
   ) {
     const current = active.get(run.id);
     if (!current) return;
     active.delete(run.id);
     current.controller.abort();
-    finish(run, status, error);
-    store.save(run, run.result !== undefined ? { kind: "result", result: run.result } : undefined);
+    finish(run, status, options?.error, options?.parallelErrors);
+    store.save(
+      run,
+      options?.historyResult !== undefined
+        ? { kind: "result", result: options.historyResult }
+        : undefined,
+    );
     host.removeBackgroundWork(key(run));
     notify();
     if (!disposed) {
-      const toArchive =
-        status === "succeeded"
-          ? collectWorkerIds(run, true).filter((id) => !current.archivedWorkers.has(id))
-          : collectWorkerIds(run, false).filter(
-              (id) => !current.resumableSessions.has(id) && !current.archivedWorkers.has(id),
-            );
+      const toArchive = collectWorkerIds(run).filter(
+        (id) =>
+          !current.archivedWorkers.has(id) &&
+          (status === "succeeded" || !current.resumableSessions.has(id)),
+      );
       for (const id of toArchive) current.archivedWorkers.add(id);
       if (toArchive.length) void archiveThreads(toArchive);
       void wake(run);
@@ -453,9 +461,17 @@ export function createService(
       .then((result) => {
         run.display = display(result);
         run.result = run.display ? stripDisplay(result) : result;
-        end(run, "succeeded");
+        end(run, "succeeded", { historyResult: result });
       })
-      .catch((error: unknown) => end(run, "failed", errorText(error)));
+      .catch((error: unknown) =>
+        end(
+          run,
+          "failed",
+          error instanceof WorkflowScriptError
+            ? { error: error.rawMessage, parallelErrors: error.parallelErrors }
+            : { error: errorText(error) },
+        ),
+      );
     return WorkflowLaunchSchema.parse({ ...run, runId: run.id });
   }
 
@@ -512,7 +528,7 @@ export function createService(
       disposed = true;
       retries.dispose();
       listeners.clear();
-      for (const { run } of active.values()) end(run, "interrupted", "Daemon shutdown");
+      for (const { run } of active.values()) end(run, "interrupted", { error: "Daemon shutdown" });
       store.close();
     },
   };

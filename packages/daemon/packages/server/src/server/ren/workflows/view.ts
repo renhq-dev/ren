@@ -90,19 +90,49 @@ export function compact(run: WorkflowRun) {
   return view;
 }
 
-function failedCallDetails(run: WorkflowRun, error: string): string[] {
+function cleanFirstLine(value: string, max: number) {
+  return text(value.split("\n")[0]?.replace(/^Error:\s*/, ""), max);
+}
+
+function failedCallDetails(
+  run: WorkflowRun,
+  error: string,
+  parallelErrors?: readonly string[],
+): string[] {
   const details: string[] = [];
   const seen = new Set<string>();
-  for (const call of run.calls) {
-    if (call.status !== "failed" || !call.error) continue;
-    const firstLine = text(call.error.split("\n")[0]?.replace(/^Error:\s*/, ""), 200);
-    if (!firstLine) continue;
-    if (error.includes(firstLine)) return [];
-    const label = call.label || call.phase || call.profileId || call.model || call.provider;
-    const detail = label ? `${label}: ${firstLine}` : firstLine;
-    if (seen.has(detail)) continue;
+  const add = (detail: string) => {
+    if (seen.has(detail)) return;
     seen.add(detail);
     details.push(detail);
+  };
+  const failedCalls = run.calls
+    .filter((call): call is WorkflowRun["calls"][number] & { error: string } =>
+      Boolean(call.status === "failed" && call.error),
+    )
+    .map((call) => ({
+      firstLine: cleanFirstLine(call.error, 200),
+      label: call.label || call.phase || call.profileId || call.model || call.provider,
+    }));
+  if (parallelErrors?.length) {
+    for (const raw of parallelErrors) {
+      const firstLine = cleanFirstLine(raw, 200);
+      if (!firstLine || error.includes(firstLine)) continue;
+      const matching = failedCalls.filter((call) => call.firstLine === firstLine);
+      if (matching.length) {
+        for (const call of matching) {
+          add(call.label ? `${call.label}: ${firstLine}` : firstLine);
+        }
+      } else {
+        add(firstLine);
+      }
+    }
+    return details;
+  }
+  for (const call of failedCalls) {
+    if (!call.firstLine) continue;
+    if (error.includes(call.firstLine)) return [];
+    add(call.label ? `${call.label}: ${call.firstLine}` : call.firstLine);
   }
   return details;
 }
@@ -111,6 +141,7 @@ export function finish(
   run: WorkflowRun,
   status: Exclude<WorkflowRun["status"], "running">,
   error?: string,
+  parallelErrors?: readonly string[],
 ) {
   run.status = status;
   run.finishedAt = new Date().toISOString();
@@ -120,8 +151,8 @@ export function finish(
       call.finishedAt = run.finishedAt;
     }
   if (error) {
-    const causes = status === "failed" ? failedCallDetails(run, error) : [];
-    const baseSummary = text(error.split("\n")[0]?.replace(/^Error:\s*/, ""), 240);
+    const causes = status === "failed" ? failedCallDetails(run, error, parallelErrors) : [];
+    const baseSummary = cleanFirstLine(error, 240);
     run.error = sliceSafeHead(
       causes.length
         ? `${error}\nFailed workers:\n${causes.map((c) => `- ${c}`).join("\n")}`

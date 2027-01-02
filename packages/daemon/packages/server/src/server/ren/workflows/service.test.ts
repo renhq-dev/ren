@@ -1452,3 +1452,179 @@ it("resolves unique 8+ char runId prefixes per origin, rejects ambiguous prefixe
   expect(stopped.status).toBe("stopped");
   expect((await finish(id)).status).toBe("stopped");
 });
+
+it("archives superseded ancestor workers on failed cache-miss retries while preserving reused sessions on failed retries", async () => {
+  const miss = fixture();
+  let model = "model-a";
+  miss.deps.runOrigin = async () => ({
+    ...origin,
+    workspaceId: "main",
+    cwd: miss.roots.get("main")!,
+    config: { provider: "claude", model },
+  });
+  miss.client.waitForFinish.mockImplementation(async (agentId) => {
+    const call = miss.client.createAgent.mock.calls.find(([req]) => req.agentId === agentId)?.[0];
+    if (call?.initialPrompt === "review") throw new Error("review failed");
+    return { status: "idle", lastMessage: "built" };
+  });
+  const script =
+    header +
+    `
+    await agent("build", { session: "builder" });
+    await agent("review");
+    return "ok";
+  `;
+  const first = await miss.finish(await miss.start({ script }));
+  expect(first.status).toBe("failed");
+  const firstBuilder = first.calls[0]?.childThreadId;
+  expect(firstBuilder).toBeTruthy();
+  expect(miss.client.archiveAgent).not.toHaveBeenCalledWith(firstBuilder);
+
+  miss.client.archiveAgent.mockClear();
+  model = "model-b";
+  const retryMiss = await miss.finish((await miss.service.resume(first.id)).runId);
+  expect(retryMiss.status).toBe("failed");
+  const secondBuilder = retryMiss.calls[0]?.childThreadId;
+  expect(secondBuilder).toBeTruthy();
+  expect(secondBuilder).not.toBe(firstBuilder);
+  expect(miss.client.archiveAgent).toHaveBeenCalledWith(firstBuilder);
+  expect(miss.client.archiveAgent).not.toHaveBeenCalledWith(secondBuilder);
+
+  const reuse = fixture();
+  let failReviewCount = 2;
+  reuse.client.waitForFinish.mockImplementation(async (agentId) => {
+    const call = reuse.client.createAgent.mock.calls.find(([req]) => req.agentId === agentId)?.[0];
+    if (call?.initialPrompt === "review" && failReviewCount > 0) {
+      failReviewCount--;
+      throw new Error("review failed");
+    }
+    return { status: "idle", lastMessage: "built" };
+  });
+  const run1 = await reuse.finish(await reuse.start({ script }));
+  const reusedBuilder = run1.calls[0]?.childThreadId;
+  expect(reusedBuilder).toBeTruthy();
+  reuse.client.archiveAgent.mockClear();
+
+  const run2 = await reuse.finish((await reuse.service.resume(run1.id)).runId);
+  expect(run2.status).toBe("failed");
+  expect(run2.calls[0]).toMatchObject({ cached: true, childThreadId: reusedBuilder });
+  expect(reuse.client.archiveAgent).not.toHaveBeenCalledWith(reusedBuilder);
+
+  const run3 = await reuse.finish((await reuse.service.resume(run2.id)).runId);
+  expect(run3.status).toBe("succeeded");
+  expect(run3.calls[0]).toMatchObject({ cached: true, childThreadId: reusedBuilder });
+  expect(reuse.client.archiveAgent).toHaveBeenCalledWith(reusedBuilder);
+});
+
+it("surfaces pre-call parallel agent rejections such as dynamically selected missing profiles without losing null slots", async () => {
+  const { client, start, finish } = fixture();
+  const missingProfile = await finish(
+    await start({
+      script:
+        header +
+        `
+      const replies = await parallel([
+        () => agent("x", { profileId: args.id }),
+      ]);
+      if (replies.length !== 1 || replies[0] !== null) throw new Error("Expected null slot");
+      throw new Error("Mandatory review failed");
+    `,
+      args: { id: "missing" },
+    }),
+  );
+  expect(missingProfile.status).toBe("failed");
+  expect(missingProfile.calls).toEqual([]);
+  expect(missingProfile.error).toContain("UNKNOWN_PROFILE: missing");
+  expect(missingProfile.errorSummary).toContain("Mandatory review failed");
+  expect(missingProfile.errorSummary).toContain("UNKNOWN_PROFILE: missing");
+
+  client.waitForFinish.mockRejectedValueOnce(new Error("You've hit your usage limit"));
+  const mixed = await finish(
+    await start({
+      script:
+        header +
+        `
+      const replies = await parallel([
+        () => agent("one", { label: "astra" }),
+        () => agent("two", { profileId: args.id }),
+      ]);
+      if (replies.includes(null)) throw new Error("Mandatory review failed");
+      return replies;
+    `,
+      args: { id: "missing" },
+    }),
+  );
+  expect(mixed.status).toBe("failed");
+  expect(mixed.error).toContain("astra: You've hit your usage limit");
+  expect(mixed.error).toContain("UNKNOWN_PROFILE: missing");
+  expect(mixed.errorSummary).toContain("astra: You've hit your usage limit");
+  expect(mixed.errorSummary).toContain("UNKNOWN_PROFILE: missing");
+});
+
+it("saves the original script result in workflow_history so compacted display items remain recoverable", async () => {
+  const { service, start, finish } = fixture();
+  const items = Array.from({ length: 9 }, (_, i) => ({
+    title: `Item ${i + 1}`,
+    detail: `d${i}-` + "x".repeat(1090),
+  }));
+  const displayOnlyId = await start({
+    script:
+      header +
+      `
+      return {
+        display: {
+          summary: "Nine detailed items",
+          items: ${JSON.stringify(items)},
+        },
+      };
+    `,
+  });
+  const displayOnly = await finish(displayOnlyId);
+  expect(displayOnly.status).toBe("succeeded");
+  expect(displayOnly.result).toBeUndefined();
+  expect(displayOnly.display?.summary).toBe("Nine detailed items");
+  expect(displayOnly.display?.items).toBeUndefined();
+
+  const history = service.history({ runId: displayOnlyId }, "caller");
+  const resultEntry = history.entries.find((entry) => entry.kind === "result");
+  expect(resultEntry).toEqual({
+    kind: "result",
+    result: {
+      display: {
+        summary: "Nine detailed items",
+        items,
+      },
+    },
+  });
+
+  const mixedId = await start({
+    script:
+      header +
+      `
+      return {
+        verdict: "PASS",
+        display: {
+          summary: "Mixed",
+          items: [{ title: "Note", detail: "kept in history" }],
+        },
+      };
+    `,
+  });
+  const mixed = await finish(mixedId);
+  expect(mixed.result).toEqual({ verdict: "PASS" });
+  expect(mixed.display).toEqual({
+    summary: "Mixed",
+    items: [{ title: "Note", titleMono: false, detail: "kept in history" }],
+  });
+  const mixedHistory = service.history({ runId: mixedId }, "caller");
+  expect(mixedHistory.entries.find((entry) => entry.kind === "result")).toEqual({
+    kind: "result",
+    result: {
+      verdict: "PASS",
+      display: {
+        summary: "Mixed",
+        items: [{ title: "Note", detail: "kept in history" }],
+      },
+    },
+  });
+});
