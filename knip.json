@@ -10,7 +10,7 @@
     ".": {
       "entry": ["src/index.tsx!", "scripts/*.{mjs,ts}!", "scripts/sandbox/daemon-host.ts!"],
       "project": ["src/**/*.{ts,tsx}!", "server/**/*.ts!", "scripts/**/*.{mjs,ts}!"],
-      "ignore": ["scripts/fuzz/*.spec.ts"],
+      "ignore": ["scripts/fuzz/*.spec.ts", "src/components/ui/lucideIcon.ts"],
       "ignoreDependencies": ["@antithesishq/bombadil", "@ren/cli"]
     },
     "packages/daemon/packages/*": {

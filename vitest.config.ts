@@ -7,6 +7,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 import { createCatalogPlugin } from "./scripts/i18n/catalogs.mjs";
 import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
+import { createLucideIconPlugin } from "./scripts/lucideIconPlugin.mjs";
 
 const stateDir = mkdtempSync(path.join(os.tmpdir(), "ren-vitest-"));
 process.once("exit", () => rmSync(stateDir, { recursive: true, force: true }));
@@ -21,6 +22,7 @@ const SCRIPT_PROJECT_TESTS = [
 ];
 const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(import.meta.dirname);
 const catalogPlugin = createCatalogPlugin(import.meta.dirname);
+const lucideIconPlugin = createLucideIconPlugin(import.meta.dirname);
 
 function registerLazyImports(): Plugin {
   return {
@@ -53,7 +55,7 @@ function domProject(
 ) {
   return {
     extends: true as const,
-    plugins: [solid(), registerLazyImports()],
+    plugins: [lucideIconPlugin, solid(), registerLazyImports()],
     test: {
       name,
       pool,

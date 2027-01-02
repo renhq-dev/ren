@@ -15,6 +15,7 @@ import { createLocalRoutes } from "./server/localRoutes.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
 import { createCatalogPlugin } from "./scripts/i18n/catalogs.mjs";
 import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
+import { createLucideIconPlugin } from "./scripts/lucideIconPlugin.mjs";
 import { isOptimizedDepModuleId, resolveDevServerMode } from "./server/devServer.ts";
 
 const ALLOWED_DEV_HOSTS = buildAllowedHosts(os.hostname(), process.env.REN_ALLOWED_HOSTS);
@@ -40,6 +41,7 @@ function gitRevision(): string | null {
 
 const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(import.meta.dirname);
 const catalogPlugin = createCatalogPlugin(import.meta.dirname);
+const lucideIconPlugin = createLucideIconPlugin(import.meta.dirname);
 
 const BROWSER_TARGET = ["chrome121", "edge121", "firefox128", "safari17", "ios17"];
 const brotliCompressAsync = promisify(zlib.brotliCompress);
@@ -66,6 +68,7 @@ export default defineConfig({
       ? { modules: { generateScopedName: "_[hash:base64:6]" } }
       : {},
   plugins: [
+    lucideIconPlugin,
     solid(),
     whatsNewPlugin,
     catalogPlugin,

@@ -214,6 +214,15 @@ Update the entry with the code. Start **Symptom** with the package name for [rep
 - **Guard:** `scripts/pack.test.ts` checks the dependency boundary and `scripts/smoke-pack.mjs` checks the installed client factory.
 - **Removable when:** `@opencode/client` moves those dependencies behind its `/effect` entrypoints.
 
+### `@lucide/solid` per-path reactive icon template transform
+
+- **Symptom:** `@lucide/solid` version `1.96.0` ships uncompiled `.jsx` icons where every SVG child binds `vector-effect={icon.vectorEffect()}` and every icon mounts `useContext(LucideContext)`, `createMemo(buildLucideIconNode)`, and `<svg {...icon.attributes()}>`, inflating boot chunks with hundreds of per-path templates and reactive effects.
+- **Upstream:** none linked
+- **Workaround:** A pre-Solid Vite plugin compiles canonical `@lucide/solid/dist/source/icons/*.jsx` modules into a single module-level cached `<svg>` template per icon backed by `createLucideIcon`, avoiding per-path effects and skipping reactive computations entirely when props are static.
+- **Files:** `scripts/lucideIconPlugin.mjs`, `src/components/ui/lucideIcon.ts`, `vite.config.ts`, `vitest.config.ts`, `knip.json`
+- **Guard:** `src/components/ui/lucideIcon.test.tsx`, `scripts/lucideIconPlugin.test.ts`
+- **Removable when:** `@lucide/solid` compiles each icon to a single static `<svg>` template with root-only attribute updates and no per-path `vectorEffect()` effects.
+
 ### `macos-15` runner for Rust CI
 
 - **Symptom:** GitHub Actions can cancel the `Rust` job on `macos-latest` after 15 minutes waiting for arm64 capacity (`The job was not acquired by Runner of type hosted even after multiple attempts`).
