@@ -268,6 +268,11 @@ function mergeStoredAgentSnapshot(
   if (existing && existing.archivedAt !== undefined) {
     record.archivedAt = existing.archivedAt;
   }
+  if (record.archivedAt) {
+    record.requiresAttention = false;
+    record.attentionReason = null;
+    record.attentionTimestamp = null;
+  }
   if (existing?.archivedQueueIds?.length) {
     record.archivedQueueIds = [...existing.archivedQueueIds];
   }

@@ -13012,6 +13012,8 @@ test("clearAgentAttention is a no-op for live archived agents loaded for history
     attentionTimestamp: archivedRecord.updatedAt,
   });
   await ensureAgentLoaded(agent.id, { agentManager: manager, agentStorage: storage, logger });
+  const storedBeforeClear = await storage.get(agent.id);
+  expect(storedBeforeClear?.requiresAttention).toBe(false);
 
   const emitted: Array<{ id: string; lifecycle: string }> = [];
   const unsubscribe = manager.subscribe(
@@ -13032,7 +13034,7 @@ test("clearAgentAttention is a no-op for live archived agents loaded for history
   }
 
   expect(emitted).toEqual([]);
-  expect((await storage.get(agent.id))?.requiresAttention).toBe(true);
+  expect(await storage.get(agent.id)).toEqual(storedBeforeClear);
 });
 
 test("unarchiveSnapshot suppresses intermediate archived close state unless native unarchive fails", async () => {

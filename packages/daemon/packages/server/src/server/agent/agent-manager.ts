@@ -4613,6 +4613,7 @@ export class AgentManager {
         toStoredAgentRecord(agent, { title: agent.config.title ?? null, internal: true }),
         { archivedAt, updatedAt: archivedAt },
       );
+      agent.attention = { requiresAttention: false };
       await this.closeAgentRuntime(agentId, undefined, { caller: options?.caller });
       await this.deleteAgentState(agentId);
       this.retireInternalAgent({ record, lastMessage });
@@ -4637,6 +4638,7 @@ export class AgentManager {
       preClosure,
     });
     const { archivedAt } = archivedRecord;
+    agent.attention = { requiresAttention: false };
     agent.updatedAt = new Date(archivedRecord.updatedAt);
     await this.closeAgentRuntime(agentId, undefined, { caller: options?.caller });
     await this.syncNativeArchiveState(stored, "archive");
@@ -4771,7 +4773,9 @@ export class AgentManager {
       caller: options?.caller,
     });
 
-    if (this.agents.has(record.id)) {
+    const liveAgent = this.agents.get(record.id);
+    if (liveAgent) {
+      liveAgent.attention = { requiresAttention: false };
       this.notifyAgentState(record.id);
     } else if (!archivedRecord.internal) {
       this.dispatchStoredAgentUpdated(archivedRecord);
@@ -5309,6 +5313,13 @@ export class AgentManager {
         });
         return liveAgent.metadata;
       }
+      const existing = await this.requireRegistry().get(agentId);
+      if (!existing) {
+        throw new Error(`Agent not found: ${agentId}`);
+      }
+      if (existing.archivedAt) {
+        return existing.metadata;
+      }
       const record = await this.writeStoredMetadata(agentId, { metadata: patch });
       if (!record.internal) this.dispatchStoredAgentUpdated(record);
       return record.metadata;
@@ -5344,7 +5355,7 @@ export class AgentManager {
       ...(patch.title ? { title: patch.title } : {}),
       ...(patch.labels ? { labels: applyRecordPatch(record.labels, patch.labels) } : {}),
       ...(patch.metadata ? { metadata: applyRecordPatch(record.metadata, patch.metadata) } : {}),
-      updatedAt: this.nextStoredUpdatedAt(record),
+      updatedAt: record.archivedAt ? record.updatedAt : this.nextStoredUpdatedAt(record),
     };
     await registry.upsert(nextRecord);
     return nextRecord;

@@ -35,6 +35,7 @@ const hookThread = (overrides: Partial<PluginHookAgent> = {}): PluginHookAgent =
 interface FakeOptions {
   prompts?: string[];
   title?: string | null;
+  archivedAt?: string | null;
   metadata?: Record<string, unknown>;
   providers?: Array<{ provider: string; model?: string; thinkingOptionId?: string }>;
   instructions?: string;
@@ -56,7 +57,7 @@ function fakeRen(options: FakeOptions = {}) {
     cwd: "/repo",
     workspaceId: "w1",
     title: options.title ?? null,
-    archivedAt: null,
+    archivedAt: options.archivedAt ?? null,
     metadata: options.metadata ?? {},
   };
   const create = vi.fn(async (input: { config: { provider: string }; prompt: string }) => {
@@ -479,6 +480,40 @@ describe("generateThreadTitle", () => {
     await generateThreadTitle(hookThread(), "turn-2", ren, signal(), oneShotHelper(), renameThread);
     expect(create).not.toHaveBeenCalled();
     expect(setMetadata).toHaveBeenCalledWith({ [DONE_METADATA_KEY]: "not-first-turn" });
+  });
+
+  it("does not write metadata onto already-archived threads on later turns or first turn", async () => {
+    const archivedMultiTurn = fakeRen({
+      prompts: ["first", "second"],
+      archivedAt: "2027-01-02T00:51:18.000Z",
+    });
+    await generateThreadTitle(
+      hookThread(),
+      "turn-2",
+      archivedMultiTurn.ren,
+      signal(),
+      oneShotHelper(),
+      renameThread,
+    );
+    expect(archivedMultiTurn.create).not.toHaveBeenCalled();
+    expect(archivedMultiTurn.setMetadata).not.toHaveBeenCalled();
+    expect(renameThread).not.toHaveBeenCalled();
+
+    const archivedFirstTurn = fakeRen({
+      prompts: ["first"],
+      archivedAt: "2027-01-02T00:51:18.000Z",
+    });
+    await generateThreadTitle(
+      hookThread(),
+      "turn-1",
+      archivedFirstTurn.ren,
+      signal(),
+      oneShotHelper(),
+      renameThread,
+    );
+    expect(archivedFirstTurn.create).not.toHaveBeenCalled();
+    expect(archivedFirstTurn.setMetadata).not.toHaveBeenCalled();
+    expect(renameThread).not.toHaveBeenCalled();
   });
 
   it("uses the built-in style without instructions, ignoring the host's worktree instructions", async () => {

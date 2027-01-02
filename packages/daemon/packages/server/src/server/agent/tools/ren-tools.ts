@@ -1,4 +1,5 @@
 import { messageFilesSchema, withLocalMessageFiles } from "../../ren/message-files.js";
+import { AgentLabelsInputSchema } from "../../ren/label-keys.js";
 import { SingletonKeySchema } from "@ren/protocol/ren/singleton";
 import {
   createSingletonAgentCoordinator,
@@ -1368,7 +1369,7 @@ function createToolCatalog(
     provider: ProviderModelInputSchema.describe(
       "Provider and model in the <provider>/<model> format.",
     ),
-    labels: z.record(z.string(), z.string()).optional().describe("Labels to set on the agent"),
+    labels: AgentLabelsInputSchema.optional().describe("Labels to set on the agent"),
     singletonKey: SingletonKeySchema.optional().describe(
       "Optional singleton key (e.g. 'captain:ren'). Atomically reuses an existing live (initializing, idle, or running) unarchived agent with the same key instead of creating a duplicate, skipping initialPrompt when reused. Calling with your own active key transfers the key to the new successor.",
     ),
@@ -2641,10 +2642,7 @@ function createToolCatalog(
           .optional()
           .describe("Filter to exact or descendant directory path (expands leading ~)."),
         statuses: z.array(AgentStatusEnum).optional().describe("Filter by agent lifecycle status."),
-        labels: z
-          .record(z.string(), z.string())
-          .optional()
-          .describe("Filter by exact label key=value pairs."),
+        labels: AgentLabelsInputSchema.optional().describe("Filter by exact label key=value pairs."),
         includeArchived: z
           .boolean()
           .optional()
@@ -2745,18 +2743,27 @@ function createToolCatalog(
     },
     async ({ agentId: requestedAgentId }) => {
       const agentId = await resolveToolAgentId(requestedAgentId);
-      await archiveAgentCommand(
-        {
-          agentManager,
-          agentStorage,
-          logger: childLogger,
-        },
-        agentId,
-        {
-          ...(callerAgentId ? { actorAgentId: callerAgentId } : {}),
-          caller: resolveToolCaller(),
-        },
-      );
+      const archiveDependencies = {
+        agentManager,
+        agentStorage,
+        logger: childLogger,
+      };
+      const archiveOptions = {
+        ...(callerAgentId ? { actorAgentId: callerAgentId } : {}),
+        caller: resolveToolCaller(),
+      };
+      if (callerAgentId && agentId === callerAgentId && agentManager.getAgent(agentId)) {
+        setImmediate(() => {
+          void archiveAgentCommand(archiveDependencies, agentId, archiveOptions).catch((error) => {
+            childLogger.error({ err: error, agentId }, "Deferred self-archive failed");
+          });
+        });
+        return {
+          content: [],
+          structuredContent: ensureValidJson({ success: true }),
+        };
+      }
+      await archiveAgentCommand(archiveDependencies, agentId, archiveOptions);
       return {
         content: [],
         structuredContent: ensureValidJson({ success: true }),
@@ -2794,7 +2801,7 @@ function createToolCatalog(
       inputSchema: {
         agentId: AGENT_ID_INPUT_SCHEMA,
         name: z.string().optional(),
-        labels: z.record(z.string(), z.string()).optional().describe("Labels to set on the agent"),
+        labels: AgentLabelsInputSchema.optional().describe("Labels to set on the agent"),
         settings: UpdateAgentSettingsInputSchema.optional().describe(
           "Runtime settings to apply to the agent.",
         ),

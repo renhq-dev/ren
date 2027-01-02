@@ -10,6 +10,7 @@ import {
 import type { createSidebarDelegation } from "./delegation.js";
 import { z } from "zod";
 import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
+import { pruneSidebarThread } from "./operations.js";
 import type { SidebarStore } from "./store.js";
 
 export function isSidebarDelegation(pluginId: string, method: string): boolean {
@@ -50,6 +51,16 @@ export function contributeSidebar(
     handleStateSubscription(server, z.object({}), SidebarStateSchema, (_input, push) =>
       store.subscribe(push),
     );
-    return () => undefined;
+    const removeArchiveHook = server.addHook("agent.archive.after", async ({ agent }) => {
+      await store
+        .mutate((state) => ({
+          result: undefined,
+          changed: pruneSidebarThread(state, agent.id),
+        }))
+        .catch(() => undefined);
+    });
+    return () => {
+      removeArchiveHook();
+    };
   };
 }

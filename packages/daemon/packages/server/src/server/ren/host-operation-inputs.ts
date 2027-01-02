@@ -2,6 +2,7 @@ import { AgentActiveTurnBehaviorSchema } from "@ren/protocol/messages";
 import { z } from "zod";
 import { AgentStatusEnum } from "../agent/mcp-shared.js";
 import { RenToolInputError } from "../agent/tools/types.js";
+import { AgentLabelsInputSchema } from "./label-keys.js";
 import { messageFilesSchema } from "./message-files.js";
 
 const name = z.string().trim().min(1);
@@ -47,7 +48,7 @@ export const remoteInput = {
     list.extend({
       workspaceId: name.optional(),
       statuses: z.array(AgentStatusEnum).optional(),
-      labels: z.record(z.string(), z.string()).optional(),
+      labels: AgentLabelsInputSchema.optional(),
       includeArchived: z.boolean().default(false),
     }),
   ),

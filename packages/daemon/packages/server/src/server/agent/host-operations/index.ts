@@ -30,6 +30,7 @@ import {
 } from "../discovery-projections.js";
 import { remoteInput } from "../../ren/host-operation-inputs.js";
 import { messageFilesSchema, readMessageFiles, storeMessageFiles } from "../../ren/message-files.js";
+import { AgentLabelsInputSchema } from "../../ren/label-keys.js";
 import { fetchRemoteAgentActivity } from "../../ren/context-handoff/index.js";
 import {
   inheritAgentBackground,
@@ -293,7 +294,7 @@ const remoteCreate = z
     initialPrompt: z.string().min(1),
     files: messageFilesSchema,
     workspaceId: z.string().min(1),
-    labels: z.record(z.string(), z.string()).optional(),
+    labels: AgentLabelsInputSchema.optional(),
     singletonKey: SingletonKeySchema.optional(),
     detached: z.boolean().optional(),
     subscribe: z.boolean().optional(),

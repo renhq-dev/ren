@@ -211,6 +211,9 @@ export async function generateThreadTitle(
 
   const first = await readFirstPrompt(ren, hookThread.id, turnId, signal);
   if (isCancelled()) return;
+  const thread = (await ref.refresh())?.agent;
+  if (!thread || thread.archivedAt || isCancelled()) return;
+  if (thread.metadata?.[DONE_METADATA_KEY]) return;
   if (!first.isFirstTurn) {
     await markDone("not-first-turn");
     return;
@@ -218,9 +221,6 @@ export async function generateThreadTitle(
   if (!first.prompt) return;
 
   const provisionalTitle = deriveProvisionalAgentTitle(first.prompt);
-  const thread = (await ref.refresh())?.agent;
-  if (!thread || thread.archivedAt || isCancelled()) return;
-  if (thread.metadata?.[DONE_METADATA_KEY]) return;
   if (!isTitleStillProvisional(thread.title, provisionalTitle)) {
     await markDone("explicit-title");
     return;

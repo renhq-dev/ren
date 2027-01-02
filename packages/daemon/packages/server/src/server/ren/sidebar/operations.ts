@@ -96,6 +96,17 @@ function summarizeThread(snapshot: SidebarState, threadId: string, detached: boo
   };
 }
 
+export function pruneSidebarThread(snapshot: SidebarState, threadId: string): boolean {
+  let changed = false;
+  if (Object.hasOwn(snapshot.agentFolders, threadId)) {
+    delete snapshot.agentFolders[threadId];
+    changed = true;
+  }
+  if (setMembership(snapshot.pinnedIds, threadId, false)) changed = true;
+  if (setMembership(snapshot.unreadIds, threadId, false)) changed = true;
+  return changed;
+}
+
 export function sidebarView(
   { rev, folders, agentFolders, pinnedIds, unreadIds }: SidebarState,
   project?: (id: string) => string,
