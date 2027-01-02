@@ -11,9 +11,10 @@ import {
   applyFocusLock,
   buildSidebarSections,
   getSidebarAncestorIds,
-  indexSidebarNodes,
+  type BuiltSidebarSections,
   type LockedFocusTier,
   type SidebarNode,
+  type SidebarSections,
 } from "../sidebar/sidebar";
 import type { SidebarStore } from "../sidebar/sidebarStore";
 import type { ForkBoundary } from "./threadActions";
@@ -59,7 +60,7 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     newThread.visibleThreads().some((a) => !a.archivedAt && a.id === id);
   const routeThreadId = () => (newThread.newThreadOpen() ? null : daemon.selectedId());
 
-  const sidebarSections = createMemo(() =>
+  const sidebarSections = createMemo<BuiltSidebarSections>((prev) =>
     buildSidebarSections(
       newThread.visibleThreads(),
       newThread.visibleLocations(),
@@ -69,12 +70,13 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
         waitingThreadIds: options.waitingThreadIds?.(),
         leadThreadId: newThread.sentThreadId(),
         isParentHostUnavailable: daemon.hostPool.isPeerOfflineOrPending,
-        selectedThreadId: daemon.selectedId(),
+        getSelectedThreadId: daemon.selectedId,
         primaryHostId: daemon.hostPool.primaryHost()?.serverId ?? null,
+        previousSections: prev,
       },
     ),
   );
-  const sidebarNodeMap = createMemo(() => indexSidebarNodes(sidebarSections()));
+  const sidebarNodeMap = createMemo(() => sidebarSections().nodeById);
 
   const peerFor = (id: string | null | undefined) => {
     const hostId = hostIdFromKey(id);
@@ -198,8 +200,13 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
       return node ? { threadId: node.thread.id, rank: statusRank(node.effectiveStatus) } : null;
     });
   });
-  const displayedSections = createMemo(() =>
-    applyFocusLock(sidebarSections(), newThread.effectiveSidebarState().sortMode, focusTier()),
+  const displayedSections = createMemo<SidebarSections>((prev) =>
+    applyFocusLock(
+      sidebarSections(),
+      newThread.effectiveSidebarState().sortMode,
+      focusTier(),
+      prev,
+    ),
   );
 
   const selectedNode = createMemo<SidebarNode | null>(() => {

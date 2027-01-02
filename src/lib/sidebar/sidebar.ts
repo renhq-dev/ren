@@ -8,6 +8,7 @@ import {
 } from "../daemon/hostRef";
 import {
   applyThreadStatusFloors,
+  compareIsoDesc,
   threadDisplayName,
   getThreadStatusKind,
   readParentThreadId,
@@ -363,9 +364,10 @@ export interface SearchableSidebarSections extends SidebarSections {
   held?: SidebarNode[];
 }
 
-interface BuiltSidebarSections extends SearchableSidebarSections {
+export interface BuiltSidebarSections extends SearchableSidebarSections {
   bucketOrder: SidebarSections;
   leadThreadId: HostKeyInput | null;
+  nodeById: ReadonlyMap<HostKeyInput, SidebarNode>;
 }
 
 interface SidebarBuildOptions extends ThreadStatusFloors {
@@ -373,6 +375,8 @@ interface SidebarBuildOptions extends ThreadStatusFloors {
   primaryHostId?: HostIdInput | null;
   isParentHostUnavailable?: (hostId: HostId) => boolean;
   selectedThreadId?: HostKeyInput | null;
+  getSelectedThreadId?: () => HostKeyInput | null;
+  previousSections?: BuiltSidebarSections | undefined;
 }
 
 export interface LockedFocusTier {
@@ -381,7 +385,7 @@ export interface LockedFocusTier {
 }
 
 export function sortSubagents(subagents: readonly SidebarNode[]): SidebarNode[] {
-  return subagents.toSorted((a, b) => b.thread.createdAt.localeCompare(a.thread.createdAt));
+  return subagents.toSorted((a, b) => compareIsoDesc(a.thread.createdAt, b.thread.createdAt));
 }
 
 function rollUpStatus(own: ThreadStatusKind, subagents: readonly SidebarNode[]): ThreadStatusKind {
@@ -431,9 +435,9 @@ function compareNodes(
         ? lockedFocusTier.rank
         : statusRank(b.effectiveStatus);
     if (aRank !== bRank) return aRank - bRank;
-    return lastPromptedAt(b.thread).localeCompare(lastPromptedAt(a.thread));
+    return compareIsoDesc(lastPromptedAt(a.thread), lastPromptedAt(b.thread));
   }
-  return b.latestActivityAt.localeCompare(a.latestActivityAt);
+  return compareIsoDesc(a.latestActivityAt, b.latestActivityAt);
 }
 
 function sortChildren(nodes: readonly SidebarNode[], mode: SidebarSortMode): void {
@@ -444,11 +448,78 @@ function sortChildren(nodes: readonly SidebarNode[], mode: SidebarSortMode): voi
   }
 }
 
+function sameNodeArray(a: readonly SidebarNode[], b: readonly SidebarNode[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function sameSidebarNode(prev: SidebarNode, next: SidebarNode): boolean {
+  return (
+    prev.thread === next.thread &&
+    prev.location === next.location &&
+    prev.parentId === next.parentId &&
+    prev.contextLabel === next.contextLabel &&
+    prev.ownStatus === next.ownStatus &&
+    prev.effectiveStatus === next.effectiveStatus &&
+    prev.latestActivityAt === next.latestActivityAt &&
+    sameNodeArray(prev.children, next.children)
+  );
+}
+
+function reconcileSidebarNode(
+  node: SidebarNode,
+  previousNodes: ReadonlyMap<HostKeyInput, SidebarNode>,
+  nodeById: Map<HostKeyInput, SidebarNode>,
+): SidebarNode {
+  for (let i = 0; i < node.children.length; i++) {
+    const child = node.children[i];
+    if (child) node.children[i] = reconcileSidebarNode(child, previousNodes, nodeById);
+  }
+  const prev = previousNodes.get(node.thread.id);
+  const chosen = prev && sameSidebarNode(prev, node) ? prev : node;
+  nodeById.set(chosen.thread.id, chosen);
+  return chosen;
+}
+
+function reuseSections(prev: SidebarSections | undefined, next: SidebarSections): SidebarSections {
+  if (!prev) return next;
+  const pinned = sameNodeArray(prev.pinned, next.pinned) ? prev.pinned : next.pinned;
+  const inbox = sameNodeArray(prev.inbox, next.inbox) ? prev.inbox : next.inbox;
+  let foldersChanged = prev.folders.length !== next.folders.length;
+  const folders: SidebarFolderGroup[] = [];
+  for (let i = 0; i < next.folders.length; i++) {
+    const nextGroup = next.folders[i];
+    if (!nextGroup) continue;
+    const prevGroup = prev.folders[i];
+    if (
+      prevGroup &&
+      prevGroup.folder.id === nextGroup.folder.id &&
+      prevGroup.folder.name === nextGroup.folder.name &&
+      sameNodeArray(prevGroup.nodes, nextGroup.nodes)
+    ) {
+      folders.push(prevGroup);
+    } else {
+      foldersChanged = true;
+      folders.push(nextGroup);
+    }
+  }
+  const reusedFolders = foldersChanged ? folders : prev.folders;
+  if (pinned === prev.pinned && inbox === prev.inbox && reusedFolders === prev.folders) {
+    return prev;
+  }
+  return { pinned, inbox, folders: reusedFolders };
+}
+
 function sortRoots(
   sections: SidebarSections,
   mode: SidebarSortMode,
   lock: LockedFocusTier | null,
   leadThreadId: HostKeyInput | null,
+  previous?: SidebarSections,
 ): SidebarSections {
   const sorted = (nodes: readonly SidebarNode[]) =>
     nodes.toSorted((a, b) => compareNodes(a, b, mode, lock));
@@ -457,11 +528,11 @@ function sortRoots(
     if (lead > 0) nodes.unshift(...nodes.splice(lead, 1));
     return nodes;
   };
-  return {
+  return reuseSections(previous, {
     pinned: sorted(sections.pinned),
     inbox: led(sorted(sections.inbox)),
     folders: sections.folders.map((g) => ({ folder: g.folder, nodes: led(sorted(g.nodes)) })),
-  };
+  });
 }
 
 function locationContextLabel(thread: Thread, location: Location | null): string | null {
@@ -473,20 +544,73 @@ function locationContextLabel(thread: Thread, location: Location | null): string
   return label;
 }
 
+function reuseNodeMap(
+  previousNodes: ReadonlyMap<HostKeyInput, SidebarNode> | undefined,
+  nodeById: Map<HostKeyInput, SidebarNode>,
+): ReadonlyMap<HostKeyInput, SidebarNode> {
+  if (!previousNodes || previousNodes.size !== nodeById.size) return nodeById;
+  for (const [id, node] of nodeById) {
+    if (previousNodes.get(id) !== node) return nodeById;
+  }
+  return previousNodes;
+}
+
+function finalizeBuiltSections(
+  prevSections: BuiltSidebarSections | undefined,
+  sorted: SidebarSections,
+  held: SidebarNode[],
+  bucketOrder: SidebarSections,
+  leadThreadId: HostKeyInput | null,
+  nodeById: Map<HostKeyInput, SidebarNode>,
+): BuiltSidebarSections {
+  const reusedHeld =
+    prevSections?.held && sameNodeArray(prevSections.held, held) ? prevSections.held : held;
+  const finalNodeById = reuseNodeMap(prevSections?.nodeById, nodeById);
+  if (
+    prevSections &&
+    sorted === prevSections &&
+    reusedHeld === prevSections.held &&
+    bucketOrder === prevSections.bucketOrder &&
+    leadThreadId === prevSections.leadThreadId &&
+    finalNodeById === prevSections.nodeById
+  ) {
+    return prevSections;
+  }
+  return {
+    ...sorted,
+    held: reusedHeld,
+    bucketOrder,
+    leadThreadId,
+    nodeById: finalNodeById,
+  };
+}
+
+function reconcileRoots(
+  roots: SidebarNode[],
+  previousNodes: ReadonlyMap<HostKeyInput, SidebarNode> | undefined,
+  nodeById: Map<HostKeyInput, SidebarNode>,
+): void {
+  if (!previousNodes) return;
+  for (let i = 0; i < roots.length; i++) {
+    const root = roots[i];
+    if (root) roots[i] = reconcileSidebarNode(root, previousNodes, nodeById);
+  }
+}
+
 export function buildSidebarSections(
   threads: readonly Thread[],
   locations: readonly Location[],
   state: SidebarState,
   options: SidebarBuildOptions = {},
 ): BuiltSidebarSections {
-  const visible = threads.filter((a) => !a.archivedAt);
   const locationById = new Map<HostKeyInput, Location>();
   for (const w of locations) locationById.set(w.id, w);
 
   const unreadSet = new Set(state.unreadIds);
 
   const nodeById = new Map<HostKeyInput, SidebarNode>();
-  for (const a of visible) {
+  for (const a of threads) {
+    if (a.archivedAt) continue;
     const location = a.workspaceId ? (locationById.get(a.workspaceId) ?? null) : null;
     const ownStatus = applyThreadStatusFloors(
       getThreadStatusKind(a, unreadSet.has(a.id)),
@@ -535,6 +659,9 @@ export function buildSidebarSections(
   for (const root of roots) computeRollups(root);
   sortChildren(roots, state.sortMode);
 
+  const prevSections = options.previousSections;
+  reconcileRoots(roots, prevSections?.nodeById, nodeById);
+
   const pinnedSet = new Set(state.pinnedIds);
   const pinned: SidebarNode[] = [];
   for (const id of state.pinnedIds) {
@@ -549,12 +676,25 @@ export function buildSidebarSections(
 
   const inbox: SidebarNode[] = [];
   const held: SidebarNode[] = [];
-  const containsSelection = (node: SidebarNode): boolean =>
-    node.thread.id === options.selectedThreadId || node.children.some(containsSelection);
+  let resolvedSelectedId: HostKeyInput | null | undefined;
+  const getSelectedId = (): HostKeyInput | null => {
+    if (resolvedSelectedId === undefined) {
+      resolvedSelectedId = options.getSelectedThreadId
+        ? options.getSelectedThreadId()
+        : (options.selectedThreadId ?? null);
+    }
+    return resolvedSelectedId;
+  };
+  const containsSelection = (node: SidebarNode, selectedId: HostKeyInput | null): boolean =>
+    selectedId !== null &&
+    (node.thread.id === selectedId || node.children.some((c) => containsSelection(c, selectedId)));
   for (const node of roots) {
     if (node.parentId) {
-      if (node.effectiveStatus === "needs_input" || containsSelection(node)) inbox.push(node);
-      else held.push(node);
+      if (node.effectiveStatus === "needs_input" || containsSelection(node, getSelectedId())) {
+        inbox.push(node);
+      } else {
+        held.push(node);
+      }
       continue;
     }
     if (pinnedSet.has(node.thread.id)) continue;
@@ -568,23 +708,20 @@ export function buildSidebarSections(
     folder,
     nodes: folderBuckets.get(folder.id) ?? [],
   }));
-  const bucketOrder = { pinned, inbox, folders };
+  const bucketOrder = reuseSections(prevSections?.bucketOrder, { pinned, inbox, folders });
   const leadThreadId = options.leadThreadId ?? null;
-  return {
-    ...sortRoots(bucketOrder, state.sortMode, null, leadThreadId),
-    held,
-    bucketOrder,
-    leadThreadId,
-  };
+  const sorted = sortRoots(bucketOrder, state.sortMode, null, leadThreadId, prevSections);
+  return finalizeBuiltSections(prevSections, sorted, held, bucketOrder, leadThreadId, nodeById);
 }
 
 export function applyFocusLock(
   sections: BuiltSidebarSections,
   mode: SidebarSortMode,
   lock: LockedFocusTier | null,
+  previous?: SidebarSections,
 ): SidebarSections {
   return lock && mode === "attention"
-    ? sortRoots(sections.bucketOrder, mode, lock, sections.leadThreadId)
+    ? sortRoots(sections.bucketOrder, mode, lock, sections.leadThreadId, previous ?? sections)
     : sections;
 }
 

@@ -527,4 +527,47 @@ describe("sidebar state, grouping, and sorting", () => {
     const appliedOnce = moveSidebarFolder(base, "f3", moveUp);
     expect(moveSidebarFolder(appliedOnce, "f3", moveUp)).toBe(appliedOnce);
   });
+
+  it("reuses unchanged SidebarNodes and defers getSelectedThreadId unless an orphan root exists", () => {
+    const a = makeThread("a", { title: "Alpha", updatedAt: "2026-12-13T10:00:00.000Z" });
+    const b = makeThread("b", { title: "Beta", updatedAt: "2026-12-13T11:00:00.000Z" });
+    let selectedReads = 0;
+    const getSelectedThreadId = () => {
+      selectedReads++;
+      return "a";
+    };
+
+    const first = buildSidebarSections([a, b], [], DEFAULT_SIDEBAR_STATE, {
+      getSelectedThreadId,
+    });
+    expect(selectedReads).toBe(0);
+
+    const identical = buildSidebarSections([a, b], [], DEFAULT_SIDEBAR_STATE, {
+      getSelectedThreadId,
+      previousSections: first,
+    });
+    expect(identical).toBe(first);
+    expect(selectedReads).toBe(0);
+
+    const aUpdated = { ...a, updatedAt: "2026-12-13T12:00:00.000Z" };
+    const afterDelta = buildSidebarSections([aUpdated, b], [], DEFAULT_SIDEBAR_STATE, {
+      getSelectedThreadId,
+      previousSections: first,
+    });
+    expect(afterDelta.nodeById.get("b")).toBe(first.nodeById.get("b"));
+    expect(afterDelta.nodeById.get("a")).not.toBe(first.nodeById.get("a"));
+    expect(selectedReads).toBe(0);
+
+    const orphan = makeThread("orphan", {
+      labels: { "ren.parent-agent-id": "parent", "ren.parent-server-id": "mini" },
+    });
+    const withOrphan = buildSidebarSections([a, orphan], [], DEFAULT_SIDEBAR_STATE, {
+      primaryHostId: "home",
+      isParentHostUnavailable: (id) => id === "mini",
+      getSelectedThreadId,
+      previousSections: first,
+    });
+    expect(selectedReads).toBe(1);
+    expect(withOrphan.held?.map((n) => n.thread.id)).toEqual(["orphan"]);
+  });
 });

@@ -172,14 +172,18 @@ export function statusRank(kind: ThreadStatusKind): number {
   }
 }
 
+export function compareIsoDesc(a: string, b: string): number {
+  return a > b ? -1 : a < b ? 1 : 0;
+}
+
+export function compareThreadOrder(a: RenAgent, b: RenAgent): number {
+  const rankDiff = statusRank(getThreadStatusKind(a)) - statusRank(getThreadStatusKind(b));
+  if (rankDiff !== 0) return rankDiff;
+  return compareIsoDesc(a.updatedAt, b.updatedAt);
+}
+
 export function sortThreads(threads: readonly RenAgent[]): RenAgent[] {
-  return threads.toSorted((a, b) => {
-    const rankDiff = statusRank(getThreadStatusKind(a)) - statusRank(getThreadStatusKind(b));
-    if (rankDiff !== 0) return rankDiff;
-    const aTime = a.updatedAt;
-    const bTime = b.updatedAt;
-    return bTime.localeCompare(aTime);
-  });
+  return threads.toSorted(compareThreadOrder);
 }
 
 export function upsertThread(threads: readonly RenAgent[], incoming: RenAgent): RenAgent[] {
