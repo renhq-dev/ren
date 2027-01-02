@@ -358,44 +358,46 @@ export function AppMainStage() {
                   />
                 </HarnessScopeContext>
               </Show>
-              <Composer
-                client={workspace.composerScope().client()}
-                dictationClient={daemon.getClient()}
-                hostId={workspace.composerScope().hostId()}
-                clientEpoch={workspace.composerScope().epoch()}
-                thread={workspace.presentedThread()}
-                threads={daemon.threads()}
-                locations={daemon.locations()}
-                unreadThreadIds={workspace.unreadThreadIds()}
-                workingThreadIds={workspace.workingThreadIds()}
-                waitingThreadIds={workspace.waitingThreadIds()}
-                connState={daemon.connState()}
-                hostOffline={composerOfflinePlaceholder()}
-                optimistic={core.optimistic}
-                promptPredictions={core.promptPredictions}
-                latestReply={composerReply()}
-                creating={composerCreating()}
-                held={workspace.stage.holding()}
-                upcoming={upcomingThread()}
-                draftScope={draftScope}
-                draftStore={workspace.newThread.drafts}
-                newThread={presentedDraft()}
-                harnessCatalog={workspace.composerScope().catalog()}
-                alternateAccounts={workspace.composerScope().alternateAccounts()}
-                profiles={workspace.composerScope().profiles()}
-                harnessPrefs={core.sidebar.state().providerPrefs}
-                onHarnessSwitched={(harnessId, pref) =>
-                  core.sidebar.recordHarnessPref(harnessId, pref)
-                }
-                noHarnesses={composerNoHarnesses()}
-                onHeightChange={setComposerHeight}
-                centerAnchor={composerAnchor()}
-                handleRef={setComposer}
-                readSentPrompts={(id, index) => timeline()?.readSentPrompts(id, index) ?? null}
-                skillCache={core.skillCache}
-                onEngage={workspace.attention.markThreadRead}
-                dropZone={stageEl()}
-              />
+              <Show when={!composerNoHarnesses()}>
+                <Composer
+                  client={workspace.composerScope().client()}
+                  dictationClient={daemon.getClient()}
+                  hostId={workspace.composerScope().hostId()}
+                  clientEpoch={workspace.composerScope().epoch()}
+                  thread={workspace.presentedThread()}
+                  threads={daemon.threads()}
+                  locations={daemon.locations()}
+                  unreadThreadIds={workspace.unreadThreadIds()}
+                  workingThreadIds={workspace.workingThreadIds()}
+                  waitingThreadIds={workspace.waitingThreadIds()}
+                  connState={daemon.connState()}
+                  hostOffline={composerOfflinePlaceholder()}
+                  optimistic={core.optimistic}
+                  promptPredictions={core.promptPredictions}
+                  latestReply={composerReply()}
+                  creating={composerCreating()}
+                  held={workspace.stage.holding()}
+                  upcoming={upcomingThread()}
+                  draftScope={draftScope}
+                  draftStore={workspace.newThread.drafts}
+                  newThread={presentedDraft()}
+                  harnessCatalog={workspace.composerScope().catalog()}
+                  alternateAccounts={workspace.composerScope().alternateAccounts()}
+                  profiles={workspace.composerScope().profiles()}
+                  harnessPrefs={core.sidebar.state().providerPrefs}
+                  onHarnessSwitched={(harnessId, pref) =>
+                    core.sidebar.recordHarnessPref(harnessId, pref)
+                  }
+                  noHarnesses={composerNoHarnesses()}
+                  onHeightChange={setComposerHeight}
+                  centerAnchor={composerAnchor()}
+                  handleRef={setComposer}
+                  readSentPrompts={(id, index) => timeline()?.readSentPrompts(id, index) ?? null}
+                  skillCache={core.skillCache}
+                  onEngage={workspace.attention.markThreadRead}
+                  dropZone={stageEl()}
+                />
+              </Show>
             </div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { createMemo, Match, onSettled, Show, Switch } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Match, onSettled, Show, Switch } from "solid-js";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Check from "@lucide/solid/icons/check";
 import Folder from "@lucide/solid/icons/folder";
@@ -7,8 +7,9 @@ import Mic from "@lucide/solid/icons/mic";
 import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
 import Server from "@lucide/solid/icons/server";
 import { useBootGate } from "../../lib/bootBarrier";
+import { shouldCollapseList } from "../../lib/collapsibleList";
 import { primaryHostConfig, primaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
-import { t } from "../../lib/i18n/runtime";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { getRemoteAccessStore } from "../../lib/platform/remoteAccessStore";
@@ -23,6 +24,8 @@ import { getDictationConfigStore } from "../../lib/dictation/dictationConfigStor
 import { glideSettingsRows } from "../settings/settingsGlide";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { Disclosure } from "../ui/Disclosure";
+import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { EditorialCompactCard, EditorialList } from "../ui/EditorialCard";
 import list from "../ui/SettingsList.module.css";
 import { NoticeDismiss } from "../ui/Callout";
@@ -69,16 +72,38 @@ interface HostSetupCardViewProps {
 }
 
 export function HostSetupCardView(props: HostSetupCardViewProps) {
+  const [doneOpen, setDoneOpen] = createSignal(false);
+  const doneBodyId = createUniqueId();
   const hasProject = createMemo(() =>
     props.steps.some((step) => step.id === "project" && step.done),
+  );
+  const pendingSteps = createMemo(() => props.steps.filter((step) => !step.done));
+  const doneSteps = createMemo(() => props.steps.filter((step) => step.done));
+  const collapseDone = createMemo(() => shouldCollapseList(doneSteps().length));
+  const doneSummary = createMemo(() =>
+    i18n().format.list(
+      doneSteps().map((step) => t(DONE_TITLE_KEYS[step.id])),
+      { type: "unit", style: "short" },
+    ),
   );
   const progress = createMemo(() =>
     hasProject()
       ? t("chrome.hostSetup.progress", {
-          done: props.steps.filter((step) => step.done).length,
+          done: doneSteps().length,
           total: props.steps.length,
         })
       : null,
+  );
+  const renderDoneRow = (step: () => HostSetupStep) => (
+    <div class={`${list.row} ${styles.done}`}>
+      <Check size={14} strokeWidth={2} class={styles.check ?? ""} aria-hidden="true" />
+      <span class={list.body}>
+        <span class={`${list.title} ${styles.doneTitle}`}>{t(DONE_TITLE_KEYS[step().id])}</span>
+      </span>
+      <Show when={step().id === "harness" && props.harnessLabel}>
+        {(label) => <span class={list.state}>{label()}</span>}
+      </Show>
+    </div>
   );
   return (
     <Show when={!hostSetupFinished(props.steps)}>
@@ -101,25 +126,9 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
         }
       >
         <EditorialList ref={glideSettingsRows}>
-          <Keyed each={props.steps} by={(step) => step.id}>
+          <Keyed each={pendingSteps()} by={(step) => step.id}>
             {(step) => (
               <Switch>
-                <Match when={step().done}>
-                  <div class={`${list.row} ${styles.done}`}>
-                    <Check
-                      size={14}
-                      strokeWidth={2}
-                      class={styles.check ?? ""}
-                      aria-hidden="true"
-                    />
-                    <span class={list.body}>
-                      <span class={list.title}>{t(DONE_TITLE_KEYS[step().id])}</span>
-                    </span>
-                    <Show when={step().id === "harness" && props.harnessLabel}>
-                      {(label) => <span class={list.state}>{label()}</span>}
-                    </Show>
-                  </div>
-                </Match>
                 <Match when={step().id === "project"}>
                   <div class={list.row}>
                     <Folder
@@ -159,7 +168,7 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                         <Icon
                           size={18}
                           strokeWidth={2}
-                          class={list.icon ?? ""}
+                          class={`${list.icon} ${styles.next}`}
                           aria-hidden="true"
                         />
                         <span class={list.body}>
@@ -179,6 +188,42 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
               </Switch>
             )}
           </Keyed>
+          <Show
+            when={collapseDone()}
+            fallback={
+              <Keyed each={doneSteps()} by={(step) => step.id}>
+                {renderDoneRow}
+              </Keyed>
+            }
+          >
+            <div class={styles.doneGroup}>
+              <BaseButton
+                class={`${list.row} ${styles.done} ${styles.doneToggle}`}
+                aria-expanded={doneOpen() ? "true" : "false"}
+                aria-controls={doneBodyId}
+                onClick={() => setDoneOpen((open) => !open)}
+              >
+                <Check size={14} strokeWidth={2} class={styles.check ?? ""} aria-hidden="true" />
+                <span class={list.body}>
+                  <span
+                    class={`${list.title} ${styles.doneTitle}`}
+                    data-tooltip={doneSummary()}
+                    data-tooltip-overflow="true"
+                  >
+                    {doneSummary()}
+                  </span>
+                </span>
+                <DisclosureChevron down open={doneOpen()} class={list.chevron} />
+              </BaseButton>
+              <Disclosure open={doneOpen()} id={doneBodyId} class={styles.doneDisclosure}>
+                <div class={styles.doneList}>
+                  <Keyed each={doneSteps()} by={(step) => step.id}>
+                    {renderDoneRow}
+                  </Keyed>
+                </div>
+              </Disclosure>
+            </div>
+          </Show>
         </EditorialList>
       </EditorialCompactCard>
     </Show>

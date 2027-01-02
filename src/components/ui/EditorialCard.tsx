@@ -25,6 +25,7 @@ interface EditorialSplitCardProps extends EditorialCardBaseProps {
   tone?: EditorialTone | undefined;
   status?: JSX.Element | undefined;
   aside: JSX.Element;
+  asideFooter?: JSX.Element | undefined;
   asideDanger?: boolean | undefined;
 }
 
@@ -71,12 +72,29 @@ export function EditorialSplitCard(props: EditorialSplitCardProps) {
           </Show>
           {props.children}
         </div>
-        <div
-          class={styles.aside}
-          data-tone={props.asideDanger ? "danger" : (props.tone ?? "neutral")}
+        <Show
+          when={props.asideFooter}
+          fallback={
+            <div
+              class={styles.aside}
+              data-tone={props.asideDanger ? "danger" : (props.tone ?? "neutral")}
+            >
+              {props.aside}
+            </div>
+          }
         >
-          {props.aside}
-        </div>
+          {(footer) => (
+            <div class={styles.asideColumn}>
+              <div
+                class={styles.aside}
+                data-tone={props.asideDanger ? "danger" : (props.tone ?? "neutral")}
+              >
+                {props.aside}
+              </div>
+              <div class={styles.asideFooter}>{footer()}</div>
+            </div>
+          )}
+        </Show>
       </div>
     </section>
   );

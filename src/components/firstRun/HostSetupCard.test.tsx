@@ -68,6 +68,12 @@ describe("HostSetupCard", () => {
     const buttons = root.querySelectorAll("button");
     const dismiss = must(buttons[0], "dismiss button");
     const remote = must(buttons[1], "remote button");
+    const doneToggle = must(buttons[2], "completed steps disclosure toggle");
+    expect(doneToggle.getAttribute("aria-expanded")).toBe("false");
+    doneToggle.click();
+    flushSync();
+    expect(doneToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(root.textContent).toContain("Codex");
     remote.click();
     flushSync();
     expect(onOpen).toHaveBeenCalledWith("remote-access", remote);

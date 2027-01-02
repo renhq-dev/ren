@@ -67,6 +67,21 @@
     padding: var(--space-3) var(--space-3) var(--space-4);
   }
 
+  .asideColumn {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .asideFooter {
+    padding-inline: var(--space-2);
+    color: var(--text-muted-raised);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+  }
+
   .aside {
     display: flex;
     flex-direction: column;
@@ -411,7 +426,8 @@
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       }
 
-      .aside {
+      .columns > .aside,
+      .asideColumn {
         align-self: var(--aside-align, stretch);
       }
 

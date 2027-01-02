@@ -317,11 +317,9 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
                       </a>
                     )}
                   </Keyed>
-                  <p class={`${list.subtitle} ${styles.installNote}`}>
-                    {t("chrome.firstRun.installNote")}
-                  </p>
                 </EditorialList>
               }
+              asideFooter={<p class={styles.installNote}>{t("chrome.firstRun.installNote")}</p>}
             >
               <EditorialPoints
                 points={[

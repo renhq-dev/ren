@@ -21,7 +21,7 @@
 }
 
 .installNote {
-  padding: var(--space-2) var(--space-3);
+  margin: 0;
 }
 
 .link {

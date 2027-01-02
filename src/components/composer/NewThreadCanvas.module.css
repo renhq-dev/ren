@@ -33,6 +33,10 @@
   min-height: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
 }
 
+.canvas:not([data-centered]):has(> .below > *)::before {
+  flex: 0 0 clamp(var(--space-6), 12svh, 96px);
+}
+
 .canvas:not([data-centered]) .below > :last-child {
   margin-bottom: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
 }

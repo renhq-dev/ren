@@ -13,6 +13,42 @@
   color: var(--success);
 }
 
+.doneTitle {
+  color: var(--text-muted-raised);
+  font-weight: 400;
+}
+
+.card .doneGroup {
+  display: flex;
+  flex-direction: column;
+  padding-inline: 0;
+}
+
+.doneToggle {
+  padding-inline: var(--space-4);
+}
+
+.doneDisclosure {
+  min-width: 0;
+}
+
+.doneList {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-divider);
+}
+
+.doneList > .done {
+  padding-inline: var(--space-4);
+}
+
 .next {
   color: var(--accent);
+}
+
+@media (max-width: 767px) {
+  .doneToggle {
+    min-height: 44px;
+  }
 }
