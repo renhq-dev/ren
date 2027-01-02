@@ -9,8 +9,8 @@ import { safeParseSkippingUnknownVariants } from "@ren/protocol/validation/unkno
 import type { ConnectedHostsOptions } from "../../connected-hosts/index.js";
 import { VirtualHostSocket } from "../../connected-hosts/link.js";
 import {
+  createReverseHostFrameRequestSerializer,
   decodeFrame,
-  encodeFrame,
   HANDSHAKE_TIMEOUT_MS,
   MAX_ROUTES,
   parseHostHello,
@@ -76,19 +76,17 @@ export function registerReverseHost(
         reject(routeId, "resource_limit");
         return;
       }
+      const serializeRequest = createReverseHostFrameRequestSerializer(routeId);
       const socket = new VirtualHostSocket(
         async (data) => {
-          const frame = encodeFrame(routeId, data, pending.bytes);
+          const frame = serializeRequest(data, pending.bytes);
           const release = frame && pending.reserve(frame.bytes);
           if (!frame || !release) {
             socket.close(1009);
             throw new Error("Reverse host output limit reached");
           }
           try {
-            await client.sendReverseHostMessage({
-              type: "ren.reverse_host.frame.request",
-              ...frame.payload,
-            });
+            await client.sendReverseHostMessage(frame.message, frame.serialized);
           } catch (error) {
             socket.close();
             throw error;

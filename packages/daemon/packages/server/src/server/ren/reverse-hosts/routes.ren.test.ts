@@ -10,7 +10,11 @@ import {
 } from "../../session/owned-subscriptions/index.js";
 import { MAX_PHYSICAL_SOCKET_BUFFERED_BYTES } from "../../websocket/physical-socket.js";
 import { registerReverseHost } from "./caller.js";
-import { createReverseHostFrameSerializer, encodeFrame } from "./frames.js";
+import {
+  createReverseHostFrameRequestSerializer,
+  createReverseHostFrameSerializer,
+  encodeFrame,
+} from "./frames.js";
 import { ReverseHosts } from "./index.js";
 
 const self = { serverId: "local", label: "Local" };
@@ -377,5 +381,195 @@ it("serializes reverse-host frames once per frame and forwards SerializedJsonFra
       await delivery.close();
       await explicit.close();
     }
+  }
+});
+
+it("serializes reverse-host caller writes once through the client transport with exact byte accounting and strict disconnect behavior", async () => {
+  const serializeReq = createReverseHostFrameRequestSerializer('route-"req"\\界');
+  for (const sample of [
+    "",
+    '{"type":"ping","text":"hello \\"world\\"\\n"}',
+    "control:\u0000\u0008\u001f line:\u2028\u2029 bom:\ufeff 界😀",
+    new Uint8Array([0, 1, 128, 255]),
+    new Uint8Array([10, 20, 30, 40, 50]).subarray(1, 4),
+  ]) {
+    const prepared = serializeReq(sample, 0);
+    if (!prepared) throw new Error("Expected request frame");
+    const expected = JSON.stringify({ type: "session", message: prepared.message });
+    expect(prepared.serialized.payload).toBe(expected);
+    expect(prepared.serialized.bytes).toBe(Buffer.byteLength(expected));
+    expect(prepared.bytes).toBe(prepared.serialized.bytes);
+  }
+
+  let messageHandler: ((data: unknown, isBinary: boolean) => void | Promise<void>) | undefined;
+  let closeHandler: ((event?: unknown) => void) | undefined;
+  let gate: { promise: Promise<void>; resolve: () => void } | null = null;
+  const wireFrames: string[] = [];
+  const client = createHostClient("127.0.0.1:1234", {
+    clientId: "caller",
+    frameCodecs: [],
+    livenessHeartbeat: false,
+    reconnect: { enabled: false },
+    transportFactory: () => ({
+      supportsDrain: true,
+      send: async (data) => {
+        if (typeof data !== "string") return;
+        const parsed: unknown = JSON.parse(data);
+        if (
+          typeof parsed === "object" &&
+          parsed !== null &&
+          "type" in parsed &&
+          parsed.type === "hello"
+        ) {
+          void messageHandler?.(
+            JSON.stringify({
+              type: "session",
+              message: {
+                type: "status",
+                payload: {
+                  status: "server_info",
+                  serverId: "peer",
+                  features: { ownedSubscriptions: true, connectedHosts: true },
+                },
+              },
+            }),
+            false,
+          );
+          return;
+        }
+        wireFrames.push(data);
+        if (gate) await gate.promise;
+      },
+      close: () => {
+        closeHandler?.({ code: 1000, reason: "closed" });
+      },
+      onMessage: (handler) => {
+        messageHandler = handler;
+        return () => {
+          messageHandler = undefined;
+        };
+      },
+      onOpen: (handler) => {
+        queueMicrotask(handler);
+        return () => {};
+      },
+      onClose: (handler) => {
+        closeHandler = handler;
+        return () => {
+          closeHandler = undefined;
+        };
+      },
+      onError: () => () => {},
+    }),
+  });
+
+  const admit = vi.fn<Parameters<typeof registerReverseHost>[3]>().mockResolvedValue();
+  await client.connect();
+  const release = registerReverseHost(self, "peer", client, admit, ["tunnel.manage"]);
+  try {
+    await expect.poll(() => wireFrames.length).toBe(1);
+    const regWire = wireFrames[0];
+    if (regWire === undefined) throw new Error("Missing registration frame");
+    const regEnvelope: unknown = JSON.parse(regWire);
+    if (
+      typeof regEnvelope !== "object" ||
+      regEnvelope === null ||
+      !("message" in regEnvelope) ||
+      typeof regEnvelope.message !== "object" ||
+      regEnvelope.message === null ||
+      !("type" in regEnvelope.message) ||
+      !("requestId" in regEnvelope.message) ||
+      typeof regEnvelope.message.requestId !== "string"
+    ) {
+      throw new Error("Unexpected registration envelope");
+    }
+    expect(regEnvelope.message.type).toBe("ren.reverse_host.register.request");
+    await messageHandler?.(
+      JSON.stringify({
+        type: "session",
+        message: {
+          type: "ren.reverse_host.register.response",
+          payload: { requestId: regEnvelope.message.requestId },
+        },
+      }),
+      false,
+    );
+    const routeId = crypto.randomUUID();
+    await messageHandler?.(
+      JSON.stringify({
+        type: "session",
+        message: {
+          type: "ren.reverse_host.open",
+          payload: { routeId, permissions: ["tunnel.manage"] },
+        },
+      }),
+      false,
+    );
+    await expect.poll(() => admit.mock.calls.length).toBe(1);
+    const admitted = admit.mock.calls[0];
+    if (!admitted) throw new Error("Missing admitted socket");
+    const socket = admitted[0];
+    wireFrames.length = 0;
+
+    gate = Promise.withResolvers<void>();
+    const textPayload = '{"type":"pong","text":"hello \\"world\\" 界😀"}';
+    const stringifySpy = vi.spyOn(JSON, "stringify");
+    const textWrite = socket.send(textPayload);
+    await expect.poll(() => wireFrames.length).toBe(1);
+    expect(stringifySpy).toHaveBeenCalledTimes(1);
+    const textWire = wireFrames[0];
+    if (textWire === undefined) throw new Error("Missing text wire frame");
+    expect(socket.bufferedAmount).toBe(Buffer.byteLength(textWire));
+    gate.resolve();
+    await textWrite;
+    expect(socket.bufferedAmount).toBe(0);
+    stringifySpy.mockRestore();
+    expect(textWire).toBe(
+      JSON.stringify({
+        type: "session",
+        message: {
+          type: "ren.reverse_host.frame.request",
+          routeId,
+          binary: false,
+          data: textPayload,
+        },
+      }),
+    );
+
+    gate = Promise.withResolvers<void>();
+    const binaryPayload = new Uint8Array([0, 1, 127, 255]);
+    const binarySpy = vi.spyOn(JSON, "stringify");
+    const binaryWrite = socket.send(binaryPayload);
+    await expect.poll(() => wireFrames.length).toBe(2);
+    expect(binarySpy).toHaveBeenCalledTimes(0);
+    const binaryWire = wireFrames[1];
+    if (binaryWire === undefined) throw new Error("Missing binary wire frame");
+    expect(socket.bufferedAmount).toBe(Buffer.byteLength(binaryWire));
+    gate.resolve();
+    await binaryWrite;
+    expect(socket.bufferedAmount).toBe(0);
+    binarySpy.mockRestore();
+    expect(binaryWire).toBe(
+      JSON.stringify({
+        type: "session",
+        message: {
+          type: "ren.reverse_host.frame.request",
+          routeId,
+          binary: true,
+          data: Buffer.from(binaryPayload).toString("base64"),
+        },
+      }),
+    );
+
+    gate = null;
+    const beforeDrop = wireFrames.length;
+    closeHandler?.({ code: 1006, reason: "dropped" });
+    await expect(socket.send("after-disconnect")).rejects.toThrow("Transport not connected");
+    expect(socket.readyState).toBe(3);
+    expect(wireFrames.length).toBe(beforeDrop);
+  } finally {
+    gate?.resolve();
+    await release("disconnect");
+    await client.close();
   }
 });

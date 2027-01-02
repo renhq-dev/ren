@@ -49,10 +49,12 @@ function listShippedDaemonFiles(): string[] {
   if (existsSync(packagesDir)) {
     for (const pkg of readdirSync(packagesDir, { withFileTypes: true })) {
       if (!pkg.isDirectory()) continue;
-      const srcDir = path.join(packagesDir, pkg.name, "src");
-      if (!existsSync(srcDir)) continue;
-      for (const file of filesUnder(`packages/daemon/packages/${pkg.name}/src`)) {
-        if (isShippedDaemonFile(file)) files.push(file);
+      for (const subdir of ["src", "scripts"] as const) {
+        const dir = path.join(packagesDir, pkg.name, subdir);
+        if (!existsSync(dir)) continue;
+        for (const file of filesUnder(`packages/daemon/packages/${pkg.name}/${subdir}`)) {
+          if (isShippedDaemonFile(file)) files.push(file);
+        }
       }
     }
   }
@@ -240,6 +242,9 @@ describe("codec invariant contracts", () => {
 
   it("hoists all stateless TextEncoder and TextDecoder allocations out of functions across src, server, and packages/daemon", () => {
     expect(sources.has("packages/daemon/packages/server/src/server/file-explorer/service.ts")).toBe(
+      true,
+    );
+    expect(sources.has("packages/daemon/packages/server/scripts/supervisor-entrypoint.ts")).toBe(
       true,
     );
     expect(sources.has("server/voiceLive.ts")).toBe(true);

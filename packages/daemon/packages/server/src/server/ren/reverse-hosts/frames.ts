@@ -1,5 +1,9 @@
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
-import { WSHelloMessageSchema, type SessionOutboundMessage } from "@ren/protocol/messages";
+import {
+  WSHelloMessageSchema,
+  type SessionInboundMessage,
+  type SessionOutboundMessage,
+} from "@ren/protocol/messages";
 import { safeParseSkippingUnknownVariants } from "@ren/protocol/validation/unknown-variants";
 import type { SerializedJsonFrame } from "../../session/owned-subscriptions/index.js";
 import {
@@ -11,10 +15,21 @@ export const MAX_ROUTES = 32;
 export const HANDSHAKE_TIMEOUT_MS = 15_000;
 
 type ReverseHostFrameMessage = Extract<SessionOutboundMessage, { type: "ren.reverse_host.frame" }>;
+type ReverseHostFrameRequestMessage = Extract<
+  SessionInboundMessage,
+  { type: "ren.reverse_host.frame.request" }
+>;
 
 export interface PreparedReverseHostFrame {
   readonly message: ReverseHostFrameMessage;
   readonly payload: ReverseHostFrameMessage["payload"];
+  readonly serialized: SerializedJsonFrame;
+  readonly bytes: number;
+}
+
+export interface PreparedReverseHostFrameRequest {
+  readonly message: ReverseHostFrameRequestMessage;
+  readonly payload: { readonly routeId: string; readonly binary: boolean; readonly data: string };
   readonly serialized: SerializedJsonFrame;
   readonly bytes: number;
 }
@@ -41,15 +56,7 @@ export class PendingFrames {
   }
 }
 
-export function createReverseHostFrameSerializer(
-  routeId: string,
-  subscriptionId?: string,
-): (data: string | Uint8Array, buffered: number) => PreparedReverseHostFrame | null {
-  const encodedRouteId = JSON.stringify(routeId);
-  const textPrefix = `{"type":"session","message":{"type":"ren.reverse_host.frame","payload":{"routeId":${encodedRouteId},"binary":false,"data":`;
-  const binaryPrefix = `{"type":"session","message":{"type":"ren.reverse_host.frame","payload":{"routeId":${encodedRouteId},"binary":true,"data":"`;
-  const suffix =
-    subscriptionId !== undefined ? `,"subscriptionId":${JSON.stringify(subscriptionId)}}}}` : `}}}`;
+function createEnvelopeSerializer(textPrefix: string, binaryPrefix: string, suffix: string) {
   const binarySuffix = `"${suffix}`;
   const textOverheadBytes = Buffer.byteLength(textPrefix) + Buffer.byteLength(suffix);
   const binaryOverheadBytes = Buffer.byteLength(binaryPrefix) + Buffer.byteLength(binarySuffix);
@@ -73,25 +80,68 @@ export function createReverseHostFrameSerializer(
       bytes = textOverheadBytes + Buffer.byteLength(encodedData);
     }
     if (buffered + bytes > MAX_PHYSICAL_SOCKET_BUFFERED_BYTES - 65536) return null;
-    const payload: ReverseHostFrameMessage["payload"] =
-      subscriptionId !== undefined
-        ? { routeId, binary, data: wireData, subscriptionId }
-        : { routeId, binary, data: wireData };
     return {
-      payload,
-      message: { type: "ren.reverse_host.frame", payload },
+      binary,
+      wireData,
       serialized: { payload: serializedPayload, bytes },
       bytes,
     };
   };
 }
 
+export function createReverseHostFrameSerializer(
+  routeId: string,
+  subscriptionId?: string,
+): (data: string | Uint8Array, buffered: number) => PreparedReverseHostFrame | null {
+  const encodedRouteId = JSON.stringify(routeId);
+  const encode = createEnvelopeSerializer(
+    `{"type":"session","message":{"type":"ren.reverse_host.frame","payload":{"routeId":${encodedRouteId},"binary":false,"data":`,
+    `{"type":"session","message":{"type":"ren.reverse_host.frame","payload":{"routeId":${encodedRouteId},"binary":true,"data":"`,
+    subscriptionId !== undefined ? `,"subscriptionId":${JSON.stringify(subscriptionId)}}}}` : `}}}`,
+  );
+  return (data: string | Uint8Array, buffered: number) => {
+    const encoded = encode(data, buffered);
+    if (!encoded) return null;
+    const payload: ReverseHostFrameMessage["payload"] =
+      subscriptionId !== undefined
+        ? { routeId, binary: encoded.binary, data: encoded.wireData, subscriptionId }
+        : { routeId, binary: encoded.binary, data: encoded.wireData };
+    return {
+      payload,
+      message: { type: "ren.reverse_host.frame", payload },
+      serialized: encoded.serialized,
+      bytes: encoded.bytes,
+    };
+  };
+}
+
+export function createReverseHostFrameRequestSerializer(
+  routeId: string,
+): (data: string | Uint8Array, buffered: number) => PreparedReverseHostFrameRequest | null {
+  const encodedRouteId = JSON.stringify(routeId);
+  const encode = createEnvelopeSerializer(
+    `{"type":"session","message":{"type":"ren.reverse_host.frame.request","routeId":${encodedRouteId},"binary":false,"data":`,
+    `{"type":"session","message":{"type":"ren.reverse_host.frame.request","routeId":${encodedRouteId},"binary":true,"data":"`,
+    `}}`,
+  );
+  return (data: string | Uint8Array, buffered: number) => {
+    const encoded = encode(data, buffered);
+    if (!encoded) return null;
+    const payload = { routeId, binary: encoded.binary, data: encoded.wireData };
+    return {
+      payload,
+      message: { type: "ren.reverse_host.frame.request", ...payload },
+      serialized: encoded.serialized,
+      bytes: encoded.bytes,
+    };
+  };
+}
+
 export function encodeFrame(routeId: string, data: string | Uint8Array, buffered: number) {
-  const prepared = createReverseHostFrameSerializer(routeId)(data, buffered);
+  const prepared = createReverseHostFrameRequestSerializer(routeId)(data, buffered);
   if (!prepared) return null;
-  const { routeId: id, binary, data: wireData } = prepared.payload;
   return {
-    payload: { routeId: id, binary, data: wireData },
+    payload: prepared.payload,
     bytes: prepared.bytes,
     serialized: prepared.serialized,
   };

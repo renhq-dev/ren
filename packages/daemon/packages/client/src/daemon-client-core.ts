@@ -2345,6 +2345,7 @@ export class DaemonClientCore {
   }
   async sendReverseHostMessage(
     message: Extract<SessionInboundMessage, { type: `ren.reverse_host.${string}` }>,
+    serialized?: { readonly payload: string; readonly bytes: number },
   ): Promise<void> {
     if (message.type === "ren.reverse_host.unregister.request") {
       await this.sendCorrelatedRequest({
@@ -2356,7 +2357,7 @@ export class DaemonClientCore {
       });
       return;
     }
-    await this.sendSessionMessageStrict(message);
+    await this.sendSessionMessageStrict(message, serialized);
   }
   acknowledgeHostLink(routeId: string, sequence: number): Promise<void> {
     return this.sendSessionMessageStrict({ type: "hosts.link.ack.request", routeId, sequence });
@@ -2489,27 +2490,43 @@ export class DaemonClientCore {
     return this.sendTransportFrame(JSON.stringify(message), submitted);
   }
 
-  private sendSessionPayload(payload: SessionInboundMessage): Promise<void> {
-    return this.sendJsonMessage("session", payload.type, { type: "session", message: payload }, () => {
+  private sendSessionPayload(
+    payload: SessionInboundMessage,
+    serialized?: { readonly payload: string; readonly bytes: number },
+  ): Promise<void> {
+    const submitted = () => {
       if (!("requestId" in payload) || typeof payload.requestId !== "string") return;
       for (const waiter of this.waiters) {
         if (waiter.requestId === payload.requestId) waiter.submitted = true;
       }
-    });
+    };
+    if (serialized) {
+      return this.sendTransportFrame(serialized.payload, submitted, serialized.bytes);
+    }
+    return this.sendJsonMessage("session", payload.type, { type: "session", message: payload }, submitted);
   }
 
   private sendTransportFrame(
     frame: string | Uint8Array | ArrayBuffer,
     submitted?: () => void,
+    byteLength?: number,
   ): Promise<void> {
     if (!this.transport) {
       throw this.unavailableError();
     }
     // The daemon closes the connection on an oversized message, and creations resubmit on reconnect.
-    assertTransportFrameFits(frame);
+    if (byteLength !== undefined) {
+      if (byteLength > MAX_WEBSOCKET_MESSAGE_BYTES)
+        throw messageTooLargeError(byteLength, MAX_WEBSOCKET_MESSAGE_BYTES);
+    } else {
+      assertTransportFrameFits(frame);
+    }
     submitted?.();
     const payload = typeof frame === "string" ? frame : asUint8Array(frame)!;
-    return this.frameTransport!.send(payload);
+    return this.frameTransport!.send(
+      payload,
+      byteLength !== undefined ? { byteLength } : undefined,
+    );
   }
 
   /**
@@ -2792,13 +2809,16 @@ export class DaemonClientCore {
     });
   }
 
-  private sendSessionMessageStrict(message: SessionInboundMessage): Promise<void> {
+  private sendSessionMessageStrict(
+    message: SessionInboundMessage,
+    serialized?: { readonly payload: string; readonly bytes: number },
+  ): Promise<void> {
     if (!this.transport || this.connectionState.status !== "connected") {
       throw this.unavailableError();
     }
     const payload = this.codec.parseInbound(message);
     try {
-      return this.sendSessionPayload(payload);
+      return this.sendSessionPayload(payload, payload === message ? serialized : undefined);
     } catch (error) {
       throw error instanceof Error ? error : new Error(String(error));
     }
