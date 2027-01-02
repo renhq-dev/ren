@@ -203,6 +203,7 @@
   },
   "composer.dictation.choice.off": "Off",
   "composer.dictation.connectionLost": "Dictation stopped because the connection was lost. That take wasn't inserted.",
+  "composer.dictation.connectionLostPartial": "Dictation stopped because the connection was lost. Kept what was transcribed so far.",
   "composer.dictation.discard": "Discard",
   "composer.dictation.discardLabel": "Discard dictation",
   "composer.dictation.engine.gemini": "Gemini Live",
@@ -265,12 +266,23 @@
   },
   "composer.dictation.liveCanceled": "Live dictation was canceled.",
   "composer.dictation.liveLost": "Live dictation stopped because the connection to ren was lost. That take wasn't inserted.",
+  "composer.dictation.liveLostPartial": "Live dictation stopped because the connection to ren was lost. Kept what was transcribed so far.",
   "composer.dictation.liveQuotaFallback": "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.",
   "composer.dictation.liveUnreachable": "Couldn't reach ren for live dictation.",
   "composer.dictation.micBlocked": "Microphone access is blocked. Allow microphone access in your browser or system settings, then retry.",
   "composer.dictation.micInUse": "The microphone couldn't start. Close other apps using it, then retry.",
   "composer.dictation.micNotFound": "No microphone found. Connect one, then retry.",
   "composer.dictation.micStartFailed": "The microphone couldn't start.",
+  "composer.dictation.partialKept": {
+    "message": "{error} Kept what was transcribed so far.",
+    "description": "Error banner when dictation fails after partial transcription was already received and inserted",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying dictation error message"
+      }
+    }
+  },
   "composer.dictation.readSavedFailed": "Couldn't read the saved dictation settings.",
   "composer.dictation.recordingTime": "Recording time",
   "composer.dictation.saveFailedStatus": {

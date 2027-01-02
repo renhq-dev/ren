@@ -78,6 +78,20 @@ export const onWake = createWakeSource(() => ({
   ...(typeof window === "undefined" ? {} : { window }),
 }));
 
+export function onNetworkWake(handler: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onOnline = () => handler();
+  const onNativeWake = ({ detail }: Event & { detail?: { reason?: "foreground" | "network" } }) => {
+    if (detail?.reason === "network") handler();
+  };
+  window.addEventListener("online", onOnline);
+  window.addEventListener(NATIVE_WAKE_EVENT, onNativeWake);
+  return () => {
+    window.removeEventListener("online", onOnline);
+    window.removeEventListener(NATIVE_WAKE_EVENT, onNativeWake);
+  };
+}
+
 type VisibilityTarget = Pick<Document, "addEventListener" | "removeEventListener"> &
   Partial<Pick<Document, "visibilityState" | "hidden">>;
 

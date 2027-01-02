@@ -1,4 +1,4 @@
-import { createRoot, flush as flushSolid } from "solid-js";
+import { createRoot, createSignal, flush as flushSolid } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../i18n/runtime";
 import {
@@ -593,6 +593,37 @@ describe("createDictation", () => {
       "Connection lost",
       "idle",
     ]);
+
+    const offlineSalvage = setup({ offline: true });
+    const [isOffline, setIsOffline] = createSignal(false);
+    const disposeGuard = createRoot((dispose) => {
+      bindDictationGuards(offlineSalvage.dictation, {
+        sessionKey: () => "a",
+        held: () => false,
+        locked: () => false,
+        offline: isOffline,
+        offlineHostMessage: "Lost",
+        offlineHostPartialMessage: "Lost but kept.",
+      });
+      return dispose;
+    });
+    try {
+      await offlineSalvage.record();
+      offlineSalvage.handlers.events!.onPartial!({
+        dictationId: offlineSalvage.streamId(),
+        text: "Committed segment",
+      });
+      flushSolid();
+      setIsOffline(true);
+      flushSolid();
+      expect(offlineSalvage.onTranscript).toHaveBeenCalledExactlyOnceWith(
+        "Committed segment",
+        offlineSalvage.anchor,
+      );
+      expect(offlineSalvage.onError).toHaveBeenCalledExactlyOnceWith("Lost but kept.");
+    } finally {
+      disposeGuard();
+    }
 
     const unplug = setup();
     await unplug.record();

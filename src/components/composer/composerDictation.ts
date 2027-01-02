@@ -136,6 +136,7 @@ export function createComposerDictation(input: ComposerDictationInput) {
     locked: input.locked,
     offline: input.offline,
     offlineHostMessage: () => t("composer.dictation.connectionLost"),
+    offlineHostPartialMessage: () => t("composer.dictation.connectionLostPartial"),
   });
 
   bindObserver(input.sessionKey, () => {

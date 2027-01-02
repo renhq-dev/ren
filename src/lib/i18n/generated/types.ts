@@ -133,6 +133,7 @@ export interface PlainMessageArgs {
   "composer.defaults.use": { readonly choice: string; readonly project: string };
   "composer.dictation.choice.off": never;
   "composer.dictation.connectionLost": never;
+  "composer.dictation.connectionLostPartial": never;
   "composer.dictation.discard": never;
   "composer.dictation.discardLabel": never;
   "composer.dictation.engine.gemini": never;
@@ -150,12 +151,14 @@ export interface PlainMessageArgs {
   "composer.dictation.keySavedWithHint": { readonly hint: string };
   "composer.dictation.liveCanceled": never;
   "composer.dictation.liveLost": never;
+  "composer.dictation.liveLostPartial": never;
   "composer.dictation.liveQuotaFallback": never;
   "composer.dictation.liveUnreachable": never;
   "composer.dictation.micBlocked": never;
   "composer.dictation.micInUse": never;
   "composer.dictation.micNotFound": never;
   "composer.dictation.micStartFailed": never;
+  "composer.dictation.partialKept": { readonly error: string };
   "composer.dictation.readSavedFailed": never;
   "composer.dictation.recordingTime": never;
   "composer.dictation.saveFailedStatus": { readonly status: number };

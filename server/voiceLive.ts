@@ -1,4 +1,5 @@
 import type http from "node:http";
+import net from "node:net";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type ServerOptions, type WebSocket as WsSocket } from "ws";
 import type {
@@ -46,6 +47,7 @@ const SETTLE_MS = 600;
 const GRACE_MS = 1500;
 const MAX_UPSTREAM_BACKLOG = 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 100000;
+const DEFAULT_PING_INTERVAL_MS = 15000;
 
 export interface UpstreamHandlers {
   onOpen: () => void;
@@ -201,11 +203,22 @@ function describeUpstreamClose(
       };
 }
 
+export interface VoiceLiveLogEvent {
+  event: "client_close" | "client_error" | "client_ping_timeout" | "client_backpressure" | "fail";
+  phase: Phase;
+  code?: number;
+  reason?: string;
+  hadActivity: boolean;
+  durationMs: number;
+}
+
 interface VoiceLiveOptions {
   read: () => Promise<StoredDictationConfig>;
   env: DictationEnv;
   connect?: ConnectUpstream;
   onOutcome?: (outcome: GeminiFailureCode | "ok", apiKey: string) => void;
+  onLog?: (event: VoiceLiveLogEvent) => void;
+  pingIntervalMs?: number;
 }
 
 interface VoiceLive {
@@ -232,6 +245,7 @@ type Phase = "connecting" | "streaming" | "finishing" | "done";
 
 export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
   const connect = options.connect ?? connectGemini;
+  const pingIntervalMs = options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS;
   const wsServerOptions: VoiceWsServerOptions = {
     noServer: true,
     maxPayload: MAX_CLIENT_MESSAGE_BYTES,
@@ -243,6 +257,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
   const active = new Set<() => void>();
 
   const run = (client: WsSocket) => {
+    const startedAt = Date.now();
     let phase: Phase = "connecting";
     let upstream: Upstream | null = null;
     const finals: string[] = [];
@@ -252,11 +267,28 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     let apiKey: string | null = null;
     let confirmed = false;
     let hadActivity = false;
+    let awaitingPong = false;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+    const emitLog = (
+      event: VoiceLiveLogEvent["event"],
+      detail?: { code?: number; reason?: string },
+    ) => {
+      options.onLog?.({
+        event,
+        phase,
+        ...(detail?.code !== undefined ? { code: detail.code } : {}),
+        ...(detail?.reason ? { reason: detail.reason } : {}),
+        hadActivity,
+        durationMs: Math.max(0, Date.now() - startedAt),
+      });
+    };
 
     const send = (message: DictationLiveServerMessage) => {
       if (client.readyState !== client.OPEN) return;
       if (client.bufferedAmount > MAX_CLIENT_BUFFERED_BYTES) {
+        emitLog("client_backpressure");
         client.terminate();
         teardown();
         return;
@@ -278,9 +310,13 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     const teardown = () => {
       if (phase === "done") return;
       phase = "done";
+      if (pingTimer) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
-      active.delete(teardown);
+      active.delete(shutdown);
       upstream?.close();
       upstream = null;
       if (client.readyState === client.OPEN || client.readyState === client.CONNECTING) {
@@ -299,6 +335,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       const code = detail?.code;
       const reason = detail?.reason;
       const params = detail?.params;
+      emitLog("fail", reason ? { reason } : undefined);
       if (code && apiKey) options.onOutcome?.(code, apiKey);
       send({
         type: "error",
@@ -313,6 +350,14 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       if (phase === "done") return;
       if (phase !== "connecting" && hadActivity && apiKey) options.onOutcome?.("ok", apiKey);
       send({ type: "final", text: text() });
+      teardown();
+    };
+    const shutdown = () => {
+      if (phase === "done") return;
+      if (phase !== "connecting" && text()) {
+        complete();
+        return;
+      }
       teardown();
     };
     const armSettle = () => {
@@ -373,6 +418,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
 
     const onClient = (data: Buffer, binary: boolean) => {
       if (phase === "done") return;
+      awaitingPong = false;
       if (binary) {
         if (phase !== "streaming" || data.length === 0 || data.length % 2 !== 0) return;
         if ((upstream?.backlog?.() ?? 0) > MAX_UPSTREAM_BACKLOG) {
@@ -385,7 +431,8 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
         return;
       }
       const message = parseDictationLiveClientMessage(data.toString("utf8"));
-      if (message?.type === "cancel") teardown();
+      if (message?.type === "ping") send({ type: "pong" });
+      else if (message?.type === "cancel") teardown();
       else if (message?.type === "finish") {
         if (phase === "connecting") complete();
         else finish();
@@ -393,9 +440,32 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     };
 
     client.on("message", (raw, isBinary) => onClient(rawDataToBuffer(raw), isBinary));
-    client.on("close", teardown);
-    client.on("error", teardown);
-    active.add(teardown);
+    client.on("pong", () => {
+      awaitingPong = false;
+    });
+    client.on("close", (code) => {
+      if (phase !== "done") emitLog("client_close", { code });
+      teardown();
+    });
+    client.on("error", (err) => {
+      if (phase !== "done") emitLog("client_error", { reason: err.message });
+      teardown();
+    });
+    active.add(shutdown);
+    if (pingIntervalMs > 0) {
+      pingTimer = setInterval(() => {
+        if (phase === "done" || client.readyState !== client.OPEN) return;
+        if (awaitingPong) {
+          emitLog("client_ping_timeout");
+          client.terminate();
+          teardown();
+          return;
+        }
+        awaitingPong = true;
+        client.ping();
+      }, pingIntervalMs);
+      pingTimer.unref();
+    }
     setTimer("session", SESSION_MS, () =>
       phase === "connecting"
         ? fail("Gemini took too long to answer", { reason: "voice.gemini_timeout" })
@@ -461,10 +531,14 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
         rejectUpgrade(socket, 400, "Bad Request");
         return;
       }
+      if (socket instanceof net.Socket) {
+        socket.setNoDelay(true);
+        socket.setKeepAlive(true, 0);
+      }
       wss.handleUpgrade(req, socket, head, run);
     },
     close() {
-      for (const teardown of active) teardown();
+      for (const stop of active) stop();
       wss.close();
     },
   };

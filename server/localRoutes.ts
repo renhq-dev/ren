@@ -42,7 +42,12 @@ import { createReleaseChecker, isReleaseCheckDisabled } from "./releaseCheck.ts"
 import { createRemoteAccess } from "./remoteAccess.ts";
 import { readJsonFile } from "./json.ts";
 import { spawnDetachedServiceRestart } from "./launchd.ts";
-import { createVoiceLive, isVoiceLivePath, type ConnectUpstream } from "./voiceLive.ts";
+import {
+  createVoiceLive,
+  isVoiceLivePath,
+  type ConnectUpstream,
+  type VoiceLiveLogEvent,
+} from "./voiceLive.ts";
 import { createVoiceService } from "./voiceService.ts";
 
 const MAX_REMOTE_ACCESS_BODY_BYTES = 1024;
@@ -57,6 +62,8 @@ export interface LocalRoutesOptions {
   releaseCheckEnabled?: boolean;
   managed?: boolean;
   voiceLiveConnect?: ConnectUpstream;
+  voiceLiveLog?: (event: VoiceLiveLogEvent) => void;
+  voiceLivePingIntervalMs?: number;
   allowedImageRoots?: readonly string[];
   openLocal?: LocalOpener | null;
   daemonUrl?: string;
@@ -115,6 +122,10 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
     read: voice.read,
     env,
     ...(options.voiceLiveConnect !== undefined ? { connect: options.voiceLiveConnect } : {}),
+    ...(options.voiceLiveLog !== undefined ? { onLog: options.voiceLiveLog } : {}),
+    ...(options.voiceLivePingIntervalMs !== undefined
+      ? { pingIntervalMs: options.voiceLivePingIntervalMs }
+      : {}),
     onOutcome: voice.noteOutcome,
   });
 

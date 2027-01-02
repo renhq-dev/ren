@@ -327,6 +327,10 @@ if (import.meta.main) {
     ...(cfg.appDir !== undefined ? { appDir: cfg.appDir } : {}),
     daemonUrl,
     serverMode: resolveServerMode(process.env),
+    voiceLiveLog: (event) => {
+      if (event.event === "client_close" && event.code === 1000) return;
+      console.warn(`[voice-live] ${JSON.stringify(event)}`);
+    },
   });
 
   server.listen(cfg.port, cfg.host, () => {

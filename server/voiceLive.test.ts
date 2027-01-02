@@ -6,11 +6,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLocalRoutes } from "./localRoutes.ts";
 import {
+  createVoiceLive,
   GEMINI_AUDIO_END,
   GEMINI_LIVE_URL,
   geminiSetup,
   readGeminiEvent,
   type UpstreamHandlers,
+  type VoiceLiveLogEvent,
 } from "./voiceLive.ts";
 import { GEMINI_QUOTA_MESSAGE, GEMINI_RATE_LIMIT_MESSAGE } from "./voiceService.ts";
 
@@ -566,6 +568,65 @@ describe("/api/voice-live", () => {
     await ended;
     expect(performance.now() - started).toBeLessThan(2500);
     expect(firstUpstream().closed).toBe(true);
+  });
+
+  it("answers client ping with pong and flushes final transcript on server shutdown", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    client.socket.send(JSON.stringify({ type: "ping" }));
+    await vi.waitFor(() => expect(client.messages).toContainEqual({ type: "pong" }));
+
+    upstream.emit(final("Saved before restart."));
+    await vi.waitFor(() =>
+      expect(client.messages).toContainEqual({ type: "partial", text: "Saved before restart." }),
+    );
+    closeRoutes();
+    expect(await client.closed).toBe(1000);
+    expect(client.messages.at(-1)).toEqual({ type: "final", text: "Saved before restart." });
+    expect(upstream.closed).toBe(true);
+  });
+
+  it("terminates a silent dead client after missing keepalive pings and logs structured events without secrets", async () => {
+    const logs: VoiceLiveLogEvent[] = [];
+    const voiceLive = createVoiceLive({
+      read: async () => ({ engine: "gemini", gemini: { apiKey: KEY } }),
+      env: {},
+      pingIntervalMs: 40,
+      onLog: (event) => logs.push(event),
+      connect: (_url, _key, handlers) => {
+        queueMicrotask(() => {
+          handlers.onOpen();
+          handlers.onMessage(JSON.stringify(setupComplete));
+        });
+        return { send: () => {}, close: () => {}, backlog: () => 0 };
+      },
+    });
+    const pingServer = http.createServer((_req, res) => {
+      res.statusCode = 404;
+      res.end();
+    });
+    pingServer.on("upgrade", (req, socket, head) => {
+      voiceLive.accept(req, socket, head);
+    });
+    await new Promise<void>((resolve) => pingServer.listen(0, "127.0.0.1", resolve));
+    const pingPort = (pingServer.address() as net.AddressInfo).port;
+
+    try {
+      const raw = net.connect(pingPort, "127.0.0.1");
+      raw.resume();
+      const ended = new Promise<void>((resolve) => raw.on("close", () => resolve()));
+      await new Promise<void>((resolve) => raw.on("connect", () => resolve()));
+      raw.write(
+        `GET /api/voice-live HTTP/1.1\r\nHost: 127.0.0.1:${pingPort}\r\nOrigin: http://127.0.0.1:${pingPort}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
+      );
+      await ended;
+      expect(logs.some((entry) => entry.event === "client_ping_timeout")).toBe(true);
+      expect(JSON.stringify(logs)).not.toContain(KEY);
+    } finally {
+      voiceLive.close();
+      pingServer.closeAllConnections();
+      await new Promise<void>((resolve) => pingServer.close(() => resolve()));
+    }
   });
 });
 

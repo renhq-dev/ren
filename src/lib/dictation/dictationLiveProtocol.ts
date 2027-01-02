@@ -16,6 +16,7 @@ const MAX_DICTATION_LIVE_ERROR = 300;
 
 export type DictationLiveServerMessage =
   | { type: "ready" }
+  | { type: "pong" }
   | { type: "partial"; text: string }
   | { type: "final"; text: string }
   | {
@@ -26,7 +27,7 @@ export type DictationLiveServerMessage =
       params?: EdgeErrorParams;
     };
 
-type DictationLiveClientMessage = { type: "finish" } | { type: "cancel" };
+type DictationLiveClientMessage = { type: "finish" } | { type: "cancel" } | { type: "ping" };
 
 function parseJson(raw: string): Record<string, unknown> | null {
   try {
@@ -40,6 +41,7 @@ export function parseDictationLiveServerMessage(raw: string): DictationLiveServe
   const rec = parseJson(raw);
   if (!rec) return null;
   if (rec.type === "ready") return { type: "ready" };
+  if (rec.type === "pong") return { type: "pong" };
   if ((rec.type === "partial" || rec.type === "final") && typeof rec.text === "string") {
     return { type: rec.type, text: rec.text.slice(0, MAX_DICTATION_LIVE_TEXT) };
   }
@@ -61,7 +63,9 @@ export function parseDictationLiveServerMessage(raw: string): DictationLiveServe
 
 export function parseDictationLiveClientMessage(raw: string): DictationLiveClientMessage | null {
   const rec = parseJson(raw);
-  return rec?.type === "finish" || rec?.type === "cancel" ? { type: rec.type } : null;
+  return rec?.type === "finish" || rec?.type === "cancel" || rec?.type === "ping"
+    ? { type: rec.type }
+    : null;
 }
 
 const SPACE_EDGE_RE = /^\s|\s$/;
