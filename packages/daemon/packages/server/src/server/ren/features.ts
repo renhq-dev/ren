@@ -32,7 +32,12 @@ import { createVisualTools } from "./visuals/tools.js";
 import { resolveVisualsDirForHome } from "./state-gc.js";
 import { createLimitSkips } from "./warm-helper/limits.js";
 import type { SwarmPruneCandidate, SwarmPruneOptions, SwarmPruneResult } from "./swarm/store.js";
-import type { ArchivedOriginLookup, WorkflowHistoryPruneResult } from "./workflows/store.js";
+import type {
+  ArchivedOriginLookup,
+  WorkflowHistoryPruneResult,
+  WorkflowPruneOptions,
+  WorkflowStore,
+} from "./workflows/store.js";
 import type { SwarmActivityHost } from "./swarm/attention.js";
 import { createSwarm } from "./swarm/contribute.js";
 import { createWorkflows } from "./workflows/contribute.js";
@@ -56,9 +61,10 @@ export interface RenFeatures {
     canPruneRun: (run: SwarmPruneCandidate) => boolean,
     options?: SwarmPruneOptions,
   ): SwarmPruneResult | null;
+  workflowFiles: WorkflowStore["fileReferences"];
   pruneWorkflows(
     findArchivedOrigins: ArchivedOriginLookup,
-    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+    options?: WorkflowPruneOptions,
   ): WorkflowHistoryPruneResult | null;
   tools(caller: {
     agentId: string | undefined;
@@ -117,6 +123,7 @@ export function createRenFeatures(host: RenHost, update: UpdateHost): RenFeature
     isWorkflowWorker: (id) => workflows.workerTools(id) !== undefined,
     pruneSwarms: (isOriginArchivedBefore, options) =>
       swarm.pruneArtifacts(isOriginArchivedBefore, options),
+    workflowFiles: workflows.fileReferences,
     pruneWorkflows: (findArchivedOrigins, options) =>
       workflows.pruneHistory(findArchivedOrigins, options),
     tools({ agentId, policy }) {

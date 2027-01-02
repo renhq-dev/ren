@@ -32,6 +32,7 @@ import {
   type ArchivedOriginLookup,
   type Program,
   type WorkflowHistoryPruneResult,
+  type WorkflowPruneOptions,
 } from "./store.js";
 import { badge, compact, display, finish, stripDisplay } from "./view.js";
 import { bounded, createWorkers, resolveWorker } from "./workers.js";
@@ -566,12 +567,13 @@ export function createService(
         listeners.delete(listener);
       };
     },
+    fileReferences: store.fileReferences.bind(store),
     pruneHistory(
       findArchivedOrigins: ArchivedOriginLookup,
-      options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+      options?: WorkflowPruneOptions,
     ): WorkflowHistoryPruneResult | null {
       if (disposed) return null;
-      return store.pruneHistory(findArchivedOrigins, options);
+      return store.pruneHistory(findArchivedOrigins, options, (ids) => void archiveThreads(ids));
     },
     delete(agentId: string) {
       stopFor(agentId);

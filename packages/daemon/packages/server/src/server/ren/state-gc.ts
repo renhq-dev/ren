@@ -8,7 +8,12 @@ import type { DaemonDatabase, ReadSql, WalCheckpointResult } from "../database/i
 import { pruneExpiredHandoffBundles } from "./context-handoff/bundle-files.js";
 import { renStateDir } from "./state-dir.js";
 import type { SwarmPruneCandidate, SwarmPruneOptions, SwarmPruneResult } from "./swarm/store.js";
-import type { ArchivedOriginLookup, WorkflowHistoryPruneResult } from "./workflows/store.js";
+import type {
+  ArchivedOriginLookup,
+  WorkflowHistoryPruneResult,
+  WorkflowPruneOptions,
+  WorkflowStore,
+} from "./workflows/store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -116,7 +121,8 @@ interface ActiveScopeScan {
 }
 
 export interface ReferenceScanState {
-  stage: "agents" | "queue" | "catchup";
+  stage: "workflows" | "agents" | "queue" | "catchup";
+  lastWorkflowRowId: number;
   multiSlice: boolean;
   dirtyTrackerInstalled: boolean;
   startDataVersion: number;
@@ -167,9 +173,10 @@ export interface StateGcOptions {
     canPruneRun: (run: SwarmPruneCandidate) => boolean,
     options?: SwarmPruneOptions,
   ) => SwarmPruneResult | null;
+  workflowFiles?: WorkflowStore["fileReferences"];
   pruneWorkflows?: (
     findArchivedOrigins: ArchivedOriginLookup,
-    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+    options?: WorkflowPruneOptions,
   ) => WorkflowHistoryPruneResult | null;
   logger: Pick<Logger, "debug" | "info" | "warn">;
   now?: () => number;
@@ -1202,7 +1209,8 @@ function teardownDirtyTracker(database: DaemonDatabase): void {
 
 function createInitialReferenceScanState(sql: ReadSql): ReferenceScanState {
   return {
-    stage: "agents",
+    stage: "workflows",
+    lastWorkflowRowId: 0,
     multiSlice: false,
     dirtyTrackerInstalled: false,
     startDataVersion: readDataVersion(sql),
@@ -1713,6 +1721,7 @@ export function collectActiveArtifactReferences(
   database: DaemonDatabase,
   budget?: ReferenceScanBudget,
   priorState?: ReferenceScanState | null,
+  workflowFiles?: WorkflowStore["fileReferences"],
 ): ActiveReferenceScanResult {
   const slice: SliceBudget = {
     scannedRows: 0,
@@ -1733,6 +1742,19 @@ export function collectActiveArtifactReferences(
     } else {
       if (usablePrior) discardedPrior = true;
       state = createInitialReferenceScanState(sql);
+    }
+    while (state.stage === "workflows") {
+      const limit = pageLimitFor(slice);
+      const rows = workflowFiles?.(state.lastWorkflowRowId, limit) ?? [];
+      for (const row of rows) {
+        recordScannedText(slice, state.refs, row.files);
+        state.lastWorkflowRowId = row.rowId;
+        if (!budgetRemaining(slice)) {
+          state.multiSlice = true;
+          return { complete: false, state };
+        }
+      }
+      if (rows.length < limit) state.stage = "agents";
     }
     if (state.stage === "agents" && !scanAgentsStage(sql, state, slice)) {
       state.multiSlice = true;
@@ -2114,14 +2136,17 @@ function runSwarmGcStep(
     if (!refScan.complete) {
       return options.pruneSwarms(() => false, { limit: 0, scanLimit: 0, entryLimit: 0 });
     }
-    const swarmCutoffIso = new Date(
-      nowMs - (options.swarmRetentionMs ?? DEFAULT_SWARM_RETENTION_MS),
-    ).toISOString();
-    const isArchived = createArchivedOriginChecker(options.database, swarmCutoffIso);
+    const cutoffMs = nowMs - (options.swarmRetentionMs ?? DEFAULT_SWARM_RETENTION_MS);
+    const isArchived = createArchivedOriginChecker(
+      options.database,
+      new Date(cutoffMs).toISOString(),
+    );
     const isActiveAgent = createActiveAgentChecker(options.database);
     const swarms = options.pruneSwarms(
       (run) =>
-        isArchived(run.origin) &&
+        (run.owner.kind === "local"
+          ? isArchived(run.owner.agentId)
+          : Date.parse(run.owner.finishedAt) <= cutoffMs) &&
         !refScan.refs.swarmRunIds.has(run.id.toLowerCase()) &&
         run.peerAgentIds.every((peerId) => !isActiveAgent(peerId)),
       {
@@ -2169,12 +2194,11 @@ function runWorkflowGcStep(
 ): WorkflowHistoryPruneResult | null {
   if (!options.pruneWorkflows) return null;
   try {
-    const workflowCutoffIso = new Date(
-      nowMs - (options.workflowRetentionMs ?? DEFAULT_WORKFLOW_HISTORY_RETENTION_MS),
-    ).toISOString();
+    const cutoffMs = nowMs - (options.workflowRetentionMs ?? DEFAULT_WORKFLOW_HISTORY_RETENTION_MS);
     const workflows = options.pruneWorkflows(
-      createBulkArchivedOriginLookup(options.database, workflowCutoffIso),
+      createBulkArchivedOriginLookup(options.database, new Date(cutoffMs).toISOString()),
       {
+        remoteCutoffMs: cutoffMs,
         limit: options.workflowRunLimit ?? DEFAULT_WORKFLOW_RUN_LIMIT,
         scanLimit: options.workflowScanLimit ?? DEFAULT_WORKFLOW_SCAN_LIMIT,
         afterRowId: cursorState?.workflowAfterRowId ?? 0,
@@ -2378,6 +2402,7 @@ export function runStateGcPass(
         options.database,
         options.referenceBudget,
         cursorState?.referenceScan ?? null,
+        options.workflowFiles,
       );
       refState.value = scan;
       if (cursorState) cursorState.referenceScan = scan.state;

@@ -24,13 +24,14 @@ async function pair() {
   vi.stubEnv("HOME", root);
   const gate = Promise.withResolvers<void>();
   const prompts = { a: new Array<string>(), b: new Array<string>() };
-  async function open(side: "a" | "b") {
+  async function open(side: "a" | "b", listenPort = 0) {
     const state = join(root, side);
     const cwd = join(state, "repo");
     await mkdir(cwd, { recursive: true });
     vi.stubEnv("REN_STATE_DIR", state);
     const daemon = await createTestRenDaemon({
       renHomeRoot: state,
+      listenPort,
       workDir: cwd,
       cleanup: false,
       renFeatures: true,
@@ -147,6 +148,60 @@ it("allows execution-host workflow controls but requires the remote caller to re
   gate.resolve();
   await wake(resumed.runId);
 });
+
+it("restores the origin watch and archive cascade after execution-host interruption", async () => {
+  const { a, b, call, launch, wake, thread, owner, prompts, registration, online, open } =
+    await pair();
+  const first = WorkflowLaunchSchema.parse(
+    await call("run_workflow", {
+      ...launch,
+      script:
+        meta +
+        'await agent("wait for gate"); await agent("wait for gate again"); return meta.files;',
+    }),
+  );
+  await expect.poll(() => prompts.b).toContainEqual(expect.stringContaining("wait for gate"));
+  await a.ren.hosts.update(registration, { enabled: false });
+  await b.close();
+  const restarted = await open("b", b.daemon.port);
+  await a.ren.hosts.update(registration, { enabled: true });
+  await online(a);
+  await wake(first.runId);
+  expect(await call("workflow_status", { runId: first.runId })).toMatchObject({
+    status: "interrupted",
+  });
+  await a.client.waitForFinish(thread.id, 10000);
+  const serverId = restarted.daemon.daemon.getServerId();
+  const resume = () =>
+    a.client.invokePluginRpc("ren-workflows", "resume-remote", {
+      runId: first.runId,
+      serverId,
+      agentId: thread.id,
+    });
+  const resumed = WorkflowLaunchSchema.parse(await resume());
+  expect(resumed).toMatchObject({ ...owner, files: first.files });
+  await expect
+    .poll(() => prompts.b.filter((p) => p.includes("wait for gate")), { timeout: 5000 })
+    .toHaveLength(2);
+  expect(await a.client.listAgentBackgroundWork(thread.id)).toMatchObject([
+    { id: "daemon:workflow:" + resumed.runId },
+  ]);
+  await call("stop_workflow", { runId: resumed.runId });
+  await wake(resumed.runId);
+  await a.client.waitForFinish(thread.id, 10000);
+  const successor = WorkflowLaunchSchema.parse(await resume());
+  await a.client.archiveAgent(thread.id);
+  await expect
+    .poll(() =>
+      restarted.client.invokePluginRpc("ren-workflows", "status", {
+        runId: successor.runId,
+        owner,
+      }),
+    )
+    .toMatchObject({ status: "stopped" });
+  expect(prompts.a.some((p) => p.includes(successor.runId))).toBe(false);
+  await expect(resume()).rejects.toThrow(/Invalid remote coordinator/);
+}, 60000);
 
 it("routes workflows with saved files and recovers one wake after a caller restart offline", async () => {
   const { a, b, call, thread, owner, launch, gate, prompts, wake, online, registration, open } =

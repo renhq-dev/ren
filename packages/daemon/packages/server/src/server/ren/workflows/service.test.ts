@@ -409,7 +409,7 @@ function fixture() {
     removeBackgroundWork: vi.fn(),
   };
   const client = {
-    getLastServerInfoMessage: () => null,
+    getLastServerInfoMessage: () => ({ serverId: "execution" }),
     findWorkspace: async (id: string) => ({ id, workspaceDirectory: roots.get(id) }),
     createAgent: vi.fn(async ({ agentId }: { agentId: string; initialPrompt?: string }) => ({
       id: agentId,
@@ -1124,6 +1124,42 @@ it("does not start a follow-up turn if stopped while updating a reused worker ti
   expect(stopped.status).toBe("stopped");
   const child = stopped.calls[0]?.childThreadId;
   expect(client.sendAgentMessage.mock.calls.filter(([target]) => target === child)).toEqual([]);
+});
+
+it("expires remote sessions only after the last replay using the worker", async () => {
+  const { service, client } = fixture();
+  const owner = { ...origin, originAgentId: "caller", originServerId: "remote" };
+  const first = await service.launch(owner, {
+    workspaceId: "nested",
+    script: header + 'await agent("build", {session:"builder"}); throw new Error("retry");',
+  });
+  if (!("runId" in first)) throw new Error("Missing launch");
+  const failed = async (id: string) => {
+    await expect.poll(() => service.status(id, owner).status).toBe("failed");
+    return service.status(id, owner);
+  };
+  const previous = await failed(first.runId);
+  const builder = previous.calls[0]?.childThreadId;
+  if (!builder || !previous.finishedAt) throw new Error("Missing failed session");
+  expect(previous.errorSummary).toContain("retry");
+  service.delete("caller");
+  expect(client.archiveAgent).not.toHaveBeenCalledWith(builder);
+  const resume = () => service.resume(first.runId, { origin: owner });
+  const second = await resume();
+  const expire = (remoteCutoffMs: number) =>
+    service.pruneHistory(() => new Set(), { remoteCutoffMs });
+  const cutoff = Date.parse(previous.finishedAt);
+  expect(expire(cutoff)?.prunedRuns).toBe(0);
+  const retry = await failed(second.runId);
+  expect(retry.calls[0]).toMatchObject({ cached: true, childThreadId: builder });
+  expect(expire(cutoff)?.prunedRuns).toBe(1);
+  expect(client.archiveAgent).not.toHaveBeenCalledWith(builder);
+  await expect(resume()).rejects.toThrow(/NOT_RESUMABLE/);
+  const pending = service.resume(second.runId, { origin: owner });
+  expect(expire(Date.now())?.prunedRuns).toBe(1);
+  await expect(pending).rejects.toThrow(/NOT_RESUMABLE/);
+  expect(client.archiveAgent).toHaveBeenCalledWith(builder);
+  expect(expire(Date.now())?.prunedRuns).toBe(0);
 });
 
 it("links worker parent, auto-archives succeeded and superseded workers, and archives resumable workers on origin archive", async () => {

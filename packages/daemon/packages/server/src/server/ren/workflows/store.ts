@@ -24,13 +24,26 @@ const StoredProgramSchema = z.object({
   args: z.unknown(),
   workspaceId: z.string().optional(),
 });
-export type Program = Omit<z.output<typeof StoredProgramSchema>, "script"> & { script: string };
+export type Program = Omit<z.output<typeof StoredProgramSchema>, "script"> & {
+  script: string;
+};
 
 export type CallEntry = Extract<WorkflowHistoryEntry, { kind: "call" }>;
 
 const MIN_PREFIX_LENGTH = 8;
 
 export type ArchivedOriginLookup = (originAgentIds: readonly string[]) => ReadonlySet<string>;
+
+export interface WorkflowPruneOptions {
+  limit?: number;
+  scanLimit?: number;
+  afterRowId?: number;
+  remoteCutoffMs?: number;
+}
+
+const LIVE_RUN =
+  "json_extract(snapshot,'$.status') IN ('running','interrupted','failed','stopped') AND json_extract(program,'$.expired') IS NULL";
+const WITH_FILES = LIVE_RUN + " AND json_array_length(snapshot,'$.files') > 0";
 
 export interface WorkflowHistoryPruneResult {
   prunedRuns: number;
@@ -55,6 +68,10 @@ export class WorkflowStore {
         id TEXT PRIMARY KEY, origin TEXT NOT NULL, program TEXT NOT NULL,
         snapshot TEXT NOT NULL, wake INTEGER DEFAULT 0
       );
+      CREATE INDEX IF NOT EXISTS workflow_files ON runs(json_extract(program,'$.expired')) WHERE ${WITH_FILES};
+      CREATE INDEX IF NOT EXISTS workflow_live_origin ON runs(origin) WHERE ${LIVE_RUN};
+      CREATE INDEX IF NOT EXISTS workflow_running_resume ON runs(json_extract(snapshot,'$.resumeRunId'))
+        WHERE json_extract(snapshot,'$.status')='running';
       CREATE TABLE IF NOT EXISTS history (
         seq INTEGER PRIMARY KEY, run TEXT REFERENCES runs(id) ON DELETE CASCADE,
         idx INTEGER, cacheKey TEXT, entry TEXT NOT NULL, UNIQUE(run,idx)
@@ -71,6 +88,7 @@ export class WorkflowStore {
   create(run: WorkflowRun, program: Program) {
     const { script, ...meta } = program;
     inTransaction(this.db, () => {
+      if (run.resumeRunId) this.requireProgram(run.resumeRunId);
       this.sql.run(
         "INSERT OR IGNORE INTO scripts (hash,script) VALUES (?,?)",
         program.hash,
@@ -125,10 +143,17 @@ export class WorkflowStore {
     throw new RunError("UNKNOWN_RUN", `${id}. Call list_workflows to see valid runIds.`);
   }
 
-  program(id: string): Program {
-    const stored = StoredProgramSchema.parse(
-      JSON.parse(String(this.sql.get("SELECT program FROM runs WHERE id=?", id)?.program)),
+  private requireProgram(id: string) {
+    const row = this.sql.get(
+      "SELECT program FROM runs WHERE id=? AND json_extract(program,'$.expired') IS NULL",
+      id,
     );
+    if (!row) throw new RunError("NOT_RESUMABLE", "Workflow replay expired");
+    return String(row.program);
+  }
+
+  program(id: string): Program {
+    const stored = StoredProgramSchema.parse(JSON.parse(this.requireProgram(id)));
     if (stored.script !== undefined) return { ...stored, script: stored.script };
     const scriptRow = this.sql.get("SELECT script FROM scripts WHERE hash=?", stored.hash);
     if (!scriptRow || typeof scriptRow.script !== "string") {
@@ -211,28 +236,47 @@ export class WorkflowStore {
     });
   }
 
+  fileReferences(afterRowId: number, limit: number) {
+    return this.sql
+      .all(
+        `SELECT rowid AS row_id, json_extract(snapshot,'$.files') AS files FROM runs
+         WHERE ${WITH_FILES} AND rowid > ? ORDER BY rowid LIMIT ?`,
+        afterRowId,
+        limit,
+      )
+      .map((row) => ({ rowId: Number(row.row_id), files: String(row.files) }));
+  }
+
   pruneHistory(
     findArchivedOrigins: ArchivedOriginLookup,
-    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+    options?: WorkflowPruneOptions,
+    archiveWorkers?: (ids: string[]) => void,
   ): WorkflowHistoryPruneResult {
     const limit = Math.max(0, Math.floor(options?.limit ?? 200));
     const scanLimit = Math.max(0, Math.floor(options?.scanLimit ?? Math.max(limit * 4, 400)));
     const afterRowId = Math.max(0, Math.floor(options?.afterRowId ?? 0));
     const ids: string[] = [];
+    const expired: string[] = [];
     let scannedRuns = 0;
     let nextAfterRowId = afterRowId;
     let done = true;
     if (limit > 0 && scanLimit > 0) {
       const rows = this.sql.all(
-        "SELECT r.rowid AS row_id, r.id, r.origin, json_extract(r.snapshot,'$.status') AS status, " +
-          "EXISTS (SELECT 1 FROM history h WHERE h.run = r.id) AS has_history " +
-          "FROM runs r WHERE r.rowid > ? AND json_extract(r.snapshot,'$.originServerId') IS NULL ORDER BY r.rowid ASC LIMIT ?",
+        `SELECT r.rowid AS row_id, r.id, r.origin,
+          json_extract(r.snapshot,'$.status') AS status,
+          json_extract(r.snapshot,'$.originServerId') AS server_id,
+          json_extract(r.snapshot,'$.finishedAt') AS finished_at,
+          json_extract(r.program,'$.expired') AS expired,
+          EXISTS (SELECT 1 FROM history h WHERE h.run = r.id) AS has_history,
+          r.id IN (SELECT json_extract(snapshot,'$.resumeRunId') FROM runs
+            WHERE json_extract(snapshot,'$.status')='running') AS replaying
+          FROM runs r WHERE r.rowid > ? ORDER BY r.rowid ASC LIMIT ?`,
         afterRowId,
         scanLimit,
       );
       const candidateOrigins = new Set<string>();
       for (const row of rows) {
-        if (String(row.status) === "running" || Number(row.has_history) !== 1) continue;
+        if (row.server_id !== null || row.status === "running" || !row.has_history) continue;
         candidateOrigins.add(String(row.origin));
       }
       const archivedOrigins =
@@ -245,14 +289,31 @@ export class WorkflowStore {
         }
         scannedRuns += 1;
         nextAfterRowId = Number(row.row_id);
-        if (String(row.status) === "running" || Number(row.has_history) !== 1) continue;
-        if (archivedOrigins.has(String(row.origin))) ids.push(String(row.id));
+        if (row.status === "running" || row.replaying) continue;
+        if (row.server_id === null) {
+          if (row.has_history && archivedOrigins.has(String(row.origin))) ids.push(String(row.id));
+        } else if (
+          options?.remoteCutoffMs !== undefined &&
+          !row.expired &&
+          Date.parse(String(row.finished_at)) <= options.remoteCutoffMs
+        ) {
+          if (row.status === "failed" || row.status === "interrupted" || row.status === "stopped") {
+            expired.push(String(row.id));
+          } else if (row.status !== "succeeded" || !row.has_history) continue;
+          ids.push(String(row.id));
+        }
       }
       done = !stoppedEarly && rows.length < scanLimit;
     }
     let removedHistoryRows = 0;
     if (ids.length > 0) {
       inTransaction(this.db, () => {
+        if (expired.length) {
+          this.sql.run(
+            "UPDATE runs SET program=json_set(program,'$.expired',1) WHERE id IN (SELECT value FROM json_each(?))",
+            JSON.stringify(expired),
+          );
+        }
         removedHistoryRows = Number(
           this.sql.run(
             "DELETE FROM history WHERE run IN (SELECT value FROM json_each(?))",
@@ -260,6 +321,17 @@ export class WorkflowStore {
           ).changes,
         );
       });
+    }
+    if (expired.length && archiveWorkers) {
+      const workers = this.sql.all(
+        `WITH expired_runs AS (SELECT origin, snapshot FROM runs WHERE id IN (SELECT value FROM json_each(?)))
+         SELECT json_extract(c.value,'$.childThreadId') AS worker FROM expired_runs, json_each(snapshot,'$.calls') c
+         EXCEPT
+         SELECT json_extract(c.value,'$.childThreadId') FROM runs, json_each(snapshot,'$.calls') c
+         WHERE origin IN (SELECT origin FROM expired_runs) AND ${LIVE_RUN}`,
+        JSON.stringify(expired),
+      );
+      archiveWorkers(workers.flatMap(({ worker }) => (typeof worker === "string" ? [worker] : [])));
     }
     const checkpoint = checkpointRunDb(this.db);
     return {

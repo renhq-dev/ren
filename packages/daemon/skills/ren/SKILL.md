@@ -62,7 +62,7 @@ Agent-scoped `create_agent` defaults `subscribe` to `true` when attached (`detac
 
 ### Agent delegation
 
-Use **ren-workflow** for scripted or saved multi-step builds and reviews, **ren-swarm** for peers coordinating changes in one shared worktree, **ren-delegate** for interactive single-agent delegation, remote-host builds, or detached handoffs, and **ren-panel** for read-only consults, remote reviews, and ad-hoc panels.
+Use **ren-workflow** for scripted or saved multi-step builds and reviews and **ren-swarm** for peers coordinating changes in one shared worktree. Both run locally or on a connected host with its `serverId` and destination `workspaceId`. Use **ren-delegate** for interactive single-agent delegation or detached handoffs and **ren-panel** for read-only consults and ad-hoc panels.
 
 - Create a managed child from its intended ren parent using agent-scoped `create_agent`. Use `workspaceId` to place the child in another workspace. If a provider-native child cannot confirm its ren caller scope, have the intended parent make the call.
 - Before delegating with the CLI, verify that `REN_DAEMON_AGENT_ID` identifies the intended parent on the target daemon. If the ID is missing or differs, have the intended parent make an agent-scoped call. User-initiated top-level launches can run without a caller.

@@ -35,7 +35,7 @@ function serializeSnapshot(run: SwarmRun) {
 
 export interface SwarmPruneCandidate {
   id: string;
-  origin: string;
+  owner: { kind: "local"; agentId: string } | { kind: "remote"; finishedAt: string };
   peerAgentIds: readonly string[];
 }
 
@@ -510,8 +510,9 @@ export class SwarmStore {
     const baseReal = resolveSwarmsBaseReal(this.directory);
     if (baseReal && limit > 0 && scanLimit > 0 && entryLimit > 0) {
       const rows = this.sql.all(
-        "SELECT rowid AS row_id, id, origin, snapshot, json_extract(snapshot,'$.status') AS status " +
-          "FROM runs WHERE rowid > ? AND json_extract(snapshot,'$.originServerId') IS NULL ORDER BY rowid ASC LIMIT ?",
+        "SELECT rowid AS row_id, id, origin, snapshot, json_extract(snapshot,'$.status') AS status, " +
+          "json_extract(snapshot,'$.originServerId') AS server_id, json_extract(snapshot,'$.finishedAt') AS finished_at " +
+          "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
         afterRowId,
         scanLimit,
       );
@@ -525,15 +526,18 @@ export class SwarmStore {
         scannedRuns += 1;
         const rowId = Number(row.row_id);
         const id = String(row.id);
-        if (String(row.status) === "active") {
+        if (row.status !== "finished" && row.status !== "stopped") {
           if (this.pruneResume?.runId === id) this.pruneResume = null;
           nextAfterRowId = rowId;
           continue;
         }
-        const origin = String(row.origin);
+        const owner: SwarmPruneCandidate["owner"] =
+          row.server_id === null
+            ? { kind: "local", agentId: String(row.origin) }
+            : { kind: "remote", finishedAt: String(row.finished_at) };
         const peerAgentIds = extractPeerAgentIds(String(row.snapshot));
         const runDir = join(this.directory, id);
-        if (!canPruneRun({ id, origin, peerAgentIds }) || !isContainedDir(baseReal, runDir)) {
+        if (!canPruneRun({ id, owner, peerAgentIds }) || !isContainedDir(baseReal, runDir)) {
           if (this.pruneResume?.runId === id) this.pruneResume = null;
           nextAfterRowId = rowId;
           continue;

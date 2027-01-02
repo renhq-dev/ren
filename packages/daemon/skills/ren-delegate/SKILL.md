@@ -1,6 +1,6 @@
 ---
 name: ren-delegate
-description: Delegate an interactive build to another agent in its own nested worktree, then verify and integrate what it returns, or hand the task off entirely. Use for interactive steering, remote-host builds, detached handoffs, or when no saved workflow fits. For repeatable multi-step build/review loops on this host, check ren-workflow first; for read-only reviews or second opinions, use ren-panel.
+description: Delegate an interactive build to another agent in its own nested worktree, then verify and integrate what it returns, or hand the task off entirely. Use for interactive steering, detached handoffs, or when no saved workflow fits. For repeatable multi-step build/review loops on any connected host, check ren-workflow first. Use ren-panel for read-only consults.
 user-invocable: true
 argument-hint: "[--profile <name>] <task>"
 ---
@@ -13,7 +13,7 @@ Use the user's request and current conversation as input, including any argument
 
 ## Decide what to delegate
 
-When a repeatable build-and-review loop fits on the calling host, call `list_workflows({ includeTemplates: true })` first and prefer a saved workflow (see **ren-workflow**). Use **ren-delegate** when you need interactive mid-flight steering, back-and-forth Q&A, a remote host, or a detached handoff.
+For repeatable builds and reviews, check `list_workflows({ includeTemplates: true })` first and prefer a saved workflow (see **ren-workflow**). On a connected host, include its `serverId` and destination `workspaceId` for discovery and launch. Use **ren-delegate** for interactive steering, back-and-forth Q&A or a detached handoff.
 
 Delegate independent, branchable work with clear acceptance criteria, and split parallel slices so no two workers edit the same files. Keep tightly coupled work, open design questions, turn-by-turn steering, and tiny edits yourself.
 

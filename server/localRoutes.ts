@@ -92,15 +92,17 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
   const allowedImageRoots = (
     options.allowedImageRoots ?? [homeDir, canonicalPath("/tmp"), canonicalPath("/var/folders")]
   ).map(canonicalPath);
+  const visualsRoot = canonicalPath(path.join(stateDir, "visuals"));
   const mediaCtx = {
     allowedImageRoots,
     mediaRoots: [
       ...allowedImageRoots,
+      visualsRoot,
       path.join(stateDir, "swarms"),
       canonicalPath(path.join(stateDir, "daemon", "uploads")),
       canonicalPath(path.join(stateDir, "daemon", "paseo-attachments")),
     ],
-    visualsRoot: path.join(stateDir, "visuals"),
+    visualsRoot,
     openLocal:
       options.openLocal !== undefined
         ? options.openLocal

@@ -93,7 +93,15 @@ export function tryRealpath(file: string): string | null {
 }
 
 export function canonicalPath(file: string): string {
-  return tryRealpath(file) ?? path.resolve(file);
+  const resolved = path.resolve(file);
+  let current = resolved;
+  while (true) {
+    const real = tryRealpath(current);
+    if (real) return path.join(real, path.relative(current, resolved));
+    const parent = path.dirname(current);
+    if (parent === current) return resolved;
+    current = parent;
+  }
 }
 
 export function formatHost(host: string): string {

@@ -1519,6 +1519,7 @@ async function assembleRenDaemon({
     ...(renFeatures
       ? {
           visualsDir: resolveVisualsDirForHome(config.renHome, stateDir),
+          workflowFiles: renFeatures.workflowFiles,
           ...(ownsStateDir
             ? {
                 pruneSwarms: renFeatures.pruneSwarms,

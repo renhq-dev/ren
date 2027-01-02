@@ -8,8 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveVisualsDirForHome, storeVisual } from "@ren/server/sandbox";
+import { createVisualTools, resolveVisualsDirForHome, storeVisual } from "@ren/server/sandbox";
 import { createRenServer, parseCliArgs } from "./index.ts";
+import { field } from "./json.ts";
 import { parseByteRange } from "./localMediaRoutes.ts";
 import { instantiateVisualDoc, prepareVisualDoc } from "../src/lib/visuals/visualDocs.ts";
 import { httpRequest } from "./test/rawHttp.ts";
@@ -650,6 +651,59 @@ describe("standalone ren server", () => {
     expect(html).not.toContain(fetchToken);
     expect(html).toContain("<p>abcdef1234</p>");
   });
+
+  it.each(["missing state", "linked visuals"])(
+    "serves render_visual HTML and PNG outside the image roots with %s",
+    async (layout) => {
+      const link = path.join(tmpRoot, "link");
+      await fsp.symlink(stateDir, link, "dir");
+      const state = layout === "missing state" ? path.join(link, "new", "state") : link;
+      if (layout === "linked visuals") {
+        const target = path.join(tmpRoot, "exports");
+        await fsp.mkdir(target);
+        await fsp.symlink(target, path.join(state, "visuals"), "dir");
+      }
+      await ren.close();
+      ren = createRenServer({ appDir, stateDir: state, allowedImageRoots: [imageDir] });
+      await new Promise<void>((resolve) => ren.server.listen(0, "127.0.0.1", resolve));
+      const address = ren.server.address();
+      if (!address || typeof address === "string") throw new Error("Missing HTTP address");
+      const bytes = Buffer.from("89504e470d0a1a0a", "hex");
+      const render = createVisualTools({
+        dir: () => resolveVisualsDirForHome(path.join(state, "daemon"), state),
+        png: async (html) => {
+          const file = html.replace(/\.html$/, ".png");
+          await fsp.writeFile(file, bytes);
+          return { path: file, width: 1, height: 1 };
+        },
+      }).find((tool) => tool.name === "render_visual");
+      if (!render) throw new Error("Missing render_visual");
+      const { structuredContent } = await render.execute(
+        { title: "Chart", html: "<p>Chart</p>", exportPng: true },
+        { agentId: "test", signal: new AbortController().signal },
+      );
+      const html = field(structuredContent, "path");
+      const png = field(structuredContent, "pngPath");
+      if (!html || !png) throw new Error("Missing export");
+      const visual = await httpRequest(
+        address.port,
+        `/local-visual?path=${encodeURIComponent(html)}&token=abcdef1234`,
+      );
+      expect(visual.status).toBe(200);
+      expect(visual.body.toString()).toContain("<p>Chart</p>");
+      const image = (file: string) =>
+        httpRequest(address.port, `/local-image?path=${encodeURIComponent(file)}`);
+      const exported = await image(png);
+      expect(exported.status).toBe(200);
+      expect(exported.headers["content-type"]).toBe("image/png");
+      expect(exported.body).toEqual(bytes);
+      const outside = path.join(state, "outside.png");
+      await fsp.writeFile(outside, bytes);
+      const escape = path.join(path.dirname(png), "escape.png");
+      await fsp.symlink(outside, escape);
+      expect((await image(escape)).status).toBe(403);
+    },
+  );
 
   it("serves /local-visual only from the state directory's visuals folder", async () => {
     const renDir = path.join(stateDir, "visuals");

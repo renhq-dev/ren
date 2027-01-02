@@ -4,6 +4,7 @@ export { BuiltinPluginLoader } from "./plugins/builtin/index.js";
 export { openDaemonDatabase } from "./database/index.js";
 export { SqliteTimelineBackend, timelineSchema } from "./agent/timeline/internal/sqlite-backend.js";
 export { buildVisualHtml } from "./ren/visuals/html.js";
+export { createVisualTools } from "./ren/visuals/tools.js";
 export { storeVisual } from "./ren/visuals/store.js";
 export { resolveVisualsDirForHome } from "./ren/state-gc.js";
 export { reapTerminalWorkers } from "../terminal/terminal-worker-reaper.js";

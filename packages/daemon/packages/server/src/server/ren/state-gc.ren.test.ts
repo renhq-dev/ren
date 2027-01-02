@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import pino from "pino";
 import { afterEach, describe, expect, it } from "vitest";
+import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { ToolCallTimelineItemPayloadSchema } from "@ren/protocol/messages";
 import type { ToolCallTimelineItem } from "../agent/agent-sdk-types.js";
 import {
@@ -27,7 +28,7 @@ import {
   SqliteTimelineBackend,
   timelineSchema,
 } from "../agent/timeline/internal/sqlite-backend.js";
-import { providerImagesRoot, uploadDirectory } from "../attachment-files.js";
+import { createUploadId, providerImagesRoot, uploadDirectory } from "../attachment-files.js";
 import {
   openDaemonDatabase,
   type DaemonDatabase,
@@ -661,7 +662,9 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       path.join(dir, "swarms", "aged-run", "scratch", "dangling-link"),
     );
 
-    const result = store.pruneArtifacts((run) => run.origin === "origin-aged");
+    const result = store.pruneArtifacts(
+      (run) => run.owner.kind === "local" && run.owner.agentId === "origin-aged",
+    );
     expect(result.prunedRuns).toBe(1);
     expect(result.removedPaths).toBe(2);
     expect(result.checkpoint.busy).toBe(0);
@@ -676,7 +679,9 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     expect(store.get("aged-run").name).toBe("swarm-aged-run");
     expect(store.getGoal("aged-run")).toBe("aged goal");
 
-    const second = store.pruneArtifacts((run) => run.origin === "origin-aged");
+    const second = store.pruneArtifacts(
+      (run) => run.owner.kind === "local" && run.owner.agentId === "origin-aged",
+    );
     expect(second.prunedRuns).toBe(0);
   });
 
@@ -722,11 +727,14 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     let totalRemovedEntries = 0;
     let totalPrunedRuns = 0;
     for (let i = 0; i < 40; i += 1) {
-      const res = store.pruneArtifacts((run) => run.origin === "origin-aged", {
-        limit: 1,
-        entryLimit: 4,
-        afterRowId,
-      });
+      const res = store.pruneArtifacts(
+        (run) => run.owner.kind === "local" && run.owner.agentId === "origin-aged",
+        {
+          limit: 1,
+          entryLimit: 4,
+          afterRowId,
+        },
+      );
       expect(res.removedEntries).toBeLessThanOrEqual(4);
       totalRemovedEntries += res.removedEntries;
       totalPrunedRuns += res.prunedRuns;
@@ -1025,6 +1033,27 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       },
     ]);
 
+    const remote = (id: string, peer = "archived-peer") => ({
+      ...makeFinished(id, peer),
+      originAgentId: "active-reader",
+      originServerId: "remote",
+    });
+    swarmStore.create(remote("remote-eligible"), "goal");
+    swarmStore.create(remote("remote-peer", "active-peer"), "goal");
+    swarmStore.create({ ...remote("remote-active"), status: "active" }, "goal");
+    swarmStore.create(
+      {
+        ...remote("remote-fresh"),
+        originAgentId: "aged-origin",
+        finishedAt: new Date(BASE_NOW - DAY_MS).toISOString(),
+      },
+      "goal",
+    );
+    swarmStore.delete("active-reader");
+    const remotePath = (id: string) => path.join(dir, "swarms", id, "attachments", "shot.png");
+    for (const id of ["remote-eligible", "remote-peer", "remote-active", "remote-fresh"])
+      writeFileSync(remotePath(id), "png");
+
     const deferred = runStateGcPass({
       database: db,
       renHome,
@@ -1045,7 +1074,11 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       now: () => BASE_NOW,
     });
     expect(completed.referenceScanComplete).toBe(true);
-    expect(completed.swarms?.prunedRuns).toBe(1);
+    expect(completed.swarms?.prunedRuns).toBe(2);
+    expect(existsSync(remotePath("remote-eligible"))).toBe(false);
+    expect(swarmStore.get("remote-eligible").originServerId).toBe("remote");
+    for (const id of ["remote-peer", "remote-active", "remote-fresh"])
+      expect(existsSync(remotePath(id))).toBe(true);
     expect(existsSync(path.join(dir, "swarms", "run-active-peer", "scratch", "report.md"))).toBe(
       true,
     );
@@ -1103,6 +1136,85 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     );
     expect(second.prunedRuns).toBe(0);
     expect(second.removedHistoryRows).toBe(0);
+  });
+
+  it("expires remote replay by finish time and scans uploads across reference slices", async () => {
+    const dir = await makeTempDir("ren-state-gc-remote-");
+    const renHome = path.join(dir, "daemon");
+    mkdirSync(renHome);
+    const database = openTestDb(path.join(renHome, "ren.db"));
+    const store = new WorkflowStore(path.join(dir, "workflows"));
+    openStores.push(store);
+    const old = BASE_NOW - 20 * DAY_MS;
+    const startedAt = new Date(old).toISOString();
+    const add = (id: string, status: WorkflowRun["status"], age: number) => {
+      const folder = uploadDirectory(renHome, createUploadId());
+      mkdirSync(folder, { recursive: true });
+      const file = path.join(folder, "brief.txt");
+      writeFileSync(file, "brief");
+      setMtime(file, old);
+      setMtime(folder, old);
+      const run = {
+        id,
+        status,
+        originServerId: "remote",
+        originAgentId: "twin",
+        name: "build",
+        description: "test",
+        files: [{ path: file, fileName: "brief.txt", mimeType: "text/plain", size: 5 }],
+        phases: [],
+        startedAt,
+        ...(status === "running"
+          ? {}
+          : { finishedAt: new Date(BASE_NOW - age * DAY_MS).toISOString() }),
+        completedCalls: 0,
+        totalCalls: 0,
+        cachedCallCount: 0,
+        calls: [],
+      };
+      store.create(run, { script: "test", hash: "h", args: {} });
+      store.save(run, { kind: "log", message: id, at: startedAt });
+      return file;
+    };
+    const stale = add("stale", "failed", 15);
+    const completed = add("done", "succeeded", 15);
+    const keep = [
+      add("running", "running", 20),
+      add("failed", "failed", 1),
+      add("interrupted", "interrupted", 1),
+      add("stopped", "stopped", 1),
+    ];
+    store.delete("twin");
+    const cursor = makeCursorState();
+    const pass = () =>
+      runStateGcPass(
+        {
+          database,
+          renHome,
+          logger: silentLogger,
+          now: () => BASE_NOW,
+          workflowFiles: store.fileReferences.bind(store),
+          pruneWorkflows: (lookup, opts) => store.pruneHistory(lookup, opts),
+          referenceBudget: { maxRows: 1 },
+          workflowScanLimit: 1,
+        },
+        cursor,
+      );
+    expect(pass().referenceScanComplete).toBe(false);
+    expect(existsSync(completed)).toBe(true);
+    let complete = false;
+    for (let i = 0; i < 15 && !complete; i++) {
+      complete = pass().referenceScanComplete;
+      expect(keep.every(existsSync)).toBe(true);
+    }
+    expect(complete).toBe(true);
+    expect(keep.every(existsSync)).toBe(true);
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(completed)).toBe(false);
+    for (const id of ["stale", "done"]) expect(store.history(store.get(id)).entries).toEqual([]);
+    for (const id of ["running", "failed", "interrupted", "stopped"])
+      expect(store.history(store.get(id)).entries).toHaveLength(1);
+    expect(() => store.program("stale")).toThrow(/NOT_RESUMABLE/);
   });
 
   it("prunes workflow history across many distinct origins in one daemon read through production GC", async () => {
@@ -1371,7 +1483,7 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       const res = swStore.pruneArtifacts(
         (run) => {
           swPredicateCalls += 1;
-          return run.origin === "origin-aged";
+          return run.owner.kind === "local" && run.owner.agentId === "origin-aged";
         },
         { limit: 1, scanLimit: 20, afterRowId: swAfterRowId },
       );

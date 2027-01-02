@@ -1,6 +1,6 @@
 ---
 name: ren-panel
-description: Get a read-only judgment from other models — a code review of a diff, or one or two advisors on a design, plan, recommendation, or stuck diagnosis. Use for consults, multi-round disagreement, remote-host reviews, or when no saved review workflow fits (check ren-workflow first for local diff reviews). Not for handing work to another agent (use ren-delegate).
+description: Get a read-only judgment from other models — a code review of a diff, or one or two advisors on a design, plan, recommendation, or stuck diagnosis. Use for consults, multi-round disagreement, or when no saved review workflow fits. Check ren-workflow first for diff reviews on any connected host. Not for handing work to another agent (use ren-delegate).
 user-invocable: true
 argument-hint: "[--profile <name>] [review | <question>]"
 ---
@@ -36,7 +36,7 @@ Seats start with zero context. Give them the user's words verbatim, the problem,
 
 ### Review a diff
 
-For a local diff review on the calling host, check `list_workflows({ includeTemplates: true })` for a saved review workflow first (see **ren-workflow**); use **ren-panel** directly for interactive or remote-host reviews, multi-round seat disagreements, consults, or explicit panel requests.
+For a diff review, check `list_workflows({ includeTemplates: true })` for a saved review workflow first (see **ren-workflow**). For a remote checkout, include its `serverId` and `workspaceId` for discovery and launch. Use **ren-panel** directly for interactive reviews, multi-round seat disagreements, consults or explicit panel requests.
 
 - Open with: "You can pass the review if the code is good. Default to `PASS`, and only report findings that warrant changing the code."
 - Pass the three-dot diff (`git diff BASE...HEAD`), the branch and expected SHA, the intent or acceptance criteria verbatim, the checks already passing at that SHA, evidence paths, and a one- or two-line scope note naming intentional choices and inherited constraints with their reasons.
