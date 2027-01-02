@@ -153,12 +153,14 @@ describe("visual stylesheet sanitizer", () => {
     expect(isSafeCssUrl("data:font/woff2;base64,AA", "image")).toBe(false);
   });
 
-  it("extracts selectors for conditional overflow rules and conditional custom properties", () => {
+  it("extracts selectors for conditional overflow rules, inherited descendants, and conditional custom properties", () => {
     expect(
       collectConditionalOverflowRules(
-        sanitizeStylesheet("@media (max-width: 480px){.grid{display:block}}"),
+        sanitizeStylesheet(
+          ".wrap{overflow-x:inherit} @media (max-width: 480px){.grid{display:block}}",
+        ),
       ),
-    ).toEqual({ selectors: [], hasConditionalVar: false });
+    ).toEqual({ selectors: [], hasConditionalOverflow: false, hasConditionalVar: false });
 
     expect(
       collectConditionalOverflowRules(
@@ -166,7 +168,23 @@ describe("visual stylesheet sanitizer", () => {
           "@media (max-width: 480px){.wrap{overflow-x:auto}} .card{@container (max-width: 480px){overflow-y:hidden}}",
         ),
       ),
-    ).toEqual({ selectors: [".wrap", ".card"], hasConditionalVar: false });
+    ).toEqual({
+      selectors: [".wrap", ".card"],
+      hasConditionalOverflow: true,
+      hasConditionalVar: false,
+    });
+
+    expect(
+      collectConditionalOverflowRules(
+        sanitizeStylesheet(
+          ".wrap{overflow-x:inherit} @media (max-width: 480px){.panel{overflow-x:auto}}",
+        ),
+      ),
+    ).toEqual({
+      selectors: [".panel", ".wrap"],
+      hasConditionalOverflow: true,
+      hasConditionalVar: false,
+    });
 
     expect(
       collectConditionalOverflowRules(
@@ -174,6 +192,10 @@ describe("visual stylesheet sanitizer", () => {
           ".var-wrap{overflow-x:var(--mode)} @media (max-width: 480px){:root{--mode:auto}}",
         ),
       ),
-    ).toEqual({ selectors: [".var-wrap"], hasConditionalVar: true });
+    ).toEqual({
+      selectors: [".var-wrap"],
+      hasConditionalOverflow: true,
+      hasConditionalVar: true,
+    });
   });
 });

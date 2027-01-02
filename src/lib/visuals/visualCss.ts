@@ -386,11 +386,13 @@ const HOST_ONLY_SELECTOR = /^:host(?:\([^)]*\))?$/i;
 
 export interface ConditionalOverflowRules {
   readonly selectors: readonly string[];
+  readonly hasConditionalOverflow: boolean;
   readonly hasConditionalVar: boolean;
 }
 
 const EMPTY_CONDITIONAL_OVERFLOW: ConditionalOverflowRules = {
   selectors: [],
+  hasConditionalOverflow: false,
   hasConditionalVar: false,
 };
 
@@ -414,9 +416,19 @@ function hasVarFunction(nodes: readonly CssNode[]): boolean {
   return false;
 }
 
+function hasInheritIdent(nodes: readonly CssNode[]): boolean {
+  for (const node of nodes) {
+    if (node.t === "ident" && node.v.toLowerCase() === "inherit") return true;
+    if ((node.t === "func" || node.t === "block") && hasInheritIdent(node.kids)) return true;
+  }
+  return false;
+}
+
 interface OverflowScanState {
   selectors: Set<string>;
   varOverflowSelectors: Set<string>;
+  inheritOverflowSelectors: Set<string>;
+  hasConditionalOverflow: boolean;
   hasConditionalVar: boolean;
 }
 
@@ -434,10 +446,13 @@ function recordOverflowDeclaration(
   }
   if (!parentSelector || !OVERFLOW_PROPERTIES.has(prop.v.toLowerCase())) return;
   if (inCondition) {
+    state.hasConditionalOverflow = true;
     state.selectors.add(parentSelector);
-  } else if (hasVarFunction(parts.slice(1))) {
-    state.varOverflowSelectors.add(parentSelector);
+    return;
   }
+  const valueNodes = parts.slice(1);
+  if (hasVarFunction(valueNodes)) state.varOverflowSelectors.add(parentSelector);
+  if (hasInheritIdent(valueNodes)) state.inheritOverflowSelectors.add(parentSelector);
 }
 
 function scanOverflowBlock(
@@ -507,14 +522,24 @@ export function collectConditionalOverflowRules(css: string): ConditionalOverflo
   const state: OverflowScanState = {
     selectors: new Set<string>(),
     varOverflowSelectors: new Set<string>(),
+    inheritOverflowSelectors: new Set<string>(),
+    hasConditionalOverflow: false,
     hasConditionalVar: false,
   };
   scanOverflowBlock(parseComponents(tokenizeCss(css)), null, false, state);
   if (state.hasConditionalVar) {
-    for (const selector of state.varOverflowSelectors) state.selectors.add(selector);
+    for (const selector of state.varOverflowSelectors) {
+      state.selectors.add(selector);
+      state.hasConditionalOverflow = true;
+    }
+  }
+  const hasConditionalOverflow = state.hasConditionalOverflow || state.hasConditionalVar;
+  if (hasConditionalOverflow) {
+    for (const selector of state.inheritOverflowSelectors) state.selectors.add(selector);
   }
   return {
     selectors: Array.from(state.selectors),
+    hasConditionalOverflow,
     hasConditionalVar: state.hasConditionalVar,
   };
 }

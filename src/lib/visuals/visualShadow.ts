@@ -283,8 +283,10 @@ function isDomDocument(doc: ParsedVisual): doc is Document {
   return "getElementsByTagName" in doc && typeof doc.getElementsByTagName === "function";
 }
 
-const INLINE_OVERFLOW_RE = /\boverflow(?:-x|-y|-inline|-block)?\s*:/i;
-const INLINE_OVERFLOW_VAR_RE = /\boverflow(?:-x|-y|-inline|-block)?\s*:[^;]*\bvar\s*\(/i;
+const INLINE_OVERFLOW_RE = /\b(?:overflow(?:-x|-y|-inline|-block)?|all)\s*:/i;
+const INLINE_OVERFLOW_VAR_RE = /\b(?:overflow(?:-x|-y|-inline|-block)?|all)\s*:[^;]*\bvar\s*\(/i;
+const INLINE_OVERFLOW_INHERIT_RE =
+  /\b(?:overflow(?:-x|-y|-inline|-block)?|all)\s*:[^;]*\binherit\b/i;
 const HOST_ONLY_RE = /^:host(?:\([^)]*\))?$/i;
 const LEADING_HOST_RE = /^:host(?:\([^)]*\))?(?:\s*>\s*|\s+)?/i;
 
@@ -306,6 +308,11 @@ function hasInlineOverflowDecl(el: Element): boolean {
 function hasInlineOverflowVar(el: Element): boolean {
   const raw = el.getAttribute("style");
   return raw !== null && INLINE_OVERFLOW_VAR_RE.test(raw);
+}
+
+function hasInlineOverflowInherit(el: Element): boolean {
+  const raw = el.getAttribute("style");
+  return raw !== null && INLINE_OVERFLOW_INHERIT_RE.test(raw);
 }
 
 function splitTopLevelCommas(selector: string): string[] {
@@ -596,7 +603,8 @@ export function mountVisualShadow(
       if (
         matchAllHtml ||
         dynamicSet.has(node) ||
-        (conditionalOverflow.hasConditionalVar && hasInlineOverflowVar(node))
+        (conditionalOverflow.hasConditionalVar && hasInlineOverflowVar(node)) ||
+        (conditionalOverflow.hasConditionalOverflow && hasInlineOverflowInherit(node))
       ) {
         dynamicSet.add(node);
         continue;

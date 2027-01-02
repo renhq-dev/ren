@@ -1043,4 +1043,83 @@ describe("visual Shadow DOM mount", () => {
     }
     unmount();
   });
+
+  it("tracks stylesheet and inline inherited overflow descendants of conditional overflow ancestors", () => {
+    let roCb: (() => void) | null = null;
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+      },
+    );
+
+    let narrow = false;
+    const csEls: Element[] = [];
+    const origCs = dom.window.getComputedStyle.bind(dom.window);
+    vi.spyOn(dom.window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      csEls.push(el);
+      if (el.id === "panel" || el.id === "css-inherit" || el.id === "inline-inherit") {
+        return { overflowX: narrow ? "auto" : "visible" } as CSSStyleDeclaration;
+      }
+      return origCs(el, pseudo);
+    });
+
+    const doc = dom.window.document;
+    const visual = sanitizeVisual(
+      page(
+        '<div id="panel" class="panel"><div id="css-inherit" class="wrap"><div style="width:600px">A</div></div><div id="inline-inherit" style="overflow-x:inherit"><div style="width:600px">B</div></div></div><div id="plain">P</div>',
+        "<style>.wrap{overflow-x:inherit} @media (max-width: 480px){.panel{overflow-x:auto}}</style>",
+      ),
+      doc,
+    );
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+    const unmount = mountVisualShadow(host, visual);
+    const root = host.shadowRoot!;
+    const cssInherit = root.getElementById("css-inherit")!;
+    const inlineInherit = root.getElementById("inline-inherit")!;
+    for (const el of [cssInherit, inlineInherit]) {
+      Object.defineProperty(el, "clientWidth", { configurable: true, get: () => 360 });
+      Object.defineProperty(el, "scrollWidth", { configurable: true, get: () => 600 });
+    }
+
+    expect(observed).toContain(cssInherit);
+    expect(observed).toContain(inlineInherit);
+    expect(cssInherit.getAttribute("data-ren-scroll-region")).toBeNull();
+    expect(inlineInherit.getAttribute("data-ren-scroll-region")).toBeNull();
+
+    csEls.length = 0;
+    narrow = true;
+    roCb!();
+    expect(csEls).toEqual([cssInherit, inlineInherit]);
+    for (const el of [cssInherit, inlineInherit]) {
+      expect([
+        el.getAttribute("tabindex"),
+        el.getAttribute("role"),
+        el.getAttribute("aria-label"),
+        el.getAttribute("data-ren-scroll-region"),
+      ]).toEqual(["0", "region", "Scrollable visual", "true"]);
+    }
+
+    csEls.length = 0;
+    narrow = false;
+    roCb!();
+    expect(csEls).toEqual([cssInherit, inlineInherit]);
+    for (const el of [cssInherit, inlineInherit]) {
+      expect([
+        el.getAttribute("tabindex"),
+        el.getAttribute("role"),
+        el.getAttribute("aria-label"),
+        el.getAttribute("data-ren-scroll-region"),
+      ]).toEqual([null, null, null, null]);
+    }
+    unmount();
+  });
 });
