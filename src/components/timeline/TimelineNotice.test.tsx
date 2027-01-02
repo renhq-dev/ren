@@ -83,12 +83,14 @@ describe("TimelineNotice", () => {
     expect(root?.getAttribute("data-selectable")).toBe("true");
     expect(findRowRanges(document.body, buildSearchPattern("Stop hook")!).length).toBe(1);
     expect(root?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Notice");
+    expect(root?.querySelector("[data-callout]")?.getAttribute("role")).toBeNull();
     expect(root?.querySelector('section[data-tone="danger"]')).toBeNull();
 
     setLevel("warning");
     flushSync();
     expect(document.body.querySelector('[data-timeline-key="notice-1"]')).toBe(root);
     expect(root?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Warning");
+    expect(root?.querySelector("[data-callout]")?.getAttribute("role")).toBeNull();
     expect(root?.querySelector('section[data-tone="danger"]')).toBeNull();
 
     setLevel("error");
@@ -96,7 +98,9 @@ describe("TimelineNotice", () => {
     expect(document.body.querySelector('[data-timeline-key="notice-1"]')).toBe(root);
     expect(root?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Error");
     expect(root?.querySelector('section[data-tone="danger"]')).toBeNull();
-    expect(root?.querySelector("[data-callout]")).not.toBeNull();
+    const errorCallout = root?.querySelector("[data-callout]");
+    expect(errorCallout?.getAttribute("role")).toBe("alert");
+    expect(errorCallout?.textContent).toContain("Stop hook problem");
     expect(findRowRanges(document.body, buildSearchPattern("Stop hook")!).length).toBe(1);
   });
 
@@ -128,7 +132,9 @@ describe("TimelineNotice", () => {
 
     const noticeRoot = document.body.querySelector<HTMLElement>('[data-timeline-key="note-err"]')!;
     expect(noticeRoot.dataset.searchMatch).toBe("active");
-    expect(noticeRoot.querySelector("[data-callout]")).not.toBeNull();
+    const callout = noticeRoot.querySelector("[data-callout]");
+    expect(callout?.getAttribute("role")).toBe("alert");
+    expect(callout?.textContent).toContain("The harness exited with code 1.");
     expect(noticeRoot.querySelector('section[data-tone="danger"]')).toBeNull();
     expect(noticeRoot.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Error");
 

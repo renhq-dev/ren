@@ -599,6 +599,7 @@ export function TimelineNotice(
           <Callout
             variant="banner"
             tone={calloutTone()}
+            role={level() === "error" ? "alert" : undefined}
             class={bannerClass()}
             icon={
               <span

@@ -1018,6 +1018,12 @@
   pointer-events: auto;
 }
 
+.threadMessageInlineAction:has(> [data-workflow-badge]) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 46%;
+}
+
 .threadMessageInlineAction:empty {
   display: none;
 }

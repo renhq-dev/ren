@@ -30,7 +30,7 @@ function observeReveal(scroll: Locator, local: boolean, broken: boolean) {
           top: el.scrollTop,
           max: el.scrollHeight - el.clientHeight,
           visual: height(broken ? '[role="status"]:has(button)' : '[role="figure"]'),
-          workflow: height("[data-workflow-launch]"),
+          workflow: height("[data-launch-receipt]:not([data-swarm-id])"),
         });
       };
       const tick = () => {
