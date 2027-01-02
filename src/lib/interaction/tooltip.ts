@@ -40,7 +40,7 @@ export function registerTooltipResolver(
   };
 }
 
-export function isDynamicTooltipTarget(el: Element): boolean {
+function isDynamicTooltipTarget(el: Element): boolean {
   return el instanceof HTMLElement && dynamicResolvers.has(el);
 }
 

@@ -349,6 +349,12 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       );
     }
   };
+  const refreshReadingState = (force = false) => {
+    compensateReadingResize(force, true);
+    const cur = measure();
+    viewport.top = cur.scrollTop;
+    return cur;
+  };
   const cancelRememberFrame = () => {
     if (!rememberFrame) return;
     cancelAnimationFrame(rememberFrame);
@@ -358,7 +364,9 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (!reading.needsFallback() || rememberFrame) return;
     rememberFrame = requestAnimationFrame(() => {
       rememberFrame = 0;
-      if (state.kind === "reading") reading.remember();
+      if (!isEnabled() || document.hidden || state.kind !== "reading") return;
+      refreshReadingState();
+      reading.remember();
     });
   };
   const cancelFollowConfirm = () => {
@@ -370,7 +378,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const confirmFollow = () => {
     cancelFollowConfirm();
     if (!isEnabled() || document.hidden || state.kind !== "reading" || gesture.active) return;
-    const cur = measure();
+    const cur = refreshReadingState();
     const dist = effectiveDistance(cur, true);
     if (interactiveObscured === null && dist <= STICK_EPSILON_PX) {
       enterFollow();
@@ -483,6 +491,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       if (hadDeferred && isFollowing()) chaseBottom();
       return;
     }
+    if (!interrupted) compensateReadingResize(false, true);
     const cur = measure();
     const dist = effectiveDistance(cur);
     if (!interrupted) viewport.top = cur.scrollTop;
@@ -789,9 +798,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const settleReading = () => {
     const hadPendingFollow = pendingFollow;
     cancelFollowConfirm();
-    compensateReadingResize(true);
-    const cur = measure();
-    viewport.top = cur.scrollTop;
+    const cur = refreshReadingState(true);
     const dist = effectiveDistance(cur, true);
     if (
       hadPendingFollow &&
@@ -833,7 +840,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       for (let i = entries.length - 1; i >= 0; i--) {
         const entry = entries[i];
         if (!entry || entry.target !== scrollEl) continue;
-        const box = entry.borderBoxSize?.[0];
+        const box = entry.borderBoxSize[0];
         const width = box ? box.inlineSize : entry.contentRect.width;
         const height = box ? box.blockSize : entry.contentRect.height;
         if (Number.isFinite(width) && width > 0) dims.clientWidth = width;

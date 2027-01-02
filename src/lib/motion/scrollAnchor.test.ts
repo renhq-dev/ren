@@ -2328,76 +2328,127 @@ describe("scrollAnchor", () => {
     h.anchor.dispose();
   });
 
-  it("coalesces fallback reading-anchor geometry per frame and preserves the anchor across genuine resizes", () => {
-    const rowHeights = [400, 400, 400, 400, 400];
-    let rectReads = 0;
-    const scrollRect = vi.fn(() => ({ top: 0 }));
-    vi.stubGlobal("getComputedStyle", () => ({
-      getPropertyValue: () => "none",
-      scrollPaddingTop: "0px",
-    }));
-    const rows: Array<{
-      isConnected: boolean;
-      tagName: string;
-      children: never[];
-      firstElementChild: null;
-      hasAttribute: () => boolean;
-      getAttribute: (name: string) => string | null;
-      getBoundingClientRect: () => { top: number; bottom: number; height: number };
-    }> = [];
-    const h = makeHarness({
-      scrollHeight: 2000,
-      clientHeight: 500,
-      scrollTop: 1500,
-      getBoundingClientRect: scrollRect,
-      children: rows,
-    });
-    const rowTop = (index: number) => {
-      let y = 0;
-      for (let i = 0; i < index; i++) y += rowHeights[i]!;
-      return y - h.scrollEl.scrollTop;
-    };
-    for (let i = 0; i < rowHeights.length; i++) {
-      rows.push({
-        isConnected: true,
-        tagName: "DIV",
-        children: [],
-        firstElementChild: null,
-        hasAttribute: () => false,
-        getAttribute: (name: string) => (name === "data-timeline-key" ? `r-${i}` : null),
-        getBoundingClientRect: () => {
-          rectReads++;
-          const top = rowTop(i);
-          return { top, bottom: top + rowHeights[i]!, height: rowHeights[i]! };
-        },
+  it("coalesces fallback reading-anchor geometry per frame and preserves the anchor whether the frame runs before or after ResizeObserver", () => {
+    for (const frameBeforeResize of [false, true]) {
+      const rowHeights = [400, 400, 400, 400, 400];
+      let rectReads = 0;
+      const scrollRect = vi.fn(() => ({ top: 0 }));
+      vi.stubGlobal("getComputedStyle", () => ({
+        getPropertyValue: () => "none",
+        scrollPaddingTop: "0px",
+      }));
+      const rows: Array<{
+        isConnected: boolean;
+        tagName: string;
+        children: never[];
+        firstElementChild: null;
+        hasAttribute: () => boolean;
+        getAttribute: (name: string) => string | null;
+        getBoundingClientRect: () => { top: number; bottom: number; height: number };
+      }> = [];
+      const h = makeHarness({
+        scrollHeight: 2000,
+        clientHeight: 500,
+        scrollTop: 1500,
+        getBoundingClientRect: scrollRect,
+        children: rows,
       });
-    }
-    h.flushFrame(16);
+      const rowTop = (index: number) => {
+        let y = 0;
+        for (let i = 0; i < index; i++) y += rowHeights[i]!;
+        return y - h.scrollEl.scrollTop;
+      };
+      for (let i = 0; i < rowHeights.length; i++) {
+        rows.push({
+          isConnected: true,
+          tagName: "DIV",
+          children: [],
+          firstElementChild: null,
+          hasAttribute: () => false,
+          getAttribute: (name: string) => (name === "data-timeline-key" ? `r-${i}` : null),
+          getBoundingClientRect: () => {
+            rectReads++;
+            const top = rowTop(i);
+            return { top, bottom: top + rowHeights[i]!, height: rowHeights[i]! };
+          },
+        });
+      }
+      h.flushFrame(16);
 
-    h.anchor.wheel(-80);
-    h.scrollEl.scrollTop = 900;
-    h.scrollEl.emit("scroll");
-    h.flushFrame(16);
-
-    const layoutBefore = h.layoutReads();
-    rectReads = 0;
-    scrollRect.mockClear();
-
-    for (const top of [860, 820, 780, 840, 880]) {
-      h.scrollEl.scrollTop = top;
+      h.anchor.wheel(-80);
+      h.scrollEl.scrollTop = 900;
       h.scrollEl.emit("scroll");
+      h.flushFrame(16);
+
+      const layoutBefore = h.layoutReads();
+      rectReads = 0;
+      scrollRect.mockClear();
+
+      for (const top of [860, 820, 780, 840, 880]) {
+        h.scrollEl.scrollTop = top;
+        h.scrollEl.emit("scroll");
+      }
+
+      expect(h.layoutReads()).toBe(layoutBefore);
+      expect(rectReads).toBe(0);
+      expect(scrollRect).not.toHaveBeenCalled();
+
+      const flushPendingFirst = () => {
+        if (frameBeforeResize) h.flushFrame(16);
+        else h.triggerResize();
+      };
+      const flushRemaining = () => {
+        if (frameBeforeResize) h.triggerResize();
+        h.flushFrame(16);
+      };
+
+      const row2Before = rowTop(2);
+      rowHeights[0] = 520;
+      h.setScrollHeight(2120);
+      flushPendingFirst();
+      expect(rowTop(2)).toBe(row2Before);
+      flushRemaining();
+      expect(rowTop(2)).toBe(row2Before);
+
+      const row2AfterUpScroll = rowTop(2) + 40;
+      rowHeights[0] = 620;
+      h.setScrollHeight(2220);
+      h.scrollEl.scrollTop -= 40;
+      h.scrollEl.emit("scroll");
+      flushPendingFirst();
+      expect(rowTop(2)).toBe(row2AfterUpScroll);
+      flushRemaining();
+      expect(rowTop(2)).toBe(row2AfterUpScroll);
+
+      h.scrollEl.scrollTop = 1670;
+      h.scrollEl.emit("scroll");
+      h.flushFrame(16);
+      expect(h.anchor.mode()).toBe("reading");
+
+      const row3Expected = rowTop(3) - 50;
+      rowHeights[0] = 740;
+      rowHeights[4] = 580;
+      h.setScrollHeight(2520);
+      h.scrollEl.scrollTop = 1720;
+      h.scrollEl.emit("scroll");
+      expect(h.anchor.mode()).toBe("reading");
+
+      flushPendingFirst();
+      expect([h.anchor.mode(), h.scrollEl.scrollTop, rowTop(3)]).toEqual([
+        "reading",
+        1840,
+        row3Expected,
+      ]);
+      expect(h.lastChange()?.distance).toBe(180);
+      flushRemaining();
+      expect([h.anchor.mode(), h.scrollEl.scrollTop, rowTop(3)]).toEqual([
+        "reading",
+        1840,
+        row3Expected,
+      ]);
+      expect(h.lastChange()?.distance).toBe(180);
+
+      h.anchor.dispose();
     }
-
-    expect(h.layoutReads()).toBe(layoutBefore);
-    expect(rectReads).toBe(0);
-    expect(scrollRect).not.toHaveBeenCalled();
-
-    const row2Before = rowTop(2);
-    rowHeights[0] = 520;
-    h.setScrollHeight(2120);
-    h.triggerResize();
-    expect(rowTop(2)).toBe(row2Before);
-
-    h.anchor.dispose();
   });
 });
