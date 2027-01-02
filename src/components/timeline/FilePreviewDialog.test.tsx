@@ -226,7 +226,7 @@ describe("FilePreviewDialog", () => {
     expect(document.activeElement).toBe(items.at(-1));
   });
 
-  it("windows files over 2500 lines, keeps row DOM identity on scroll, jumps to deep ranges, and resets scrollLeft on cached switch", async () => {
+  it("windows files over 400 lines, keeps row DOM identity on scroll, jumps to deep ranges, and resets scrollLeft on cached switch", async () => {
     const aPath = "/Users/me/cache-a.txt";
     const bPath = "/Users/me/cache-b.txt";
     const aText = numberedText(2800, "alpha");
@@ -295,10 +295,10 @@ describe("FilePreviewDialog", () => {
     }
   });
 
-  it("keeps <=2500-line files non-virtualized and transitions cleanly when crossing 2501 lines", async () => {
+  it("keeps <=400-line files non-virtualized and transitions cleanly when crossing 401 lines", async () => {
     const path = "/Users/me/grow.txt";
-    const initialText = numberedText(2500, "grow");
-    const grownText = numberedText(2501, "grow");
+    const initialText = numberedText(400, "grow");
+    const grownText = numberedText(401, "grow");
     cachePreview(previewCacheKey(path, null), { text: initialText, size: initialText.length });
     let resolveRefresh!: (v: {
       kind: "text";
@@ -316,7 +316,7 @@ describe("FilePreviewDialog", () => {
       dispose = render(
         () => (
           <FilePreviewDialog
-            target={{ path, line: 501, endLine: 501, origin: LOCAL_FILE_ORIGIN }}
+            target={{ path, line: 251, endLine: 251, origin: LOCAL_FILE_ORIGIN }}
             isMobile={false}
             readFile={readFile as unknown as Parameters<typeof FilePreviewDialog>[0]["readFile"]}
             listDirectory={null}
@@ -327,12 +327,12 @@ describe("FilePreviewDialog", () => {
         ),
         host,
       );
-      await vi.waitFor(() => expect(document.querySelector('[data-line="2500"]')).not.toBeNull());
+      await vi.waitFor(() => expect(document.querySelector('[data-line="400"]')).not.toBeNull());
       const scroller = document.querySelector<HTMLElement>('[aria-label="grow.txt contents"]')!;
       Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
       expect(scroller.getAttribute("data-virtualized")).toBeNull();
-      expect(scroller.querySelectorAll("[data-line]").length).toBe(2500);
-      scroller.scrollTop = 500 * 20;
+      expect(scroller.querySelectorAll("[data-line]").length).toBe(400);
+      scroller.scrollTop = 250 * 20;
       resolveRefresh({
         kind: "text",
         bytes: new TextEncoder().encode(grownText),
@@ -340,7 +340,7 @@ describe("FilePreviewDialog", () => {
         size: grownText.length,
       });
       await vi.waitFor(() => expect(scroller.getAttribute("data-virtualized")).toBe("true"));
-      expect(scroller.querySelector('[data-line="501"]')?.getAttribute("data-highlighted")).toBe(
+      expect(scroller.querySelector('[data-line="251"]')?.getAttribute("data-highlighted")).toBe(
         "true",
       );
       expect(scroller.querySelector('[data-line="1"]')).toBeNull();
@@ -1032,6 +1032,181 @@ describe("FilePreviewDialog markdown preview", () => {
     } finally {
       forgetPreview(previewCacheKey("/home/dev/a/README.md", "srv_gpu"));
       forgetPreview(previewCacheKey("/home/dev/a/sub/other.md", "srv_gpu"));
+    }
+  });
+});
+
+describe("FilePreviewDialog in-pane Cmd+F find", () => {
+  const triggerFind = () => {
+    const isMac = /^(Mac|iPhone|iPad|iPod)/i.test(navigator.platform);
+    const event = new KeyboardEvent("keydown", {
+      key: "f",
+      code: "KeyF",
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+    return event;
+  };
+
+  it("finds offscreen matches in virtualized files, steps with wrap-around, syncs CSS.highlights, and closes only the find bar on Escape while preserving breadcrumb depth", async () => {
+    class FakeHighlight extends Set<AbstractRange> {
+      constructor(...initial: AbstractRange[]) {
+        super(initial);
+      }
+    }
+    const highlightMap = new Map<string, FakeHighlight>();
+    const externalMatch = new FakeHighlight();
+    const externalActive = new FakeHighlight();
+    highlightMap.set("ren-search", externalMatch);
+    highlightMap.set("ren-search-active", externalActive);
+    vi.stubGlobal("Highlight", FakeHighlight);
+    vi.stubGlobal("CSS", { escape: (v: string) => v, highlights: highlightMap });
+
+    const dirPath = "/Users/me/find-dir";
+    const filePath = "/Users/me/find-dir/big.ts";
+    const lines = Array.from({ length: 1200 }, (_, i) => {
+      if (i === 5) return "const needle = 1;";
+      if (i === 820) return "const NEEDLE_OFFSCREEN = 2;";
+      if (i === 1150) return `${" ".repeat(120)}const needleTail = 3;`;
+      return `const line_${i + 1} = ${i + 1};`;
+    });
+    const text = lines.join("\n");
+    const listDirectory = vi.fn(async () => ({
+      entries: [{ name: "big.ts", kind: "file" as const, size: text.length, modifiedAt: "" }],
+    }));
+    const readFile = vi.fn(async () => ({
+      kind: "text" as const,
+      bytes: new TextEncoder().encode(text),
+      mime: "text/plain",
+      size: text.length,
+    }));
+    const onClose = vi.fn();
+
+    const offsetParentDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.isConnected ? this.parentElement : null;
+      },
+    });
+    try {
+      dispose = render(
+        () => (
+          <FilePreviewDialog
+            target={{
+              path: dirPath,
+              kind: "directory",
+              line: null,
+              endLine: null,
+              origin: LOCAL_FILE_ORIGIN,
+            }}
+            isMobile={false}
+            readFile={readFile as unknown as DialogProps["readFile"]}
+            listDirectory={listDirectory as unknown as DialogProps["listDirectory"]}
+            connected
+            onOpenMediaViewer={() => {}}
+            onClose={onClose}
+          />
+        ),
+        host,
+      );
+
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-entry="big.ts"]')).not.toBeNull(),
+      );
+
+      const dirFindEvent = triggerFind();
+      flushSync();
+      expect(dirFindEvent.defaultPrevented).toBe(false);
+      expect(document.querySelector("search")).toBeNull();
+
+      document.querySelector<HTMLElement>('[data-entry="big.ts"]')!.click();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[aria-label="big.ts contents"]')).not.toBeNull(),
+      );
+      const scroller = document.querySelector<HTMLElement>('[aria-label="big.ts contents"]')!;
+      Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
+      expect(scroller.getAttribute("data-virtualized")).toBe("true");
+      expect(scroller.querySelector('[data-line="821"]')).toBeNull();
+
+      const wrapBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')!;
+      wrapBtn.focus();
+
+      const findEvent = triggerFind();
+      flushSync();
+      expect(findEvent.defaultPrevented).toBe(true);
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+      const input = document.querySelector<HTMLInputElement>('input[aria-label="Find in file"]')!;
+      expect(input).not.toBeNull();
+      expect(document.activeElement).toBe(input);
+
+      input.value = "needle";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+
+      const status = document.querySelector<HTMLElement>('search [role="status"]')!;
+      expect(status.textContent).toBe("1 of 3");
+      expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(status.textContent).toBe("2 of 3");
+      expect(scroller.scrollTop).toBeGreaterThan(15_000);
+      expect(scroller.querySelector('[data-line="821"]')).not.toBeNull();
+      expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(status.textContent).toBe("3 of 3");
+      expect(scroller.querySelector('[data-line="1151"]')).not.toBeNull();
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(status.textContent).toBe("1 of 3");
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      flushSync();
+      expect(status.textContent).toBe("3 of 3");
+
+      wrapBtn.click();
+      flushSync();
+      expect(scroller.getAttribute("data-virtualized")).toBeNull();
+      expect(scroller.getAttribute("data-wrap")).toBe("true");
+      expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+
+      input.focus();
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(document.querySelector("search")).toBeNull();
+      expect(document.querySelector('[aria-label="big.ts contents"]')).not.toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(wrapBtn);
+      expect(highlightMap.get("ren-search")).toBe(externalMatch);
+      expect(highlightMap.get("ren-search-active")).toBe(externalActive);
+    } finally {
+      if (offsetParentDesc) {
+        Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParentDesc);
+      }
+      forgetPreview(previewCacheKey(filePath, null));
     }
   });
 });

@@ -301,6 +301,9 @@
   },
   "timeline.preview.fileLoadErrorTitle": "Couldn't load the file",
   "timeline.preview.fileMissingTitle": "File not found",
+  "timeline.preview.findInputLabel": "Find in file",
+  "timeline.preview.findPlaceholder": "Find in file…",
+  "timeline.preview.findRegionLabel": "Search this file",
   "timeline.preview.lineRangeMultiple": {
     "message": "Lines {range}",
     "description": "Subtitle indicator for a multi-line range in the file preview header",

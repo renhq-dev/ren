@@ -22,11 +22,11 @@ const evenOffsets = (count: number) =>
   buildRowOffsets(Array.from({ length: count }, () => LINE_HEIGHT_PX));
 
 describe("shouldVirtualizeLines", () => {
-  it("keeps files at or below 2500 lines non-virtualized and enables above 2500", () => {
+  it("keeps files at or below 400 lines non-virtualized and enables above 400", () => {
     expect(shouldVirtualizeLines(0)).toBe(false);
     expect(shouldVirtualizeLines(1)).toBe(false);
-    expect(shouldVirtualizeLines(2500)).toBe(false);
-    expect(shouldVirtualizeLines(2501)).toBe(true);
+    expect(shouldVirtualizeLines(400)).toBe(false);
+    expect(shouldVirtualizeLines(401)).toBe(true);
     expect(shouldVirtualizeLines(5000)).toBe(true);
   });
 });
@@ -410,7 +410,7 @@ describe("virtualLines stateful and property fuzz", () => {
 
     for (const seed of VIRTUAL_SEEDS) {
       await runSeeded("virtualLines", seed, (rng) => {
-        const count = rng.pick([0, 1, 2, 50, 2500, 2501, 2600 + rng.int(1200)]);
+        const count = rng.pick([0, 1, 2, 50, 400, 401, 500 + rng.int(1200)]);
         const heights = Array.from({ length: count }, () =>
           rng.bool(0.15) ? DIFF_META_HEIGHT_PX : rng.bool(0.75) ? LINE_HEIGHT_PX : 1 + rng.int(80),
         );
@@ -432,7 +432,7 @@ describe("virtualLines stateful and property fuzz", () => {
         }
 
         assertVirtualInvariant(
-          shouldVirtualizeLines(count) === count > 2500,
+          shouldVirtualizeLines(count) === count > 400,
           baseCtx,
           `shouldVirtualizeLines threshold mismatch`,
         );
@@ -606,7 +606,7 @@ describe("virtualLines stateful and property fuzz", () => {
               scroller.setViewportHeight(clientHeightVal);
               flushSync();
             } else if (roll < 80) {
-              const nextCount = rng.pick([0, 120, 2500, 2501, 3200]);
+              const nextCount = rng.pick([0, 120, 400, 401, 1200]);
               trace.push(`items(${nextCount})`);
               setItems(makeItems(nextCount));
               flushSync();
@@ -622,7 +622,7 @@ describe("virtualLines stateful and property fuzz", () => {
             const win = scroller.window();
             const vis = scroller.visibleItems();
             assertVirtualInvariant(
-              isVirt === list.length > 2500,
+              isVirt === list.length > 400,
               ctx(),
               `virtualized=${isVirt} disagreed with count=${list.length}`,
             );

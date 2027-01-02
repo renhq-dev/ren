@@ -608,6 +608,7 @@ export function CommitsStage(props: CommitsPaneProps) {
   const fileDiff = () => (
     <FileDiff
       path={props.state.path()}
+      active={!props.state.overviewShown() && (!props.isMobile || !props.state.stageHidden())}
       showHeader={props.isMobile}
       file={props.state.shownFile()}
       expected={props.state.expectedFile()}

@@ -278,6 +278,7 @@ function ChangesStage(props: GitViewProps & { state: ChangesState }) {
   return (
     <FileDiff
       path={props.state.diffPath()}
+      active={!props.isMobile || !props.state.stageHidden()}
       showHeader={props.isMobile}
       file={props.state.file()}
       loading={!props.offlineNotice && props.diff.loading()}

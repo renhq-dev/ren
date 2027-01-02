@@ -285,4 +285,99 @@ describe("TurnDiffDialog", () => {
     flushSync();
     expect(dialog().querySelector("[data-host-tag]")).toBeNull();
   });
+
+  it("supports in-pane Cmd+F on virtualized turn diffs and closes only the find bar on Escape without closing the dialog", async () => {
+    class FakeHighlight extends Set<AbstractRange> {
+      constructor(...initial: AbstractRange[]) {
+        super(initial);
+      }
+    }
+    const highlightMap = new Map<string, FakeHighlight>();
+    vi.stubGlobal("Highlight", FakeHighlight);
+    vi.stubGlobal("CSS", { escape: (v: string) => v, highlights: highlightMap });
+
+    const bigContent = Array.from({ length: 650 }, (_, i) =>
+      i === 10 || i === 590 ? `export const turnMatch_${i} = ${i};` : `const row_${i} = ${i};`,
+    ).join("\n");
+    const blocks = groupTimelineBlocks([
+      makeToolItem("w1", {
+        name: "Write",
+        detail: {
+          type: "write",
+          filePath: "/repo/src/large.ts",
+          content: `${bigContent}\n`,
+        },
+      }),
+      toTimelineItem({ type: "assistant_message", text: "Done" }, "reply"),
+    ]);
+    const diff = turnDiffs(blocks, "/repo").replies.get("reply")!;
+    const [target, setTarget] = createSignal<TurnDiffTarget | null>({
+      diff,
+      path: null,
+      hostId: null,
+      cwd: "/repo",
+    });
+
+    dispose = render(
+      () => (
+        <TurnDiffDialog
+          target={target()}
+          isMobile={false}
+          hasGit={false}
+          connected
+          onSelectPath={(path) => setTarget((cur) => (cur ? { ...cur, path } : null))}
+          onClose={() => setTarget(null)}
+        />
+      ),
+      host,
+    );
+    flushSync();
+
+    await vi.waitFor(() =>
+      expect(document.querySelector('[aria-label="Diff for src/large.ts"]')).not.toBeNull(),
+    );
+    const scroller = document.querySelector<HTMLElement>('[aria-label="Diff for src/large.ts"]')!;
+    Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
+    expect(scroller.getAttribute("data-virtualized")).toBe("true");
+
+    const isMac = /^(Mac|iPhone|iPad|iPod)/i.test(navigator.platform);
+    const findEvent = new KeyboardEvent("keydown", {
+      key: "f",
+      code: "KeyF",
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(findEvent);
+    flushSync();
+    expect(findEvent.defaultPrevented).toBe(true);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Find in diff"]')!;
+    input.value = "turnMatch";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    const status = document.querySelector<HTMLElement>('search [role="status"]')!;
+    expect(status.textContent).toBe("1 of 2");
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    flushSync();
+    expect(status.textContent).toBe("2 of 2");
+    expect(scroller.scrollTop).toBeGreaterThan(10_000);
+    expect(scroller.textContent).toContain("turnMatch_590");
+    expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+
+    escape();
+    flushSync();
+    expect(document.querySelector("search")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(highlightMap.size).toBe(0);
+
+    escape();
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  });
 });

@@ -113,7 +113,7 @@ Revisit only with new evidence.
 
 - Timeline `content-visibility: auto` estimates corrupt anchors. Batch mounting causes pop-in and fights wheel input. Tail projection adds overhead. Byte caps and background eviction break warm switches. Trim inactive threads on writes.
 - Runways, JS message morphs and wheel locks fight native scrolling. Momentum defeats `scrollend` cooldowns.
-- Virtualize only long files and diffs. Clamp to the last full viewport. `hidden="until-found"` can't search unmounted content.
+- Virtualize files and diffs over 400 lines with in-pane find over the backing rows. Clamp to the last full viewport. `hidden="until-found"` can't search unmounted content.
 - Streaming Markdown drafts have unstable boundaries. Lists, quotes and indented code need the next block to settle. Avoid highlight prefix splits, mid-stream span unwrapping and global selection listeners.
 - Main-thread animation loops and View Transitions conflict with compositor timing. Safari 17 needs [sampled springs](UPSTREAM_WORKAROUNDS.md#sampled-keyframes-instead-of-linear-springs). Native overlay replacements must preserve focus, Escape order and springs.
 - `field-sizing: content` misses the browser floor and composer grid precision. `AbortSignal.any()` requires Safari 17.4.

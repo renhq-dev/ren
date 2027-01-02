@@ -96,7 +96,7 @@ describe("FileDiff contract", () => {
     expect(region.firstElementChild).toBe(secondLines);
   });
 
-  it.each([0, 2500])("updates paired marks and plain rows with %i trailing lines", (count) => {
+  it.each([0, 400])("updates paired marks and plain rows with %i trailing lines", (count) => {
     const file = (content: string) =>
       diffFile("a.ts", [
         { type: "remove", content: "const value = old;" },
@@ -121,10 +121,10 @@ describe("FileDiff contract", () => {
     expect(host.querySelector('[data-kind="add"]')?.textContent).toBe("+ break;");
   });
 
-  it("virtualizes diffs strictly over 2500 rows, updates on scroll, and preserves scroll when crossing 2500 -> 2501", () => {
+  it("virtualizes diffs strictly over 400 rows, updates on scroll, and preserves scroll when crossing 400 -> 401", () => {
     const rows = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ type: "context" as const, content: `row ${i + 1}` }));
-    const [active, setActive] = createSignal(diffFile("src/grow.ts", rows(2500)));
+    const [active, setActive] = createSignal(diffFile("src/grow.ts", rows(400)));
     dispose = render(
       () => <FileDiff path={active().path} file={active()} loading={false} fallback="Empty" />,
       host,
@@ -132,43 +132,43 @@ describe("FileDiff contract", () => {
     const region = host.querySelector<HTMLElement>('[role="region"]')!;
     Object.defineProperty(region, "clientHeight", { value: 600, configurable: true });
     expect(region.getAttribute("data-virtualized")).toBeNull();
-    expect(region.querySelectorAll("[data-kind]").length).toBe(2500);
-    region.scrollTop = 500 * 20;
+    expect(region.querySelectorAll("[data-kind]").length).toBe(400);
+    region.scrollTop = 100 * 20;
 
-    setActive(diffFile("src/grow.ts", rows(2501)));
+    setActive(diffFile("src/grow.ts", rows(401)));
     flushSync();
     expect(region.getAttribute("data-virtualized")).toBe("true");
-    expect(region.scrollTop).toBe(500 * 20);
+    expect(region.scrollTop).toBe(100 * 20);
     expect(region.querySelectorAll("[data-kind]").length).toBeLessThan(120);
-    expect(region.textContent).toContain("row 501");
+    expect(region.textContent).toContain("row 101");
 
     const track = region.firstElementChild!.firstElementChild as HTMLElement;
     const rowsEl = track.firstElementChild as HTMLElement;
-    const expectedHeight = `${2501 * 20}px`;
+    const expectedHeight = `${401 * 20}px`;
     expect(track.style.height).toBe(expectedHeight);
-    const initialTransform = `translate3d(0px, ${(500 - 1 - 40) * 20}px, 0px)`;
+    const initialTransform = `translate3d(0px, ${(100 - 1 - 40) * 20}px, 0px)`;
     expect(rowsEl.style.transform).toBe(initialTransform);
 
-    region.scrollTop = 500 * 20 + 200;
+    region.scrollTop = 100 * 20 + 200;
     region.dispatchEvent(new Event("scroll"));
     flushSync();
     expect(track.style.height).toBe(expectedHeight);
     expect(rowsEl.style.transform).toBe(initialTransform);
 
     const overlapping = Array.from(region.querySelectorAll("[data-kind]")).find((row) =>
-      row.textContent?.endsWith("row 551"),
+      row.textContent?.endsWith("row 151"),
     );
     expect(overlapping).toBeDefined();
-    region.scrollTop = 550 * 20;
+    region.scrollTop = 150 * 20;
     region.dispatchEvent(new Event("scroll"));
     flushSync();
     expect(region.contains(overlapping!)).toBe(true);
 
-    region.scrollTop = 1000 * 20;
+    region.scrollTop = 250 * 20;
     region.dispatchEvent(new Event("scroll"));
     flushSync();
     expect(track.style.height).toBe(expectedHeight);
-    expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(1000 - 1 - 40) * 20}px, 0px)`);
+    expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(250 - 1 - 40) * 20}px, 0px)`);
 
     setActive(diffFile("src/other.ts", rows(2800)));
     flushSync();
@@ -374,5 +374,122 @@ describe("FileDiff contract", () => {
     flushSync();
     expect(sel.rangeCount).toBe(0);
     expect(sel.toString()).toBe("");
+  });
+
+  it("supports Cmd+F across virtualized diff rows, skips gap rows, resets on file switch, and yields when inactive", async () => {
+    class FakeHighlight extends Set<AbstractRange> {
+      constructor(...initial: AbstractRange[]) {
+        super(initial);
+      }
+    }
+    const highlightMap = new Map<string, FakeHighlight>();
+    vi.stubGlobal("Highlight", FakeHighlight);
+    vi.stubGlobal("CSS", { escape: (v: string) => v, highlights: highlightMap });
+
+    const makeLargeDiff = (path: string): LocationDiffFile => ({
+      path,
+      status: "ok",
+      isNew: false,
+      isDeleted: false,
+      additions: 2,
+      deletions: 1,
+      hunks: [
+        {
+          oldStart: 1,
+          oldCount: 5,
+          newStart: 1,
+          newCount: 5,
+          lines: [
+            { type: "remove", content: "const targetAlpha = oldValue;" },
+            { type: "add", content: "const targetAlpha = newValue;" },
+            { type: "context", content: "const filler = 1;" },
+            { type: "context", content: "const filler = 2;" },
+            { type: "context", content: "const filler = 3;" },
+          ],
+        },
+        {
+          oldStart: 25,
+          oldCount: 520,
+          newStart: 25,
+          newCount: 520,
+          lines: Array.from({ length: 520 }, (_, i) => ({
+            type: "context" as const,
+            content: i === 480 ? "return targetAlpha + 1;" : `const ctx_${i} = ${i};`,
+          })),
+        },
+      ],
+    });
+
+    const [active, setActive] = createSignal(true);
+    const [file, setFile] = createSignal(makeLargeDiff("src/first.ts"));
+    dispose = render(
+      () => (
+        <FileDiff
+          path={file().path}
+          active={active()}
+          file={file()}
+          loading={false}
+          fallback="Empty"
+        />
+      ),
+      host,
+    );
+    const region = host.querySelector<HTMLElement>('[role="region"]')!;
+    Object.defineProperty(region, "clientHeight", { value: 600, configurable: true });
+    expect(region.getAttribute("data-virtualized")).toBe("true");
+
+    const triggerFind = () => {
+      const isMac = /^(Mac|iPhone|iPad|iPod)/i.test(navigator.platform);
+      const event = new KeyboardEvent("keydown", {
+        key: "f",
+        code: "KeyF",
+        metaKey: isMac,
+        ctrlKey: !isMac,
+        bubbles: true,
+        cancelable: true,
+      });
+      window.dispatchEvent(event);
+      return event;
+    };
+
+    const opened = triggerFind();
+    flushSync();
+    expect(opened.defaultPrevented).toBe(true);
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Find in diff"]')!;
+    input.value = "targetAlpha";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    const status = host.querySelector<HTMLElement>('search [role="status"]')!;
+    expect(status.textContent).toBe("1 of 3");
+    expect(host.querySelectorAll("mark").length).toBeGreaterThan(0);
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    flushSync();
+    expect(status.textContent).toBe("2 of 3");
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    flushSync();
+    expect(status.textContent).toBe("3 of 3");
+    expect(region.scrollTop).toBeGreaterThan(8000);
+    expect(region.textContent).toContain("return targetAlpha + 1;");
+    expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+
+    setFile(makeLargeDiff("src/second.ts"));
+    flushSync();
+    expect(host.querySelector("search")).toBeNull();
+    expect(highlightMap.size).toBe(0);
+
+    setActive(false);
+    flushSync();
+    const ignored = triggerFind();
+    flushSync();
+    expect(ignored.defaultPrevented).toBe(false);
+    expect(host.querySelector("search")).toBeNull();
   });
 });

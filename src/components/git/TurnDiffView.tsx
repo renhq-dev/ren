@@ -24,6 +24,7 @@ import {
   type TurnDiffRow,
   type TurnDiffTarget,
 } from "../../lib/timeline/turnDiff";
+import { createCodePaneFind } from "../../lib/timeline/codePaneFind";
 import {
   createVirtualLineScroller,
   DIFF_META_HEIGHT_PX,
@@ -31,6 +32,7 @@ import {
   lineColumns,
 } from "../../lib/timeline/virtualLines";
 import { DiffCounts, FileName, HostTag } from "../shared/EntityTags";
+import { CodePaneFindBar } from "../timeline/CodePaneFindBar";
 import { renderDiffRow } from "../timeline/ToolDetail";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -90,6 +92,7 @@ function renderTurnRow(row: () => TurnDiffRow) {
 function TurnFileDiffPane(props: {
   file: TurnTreeFile | null;
   cwd: string | null;
+  active?: boolean | undefined;
   isMobile: boolean;
   openFileDisabled?: boolean | undefined;
   openFileTooltip?: string | undefined;
@@ -100,6 +103,7 @@ function TurnFileDiffPane(props: {
     return file ? buildTurnFileEdits(file, props.cwd) : [];
   });
   const rows = createMemo(() => buildTurnDiffRows(edits()));
+  let linesEl: HTMLDivElement | undefined;
   const virtual = createVirtualLineScroller({
     items: rows,
     resetKey: () => props.file?.path ?? null,
@@ -113,6 +117,28 @@ function TurnFileDiffPane(props: {
       row.kind === "gap" || row.kind === "section"
         ? 0
         : lineColumns(row.text, 2, row.kind === "note" ? 0 : 2),
+  });
+  const find = createCodePaneFind({
+    active: () => (props.active ?? true) && rows().length > 0,
+    resetKey: () => props.file?.path ?? null,
+    lines: () =>
+      rows().map((row) => (row.kind === "gap" || row.kind === "section" ? null : row.text)),
+    scrollerEl: virtual.element,
+    virtualized: virtual.virtualized,
+    virtualWindow: virtual.window,
+    rowOffset: virtual.rowOffset,
+    scrollTo: virtual.scrollTo,
+    rowElementAt: (index) => {
+      const win = untrack(virtual.window);
+      if (win) return virtual.rowsElement()?.children[index - win.start] ?? null;
+      return linesEl?.children[index] ?? null;
+    },
+    rowContentFirstChild: (rowEl, index) => {
+      const row = untrack(rows)[index];
+      if (!row || row.kind === "gap" || row.kind === "section") return null;
+      return row.kind === "note" ? rowEl.firstChild : (rowEl.firstChild?.nextSibling ?? null);
+    },
+    domVersion: rows,
   });
   const dir = () => splitFilePath(props.file?.path ?? "").dir;
   const tag = () => (props.file ? turnFileTag(props.file) : null);
@@ -168,6 +194,12 @@ function TurnFileDiffPane(props: {
         </div>
       </Show>
       <div class={fileDiffStyles.bodyFrame}>
+        <CodePaneFindBar
+          find={find}
+          regionLabel={t("git.diff.findRegionLabel")}
+          inputLabel={t("git.diff.findInputLabel")}
+          placeholder={t("git.diff.findPlaceholder")}
+        />
         <div
           ref={virtual.ref}
           class={`${fileDiffStyles.body} ${rows().length > 0 ? "" : fileDiffStyles.bodyStage}`}
@@ -175,6 +207,7 @@ function TurnFileDiffPane(props: {
             "--diff-line-h": `${LINE_HEIGHT_PX}px`,
             "--diff-meta-h": `${DIFF_META_HEIGHT_PX}px`,
             ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
+            ...(find.open() ? { "scroll-padding-top": "64px" } : {}),
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           tabindex={0}
@@ -193,7 +226,12 @@ function TurnFileDiffPane(props: {
             <Show
               when={virtual.window()}
               fallback={
-                <div class={fileDiffStyles.lines}>
+                <div
+                  ref={(el) => {
+                    linesEl = el;
+                  }}
+                  class={fileDiffStyles.lines}
+                >
                   <For keyed={(row) => row} each={rows()}>
                     {renderTurnRow}
                   </For>
@@ -207,6 +245,7 @@ function TurnFileDiffPane(props: {
                     style={{ height: `${win().totalHeightPx}px` }}
                   >
                     <div
+                      ref={virtual.rowsRef}
                       class={fileDiffStyles.rows}
                       style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}
                     >
@@ -488,6 +527,7 @@ export default function TurnDiffView(
                 <TurnFileDiffPane
                   file={selectedFile()}
                   cwd={props.target.cwd}
+                  active={depth() === 1}
                   isMobile
                   openFileDisabled={Boolean(blocked())}
                   openFileTooltip={blocked()}

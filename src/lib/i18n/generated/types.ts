@@ -510,6 +510,9 @@ export interface PlainMessageArgs {
   "git.commits.thisBranchGroup": never;
   "git.dialog.close": never;
   "git.dialog.tabsLabel": never;
+  "git.diff.findInputLabel": never;
+  "git.diff.findPlaceholder": never;
+  "git.diff.findRegionLabel": never;
   "git.diff.loadError": never;
   "git.diff.loading": never;
   "git.diff.onlyLineEndingsChanged": never;
@@ -2215,6 +2218,9 @@ export interface PlainMessageArgs {
   "timeline.preview.fileContents": { readonly name: string };
   "timeline.preview.fileLoadErrorTitle": never;
   "timeline.preview.fileMissingTitle": never;
+  "timeline.preview.findInputLabel": never;
+  "timeline.preview.findPlaceholder": never;
+  "timeline.preview.findRegionLabel": never;
   "timeline.preview.lineRangeMultiple": { readonly range: string };
   "timeline.preview.lineRangeSingle": { readonly range: string };
   "timeline.preview.loadError": never;

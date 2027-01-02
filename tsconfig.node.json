@@ -39,6 +39,7 @@
     "src/test/contracts/settingsBoundary.test.ts",
     "src/test/contracts/sqliteInvariants.test.ts",
     "src/test/contracts/tooltipHost.test.ts",
+    "src/test/contracts/virtualPaneFind.test.ts",
     "src/styles/cssInvariants.test.ts",
     "src/styles/cssInvariants/**/*.ts"
   ],

@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, Show, untrack } from "solid-js";
 import {
   fileChangeTag,
   keyedDiffLines,
@@ -9,12 +9,14 @@ import {
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";
+import { createCodePaneFind } from "../../lib/timeline/codePaneFind";
 import {
   createVirtualLineScroller,
   DIFF_META_HEIGHT_PX,
   LINE_HEIGHT_PX,
   lineColumns,
 } from "../../lib/timeline/virtualLines";
+import { CodePaneFindBar } from "../timeline/CodePaneFindBar";
 import { renderDiffRow } from "../timeline/ToolDetail";
 import { DiffCounts } from "../shared/EntityTags";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
@@ -26,6 +28,7 @@ const DIFF_PADDING_BOTTOM_PX = 12;
 
 interface FileDiffProps {
   path: string | null;
+  active?: boolean | undefined;
   showHeader?: boolean;
   file: LocationDiffFile | null;
   loading: boolean;
@@ -55,6 +58,7 @@ export function FileDiff(props: FileDiffProps) {
     };
   });
   const lines = createMemo(() => keyed().lines.map((entry) => entry.line));
+  let linesEl: HTMLDivElement | undefined;
   const virtual = createVirtualLineScroller({
     items: lines,
     resetKey: () => props.path,
@@ -66,6 +70,27 @@ export function FileDiff(props: FileDiffProps) {
       line.kind === "gap" || line.kind === "note" ? DIFF_META_HEIGHT_PX : LINE_HEIGHT_PX,
     lineCols: (line) =>
       line.kind === "gap" ? 0 : lineColumns(line.text, 2, line.kind === "note" ? 0 : 2),
+  });
+  const find = createCodePaneFind({
+    active: () => (props.active ?? true) && diffKey() !== null && lines().length > 0,
+    resetKey: diffKey,
+    lines: () => lines().map((line) => (line.kind === "gap" ? null : line.text)),
+    scrollerEl: virtual.element,
+    virtualized: virtual.virtualized,
+    virtualWindow: virtual.window,
+    rowOffset: virtual.rowOffset,
+    scrollTo: virtual.scrollTo,
+    rowElementAt: (index) => {
+      const win = untrack(virtual.window);
+      if (win) return virtual.rowsElement()?.children[index - win.start] ?? null;
+      return linesEl?.children[index] ?? null;
+    },
+    rowContentFirstChild: (rowEl, index) => {
+      const line = untrack(lines)[index];
+      if (!line || line.kind === "gap") return null;
+      return line.kind === "note" ? rowEl.firstChild : (rowEl.firstChild?.nextSibling ?? null);
+    },
+    domVersion: lines,
   });
   const counts = () => props.file ?? props.expected ?? { additions: 0, deletions: 0 };
   const tag = () => {
@@ -98,6 +123,12 @@ export function FileDiff(props: FileDiffProps) {
         )}
       </Show>
       <div class={styles.bodyFrame}>
+        <CodePaneFindBar
+          find={find}
+          regionLabel={t("git.diff.findRegionLabel")}
+          inputLabel={t("git.diff.findInputLabel")}
+          placeholder={t("git.diff.findPlaceholder")}
+        />
         <div
           ref={virtual.ref}
           class={`${styles.body} ${props.file ? "" : styles.bodyStage}`}
@@ -105,6 +136,7 @@ export function FileDiff(props: FileDiffProps) {
             "--diff-line-h": `${LINE_HEIGHT_PX}px`,
             "--diff-meta-h": `${DIFF_META_HEIGHT_PX}px`,
             ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
+            ...(find.open() ? { "scroll-padding-top": "64px" } : {}),
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           tabindex={0}
@@ -153,7 +185,12 @@ export function FileDiff(props: FileDiffProps) {
               <Show
                 when={virtual.window()}
                 fallback={
-                  <div class={styles.lines}>
+                  <div
+                    ref={(el) => {
+                      linesEl = el;
+                    }}
+                    class={styles.lines}
+                  >
                     <For keyed={(line) => line} each={lines()}>
                       {renderDiffRow}
                     </For>

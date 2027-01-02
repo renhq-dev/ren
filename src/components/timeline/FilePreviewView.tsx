@@ -71,6 +71,7 @@ import {
   LINE_HEIGHT_PX,
   maxTextColumns,
 } from "../../lib/timeline/virtualLines";
+import { createCodePaneFind, splitCodeLines } from "../../lib/timeline/codePaneFind";
 import { preserveRowTextSelection } from "../../lib/timeline/rowSelection";
 import {
   createVisibleLinePainter,
@@ -80,6 +81,7 @@ import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import code from "./CodeBlock.module.css";
+import { CodePaneFindBar } from "./CodePaneFindBar";
 import { DirectoryView } from "./DirectoryView";
 import { FilePreviewMarkdown, type FilePreviewMarkdownProps } from "./FilePreviewMarkdown";
 import styles from "./FilePreviewView.module.css";
@@ -307,6 +309,24 @@ function CodeView(
   const painter = createVisibleLinePainter(() => codeEl);
   onCleanup(() => painter.dispose());
 
+  const find = createCodePaneFind({
+    resetKey: fileIdentity,
+    lines: () => splitCodeLines(props.text, view().start, view().end),
+    scrollerEl: virtual.element,
+    virtualized: virtual.virtualized,
+    virtualWindow: virtual.window,
+    rowOffset: virtual.rowOffset,
+    scrollTo: virtual.scrollTo,
+    rowElementAt: (index) => {
+      const win = untrack(virtual.window);
+      if (win) return virtual.rowsElement()?.children[index - win.start] ?? null;
+      return codeEl?.children[index] ?? null;
+    },
+    rowContentFirstChild: (rowEl) => rowEl.lastElementChild?.firstChild ?? null,
+    domVersion: shownLines,
+    wrap: () => props.wrap,
+  });
+
   let pendingWrapAnchor: VisibleLineAnchor | null = null;
   const toggleWrap = () => {
     const scroller = virtual.element();
@@ -401,6 +421,7 @@ function CodeView(
         }
         painter.enqueue(targetRow, () => {
           preserveRowTextSelection(targetRow, targetText, () => fillTokenLine(targetText, tokens));
+          find.scheduleRepaint();
         });
       }
     };
@@ -482,6 +503,12 @@ function CodeView(
         </div>
       </div>
       <div class={styles.scrollerFrame}>
+        <CodePaneFindBar
+          find={find}
+          regionLabel={t("timeline.preview.findRegionLabel")}
+          inputLabel={t("timeline.preview.findInputLabel")}
+          placeholder={t("timeline.preview.findPlaceholder")}
+        />
         <div
           ref={virtual.ref}
           class={styles.scroller}
@@ -489,6 +516,7 @@ function CodeView(
             "--line-h": `${LINE_HEIGHT_PX}px`,
             "--gutter": `${digits()}ch`,
             ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
+            ...(find.open() ? { "scroll-padding-top": "64px" } : {}),
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           data-wrap={props.wrap ? "true" : undefined}

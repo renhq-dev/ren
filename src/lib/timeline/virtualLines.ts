@@ -19,7 +19,7 @@ import {
   resolveRowCharOffset,
 } from "./rowSelection";
 
-const VIRTUAL_LINE_THRESHOLD = 2500;
+const VIRTUAL_LINE_THRESHOLD = 400;
 const VIRTUAL_LINE_SLACK_COLS = 4;
 export const LINE_HEIGHT_PX = 20;
 export const DIFF_META_HEIGHT_PX = 26;
@@ -730,6 +730,7 @@ export function createVirtualLineScroller<T>(options: {
       rowsEl = el;
     },
     element: () => scrollerEl,
+    rowsElement: () => rowsEl,
     virtualized,
     window,
     visibleItems,
@@ -738,6 +739,25 @@ export function createVirtualLineScroller<T>(options: {
     setViewportHeight: (height: number) => {
       setViewportHeight(height);
       fadeHandle?.update();
+    },
+    rowOffset: (index: number): { top: number; height: number } | null => {
+      const current = untrack(layout);
+      if (!current || index < 0) return null;
+      if (current.kind === "uniform") {
+        if (index >= current.count) return null;
+        return {
+          top: options.paddingTop + index * LINE_HEIGHT_PX,
+          height: LINE_HEIGHT_PX,
+        };
+      }
+      const total = current.offsets.length - 1;
+      if (index >= total) return null;
+      const start = current.offsets[index] ?? 0;
+      const end = current.offsets[index + 1] ?? start + LINE_HEIGHT_PX;
+      return {
+        top: options.paddingTop + start,
+        height: Math.max(1, end - start),
+      };
     },
     resetScroll,
     scrollTo: (top: number) => {
