@@ -9,16 +9,23 @@ import {
 } from "../pending";
 import type { HostId } from "./hostRef";
 
+export function blockedActionReason(
+  host: HostId | null,
+  connected: (host: HostId | null) => boolean,
+  available = true,
+): string | undefined {
+  if (connected(host) && available) return undefined;
+  return host && connected(null) ? t("timeline.workflow.offline") : t("errors.common.notConnected");
+}
+
 export function useBlockedAction(
   host: Accessor<HostId | null>,
   available?: Accessor<boolean | undefined>,
 ) {
   const connected = useContext(HostRuntimeContext).hostConnected;
-  return createMemo(() => {
-    const id = host();
-    if (connected(id) && (!available || available())) return undefined;
-    return id && connected(null) ? t("timeline.workflow.offline") : t("errors.common.notConnected");
-  });
+  return createMemo(() =>
+    blockedActionReason(host(), connected, !available || Boolean(available())),
+  );
 }
 
 export function useActivityFreeze(

@@ -1,4 +1,12 @@
+import { wakeMessageId as swarmWakeMessageId } from "@ren/protocol/ren/swarm";
+import { wakeMessageId as workflowWakeMessageId } from "@ren/protocol/ren/workflows";
+import { asHostId } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { createSwarmStore } from "../../lib/swarm/swarmStore";
+import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { fakeRoutedClient } from "../../test/fakeDaemon";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import { createRoot, createRenderEffect, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import type { ThreadQueueItem } from "../../lib/daemon/domain";
@@ -1080,5 +1088,129 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     expect(sendBtn.getAttribute("aria-busy")).toBe("true");
     expect(sendBtn.getAttribute("aria-disabled")).toBe("true");
     expect(editBtn.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("renders cross-host queued swarm and workflow wakes with execution-host provenance and tags", () => {
+    const homeSwarm = fakePluginClient();
+    const peerSwarm = fakePluginClient();
+    const homeWorkflow = fakePluginClient();
+    const peerWorkflow = fakePluginClient();
+    const queuedItems: ThreadQueueItem[] = [
+      { ...item(swarmWakeMessageId("sw-1")), text: "raw swarm wake" },
+      { ...item(workflowWakeMessageId("wf-1")), text: "raw workflow wake" },
+    ];
+    dispose = render(() => {
+      const swarms = createSwarmStore({
+        hosts: () => [
+          { serverId: "home", client: homeSwarm.client },
+          { serverId: "mac", client: peerSwarm.client },
+        ],
+        primaryHostId: () => "home",
+      });
+      const workflows = createWorkflowStore({
+        hosts: () => [
+          { serverId: "home", client: homeWorkflow.client },
+          { serverId: "mac", client: peerWorkflow.client },
+        ],
+        primaryHostId: () => "home",
+      });
+      return (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            primaryHostId: () => asHostId("home"),
+            hostLabel: (id) => (id === "mac" ? "Mac Studio" : "Home"),
+          }}
+        >
+          <PluginFeaturesContext
+            value={{
+              ...defaultPluginFeatures,
+              swarms,
+              workflows: {
+                store: () => workflows,
+                reveal: () => {},
+                target: () => null,
+                clear: () => {},
+              },
+            }}
+          >
+            <QueueBar
+              client={null}
+              clientEpoch={1}
+              threadId="owner"
+              threads={[]}
+              connState="connected"
+              queue={queueOf(() => queuedItems)}
+            />
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
+      );
+    }, document.body);
+    flush();
+
+    peerSwarm.push({
+      runs: [
+        {
+          id: "sw-1",
+          originAgentId: "owner",
+          originServerId: "home",
+          name: "remote-board",
+          status: "finished",
+          peers: [],
+          claims: [],
+          signedOffCount: 0,
+          messageCount: 0,
+          commitCount: 0,
+          recentCommits: [],
+          worktree: "/repo",
+          workspaceId: "ws-1",
+          branch: "main",
+          baseCommit: "abc",
+          startedAt: "2026-12-14T00:00:00.000Z",
+        },
+      ],
+    });
+    peerWorkflow.push({
+      runs: [
+        {
+          id: "wf-1",
+          originAgentId: "owner",
+          originServerId: "home",
+          name: "review",
+          title: "Cross-host check",
+          description: "",
+          status: "succeeded",
+          startedAt: "2026-12-14T00:00:00.000Z",
+          finishedAt: "2026-12-14T00:01:00.000Z",
+          completedCalls: 1,
+          totalCalls: 1,
+          cachedCallCount: 0,
+          phases: [],
+          calls: [],
+          display: { verdict: { label: "ship", tone: "ok" } },
+        },
+      ],
+    });
+    flush();
+
+    const expand = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Show all 2 queued messages"]',
+    );
+    expand?.click();
+    flush();
+
+    const swarmCard = document.body.querySelector<HTMLElement>(
+      `[data-flip-key="${swarmWakeMessageId("sw-1")}"]`,
+    );
+    const workflowCard = document.body.querySelector<HTMLElement>(
+      `[data-flip-key="${workflowWakeMessageId("wf-1")}"]`,
+    );
+    expect(swarmCard?.querySelector('[data-host-id="mac"]')?.textContent).toContain("remote-board");
+    expect(swarmCard?.querySelector("[data-host-tag]")?.textContent).toBe("Mac Studio");
+    expect(workflowCard?.querySelector('[data-host-id="mac"]')?.textContent).toContain("ship");
+    expect(workflowCard?.querySelector('[data-host-id="mac"]')?.textContent).toContain(
+      "Cross-host check",
+    );
+    expect(workflowCard?.querySelector("[data-host-tag]")?.textContent).toBe("Mac Studio");
   });
 });

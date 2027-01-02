@@ -1,6 +1,8 @@
 import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import { asHostId } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { render } from "@solidjs/web";
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -677,4 +679,123 @@ it("gates createSwarmGit diff bodies to the active diff mode on the changes tab 
   } finally {
     stop();
   }
+});
+
+it("resolves peer model labels from the execution host catalog and tags cross-host boards", async () => {
+  stubMatchMedia(() => false);
+  const peer = fakePluginClient(async (_plugin, method) => {
+    if (method === "get-goal") return { goal: "Ship cross-host", worktreeAvailable: true };
+    if (method === "get-messages") return { messages: [], nextCursor: null };
+    return {};
+  });
+  const observeDiff = vi.fn(() => ({
+    subscribe: () => () => {},
+    release: () => Promise.resolve(),
+  }));
+  const peerClient: RenDaemonClient = Object.assign(Object.create(peer.client), { observeDiff });
+  const peerChannel = fakePeer("mac", peerClient);
+  const daemon = fakeDaemon({
+    connState: () => "connected",
+    getClient: () => peerClient,
+    hostPool: fakeHostPool({
+      hosts: () => [
+        {
+          registrationId: "reg_mac",
+          serverId: "mac",
+          label: "Mac Studio",
+          source: { id: "manual", key: "mac" },
+          metadata: {},
+          targetDescription: "mac",
+          enabled: true,
+          status: "online",
+          error: null,
+          nextRetryAt: null,
+          lastOnlineAt: null,
+          hasCredentials: true,
+        },
+      ],
+      connectedChannels: () => [peerChannel],
+    }),
+  });
+  const macCatalog: HarnessCatalogEntry[] = [
+    {
+      harnessId: "codex",
+      label: "Codex",
+      permissions: [],
+      models: [{ id: "custom-peer-model", label: "Mac Custom Model", reasoningOptions: [] }],
+    },
+  ];
+  let store!: ReturnType<typeof createSwarmStore>;
+  dispose = render(() => {
+    store = createSwarmStore({
+      hosts: () => [{ serverId: "mac", client: peer.client }],
+      primaryHostId: () => "home",
+    });
+    return (
+      <HostRuntimeContext
+        value={{
+          ...defaultHostRuntime,
+          primaryHostId: () => asHostId("home"),
+          hostLabel: (id) => (id === "mac" ? "Mac Studio" : "Home"),
+        }}
+      >
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: store }}>
+          <SwarmOverlay
+            env={{
+              daemon,
+              catalog: (host) => (host === "mac" ? macCatalog : []),
+              mobile: () => false,
+              peek: vi.fn(),
+              onContentClick: () => {},
+            }}
+          />
+        </PluginFeaturesContext>
+      </HostRuntimeContext>
+    );
+  }, document.body);
+  flush();
+  peer.push({
+    runs: [
+      {
+        id: "r-cross",
+        originAgentId: "owner",
+        originServerId: "home",
+        name: "cross-host-board",
+        status: "active",
+        worktree: "/repo",
+        workspaceId: "ws-1",
+        branch: "feat/cross",
+        baseCommit: "abc",
+        startedAt: new Date().toISOString(),
+        peers: [
+          {
+            agentId: "p-mac",
+            name: "opal",
+            provider: "codex",
+            model: "custom-peer-model",
+            status: "active",
+            activity: "working",
+            lastReadId: 0,
+            lastReadAt: new Date().toISOString(),
+            unreadCount: 0,
+            commitCount: 0,
+          },
+        ],
+        claims: [],
+        signedOffCount: 0,
+        messageCount: 0,
+        commitCount: 0,
+        recentCommits: [],
+      },
+    ],
+  });
+  flush();
+  store.open(asHostId("mac"), "r-cross");
+  flush();
+  await vi.waitFor(() => {
+    flush();
+    const peerRow = document.querySelector<HTMLElement>("[data-peer-state]");
+    expect(peerRow?.textContent).toContain("Mac Custom Model");
+  });
+  expect(document.querySelector('[role="dialog"] [data-host-tag]')?.textContent).toBe("Mac Studio");
 });

@@ -103,7 +103,11 @@ export default function SwarmRow(
     return current ? t("timeline.swarm.peerCount", { count: current.peers.length }) : undefined;
   });
   const terminal = createMemo(() => (run()?.status === "active" ? undefined : run()));
-  const pending = createMemo(() => Boolean(store?.pending(host())));
+  const pending = createMemo(() => {
+    if (!store) return false;
+    if (props.launch?.serverId) return store.pending(host());
+    return !run() && (store.pending(host()) || store.pending());
+  });
   const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
   const [worktreeCheck, setWorktreeCheck] = createSignal<WorktreeCheck | null>(null);
   let checkSeq = 0;

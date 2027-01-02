@@ -20,7 +20,7 @@ import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegist
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { createInterval } from "../../lib/platform/clock";
-import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
+import { blockedActionReason, useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { peerState } from "../../lib/swarm/board";
 import { swarmSummary } from "../../lib/swarm/swarm";
 import { workflowKey, workflowWaitingDetail } from "../../lib/workflows/workflow";
@@ -169,10 +169,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         const id = workflowWorkItemId(run.id);
         if (!ids.has(id)) continue;
         const host = run.hostId;
-        const blocked =
-          hostConnected(host) && workflows.available(host)
-            ? undefined
-            : t("timeline.workflow.offline");
+        const blocked = blockedActionReason(host, hostConnected, workflows.available(host));
         runs.set(id, {
           kind: "workflow",
           hostId: host,
@@ -194,8 +191,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       const host = run.hostId;
       const id = swarmWorkItemId(run.id);
       if (!ids.has(id)) continue;
-      const blocked =
-        hostConnected(host) && swarm.available(host) ? undefined : t("timeline.workflow.offline");
+      const blocked = blockedActionReason(host, hostConnected, swarm.available(host));
       runs.set(id, {
         kind: "swarm",
         hostId: host,

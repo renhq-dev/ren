@@ -1,4 +1,4 @@
-import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
+import { asHostId, hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
@@ -1146,4 +1146,128 @@ it("routes remote receipts, workers and results independently of the local sideb
     limit: 20,
   });
   expect(home.invoke).not.toHaveBeenCalled();
+});
+
+it("holds a cross-host wake card pending while a peer snapshot is in flight and guards cross-host resume on origin availability", async () => {
+  const home = fakePluginClient();
+  const peer = fakePluginClient(async (_plugin, method) => {
+    if (method === "resume-remote") return { runId: "resumed-1" };
+    return {};
+  });
+  const reveal = vi.fn();
+  const [peerConnected, setPeerConnected] = createSignal(true);
+  cleanup.push(
+    render(() => {
+      const store = createWorkflowStore({
+        hosts: () => [
+          { serverId: "home", client: home.client },
+          { serverId: "peer", client: peer.client },
+        ],
+        primaryHostId: () => "home",
+        registeredPeers: () => ["peer"],
+      });
+      return (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            primaryHostId: () => asHostId("home"),
+            hostConnected: (id) => !id || peerConnected(),
+            hostLabel: (id) => (id === "peer" ? "Buildbox" : "Home"),
+          }}
+        >
+          <PluginFeaturesContext
+            value={{
+              ...defaultPluginFeatures,
+              workflows: { store: () => store, reveal, target: () => null, clear: () => {} },
+            }}
+          >
+            <TimelineRow item={wake} threadId="a" hostId={null} />
+            <WorkflowSection thread="peer:a" />
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
+      );
+    }, document.body),
+  );
+  flushSync();
+  home.push({
+    runs: [
+      {
+        ...base,
+        id: "primary-interrupted",
+        originAgentId: "a",
+        originServerId: "peer",
+        status: "interrupted",
+        calls: [],
+      },
+      {
+        ...base,
+        id: "primary-running",
+        originAgentId: "a",
+        originServerId: "peer",
+        status: "running",
+        calls: [],
+      },
+    ],
+  });
+  flushSync();
+
+  expect(document.querySelector('[data-timeline-key="wake"] [aria-busy="true"]')).not.toBeNull();
+  expect(document.body.textContent).not.toContain(t("timeline.workflow.unavailable"));
+
+  peer.push({
+    runs: [
+      {
+        ...base,
+        originAgentId: "a",
+        originServerId: "home",
+        status: "succeeded",
+        display: { summary: "Remote build green" },
+      },
+    ],
+  });
+  flushSync();
+
+  const wakeBlock = document.querySelector<HTMLElement>('[data-timeline-key="wake"]');
+  expect(wakeBlock?.dataset.hostId).toBe("peer");
+  expect(wakeBlock?.textContent).toContain("Remote build green");
+  expect(wakeBlock?.querySelector("[data-host-tag]")?.textContent).toBe("Buildbox");
+
+  const interruptedToggle = document.querySelector<HTMLButtonElement>(
+    '[data-workflow-id="primary-interrupted"] [aria-expanded]',
+  );
+  interruptedToggle?.click();
+  flushSync();
+  const resumeBtn = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-workflow-id="primary-interrupted"] button:not([aria-expanded])',
+    );
+  const runningStop = () =>
+    document.querySelector<HTMLButtonElement>('[data-workflow-id="primary-running"] [data-arm]');
+
+  setPeerConnected(false);
+  peer.close();
+  flushSync();
+  expect(resumeBtn()?.getAttribute("aria-disabled")).toBe("true");
+  expect(resumeBtn()?.dataset.tooltip).toBe(t("timeline.workflow.offline"));
+  expect(runningStop()?.getAttribute("aria-disabled")).toBe("false");
+  resumeBtn()?.click();
+  flushSync();
+  expect(peer.invoke).not.toHaveBeenCalled();
+
+  setPeerConnected(true);
+  peer.setStatus("disconnected");
+  peer.setStatus("connected");
+  flushSync();
+  peer.push({ runs: [] });
+  flushSync();
+  expect(resumeBtn()?.getAttribute("aria-disabled")).toBe("false");
+  resumeBtn()?.click();
+  await vi.waitFor(() => {
+    expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume-remote", {
+      runId: "primary-interrupted",
+      agentId: "a",
+      serverId: "home",
+    });
+    expect(reveal).toHaveBeenCalledWith("peer:a", "resumed-1");
+  });
 });

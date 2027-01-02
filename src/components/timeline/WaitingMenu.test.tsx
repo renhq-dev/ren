@@ -548,6 +548,17 @@ describe("WaitingMenu stability", () => {
     expect(menu()?.textContent).toContain(t("timeline.workflow.offline"));
   });
 
+  it("reports primary disconnection as not connected on waiting workflow rows", async () => {
+    const { menu, setRuns, setOffline } = await openTasks([workflowTask]);
+    setRuns([run]);
+    setOffline(true);
+    flushSync();
+    const stop = must(menu()?.querySelector<HTMLButtonElement>("[data-arm]") ?? undefined);
+    expect(stop.getAttribute("aria-disabled")).toBe("true");
+    expect(stop.dataset.tooltip).toBe(t("errors.common.notConnected"));
+    expect(menu()?.textContent).toContain(t("errors.common.notConnected"));
+  });
+
   it("keeps blocked workflow Stop reachable by arrow key without confirming", async () => {
     const { menu, setRuns, setOffline, stop } = await openTasks([workflowTask]);
     setRuns([run]);

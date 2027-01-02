@@ -107,6 +107,16 @@ export function createTimelineBindings(props: TimelineProps) {
     plugins: {
       swarmPending: swarms ? (hostId) => swarms.pending(hostId) : undefined,
       workflowPending: (hostId) => Boolean(workflows.store()?.pending(hostId)),
+      swarmKnown: swarms
+        ? (key, runId) => swarms.runsFor(key).some((run) => run.id === runId)
+        : undefined,
+      workflowKnown: (key, runId) =>
+        Boolean(
+          workflows
+            .store()
+            ?.runsFor(key)
+            .some((run) => run.id === runId),
+        ),
       prWatchPending:
         prWatch !== defaultPluginFeatures.prWatch
           ? (hostId) => {

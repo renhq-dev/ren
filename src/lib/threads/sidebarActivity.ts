@@ -6,15 +6,21 @@ import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../pending";
 import { isPrWatchWork, withoutPrWatchWork } from "../prWatch/prWatchDetails";
 import type { PrWatchStore } from "../prWatch/prWatchStore";
 import type { SidebarNode } from "../sidebar/sidebar";
-import { isSwarmItem, isWorkflowItem } from "./activeWork";
+import { swarmWorkRunId, workflowWorkRunId } from "./activeWork";
 import { refreshPinnedSubagentEntries } from "./subagentTree";
 import type { ThreadActivityStore } from "./threadActivity";
+
+export interface SidebarRunCoverage {
+  pending: (hostId?: string | null) => boolean;
+  knownIds: () => ReadonlySet<string>;
+}
 
 export function createSidebarActivity(options: {
   threadId: Accessor<string | null>;
   activity: Accessor<Pick<ThreadActivityStore, "subagentTree" | "bgItems" | "bgKnown">>;
   hasBackgroundWork: Accessor<boolean>;
-  runsPending: (hostId: string | null) => boolean;
+  workflows?: Accessor<SidebarRunCoverage | null> | undefined;
+  swarms?: Accessor<SidebarRunCoverage | null> | undefined;
   siblings: Accessor<readonly SidebarNode[]>;
   prWatch: Accessor<PrWatchStore | null>;
   popoverFrozen: Accessor<boolean>;
@@ -57,13 +63,36 @@ export function createSidebarActivity(options: {
     const id = threadId();
     return Boolean(id && prWatch()?.hostState(hostIdFromKey(id)));
   });
+  const runsPending = (host: string | null) => {
+    const wf = options.workflows?.() ?? null;
+    const sw = options.swarms?.() ?? null;
+    if (wf?.pending(host) || sw?.pending(host)) return true;
+    const items = activity().bgItems();
+    if (
+      wf?.pending() &&
+      items.some((item) => {
+        const runId = workflowWorkRunId(item);
+        return runId !== null && !wf.knownIds().has(runId);
+      })
+    )
+      return true;
+    if (
+      sw?.pending() &&
+      items.some((item) => {
+        const runId = swarmWorkRunId(item);
+        return runId !== null && !sw.knownIds().has(runId);
+      })
+    )
+      return true;
+    return false;
+  };
   const initialActivity = createMemo(() => {
     const id = threadId();
     if (!id) return () => true;
     const host = hostIdFromKey(id);
     const pending = createMemo(
       () =>
-        options.runsPending(host) ||
+        runsPending(host) ||
         (options.hasBackgroundWork() && !activity().bgKnown()) ||
         (!prLoaded() && activity().bgItems().some(isPrWatchWork)),
     );
@@ -81,10 +110,24 @@ export function createSidebarActivity(options: {
   );
   const background = createFrozenSection(
     () => {
-      if (!threadId()) return [];
-      const items = withoutPrWatchWork(activity().bgItems(), prs.live()).filter(
-        (item) => !isWorkflowItem(item) && !isSwarmItem(item),
-      );
+      const id = threadId();
+      if (!id) return [];
+      const host = hostIdFromKey(id);
+      const wf = options.workflows?.() ?? null;
+      const sw = options.swarms?.() ?? null;
+      const items = withoutPrWatchWork(activity().bgItems(), prs.live()).filter((item) => {
+        const wfRunId = workflowWorkRunId(item);
+        if (wfRunId !== null) {
+          if (!wf) return false;
+          return !wf.knownIds().has(wfRunId) && !wf.pending(host) && !wf.pending();
+        }
+        const swRunId = swarmWorkRunId(item);
+        if (swRunId !== null) {
+          if (!sw) return false;
+          return !sw.knownIds().has(swRunId) && !sw.pending(host) && !sw.pending();
+        }
+        return true;
+      });
       return prLoaded() ? items : items.filter((item) => !isPrWatchWork(item));
     },
     (item) => item.id,

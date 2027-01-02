@@ -8,7 +8,7 @@ import type { Thread, ThreadBackgroundWorkItem } from "../../lib/daemon/domain";
 import { t } from "../../lib/i18n/runtime";
 import { PEER_RECONNECT_NOTICE_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
-import { flush, createSignal } from "solid-js";
+import { flush, createRoot, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -37,6 +37,9 @@ import { ACTIVITY_ROW_SELECTOR, BackgroundRows, HarnessSubagentRow } from "./Act
 import { RightSidebar } from "./RightSidebar";
 import { createStageSwitch, type StageSwitch } from "../../lib/timeline/stageSwitch";
 import { invokedSubagentsForStage } from "../../lib/threads/invokedSubagentContext";
+import { createSwarmStore } from "../../lib/swarm/swarmStore";
+import { createWorkflowStore } from "../../lib/workflows/workflowStore";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import { RightSidebarContent, RightSidebarPanel } from "./RightSidebarPanel";
 
 const thread = {
@@ -2600,5 +2603,134 @@ describe("RightSidebar", () => {
 
     getSpy.mockRestore();
     loadSpy.mockRestore();
+  });
+
+  it("waits on pending peer run snapshots, renders remote WorkflowSection without duplicating Background, and falls back to Background when the peer is offline", async () => {
+    const homeWf = fakePluginClient();
+    const peerWf = fakePluginClient();
+    const homeSw = fakePluginClient();
+    const [wfHosts, setWfHosts] = createSignal([
+      { serverId: "home", client: homeWf.client },
+      { serverId: "srv_gpu", client: peerWf.client },
+    ]);
+    const barrier = createBootBarrier();
+    const bgItems = (): ThreadBackgroundWorkItem[] => [
+      {
+        id: "daemon:workflow:wf-remote",
+        kind: "monitor",
+        description: "Remote build",
+        startedAt: "2026-12-14T04:00:00.000Z",
+        canStop: true,
+      },
+      {
+        id: "daemon:swarm:sw-offline",
+        kind: "monitor",
+        description: "Offline swarm",
+        startedAt: "2026-12-14T04:00:00.000Z",
+        canStop: true,
+      },
+    ];
+    const view = {
+      location: () => baseLoc,
+      isGit: () => true,
+      changes: () => ({ kind: "clean" }),
+      baseRef: () => "origin/main",
+      error: () => null,
+      retry: () => {},
+    } as unknown as RightSidebarView;
+    const activity = { ...baseActivity, bgItems };
+    const { wfStore, swStore, stopStores } = createRoot((stop) => ({
+      wfStore: createWorkflowStore({
+        hosts: wfHosts,
+        primaryHostId: () => "home",
+      }),
+      swStore: createSwarmStore({
+        hosts: () => [{ serverId: "home", client: homeSw.client }],
+        primaryHostId: () => "home",
+      }),
+      stopStores: stop,
+    }));
+    flush();
+    homeWf.push({ runs: [] });
+    homeSw.push({ runs: [] });
+    flush();
+    const unmount = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            primaryHostId: () => asHostId("home"),
+            hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : "Home"),
+          }}
+        >
+          <PluginFeaturesContext
+            value={{
+              ...defaultPluginFeatures,
+              swarms: swStore,
+              workflows: {
+                store: () => wfStore,
+                reveal: () => {},
+                target: () => null,
+                clear: () => {},
+              },
+            }}
+          >
+            <ShellContext value={{ bootBarrier: barrier } as unknown as ShellRuntime}>
+              <RightSidebar
+                class=""
+                thread={thread}
+                view={view}
+                activity={activity}
+                sameWorktreeThreads={[]}
+                actions={sidebarActions}
+              />
+            </ShellContext>
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
+      ),
+      host,
+    );
+    dispose = () => {
+      unmount();
+      stopStores();
+    };
+    flush();
+
+    expect(section("Workflows")).toBeNull();
+    expect(section("Background")).toBeNull();
+    expect(barrier.has("right-sidebar-activity")).toBe(false);
+
+    peerWf.push({
+      runs: [
+        {
+          id: "wf-remote",
+          originAgentId: thread.id,
+          originServerId: "home",
+          name: "build",
+          title: "Remote build",
+          description: "",
+          status: "running",
+          startedAt: "2026-12-14T04:00:00.000Z",
+          completedCalls: 0,
+          totalCalls: 1,
+          cachedCallCount: 0,
+          phases: [{ title: "Build", status: "running" }],
+          calls: [],
+        },
+      ],
+    });
+    flush();
+
+    await vi.waitFor(() => expect(section("Workflows")).not.toBeNull());
+    expect(barrier.has("right-sidebar-activity")).toBe(true);
+    expect(section("Workflows")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    expect(section("Background")?.textContent).not.toContain("Remote build");
+    expect(section("Background")?.textContent).toContain("Offline swarm");
+
+    setWfHosts([{ serverId: "home", client: homeWf.client }]);
+    flush();
+    await vi.waitFor(() => expect(section("Workflows")).toBeNull());
+    expect(section("Background")?.textContent).toContain("Remote build");
+    expect(section("Background")?.textContent).toContain("Offline swarm");
   });
 });

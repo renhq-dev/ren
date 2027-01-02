@@ -20,7 +20,12 @@ import { ShellContext, type ShellRuntime } from "../lib/shell/shellContext";
 import { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import { stubMatchMedia } from "../test/domStubs";
 import { makeThread } from "../test/builders";
-import { fakeDaemon } from "../test/fakeDaemon";
+import { asHostId } from "../lib/daemon/hostRef";
+import type { HarnessCatalogEntry } from "../lib/harnesses/models";
+import { PluginFeaturesContext, defaultPluginFeatures } from "../lib/pluginFeatures";
+import { createSwarmStore } from "../lib/swarm/swarmStore";
+import { fakeDaemon, fakeHostPool, fakePeer } from "../test/fakeDaemon";
+import { fakePluginClient } from "../test/fakePluginClient";
 import { ComposerInput } from "./composer/ComposerInput";
 import { AppOverlays } from "./AppOverlays";
 import { DialogBackdrop } from "./ui/DialogBackdrop";
@@ -75,9 +80,14 @@ function createRuntime(opts: {
   main: () => HTMLElement | undefined;
   whatsNew: ReleaseMetadata;
   onOpenWhatsNew: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  daemon?: ReturnType<typeof fakeDaemon>;
+  swarmScope?: {
+    hostId: () => ReturnType<typeof asHostId> | null;
+    catalog: () => readonly HarnessCatalogEntry[];
+  };
 }) {
   const emptyCatalog = buildNewThreadCatalog([], [], []);
-  const daemon = fakeDaemon({ connState: () => "connected" });
+  const daemon = opts.daemon ?? fakeDaemon({ connState: () => "connected" });
   const notices = createOwned(() =>
     createAppNotices({
       hasBooted: () => true,
@@ -188,6 +198,10 @@ function createRuntime(opts: {
         offlineBusy: () => false,
         offlineConnecting: () => false,
       } as never,
+      swarmScope: (opts.swarmScope ?? {
+        hostId: () => null,
+        catalog: () => [],
+      }) as never,
       threadLookup: {
         get: () => null,
         byId: () => null,
@@ -296,6 +310,9 @@ function createRuntime(opts: {
     boot: {
       phase: () => "ready",
       splashError: () => ({ title: null, command: null, hint: null }),
+    } as never,
+    pluginFeatures: {
+      invokedSubagents: { catalogForHost: () => [] },
     } as never,
     onContentClick: () => {},
   } as unknown as ShellRuntime;
@@ -599,5 +616,113 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
     const reopenedInput = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     expect(reopenedInput).not.toBeNull();
     expect(reopenedInput.value).toBe("");
+  });
+
+  it("passes the execution host catalog from swarmScope to SwarmOverlay in AppDialogs", async () => {
+    dialogsGate.release();
+    await import("./AppDialogs");
+    const peer = fakePluginClient(async (_plugin, method) => {
+      if (method === "get-goal") return { goal: "Ship cross-host", worktreeAvailable: true };
+      if (method === "get-messages") return { messages: [], nextCursor: null };
+      return {};
+    });
+    const observeDiff = vi.fn(() => ({
+      subscribe: () => () => {},
+      release: () => Promise.resolve(),
+    }));
+    const peerClient = Object.assign(Object.create(peer.client), { observeDiff });
+    const daemon = fakeDaemon({
+      connState: () => "connected",
+      getClient: () => peerClient,
+      hostPool: fakeHostPool({
+        connectedChannels: () => [fakePeer("mac", peerClient)],
+      }),
+    });
+    const macCatalog: HarnessCatalogEntry[] = [
+      {
+        harnessId: "codex",
+        label: "Codex",
+        permissions: [],
+        models: [{ id: "mac-only-model", label: "Mac Only Model", reasoningOptions: [] }],
+      },
+    ];
+    const overlays = createAppOverlayStore();
+    const swarms = createOwned(() =>
+      createSwarmStore({
+        hosts: () => [{ serverId: "mac", client: peer.client }],
+        primaryHostId: () => "home",
+      }),
+    );
+    const runtime = createRuntime({
+      overlays,
+      main: () => undefined,
+      whatsNew: {
+        version: "1.0.0",
+        date: "2027-01-01",
+        itemCount: 0,
+        sourceDigest: "digest-100",
+      },
+      onOpenWhatsNew: () => {},
+      daemon,
+      swarmScope: {
+        hostId: () => asHostId("mac"),
+        catalog: () => macCatalog,
+      },
+    });
+    dispose = render(
+      () => (
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms }}>
+          <ShellContext value={runtime}>
+            <AppOverlays />
+          </ShellContext>
+        </PluginFeaturesContext>
+      ),
+      document.body,
+    );
+    flush();
+    peer.push({
+      runs: [
+        {
+          id: "r-mac",
+          originAgentId: "owner",
+          originServerId: "home",
+          name: "remote-swarm",
+          status: "active",
+          worktree: "/repo",
+          workspaceId: "ws-1",
+          branch: "feat/remote",
+          baseCommit: "abc",
+          startedAt: new Date().toISOString(),
+          peers: [
+            {
+              agentId: "p-mac",
+              name: "opal",
+              provider: "codex",
+              model: "mac-only-model",
+              status: "active",
+              activity: "working",
+              lastReadId: 0,
+              lastReadAt: new Date().toISOString(),
+              unreadCount: 0,
+              commitCount: 0,
+            },
+          ],
+          claims: [],
+          signedOffCount: 0,
+          messageCount: 0,
+          commitCount: 0,
+          recentCommits: [],
+        },
+      ],
+    });
+    flush();
+    swarms.open(asHostId("mac"), "r-mac");
+    flush();
+
+    await vi.waitFor(() => {
+      flush();
+      const peerRow = document.querySelector<HTMLElement>("[data-peer-state]");
+      expect(peerRow?.textContent).toContain("Mac Only Model");
+    });
   });
 });

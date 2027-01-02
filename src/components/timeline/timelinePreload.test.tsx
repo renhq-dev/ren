@@ -53,7 +53,7 @@ it("awaits pending initial plugin snapshots for referenced rows and bounds stall
     const [swarmPending, setSwarmPending] = createSignal(true);
     const [workflowPending, setWorkflowPending] = createSignal(true);
     const [prPending, setPrPending] = createSignal(true);
-    const seenHosts: Array<string | null> = [];
+    const seenHosts: Array<string | null | undefined> = [];
     let resolved = false;
     const loading = preloadTimelineRows(
       [row("swarm:a:terminal"), row("workflow:r:terminal"), row("pr-watch:pw_a:1")],
@@ -170,4 +170,41 @@ it("uses the execution server from output or input when preloading launches and 
   expect(areTimelineRowsWarm(items, "a", { workflowPending: (id) => id === "peer" })).toBe(false);
   expect(areTimelineRowsWarm(items, "a", { swarmPending: (id) => id === "box" })).toBe(false);
   expect(areTimelineRowsWarm(items, "a", { swarmPending: (id) => id === null })).toBe(true);
+});
+
+it("waits on pending remote snapshots for wake-only rows until the run is known without stalling known local runs", async () => {
+  const [peerPending, setPeerPending] = createSignal(true);
+  const [known, setKnown] = createSignal(false);
+  const items = [row("workflow:remote-w:terminal"), row("swarm:remote-s:terminal")];
+  const plugins = {
+    workflowPending: (hostId?: string | null) =>
+      hostId === undefined ? peerPending() : hostId === "peer" && peerPending(),
+    swarmPending: (hostId?: string | null) =>
+      hostId === undefined ? peerPending() : hostId === "peer" && peerPending(),
+    workflowKnown: (_thread: string | null, id: string) => known() && id === "remote-w",
+    swarmKnown: (_thread: string | null, id: string) => known() && id === "remote-s",
+  };
+
+  await preloadTimelineRows(items, "a", null);
+  expect(areTimelineRowsWarm(items, "a", plugins)).toBe(false);
+
+  let done = false;
+  const loading = preloadTimelineRows(items, "a", null, plugins).then(() => {
+    done = true;
+  });
+  await Promise.resolve();
+  expect(done).toBe(false);
+
+  setKnown(true);
+  flush();
+  await loading;
+  expect(done).toBe(true);
+  expect(areTimelineRowsWarm(items, "a", plugins)).toBe(true);
+
+  setKnown(false);
+  flush();
+  expect(areTimelineRowsWarm(items, "a", plugins)).toBe(false);
+  setPeerPending(false);
+  flush();
+  expect(areTimelineRowsWarm(items, "a", plugins)).toBe(true);
 });

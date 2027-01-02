@@ -13,8 +13,10 @@ import { workflowWakeId } from "../workflows/workflow";
 export const PLUGIN_PRELOAD_TIMEOUT_MS = 1500;
 
 export interface TimelinePluginGate {
-  swarmPending?: ((hostId: string | null) => boolean) | undefined;
-  workflowPending?: ((hostId: string | null) => boolean) | undefined;
+  swarmPending?: ((hostId?: string | null) => boolean) | undefined;
+  workflowPending?: ((hostId?: string | null) => boolean) | undefined;
+  swarmKnown?: ((threadKey: string | null, runId: string) => boolean) | undefined;
+  workflowKnown?: ((threadKey: string | null, runId: string) => boolean) | undefined;
   prWatchPending?: ((hostId: string | null) => boolean) | undefined;
 }
 
@@ -70,17 +72,50 @@ export function workflowReference(item: TimelineItem) {
   return id ? { id, launch } : null;
 }
 
-function runHosts(
+interface RunHostDemand {
+  hosts: readonly (string | null)[];
+  unresolvedIds: readonly string[];
+  hasRuns: boolean;
+}
+
+function runHostDemand(
   items: readonly TimelineItem[],
   threadHost: string | null,
   reference: typeof workflowReference | typeof swarmReference,
-) {
-  const hosts = new Map<string, string | null>();
+): RunHostDemand {
+  const knownHosts = new Map<string, string | null>();
+  const wakeOnly = new Set<string>();
   for (const item of items) {
     const ref = reference(item);
-    if (ref) hosts.set(ref.id, ref.launch?.serverId ?? hosts.get(ref.id) ?? threadHost);
+    if (!ref) continue;
+    if (ref.launch?.serverId) {
+      knownHosts.set(ref.id, ref.launch.serverId);
+      wakeOnly.delete(ref.id);
+    } else if (ref.launch) {
+      if (!knownHosts.has(ref.id)) knownHosts.set(ref.id, threadHost);
+      wakeOnly.delete(ref.id);
+    } else if (!knownHosts.has(ref.id)) {
+      wakeOnly.add(ref.id);
+    }
   }
-  return [...new Set(hosts.values())];
+  const hosts = [...new Set(knownHosts.values())];
+  const unresolvedIds = [...wakeOnly];
+  return { hosts, unresolvedIds, hasRuns: hosts.length > 0 || unresolvedIds.length > 0 };
+}
+
+function isRunDemandPending(
+  demand: RunHostDemand,
+  threadKey: string | null,
+  threadHost: string | null,
+  pending: ((hostId?: string | null) => boolean) | undefined,
+  known: ((threadKey: string | null, runId: string) => boolean) | undefined,
+): boolean {
+  if (!pending) return false;
+  if (demand.hosts.some((id) => pending(id))) return true;
+  if (demand.unresolvedIds.some((id) => !known?.(threadKey, id))) {
+    return pending(threadHost) || pending();
+  }
+  return false;
 }
 
 function hasTurnDiffItem(item: TimelineItem): boolean {
@@ -93,13 +128,24 @@ export function areTimelineRowsWarm(
   plugins?: TimelinePluginGate,
 ): boolean {
   const hostId = hostIdFromKey(threadKey);
-  const swarms = runHosts(items, hostId, swarmReference);
-  if (swarms.length && (!isChunkWarm("swarm") || swarms.some((id) => plugins?.swarmPending?.(id))))
-    return false;
-  const workflows = runHosts(items, hostId, workflowReference);
+  const swarms = runHostDemand(items, hostId, swarmReference);
   if (
-    workflows.length &&
-    (!isChunkWarm("workflow") || workflows.some((id) => plugins?.workflowPending?.(id)))
+    swarms.hasRuns &&
+    (!isChunkWarm("swarm") ||
+      isRunDemandPending(swarms, threadKey, hostId, plugins?.swarmPending, plugins?.swarmKnown))
+  )
+    return false;
+  const workflows = runHostDemand(items, hostId, workflowReference);
+  if (
+    workflows.hasRuns &&
+    (!isChunkWarm("workflow") ||
+      isRunDemandPending(
+        workflows,
+        threadKey,
+        hostId,
+        plugins?.workflowPending,
+        plugins?.workflowKnown,
+      ))
   )
     return false;
   if (
@@ -124,28 +170,33 @@ export async function preloadTimelineRows(
   plugins?: TimelinePluginGate,
 ) {
   const hostId = hostIdFromKey(threadKey);
-  const swarms = runHosts(items, hostId, swarmReference);
-  const workflows = runHosts(items, hostId, workflowReference);
+  const swarms = runHostDemand(items, hostId, swarmReference);
+  const workflows = runHostDemand(items, hostId, workflowReference);
   const hasPrWatch = items.some(isPrWakeMessage);
   const hasTurnDiff = items.some(hasTurnDiffItem);
   const hasTrailingFailure = Boolean(findTrailingTurnFailure(items));
   const swarmPending = plugins?.swarmPending;
   const workflowPending = plugins?.workflowPending;
+  const swarmKnown = plugins?.swarmKnown;
+  const workflowKnown = plugins?.workflowKnown;
   const prWatchPending = plugins?.prWatchPending;
   await Promise.allSettled([
     preloadVisuals(items, threadKey, { readFile }),
-    swarms.length && preloadChunk("swarm"),
-    workflows.length && preloadChunk("workflow"),
+    swarms.hasRuns && preloadChunk("swarm"),
+    workflows.hasRuns && preloadChunk("workflow"),
     hasPrWatch && preloadChunk("prWatch"),
     hasTurnDiff && preloadChunk("turnDiff"),
     hasTrailingFailure && preloadChunk("outOfQuota"),
-    swarms.length &&
+    swarms.hasRuns &&
       swarmPending &&
-      waitUntilSettled(() => swarms.some((id) => swarmPending(id)), PLUGIN_PRELOAD_TIMEOUT_MS),
-    workflows.length &&
+      waitUntilSettled(
+        () => isRunDemandPending(swarms, threadKey, hostId, swarmPending, swarmKnown),
+        PLUGIN_PRELOAD_TIMEOUT_MS,
+      ),
+    workflows.hasRuns &&
       workflowPending &&
       waitUntilSettled(
-        () => workflows.some((id) => workflowPending(id)),
+        () => isRunDemandPending(workflows, threadKey, hostId, workflowPending, workflowKnown),
         PLUGIN_PRELOAD_TIMEOUT_MS,
       ),
     hasPrWatch &&

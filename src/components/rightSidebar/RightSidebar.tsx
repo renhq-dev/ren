@@ -127,7 +127,12 @@ export function RightSidebar(props: RightSidebarProps) {
       : undefined,
   );
   const threadId = createMemo(() => props.thread?.id ?? null);
-  const hasSwarms = createMemo(() => Boolean(swarms?.runsFor(threadId()).length));
+  const workflowRuns = createMemo(() => workflows.store()?.runsFor(threadId()) ?? []);
+  const swarmRuns = createMemo(() => swarms?.runsFor(threadId()) ?? []);
+  const workflowRunIds = createMemo(() => new Set(workflowRuns().map((run) => run.id)));
+  const swarmRunIds = createMemo(() => new Set(swarmRuns().map((run) => run.id)));
+  const hasWorkflows = createMemo(() => workflowRuns().length > 0);
+  const hasSwarms = createMemo(() => swarmRuns().length > 0);
   const worktreeHostId = createMemo(() =>
     worktreeSetupHostId(props.host, threadId(), !!props.remote),
   );
@@ -138,19 +143,26 @@ export function RightSidebar(props: RightSidebarProps) {
   );
   const stabilizeDynamic = createMemo(() => popoverFrozen() || dockedPaused());
   const orderResetKey = createMemo(() => joinResetKey(threadId(), props.freezeResetKey));
+  const workflowCoverage = createMemo(() => {
+    const store = workflows.store();
+    return store ? { pending: store.pending, knownIds: workflowRunIds } : null;
+  });
+  const swarmCoverage = createMemo(() =>
+    swarms ? { pending: swarms.pending, knownIds: swarmRunIds } : null,
+  );
   const { ready, siblings, hasSubagentTree, activeTreeEntries, completedEntries, prs, background } =
     createSidebarActivity({
       threadId,
       activity: () => props.activity,
       hasBackgroundWork: () => Boolean(props.thread?.backgroundWork?.count),
-      runsPending: (host) => Boolean(workflows.store()?.pending(host) || swarms?.pending(host)),
+      workflows: workflowCoverage,
+      swarms: swarmCoverage,
       siblings: () => props.sameWorktreeThreads,
       prWatch,
       popoverFrozen,
       stabilizeDynamic,
       resetKey: orderResetKey,
     });
-  const hasWorkflows = createMemo(() => Boolean(workflows.store()?.runsFor(threadId()).length));
   const subscriptions = createMemo(() => props.activity.subscriptions());
   const stopError = createMemo(() => (props.thread ? props.activity.stopError() : null));
 

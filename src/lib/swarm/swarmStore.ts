@@ -9,7 +9,7 @@ import type {
 } from "@ren/protocol/ren/swarm";
 import { createSignal } from "solid-js";
 import { invokeRenRpc } from "../daemon/daemonRpc";
-import { parseHostKey, type HostId } from "../daemon/hostRef";
+import { parseHostKey, type HostId, type HostIdInput } from "../daemon/hostRef";
 import {
   createPluginState,
   createRunsFor,
@@ -60,7 +60,7 @@ export function createSwarmStore(
   threads: () => readonly Thread[] = () => [],
 ) {
   const goalCache = new Map<string, string>();
-  const resolveHostKey = (host: string | null) => host || options.primaryHostId() || "";
+  const resolveHostKey = (host: HostIdInput | null) => host || options.primaryHostId() || "";
   const [gitTarget, setGitTarget] = createSignal<SwarmGitTarget | null>(null);
   const { states, hostState, clientFor, available, pending } = createPluginState(
     options,
@@ -91,22 +91,22 @@ export function createSwarmStore(
     }
     return undefined;
   };
-  const lookup = (host: string | null, runId: string) =>
+  const lookup = (host: HostIdInput | null, runId: string) =>
     hostState(host)?.snapshot?.runs.find((run) => run.id === runId);
-  const client = (host: string | null) => {
+  const client = (host: HostIdInput | null) => {
     const match = clientFor(host);
     if (!match || !available(host)) throw new Error(t("timeline.swarm.unavailable"));
     return match;
   };
-  const stop = async (host: string | null, runId: string) =>
+  const stop = async (host: HostIdInput | null, runId: string) =>
     invokeRenRpc(client(host), plugin, "stop", { runId });
-  const postNote = async (host: string | null, runId: string, body: string) =>
+  const postNote = async (host: HostIdInput | null, runId: string, body: string) =>
     invokeRenRpc(client(host), plugin, "post-note", { runId, body: body.trim() });
-  const getMessages = async (host: string | null, runId: string, cursor: number) =>
+  const getMessages = async (host: HostIdInput | null, runId: string, cursor: number) =>
     invokeRenRpc(client(host), plugin, "get-messages", { runId, cursor, limit: 100 });
-  const cachedGoal = (host: string | null, runId: string) =>
+  const cachedGoal = (host: HostIdInput | null, runId: string) =>
     goalCache.get(goalKey(resolveHostKey(host), runId)) ?? null;
-  const getGoal = async (host: string | null, runId: string): Promise<SwarmGoal> => {
+  const getGoal = async (host: HostIdInput | null, runId: string): Promise<SwarmGoal> => {
     const detail = await invokeRenRpc(client(host), plugin, "get-goal", { runId });
     goalCache.set(goalKey(resolveHostKey(host), runId), detail.goal);
     return detail;

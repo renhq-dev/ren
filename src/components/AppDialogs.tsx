@@ -48,6 +48,7 @@ export default function AppDialogs(props: AppDialogsProps = {}) {
     locationGit,
     peek,
     peekScope,
+    swarmScope,
     threadLookup,
     harnessSubagents,
     attention,
@@ -56,7 +57,6 @@ export default function AppDialogs(props: AppDialogsProps = {}) {
     worktreeSetup,
     worktreeName,
     worktreeHostId,
-    threadScope,
     selectedThread,
     readyThread,
     presentedId,
@@ -369,7 +369,10 @@ export default function AppDialogs(props: AppDialogsProps = {}) {
         env={{
           daemon,
           mobile: layout.isMobile,
-          catalog: (host) => (host === threadScope.hostId() ? threadScope.catalog() : []),
+          catalog: (host) =>
+            host === swarmScope.hostId()
+              ? swarmScope.catalog()
+              : app.pluginFeatures.invokedSubagents.catalogForHost(host),
           peek: peek.peek,
           onContentClick: app.onContentClick,
         }}

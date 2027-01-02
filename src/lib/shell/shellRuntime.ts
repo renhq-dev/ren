@@ -97,6 +97,7 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
     unreadThreadIds,
     threadScope,
     peekScope,
+    swarmScope,
     returnTarget,
     presentedReadyThread,
     presentedThread,
@@ -358,7 +359,7 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
     threadLookup,
     unreadThreadIds,
     primaryCatalog: harnessCatalog.catalog,
-    loadedScopes: [peekScope, threadScope, newThread.hostScope],
+    loadedScopes: [swarmScope, peekScope, threadScope, newThread.hostScope],
     recordReturn: returnTarget.record,
     afterSwitch: stage.afterSwitch,
     closeSettings: () => {

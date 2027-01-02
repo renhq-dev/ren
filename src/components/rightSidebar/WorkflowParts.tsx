@@ -1,11 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import type { HostedWorkflow } from "../../lib/workflows/workflowStore";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import Check from "@lucide/solid/icons/check";
 import ListTree from "@lucide/solid/icons/list-tree";
 import { createMemo, createUniqueId, For, Show, useContext } from "solid-js";
-import { toHostKey } from "../../lib/daemon/hostRef";
+import { relativeHost, toHostKey } from "../../lib/daemon/hostRef";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { t } from "../../lib/i18n/runtime";
@@ -253,9 +254,14 @@ export function WorkflowAction(
   },
 ) {
   const context = useContext(PluginFeaturesContext).workflows;
+  const { primaryHostId } = useContext(HostRuntimeContext);
   const thread = createMemo(() => props.thread);
   const host = createMemo(() => props.run.hostId);
   const run = createMemo(() => props.run);
+  const originHost = createMemo(() => {
+    const origin = run().originServerId;
+    return origin ? relativeHost(origin, primaryHostId()) : host();
+  });
   const key = createMemo(() => toHostKey(host(), run().id));
   const onError = createMemo(() => props.onError);
   const fallbackState = createWorkflowActionState();
@@ -263,6 +269,12 @@ export function WorkflowAction(
   const pending = createMemo(() => state().pending());
   const error = createMemo(() => state().error());
   const blocked = useBlockedAction(host, () => context.store()?.available(host()));
+  const originBlocked = useBlockedAction(originHost, () =>
+    context.store()?.available(originHost()),
+  );
+  const resumeBlocked = createMemo(() =>
+    run().originServerId ? (blocked() ?? originBlocked()) : blocked(),
+  );
   const reportError = (targetState: WorkflowActionState, message: string) => {
     targetState.setError(message);
     onError()?.(message);
@@ -270,15 +282,17 @@ export function WorkflowAction(
   const perform = async () => {
     const store = context.store();
     const currentState = state();
-    if (!store || currentState.pending() || blocked()) return;
+    const status = run().status;
+    const guard = status === "interrupted" ? resumeBlocked() : blocked();
+    if (!store || currentState.pending() || guard) return;
     const owner = thread();
     const id = run().id;
     const hostId = host();
     reportError(currentState, "");
     currentState.setPending(true);
     try {
-      if (run().status === "running") await store.stop(hostId, id);
-      else if (run().status === "interrupted") {
+      if (status === "running") await store.stop(hostId, id);
+      else if (status === "interrupted") {
         const launch = await store.resume(hostId, id);
         context.reveal(owner, toHostKey(hostId, launch.runId));
       }
@@ -337,8 +351,8 @@ export function WorkflowAction(
           <Button
             variant="secondary"
             size="sm"
-            data-tooltip={blocked()}
-            aria-disabled={blocked() || pending() ? "true" : "false"}
+            data-tooltip={resumeBlocked()}
+            aria-disabled={resumeBlocked() || pending() ? "true" : "false"}
             pending={pending()}
             onKeyDown={blockRepeatedEnter}
             onClick={() => void perform()}

@@ -1,4 +1,5 @@
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
@@ -363,4 +364,68 @@ it("checks owning host availability before opening Git from recap actions and ke
       sha: "abcdef012345",
     });
   });
+});
+
+it("keeps a cross-host wake card pending until the peer snapshot arrives and tags the execution host", async () => {
+  stubMatchMedia();
+  const home = fakePluginClient();
+  const peer = fakePluginClient();
+  const wake = {
+    type: "user_message" as const,
+    key: "wake",
+    messageId: wakeMessageId("r"),
+    text: "raw terminal wake",
+  };
+  dispose = render(() => {
+    const store = createSwarmStore({
+      hosts: () => [
+        { serverId: "home", client: home.client },
+        { serverId: "mac", client: peer.client },
+      ],
+      primaryHostId: () => "home",
+    });
+    return (
+      <HostRuntimeContext
+        value={{
+          ...defaultHostRuntime,
+          primaryHostId: () => asHostId("home"),
+          hostLabel: (id) => (id === "mac" ? "Mac Studio" : "Home"),
+        }}
+      >
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: store }}>
+          <TimelineRow item={wake} threadId="owner" hostId={null} />
+        </PluginFeaturesContext>
+      </HostRuntimeContext>
+    );
+  }, document.body);
+  flush();
+  home.push({ runs: [] });
+  flush();
+
+  expect(document.querySelector('[data-timeline-key="wake"] [aria-busy="true"]')).not.toBeNull();
+  expect(document.body.textContent).not.toContain(t("timeline.swarm.unavailable"));
+
+  peer.push({
+    runs: [
+      {
+        id: "r",
+        originAgentId: "owner",
+        originServerId: "home",
+        name: "remote-swarm",
+        worktree: "/remote/tree",
+        branch: "feat/remote",
+        status: "finished",
+        peers: [],
+        signedOffCount: 0,
+        commitCount: 1,
+        recentCommits: [],
+      },
+    ],
+  });
+  flush();
+
+  const wakeBlock = document.querySelector<HTMLElement>('[data-timeline-key="wake"]');
+  expect(wakeBlock?.dataset.hostId).toBe("mac");
+  expect(wakeBlock?.textContent).toContain("remote-swarm");
+  expect(wakeBlock?.querySelector("[data-host-tag]")?.textContent).toBe("Mac Studio");
 });

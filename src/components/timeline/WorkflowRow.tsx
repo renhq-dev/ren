@@ -295,7 +295,12 @@ export default function WorkflowRow(
     ),
   );
   const terminal = createMemo(() => (run()?.status === "running" ? undefined : run()));
-  const pending = createMemo(() => Boolean(ctx.store()?.pending(host())));
+  const pending = createMemo(() => {
+    const store = ctx.store();
+    if (!store) return false;
+    if (props.launch?.serverId) return store.pending(host());
+    return !run() && (store.pending(host()) || store.pending());
+  });
   const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
   const bodyId = createUniqueId();
   const open = () => {

@@ -4,6 +4,7 @@ import type {
   WORKFLOWS_PLUGIN_ID,
 } from "@ren/protocol/ren/workflows";
 import { invokeRenRpc } from "../daemon/daemonRpc";
+import type { HostIdInput } from "../daemon/hostRef";
 import {
   createPluginSnapshots,
   createRunsFor,
@@ -22,12 +23,12 @@ export function createWorkflowStore(options: PluginHosts) {
     plugin,
   );
   const runsFor = createRunsFor<WorkflowRun>(states, options.primaryHostId);
-  const onlineClient = (host: string | null) => {
+  const onlineClient = (host: HostIdInput | null) => {
     const match = clientFor(host);
     if (!match || !available(host)) throw new Error(t("timeline.workflow.unavailable"));
     return match;
   };
-  const result = async (host: string | null, runId: string) => {
+  const result = async (host: HostIdInput | null, runId: string) => {
     const client = onlineClient(host);
     let cursor: number | null = 0;
     while (cursor !== null) {
@@ -42,9 +43,9 @@ export function createWorkflowStore(options: PluginHosts) {
     }
     throw new Error(t("timeline.workflow.unavailable"));
   };
-  const stop = async (host: string | null, runId: string) =>
+  const stop = async (host: HostIdInput | null, runId: string) =>
     invokeRenRpc(onlineClient(host), plugin, "stop", { runId });
-  const resume = async (host: string | null, runId: string) => {
+  const resume = async (host: HostIdInput | null, runId: string) => {
     const execution = onlineClient(host);
     const run = hostState(host)?.snapshot?.runs.find((item) => item.id === runId);
     if (!run?.originServerId) return invokeRenRpc(execution, plugin, "resume", { runId });

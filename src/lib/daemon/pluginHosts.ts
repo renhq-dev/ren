@@ -1,4 +1,4 @@
-import { relativeHost, toHostKey, type HostId } from "./hostRef";
+import { relativeHost, toHostKey, type HostId, type HostIdInput } from "./hostRef";
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { observeHosts } from "./observeHosts";
 import { subscribePlugin, type PluginEvents, type PluginRpcClient } from "./pluginSubscription";
@@ -83,12 +83,16 @@ export function createPluginState<P extends "ren-swarm" | "ren-workflows" | "ren
       });
     },
   );
-  const resolve = (id?: string | null) => id || primaryHostId() || "";
-  const hostState = (id?: string | null) => states().get(resolve(id)) ?? null;
-  const clientFor = (id?: string | null) => hosts().find((h) => h.serverId === resolve(id))?.client;
-  const available = (id?: string | null) =>
+  const resolve = (id?: HostIdInput | null) => id || primaryHostId() || "";
+  const hostState = (id?: HostIdInput | null) => states().get(resolve(id)) ?? null;
+  const clientFor = (id?: HostIdInput | null) =>
+    hosts().find((h) => h.serverId === resolve(id))?.client;
+  const available = (id?: HostIdInput | null) =>
     Boolean(hostState(id)?.available && (connected?.() ?? true) && clientFor(id));
-  const pending = (id: string | null) => Boolean(clientFor(id) && pendingHosts().has(resolve(id)));
+  const pending = (id?: HostIdInput | null) =>
+    id === undefined
+      ? (connected?.() ?? true) && hosts().some((h) => pendingHosts().has(h.serverId))
+      : Boolean(clientFor(id) && pendingHosts().has(resolve(id)));
   return { states, hostState, clientFor, available, pending };
 }
 

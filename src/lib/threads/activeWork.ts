@@ -78,12 +78,16 @@ function isHeartbeatItem(item: Pick<ThreadBackgroundWorkItem, "kind">): boolean 
 const WORKFLOW_KIND = "workflow";
 const WORKFLOW_PREFIX = `daemon:${WORKFLOW_KIND}:`;
 export const workflowWorkItemId = (runId: string) => WORKFLOW_PREFIX + runId;
-export const isWorkflowItem = (item: { id: string }) => item.id.startsWith(WORKFLOW_PREFIX);
+const isWorkflowItem = (item: { id: string }) => item.id.startsWith(WORKFLOW_PREFIX);
+export const workflowWorkRunId = (item: { id: string }) =>
+  isWorkflowItem(item) ? item.id.slice(WORKFLOW_PREFIX.length) : null;
 
 const SWARM_KIND = "swarm";
 const SWARM_PREFIX = `daemon:${SWARM_KIND}:`;
 export const swarmWorkItemId = (runId: string) => SWARM_PREFIX + runId;
-export const isSwarmItem = (item: { id: string }) => item.id.startsWith(SWARM_PREFIX);
+const isSwarmItem = (item: { id: string }) => item.id.startsWith(SWARM_PREFIX);
+export const swarmWorkRunId = (item: { id: string }) =>
+  isSwarmItem(item) ? item.id.slice(SWARM_PREFIX.length) : null;
 
 export function backgroundWorkIconKind(
   item: Pick<ThreadBackgroundWorkItem, "id" | "kind" | "command">,
@@ -290,10 +294,10 @@ function resolveWaitingTarget(
   const [task] = tasks;
   if (awaitedCount === 0 && tasks.length === 1 && task) {
     const name = formatBgWorkLabel(task);
-    if (isSwarmItem(task))
-      return { kind: "swarm", runId: task.id.slice(SWARM_PREFIX.length), name };
-    if (isWorkflowItem(task))
-      return { kind: "workflow", runId: task.id.slice(WORKFLOW_PREFIX.length), name };
+    const swarmRunId = swarmWorkRunId(task);
+    if (swarmRunId !== null) return { kind: "swarm", runId: swarmRunId, name };
+    const workflowRunId = workflowWorkRunId(task);
+    if (workflowRunId !== null) return { kind: "workflow", runId: workflowRunId, name };
   }
   return { kind: "menu" };
 }

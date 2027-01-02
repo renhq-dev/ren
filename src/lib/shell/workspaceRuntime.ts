@@ -162,6 +162,10 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
   });
 
   const peekScope = hostRegistry.select({ hostId: peekHostId, client: peekClient });
+  const swarmScope = hostRegistry.select({
+    hostId: () => swarms.target()?.hostId ?? null,
+    enabled: () => swarms.target() !== null,
+  });
   onSettled(() => {
     window.addEventListener("storage", newThread.handleStorageEvent);
     return () => window.removeEventListener("storage", newThread.handleStorageEvent);
@@ -275,6 +279,8 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
         controls.isTimelineWarm(cachedPage(page).visible, threadId, {
           swarmPending: swarms.pending,
           workflowPending: workflows.pending,
+          swarmKnown: (key, runId) => swarms.runsFor(key).some((run) => run.id === runId),
+          workflowKnown: (key, runId) => workflows.runsFor(key).some((run) => run.id === runId),
           prWatchPending: (hostId) => prWatch().pending(hostId),
         }),
       draftReady,
@@ -431,6 +437,7 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
       harnessSubagents,
       peek,
       peekScope,
+      swarmScope,
       threadLookup,
       locationGit,
       readyThread,
