@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import type { RemoteOrigin, RunFiles } from "@ren/protocol/ren/run-origin";
 import type { RenAgentConfig, RenApi } from "@ren/client";
 import {
   wakeMessageId,
   WorkflowLaunchSchema,
   type WorkflowLaunch,
+  type WorkflowLaunchInputSchema,
   type WorkflowCall,
   type WorkflowRun,
 } from "@ren/protocol/ren/workflows";
@@ -16,12 +18,15 @@ import {
   resolveProvider,
   RunError,
   type AgentRunHost,
+  type RunOwner,
+  runOwner,
+  runParent,
   type Origin,
 } from "../run-host.js";
 import { createWakeRetry } from "../wake-retry.js";
 import { errorText, sliceSafeHead } from "../utils.js";
 import { executeScript, WorkflowScriptError, type Request } from "./runtime.js";
-import { type LaunchInput, parseScript, source, templates } from "./scripts.js";
+import { parseScript, source, templates } from "./scripts.js";
 import { WorkflowStore, type Program, type WorkflowHistoryPruneResult } from "./store.js";
 import { badge, compact, display, finish, stripDisplay } from "./view.js";
 import { bounded, createWorkers, resolveWorker } from "./workers.js";
@@ -92,7 +97,7 @@ export function createService(
       }
       if (!currentRun.resumeRunId) break;
       try {
-        currentRun = store.get(currentRun.resumeRunId, currentRun.originAgentId);
+        currentRun = store.get(currentRun.resumeRunId, runOwner(currentRun));
       } catch {
         break;
       }
@@ -145,7 +150,7 @@ export function createService(
         ? { kind: "result", result: options.historyResult }
         : undefined,
     );
-    host.removeBackgroundWork(key(run));
+    if (!run.originServerId) host.removeBackgroundWork(key(run));
     notify();
     if (!disposed) {
       const protectedWorkers = new Set<string>();
@@ -160,11 +165,11 @@ export function createService(
       );
       for (const id of toArchive) current.archivedWorkers.add(id);
       if (toArchive.length) void archiveThreads(toArchive);
-      void wake(run);
+      if (!run.originServerId) void wake(run);
     }
   }
 
-  function stop(id: string, agentId?: string) {
+  function stop(id: string, agentId?: RunOwner) {
     const run = store.get(id, agentId);
     const current = active.get(run.id);
     if (current) end(current.run, "stopped");
@@ -172,7 +177,8 @@ export function createService(
   }
 
   function stopFor(agentId: string) {
-    for (const { run } of active.values()) if (run.originAgentId === agentId) end(run, "stopped");
+    for (const { run } of active.values())
+      if (!run.originServerId && run.originAgentId === agentId) end(run, "stopped");
   }
 
   async function archiveFor(agentId: string) {
@@ -202,21 +208,32 @@ export function createService(
     return parsed;
   }
 
-  async function launch(agentId: string, input: z.output<typeof LaunchInput>) {
-    const previous = input.resumeRunId ? store.get(input.resumeRunId, agentId) : null;
+  async function prepare(
+    owner: string | RemoteOrigin,
+    input: z.output<typeof WorkflowLaunchInputSchema>,
+    files?: RunFiles,
+  ) {
+    const previous = input.resumeRunId ? store.get(input.resumeRunId, owner) : null;
     if (previous && !["interrupted", "failed", "stopped"].includes(previous.status))
       throw new RunError("NOT_RESUMABLE", previous.status);
     const count = [input.name, input.script, input.scriptPath].filter(Boolean).length;
     if (count > 1 || (!previous && count !== 1))
       throw new Error("Choose one of name, script or scriptPath, or supply resumeRunId");
-    const origin = await host.runOrigin(agentId);
+    const local = typeof owner === "string" ? await host.runOrigin(owner) : undefined;
     const saved = previous ? store.program(previous.id) : null;
-    const workspaceId = saved?.workspaceId ?? origin.workspaceId;
+    const workspaceId = saved?.workspaceId ?? local?.workspaceId;
     if (saved && input.workspaceId && input.workspaceId !== workspaceId)
       throw new RunError("RESUME_MISMATCH", "Workspace changed");
     const targetId = input.workspaceId ?? workspaceId;
     const resolved = targetId ? await resolveWorkspace(host, targetId) : null;
-    const target = { ...origin, ...resolved };
+    const target = local
+      ? { ...local, ...resolved }
+      : resolved && typeof owner !== "string"
+        ? { ...resolved, config: owner.config, denyTools: owner.denyTools }
+        : null;
+    if (!target) throw new Error("Remote launch requires workspaceId");
+    if (previous && files?.length)
+      throw new RunError("RESUME_MISMATCH", "Cannot replace saved files");
     const script = count ? await source(input, target.cwd) : saved?.script;
     if (!script) throw new Error("Missing script");
     const program: Program = {
@@ -231,21 +248,38 @@ export function createService(
     )
       throw new RunError("RESUME_MISMATCH", "Script or arguments changed");
     const parsed = await validateScript(script, target);
-    const { meta } = parsed;
-    if (input.validateOnly) return { ...meta, valid: true };
-    if (disposed || !(await host.isThreadActive(agentId)))
-      throw new Error("Origin thread is inactive");
     const workspaceTitle =
-      resolved && resolved.workspaceId !== origin.workspaceId
+      resolved && resolved.workspaceId !== local?.workspaceId
         ? sliceSafeHead(resolved.name.trim() || basename(resolved.cwd).trim(), 120).trimEnd() ||
           undefined
         : undefined;
+    return { parsed, program, target, previous, workspaceTitle };
+  }
+
+  async function launch(
+    owner: string | RemoteOrigin,
+    input: z.output<typeof WorkflowLaunchInputSchema>,
+    files?: RunFiles,
+  ) {
+    const agentId = typeof owner === "string" ? owner : owner.originAgentId;
+    const { parsed, program, target, previous, workspaceTitle } = await prepare(
+      owner,
+      input,
+      files,
+    );
+    const references = files ?? previous?.files;
+    const { meta } = parsed;
+    if (input.validateOnly) return { ...meta, valid: true as const };
+    if (disposed || (typeof owner === "string" && !(await host.isThreadActive(agentId))))
+      throw new Error("Origin thread is inactive");
     const run: WorkflowRun = {
       ...meta,
       title: input.title ?? previous?.title ?? workspaceTitle,
       phases: meta.phases.map((p) => ({ ...p, status: "pending" })),
       id: randomUUID(),
       originAgentId: agentId,
+      ...(typeof owner === "string" ? {} : { originServerId: owner.originServerId }),
+      ...(references ? { files: references } : {}),
       status: "running",
       startedAt: now(),
       resumeRunId: previous?.id,
@@ -266,16 +300,17 @@ export function createService(
     admit?.();
     store.create(run, program);
     active.set(run.id, { run, controller, resumableSessions, archivedWorkers });
-    host.setBackgroundWork({
-      ...key(run),
-      kind: "monitor",
-      description: run.title ?? run.name,
-      startedAt: run.startedAt,
-      countsAsRunning: true,
-      stop: async () => {
-        stop(run.id);
-      },
-    });
+    if (!run.originServerId)
+      host.setBackgroundWork({
+        ...key(run),
+        kind: "monitor",
+        description: run.title ?? run.name,
+        startedAt: run.startedAt,
+        countsAsRunning: true,
+        stop: async () => {
+          stop(run.id);
+        },
+      });
     notify();
 
     function update() {
@@ -399,7 +434,7 @@ export function createService(
               !!prior,
               sameSchema,
               updateTitle,
-              run.originAgentId,
+              runParent(owner),
             );
         signal.throwIfAborted();
         finishCallSuccess(
@@ -428,7 +463,7 @@ export function createService(
     }
 
     void executeScript(
-      parsed,
+      run.files ? { ...parsed, meta: { ...parsed.meta, files: run.files } } : parsed,
       program.args,
       {
         agent,
@@ -487,13 +522,17 @@ export function createService(
     stopFor,
     archiveFor,
     workerTools: workers.tools,
-    resume: (id: string): Promise<WorkflowLaunch> => {
-      const run = store.get(id);
-      return launch(run.originAgentId, { resumeRunId: run.id }).then((value) =>
-        WorkflowLaunchSchema.parse(value),
-      );
+    resume: (
+      id: string,
+      remote?: { origin: RemoteOrigin; workspaceId: string },
+    ): Promise<WorkflowLaunch> => {
+      const run = store.get(id, remote?.origin);
+      return launch(remote?.origin ?? run.originAgentId, {
+        resumeRunId: run.id,
+        workspaceId: remote?.workspaceId,
+      }).then((value) => WorkflowLaunchSchema.parse(value));
     },
-    status: (id: string, agentId: string) => compact(store.get(id, agentId)),
+    status: (id: string, agentId: RunOwner) => compact(store.get(id, agentId)),
     history: (
       input: {
         runId: string;
@@ -501,7 +540,7 @@ export function createService(
         limit?: number | undefined;
         includePrompts?: boolean | undefined;
       },
-      agentId?: string,
+      agentId?: RunOwner,
     ) =>
       store.history(
         store.get(input.runId, agentId),
@@ -510,7 +549,7 @@ export function createService(
         input.includePrompts,
       ),
     templates: async (agentId: string) => templates((await host.runOrigin(agentId)).cwd),
-    list: (agentId?: string) => store.list(agentId),
+    list: (agentId?: string, serverId?: string) => store.list(agentId, undefined, serverId),
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {

@@ -14,7 +14,7 @@ import {
   type WorkflowRun,
 } from "@ren/protocol/ren/workflows";
 import { finish } from "./view.js";
-import { RunError } from "../run-host.js";
+import { RunError, ownerParams, type RunOwner } from "../run-host.js";
 
 const StoredProgramSchema = z.object({
   script: z.string().optional(),
@@ -82,31 +82,30 @@ export class WorkflowStore {
     });
   }
 
-  list(agentId?: string, filter = "1"): WorkflowRun[] {
+  list(agentId?: string, filter = "1", serverId?: string): WorkflowRun[] {
     return this.sql
       .all(
-        `SELECT snapshot FROM runs WHERE ${filter} AND (? IS NULL OR origin=?) ORDER BY rowid DESC`,
+        `SELECT snapshot FROM runs WHERE ${filter} AND (? IS NULL OR (origin=? AND json_extract(snapshot,'$.originServerId') IS ?)) ORDER BY rowid DESC`,
         agentId ?? null,
         agentId ?? null,
+        serverId ?? null,
       )
       .map((row) => WorkflowRunSchema.parse(JSON.parse(String(row.snapshot))));
   }
 
-  get(id: string, agentId?: string): WorkflowRun {
+  get(id: string, owner?: RunOwner): WorkflowRun {
     const exact = this.sql.get(
-      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)",
+      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?) AND json_extract(snapshot,'$.originServerId') IS ?",
       id,
-      agentId ?? null,
-      agentId ?? null,
+      ...ownerParams(owner),
     );
     if (exact) return WorkflowRunSchema.parse(JSON.parse(String(exact.snapshot)));
     if (id.length >= MIN_PREFIX_LENGTH) {
       const matches = this.sql.all(
-        "SELECT snapshot FROM runs WHERE substr(id,1,length(?))=? AND (? IS NULL OR origin=?) LIMIT 2",
+        "SELECT snapshot FROM runs WHERE substr(id,1,length(?))=? AND (? IS NULL OR origin=?) AND json_extract(snapshot,'$.originServerId') IS ? LIMIT 2",
         id,
         id,
-        agentId ?? null,
-        agentId ?? null,
+        ...ownerParams(owner),
       );
       if (matches.length === 1) {
         const match = matches.at(0);
@@ -149,7 +148,7 @@ export class WorkflowStore {
       this.sql.run(
         "UPDATE runs SET snapshot=?, wake=? WHERE id=?",
         JSON.stringify(run),
-        Number(run.status !== "running"),
+        Number(!run.originServerId && run.status !== "running"),
         run.id,
       );
     });
@@ -193,7 +192,10 @@ export class WorkflowStore {
 
   delete(agentId: string) {
     inTransaction(this.db, () => {
-      this.sql.run("DELETE FROM runs WHERE origin=?", agentId);
+      this.sql.run(
+        "DELETE FROM runs WHERE origin=? AND json_extract(snapshot,'$.originServerId') IS NULL",
+        agentId,
+      );
       this.sql.run(
         "DELETE FROM scripts WHERE NOT EXISTS (SELECT 1 FROM runs WHERE json_extract(runs.program,'$.hash')=scripts.hash)",
       );
@@ -214,7 +216,7 @@ export class WorkflowStore {
     if (limit > 0 && scanLimit > 0) {
       const rows = this.sql.all(
         "SELECT rowid AS row_id, id, origin, json_extract(snapshot,'$.status') AS status " +
-          "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+          "FROM runs WHERE rowid > ? AND json_extract(snapshot,'$.originServerId') IS NULL ORDER BY rowid ASC LIMIT ?",
         afterRowId,
         scanLimit,
       );

@@ -12,6 +12,13 @@ const off = { enabled: false };
 
 function stubHost(): RenHost {
   return {
+    routing: {
+      serverId: "self",
+      renHome: ".",
+      hosts() {
+        throw new Error("unused");
+      },
+    },
     config: () => undefined,
     profiles: () => [],
     runWorkspace: async () => null,

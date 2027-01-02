@@ -9,6 +9,7 @@ import {
   type Dir,
 } from "node:fs";
 import { join, sep } from "node:path";
+import { ownerParams, type RunOwner } from "../run-host.js";
 import {
   checkpointRunDb,
   inTransaction,
@@ -372,7 +373,7 @@ export class SwarmStore {
     });
   }
 
-  list(agentId?: string, filter: "all" | "active" | "pending" = "all") {
+  list(agentId?: string, filter: "all" | "active" | "pending" = "all", serverId?: string) {
     const condition =
       filter === "all"
         ? "1"
@@ -382,11 +383,12 @@ export class SwarmStore {
     return this.sql
       .all(
         `SELECT snapshot FROM runs WHERE ${condition} AND
-      (? IS NULL OR origin=? OR EXISTS (SELECT 1 FROM json_each(snapshot,'$.peers') WHERE json_extract(value,'$.agentId')=?))
+      (? IS NULL OR (origin=? AND json_extract(snapshot,'$.originServerId') IS ?) OR EXISTS (SELECT 1 FROM json_each(snapshot,'$.peers') WHERE json_extract(value,'$.agentId')=?))
       ORDER BY rowid DESC`,
         agentId ?? null,
         agentId ?? null,
-        agentId ?? null,
+        serverId ?? null,
+        serverId ? null : (agentId ?? null),
       )
       .map((row) => SwarmRunSchema.parse(JSON.parse(String(row.snapshot))));
   }
@@ -400,12 +402,11 @@ export class SwarmStore {
       .map((row) => SwarmRunSchema.parse(JSON.parse(String(row.snapshot))));
   }
 
-  get(id: string, origin?: string) {
+  get(id: string, owner?: RunOwner) {
     const row = this.sql.get(
-      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)",
+      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?) AND json_extract(snapshot,'$.originServerId') IS ?",
       id,
-      origin ?? null,
-      origin ?? null,
+      ...ownerParams(owner),
     );
     if (!row) throw new Error("Unknown swarm");
     return SwarmRunSchema.parse(JSON.parse(String(row.snapshot)));
@@ -438,7 +439,7 @@ export class SwarmStore {
       this.sql.run(
         "UPDATE runs SET snapshot=?,wake=? WHERE id=?",
         serializeSnapshot(run),
-        Number(run.status !== "active"),
+        Number(!run.originServerId && run.status !== "active"),
         run.id,
       );
     });
@@ -482,7 +483,10 @@ export class SwarmStore {
   }
 
   delete(origin: string) {
-    const rows = this.sql.all("DELETE FROM runs WHERE origin=? RETURNING id", origin);
+    const rows = this.sql.all(
+      "DELETE FROM runs WHERE origin=? AND json_extract(snapshot,'$.originServerId') IS NULL RETURNING id",
+      origin,
+    );
     const ids = rows.map((row) => String(row.id));
     for (const id of ids) rmSync(join(this.directory, id), { recursive: true, force: true });
     return ids;
@@ -506,7 +510,7 @@ export class SwarmStore {
     if (baseReal && limit > 0 && scanLimit > 0 && entryLimit > 0) {
       const rows = this.sql.all(
         "SELECT rowid AS row_id, id, origin, snapshot, json_extract(snapshot,'$.status') AS status " +
-          "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+          "FROM runs WHERE rowid > ? AND json_extract(snapshot,'$.originServerId') IS NULL ORDER BY rowid ASC LIMIT ?",
         afterRowId,
         scanLimit,
       );

@@ -1,6 +1,6 @@
 ---
 name: ren-swarm
-description: Launch, monitor, or stop a native ren swarm. Use for coupled changes where peers share one local Git worktree, coordinate on a board, claim paths and commit together.
+description: Launch, monitor, or stop a native ren swarm. Use for coupled changes where peers share one shared Git worktree, coordinate on a board, claim paths and commit together.
 user-invocable: true
 ---
 
@@ -10,17 +10,19 @@ Use a swarm when peers need to see each other's edits and make decisions togethe
 
 ## Prepare the workspace and peers
 
-Swarm tools run on the calling daemon only. They take no `serverId`. The coordinator needs tools enabled.
+The coordinator needs tools enabled. Omit `serverId` to run locally. For remote work, choose a connected host with `list_hosts`. Use its `serverId` on `start_swarm`, `swarm_status`, `swarm_summary` and `stop_swarm`, and when discovering profiles, preparing the workspace or contacting peers. Peer board tools run on the execution host. The caller daemon mirrors waiting and attention, reconnects after interruptions and wakes the coordinator with the execution host ID.
 
-1. Prepare one clean local Git worktree on a fresh branch. For a new workspace use `create_workspace({ isolation: "worktree", mode: "branch-off", branchName, baseBranch, worktreeSlug, title, metadata: { parentAgentId } })` with your agent ID as `parentAgentId`. Finish setup and install dependencies before launch. Keep the checkout free for the peers.
+1. Prepare one clean Git worktree on the execution host on a fresh branch. For a new workspace use `create_workspace({ isolation: "worktree", mode: "branch-off", branchName, baseBranch, worktreeSlug, title, metadata: { parentAgentId } })` with your agent ID as `parentAgentId`. Finish setup and install dependencies before launch. Keep the checkout free for the peers.
 2. Verify the branch and starting commit. The daemon refuses detached HEAD and branches named `main`, `master` or `HEAD`. Pass `expectedBranch` to catch a mismatch at launch. The daemon pins the actual branch and checks it again before each commit.
 3. Call `list_profiles` and read each profile's `notes` and usage. Choose 2–8 equal peers with complementary strengths. Pass each selected `profileId` directly. Omitting it inherits the launcher's configuration. Each provider must be ready, have a model and support the peer tools.
 
 ## Launch and wait
 
-Call `start_swarm({ name, goal, workspaceId, expectedBranch, peers })`. Both `workspaceId` and `expectedBranch` are optional. The workspace defaults to the coordinator's. Use a short run `name` (up to 120 characters) and distinct peer names matching `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$`. Names are compared case-insensitively and `user` is reserved. For example, use `peers: [{ name: "ash" }, { name: "elm" }]` to inherit your configuration for both.
+Call `start_swarm({ name, goal, workspaceId, expectedBranch, peers })`. Supply the destination `workspaceId` for remote runs. Local runs default to the coordinator's workspace. The `expectedBranch` check is optional. Use a short run `name` (up to 120 characters) and distinct peer names matching `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$`. Names are compared case-insensitively and `user` is reserved. For example, use `peers: [{ name: "ash" }, { name: "elm" }]` to inherit your configuration for both.
 
-Every peer gets the same `goal` (up to 32,768 characters). Include the user's words and principles verbatim, primary references, verification and delivery limits. Label your own notes separately. Give local paths to any mockups as design direction unless the user locked exact fidelity. Let peers inspect independently and divide the work on the board.
+Agent callers can pass `files` to `start_swarm` with up to 16 absolute paths on the calling host, 50 MiB each and 100 MiB total. Use regular files outside daemon state or in uploads. The launch result lists each uploaded copy in `files` with its `fileName`, destination `path`, `mimeType` and `size`. Peers receive these references alongside the goal.
+
+Every peer gets the same `goal` (up to 32,768 characters). Include the user's words and principles verbatim, primary references, verification and delivery limits. Label your own notes separately. Give execution-host paths to any mockups as design direction unless the user locked exact fidelity. Let peers inspect independently and divide the work on the board.
 
 Save the returned `runId`, `baseCommit`, `branch`, `worktree` and shared `scratch` directory. There is no `list_swarms` tool. Only the launching thread can inspect or stop the run through the swarm tools. An unknown or unowned ID gives `Unknown swarm`.
 
@@ -41,4 +43,4 @@ The following tools belong to active peers. They identify the run from the calli
 
 When every peer signs off, the run becomes `finished`, archives its background peer threads and wakes the active coordinator with the run ID. Read `swarm_summary({ runId })` for elapsed time, peer summaries, commit counts and up to three recent commits. Inspect the full diff from `baseCommit`, check the working tree and verification evidence, and get a fresh review from a contrasting profile outside the swarm before integrating.
 
-Use `stop_swarm({ runId })` to clear claims, cancel active peers and archive peer threads. A `stopped` run also wakes the active coordinator. Stopping leaves commits and edits in place. Check peer activity and reconcile partial work before starting another run. Archiving the coordinator stops its active swarms. Deleting it also removes its run records, board messages, attachments and scratch files. Save needed evidence first.
+Use `stop_swarm({ runId })` to clear claims, cancel active peers and archive peer threads. A `stopped` run also wakes the active coordinator. Stopping leaves commits and edits in place. Check peer activity and reconcile partial work before starting another run. Archiving or deleting the coordinator stops its active swarms, including remote runs after reconnect. Deletion also removes local run records, board messages, attachments and scratch files. Save needed evidence first.

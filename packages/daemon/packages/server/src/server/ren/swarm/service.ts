@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { RemoteOrigin, RunFiles } from "@ren/protocol/ren/run-origin";
 import type { RenApi } from "@ren/client";
 import {
   wakeMessageId,
@@ -13,6 +14,9 @@ import {
   resolveWorkspace,
   resolveProfile,
   type AgentRunHost,
+  type RunOwner,
+  runParent,
+  runOwner,
 } from "../run-host.js";
 import type { SwarmActivityHost } from "./attention.js";
 import { createWakeRetry } from "../wake-retry.js";
@@ -297,7 +301,7 @@ export function createSwarmService(
 
   function changed(run: SwarmRun) {
     if (run.status === "active") {
-      publishWork(run);
+      if (!run.originServerId) publishWork(run);
       syncStaleTimer();
     } else if (active.delete(run.id)) {
       for (const p of run.peers) {
@@ -308,11 +312,11 @@ export function createSwarmService(
       }
       syncStaleTimer();
       board.close(run);
-      host.removeBackgroundWork(key(run));
+      if (!run.originServerId) host.removeBackgroundWork(key(run));
       if (!Array.from(active.values()).some((other) => other.worktree === run.worktree))
         queues.delete(run.worktree);
       if (!disposed) {
-        void wake(run);
+        if (!run.originServerId) void wake(run);
         if (run.status === "finished") void archivePeers(run, true);
       }
     }
@@ -425,8 +429,8 @@ export function createSwarmService(
     changed(run);
   }
 
-  function publishWork(run: SwarmRun) {
-    const attentionReason = run.peers.some((p) => p.activity === "needs_input")
+  function attention(run: SwarmRun) {
+    return run.peers.some((p) => p.activity === "needs_input")
       ? "permission"
       : run.peers.some(
             (p) =>
@@ -436,15 +440,18 @@ export function createSwarmService(
           )
         ? "error"
         : undefined;
+  }
+
+  function publishWork(run: SwarmRun) {
     host.setBackgroundWork({
-      attentionReason,
+      attentionReason: attention(run),
       ...key(run),
       kind: "monitor",
       description: run.name,
       startedAt: run.startedAt,
       countsAsRunning: true,
       stop: async () => {
-        await stop(run.id);
+        await stop(run.id, runOwner(run));
       },
     });
   }
@@ -469,7 +476,7 @@ export function createSwarmService(
     return [result.run, result.peer] as const;
   }
 
-  async function stop(id: string, origin?: string) {
+  async function stop(id: string, origin?: RunOwner) {
     const saved = store.get(id, origin);
     const queue = queues.get(saved.worktree);
     if (!active.has(id) || !queue) return projectRun(saved);
@@ -495,15 +502,18 @@ export function createSwarmService(
   }
 
   async function stopFor(agentId: string) {
-    for (const run of active.values()) if (run.originAgentId === agentId) await stop(run.id);
+    for (const run of active.values())
+      if (!run.originServerId && run.originAgentId === agentId) await stop(run.id, runOwner(run));
   }
 
-  async function start(originAgentId: string, input: SwarmStart) {
+  async function start(owner: string | RemoteOrigin, input: SwarmStart, files?: RunFiles) {
+    const originAgentId = typeof owner === "string" ? owner : owner.originAgentId;
     const names = new Set(input.peers.map((p) => p.name.toLowerCase()));
     if (names.has("user") || names.size !== input.peers.length)
       throw new Error("Choose distinct peer names other than user");
-    const origin = await host.runOrigin(originAgentId);
-    const workspaceId = input.workspaceId ?? origin.workspaceId;
+    const origin = typeof owner === "string" ? await host.runOrigin(originAgentId) : owner;
+    const workspaceId =
+      input.workspaceId ?? ("workspaceId" in origin ? origin.workspaceId : undefined);
     if (!workspaceId || origin.denyTools)
       throw new Error("A local workspace with tools enabled is required");
     const workspace = await resolveWorkspace(host, workspaceId);
@@ -521,7 +531,7 @@ export function createSwarmService(
         };
       }),
     );
-    if (!(await host.isThreadActive(originAgentId)) || disposed)
+    if ((typeof owner === "string" && !(await host.isThreadActive(originAgentId))) || disposed)
       throw new Error("Inactive coordinator");
     const startedAt = now();
     const run: SwarmRun = {
@@ -529,6 +539,8 @@ export function createSwarmService(
       id: randomUUID(),
       name: input.name,
       originAgentId,
+      ...(typeof owner === "string" ? {} : { originServerId: owner.originServerId }),
+      ...(files ? { files } : {}),
       workspaceId,
       startedAt,
       status: "active",
@@ -561,6 +573,7 @@ export function createSwarmService(
         specs.map(async ({ peer, config }) => {
           const prompt = [
             input.goal,
+            ...(files ? [`Uploaded references on this host: ${JSON.stringify(files)}`] : []),
             `You are ${peer.name}, an equal peer with ${peerNames} on shared branch ${run.branch}. Inspect independently and organize on one board. Shared scratch: ${scratch} (also set in $REN_SWARM_SCRATCH).`,
             "Use swarm_read({}) before editing. Share concise findings, check-ins every two minutes, and local attachment paths with swarm_post({ body, attachments }) (body <= 8192 chars; put long reports and artifacts in $REN_SWARM_SCRATCH instead of long chat posts). Use swarm_wait({ timeoutSec }) (1-150s, default 90) when waiting for peers.",
             "Use swarm_claim({ paths, note }) before editing (Git worktree paths only, never $REN_SWARM_SCRATCH; 1-128 paths or a subtree; optional note <= 512 chars) and swarm_release({ paths }) when finished. Commit only via swarm_commit({ paths, message }) with explicit individual file paths (never directories; message <= 8192 chars). Never reset, discard others' edits or push.",
@@ -568,7 +581,7 @@ export function createSwarmService(
           ].join("\n\n");
           const handle = await agents.create({
             agentId: peer.agentId,
-            parent: originAgentId,
+            parent: runParent(owner),
             title: peer.name,
             config,
             env: { REN_SWARM_SCRATCH: scratch },
@@ -587,7 +600,7 @@ export function createSwarmService(
         (result): result is PromiseRejectedResult => result.status === "rejected",
       );
       if (failed) {
-        if (active.has(run.id) && !isDisposed()) await stop(run.id);
+        if (active.has(run.id) && !isDisposed()) await stop(run.id, runOwner(run));
         else {
           await Promise.allSettled(
             results
@@ -615,7 +628,7 @@ export function createSwarmService(
       return { ...projectRun(run), runId: run.id, scratch };
     } catch (error) {
       for (const p of run.peers) launching.delete(p.agentId);
-      if (active.has(run.id) && !isDisposed()) await stop(run.id);
+      if (active.has(run.id) && !isDisposed()) await stop(run.id, runOwner(run));
       throw error;
     }
   }
@@ -627,6 +640,7 @@ export function createSwarmService(
     if (!live) return { ...base, worktreeAvailable };
     return {
       ...live,
+      ...(live.originServerId ? { attentionReason: attention(live) } : {}),
       worktreeAvailable,
       peers: live.peers.map((p) => {
         if (p.status !== "active") return { ...p };
@@ -664,8 +678,8 @@ export function createSwarmService(
     board,
     peer,
     isPeer: (id: string) => !!binding(id),
-    status: (id: string, origin: string) => projectRun(store.get(id, origin)),
-    summary(id: string, origin: string) {
+    status: (id: string, origin: RunOwner) => projectRun(store.get(id, origin)),
+    summary(id: string, origin: RunOwner) {
       const run = projectRun(store.get(id, origin));
       return {
         ...run,
@@ -682,21 +696,26 @@ export function createSwarmService(
       const [run] = peer(agentId);
       return queueFor(run)(async () => board.done(...peer(agentId), summary));
     },
-    note: (id: string, body: string) => board.note(current(id), body),
+    note(id: string, body: string, owner?: RunOwner) {
+      store.get(id, owner);
+      return board.note(current(id), body);
+    },
     messages({
       runId,
+      owner,
       cursor,
       limit,
     }: {
       runId: string;
+      owner?: RunOwner | undefined;
       cursor?: number | undefined;
       limit?: number | undefined;
     }) {
-      store.get(runId);
+      store.get(runId, owner);
       return store.messages(runId, cursor, limit);
     },
-    goal(id: string) {
-      const saved = store.get(id);
+    goal(id: string, owner?: RunOwner) {
+      const saved = store.get(id, owner);
       const prev = broadcastWorktreeStates.get(saved.id);
       const projected = projectRun(saved);
       if (prev !== undefined && prev !== projected.worktreeAvailable) {
@@ -708,7 +727,8 @@ export function createSwarmService(
       };
     },
     workspaceChanged,
-    list: (agentId?: string) => store.list(agentId).map(projectRun),
+    list: (agentId?: string, serverId?: string) =>
+      store.list(agentId, undefined, serverId).map(projectRun),
     subscribe(
       listener: (event: SwarmChangeEvent) => void,
       initialRuns?: readonly ProjectedSwarmRun[],
@@ -761,7 +781,8 @@ export function createSwarmService(
       retries.dispose();
       await Promise.all(Array.from(queues.values(), (queue) => queue(async () => {})));
       board.dispose();
-      for (const run of active.values()) host.removeBackgroundWork(key(run));
+      for (const run of active.values())
+        if (!run.originServerId) host.removeBackgroundWork(key(run));
       store.close();
     },
   };

@@ -9,7 +9,7 @@ ren is a remote daemon that manages coding agents and terminals. Control it thro
 
 Call `list_hosts` to discover the calling daemon (`self`) and its registered destinations (`hosts`). Use a destination's `serverId` for tool calls; labels are display names.
 
-`create_workspace`, `list_workspaces`, `inspect_workspace`, `update_workspace`, `archive_workspace`, `create_agent`, `archive_agent`, `cancel_agent`, `send_agent_prompt`, `subscribe_agent`, `unsubscribe_agent`, `get_agent_status`, `get_agent_activity`, `list_agents`, `list_profiles`, `list_providers`, `list_models` and `inspect_provider` accept `serverId`. Omit it for the calling daemon. Other MCP tools operate on the calling daemon.
+`create_workspace`, `list_workspaces`, `inspect_workspace`, `update_workspace`, `archive_workspace`, `create_agent`, `archive_agent`, `cancel_agent`, `send_agent_prompt`, `subscribe_agent`, `unsubscribe_agent`, `get_agent_status`, `get_agent_activity`, `list_agents`, `list_profiles`, `list_providers`, `list_models`, `inspect_provider`, `run_workflow`, `workflow_status`, `workflow_history`, `list_workflows`, `stop_workflow`, `start_swarm`, `swarm_status`, `swarm_summary` and `stop_swarm` accept `serverId`. Omit it for the calling daemon. Other MCP tools operate on the calling daemon.
 
 Keep an agent's `{ serverId, agentId }` together. For example, call `send_agent_prompt` with:
 
@@ -17,7 +17,7 @@ Keep an agent's `{ serverId, agentId }` together. For example, call `send_agent_
 { "serverId": "srv_build", "agentId": "agent_123", "prompt": "Continue" }
 ```
 
-Both `create_agent` and `send_agent_prompt` accept `files`, an array of up to 16 absolute paths on the **calling host**, even with `serverId`. Each must be a regular file of at most 50 MiB. For example, pass `"files": ["/tmp/spec.md", "/tmp/shot.png"]` alongside the prompt. The destination saves a copy of each file. The recipient sees raster images as images and gets a destination-local path to read for other files.
+Agent callers can use `create_agent`, `send_agent_prompt`, `run_workflow` and `start_swarm` with `files`, an array of up to 16 absolute paths on the **calling host**, even with `serverId`. Use regular files up to 50 MiB each and 100 MiB total. Daemon state outside uploads is off limits. For example, pass `"files": ["/tmp/spec.md", "/tmp/shot.png"]` alongside the prompt. The destination saves a copy of each file. Agent prompts show raster images inline. Run launches return destination paths in `files`. Workflow scripts receive `meta.files` and swarm peers see the references with the goal.
 
 Other remote paths and workspace IDs belong to the destination. `list_agents` searches the whole target host unless you pass `cwd` or `workspaceId`.
 
@@ -62,7 +62,7 @@ Agent-scoped `create_agent` defaults `subscribe` to `true` when attached (`detac
 
 ### Agent delegation
 
-Use **ren-workflow** for scripted or saved multi-step builds and reviews on the calling host, **ren-swarm** for peers coordinating changes in one local worktree, **ren-delegate** for interactive single-agent delegation, remote-host builds, or detached handoffs, and **ren-panel** for read-only consults, remote reviews, and ad-hoc panels.
+Use **ren-workflow** for scripted or saved multi-step builds and reviews, **ren-swarm** for peers coordinating changes in one shared worktree, **ren-delegate** for interactive single-agent delegation, remote-host builds, or detached handoffs, and **ren-panel** for read-only consults, remote reviews, and ad-hoc panels.
 
 - Create a managed child from its intended ren parent using agent-scoped `create_agent`. Use `workspaceId` to place the child in another workspace. If a provider-native child cannot confirm its ren caller scope, have the intended parent make the call.
 - Before delegating with the CLI, verify that `REN_DAEMON_AGENT_ID` identifies the intended parent on the target daemon. If the ID is missing or differs, have the intended parent make an agent-scoped call. User-initiated top-level launches can run without a caller.
@@ -106,13 +106,13 @@ Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look f
 
 ## Workflows
 
-Workflow tools run on the calling daemon only. Call `list_workflows({ includeTemplates: true })` for runs and templates. Check a template with `run_workflow({ name, title, args, validateOnly: true })` (set a short `title` to distinguish parallel runs in the sidebar and waiting menu). Omit `validateOnly` to launch and save the returned `runId`. A terminal message wakes the launching thread.
+For a remote workflow, pass the same `serverId` on every call and a destination `workspaceId` for launch, validation, resume or template discovery. Only the launching thread can inspect remote runs. Call `list_workflows({ includeTemplates: true })` for runs and templates. Check a template with `run_workflow({ name, title, args, validateOnly: true })` (set a short `title` to distinguish parallel runs in the sidebar and waiting menu). Omit `validateOnly` to launch and save the returned `runId`. A terminal message wakes the launching thread.
 
 From that thread use `workflow_status({ runId })` for progress and results, `workflow_history({ runId })` for logs and omitted results, and `stop_workflow({ runId })` to cancel. Use **ren-workflow** to write or debug QuickJS scripts and recover interrupted runs.
 
 ## Swarms
 
-Use **ren-swarm** when 2–8 equal peers need to coordinate on one Git branch on the calling daemon. Prepare a fresh worktree with dependencies ready. Call `start_swarm({ name, goal, workspaceId, expectedBranch, peers })` with one shared goal and a `name` and optional `profileId` per peer. Save the returned `runId`. There is no `list_swarms` tool.
+Use **ren-swarm** when 2–8 equal peers need to coordinate on one Git branch. Remote launches require the destination `workspaceId`. Pass its `serverId` to all four coordinator tools. Prepare a fresh worktree with dependencies ready. Call `start_swarm({ name, goal, workspaceId, expectedBranch, peers })` with one shared goal and a `name` and optional `profileId` per peer. Save the returned `runId`. There is no `list_swarms` tool.
 
 Only the launching thread can call `swarm_status({ runId })` for progress, `swarm_summary({ runId })` for results or `stop_swarm({ runId })` to cancel. A terminal message wakes that thread when all peers sign off or the swarm stops.
 

@@ -591,11 +591,17 @@ async function assembleRenDaemon({
       for (const listener of workspaceBackingListeners) listener(workspaceId);
     }
   };
+  const serverId = getOrCreateServerId(config.renHome, { logger });
+  const toolHosts = () => {
+    if (!wsServer) throw new Error("Daemon is not accepting host operations");
+    return wsServer.toolHosts(OWNER_PERMISSIONS);
+  };
   const renFeatures: RenFeatures | null =
     dependencies.renFeatures === false
       ? null
       : createRenFeatures(
           createRenHost({
+            routing: { serverId, renHome: config.renHome, hosts: toolHosts },
             agentManager: () => agentManager,
             agentStorage: () => agentStorage,
             workspaceRegistry: () => workspaceRegistry,
@@ -654,7 +660,6 @@ async function assembleRenDaemon({
     },
   });
 
-  const serverId = getOrCreateServerId(config.renHome, { logger });
   const managedProcesses = createBootstrapManagedProcessRegistry(config, logger);
   // Reconcile the helper-process ledger in the background so it never blocks the
   // daemon from coming up; terminating a live leftover can take a few seconds.
@@ -1412,10 +1417,7 @@ async function assembleRenDaemon({
         if (!wsServer) throw new Error("Daemon is not accepting agent messages");
         return wsServer.agentMessages;
       },
-      hosts: () => {
-        if (!wsServer) throw new Error("Daemon is not accepting host operations");
-        return wsServer.toolHosts(OWNER_PERMISSIONS);
-      },
+      hosts: toolHosts,
     }),
   });
 
@@ -1546,10 +1548,7 @@ async function assembleRenDaemon({
       return wsServer.agentMessages;
     },
     serverId,
-    hosts: () => {
-      if (!wsServer) throw new Error("Daemon is not accepting host operations");
-      return wsServer.toolHosts(OWNER_PERMISSIONS);
-    },
+    hosts: toolHosts,
     agentManager,
     agentStorage,
     terminalManager,

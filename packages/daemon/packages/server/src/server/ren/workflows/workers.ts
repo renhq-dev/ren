@@ -194,7 +194,7 @@ export function createWorkers() {
     followUp = false,
     sameSchema = false,
     updateTitle = false,
-    parent?: string,
+    parent?: string | { agentId: string; serverId: string },
   ) {
     signal.throwIfAborted();
     if (active.has(agentId)) throw new RunError("SESSION_BUSY", agentId);

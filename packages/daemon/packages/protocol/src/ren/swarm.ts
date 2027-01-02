@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RunFilesSchema } from "./run-origin.js";
 
 export const SWARM_PLUGIN_ID = "ren-swarm";
 export const SWARM_WAIT_DEFAULT_TIMEOUT_SEC = 90;
@@ -109,8 +110,11 @@ export const SwarmClaimEntrySchema = z.object({
 export const SwarmRunSchema = z.object({
   id: Id,
   originAgentId: Id,
+  originServerId: Id.optional(),
+  files: RunFilesSchema.optional(),
   workspaceId: Id,
   worktree: z.string(),
+  attentionReason: z.enum(["permission", "error"]).optional(),
   worktreeAvailable: z.boolean().optional(),
   branch: z.string(),
   baseCommit: z.string(),
@@ -125,7 +129,11 @@ export const SwarmRunSchema = z.object({
   commitCount: Count,
   recentCommits: z.array(SwarmCommitSchema),
 });
-export const SwarmFilterSchema = z.object({ agentId: Id.optional() });
+export const SwarmFilterSchema = z.object({
+  agentId: Id.optional(),
+  originServerId: Id.optional(),
+  runId: Id.optional(),
+});
 export const SwarmSnapshotSchema = z.object({ runs: z.array(SwarmRunSchema) });
 export const SwarmRunUpsertEventSchema = z.object({
   type: z.literal("upsert"),

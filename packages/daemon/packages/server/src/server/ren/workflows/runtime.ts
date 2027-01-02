@@ -1,6 +1,7 @@
 import type { SandboxEvent } from "./sandbox.js";
 import { Worker } from "node:worker_threads";
 import { isRecord } from "@ren/protocol/ren/records";
+import type { RunFiles } from "@ren/protocol/ren/run-origin";
 import type { WorkflowMeta } from "@ren/protocol/ren/workflows";
 import { errorText } from "../utils.js";
 import { RunError } from "../run-host.js";
@@ -39,7 +40,7 @@ export interface RuntimeHost {
 }
 
 export async function executeScript(
-  script: { body: string; meta: WorkflowMeta },
+  script: { body: string; meta: WorkflowMeta & { files?: RunFiles } },
   args: unknown,
   host: RuntimeHost,
   signal: AbortSignal,

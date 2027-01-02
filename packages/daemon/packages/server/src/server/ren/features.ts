@@ -36,9 +36,9 @@ import type { WorkflowHistoryPruneResult } from "./workflows/store.js";
 import type { SwarmActivityHost } from "./swarm/attention.js";
 import { createSwarm } from "./swarm/contribute.js";
 import { createWorkflows } from "./workflows/contribute.js";
-import type { AgentSelectionHost } from "./run-host.js";
+import type { RoutedHost } from "./remote-runs.js";
 
-export interface RenHost extends PrWatchHost, SkillsHost, AgentSelectionHost, SwarmActivityHost {
+export interface RenHost extends PrWatchHost, SkillsHost, RoutedHost, SwarmActivityHost {
   config(): RenConfig | undefined;
   isBackground(threadId: string): boolean;
   renameThread(threadId: string, title: string): Promise<void>;

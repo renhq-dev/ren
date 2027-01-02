@@ -1,6 +1,7 @@
 import { z } from "zod";
 import * as hostUpdate from "./host-update.js";
 import * as swarm from "./swarm.js";
+import { RemoteOriginSchema, RemoteOwnerSchema, RunFilesSchema } from "./run-origin.js";
 import * as workflows from "./workflows.js";
 import * as prWatch from "./pr-watch-schemas.js";
 import * as autoModel from "./auto-model-schemas.js";
@@ -35,6 +36,10 @@ type RpcPluginId =
   | typeof SIDEBAR_PLUGIN_ID
   | typeof CREDENTIALS_PLUGIN_ID;
 
+const remoteLaunch = { origin: RemoteOriginSchema, files: RunFilesSchema.optional() };
+const owner = { owner: RemoteOwnerSchema.optional() };
+const workspaceId = z.string().trim().min(1).max(256);
+
 export const REN_PLUGIN_RPC_SCHEMAS = {
   "ren-host-update": {
     status: { input: EmptyRpcInputSchema, output: hostUpdate.HostUpdateStatusSchema },
@@ -53,16 +58,64 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
     },
   },
   "ren-swarm": {
-    stop: { input: swarm.SwarmRunInputSchema, output: swarm.SwarmRunSchema },
-    "post-note": { input: swarm.SwarmNoteSchema, output: swarm.SwarmMessageSchema },
-    "get-messages": { input: swarm.SwarmMessagesInputSchema, output: swarm.SwarmMessagesSchema },
-    "get-goal": { input: swarm.SwarmRunInputSchema, output: swarm.SwarmGoalSchema },
+    start: {
+      input: z.strictObject({
+        ...remoteLaunch,
+        input: swarm.SwarmStartSchema.extend({ workspaceId }),
+      }),
+      output: swarm.SwarmRunSchema.extend({ runId: z.string(), scratch: z.string() }),
+    },
+    status: {
+      input: swarm.SwarmRunInputSchema.extend({ owner: RemoteOwnerSchema }),
+      output: swarm.SwarmRunSchema,
+    },
+    summary: {
+      input: swarm.SwarmRunInputSchema.extend({ owner: RemoteOwnerSchema }),
+      output: swarm.SwarmRunSchema.extend({ elapsedSec: z.number() }),
+    },
+    stop: { input: swarm.SwarmRunInputSchema.extend(owner), output: swarm.SwarmRunSchema },
+    "post-note": { input: swarm.SwarmNoteSchema.extend(owner), output: swarm.SwarmMessageSchema },
+    "get-messages": {
+      input: swarm.SwarmMessagesInputSchema.extend(owner),
+      output: swarm.SwarmMessagesSchema,
+    },
+    "get-goal": { input: swarm.SwarmRunInputSchema.extend(owner), output: swarm.SwarmGoalSchema },
   },
   "ren-workflows": {
-    stop: { input: workflows.WorkflowRunInputSchema, output: workflows.WorkflowRunSchema },
-    resume: { input: workflows.WorkflowRunInputSchema, output: workflows.WorkflowLaunchSchema },
+    launch: {
+      input: z.strictObject({
+        ...remoteLaunch,
+        input: workflows.WorkflowLaunchInputSchema.extend({ workspaceId }),
+      }),
+      output: z.union([
+        workflows.WorkflowLaunchSchema,
+        workflows.WorkflowMetaSchema.extend({ valid: z.literal(true) }),
+      ]),
+    },
+    status: {
+      input: workflows.WorkflowRunInputSchema.extend({ owner: RemoteOwnerSchema }),
+      output: workflows.WorkflowRunSchema,
+    },
+    list: {
+      input: z.strictObject({
+        owner: RemoteOwnerSchema,
+        includeTemplates: z.boolean().optional(),
+        workspaceId: workspaceId.optional(),
+      }),
+      output: workflows.WorkflowListSchema,
+    },
+    stop: {
+      input: workflows.WorkflowRunInputSchema.extend(owner),
+      output: workflows.WorkflowRunSchema,
+    },
+    resume: {
+      input: workflows.WorkflowRunInputSchema.extend({
+        remote: z.strictObject({ origin: RemoteOriginSchema, workspaceId }).optional(),
+      }),
+      output: workflows.WorkflowLaunchSchema,
+    },
     "get-history": {
-      input: workflows.WorkflowHistoryInputSchema,
+      input: workflows.WorkflowHistoryInputSchema.extend(owner),
       output: workflows.WorkflowHistorySchema,
     },
     "list-templates": {

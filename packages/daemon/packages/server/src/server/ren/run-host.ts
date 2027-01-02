@@ -1,3 +1,4 @@
+import type { RemoteOwner } from "@ren/protocol/ren/run-origin";
 import type { RenAgentConfig } from "@ren/client";
 import type { AgentProfile } from "@ren/protocol/agent-profile";
 import type { ProviderSnapshotEntry } from "@ren/protocol/agent-types";
@@ -86,4 +87,25 @@ export async function resolveAgentSelection(
     systemPrompt: selected.systemPrompt,
   };
   return { entry, model, config };
+}
+
+export type RunOwner = string | RemoteOwner;
+
+export function ownerParams(owner?: RunOwner) {
+  const id = typeof owner === "string" ? owner : (owner?.originAgentId ?? null);
+  return [id, id, typeof owner === "object" ? owner.originServerId : null] as const;
+}
+
+export function runOwner(run: {
+  originAgentId: string;
+  originServerId?: string | undefined;
+}): RunOwner {
+  const { originAgentId, originServerId } = run;
+  return originServerId ? { originAgentId, originServerId } : originAgentId;
+}
+
+export function runParent(owner: RunOwner) {
+  return typeof owner === "string"
+    ? owner
+    : { agentId: owner.originAgentId, serverId: owner.originServerId };
 }

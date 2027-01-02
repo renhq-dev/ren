@@ -10,6 +10,7 @@ import type { RenHost } from "./features.js";
 import type { WorkspaceRegistry } from "../workspace-registry.js";
 
 export function createRenHost(input: {
+  routing: RenHost["routing"];
   agentManager: () => AgentManager;
   agentStorage: () => AgentStorage;
   workspaceRegistry?: () => Pick<WorkspaceRegistry, "get" | "remove"> | null | undefined;
@@ -38,6 +39,7 @@ export function createRenHost(input: {
   };
   return {
     ...swarmActivityHost(input),
+    routing: input.routing,
     ...(input.onWorkspaceBackingChanged
       ? { onWorkspaceBackingChanged: input.onWorkspaceBackingChanged }
       : {}),

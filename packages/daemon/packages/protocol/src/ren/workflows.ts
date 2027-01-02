@@ -1,9 +1,21 @@
 import { z } from "zod";
+import { RunFilesSchema } from "./run-origin.js";
 
 export const WORKFLOWS_PLUGIN_ID = "ren-workflows";
 
 const Title = z.string().trim().min(1).max(120);
 const Id = z.string().min(1).max(256);
+export const WorkflowLaunchInputSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  workspaceId: z.string().trim().min(1).max(256).optional(),
+  name: z.string().min(1).optional(),
+  script: z.string().min(1).optional(),
+  scriptPath: z.string().min(1).optional(),
+  args: z.unknown().optional(),
+  resumeRunId: z.string().min(1).optional(),
+  validateOnly: z.boolean().optional(),
+});
+
 export const WorkflowMetaSchema = z.object({
   name: Title,
   description: z.string().max(600),
@@ -75,6 +87,8 @@ const WorkflowProgress = WorkflowMetaSchema.extend({
   phases: z.array(WorkflowPhaseSchema),
   startedAt: z.string(),
   originAgentId: Id,
+  originServerId: Id.optional(),
+  files: RunFilesSchema.optional(),
   completedCalls: z.number().int().nonnegative(),
   totalCalls: z.number().int().nonnegative(),
 });
@@ -89,11 +103,29 @@ export const WorkflowRunSchema = WorkflowProgress.extend({
   result: z.unknown().optional(),
   resultOmitted: z.boolean().optional(),
 });
-export const WorkflowFilterSchema = z.object({ agentId: Id.optional() });
+export const WorkflowFilterSchema = z.object({
+  agentId: Id.optional(),
+  originServerId: Id.optional(),
+  runId: Id.optional(),
+});
 export const WorkflowSnapshotSchema = z.object({ runs: z.array(WorkflowRunSchema) });
 export const WorkflowTemplateSchema = WorkflowMetaSchema.extend({
   scriptPath: z.string(),
   scope: z.enum(["repo", "user"]),
+});
+export const WorkflowListSchema = z.object({
+  runs: z.array(
+    WorkflowRunSchema.pick({
+      id: true,
+      name: true,
+      title: true,
+      status: true,
+      startedAt: true,
+      finishedAt: true,
+      phase: true,
+    }),
+  ),
+  templates: z.array(WorkflowTemplateSchema).optional(),
 });
 export const WorkflowRunInputSchema = z.object({ runId: Id });
 export const WorkflowHistoryInputSchema = WorkflowRunInputSchema.extend({
