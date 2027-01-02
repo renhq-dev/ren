@@ -59,6 +59,11 @@ interface SwarmSubtreeResume {
   sub: "scratch" | "attachments";
   relDirs: string[];
   hadRemoval: boolean;
+  hadFailure: boolean;
+}
+
+function isNotFoundError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
 
 function closeDirQuietly(dir: Dir): void {
@@ -69,21 +74,21 @@ function closeDirQuietly(dir: Dir): void {
   }
 }
 
-function tryRemoveEmptyDir(dirPath: string): boolean {
+function tryRemoveEmptyDir(dirPath: string): "removed" | "missing" | "failed" {
   try {
     rmdirSync(dirPath);
-    return true;
-  } catch {
-    return false;
+    return "removed";
+  } catch (error) {
+    return isNotFoundError(error) ? "missing" : "failed";
   }
 }
 
-function tryUnlinkEntry(targetPath: string): boolean {
+function tryUnlinkEntry(targetPath: string): "removed" | "missing" | "failed" {
   try {
     unlinkSync(targetPath);
-    return true;
-  } catch {
-    return false;
+    return "removed";
+  } catch (error) {
+    return isNotFoundError(error) ? "missing" : "failed";
   }
 }
 
@@ -100,9 +105,14 @@ function stepDirectoryPrune(
   let dir: Dir;
   try {
     dir = opendirSync(currentDir);
-  } catch {
+  } catch (error) {
     budget.remaining -= 1;
-    return { removedEntries: 0, descended: false, reachedEnd: true, hadUnremovable: true };
+    return {
+      removedEntries: 0,
+      descended: false,
+      reachedEnd: true,
+      hadUnremovable: !isNotFoundError(error),
+    };
   }
 
   let removedEntries = 0;
@@ -122,16 +132,20 @@ function stepDirectoryPrune(
       budget.remaining -= 1;
       if (!childStat) continue;
       if (childStat.isSymbolicLink() || !childStat.isDirectory()) {
-        if (tryUnlinkEntry(childPath)) removedEntries += 1;
-        else hadUnremovable = true;
+        const outcome = tryUnlinkEntry(childPath);
+        if (outcome === "removed") removedEntries += 1;
+        else if (outcome === "failed") {
+          hadUnremovable = true;
+          break;
+        }
       } else {
         relDirs.push(dirent.name);
         descended = true;
         break;
       }
     }
-  } catch {
-    hadUnremovable = true;
+  } catch (error) {
+    if (!isNotFoundError(error)) hadUnremovable = true;
     reachedEnd = true;
   } finally {
     closeDirQuietly(dir);
@@ -146,7 +160,14 @@ function pruneSubtreeBounded(
   relDirs: string[],
   budget: { remaining: number },
 ): { removedEntries: number; complete: boolean; existed: boolean; failed: boolean } {
-  const rootStat = lstatSync(subRoot, { throwIfNoEntry: false });
+  let rootStat;
+  try {
+    rootStat = lstatSync(subRoot, { throwIfNoEntry: false });
+  } catch {
+    budget.remaining -= 1;
+    relDirs.length = 0;
+    return { removedEntries: 0, complete: true, existed: false, failed: true };
+  }
   if (!rootStat) {
     relDirs.length = 0;
     return { removedEntries: 0, complete: true, existed: false, failed: false };
@@ -157,12 +178,12 @@ function pruneSubtreeBounded(
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     budget.remaining -= 1;
     relDirs.length = 0;
-    const removed = tryUnlinkEntry(subRoot);
+    const outcome = tryUnlinkEntry(subRoot);
     return {
-      removedEntries: removed ? 1 : 0,
+      removedEntries: outcome === "removed" ? 1 : 0,
       complete: true,
-      existed: removed,
-      failed: !removed,
+      existed: outcome === "removed",
+      failed: outcome === "failed",
     };
   }
   if (!isContainedDir(baseReal, subRoot)) {
@@ -183,20 +204,26 @@ function pruneSubtreeBounded(
     const step = stepDirectoryPrune(currentDir, relDirs, budget);
     removedEntries += step.removedEntries;
 
-    if (step.descended) continue;
-    if (!step.reachedEnd) {
-      return { removedEntries, complete: false, existed: true, failed: false };
-    }
     if (step.hadUnremovable) {
       relDirs.length = 0;
       return { removedEntries, complete: true, existed: false, failed: true };
     }
+    if (step.descended) continue;
+    if (!step.reachedEnd) {
+      return { removedEntries, complete: false, existed: true, failed: false };
+    }
 
     budget.remaining -= 1;
-    if (tryRemoveEmptyDir(currentDir)) {
-      removedEntries += 1;
+    const dirOutcome = tryRemoveEmptyDir(currentDir);
+    if (dirOutcome !== "failed") {
+      if (dirOutcome === "removed") removedEntries += 1;
       if (relDirs.length === 0) {
-        return { removedEntries, complete: true, existed: true, failed: false };
+        return {
+          removedEntries,
+          complete: true,
+          existed: dirOutcome === "removed" || removedEntries > 0,
+          failed: false,
+        };
       }
       relDirs.pop();
     } else {
@@ -235,7 +262,7 @@ function pruneRunSubtrees(
   let removedPaths = 0;
   let removedEntries = 0;
   let hadRemoval = resuming?.hadRemoval ?? false;
-  let hadFailure = false;
+  let hadFailure = resuming?.hadFailure ?? false;
 
   for (const sub of subs) {
     const target = join(runDir, sub);
@@ -257,7 +284,7 @@ function pruneRunSubtrees(
         removedEntries,
         hadRemoval,
         hadFailure,
-        nextResume: { runId, sub, relDirs, hadRemoval },
+        nextResume: { runId, sub, relDirs, hadRemoval, hadFailure },
       };
     }
   }

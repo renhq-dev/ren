@@ -93,6 +93,7 @@ function makeAgentRecord(input: {
   archivedAt: string | null;
   updatedAt?: string;
   cwd?: string;
+  title?: string;
 }): StoredAgentRecord {
   const ts = "2026-12-01T00:00:00.000Z";
   return {
@@ -102,7 +103,7 @@ function makeAgentRecord(input: {
     workspaceId: "wks_test",
     createdAt: ts,
     updatedAt: input.updatedAt ?? ts,
-    title: input.id,
+    title: input.title ?? input.id,
     labels: {},
     metadata: {},
     lastStatus: "idle",
@@ -663,6 +664,136 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       expect(secondSweep.done).toBe(true);
       expect(secondSweep.prunedRuns).toBe(1);
       expect(existsSync(path.join(dir, "swarms", "blocked-run"))).toBe(false);
+    },
+  );
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "does not starve later runs when a blocked directory has at least entryLimit unremovable files and preserves failure accounting across attachment continuations",
+    async () => {
+      const dir = await makeTempDir("ren-state-gc-swarm-eacces-budget-");
+      const store = new SwarmStore(path.join(dir, "swarms"));
+      openStores.push(store);
+
+      const makeFinished = (id: string) => ({
+        id,
+        name: `swarm-${id}`,
+        originAgentId: "origin-aged",
+        workspaceId: "wks_1",
+        worktree: "/tmp/wt",
+        branch: "main",
+        baseCommit: "0".repeat(40),
+        startedAt: "2026-12-01T00:00:00.000Z",
+        finishedAt: "2026-12-01T00:10:00.000Z",
+        status: "finished" as const,
+        claims: [],
+        signedOffCount: 1,
+        messageCount: 0,
+        commitCount: 0,
+        recentCommits: [],
+        peers: [],
+      });
+
+      store.create(makeFinished("blocked-many"), "blocked many goal");
+      const blockedSubDir = path.join(dir, "swarms", "blocked-many", "scratch", "sub");
+      mkdirSync(blockedSubDir, { recursive: true });
+      for (let i = 0; i < 500; i += 1) {
+        writeFileSync(path.join(blockedSubDir, `locked-${i}.txt`), "locked");
+      }
+
+      store.create(makeFinished("removable-after-many"), "removable goal");
+      writeFileSync(path.join(dir, "swarms", "removable-after-many", "scratch", "ok.txt"), "ok");
+      writeFileSync(
+        path.join(dir, "swarms", "removable-after-many", "attachments", "ok.png"),
+        "png",
+      );
+
+      chmodSync(blockedSubDir, 0o500);
+      try {
+        const firstSweep = store.pruneArtifacts(() => true, { limit: 10, entryLimit: 500 });
+        expect(firstSweep.done).toBe(true);
+        expect(firstSweep.nextAfterRowId).toBeGreaterThan(1);
+        expect(firstSweep.prunedRuns).toBe(1);
+        expect(existsSync(path.join(blockedSubDir, "locked-0.txt"))).toBe(true);
+        expect(existsSync(path.join(dir, "swarms", "removable-after-many"))).toBe(false);
+      } finally {
+        chmodSync(blockedSubDir, 0o700);
+      }
+
+      let afterRowId = 0;
+      let retryPrunedRuns = 0;
+      for (let i = 0; i < 10; i += 1) {
+        const res = store.pruneArtifacts(() => true, {
+          limit: 10,
+          entryLimit: 500,
+          afterRowId,
+        });
+        retryPrunedRuns += res.prunedRuns;
+        afterRowId = res.done ? 0 : res.nextAfterRowId;
+        if (res.done) break;
+      }
+      expect(retryPrunedRuns).toBe(1);
+      expect(existsSync(path.join(dir, "swarms", "blocked-many"))).toBe(false);
+
+      store.create(makeFinished("blocked-attachments-cont"), "blocked attachments goal");
+      const blockedContSubDir = path.join(
+        dir,
+        "swarms",
+        "blocked-attachments-cont",
+        "scratch",
+        "sub",
+      );
+      mkdirSync(blockedContSubDir, { recursive: true });
+      writeFileSync(path.join(blockedContSubDir, "locked.txt"), "locked");
+      for (let i = 0; i < 6; i += 1) {
+        writeFileSync(
+          path.join(dir, "swarms", "blocked-attachments-cont", "attachments", `att-${i}.png`),
+          "png",
+        );
+      }
+
+      store.create(makeFinished("removable-after-cont"), "removable after cont goal");
+      writeFileSync(path.join(dir, "swarms", "removable-after-cont", "scratch", "ok.txt"), "ok");
+
+      chmodSync(blockedContSubDir, 0o500);
+      try {
+        let contAfterRowId = 0;
+        let contPrunedRuns = 0;
+        let contDone = false;
+        let passes = 0;
+        for (let i = 0; i < 15; i += 1) {
+          const res = store.pruneArtifacts(() => true, {
+            limit: 10,
+            entryLimit: 3,
+            afterRowId: contAfterRowId,
+          });
+          passes += 1;
+          contPrunedRuns += res.prunedRuns;
+          contAfterRowId = res.done ? 0 : res.nextAfterRowId;
+          if (res.done) {
+            contDone = true;
+            break;
+          }
+        }
+        expect(passes).toBeGreaterThan(2);
+        expect(contDone).toBe(true);
+        expect(contPrunedRuns).toBe(1);
+        expect(existsSync(path.join(blockedContSubDir, "locked.txt"))).toBe(true);
+        expect(
+          existsSync(path.join(dir, "swarms", "blocked-attachments-cont", "attachments")),
+        ).toBe(false);
+        expect(existsSync(path.join(dir, "swarms", "removable-after-cont"))).toBe(false);
+      } finally {
+        chmodSync(blockedContSubDir, 0o700);
+      }
+
+      const finalSweep = store.pruneArtifacts(() => true, {
+        limit: 10,
+        entryLimit: 500,
+        afterRowId: 0,
+      });
+      expect(finalSweep.done).toBe(true);
+      expect(finalSweep.prunedRuns).toBe(1);
+      expect(existsSync(path.join(dir, "swarms", "blocked-attachments-cont"))).toBe(false);
     },
   );
 
@@ -1372,6 +1503,274 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(existsSync(path.join(visualsDir, visRow))).toBe(true);
     expect(existsSync(path.join(visualsDir, visText))).toBe(true);
     expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+  });
+
+  it("allows AgentStorage title update, archive, and restore during a paused scan without trigger conflicts while protecting references", async () => {
+    const dir = await makeTempDir("ren-state-gc-upsert-trigger-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    mkdirSync(renHome, { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    const db = openTestDb(":memory:");
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    await storage.upsert(makeAgentRecord({ id: "a-first", archivedAt: null }));
+    await storage.upsert(
+      makeAgentRecord({ id: "b-toggled", archivedAt: null, title: "Original title" }),
+    );
+    await storage.upsert(makeAgentRecord({ id: "c-after", archivedAt: null }));
+
+    const visProtected = "upsert-restored-0123456789abcdef.html";
+    const visOrphan = "upsert-orphan-0123456789abcdef.html";
+    for (const name of [visProtected, visOrphan]) {
+      const full = path.join(visualsDir, name);
+      writeFileSync(full, "<html></html>");
+      setMtime(full, oldMs);
+    }
+
+    timeline.create({ agentId: "a-first" }, { epoch: "e-a" });
+    timeline.append({ agentId: "a-first" }, [{ item: { type: "user_message", text: "first" } }]);
+    timeline.create({ agentId: "b-toggled" }, { epoch: "e-b" });
+    timeline.append({ agentId: "b-toggled" }, [
+      { item: { type: "user_message", text: `Keep ${path.join(visualsDir, visProtected)}` } },
+    ]);
+    timeline.create({ agentId: "c-after" }, { epoch: "e-c" });
+    timeline.append({ agentId: "c-after" }, [
+      { item: { type: "user_message", text: "after 1" } },
+      { item: { type: "user_message", text: "after 2" } },
+    ]);
+
+    const cursorState = makeCursorState();
+    const runPass = () =>
+      runStateGcPass(
+        {
+          database: db,
+          renHome,
+          visualsDir,
+          logger: silentLogger,
+          now: () => BASE_NOW,
+          referenceBudget: { maxRows: 1 },
+        },
+        cursorState,
+      );
+
+    const pass1 = runPass();
+    expect(pass1.referenceScanComplete).toBe(false);
+
+    await storage.upsert(
+      makeAgentRecord({
+        id: "b-toggled",
+        archivedAt: null,
+        title: "Renamed title",
+        updatedAt: new Date(BASE_NOW + 1_000).toISOString(),
+      }),
+    );
+    await storage.upsert(
+      makeAgentRecord({
+        id: "b-toggled",
+        archivedAt: new Date(BASE_NOW + 2_000).toISOString(),
+        title: "Renamed title",
+        updatedAt: new Date(BASE_NOW + 2_000).toISOString(),
+      }),
+    );
+
+    let passedWhileArchived = false;
+    for (let i = 0; i < 10; i += 1) {
+      const pass = runPass();
+      expect(pass.referenceScanComplete).toBe(false);
+      if (cursorState.referenceScan?.lastAgentId === "c-after") {
+        passedWhileArchived = true;
+        break;
+      }
+    }
+    expect(passedWhileArchived).toBe(true);
+
+    await storage.upsert(
+      makeAgentRecord({
+        id: "b-toggled",
+        archivedAt: null,
+        title: "Renamed title",
+        updatedAt: new Date(BASE_NOW + 3_000).toISOString(),
+      }),
+    );
+
+    const restored = await storage.get("b-toggled");
+    expect(restored?.archivedAt).toBeNull();
+    expect(restored?.title).toBe("Renamed title");
+    const storedRow = db.read((sql) =>
+      sql.get<{ archived_at: string | null; title: string | null }>(
+        "SELECT archived_at, title FROM agents WHERE id = ?",
+        "b-toggled",
+      ),
+    );
+    expect(storedRow).toEqual({ archived_at: null, title: "Renamed title" });
+
+    let completedPass = null;
+    for (let i = 0; i < 30; i += 1) {
+      const pass = runPass();
+      if (pass.referenceScanComplete) {
+        completedPass = pass;
+        break;
+      }
+    }
+    expect(completedPass).not.toBeNull();
+    expect(completedPass?.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(path.join(visualsDir, visProtected))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+  });
+
+  it("discards partial reference coverage when dirty tracker installation fails or its table disappears and protects same-connection writes", async () => {
+    const dir = await makeTempDir("ren-state-gc-tracker-fail-");
+    const renHome = path.join(dir, "daemon");
+    mkdirSync(renHome, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const agedIso = new Date(BASE_NOW - 10 * DAY_MS).toISOString();
+    await storage.upsert(makeAgentRecord({ id: "active-reader", archivedAt: null }));
+    await storage.upsert(makeAgentRecord({ id: "aged-origin", archivedAt: agedIso }));
+
+    timeline.create({ agentId: "active-reader" }, { epoch: "e-reader" });
+    timeline.append({ agentId: "active-reader" }, [
+      { item: { type: "user_message", text: "initial row" } },
+      { item: { type: "user_message", text: "second row" } },
+    ]);
+
+    const swarmStore = new SwarmStore(path.join(dir, "swarms"));
+    openStores.push(swarmStore);
+    const makeFinished = (id: string) => ({
+      id,
+      name: `swarm-${id}`,
+      originAgentId: "aged-origin",
+      workspaceId: "wks_1",
+      worktree: "/tmp/wt",
+      branch: "main",
+      baseCommit: "0".repeat(40),
+      startedAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:10:00.000Z",
+      status: "finished" as const,
+      claims: [],
+      signedOffCount: 1,
+      messageCount: 0,
+      commitCount: 0,
+      recentCommits: [],
+      peers: [],
+    });
+
+    swarmStore.create(makeFinished("run-linked-fail"), "linked fail goal");
+    swarmStore.create(makeFinished("run-unreferenced"), "unreferenced goal");
+    const linkedFailScratch = path.join(dir, "swarms", "run-linked-fail", "scratch", "report.md");
+    const unreferencedScratch = path.join(
+      dir,
+      "swarms",
+      "run-unreferenced",
+      "scratch",
+      "report.md",
+    );
+    writeFileSync(linkedFailScratch, "keep after query_only");
+    writeFileSync(unreferencedScratch, "prune");
+
+    const gc = createStateGc({
+      database: db,
+      renHome,
+      pruneSwarms: (canPrune, opts) => swarmStore.pruneArtifacts(canPrune, opts),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      referenceBudget: { maxRows: 1 },
+    });
+
+    db.read((sql) => sql.get("PRAGMA query_only = ON"));
+    const pass1 = gc.runNow();
+    expect(pass1?.referenceScanComplete).toBe(false);
+    expect(pass1?.swarms?.prunedRuns).toBe(0);
+    expect(existsSync(linkedFailScratch)).toBe(true);
+    expect(existsSync(unreferencedScratch)).toBe(true);
+
+    db.read((sql) => sql.get("PRAGMA query_only = OFF"));
+    timeline.append({ agentId: "active-reader" }, [
+      { item: { type: "user_message", text: `Reference ${linkedFailScratch}` } },
+    ]);
+
+    const pass2 = gc.runNow();
+    expect(pass2?.referenceScanComplete).toBe(false);
+    expect(pass2?.swarms?.prunedRuns).toBe(0);
+
+    let completed = null;
+    for (let i = 0; i < 20; i += 1) {
+      const pass = gc.runNow();
+      if (pass?.referenceScanComplete) {
+        completed = pass;
+        break;
+      }
+    }
+    expect(completed).not.toBeNull();
+    expect(completed?.swarms?.prunedRuns).toBe(1);
+    expect(existsSync(linkedFailScratch)).toBe(true);
+    expect(existsSync(unreferencedScratch)).toBe(false);
+    gc.stop();
+
+    swarmStore.create(makeFinished("run-linked-drop"), "linked drop goal");
+    const linkedDropScratch = path.join(dir, "swarms", "run-linked-drop", "scratch", "report.md");
+    writeFileSync(linkedDropScratch, "keep after temp drop");
+
+    const gc2 = createStateGc({
+      database: db,
+      renHome,
+      pruneSwarms: (canPrune, opts) => swarmStore.pruneArtifacts(canPrune, opts),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      referenceBudget: { maxRows: 1 },
+    });
+
+    const dropPass1 = gc2.runNow();
+    expect(dropPass1?.referenceScanComplete).toBe(false);
+    expect(
+      db.read((sql) =>
+        sql.get("SELECT 1 FROM sqlite_temp_master WHERE type = 'table' AND name = '_ren_gc_dirty'"),
+      ),
+    ).toBeDefined();
+
+    db.write((sql) => {
+      for (const trigger of [
+        "_ren_gc_tr_agents_ins",
+        "_ren_gc_tr_agents_upd",
+        "_ren_gc_tr_scopes_ins",
+        "_ren_gc_tr_scopes_upd",
+        "_ren_gc_tr_rows_ins",
+        "_ren_gc_tr_rows_upd",
+        "_ren_gc_tr_text_ins",
+        "_ren_gc_tr_text_upd",
+        "_ren_gc_tr_queue_ins",
+        "_ren_gc_tr_queue_upd",
+      ]) {
+        sql.exec(`DROP TRIGGER IF EXISTS temp.${trigger};`);
+      }
+      sql.exec("DROP TABLE IF EXISTS temp._ren_gc_dirty;");
+    });
+
+    timeline.append({ agentId: "active-reader" }, [
+      { item: { type: "user_message", text: `Reference ${linkedDropScratch}` } },
+    ]);
+
+    let dropCompleted = null;
+    for (let i = 0; i < 25; i += 1) {
+      const pass = gc2.runNow();
+      if (pass?.referenceScanComplete) {
+        dropCompleted = pass;
+        break;
+      }
+    }
+    expect(dropCompleted).not.toBeNull();
+    expect(dropCompleted?.swarms?.prunedRuns).toBe(0);
+    expect(existsSync(linkedDropScratch)).toBe(true);
+    gc2.stop();
   });
 
   it("rescans a child timeline scope from the beginning when child removal and replacement reuse the scope id and next_seq with a new epoch", async () => {

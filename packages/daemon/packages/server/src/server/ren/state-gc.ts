@@ -916,38 +916,53 @@ function readDataVersion(sql: ReadSql): number {
   return sql.get<{ data_version: number }>("PRAGMA data_version")?.data_version ?? 0;
 }
 
+function dirtyTriggerBody(kind: "agent" | "scope" | "queue", keyExpr: string): string {
+  return (
+    `BEGIN DELETE FROM _ren_gc_dirty WHERE kind = '${kind}' AND key = ${keyExpr}; ` +
+    `INSERT INTO _ren_gc_dirty (kind, key) VALUES ('${kind}', ${keyExpr}); END;`
+  );
+}
+
+function createEmptyArtifactReferences(): ActiveArtifactReferences {
+  return {
+    providerImages: new Set(),
+    uploadDirs: new Set(),
+    visuals: new Set(),
+    swarmRunIds: new Set(),
+  };
+}
+
 function installDirtyTracker(database: DaemonDatabase): boolean {
   try {
     database.write((sql) => {
       sql.exec(
-        "CREATE TEMP TABLE IF NOT EXISTS _ren_gc_dirty (" +
-          "seq INTEGER PRIMARY KEY AUTOINCREMENT, " +
-          "kind TEXT NOT NULL, " +
-          "key TEXT NOT NULL" +
-          "); " +
-          "CREATE UNIQUE INDEX IF NOT EXISTS temp._ren_gc_dirty_kind_key ON _ren_gc_dirty (kind, key); " +
+        [
+          ...DIRTY_TRIGGER_NAMES.map((name) => `DROP TRIGGER IF EXISTS temp.${name};`),
+          "CREATE TEMP TABLE IF NOT EXISTS _ren_gc_dirty (" +
+            "seq INTEGER PRIMARY KEY AUTOINCREMENT, " +
+            "kind TEXT NOT NULL, " +
+            "key TEXT NOT NULL" +
+            ");",
+          "CREATE UNIQUE INDEX IF NOT EXISTS temp._ren_gc_dirty_kind_key ON _ren_gc_dirty (kind, key);",
           "DELETE FROM temp._ren_gc_dirty;",
+        ].join(" "),
       );
       const hasAgents = tableExists(sql, "agents");
       const hasScopes = tableExists(sql, "timeline_scopes");
       if (hasAgents) {
         sql.exec(
-          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_agents_ins " +
-            "AFTER INSERT ON main.agents WHEN NEW.archived_at IS NULL " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('agent', NEW.id); END; " +
-            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_agents_upd " +
-            "AFTER UPDATE OF archived_at, updated_at, record_json ON main.agents WHEN NEW.archived_at IS NULL " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('agent', NEW.id); END;",
+          "CREATE TEMP TRIGGER _ren_gc_tr_agents_ins " +
+            `AFTER INSERT ON main.agents WHEN NEW.archived_at IS NULL ${dirtyTriggerBody("agent", "NEW.id")} ` +
+            "CREATE TEMP TRIGGER _ren_gc_tr_agents_upd " +
+            `AFTER UPDATE OF archived_at, updated_at, record_json ON main.agents WHEN NEW.archived_at IS NULL ${dirtyTriggerBody("agent", "NEW.id")}`,
         );
       }
       if (hasScopes) {
         sql.exec(
-          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_scopes_ins " +
-            "AFTER INSERT ON main.timeline_scopes " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.id AS TEXT)); END; " +
-            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_scopes_upd " +
-            "AFTER UPDATE OF epoch, next_seq ON main.timeline_scopes " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.id AS TEXT)); END;",
+          "CREATE TEMP TRIGGER _ren_gc_tr_scopes_ins " +
+            `AFTER INSERT ON main.timeline_scopes ${dirtyTriggerBody("scope", "CAST(NEW.id AS TEXT)")} ` +
+            "CREATE TEMP TRIGGER _ren_gc_tr_scopes_upd " +
+            `AFTER UPDATE OF epoch, next_seq ON main.timeline_scopes ${dirtyTriggerBody("scope", "CAST(NEW.id AS TEXT)")}`,
         );
       }
       if (tableExists(sql, "timeline_rows")) {
@@ -956,32 +971,26 @@ function installDirtyTracker(database: DaemonDatabase): boolean {
             ? "WHEN EXISTS (SELECT 1 FROM main.timeline_scopes s JOIN main.agents a ON a.id = s.agent_id WHERE s.id = NEW.scope_id AND a.archived_at IS NULL) "
             : "";
         sql.exec(
-          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_rows_ins " +
-            "AFTER INSERT ON main.timeline_rows " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END; " +
-            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_rows_upd " +
-            `AFTER UPDATE OF row, seq_end ON main.timeline_rows ${updateWhen}` +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END;",
+          "CREATE TEMP TRIGGER _ren_gc_tr_rows_ins " +
+            `AFTER INSERT ON main.timeline_rows ${dirtyTriggerBody("scope", "CAST(NEW.scope_id AS TEXT)")} ` +
+            "CREATE TEMP TRIGGER _ren_gc_tr_rows_upd " +
+            `AFTER UPDATE OF row, seq_end ON main.timeline_rows ${updateWhen}${dirtyTriggerBody("scope", "CAST(NEW.scope_id AS TEXT)")}`,
         );
       }
       if (tableExists(sql, "timeline_text")) {
         sql.exec(
-          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_text_ins " +
-            "AFTER INSERT ON main.timeline_text " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END; " +
-            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_text_upd " +
-            "AFTER UPDATE OF text_json ON main.timeline_text " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END;",
+          "CREATE TEMP TRIGGER _ren_gc_tr_text_ins " +
+            `AFTER INSERT ON main.timeline_text ${dirtyTriggerBody("scope", "CAST(NEW.scope_id AS TEXT)")} ` +
+            "CREATE TEMP TRIGGER _ren_gc_tr_text_upd " +
+            `AFTER UPDATE OF text_json ON main.timeline_text ${dirtyTriggerBody("scope", "CAST(NEW.scope_id AS TEXT)")}`,
         );
       }
       if (tableExists(sql, "agent_message_queue_items")) {
         sql.exec(
-          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_queue_ins " +
-            "AFTER INSERT ON main.agent_message_queue_items " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('queue', NEW.recipient_id); END; " +
-            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_queue_upd " +
-            "AFTER UPDATE OF text_json, attachments_json ON main.agent_message_queue_items " +
-            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('queue', NEW.recipient_id); END;",
+          "CREATE TEMP TRIGGER _ren_gc_tr_queue_ins " +
+            `AFTER INSERT ON main.agent_message_queue_items ${dirtyTriggerBody("queue", "NEW.recipient_id")} ` +
+            "CREATE TEMP TRIGGER _ren_gc_tr_queue_upd " +
+            `AFTER UPDATE OF text_json, attachments_json ON main.agent_message_queue_items ${dirtyTriggerBody("queue", "NEW.recipient_id")}`,
         );
       }
     });
@@ -1011,12 +1020,7 @@ function createInitialReferenceScanState(sql: ReadSql): ReferenceScanState {
     multiSlice: false,
     dirtyTrackerInstalled: false,
     startDataVersion: readDataVersion(sql),
-    refs: {
-      providerImages: new Set(),
-      uploadDirs: new Set(),
-      visuals: new Set(),
-      swarmRunIds: new Set(),
-    },
+    refs: createEmptyArtifactReferences(),
     coveredAgents: new Map(),
     coveredScopes: new Map(),
     coveredQueueMaxSeq: new Map(),
@@ -1436,6 +1440,9 @@ function applyDirtyRow(
 function resetScanAfterExternalWrite(sql: ReadSql, state: ReferenceScanState): void {
   state.stage = "agents";
   state.startDataVersion = readDataVersion(sql);
+  state.coveredAgents.clear();
+  state.coveredScopes.clear();
+  state.coveredQueueMaxSeq.clear();
   state.lastAgentId = null;
   state.currentAgentId = null;
   state.currentAgentScopePhase = "root";
@@ -1444,8 +1451,11 @@ function resetScanAfterExternalWrite(sql: ReadSql, state: ReferenceScanState): v
   state.lastQueueRecipientId = null;
   state.lastQueueSeq = -1;
   state.catchupAgentId = null;
+  state.catchupAgentScopePhase = "root";
+  state.catchupChildSubagentId = null;
   state.catchupActiveScope = null;
   state.catchupQueueRecipientId = null;
+  state.catchupQueueSeq = -1;
   state.lastDirtySeq = tempTableExists(sql, "_ren_gc_dirty")
     ? (sql.get<{ max_seq: number | null }>("SELECT MAX(seq) AS max_seq FROM temp._ren_gc_dirty")
         ?.max_seq ?? 0)
@@ -1458,7 +1468,9 @@ function scanCatchupStage(sql: ReadSql, state: ReferenceScanState, slice: SliceB
     resetScanAfterExternalWrite(sql, state);
     return false;
   }
-  if (!tempTableExists(sql, "_ren_gc_dirty")) return true;
+  if (!state.dirtyTrackerInstalled || !tempTableExists(sql, "_ren_gc_dirty")) {
+    return false;
+  }
 
   while (budgetRemaining(slice)) {
     if (state.catchupActiveScope) {
@@ -1525,8 +1537,17 @@ export function collectActiveArtifactReferences(
       performance.now() + Math.max(0, budget?.maxDurationMs ?? DEFAULT_REFERENCE_MAX_DURATION_MS),
   };
 
+  const usablePrior = priorState?.dirtyTrackerInstalled ? priorState : null;
+  let discardedPrior = priorState != null && usablePrior === null;
+
   const result = database.read((sql): { complete: boolean; state: ReferenceScanState } => {
-    const state = priorState ?? createInitialReferenceScanState(sql);
+    let state: ReferenceScanState;
+    if (usablePrior && tempTableExists(sql, "_ren_gc_dirty")) {
+      state = usablePrior;
+    } else {
+      if (usablePrior) discardedPrior = true;
+      state = createInitialReferenceScanState(sql);
+    }
     if (state.stage === "agents" && !scanAgentsStage(sql, state, slice)) {
       state.multiSlice = true;
       return { complete: false, state };
@@ -1543,8 +1564,18 @@ export function collectActiveArtifactReferences(
   });
 
   if (!result.complete && !result.state.dirtyTrackerInstalled) {
-    result.state.dirtyTrackerInstalled = installDirtyTracker(database);
-  } else if (result.complete && result.state.dirtyTrackerInstalled) {
+    const installed = installDirtyTracker(database);
+    if (!installed) {
+      return {
+        complete: false,
+        scannedRows: slice.scannedRows,
+        scannedBytes: slice.scannedBytes,
+        refs: createEmptyArtifactReferences(),
+        state: null,
+      };
+    }
+    result.state.dirtyTrackerInstalled = true;
+  } else if (result.complete && (result.state.dirtyTrackerInstalled || discardedPrior)) {
     teardownDirtyTracker(database);
     result.state.dirtyTrackerInstalled = false;
   }
