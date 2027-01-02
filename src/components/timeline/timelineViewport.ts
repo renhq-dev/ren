@@ -52,7 +52,16 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   let bound: TimelineViewportBinding | undefined;
   const replyKey = () => bound?.replyKey() ?? null;
   const ready = () => bound?.ready() ?? false;
-  const { stickToBottom, atLatest, jumpTarget, replyTop, reset, anchor } = createTimelineAnchor({
+  const {
+    stickToBottom,
+    atLatest,
+    jumpTarget,
+    replyTop,
+    replyLayoutTop,
+    refreshReplyTarget,
+    reset,
+    anchor,
+  } = createTimelineAnchor({
     scrollEl: options.scrollEl,
     columnEl: options.columnEl,
     replyKey,
@@ -272,6 +281,8 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
     stickToBottom,
     jumpTarget,
     replyTop,
+    replyLayoutTop,
+    refreshReplyTarget,
     forwardWheel,
     holdOffset: (update: () => void, holdOptions?: { flush?: boolean }) => {
       const current = anchor();

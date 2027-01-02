@@ -88,24 +88,45 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
       await waitForHidden(jump);
     }
 
+    await scroll.evaluate((el) => {
+      const win = el.ownerDocument.defaultView;
+      if (!win) throw new Error("Missing defaultView");
+      return new Promise<void>((resolve) =>
+        win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())),
+      );
+    });
+    await page.waitForFunction(
+      (el) => el.scrollHeight - el.clientHeight - el.scrollTop <= 2,
+      await scroll.elementHandle(),
+      { timeout: SCENARIO_TIMEOUT },
+    );
+    const beforeMetrics = await scroll.evaluate(
+      (el, row) => ({
+        scrollTop: el.scrollTop,
+        replyTop: row.getBoundingClientRect().top,
+      }),
+      await reply.elementHandle(),
+    );
+
     const reconnect = disconnect();
     const reconnectNotice = page.getByText(/Reconnecting…|Disconnected/);
     await waitForVisible(reconnectNotice);
 
     if (name === "desktop") {
       await waitForVisible(jump);
-      await page.waitForFunction(
-        ({ el, row, button }) =>
-          el.scrollHeight - el.clientHeight - el.scrollTop <= 2 &&
-          row.getBoundingClientRect().bottom <= button.getBoundingClientRect().top,
-        {
-          el: await scroll.elementHandle(),
-          row: await reply.elementHandle(),
-          button: await jump.elementHandle(),
-        },
-        { timeout: SCENARIO_TIMEOUT },
-      );
     }
+    await page.waitForFunction(
+      ({ el, row, before }) =>
+        el.scrollHeight - el.clientHeight - el.scrollTop <= 2 &&
+        Math.abs(el.scrollTop - before.scrollTop) <= 1 &&
+        Math.abs(row.getBoundingClientRect().top - before.replyTop) <= 1,
+      {
+        el: await scroll.elementHandle(),
+        row: await reply.elementHandle(),
+        before: beforeMetrics,
+      },
+      { timeout: SCENARIO_TIMEOUT },
+    );
 
     await waitForVisible(main.getByText("Replaced the per-token array copy"));
     const draftDuringDrop = await textarea.inputValue();
@@ -123,6 +144,19 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
     await waitForHidden(reconnectNotice);
     if (name === "desktop") {
       await waitForHidden(jump);
+    }
+    await page.waitForFunction(
+      ({ el, row, before }) =>
+        Math.abs(el.scrollTop - before.scrollTop) <= 1 &&
+        Math.abs(row.getBoundingClientRect().top - before.replyTop) <= 1,
+      {
+        el: await scroll.elementHandle(),
+        row: await reply.elementHandle(),
+        before: beforeMetrics,
+      },
+      { timeout: SCENARIO_TIMEOUT },
+    );
+    if (name === "desktop") {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
     }
 

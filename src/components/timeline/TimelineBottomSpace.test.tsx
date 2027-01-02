@@ -816,8 +816,8 @@ describe("Timeline bottom space and node stability", () => {
     }
   });
 
-  it("updates notice scroll-padding and focus insets without shifting timeline scrollTop", async () => {
-    const observers = new Map<Element, ResizeObserverCallback>();
+  it("updates notice scroll-padding, focus insets, and jump target without shifting scrollTop or bottom clearance, and tracks search height separately", async () => {
+    const observers = new Map<Element, ResizeObserverCallback[]>();
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -826,16 +826,34 @@ describe("Timeline bottom space and node stability", () => {
           this.callback = callback;
         }
         observe(el: Element) {
-          observers.set(el, this.callback);
+          const list = observers.get(el) ?? [];
+          list.push(this.callback);
+          observers.set(el, list);
         }
         disconnect() {
-          for (const [el, callback] of observers) {
-            if (callback === this.callback) observers.delete(el);
+          for (const [el, list] of observers) {
+            const next = list.filter((cb) => cb !== this.callback);
+            if (next.length) observers.set(el, next);
+            else observers.delete(el);
           }
         }
       },
     );
+    const resize = (el: Element, height: number) => {
+      for (const cb of observers.get(el) ?? []) {
+        cb(
+          [
+            {
+              target: el,
+              borderBoxSize: [{ blockSize: height, inlineSize: 320 }],
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+      }
+    };
     const [noticeVisible, setNoticeVisible] = createSignal(false);
+    const [searchOpen, setSearchOpen] = createSignal(false);
     const noticeEl = document.createElement("div");
     const {
       topOverlays,
@@ -855,20 +873,47 @@ describe("Timeline bottom space and node stability", () => {
       { type: "assistant_message", text: "Reply", messageId: "a1" },
     ]);
     try {
-      mount({ client, threadId: "t-notice-float", topOverlays });
+      mount({ client, threadId: "t-notice-float", topOverlays, searchOpen });
       await vi.waitFor(() => expect(host.textContent).toContain("Reply"));
       const wrap = host.querySelector<HTMLDivElement>("[data-context-scope]")!;
       const scroll = host.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
-      let currentTop = 120;
+      const column = scroll.firstElementChild as HTMLDivElement;
+      const clearance = scroll.querySelector<HTMLDivElement>(":scope > [aria-hidden='true']")!;
+      const replyRow = column.querySelectorAll<HTMLElement>("[data-timeline-key]")[1]!;
+
+      let currentTop = 338;
       const scrollTopSet = vi.fn((value: number) => {
         currentTop = value;
       });
-      Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 1200 });
-      Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 500 });
+      Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 1161 });
+      Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 823 });
       Object.defineProperty(scroll, "scrollTop", {
         configurable: true,
         get: () => currentTop,
         set: scrollTopSet,
+      });
+      Object.defineProperty(column, "offsetTop", { configurable: true, value: 0 });
+      Object.defineProperty(replyRow, "offsetParent", { configurable: true, value: column });
+      Object.defineProperty(replyRow, "offsetTop", { configurable: true, value: 414 });
+      Object.defineProperty(clearance, "offsetTop", { configurable: true, value: 1017 });
+      Object.defineProperty(clearance, "offsetHeight", { configurable: true, value: 144 });
+
+      const origGetComputedStyle = window.getComputedStyle.bind(window);
+      vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+        const style = origGetComputedStyle(el, pseudo);
+        if (el !== scroll) return style;
+        const noticeH =
+          Number.parseFloat(scroll.style.getPropertyValue("--timeline-notice-height")) || 0;
+        const padTop = scroll.hasAttribute("data-search-open") ? 116 : 76;
+        const scrollPadTop = Math.max(padTop, noticeH > 0 ? noticeH + 16 : 0);
+        return new Proxy(style, {
+          get(target, prop, receiver) {
+            if (prop === "paddingTop") return `${padTop}px`;
+            if (prop === "scrollPaddingTop") return `${scrollPadTop}px`;
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
       });
 
       const baseScrollPadding = scroll.style.scrollPaddingTop;
@@ -876,24 +921,21 @@ describe("Timeline bottom space and node stability", () => {
 
       setNoticeVisible(true);
       flush();
-      observers.get(noticeEl)!(
-        [
-          {
-            target: noticeEl,
-            borderBoxSize: [{ blockSize: 98, inlineSize: 320 }],
-          } as unknown as ResizeObserverEntry,
-        ],
-        {} as ResizeObserver,
-      );
+      resize(noticeEl, 99);
       flush();
 
-      expect(wrap.style.getPropertyValue("--timeline-notice-height")).toBe("98px");
-      expect(scroll.style.getPropertyValue("--timeline-notice-height")).toBe("98px");
+      expect(wrap.style.getPropertyValue("--timeline-notice-height")).toBe("99px");
+      expect(scroll.style.getPropertyValue("--timeline-notice-height")).toBe("99px");
+      expect(scroll.hasAttribute("data-search-open")).toBe(false);
       expect(scroll.style.scrollPaddingTop).toContain("--timeline-notice-inset");
       expect(wrap.style.getPropertyValue("--timeline-focus-top-resolved")).toContain(
         "--timeline-notice-inset",
       );
+      expect(clearance.style.marginBottom).toBe("");
       expect(scrollTopSet).not.toHaveBeenCalled();
+      expect(
+        host.querySelector<HTMLButtonElement>('button[aria-label="Top of last reply"]'),
+      ).not.toBeNull();
 
       setNoticeVisible(false);
       flush();
@@ -902,7 +944,24 @@ describe("Timeline bottom space and node stability", () => {
       expect(scroll.style.getPropertyValue("--timeline-notice-height")).toBe("0px");
       expect(scroll.style.scrollPaddingTop).toBe(baseScrollPadding);
       expect(wrap.style.getPropertyValue("--timeline-focus-top-resolved")).toBe(baseFocusTop);
+      expect(clearance.style.marginBottom).toBe("");
       expect(scrollTopSet).not.toHaveBeenCalled();
+
+      setSearchOpen(true);
+      flush();
+      expect(scroll.hasAttribute("data-search-open")).toBe(true);
+
+      setNoticeVisible(true);
+      flush();
+      resize(noticeEl, 148);
+      flush();
+
+      expect(scroll.style.getPropertyValue("--timeline-notice-height")).toBe("148px");
+      expect(scroll.hasAttribute("data-search-open")).toBe(true);
+
+      setSearchOpen(false);
+      flush();
+      expect(scroll.hasAttribute("data-search-open")).toBe(false);
     } finally {
       stopOverlayRoot();
     }

@@ -14,8 +14,10 @@ import { observeSize } from "../motion/observeSize";
 import {
   bindBottomAnchor,
   createArrivalMark,
+  distanceFromBottom,
   JUMP_PILL_DISTANCE_PX,
   opensPrompt,
+  showsJumpPill,
   type BottomAnchor,
 } from "../motion/scrollAnchor";
 import { prefersReducedMotion } from "../platform/media";
@@ -154,7 +156,7 @@ const LATEST_JUMP_HYSTERESIS_PX = 32;
 
 export function createReplyClearance(
   replyKey: Accessor<string | null>,
-  inset: Accessor<readonly [number, boolean]>,
+  searchOpen: Accessor<boolean>,
   scrollEl: Accessor<HTMLElement | undefined>,
   columnEl: Accessor<HTMLElement | undefined>,
   clearanceEl: Accessor<HTMLElement | undefined>,
@@ -162,7 +164,7 @@ export function createReplyClearance(
 ) {
   const [reserved, setReserved] = createSignal(false);
   createEffect(
-    () => [replyKey(), inset()] as const,
+    () => [replyKey(), searchOpen()] as const,
     ([key]) => {
       if (!key) {
         setReserved(false);
@@ -212,22 +214,53 @@ export function createTimelineAnchor(options: {
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const [atLatest, setAtLatest] = createSignal(true);
   const [jumpTarget, setJumpTarget] = createSignal<JumpTarget>(null);
-  let padding = 0;
-  const replyOffset = () => {
+  let padding: number | null = null;
+  const replyRowTop = () => {
     const key = untrack(options.replyKey);
     const column = options.columnEl();
     if (!key || !column) return null;
     let row = column.lastElementChild;
     while (row && row.getAttribute("data-timeline-key") !== key) row = row.previousElementSibling;
     if (!(row instanceof HTMLElement)) return null;
-    return row.offsetTop + (row.offsetParent === column ? column.offsetTop : 0) - padding;
+    return row.offsetTop + (row.offsetParent === column ? column.offsetTop : 0);
   };
   const replyTop = () => {
     const scroll = options.scrollEl();
     const column = options.columnEl();
     if (!scroll || !column) return null;
     padding = Number.parseFloat(getComputedStyle(scroll).scrollPaddingTop) || column.offsetTop;
-    return replyOffset();
+    const rowTop = replyRowTop();
+    return rowTop === null ? null : rowTop - padding;
+  };
+  const replyOffset = () => {
+    if (padding === null) return replyTop();
+    const rowTop = replyRowTop();
+    return rowTop === null ? null : rowTop - padding;
+  };
+  const replyLayoutTop = () => {
+    const scroll = options.scrollEl();
+    const column = options.columnEl();
+    if (!scroll || !column) return null;
+    const layoutPadding =
+      Number.parseFloat(getComputedStyle(scroll).paddingTop) || column.offsetTop;
+    const rowTop = replyRowTop();
+    return rowTop === null ? null : rowTop - layoutPadding;
+  };
+  const refreshReplyTarget = () => {
+    const top = replyTop();
+    const scroll = options.scrollEl();
+    if (!scroll || !untrack(options.ready) || untrack(jumpTarget) === "latest") return;
+    const distance = distanceFromBottom(scroll);
+    if (distance > JUMP_PILL_DISTANCE_PX) return;
+    const clipped = top === null ? 0 : scroll.scrollTop - top - REPLY_TOP_GAP_PX;
+    setJumpTarget((previous) =>
+      resolveTimelineJumpTarget(
+        previous,
+        distance,
+        showsJumpPill(untrack(stickToBottom), distance),
+        clipped,
+      ),
+    );
   };
   let anchor: BottomAnchor | null = null;
   let disposed = false;
@@ -260,10 +293,20 @@ export function createTimelineAnchor(options: {
     anchor?.dispose();
   });
   const reset = () => {
+    padding = null;
     anchor?.reset();
     setJumpTarget(null);
   };
-  return { stickToBottom, atLatest, jumpTarget, replyTop, reset, anchor: ensureAnchor };
+  return {
+    stickToBottom,
+    atLatest,
+    jumpTarget,
+    replyTop,
+    replyLayoutTop,
+    refreshReplyTarget,
+    reset,
+    anchor: ensureAnchor,
+  };
 }
 
 interface TimelineViewportOptimisticSink {

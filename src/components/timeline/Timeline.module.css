@@ -85,6 +85,13 @@
   padding: var(--timeline-pad-top) var(--space-5) 0;
 }
 
+.scroll[data-search-open] {
+  --timeline-pad-top: max(
+    calc(var(--space-4) + var(--bar-inset, 0px)),
+    calc(var(--notice-top, var(--space-2)) + 40px + var(--space-4))
+  );
+}
+
 .scroll[data-search-pad] {
   --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px) + 52px);
 }

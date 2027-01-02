@@ -290,16 +290,34 @@ export function createTimelineBindings(props: TimelineProps) {
     wrap.style.setProperty("--timeline-notice-height", value);
     scroll.style.setProperty("--timeline-notice-height", value);
   });
+  bindObserver(searchOpen, () => {
+    const toggle = (open: boolean) => {
+      const scroll = refs.scroll;
+      if (!scroll || scroll.hasAttribute("data-search-open") === open) return;
+      const apply = () => scroll.toggleAttribute("data-search-open", open);
+      if (scroll.scrollTop <= 0) apply();
+      else viewport.holdOffset(apply, { flush: false });
+    };
+    toggle(true);
+    return () => toggle(false);
+  });
 
   const reserveReply = createReplyClearance(
     replyKey,
-    () => [topOverlays.height(), searchOpen()],
+    searchOpen,
     () => refs.scroll,
     () => refs.column,
     () => refs.clearance,
-    viewport.replyTop,
+    () => {
+      viewport.replyTop();
+      return viewport.replyLayoutTop();
+    },
   );
   bindObserver(reserveReply, () => viewport.sessionView.sync());
+  bindObserver(
+    () => [ready(), replyKey(), topOverlays.height(), searchOpen()] as const,
+    () => viewport.refreshReplyTarget(),
+  );
 
   return {
     controller,

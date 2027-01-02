@@ -2344,6 +2344,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     const allowedTimeline = new Set([
       ".wrap",
       ".scroll",
+      ".scroll[data-search-open]",
       ".scroll[data-search-pad]",
       ".noticeWrap",
       ".clearance",
