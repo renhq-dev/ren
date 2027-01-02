@@ -25,6 +25,7 @@ const paletteMock = vi.fn();
 const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
 let typeData: (data: string) => void;
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
+let lastCreateRendererOpts: { active?: boolean; onMetricsChange?: () => void } | undefined;
 let lastTextarea: HTMLTextAreaElement | null = null;
 let lastTerm: { rows: number; cols: number } | null = null;
 let lastTermOptions: { disableStdin: boolean; cursorBlink?: boolean } | null = null;
@@ -44,58 +45,63 @@ const [mockStatus, setMockStatus] = createRoot(() =>
 vi.mock(import("../../lib/terminals/terminalRenderer"), async (original) => ({
   ...(await original()),
   bindTouchScroll: () => () => {},
-  loadTerminalRenderer: async () => (el: HTMLElement, opts?: { active?: boolean }) => {
-    createRendererOptsMock(opts);
-    if (mountHostSize) {
-      Object.defineProperty(el, "clientWidth", { configurable: true, get: () => mountHostSize!.w });
-      Object.defineProperty(el, "clientHeight", {
-        configurable: true,
-        get: () => mountHostSize!.h,
-      });
-    }
-    const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
-    root.replaceChildren();
-    const textarea = document.createElement("textarea");
-    textarea.className = "xterm-helper-textarea";
-    root.append(textarea);
-    lastTextarea = textarea;
-    const options = { disableStdin: false, cursorBlink: true };
-    lastTermOptions = options;
-    const term = {
-      rows: 24,
-      cols: 80,
-      options,
-      modes: { applicationCursorKeysMode: false },
-      textarea,
-      attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean) {
-        keyHandler = fn;
-      },
-      onData(fn: (data: string) => void) {
-        typeData = fn;
-      },
-      write(_data: string, cb?: () => void) {
-        cb?.();
-      },
-      focus() {
-        focusMock();
-        textarea.dispatchEvent(new FocusEvent("focus"));
-      },
-      input() {},
-      paste() {},
-    };
-    lastTerm = term;
-    return {
-      term,
-      isQueryReply: () => queryReplyMode,
-      setWebglActive: webglActiveMock,
-      fit: {
-        fit: fitMock,
-      },
-      dispose() {
-        root.replaceChildren();
-      },
-    } as unknown as TerminalRenderer;
-  },
+  loadTerminalRenderer:
+    async () => (el: HTMLElement, opts?: { active?: boolean; onMetricsChange?: () => void }) => {
+      lastCreateRendererOpts = opts;
+      createRendererOptsMock(opts);
+      if (mountHostSize) {
+        Object.defineProperty(el, "clientWidth", {
+          configurable: true,
+          get: () => mountHostSize!.w,
+        });
+        Object.defineProperty(el, "clientHeight", {
+          configurable: true,
+          get: () => mountHostSize!.h,
+        });
+      }
+      const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
+      root.replaceChildren();
+      const textarea = document.createElement("textarea");
+      textarea.className = "xterm-helper-textarea";
+      root.append(textarea);
+      lastTextarea = textarea;
+      const options = { disableStdin: false, cursorBlink: true };
+      lastTermOptions = options;
+      const term = {
+        rows: 24,
+        cols: 80,
+        options,
+        modes: { applicationCursorKeysMode: false },
+        textarea,
+        attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean) {
+          keyHandler = fn;
+        },
+        onData(fn: (data: string) => void) {
+          typeData = fn;
+        },
+        write(_data: string, cb?: () => void) {
+          cb?.();
+        },
+        focus() {
+          focusMock();
+          textarea.dispatchEvent(new FocusEvent("focus"));
+        },
+        input() {},
+        paste() {},
+      };
+      lastTerm = term;
+      return {
+        term,
+        isQueryReply: () => queryReplyMode,
+        setWebglActive: webglActiveMock,
+        fit: {
+          fit: fitMock,
+        },
+        dispose() {
+          root.replaceChildren();
+        },
+      } as unknown as TerminalRenderer;
+    },
 }));
 
 vi.mock("../../lib/terminals/terminalProtocol", async (importOriginal) => {
@@ -153,6 +159,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     attachMock.mockClear();
     paletteMock.mockClear();
     keyHandler = null;
+    lastCreateRendererOpts = undefined;
     lastTextarea = null;
     lastTerm = null;
     lastTermOptions = null;
@@ -680,7 +687,10 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       expect(xtermHost.hasAttribute("data-terminal-keys")).toBe(true);
       expect(lastTermOptions?.disableStdin).toBe(false);
       expect(lastTermOptions?.cursorBlink).toBe(true);
-      expect(createRendererOptsMock).toHaveBeenLastCalledWith({ active: true });
+      expect(createRendererOptsMock).toHaveBeenLastCalledWith({
+        active: true,
+        onMetricsChange: expect.any(Function),
+      });
       expect(webglActiveMock).toHaveBeenLastCalledWith(true);
 
       setActive(false);
@@ -1009,5 +1019,105 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(ownershipFocusMock).not.toHaveBeenCalled();
     expect(layoutMock).not.toHaveBeenCalled();
     expect(fitMock).not.toHaveBeenCalled();
+  });
+
+  it("refits and syncs layout at unchanged host dimensions on renderer metrics fallback and DPR changes while deferring during rail glide and hidden state", async () => {
+    const originalDpr = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    let dpr = 1.1;
+    Object.defineProperty(window, "devicePixelRatio", {
+      configurable: true,
+      get: () => dpr,
+    });
+    const mediaListeners = new Map<string, Set<() => void>>();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      addEventListener: (_type: string, fn: () => void) => {
+        let set = mediaListeners.get(query);
+        if (!set) {
+          set = new Set();
+          mediaListeners.set(query, set);
+        }
+        set.add(fn);
+      },
+      removeEventListener: (_type: string, fn: () => void) => {
+        mediaListeners.get(query)?.delete(fn);
+      },
+    }));
+
+    try {
+      const { default: TerminalCanvas } = await (
+        await import("./TerminalCanvas")
+      ).loadTerminalCanvas();
+      const fakeClient = { sendTerminalInput: vi.fn() } as unknown as RenDaemonClient;
+      const [active, setActive] = createSignal(true);
+      const [railGliding, setRailGliding] = createSignal(false);
+      mountHostSize = { w: 716, h: 570 };
+      size = { w: 716, h: 570 };
+
+      dispose = render(
+        () => (
+          <TerminalCanvas
+            open
+            active={active()}
+            client={fakeClient}
+            terminalId="t1"
+            label="dev"
+            keybar={false}
+            autofocus={false}
+            railGliding={railGliding()}
+          />
+        ),
+        host,
+      );
+
+      fitMock.mockClear();
+      layoutMock.mockClear();
+
+      fitMock.mockImplementationOnce(() => {
+        if (lastTerm) lastTerm.cols = 87;
+      });
+      lastCreateRendererOpts?.onMetricsChange?.();
+      frames.flush();
+      expect(fitMock).toHaveBeenCalledTimes(1);
+      expect(layoutMock).toHaveBeenLastCalledWith({ rows: 24, cols: 87 }, undefined);
+
+      fitMock.mockClear();
+      layoutMock.mockClear();
+      setRailGliding(true);
+      flushSync();
+      dpr = 1;
+      for (const fn of mediaListeners.get("(resolution: 1.1dppx)") ?? []) fn();
+      frames.flush();
+      expect(fitMock).not.toHaveBeenCalled();
+
+      fitMock.mockImplementationOnce(() => {
+        if (lastTerm) lastTerm.cols = 84;
+      });
+      setRailGliding(false);
+      flushSync();
+      frames.flush();
+      expect(fitMock).toHaveBeenCalledTimes(1);
+      expect(layoutMock).toHaveBeenLastCalledWith({ rows: 24, cols: 84 }, undefined);
+
+      fitMock.mockClear();
+      layoutMock.mockClear();
+      setActive(false);
+      flushSync();
+      dpr = 2;
+      for (const fn of mediaListeners.get("(resolution: 1dppx)") ?? []) fn();
+      frames.flush();
+      expect(fitMock).not.toHaveBeenCalled();
+
+      fitMock.mockImplementationOnce(() => {
+        if (lastTerm) lastTerm.cols = 92;
+      });
+      setActive(true);
+      flushSync();
+      frames.flush();
+      expect(fitMock).toHaveBeenCalledTimes(1);
+      expect(layoutMock).toHaveBeenLastCalledWith({ rows: 24, cols: 92 }, undefined);
+    } finally {
+      if (originalDpr) Object.defineProperty(window, "devicePixelRatio", originalDpr);
+    }
   });
 });

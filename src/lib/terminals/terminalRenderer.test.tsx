@@ -3,13 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
 import {
   bindTerminalOptions,
+  createTerminalFitController,
   createTerminalShadow,
   createWebglController,
+  observeDevicePixelRatio,
   watchQueryReplies,
   type TerminalRenderer,
   type WebglAddonHandle,
 } from "./terminalRenderer";
 import { must } from "../../test/assert";
+import { stubFrames } from "../../test/domStubs";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -244,46 +247,225 @@ describe("createWebglController", () => {
     expect(fake.createAddon).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to DOM cleanly when loadAddon throws and does not retry", () => {
+  it("falls back to DOM cleanly when loadAddon throws after appending renderer canvases and leaves pre-existing canvases untouched", () => {
     const mount = document.createElement("div");
-    const dispose = vi.fn();
+    const screen = document.createElement("div");
+    screen.className = "xterm-screen";
+    const preExisting = document.createElement("canvas");
+    preExisting.width = 100;
+    preExisting.height = 50;
+    screen.append(preExisting);
+    mount.append(screen);
+
+    const loseContext = vi.fn();
+    const dispose = vi.fn<() => void>();
+    const onFallback = vi.fn();
     const createAddon = vi.fn<() => WebglAddonHandle>(() => ({
       onContextLoss: () => ({ dispose: vi.fn() }),
       dispose,
     }));
+
+    let leakedWebgl: HTMLCanvasElement | null = null;
+    let leakedLinkLayer: HTMLCanvasElement | null = null;
     const loadAddon = vi.fn(() => {
-      throw new Error("WebGL2 not supported");
+      const linkLayer = document.createElement("canvas");
+      linkLayer.className = "xterm-link-layer";
+      linkLayer.width = 716;
+      linkLayer.height = 570;
+      const glCanvas = document.createElement("canvas");
+      glCanvas.width = 716;
+      glCanvas.height = 570;
+      vi.spyOn(glCanvas, "getContext").mockImplementation(((id: string) =>
+        id === "webgl2"
+          ? {
+              getExtension: (name: string) =>
+                name === "WEBGL_lose_context" ? { loseContext } : null,
+            }
+          : null) as unknown as typeof glCanvas.getContext);
+      screen.append(linkLayer, glCanvas);
+      leakedLinkLayer = linkLayer;
+      leakedWebgl = glCanvas;
+      throw new Error("Could not create program");
     });
 
-    const controller = createWebglController({ mount, createAddon, loadAddon });
+    const controller = createWebglController({ mount, createAddon, loadAddon, onFallback });
     expect(() => controller.setActive(true)).not.toThrow();
+    expect(controller.isAttached()).toBe(false);
     expect(dispose).toHaveBeenCalledTimes(1);
+    expect(loseContext).toHaveBeenCalledTimes(1);
+    expect(leakedWebgl!.width).toBe(0);
+    expect(leakedWebgl!.height).toBe(0);
+    expect(leakedLinkLayer!.width).toBe(0);
+    expect(leakedLinkLayer!.height).toBe(0);
+    expect(leakedWebgl!.isConnected).toBe(false);
+    expect(leakedLinkLayer!.isConnected).toBe(false);
+    expect(screen.querySelectorAll("canvas")).toHaveLength(1);
+    expect(screen.firstElementChild).toBe(preExisting);
+    expect(preExisting.width).toBe(100);
+    expect(onFallback).not.toHaveBeenCalled();
 
     controller.setActive(false);
     controller.setActive(true);
     expect(createAddon).toHaveBeenCalledTimes(1);
   });
 
-  it("disposes and falls back permanently on context loss without affecting future calls", () => {
+  it("disposes, notifies fallback, and stays on DOM permanently on context loss", () => {
     const mount = document.createElement("div");
     const fake = setupFakeWebgl(mount);
+    const events: string[] = [];
+    const onFallback = vi.fn(() => events.push("fallback"));
 
     const controller = createWebglController({
       mount,
       createAddon: fake.createAddon,
       loadAddon: fake.loadAddon,
+      onFallback,
     });
 
     controller.setActive(true);
+    expect(controller.isAttached()).toBe(true);
     const first = must(fake.instances[0]);
+    first.dispose.mockImplementation(() => events.push("dispose"));
     first.triggerContextLoss();
 
+    expect(controller.isAttached()).toBe(false);
     expect(first.offContextLoss).toHaveBeenCalledTimes(1);
     expect(first.dispose).toHaveBeenCalledTimes(1);
     expect(fake.loseContext).toHaveBeenCalledTimes(1);
+    expect(onFallback).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(["dispose", "fallback"]);
 
     controller.setActive(false);
     controller.setActive(true);
     expect(fake.createAddon).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("observeDevicePixelRatio", () => {
+  it("tracks DPR changes across resolution media queries and resize, deduplicates, and cleans up", () => {
+    let dpr = 1.1;
+    const mediaListeners = new Map<string, Set<() => void>>();
+    const resizeListeners = new Set<() => void>();
+    const host = {
+      get devicePixelRatio() {
+        return dpr;
+      },
+      matchMedia: (query: string) => ({
+        matches: true,
+        addEventListener: (_type: "change", fn: () => void) => {
+          let set = mediaListeners.get(query);
+          if (!set) {
+            set = new Set();
+            mediaListeners.set(query, set);
+          }
+          set.add(fn);
+        },
+        removeEventListener: (_type: "change", fn: () => void) => {
+          mediaListeners.get(query)?.delete(fn);
+        },
+      }),
+      addEventListener: (_type: "resize", fn: () => void) => {
+        resizeListeners.add(fn);
+      },
+      removeEventListener: (_type: "resize", fn: () => void) => {
+        resizeListeners.delete(fn);
+      },
+    };
+
+    const onChange = vi.fn();
+    const stop = observeDevicePixelRatio(host, onChange);
+    expect(mediaListeners.get("(resolution: 1.1dppx)")?.size).toBe(1);
+
+    for (const fn of resizeListeners) fn();
+    expect(onChange).not.toHaveBeenCalled();
+
+    dpr = 1;
+    for (const fn of mediaListeners.get("(resolution: 1.1dppx)") ?? []) fn();
+    for (const fn of resizeListeners) fn();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(mediaListeners.get("(resolution: 1.1dppx)")?.size).toBe(0);
+    expect(mediaListeners.get("(resolution: 1dppx)")?.size).toBe(1);
+
+    dpr = 2;
+    for (const fn of resizeListeners) fn();
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(mediaListeners.get("(resolution: 2dppx)")?.size).toBe(1);
+
+    stop();
+    expect(mediaListeners.get("(resolution: 2dppx)")?.size).toBe(0);
+    expect(resizeListeners.size).toBe(0);
+  });
+});
+
+describe("createTerminalFitController.onMetricsChange", () => {
+  it("invalidates cached host dimensions on metrics changes and respects rail gliding and hidden deferral", () => {
+    const frames = stubFrames();
+    const host = document.createElement("div");
+    Object.defineProperty(host, "clientWidth", { configurable: true, value: 716 });
+    Object.defineProperty(host, "clientHeight", { configurable: true, value: 570 });
+
+    const term = { rows: 35, cols: 96 };
+    const fit = vi.fn(() => {
+      term.cols = 87;
+    });
+    const onLayout = vi.fn();
+    let active = true;
+    let railGliding = false;
+    const renderer = {
+      term,
+      fit: { fit },
+      isQueryReply: () => false,
+      setWebglActive: () => {},
+      dispose: () => {},
+    } as unknown as TerminalRenderer;
+
+    const controller = createTerminalFitController({
+      getHost: () => host,
+      getRenderer: () => renderer,
+      isActive: () => active,
+      isRailGliding: () => railGliding,
+      onLayout,
+    });
+    controller.seed(host);
+
+    controller.onMetricsChange();
+    frames.flush();
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(onLayout).toHaveBeenLastCalledWith({ rows: 35, cols: 87 }, undefined);
+
+    fit.mockClear();
+    onLayout.mockClear();
+    railGliding = true;
+    controller.onMetricsChange();
+    frames.flush();
+    expect(fit).not.toHaveBeenCalled();
+
+    railGliding = false;
+    controller.onGlideSettle();
+    frames.flush();
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(onLayout).toHaveBeenCalledTimes(1);
+
+    fit.mockClear();
+    onLayout.mockClear();
+    active = false;
+    controller.onMetricsChange();
+    frames.flush();
+    expect(fit).not.toHaveBeenCalled();
+
+    active = true;
+    expect(controller.onReveal()).toBe(true);
+    frames.flush();
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(onLayout).toHaveBeenCalledTimes(1);
+
+    fit.mockClear();
+    onLayout.mockClear();
+    controller.onMetricsChange();
+    expect(controller.syncBeforeClaim()).toBe(true);
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(onLayout).toHaveBeenLastCalledWith({ rows: 35, cols: 87 }, { claim: true });
+    frames.flush();
+    expect(fit).toHaveBeenCalledTimes(1);
   });
 });

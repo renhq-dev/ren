@@ -5,7 +5,7 @@ import type { WebglAddon } from "@xterm/addon-webgl";
 import type { IDisposable, ITheme, Terminal } from "@xterm/xterm";
 import { openExternalUrl } from "../links";
 import { createAnimationFrames, createTimeouts } from "../platform/clock";
-import { prefersReducedMotion } from "../platform/media";
+import { prefersReducedMotion, subscribeMediaQuery, type MediaQueryHost } from "../platform/media";
 import { onSurfaceChange } from "../surface";
 import { activeTerminalColors } from "./terminalProtocol";
 
@@ -56,6 +56,7 @@ export interface TerminalRenderer {
 
 export interface TerminalRendererOptions {
   active?: boolean;
+  onMetricsChange?: () => void;
 }
 
 export interface WebglAddonHandle {
@@ -114,10 +115,24 @@ function releaseWebglCanvas(canvas: HTMLCanvasElement | null): void {
   canvas.height = 0;
 }
 
+function cleanupFailedCanvases(mount: HTMLElement, existing: ReadonlySet<HTMLCanvasElement>): void {
+  for (const el of mount.querySelectorAll(".xterm-screen > canvas")) {
+    if (!(el instanceof HTMLCanvasElement) || existing.has(el)) continue;
+    if (el.classList.contains("xterm-link-layer")) {
+      el.width = 0;
+      el.height = 0;
+    } else {
+      releaseWebglCanvas(el);
+    }
+    el.remove();
+  }
+}
+
 export function createWebglController<TAddon extends WebglAddonHandle>(options: {
   mount: HTMLElement;
   createAddon: () => TAddon;
   loadAddon: (addon: TAddon) => void;
+  onFallback?: () => void;
 }) {
   let state: WebglControllerState<TAddon> = { kind: "idle" };
 
@@ -138,6 +153,7 @@ export function createWebglController<TAddon extends WebglAddonHandle>(options: 
       options.loadAddon(addon);
     } catch {
       if (addon) disposeSafely(addon);
+      cleanupFailedCanvases(options.mount, existing);
       state = { kind: "fallback" };
       return;
     }
@@ -148,11 +164,13 @@ export function createWebglController<TAddon extends WebglAddonHandle>(options: 
       const attached = state;
       state = { kind: "fallback" };
       teardown(attached);
+      options.onFallback?.();
     });
     state = { kind: "attached", addon: current, offContextLoss, canvas };
   };
 
   return {
+    isAttached: () => state.kind === "attached",
     setActive: (active: boolean) => {
       if (active) {
         switch (state.kind) {
@@ -198,6 +216,46 @@ export function createWebglController<TAddon extends WebglAddonHandle>(options: 
         }
       }
     },
+  };
+}
+
+export type DevicePixelRatioHost = MediaQueryHost & {
+  readonly devicePixelRatio: number;
+  addEventListener: (type: "resize", listener: () => void) => void;
+  removeEventListener: (type: "resize", listener: () => void) => void;
+};
+
+export function observeDevicePixelRatio(
+  win: DevicePixelRatioHost | null | undefined,
+  onChange: () => void,
+): () => void {
+  if (!win) return () => {};
+  let currentDpr = win.devicePixelRatio;
+  let offMedia = () => {};
+  let active = true;
+
+  const watch = () => {
+    offMedia();
+    offMedia = subscribeMediaQuery(`(resolution: ${currentDpr}dppx)`, sync, {
+      host: win,
+    });
+  };
+
+  const sync = () => {
+    if (!active) return;
+    const next = win.devicePixelRatio;
+    if (next === currentDpr) return;
+    currentDpr = next;
+    watch();
+    onChange();
+  };
+
+  watch();
+  win.addEventListener("resize", sync);
+  return () => {
+    active = false;
+    offMedia();
+    win.removeEventListener("resize", sync);
   };
 }
 
@@ -291,13 +349,31 @@ export async function loadTerminalRenderer() {
     term.loadAddon(new WebLinksAddon(openLink));
     const isQueryReply = watchQueryReplies(term);
     term.open(mount);
+    let lastActiveMode: "webgl" | "dom" = "dom";
     const webgl = createWebglController<WebglAddon>({
       mount,
       createAddon: () => new WebglAddon(),
       loadAddon: (addon) => term.loadAddon(addon),
+      onFallback: () => {
+        if (lastActiveMode === "dom") return;
+        lastActiveMode = "dom";
+        options?.onMetricsChange?.();
+      },
     });
-    if (options?.active ?? true) webgl.setActive(true);
+    if (options?.active ?? true) {
+      webgl.setActive(true);
+      if (webgl.isAttached()) lastActiveMode = "webgl";
+    }
     if (host.clientWidth > 0 && host.clientHeight > 0) fit.fit();
+    const setWebglActive = (nextActive: boolean) => {
+      webgl.setActive(nextActive);
+      if (!nextActive) return;
+      const nextMode = webgl.isAttached() ? "webgl" : "dom";
+      if (nextMode !== lastActiveMode) {
+        lastActiveMode = nextMode;
+        options?.onMetricsChange?.();
+      }
+    };
     const offSurface = onSurfaceChange(() => {
       term.options.theme = terminalTheme();
     });
@@ -305,7 +381,7 @@ export async function loadTerminalRenderer() {
       term,
       fit,
       isQueryReply,
-      setWebglActive: webgl.setActive,
+      setWebglActive,
       dispose: () => {
         offSurface();
         webgl.dispose(() => term.dispose());
@@ -453,6 +529,7 @@ export function createTerminalFitController(options: {
   const fitTimer = createTimeouts();
   let lastWidth = 0;
   let lastHeight = 0;
+  let metricsDirty = false;
   let needsFitOnReveal = false;
   let fitPending = false;
   let immediateFitQueued = false;
@@ -469,12 +546,13 @@ export function createTerminalFitController(options: {
     const width = host.clientWidth;
     const height = host.clientHeight;
     if (width === 0 || height === 0) return;
-    if (width === lastWidth && height === lastHeight) {
+    if (!metricsDirty && width === lastWidth && height === lastHeight) {
       if (claim) {
         options.onLayout({ rows: created.term.rows, cols: created.term.cols }, { claim: true });
       }
       return;
     }
+    metricsDirty = false;
     lastWidth = width;
     lastHeight = height;
     created.fit.fit();
@@ -534,13 +612,32 @@ export function createTerminalFitController(options: {
         scheduleImmediate();
       }, RESIZE_SETTLE_MS);
     },
+    onMetricsChange: () => {
+      metricsDirty = true;
+      if (!untrack(options.isActive)) {
+        needsFitOnReveal = true;
+        fitPending = false;
+        immediateFitQueued = false;
+        fitTimer.cancel();
+        fitFrames.cancel();
+        return;
+      }
+      if (untrack(options.isRailGliding)) {
+        fitPending = false;
+        immediateFitQueued = false;
+        fitTimer.cancel();
+        fitFrames.cancel();
+        return;
+      }
+      scheduleImmediate();
+    },
     onGlideSettle: () => {
       if (untrack(options.isActive)) scheduleImmediate();
       else needsFitOnReveal = true;
     },
     onReveal: (revealOptions?: { reclaim?: boolean }): boolean => {
       const reclaim = Boolean(revealOptions?.reclaim);
-      if (needsFitOnReveal || lastWidth === 0 || lastHeight === 0) {
+      if (needsFitOnReveal || metricsDirty || lastWidth === 0 || lastHeight === 0) {
         needsFitOnReveal = false;
         if (reclaim) pendingClaim = true;
         if (!untrack(options.isRailGliding)) scheduleImmediate();
@@ -561,12 +658,13 @@ export function createTerminalFitController(options: {
       const width = host.clientWidth;
       const height = host.clientHeight;
       if (width === 0 || height === 0) return false;
-      if (width === lastWidth && height === lastHeight) return false;
+      if (!metricsDirty && width === lastWidth && height === lastHeight) return false;
       fitTimer.cancel();
       fitFrames.cancel();
       fitPending = false;
       immediateFitQueued = false;
       pendingClaim = false;
+      metricsDirty = false;
       lastWidth = width;
       lastHeight = height;
       created.fit.fit();

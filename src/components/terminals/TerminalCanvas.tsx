@@ -27,6 +27,7 @@ import {
   bindTerminalOptions,
   createTerminalFitController,
   loadTerminalRenderer,
+  observeDevicePixelRatio,
   type TerminalRenderer,
 } from "../../lib/terminals/terminalRenderer";
 import { Pill } from "../ui/Pill";
@@ -228,7 +229,10 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   onSettled(() => {
     const host = hostEl;
     if (!host) return undefined;
-    const created = props.createRenderer(host, { active: untrack(active) });
+    const created = props.createRenderer(host, {
+      active: untrack(active),
+      onMetricsChange: fitController.onMetricsChange,
+    });
     const { term } = created;
     fitController.seed(host);
     setRenderer(created);
@@ -300,6 +304,10 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     }
 
     const stopResize = observeSize([host], fitController.onResize, { immediate: false });
+    const stopDpr = observeDevicePixelRatio(
+      host.ownerDocument.defaultView,
+      fitController.onMetricsChange,
+    );
     const unbindTouchScroll = bindTouchScroll(term, host);
 
     if (untrack(active)) {
@@ -319,6 +327,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       hintNode?.remove();
       setHintEl(undefined);
       stopResize();
+      stopDpr();
       unbindTouchScroll();
       created.dispose();
     };
