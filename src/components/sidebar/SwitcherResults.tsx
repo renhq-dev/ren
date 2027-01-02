@@ -23,7 +23,7 @@ import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import {
   buildQuickSwitcherItems,
   disambiguateVisibleForPhone,
-  searchQuickSwitcher,
+  searchQuickSwitcherGroups,
   type QuickSwitcherAction,
   type QuickSwitcherGroup,
   type QuickSwitcherItem,
@@ -110,12 +110,12 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     for (const item of liveItems()) map.set(item.key, item);
     return map;
   });
-  const pinnedGroups = createOpenSnapshot<ReturnType<typeof searchQuickSwitcher>>(
-    () => searchQuickSwitcher(liveItems(), query(), props.currentThreadId, i18n()),
+  const pinnedGroups = createOpenSnapshot<QuickSwitcherGroup[]>(
+    () => searchQuickSwitcherGroups(liveItems(), query(), props.currentThreadId, i18n()),
     () => props.open,
     () => [props.tab, query()].join("\0"),
   );
-  const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>((prev = []) => {
+  const groups = createMemo<QuickSwitcherGroup[]>((prev = []) => {
     if (!props.open || props.pending) return prev;
     const byKey = liveItemsByKey();
     const refreshed = pinnedGroups().map((group) => ({

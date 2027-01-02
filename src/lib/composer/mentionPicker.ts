@@ -52,6 +52,15 @@ export interface MentionTrigger extends TextRange {
 const MIN_SHORT_ID_LENGTH = 7;
 const UUID_SHORT_ID_LENGTH = 13;
 const MAX_TRIGGER_QUERY_LENGTH = 60;
+const NON_ASCII_RE = /\P{ASCII}/u;
+
+function lcpLength(a: string, b: string): number {
+  const limit = a.length < b.length ? a.length : b.length;
+  let i = 0;
+  while (i < limit && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  return i;
+}
+
 function parseTimestampMs(raw: string | null | undefined): number {
   return (raw && Date.parse(raw)) || 0;
 }
@@ -68,22 +77,54 @@ function resolveMentionTitle(thread: Thread, location: Location | null): string 
 }
 
 export function computeUniqueShortIds(ids: readonly string[]): Map<string, string> {
-  const normalized = ids.map((id) => ({ id, lower: id.toLowerCase() }));
   const shortIds = new Map<string, string>();
-  for (const id of ids) {
-    const nonAscii = /\P{ASCII}/u.test(id);
-    let len = isUuidPrefix(id.slice(0, UUID_SHORT_ID_LENGTH))
+  if (ids.length === 0) return shortIds;
+  const uniqueIds = new Set(ids);
+  const entries = Array.from(uniqueIds, (id) => ({
+    id,
+    lower: id.toLowerCase(),
+    nonAscii: NON_ASCII_RE.test(id),
+  }));
+  entries.sort((a, b) => (a.lower < b.lower ? -1 : a.lower > b.lower ? 1 : 0));
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!entry) continue;
+    const { id, lower, nonAscii } = entry;
+    const startLen = isUuidPrefix(id.slice(0, UUID_SHORT_ID_LENGTH))
       ? UUID_SHORT_ID_LENGTH
       : MIN_SHORT_ID_LENGTH;
+    if (!nonAscii) {
+      let maxLcp = 0;
+      const prev = entries[i - 1];
+      if (prev) maxLcp = lcpLength(lower, prev.lower);
+      const next = entries[i + 1];
+      if (next) {
+        const nextLcp = lcpLength(lower, next.lower);
+        if (nextLcp > maxLcp) maxLcp = nextLcp;
+      }
+      let len = maxLcp + 1 > startLen ? maxLcp + 1 : startLen;
+      if (len > id.length) len = id.length;
+      while (len < id.length && id.charCodeAt(len - 1) === 45) len++;
+      shortIds.set(id, id.slice(0, len));
+      continue;
+    }
+    let len = startLen;
     for (; len < id.length; len++) {
       if (id[len - 1] === "-" || isInsideSurrogatePair(id, len)) continue;
       const prefix = id.slice(0, len).toLowerCase();
-      const taken = normalized.some(
-        (other) =>
-          other.id !== id &&
-          (other.lower.startsWith(prefix) ||
-            (nonAscii && other.id.slice(0, len).toLowerCase() === prefix)),
-      );
+      let taken = false;
+      for (let j = 0; j < entries.length; j++) {
+        if (j === i) continue;
+        const other = entries[j];
+        if (
+          other &&
+          (other.lower.startsWith(prefix) || other.id.slice(0, len).toLowerCase() === prefix)
+        ) {
+          taken = true;
+          break;
+        }
+      }
       if (!taken) break;
     }
     shortIds.set(id, id.slice(0, len));
@@ -96,12 +137,20 @@ export function findCollidingIds<T>(
   idOf: (item: T) => string,
   labelOf: (item: T) => string,
 ): Set<string> {
-  const byLabel = new Map<string, string[]>();
+  const firstByLabel = new Map<string, string>();
+  const colliding = new Set<string>();
   for (const item of items) {
     const key = labelOf(item).trim().toLowerCase();
-    byLabel.set(key, [...(byLabel.get(key) ?? []), idOf(item)]);
+    const id = idOf(item);
+    const first = firstByLabel.get(key);
+    if (first === undefined) {
+      firstByLabel.set(key, id);
+    } else {
+      colliding.add(first);
+      colliding.add(id);
+    }
   }
-  return new Set([...byLabel.values()].filter((ids) => ids.length > 1).flat());
+  return colliding;
 }
 
 export function formatMentionContext(
@@ -186,6 +235,45 @@ export function buildMentionCandidates(
   return out.map((c) => (colliding.has(c.id) ? { ...c, disambiguator: c.shortId } : c));
 }
 
+interface LoweredMentionCandidate {
+  title: string;
+  id: string;
+  shortId: string;
+  project: string | undefined;
+  location: string;
+  hostName: string | undefined;
+  branch: string | undefined;
+  contextLabel: string;
+  harness: string;
+  model: string | undefined;
+}
+
+const loweredMentionCache = new WeakMap<MentionCandidate, LoweredMentionCandidate>();
+
+function getLoweredCandidate(candidate: MentionCandidate): LoweredMentionCandidate {
+  let lowered = loweredMentionCache.get(candidate);
+  if (!lowered) {
+    lowered = {
+      title: candidate.title.toLowerCase(),
+      id: candidate.id.toLowerCase(),
+      shortId: candidate.shortId.toLowerCase(),
+      project: candidate.projectName?.toLowerCase(),
+      location: candidate.locationName.toLowerCase(),
+      hostName: candidate.hostName?.toLowerCase(),
+      branch: candidate.branch?.toLowerCase(),
+      contextLabel: candidate.contextLabel.toLowerCase(),
+      harness: candidate.harness.toLowerCase(),
+      model: candidate.model?.toLowerCase(),
+    };
+    loweredMentionCache.set(candidate, lowered);
+  }
+  return lowered;
+}
+
+function isWordBoundarySep(code: number): boolean {
+  return code === 32 || code === 95 || code === 47 || code === 46 || code === 45;
+}
+
 function scoreCandidate(
   candidate: MentionCandidate,
   query: string,
@@ -195,30 +283,25 @@ function scoreCandidate(
   const current = currentThreadId && candidate.id === currentThreadId;
   if (!tokens.length) return current ? -1 : 0;
 
-  const title = candidate.title.toLowerCase();
-  const id = candidate.id.toLowerCase();
-  const shortId = candidate.shortId.toLowerCase();
-  const project = candidate.projectName?.toLowerCase();
-  const location = candidate.locationName.toLowerCase();
-  const context = [
-    project,
-    location,
-    candidate.hostName?.toLowerCase(),
-    candidate.branch?.toLowerCase(),
-    candidate.contextLabel.toLowerCase(),
-  ];
-  const harness = candidate.harness.toLowerCase();
-  const model = candidate.model?.toLowerCase();
+  const { title, id, shortId, project, location, hostName, branch, contextLabel, harness, model } =
+    getLoweredCandidate(candidate);
 
   let score = current ? -10 : 0;
   for (const token of tokens) {
     const index = title.indexOf(token);
     if (id === token || shortId === token) score += 120;
     else if (index === 0) score += 80;
-    else if (index > 0) score += /[ _/.-]/.test(title.charAt(index - 1)) ? 65 : 50;
+    else if (index > 0) score += isWordBoundarySep(title.charCodeAt(index - 1)) ? 65 : 50;
     else if (id.startsWith(token)) score += 55;
     else if (project?.startsWith(token) || location.startsWith(token)) score += 40;
-    else if (context.some((field) => field?.includes(token))) score += 30;
+    else if (
+      project?.includes(token) ||
+      location.includes(token) ||
+      hostName?.includes(token) ||
+      branch?.includes(token) ||
+      contextLabel.includes(token)
+    )
+      score += 30;
     else if (id.includes(token)) score += 28;
     else if (harness.includes(token) || model?.includes(token)) score += 16;
     else return null;

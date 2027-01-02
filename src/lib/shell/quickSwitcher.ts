@@ -448,6 +448,35 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
   ];
 }
 
+const TITLE_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+
+interface LoweredQuickSwitcherItem {
+  title: string;
+  keywords: readonly string[];
+}
+
+const loweredQuickSwitcherCache = new WeakMap<QuickSwitcherItem, LoweredQuickSwitcherItem>();
+
+function getLoweredItem(item: QuickSwitcherItem): LoweredQuickSwitcherItem {
+  let lowered = loweredQuickSwitcherCache.get(item);
+  if (!lowered) {
+    const keywords: string[] = [];
+    for (const kw of item.keywords) keywords.push(kw.toLowerCase());
+    lowered = { title: item.title.toLowerCase(), keywords };
+    loweredQuickSwitcherCache.set(item, lowered);
+  }
+  return lowered;
+}
+
+function isPrevWordChar(text: string, index: number): boolean {
+  if (index <= 0) return false;
+  const code = text.charCodeAt(index - 1);
+  if (code < 0x80) {
+    return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  }
+  return WORD_CHAR_RE.test(prevCodePointString(text, index));
+}
+
 function prevCodePointString(text: string, index: number): string {
   if (index <= 0) return "";
   if (isInsideSurrogatePair(text, index - 1)) return text.slice(index - 2, index);
@@ -460,21 +489,31 @@ function matchText(text: string, needle: string): number | null {
   if (index === 0) return MATCH_PREFIX;
   if (index < 0) return null;
   while (index > 0) {
-    if (!WORD_CHAR_RE.test(prevCodePointString(text, index))) return MATCH_WORD;
+    if (!isPrevWordChar(text, index)) return MATCH_WORD;
     index = text.indexOf(needle, index + 1);
   }
   return MATCH_SUBSTRING;
 }
 
-function isSubsequence(text: string, needle: string): boolean {
-  const needlePoints = Array.from(needle, (ch) => ch.codePointAt(0) ?? -1);
+function toCodePoints(text: string): number[] {
+  const points: number[] = [];
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i);
+    if (cp === undefined) break;
+    points.push(cp);
+    i += cp > 0xffff ? 2 : 1;
+  }
+  return points;
+}
+
+function isSubsequence(text: string, needlePoints: readonly number[]): boolean {
   let matched = 0;
   for (let i = 0; i < text.length && matched < needlePoints.length;) {
     const cp = text.codePointAt(i);
     if (cp === undefined) break;
     const step = cp > 0xffff ? 2 : 1;
     if (cp === needlePoints[matched]) {
-      if (matched > 0 || i === 0 || !WORD_CHAR_RE.test(prevCodePointString(text, i))) {
+      if (matched > 0 || i === 0 || !isPrevWordChar(text, i)) {
         matched++;
       }
     }
@@ -483,24 +522,41 @@ function isSubsequence(text: string, needle: string): boolean {
   return matched === needlePoints.length;
 }
 
-function matchToken(title: string, keywords: readonly string[], token: string): number | null {
+function matchToken(
+  title: string,
+  keywords: readonly string[],
+  token: string,
+  tokenPoints: readonly number[],
+): number | null {
   const titleMatch = matchText(title, token);
   if (titleMatch !== null) return titleMatch;
-  const keywordMatches = keywords
-    .map((keyword) => matchText(keyword, token))
-    .filter((match) => match !== null);
-  if (keywordMatches.length > 0) return KEYWORD_OFFSET + Math.min(...keywordMatches);
-  return isSubsequence(title, token) ? MATCH_SUBSEQUENCE : null;
+  let bestKeyword = Infinity;
+  for (const keyword of keywords) {
+    const match = matchText(keyword, token);
+    if (match !== null && match < bestKeyword) {
+      bestKeyword = match;
+      if (match === MATCH_EXACT) break;
+    }
+  }
+  if (bestKeyword !== Infinity) return KEYWORD_OFFSET + bestKeyword;
+  return isSubsequence(title, tokenPoints) ? MATCH_SUBSEQUENCE : null;
 }
 
-function scoreItem(item: QuickSwitcherItem, tokens: readonly string[]): number | null {
-  const title = item.title.toLowerCase();
-  const phraseMatch = matchText(title, tokens.join(" "));
+function scoreItem(
+  item: QuickSwitcherItem,
+  phrase: string,
+  tokens: readonly string[],
+  tokenPoints: readonly (readonly number[])[],
+): number | null {
+  const { title, keywords } = getLoweredItem(item);
+  const phraseMatch = matchText(title, phrase);
   if (phraseMatch !== null) return phraseMatch;
-  const keywords = item.keywords.map((keyword) => keyword.toLowerCase());
   let score = tokens.length > 1 ? KEYWORD_OFFSET : 0;
-  for (const token of tokens) {
-    const match = matchToken(title, keywords, token);
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const points = tokenPoints[i];
+    if (token === undefined || points === undefined) continue;
+    const match = matchToken(title, keywords, token, points);
     if (match === null) return null;
     score += match;
   }
@@ -508,7 +564,7 @@ function scoreItem(item: QuickSwitcherItem, tokens: readonly string[]): number |
 }
 
 function compareIdentity(a: QuickSwitcherItem, b: QuickSwitcherItem): number {
-  const byTitle = a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+  const byTitle = TITLE_COLLATOR.compare(a.title, b.title);
   if (byTitle !== 0) return byTitle;
   return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 }
@@ -626,21 +682,59 @@ function commonPrefixLength(a: string, b: string): number {
   return i;
 }
 
+function commonPrefixLowered(a: string, aLower: string, b: string, bLower: string): number {
+  const limit = aLower.length < bLower.length ? aLower.length : bLower.length;
+  let i = 0;
+  while (i < limit && aLower.charCodeAt(i) === bLower.charCodeAt(i)) i++;
+  if (isInsideSurrogatePair(a, i) || isInsideSurrogatePair(b, i)) i--;
+  return i;
+}
+
 function compactSharedPrefixes(
   values: Map<string, string>,
-  fallbackIds?: ReadonlyMap<string, string>,
+  getFallbackIds?: () => ReadonlyMap<string, string>,
 ): Map<string, string> {
   const entries = [...values.entries()];
   const out = new Map<string, string>();
+  const loweredEntries = entries.map(([key, value]) => ({
+    key,
+    value,
+    lower: value.toLowerCase(),
+  }));
+  const uniformLower = loweredEntries.every((entry) => entry.lower.length === entry.value.length);
+  let maxSharedByKey: Map<string, number> | null = null;
+  if (uniformLower && loweredEntries.length > 2) {
+    loweredEntries.sort((a, b) => (a.lower < b.lower ? -1 : a.lower > b.lower ? 1 : 0));
+    maxSharedByKey = new Map<string, number>();
+    for (let i = 0; i < loweredEntries.length; i++) {
+      const cur = loweredEntries[i];
+      if (!cur) continue;
+      let maxShared = 0;
+      const prev = loweredEntries[i - 1];
+      if (prev) {
+        maxShared = commonPrefixLowered(cur.value, cur.lower, prev.value, prev.lower);
+      }
+      const next = loweredEntries[i + 1];
+      if (next) {
+        const nextShared = commonPrefixLowered(cur.value, cur.lower, next.value, next.lower);
+        if (nextShared > maxShared) maxShared = nextShared;
+      }
+      maxSharedByKey.set(cur.key, maxShared);
+    }
+  }
   for (const [key, value] of entries) {
     if (value.length <= COMPACT_PREFIX_MAX_LEN) {
       out.set(key, value);
       continue;
     }
     let maxShared = 0;
-    for (const [otherKey, otherValue] of entries) {
-      if (otherKey === key) continue;
-      maxShared = Math.max(maxShared, commonPrefixLength(value, otherValue));
+    if (maxSharedByKey) {
+      maxShared = maxSharedByKey.get(key) ?? 0;
+    } else {
+      for (const [otherKey, otherValue] of entries) {
+        if (otherKey === key) continue;
+        maxShared = Math.max(maxShared, commonPrefixLength(value, otherValue));
+      }
     }
     if (maxShared < COMPACT_PREFIX_MIN_SHARED) {
       out.set(key, value);
@@ -670,8 +764,10 @@ function compactSharedPrefixes(
     const norm = val.trim().toLowerCase();
     seen.set(norm, (seen.get(norm) ?? 0) + 1);
   }
+  let fallbackIds: ReadonlyMap<string, string> | undefined;
   for (const [key, val] of out) {
     if ((seen.get(val.trim().toLowerCase()) ?? 0) > 1) {
+      fallbackIds ??= getFallbackIds?.();
       out.set(key, fallbackIds?.get(key) ?? values.get(key) ?? val);
     }
   }
@@ -718,15 +814,16 @@ function resolveThreadCompactDetails(
   resolved = refine(resolved, (item) => item.detail || null);
 
   const finalCounts = count(resolved);
-  const fallbackByKey = shortIdsByKey(items, (item) => item.threadId);
+  let fallbackCache: Map<string, string> | undefined;
+  const getFallback = () => (fallbackCache ??= shortIdsByKey(items, (item) => item.threadId));
   const raw = new Map<string, string>();
   for (const item of items) {
     const val = resolved.get(item.key);
     const unique = val && (finalCounts.get(val.trim().toLowerCase()) ?? 0) === 1;
-    const chosen = unique ? val : (fallbackByKey.get(item.key) ?? val);
+    const chosen = unique ? val : (getFallback().get(item.key) ?? val);
     if (chosen) raw.set(item.key, chosen);
   }
-  return compactSharedPrefixes(raw, fallbackByKey);
+  return compactSharedPrefixes(raw, getFallback);
 }
 
 function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<string, string> {
@@ -736,10 +833,16 @@ function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<
     const norm = item.detail.trim().toLowerCase();
     counts.set(norm, (counts.get(norm) ?? 0) + 1);
   }
-  const fallbackByKey = items.every((item) => item.kind === "terminal")
-    ? shortIdsByKey(items, (item) => item.terminalId)
-    : items.every((item) => item.kind === "harnessSubagent")
-      ? shortIdsByKey(items, (item) => item.subagentId)
+  const terminalItems = items.every((item) => item.kind === "terminal") ? items : null;
+  const subagentItems =
+    !terminalItems && items.every((item) => item.kind === "harnessSubagent") ? items : null;
+  let fallbackCache: Map<string, string> | undefined;
+  const getFallback =
+    terminalItems || subagentItems
+      ? () =>
+          (fallbackCache ??= terminalItems
+            ? shortIdsByKey(terminalItems, (item) => item.terminalId)
+            : shortIdsByKey(subagentItems ?? [], (item) => item.subagentId))
       : undefined;
   const raw = new Map<string, string>();
   for (const item of items) {
@@ -749,19 +852,25 @@ function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<
     } else if (detail && (counts.get(detail.toLowerCase()) ?? 0) === 1) {
       raw.set(item.key, detail);
     } else {
-      const id = fallbackByKey?.get(item.key);
+      const id = getFallback?.().get(item.key);
       if (id) raw.set(item.key, id);
     }
   }
-  return compactSharedPrefixes(raw, fallbackByKey);
+  return compactSharedPrefixes(raw, getFallback);
 }
 
 export function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitcherGroup[] {
-  const visible = groups.flatMap((group) => group.items);
   const byTitle = new Map<string, QuickSwitcherItem[]>();
-  for (const item of visible) {
-    const bucketKey = `${item.kind}\n${item.title.trim().toLowerCase()}\n${hostLabelOf(item).trim().toLowerCase()}`;
-    byTitle.set(bucketKey, [...(byTitle.get(bucketKey) ?? []), item]);
+  for (const group of groups) {
+    for (const item of group.items) {
+      const bucketKey = `${item.kind}\n${item.title.trim().toLowerCase()}\n${hostLabelOf(item).trim().toLowerCase()}`;
+      let bucket = byTitle.get(bucketKey);
+      if (!bucket) {
+        bucket = [];
+        byTitle.set(bucketKey, bucket);
+      }
+      bucket.push(item);
+    }
   }
   const compactByKey = new Map<string, string>();
   for (const bucket of byTitle.values()) {
@@ -781,29 +890,43 @@ export function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): Quick
   }));
 }
 
-export function searchQuickSwitcher(
+export function searchQuickSwitcherGroups(
   items: readonly QuickSwitcherItem[],
   query: string,
   currentThreadId: string | null = null,
   translator: Translator = i18n(),
 ): QuickSwitcherGroup[] {
   const tokens = tokenize(query);
-  if (tokens.length === 0)
-    return disambiguateVisibleForPhone(suggestItems(items, currentThreadId, translator));
+  if (tokens.length === 0) return suggestItems(items, currentThreadId, translator);
 
-  const results = items
-    .flatMap((item) => {
-      const score = scoreItem(item, tokens);
-      return score === null ? [] : [{ item, score }];
-    })
-    .sort((a, b) => a.score - b.score || compareTied(a.item, b.item))
-    .slice(0, MAX_RESULTS)
-    .map(({ item }) => item);
+  const phrase = tokens.length === 1 ? (tokens[0] ?? "") : tokens.join(" ");
+  const tokenPoints = tokens.map(toCodePoints);
+  const scored: { item: QuickSwitcherItem; score: number }[] = [];
+  for (const item of items) {
+    const score = scoreItem(item, phrase, tokens, tokenPoints);
+    if (score !== null) scored.push({ item, score });
+  }
+  scored.sort((a, b) => a.score - b.score || compareTied(a.item, b.item));
+  const limit = scored.length < MAX_RESULTS ? scored.length : MAX_RESULTS;
+  const results: QuickSwitcherItem[] = [];
+  for (let i = 0; i < limit; i++) {
+    const entry = scored[i];
+    if (entry) results.push(entry.item);
+  }
   return results.length > 0
-    ? disambiguateVisibleForPhone([
-        { id: "results", label: translator.t("switcher.group.results"), items: results },
-      ])
+    ? [{ id: "results", label: translator.t("switcher.group.results"), items: results }]
     : [];
+}
+
+export function searchQuickSwitcher(
+  items: readonly QuickSwitcherItem[],
+  query: string,
+  currentThreadId: string | null = null,
+  translator: Translator = i18n(),
+): QuickSwitcherGroup[] {
+  return disambiguateVisibleForPhone(
+    searchQuickSwitcherGroups(items, query, currentThreadId, translator),
+  );
 }
 
 export function createSwitcherFocus(input: {
