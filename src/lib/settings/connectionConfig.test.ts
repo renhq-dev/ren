@@ -53,7 +53,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
   const dispose = createRoot((d) => {
     createConnectionConfigSync({
       daemon: { connState, getClientForHost: () => client },
-      reloadInstructions: instructions.reload,
+      reloadInstructions: instructions.forceRefresh,
     });
     return d;
   });
@@ -161,7 +161,7 @@ it("isolates peer host config patches from primary prompt predictions, dictation
         connState,
         getClientForHost: (hostId) => (hostId ? peerClient : primaryClient),
       },
-      reloadInstructions: instructions.reload,
+      reloadInstructions: instructions.forceRefresh,
     });
     return d;
   });
@@ -188,4 +188,47 @@ it("isolates peer host config patches from primary prompt predictions, dictation
   setConnState("error");
   flush();
   dispose();
+});
+
+it("skips redundant config.get in createConnectionConfigSync when the host config store is already live", async () => {
+  const get = vi.fn(async () => ({ config: fullConfig() }));
+  const client = {
+    config: { get, patch: vi.fn(async () => ({ config: fullConfig() })) },
+    admin: { getLastServerInfoMessage: () => null },
+  } as unknown as RenDaemonClient;
+  const store = getHostConfigStore(client);
+  const stopObserve = store.observe(
+    { isConnected: true, subscribeConnectionStatus: () => () => {} },
+    {
+      observeEvents: () => ({
+        subscriptionId: "sub-1",
+        closed: Promise.resolve(),
+        ready: Promise.resolve({ requestId: "req-1", subscriptionId: "sub-1" }),
+        subscribe: (obs) => {
+          obs.snapshot?.({ requestId: "req-1", subscriptionId: "sub-1" });
+          return () => {};
+        },
+        release: async () => {},
+      }),
+    },
+  );
+  await settle();
+  await store.forceRefresh();
+  expect(store.isLive()).toBe(true);
+  expect(get).toHaveBeenCalledTimes(1);
+
+  const instructions = createInstructionsStore({
+    api: { load: vi.fn(async () => ({})), save: vi.fn(), applied: vi.fn() } as never,
+  });
+  const dispose = createRoot((d) => {
+    createConnectionConfigSync({
+      daemon: { connState: () => "connected", getClientForHost: () => client },
+      reloadInstructions: instructions.forceRefresh,
+    });
+    return d;
+  });
+  await settle();
+  expect(get).toHaveBeenCalledTimes(1);
+  dispose();
+  stopObserve();
 });

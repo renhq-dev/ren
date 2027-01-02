@@ -106,9 +106,13 @@ describe("RenThreadHandle narrowing", () => {
     });
     const routedRef = routing.createRoutedClient(primary);
     activeRouted = routedRef;
+    expect("listHarnessSubagentsBatch" in routedRef).toBe(false);
+    expect("listRunningHarnessSubagents" in routedRef).toBe(false);
 
     const peerThreadClient = routing.getClientForThread("srv_gpu:remote_2");
     expect(peerThreadClient).not.toBeNull();
+    expect("listHarnessSubagentsBatch" in peerThreadClient!).toBe(false);
+    expect("listRunningHarnessSubagents" in peerThreadClient!).toBe(false);
     const viaThreadClient = peerThreadClient!.threads.ref("srv_gpu:remote_2");
     expect(peerRef).toHaveBeenCalledWith("remote_2");
     expect(viaThreadClient.timeline).toBe(peerSdk.timeline);
@@ -166,6 +170,10 @@ describe("RenThreadHandle narrowing", () => {
       void routedHandle.setOptions({ model: "x" });
       // @ts-expect-error reload is not exposed on routed RenThreadHandle
       void routedHandle.reload();
+      // @ts-expect-error listHarnessSubagentsBatch is host-scoped and not exposed on RoutedRenDaemonClient
+      void routed.listHarnessSubagentsBatch(["srv_gpu:t1"]);
+      // @ts-expect-error listRunningHarnessSubagents is host-scoped and not exposed on RoutedRenDaemonClient
+      void routed.listRunningHarnessSubagents();
 
       const narrowed: readonly RenThreadHandle[] = [directHandle, routedHandle];
       return [

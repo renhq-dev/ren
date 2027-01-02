@@ -68,7 +68,7 @@ export function createProfilesStore(getStore: () => HostConfigStore | null) {
   const refresh = async (): Promise<Profile[]> => {
     const store = getStore();
     if (!store) throw new Error(i18n().t("errors.common.notConnected"));
-    const config = await store.refresh();
+    const config = await store.forceRefresh();
     if (getStore() !== store) return list();
     if (config !== null) setStaleConfig(undefined);
     return normalizeProfiles(config?.agentProfiles);

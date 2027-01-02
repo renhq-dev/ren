@@ -1153,7 +1153,7 @@ describe("RightSidebar", () => {
       },
       open,
     });
-    await store.reload();
+    await store.forceRefresh();
     const [current, setCurrent] = createSignal<Thread | null>(null);
     mount({
       thread: current,

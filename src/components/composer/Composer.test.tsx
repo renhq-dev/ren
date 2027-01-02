@@ -762,7 +762,7 @@ describe("Composer", () => {
       }),
     );
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     onTestFinished(() => setPrimaryHostConfigStore(null));
     const entry = {
       turnKey: "ep-1:4",
@@ -810,7 +810,7 @@ describe("Composer", () => {
       }),
     );
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     onTestFinished(() => setPrimaryHostConfigStore(null));
 
     const getUserMedia = vi.fn(async () => {
@@ -1244,7 +1244,7 @@ describe("Composer", () => {
       }),
     );
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     onTestFinished(() => setPrimaryHostConfigStore(null));
     const predEntry = {
       turnKey: "ep-1:4",

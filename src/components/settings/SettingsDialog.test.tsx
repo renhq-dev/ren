@@ -1,3 +1,12 @@
+import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import { createProjectsHost } from "../../lib/daemon/projects";
+import { getHostConfigStore, type DaemonConfig } from "../../lib/daemon/hostConfigStore";
+import {
+  createInstructionsStore,
+  type InstructionsStore,
+} from "../../lib/settings/instructionsStore";
+import { createSystemStore } from "../../lib/settings/systemStore";
+import { emptyInstructions } from "@ren/protocol/ren/instructions";
 import { setLocale } from "../../lib/i18n/runtime";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { createRoot, createSignal, flush } from "solid-js";
@@ -123,7 +132,8 @@ const client = {
     ],
     locations: () => [],
     threads: () => [],
-    refreshProjects: () => {},
+    ensureLoaded: () => {},
+    forceRefresh: () => {},
   },
   schedules: {
     scheduleList: async () => ({ schedules: [], error: null }),
@@ -253,6 +263,7 @@ async function open(
     onShowUpdateInSidebar?: () => void;
     onWhatsNewViewed?: () => void;
     closed?: boolean;
+    instructions?: InstructionsStore | null;
   },
 ) {
   const [isMobile, setMobile] = createSignal(mobile);
@@ -310,7 +321,7 @@ async function open(
       beforeOpen: () => {},
       isMobile,
     });
-    return (
+    const dialogNode = (
       <SettingsDialog
         open={settings.open()}
         isMobile={isMobile()}
@@ -345,6 +356,13 @@ async function open(
         }}
         profiles={settings.profiles}
       />
+    );
+    return extra?.instructions !== undefined ? (
+      <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: extra.instructions }}>
+        {dialogNode}
+      </PluginFeaturesContext>
+    ) : (
+      dialogNode
     );
   }, host);
   if (extra?.selectedHostId !== undefined) settings.setSelectedHostId(extra.selectedHostId);
@@ -854,7 +872,8 @@ describe("SettingsDialog", () => {
         ],
         locations: () => [],
         threads: () => [],
-        refreshProjects: () => {},
+        ensureLoaded: () => {},
+        forceRefresh: () => {},
       },
       schedules: client.schedules,
       harnesses: { subscribe: () => () => {} },
@@ -1383,5 +1402,181 @@ describe("SettingsDialog", () => {
     expect(openHarnesses).toHaveBeenCalledTimes(3);
     expect(openHarnesses).toHaveBeenLastCalledWith(undefined);
     expect(errors).toEqual([]);
+  });
+
+  it("fires zero unexpected RPCs across general, shortcuts, about, instructions, and projects when boot stores are already live", async () => {
+    const configPayload = {
+      appendSystemPrompt: "Be brief.",
+      features: { dictation: { enabled: true, stt: { provider: "local", model: "a" } } },
+      ren: {
+        threadTitles: { enabled: true },
+        visuals: { enabled: true },
+        mainCheckoutAutoUpdate: { enabled: true },
+        promptPredictions: { enabled: true, model: "claude/haiku" },
+      },
+      metadataGeneration: { providers: [{ provider: "claude", model: "haiku" }] },
+    } as unknown as DaemonConfig;
+
+    const configGet = vi.fn(async () => ({ config: configPayload }));
+    const projectsList = vi.fn(async () => ({
+      projects: [
+        {
+          projectId: "p1",
+          projectDisplayName: "ren",
+          projectRootPath: "/ren",
+          projectKind: "git" as const,
+        },
+      ],
+    }));
+    const instructionsLoad = vi.fn(async () => emptyInstructions());
+    const scheduleList = vi.fn(async () => ({ requestId: "", schedules: [], error: null }));
+    const invokePluginRpc = vi.fn(async () => ({
+      kind: "model",
+      provider: "claude",
+      model: "haiku",
+    }));
+    const listLocalSpeechModels = vi.fn(async () => []);
+    const getDaemonStatus = vi.fn(async () => ({}));
+    const listConnectedClients = vi.fn(async () => ({ sessions: [] }));
+    const snapshot = vi.fn(async () => ({ entries: [] }));
+
+    type HostConn = NonNullable<ReturnType<Parameters<typeof createProjectsHost>[0]["connection"]>>;
+    const api = {
+      observeEvents: vi.fn(() => ({
+        subscriptionId: "sub-boot",
+        closed: Promise.resolve(),
+        ready: Promise.resolve({ requestId: "req-1", subscriptionId: "sub-boot" }),
+        subscribe: (obs: { snapshot?: (snap: unknown) => void }) => {
+          obs.snapshot?.({ requestId: "req-1", subscriptionId: "sub-boot" });
+          return () => {};
+        },
+        release: async () => {},
+      })),
+      config: {
+        get: configGet,
+        patch: vi.fn(async () => ({ config: configPayload })),
+      },
+      projects: {
+        list: projectsList,
+      },
+    } as unknown as HostConn["api"];
+
+    const rawDaemon = {
+      isConnected: true,
+      subscribeConnectionStatus: () => () => {},
+      getLastServerInfoMessage: () => null,
+      invokePluginRpc,
+      listLocalSpeechModels,
+      getDaemonStatus,
+      listConnectedClients,
+    } as unknown as HostConn["daemon"];
+
+    let releaseStores = () => {};
+    const { budgetClient, projectSnapshot, instructions, realSystemStore } = createRoot(
+      (disposeStores) => {
+        const projectSnapshot = createProjectsHost({
+          hostId: null,
+          connection: () => ({ daemon: rawDaemon, api }),
+          locations: () => [],
+          threads: () => [],
+          upsertLocation: () => {},
+          refreshLocations: async () => {},
+          refreshThreads: async () => {},
+        });
+        projectSnapshot.observe(api, () => true);
+
+        const budgetClient = {
+          admin: rawDaemon,
+          config: api.config,
+          projects: projectSnapshot.projectsHost,
+          schedules: { scheduleList },
+          harnesses: { snapshot },
+        } as unknown as RenDaemonClient;
+
+        const hostConfig = getHostConfigStore(budgetClient);
+        const stopConfig = hostConfig.observe(rawDaemon, api);
+        const instructions = createInstructionsStore({
+          api: {
+            load: instructionsLoad,
+            save: vi.fn(async () => emptyInstructions()),
+            applied: vi.fn(async () => null),
+          },
+          hostConfig: () => hostConfig,
+        });
+        const realSystemStore = createSystemStore(budgetClient);
+        releaseStores = () => {
+          stopConfig();
+          projectSnapshot.release();
+          disposeStores();
+        };
+        return { budgetClient, hostConfig, projectSnapshot, instructions, realSystemStore };
+      },
+    );
+
+    try {
+      const hostConfig = getHostConfigStore(budgetClient);
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.all([
+        hostConfig.forceRefresh(),
+        projectSnapshot.forceRefresh(),
+        instructions.forceRefresh(),
+      ]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(hostConfig.isLive()).toBe(true);
+      expect(instructions.status()).toBe("ready");
+
+      configGet.mockClear();
+      projectsList.mockClear();
+      instructionsLoad.mockClear();
+      scheduleList.mockClear();
+      invokePluginRpc.mockClear();
+      listLocalSpeechModels.mockClear();
+      getDaemonStatus.mockClear();
+      listConnectedClients.mockClear();
+      snapshot.mockClear();
+      openHarnesses.mockClear();
+
+      systemStoreFor = (owner) => (owner === budgetClient ? realSystemStore : systemStore);
+
+      const { settings } = await open(false, "general", {
+        instructions,
+        daemon: {
+          getClient: () => budgetClient,
+          getClientForHost: () => budgetClient,
+          projects: budgetClient.projects.projects,
+        },
+      });
+
+      for (const tab of ["shortcuts", "about", "instructions", "projects", "general"] as const) {
+        await step(() => settings.setTab(tab));
+      }
+
+      expect({
+        configGet: configGet.mock.calls.length,
+        projectsList: projectsList.mock.calls.length,
+        instructionsLoad: instructionsLoad.mock.calls.length,
+        scheduleList: scheduleList.mock.calls.length,
+        invokePluginRpc: invokePluginRpc.mock.calls.length,
+        listLocalSpeechModels: listLocalSpeechModels.mock.calls.length,
+        getDaemonStatus: getDaemonStatus.mock.calls.length,
+        listConnectedClients: listConnectedClients.mock.calls.length,
+        snapshot: snapshot.mock.calls.length,
+        openHarnesses: openHarnesses.mock.calls.length,
+      }).toEqual({
+        configGet: 0,
+        projectsList: 0,
+        instructionsLoad: 0,
+        scheduleList: 0,
+        invokePluginRpc: 0,
+        listLocalSpeechModels: 0,
+        getDaemonStatus: 0,
+        listConnectedClients: 0,
+        snapshot: 0,
+        openHarnesses: 0,
+      });
+      expect(errors).toEqual([]);
+    } finally {
+      releaseStores();
+    }
   });
 });

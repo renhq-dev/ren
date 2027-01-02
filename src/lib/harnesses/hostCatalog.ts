@@ -60,17 +60,19 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
         ),
       );
   };
-  const load = () => {
+  const load = (force = false) => {
     if (!active) return;
     const startEpoch =
       observation.kind === "subscribing" || observation.kind === "active"
         ? observation.epoch
         : null;
-    void cache.load(client, () => active).then((result) => applyResult(result, startEpoch));
+    void cache
+      .load(client, () => active, force ? { force: true } : undefined)
+      .then((result) => applyResult(result, startEpoch));
   };
-  const refresh = () => {
+  const refresh = (force = false) => {
     retry.reset();
-    load();
+    load(force);
   };
   const applyPush = (snap?: Parameters<typeof cache.applySnapshot>[0]) => {
     if (!active) return;
@@ -84,7 +86,7 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
       applyResult(cache.applySnapshot(snap), pushEpoch);
       return;
     }
-    refresh();
+    refresh(true);
   };
   const establish = () => {
     if (!active) return;
@@ -106,7 +108,7 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
     if (observation.kind === "active") {
       observation = { kind: "active", epoch: ++obsSeq };
     }
-    refresh();
+    refresh(true);
   };
   const unsubscribe = client.harnesses.subscribe(applyPush, {
     onRestored: restore,

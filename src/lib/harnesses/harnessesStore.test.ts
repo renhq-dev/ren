@@ -722,7 +722,7 @@ describe("createHarnessesStore", () => {
         }),
       },
     );
-    await hostConfig.refresh();
+    await hostConfig.forceRefresh();
     await settle();
     expect(config.get).toHaveBeenCalledTimes(1);
 

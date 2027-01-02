@@ -2009,8 +2009,8 @@ describe("newThreadStore", () => {
 
   it("offers a retry for a failed pinned peer and clears the issue only after verification", async () => {
     const [loaded, setLoaded] = createSignal(false);
-    const refreshProjects = vi.fn();
-    const client = Object.assign(fakeCatalogClient(catalog), { projects: { refreshProjects } });
+    const forceRefresh = vi.fn();
+    const client = Object.assign(fakeCatalogClient(catalog), { projects: { forceRefresh } });
     reopen({
       initialSidebar: { defaultProjectId: "srv_linux:p1" },
       secondPeer: fakePeer("srv_linux", client, {
@@ -2036,7 +2036,7 @@ describe("newThreadStore", () => {
     const issue = draft().issue;
     if (issue?.field !== "projects") throw new Error("Missing project retry");
     issue.retry();
-    expect(refreshProjects).toHaveBeenCalledOnce();
+    expect(forceRefresh).toHaveBeenCalledOnce();
     expect(draft().canSubmit).toBe(false);
     setLoaded(true);
     await settle();

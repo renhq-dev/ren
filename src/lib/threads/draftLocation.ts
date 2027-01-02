@@ -82,7 +82,7 @@ export function createDraftLocation(options: DraftLocationOptions) {
       locations: hostId ? (peerLocations().get(hostId) ?? EMPTY) : daemon.primaryLocations(),
       threads: hostId ? (peerThreads().get(hostId) ?? EMPTY) : daemon.primaryThreads(),
       loaded: ctx.loaded !== false && (hostId !== null || (options.locationsSettled?.() ?? true)),
-      retry: ctx.projectsFailed && ctx.connected ? ctx.client?.projects.refreshProjects : undefined,
+      retry: ctx.projectsFailed && ctx.connected ? ctx.client?.projects.forceRefresh : undefined,
     };
   };
   const build = (

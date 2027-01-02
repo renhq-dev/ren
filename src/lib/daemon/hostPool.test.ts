@@ -1160,7 +1160,7 @@ describe("createHostPool", () => {
 
     const channel = pool.getChannel("srv_linux")!;
     const configStore = getHostConfigStore(channel.client);
-    const firstRead = configStore.refresh().catch(() => {});
+    const firstRead = configStore.forceRefresh().catch(() => {});
 
     peer.setStatus("disconnected");
     flush();
@@ -1270,7 +1270,7 @@ describe("createHostPool", () => {
     expect(peer.listProjects).toHaveBeenCalledTimes(2);
     expect(channel.catalogLoaded()).toBe(false);
     expect(channel.projectsFailed()).toBe(true);
-    channel.client.projects.refreshProjects();
+    channel.client.projects.forceRefresh();
     expect(peer.listProjects).toHaveBeenCalledTimes(2);
     const alpha = { projectId: "alpha" } as RenProject;
     peer.pushProject({ kind: "upsert", project: alpha });
@@ -1280,7 +1280,7 @@ describe("createHostPool", () => {
     expect(channel.projects()).toEqual([alpha]);
     const old = Promise.withResolvers<{ projects: RenProject[] }>();
     peer.listProjects.mockReturnValueOnce(old.promise);
-    channel.client.projects.refreshProjects();
+    channel.client.projects.forceRefresh();
     peer.setStatus("disconnected");
     peer.setStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
@@ -1675,12 +1675,8 @@ describe("createRoutedRenDaemonClient", () => {
       primaryContext: vi.fn(),
     }).createRoutedClient(primary);
 
-    expect(await routed.listRunningHarnessSubagents()).toEqual(
-      new Map([
-        ["same", new Set(["local"])],
-        ["srv_gpu:same", new Set(["remote"])],
-      ]),
-    );
+    expect("listRunningHarnessSubagents" in routed).toBe(false);
+    expect("listHarnessSubagentsBatch" in routed).toBe(false);
     await routed.sendMessage("local_1", "hello");
     await routed.sendMessage("srv_gpu:remote_2", "run");
     await routed.fetchThreadPrompts({ threadId: "srv_gpu:remote_2", beforeSeq: 10 });

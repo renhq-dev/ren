@@ -92,7 +92,7 @@ const setHostFlag = (flag: boolean | null) => {
   if (flag === null) {
     hostConfig.clear();
   } else {
-    void hostConfig.refresh();
+    void hostConfig.forceRefresh();
   }
 };
 const setDictationEnabled = vi.fn(async (enabled: boolean) => {

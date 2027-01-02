@@ -151,11 +151,16 @@ describe("createSchedulesStore", () => {
     setOpen(true);
     await settle();
     expect(ids(store)).toEqual(["a", "b"]);
+    expect(api.scheduleList).toHaveBeenCalledTimes(1);
     const [unchanged] = store.schedules()!;
     host.set("b", stored("b", { updatedAt: "v2", name: "b renamed" }));
     setOpen(false);
     setOpen(true);
     await settle();
+    expect(api.scheduleList).toHaveBeenCalledTimes(1);
+    await store.forceRefresh();
+    await settle();
+    expect(api.scheduleList).toHaveBeenCalledTimes(2);
     expect([store.schedules()![0] === unchanged, must(store.schedules()![1]).title]).toEqual([
       true,
       "b renamed",

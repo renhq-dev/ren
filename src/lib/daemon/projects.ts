@@ -1,4 +1,4 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createSignal, untrack, type Accessor } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
 import { i18n } from "../i18n/runtime";
@@ -41,7 +41,8 @@ export interface ProjectsHost {
   projects: () => RenProject[];
   locations: () => RenWorkspace[];
   threads: () => RenAgent[];
-  refreshProjects: () => void;
+  ensureLoaded: () => void;
+  forceRefresh: () => void;
   addProject: (path: string) => Promise<NewThreadLocation>;
   cloneProject: (request: CloneRequest) => Promise<NewThreadLocation>;
   createDirectory: (request: NewDirectoryRequest) => Promise<NewThreadLocation>;
@@ -79,6 +80,7 @@ export function observeProjects(
   isCurrent: () => boolean,
   setProjects: (update: (prev: RenProject[]) => RenProject[]) => void,
   onError?: () => void,
+  onSnapshot?: () => void,
 ): ManagedSub {
   return subscribeScopedEvent(
     api,
@@ -88,6 +90,7 @@ export function observeProjects(
       setProjects((prev) => applyProjectUpdate(prev, msg.payload));
     },
     onError,
+    onSnapshot,
   );
 }
 
@@ -111,6 +114,7 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
   const isCurrent = (conn: C) => deps.connection() === conn;
 
   let subscription: ManagedSub | null = null;
+  let liveSubscription = false;
   const [projects, setProjects] = createSignal<RenProject[]>([]);
   const [state, setState] = createSignal<"pending" | "failed" | "ready">("pending");
   type Change = (rows: RenProject[]) => RenProject[];
@@ -120,13 +124,13 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     pending?.changes.push(change);
     setProjects(change);
   };
-  const retry = createCatalogRetry(() => void refreshProjects());
+  const retry = createCatalogRetry(() => void forceRefresh());
   const invalidate = () => {
     retry.reset();
     pending = null;
     setState("pending");
   };
-  const refreshProjects = () => {
+  const forceRefresh = () => {
     const conn = deps.connection();
     if (!conn) return Promise.resolve();
     if (pending) return pending.promise;
@@ -150,6 +154,8 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     pending = { changes, promise };
     return promise;
   };
+  const isLive = () => state() === "ready" && liveSubscription && deps.connection() !== null;
+  const ensureLoaded = () => (untrack(isLive) ? Promise.resolve() : forceRefresh());
 
   const scopeLocation = (location: NewThreadLocation): NewThreadLocation => {
     if (!deps.hostId || location.kind === "workspace") return location;
@@ -162,7 +168,7 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     if (!isCurrent(conn)) return scoped;
     update((prev) => [project, ...prev.filter((p) => p.projectId !== project.projectId)]);
     void deps.refreshLocations();
-    void refreshProjects();
+    void forceRefresh();
     return scoped;
   };
 
@@ -196,7 +202,7 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
           : p,
       ),
     );
-    void refreshProjects();
+    void forceRefresh();
     void deps.refreshLocations();
   };
 
@@ -219,7 +225,7 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     await conn.daemon.removeProject(projectId, { force: options.force === true });
     if (!isCurrent(conn)) return;
     update((prev) => prev.filter((p) => p.projectId !== projectId));
-    void refreshProjects();
+    void forceRefresh();
     void deps.refreshThreads();
   };
 
@@ -291,7 +297,8 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     projects,
     locations: deps.locations,
     threads: deps.threads,
-    refreshProjects: () => void refreshProjects(),
+    ensureLoaded: () => void ensureLoaded(),
+    forceRefresh: () => void forceRefresh(),
     addProject,
     cloneProject,
     createDirectory,
@@ -309,20 +316,37 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
 
   return {
     projectsHost,
-    refreshProjects,
+    ensureLoaded,
+    forceRefresh,
+    isLive,
     invalidate,
     settled: () => state() !== "pending",
     hasSuccessfulList: () => state() === "ready",
     observe(api: RenApi, current: () => boolean) {
       if (subscription) return;
-      const managed = observeProjects(api, current, update, () => {
-        managed.release();
-        if (subscription === managed) subscription = null;
-      });
+      const managed = observeProjects(
+        api,
+        current,
+        (change) => {
+          if (subscription === managed) liveSubscription = true;
+          update(change);
+        },
+        () => {
+          managed.release();
+          if (subscription === managed) {
+            subscription = null;
+            liveSubscription = false;
+          }
+        },
+        () => {
+          if (subscription === managed) liveSubscription = true;
+        },
+      );
       subscription = managed;
     },
     release() {
       retry.reset();
+      liveSubscription = false;
       subscription?.release();
       subscription = null;
     },

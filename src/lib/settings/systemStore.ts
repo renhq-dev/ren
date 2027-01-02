@@ -326,7 +326,7 @@ export function createSystemStore(client: RenDaemonClient) {
     await hostConfig.patch({ features: { dictation: { enabled } } });
   };
   const refreshDictation = async () => {
-    await hostConfig.refresh();
+    await hostConfig.forceRefresh();
   };
 
   const deleteFromHost = async (model: SpeechModel) => {

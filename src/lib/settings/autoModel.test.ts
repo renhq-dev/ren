@@ -161,4 +161,49 @@ describe("createAutoPick", () => {
     expect(pick()).toEqual({ kind: "model", provider: "codex", model: "gpt-5.4-mini" });
     dispose();
   });
+
+  it("coalesces and caches settled picks by source and cacheKey, invalidating when cacheKey changes while keeping the previous pick visible", async () => {
+    let resolveLoad: (pick: AutoPick | null) => void = () => {};
+    const load = vi.fn(
+      (_host: object) => new Promise<AutoPick | null>((resolve) => (resolveLoad = resolve)),
+    );
+    const host = {};
+    const [key, setKey] = createSignal("v1");
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+    const first = createRoot((dispose) => ({
+      pick: createAutoPick(() => host, load, key),
+      dispose,
+    }));
+    const second = createRoot((dispose) => ({
+      pick: createAutoPick(() => host, load, key),
+      dispose,
+    }));
+    flush();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    resolveLoad({ kind: "model", provider: "claude", model: "haiku" });
+    await settle();
+    expect(first.pick()).toEqual({ kind: "model", provider: "claude", model: "haiku" });
+    expect(second.pick()).toEqual({ kind: "model", provider: "claude", model: "haiku" });
+    first.dispose();
+    second.dispose();
+
+    const remount = createRoot((dispose) => ({
+      pick: createAutoPick(() => host, load, key),
+      dispose,
+    }));
+    flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(remount.pick()).toEqual({ kind: "model", provider: "claude", model: "haiku" });
+
+    setKey("v2");
+    flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(remount.pick()).toEqual({ kind: "model", provider: "claude", model: "haiku" });
+    resolveLoad({ kind: "model", provider: "codex", model: "mini" });
+    await settle();
+    expect(remount.pick()).toEqual({ kind: "model", provider: "codex", model: "mini" });
+    remount.dispose();
+  });
 });

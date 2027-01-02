@@ -199,7 +199,7 @@ export function createInstructionsSettingsController(props: InstructionsSettings
   });
 
   onSettled(() => {
-    void store?.reload();
+    void store?.ensureLoaded();
   });
 
   bindHostResource(

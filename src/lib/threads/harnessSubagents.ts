@@ -863,16 +863,6 @@ export function createHarnessSubagentStore(options: {
     return {
       hostId: null,
       listThread: (threadId) => routed.listHarnessSubagents(threadId),
-      listBatch:
-        "listHarnessSubagentsBatch" in routed &&
-        typeof routed.listHarnessSubagentsBatch === "function"
-          ? (threadIds) => routed.listHarnessSubagentsBatch(threadIds)
-          : undefined,
-      listRunning:
-        "listRunningHarnessSubagents" in routed &&
-        typeof routed.listRunningHarnessSubagents === "function"
-          ? () => routed.listRunningHarnessSubagents()
-          : undefined,
       subscribe: (handler, onTimeline, lifecycle) =>
         routed.subscribeHarnessSubagents(handler, onTimeline, lifecycle),
     };

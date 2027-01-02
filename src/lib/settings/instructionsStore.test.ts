@@ -61,7 +61,7 @@ describe("createInstructionsStore", () => {
     flush();
 
     snapshots.length = 0;
-    await store.reload();
+    await store.forceRefresh();
     flush();
     expect(snapshots).toEqual([
       { status: "loading", file: null, error: null },
@@ -69,17 +69,22 @@ describe("createInstructionsStore", () => {
     ]);
 
     snapshots.length = 0;
-    await store.reload();
+    await store.forceRefresh();
     flush();
     expect(snapshots).toEqual([
       { status: "loading", file: null, error: "offline" },
       { status: "ready", file: fileA, error: null },
     ]);
 
+    await store.ensureLoaded();
+    expect(api.load).toHaveBeenCalledTimes(2);
+
     snapshots.length = 0;
     await store.save({ scope: "harness", key: "claude", remove: true });
     flush();
     expect(snapshots).toEqual([{ status: "ready", file: fileB, error: null }]);
+    await store.ensureLoaded();
+    expect(api.load).toHaveBeenCalledTimes(2);
   });
 
   it("derives threadPrompt and threadPromptError from its HostConfigStore across refresh, error, patch, and host switch", async () => {
@@ -125,14 +130,14 @@ describe("createInstructionsStore", () => {
     });
     flush();
 
-    await failingStore.refresh().catch(() => {});
+    await failingStore.forceRefresh().catch(() => {});
     flush();
     expect(store.threadPromptError()).toContain("boom");
 
     snapshots.length = 0;
     setActiveConfig(okStore);
     flush();
-    await okStore.refresh();
+    await okStore.forceRefresh();
     flush();
     expect(snapshots).toEqual([
       { prompt: null, error: null },

@@ -278,17 +278,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
       preserveDetails ? { preserveDetails: true } : undefined,
     );
   });
-  bindHostResource(activeHostWarmTarget, async ({ key }, isLive) => {
-    const [{ openSchedulesStore }] = await Promise.all([
-      import("../../lib/settings/schedulesStore"),
-      ensureI18nNamespaces(["settings"]),
-    ]);
-    if (!isLive()) return;
-    const data = props.schedulesForHost(key);
-    keepSchedulesStore(key, () =>
-      openSchedulesStore(data, () => props.open && hostScopeKey() === key),
-    );
-  });
 
   bindHostResource(
     () => (props.open && props.primaryConnected ? props.primaryClient : null),
@@ -440,7 +429,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
                               label={t("settings.dialog.loadingPage", { page: name() })}
                             >
                               <Page
-                                isActiveHost={props.open && hostScopeKey() === active.hostKey}
+                                isActiveHost={
+                                  props.open &&
+                                  props.tab === active.page &&
+                                  hostScopeKey() === active.hostKey
+                                }
                                 client={pageClient()}
                                 connected={pageConnected()}
                                 hostId={remoteHostId()}

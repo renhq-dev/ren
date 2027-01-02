@@ -114,7 +114,7 @@ export function createCoreRuntime() {
     antigravity: createAntigravityKeyStore(apiKeyStoreOptions),
     claude: createClaudeKeyStore(apiKeyStoreOptions),
   };
-  createConnectionConfigSync({ daemon, reloadInstructions: instructions.reload });
+  createConnectionConfigSync({ daemon, reloadInstructions: instructions.forceRefresh });
 
   createConnectionLifecycle({
     daemon,

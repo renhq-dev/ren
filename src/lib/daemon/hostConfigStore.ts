@@ -77,7 +77,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
   const capture = async (options?: { reuseLoaded?: boolean }): Promise<HostConfigCapture> => {
     const active = inFlight?.seq === seq ? inFlight : null;
     if (options?.reuseLoaded && !active) {
-      const existing = config();
+      const existing = untrack(config);
       if (existing !== null) {
         const reuseSeq = seq;
         return {
@@ -148,12 +148,12 @@ export function createHostConfigStore(client: ConfigClientLike) {
     config() !== null;
 
   const ensureLoaded = async (): Promise<DaemonConfig | null> => {
-    const res = await capture({ reuseLoaded: isLive() });
+    const res = await capture({ reuseLoaded: untrack(isLive) });
     res.commit();
     return res.status === "fulfilled" ? res.config : null;
   };
 
-  const refresh = async (): Promise<DaemonConfig | null> => {
+  const forceRefresh = async (): Promise<DaemonConfig | null> => {
     const res = await capture();
     res.commit();
     if (res.status === "rejected" && res.isCurrent()) throw res.reason;
@@ -278,7 +278,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
     error,
     capture,
     ensureLoaded,
-    refresh,
+    forceRefresh,
     patch,
     applyRemote,
     observe,
@@ -342,7 +342,7 @@ export function createConnectionConfigSync(options: {
     const store = getHostConfigStore(client);
     setPrimaryHostConfigStore(store);
     void untrack(reloadInstructions);
-    void store.refresh().catch(() => {});
+    void store.ensureLoaded();
     return () => {
       store.cancelPending();
     };

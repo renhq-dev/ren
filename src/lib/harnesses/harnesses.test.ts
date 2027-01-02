@@ -197,14 +197,18 @@ describe("harnesses contract", () => {
     const host = client({ snapshot });
 
     const older = h.primaryHarnessCatalog.load(host);
-    expect(await h.primaryHarnessCatalog.load(host)).toEqual({
+    const coalesced = h.primaryHarnessCatalog.load(host);
+    expect(snapshot).toHaveBeenCalledTimes(1);
+    expect(await h.primaryHarnessCatalog.load(host, undefined, { force: true })).toEqual({
       entries: [],
       settled: true,
       loading: [],
     });
+    expect(snapshot).toHaveBeenCalledTimes(2);
     finish();
     flush();
     expect(await older).toEqual({ entries: [], settled: true, loading: [] });
+    expect(await coalesced).toEqual({ entries: [], settled: true, loading: [] });
     expect(h.primaryHarnessCatalog.getKnown("codex")).toBeNull();
 
     const peer = client({
@@ -245,10 +249,24 @@ describe("harnesses contract", () => {
     ids = ["m2"];
     let openB = true;
     const subB = h.hostHarnessCatalog(multi).load(multi, () => openB);
+    expect(replies).toHaveLength(1);
     openB = false;
-    replies.toReversed().forEach((r) => r());
+    must(replies[0])();
     expect(await subB).toBeNull();
-    expect((await subA)?.entries.flatMap((e) => e.models.map((m) => m.id))).toEqual(["m2"]);
+    expect((await subA)?.entries.flatMap((e) => e.models.map((m) => m.id))).toEqual(["m1"]);
+
+    const forcedA = h.hostHarnessCatalog(multi).load(multi);
+    ids = ["m3"];
+    let openForced = true;
+    const forcedB = h.hostHarnessCatalog(multi).load(multi, () => openForced, { force: true });
+    expect(replies).toHaveLength(3);
+    openForced = false;
+    replies
+      .slice(1)
+      .toReversed()
+      .forEach((r) => r());
+    expect(await forcedB).toBeNull();
+    expect((await forcedA)?.entries.flatMap((e) => e.models.map((m) => m.id))).toEqual(["m3"]);
   });
 
   it("shares a harnessId subscription and snapshot until the last host scope leaves", async () => {

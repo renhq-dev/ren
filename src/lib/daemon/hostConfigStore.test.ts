@@ -54,7 +54,7 @@ describe("hostConfigStore", () => {
     const client = { config: { get, patch: vi.fn() } } as unknown as RenDaemonClient;
     const store = createHostConfigStore(client);
 
-    const first = store.refresh();
+    const first = store.forceRefresh();
     const second = store.capture();
     expect(get).toHaveBeenCalledTimes(1);
 
@@ -168,7 +168,7 @@ describe("hostConfigStore", () => {
     const peerStore = getHostConfigStore(peerClient);
     setPrimaryHostConfigStore(primaryStore);
 
-    await primaryStore.refresh();
+    await primaryStore.forceRefresh();
     await peerStore.patch({ ren: { promptPredictions: { enabled: false } } });
     expect(primaryHostConfig()?.appendSystemPrompt).toBe("Primary");
     expect(primaryHostConfig()?.ren.promptPredictions.enabled).toBe(true);
@@ -363,7 +363,7 @@ describe("hostConfigStore", () => {
     await expect(store.patch({ appendSystemPrompt: "Broken" })).rejects.toThrow("patch failed");
     expect([store.loaded(), store.config()?.appendSystemPrompt]).toEqual([true, "Saved"]);
 
-    const recovered = store.refresh();
+    const recovered = store.forceRefresh();
     resolveReconnectGet({ config: makeConfig({ appendSystemPrompt: "Recovered" }) });
     await recovered;
     expect([store.loaded(), store.config()?.appendSystemPrompt, store.error()]).toEqual([

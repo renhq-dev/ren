@@ -254,7 +254,7 @@ describe("createSystemStore", () => {
   it("reuses an already-loaded HostConfigStore snapshot when asked without issuing a second config.get", async () => {
     const { client, config, store } = setup();
     const hostConfig = getHostConfigStore(client);
-    await hostConfig.refresh();
+    await hostConfig.forceRefresh();
     flush();
     expect(config.get).toHaveBeenCalledTimes(1);
 
@@ -554,7 +554,7 @@ describe("createSystemStore", () => {
         }),
       },
     );
-    await hostConfig.refresh();
+    await hostConfig.forceRefresh();
     await settle();
     expect(config.get).toHaveBeenCalledTimes(1);
 

@@ -184,7 +184,7 @@ describe("createComposerDictation", () => {
       },
     } as unknown as RenDaemonClient);
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     flush();
     const t = setup({ text: "hello", mentions: [] }, 5);
     t.dictation.toggle(true);

@@ -167,6 +167,12 @@ function createCatalogCache(persistence?: CatalogPersistence) {
   let generation = 0;
   let commits = 0;
   let latest: Promise<HarnessCatalogLoad | null> | undefined;
+  let inFlight: {
+    harnesses: RenDaemonClient["harnesses"];
+    gen: number;
+    waiters: Set<() => boolean>;
+    promise: Promise<HarnessCatalogLoad | null>;
+  } | null = null;
   let latestRawSnapshot: HarnessSnapshotInput | null = null;
 
   const persist = () => persistence?.save(entries, known);
@@ -250,6 +256,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
     },
     applySnapshot: (snap: HarnessSnapshotInput): HarnessCatalogLoad => {
       generation += 1;
+      inFlight = null;
       const result = resolveSnapshot(snap);
       latest = Promise.resolve(result);
       return result;
@@ -257,13 +264,26 @@ function createCatalogCache(persistence?: CatalogPersistence) {
     load: (
       client: Pick<RenDaemonClient, "harnesses">,
       isCurrent: () => boolean = () => true,
+      options?: { force?: boolean },
     ): Promise<HarnessCatalogLoad | null> => {
-      const sharedIsCurrent = persistence ? isCurrent : () => true;
+      if (
+        !options?.force &&
+        inFlight &&
+        inFlight.harnesses === client.harnesses &&
+        inFlight.gen === generation
+      ) {
+        inFlight.waiters.add(isCurrent);
+        return inFlight.promise.then((result) => (isCurrent() ? result : null));
+      }
+      const waiters = new Set<() => boolean>([isCurrent]);
+      const sharedIsCurrent = persistence ? () => [...waiters].some((fn) => fn()) : () => true;
       const gen = ++generation;
       const read = readInto(client, sharedIsCurrent, gen).then((result) => {
+        if (inFlight?.promise === read) inFlight = null;
         if (result || !sharedIsCurrent() || gen === generation) return result;
         return latest ?? null;
       });
+      inFlight = { harnesses: client.harnesses, gen, waiters, promise: read };
       latest = read;
       return read.then((result) => (isCurrent() ? result : null));
     },

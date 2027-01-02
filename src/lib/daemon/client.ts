@@ -156,7 +156,12 @@ type WithThreadId<F, Id> = F extends (options: infer Options) => infer R
   ? (options: Omit<Options, "agentId"> & { threadId: Id }) => R
   : never;
 
-export type RenDaemonClient = DaemonClientApi<RawIdInput, false>;
+export type RenDaemonClient = DaemonClientApi<RawIdInput, false> & {
+  listHarnessSubagentsBatch: (
+    threadIds: readonly RawIdInput[],
+  ) => Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>;
+  listRunningHarnessSubagents: () => Promise<ReadonlyMap<string, ReadonlySet<string>> | null>;
+};
 export type RoutedRenDaemonClient = DaemonClientApi<HostKeyInput, true>;
 
 interface DaemonClientApi<Id extends string, Routed extends boolean> extends HistoryClient {
@@ -200,10 +205,6 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   ): Promise<AgentMessageReceipt>;
   listSkills(source: SkillSource<Id>): Promise<SkillEntry[]>;
   listHarnessSubagents(threadId: Id): Promise<HarnessSubagentInfo[]>;
-  listHarnessSubagentsBatch(
-    threadIds: readonly Id[],
-  ): Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>;
-  listRunningHarnessSubagents(): Promise<ReadonlyMap<string, ReadonlySet<string>> | null>;
   subscribeHarnessSubagents(
     handler: (event: HarnessSubagentUpdate) => void,
     onTimeline: (event: HarnessSubagentTimelineEvent) => void,
@@ -539,9 +540,14 @@ function routeById<K extends string, Args extends unknown[], Result>(
 
 export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDaemonClient {
   const base = deps.defaultClient ?? deps.primary;
+  const {
+    listHarnessSubagentsBatch: _listHarnessSubagentsBatch,
+    listRunningHarnessSubagents: _listRunningHarnessSubagents,
+    ...routedBase
+  } = base;
   const { route } = deps;
   return {
-    ...base,
+    ...routedBase,
     routed: true,
     threads: {
       ref: (thread) => {
@@ -565,51 +571,6 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       return base.listSkills(source);
     },
     listHarnessSubagents: routeById(route, "listHarnessSubagents"),
-    listHarnessSubagentsBatch: async (threadIds) => {
-      if (threadIds.length === 0) return new Map();
-      const grouped = new Map<HostId | null, { client: RenDaemonClient; rawIds: RawId[] }>();
-      for (const id of threadIds) {
-        const { hostId, rawId, client } = route(id);
-        const entry = grouped.get(hostId);
-        if (entry) entry.rawIds.push(rawId);
-        else grouped.set(hostId, { client, rawIds: [rawId] });
-      }
-      const primaryId = deps.resolvePrimaryHostId();
-      const merged = new Map<string, HarnessSubagentInfo[]>();
-      const results = await Promise.all(
-        [...grouped.entries()].map(async ([hostId, { client, rawIds }]) => ({
-          hostId,
-          batch: await client.listHarnessSubagentsBatch(rawIds),
-        })),
-      );
-      for (const { hostId, batch } of results) {
-        if (batch === null) return null;
-        for (const [rawParentId, subagents] of batch) {
-          const scopedId =
-            hostId === null ? rawParentId : toHostKey(hostId, rawParentId, primaryId);
-          merged.set(scopedId, subagents);
-        }
-      }
-      return merged;
-    },
-    listRunningHarnessSubagents: async () => {
-      const primaryId = deps.resolvePrimaryHostId();
-      const hosts = [{ hostId: null, client: deps.primary }, ...deps.listPeerClients()];
-      const results = await Promise.all(
-        hosts.map(async ({ hostId, client }) => ({
-          hostId,
-          summary: await client.listRunningHarnessSubagents(),
-        })),
-      );
-      const merged = new Map<string, ReadonlySet<string>>();
-      for (const { hostId, summary } of results) {
-        if (summary === null) return null;
-        for (const [parentId, ids] of summary) {
-          merged.set(toHostKey(hostId, parentId, primaryId), ids);
-        }
-      }
-      return merged;
-    },
     subscribeHarnessSubagents: (handler, onTimeline, lifecycle) => {
       const primarySub = deps.primary.subscribeHarnessSubagents(handler, onTimeline, lifecycle);
       const primaryId = deps.resolvePrimaryHostId();

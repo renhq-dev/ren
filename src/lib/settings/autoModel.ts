@@ -58,26 +58,93 @@ export function describeAutoPick(
   };
 }
 
+interface AutoPickCacheEntry {
+  key: unknown;
+  pick?: AutoPick;
+  inFlight?: Promise<AutoPick | null>;
+}
+
+const autoPickCache = new WeakMap<object, AutoPickCacheEntry>();
+
+function isCacheableAutoPick(pick: AutoPick | null): pick is AutoPick {
+  return pick !== null && pick.kind !== "loading";
+}
+
 export function createAutoPick<Source extends object>(
   source: Accessor<Source | null>,
   load: (source: Source) => Promise<AutoPick | null>,
+  cacheKey?: Accessor<unknown>,
 ): Accessor<AutoPick | null> {
-  const [answer, setAnswer] = createSignal<{ source: Source; pick: AutoPick | null } | null>(null);
-  createEffect(source, (current) => {
-    if (!current) {
-      setAnswer(null);
-      return undefined;
-    }
-    let live = true;
-    void load(current).then((pick) => {
-      if (live) setAnswer({ source: current, pick });
-    });
-    return () => {
-      live = false;
-    };
-  });
+  const [answer, setAnswer] = createSignal<{
+    source: Source;
+    pick: AutoPick | null;
+  } | null>(null);
+  createEffect(
+    () => {
+      const current = source();
+      return current ? { current, key: cacheKey?.() } : null;
+    },
+    (target) => {
+      if (!target) {
+        setAnswer(null);
+        return undefined;
+      }
+      const { current, key } = target;
+      let live = true;
+      if (!cacheKey) {
+        void load(current).then((pick) => {
+          if (live) setAnswer({ source: current, pick });
+        });
+        return () => {
+          live = false;
+        };
+      }
+      const cached = autoPickCache.get(current);
+      if (cached && cached.key === key && cached.pick !== undefined) {
+        setAnswer({ source: current, pick: cached.pick });
+        return undefined;
+      }
+      let promise: Promise<AutoPick | null>;
+      if (cached && cached.key === key && cached.inFlight) {
+        promise = cached.inFlight;
+      } else {
+        const entry: AutoPickCacheEntry = { key };
+        promise = load(current).then(
+          (pick) => {
+            if (autoPickCache.get(current) === entry) {
+              if (isCacheableAutoPick(pick)) {
+                autoPickCache.set(current, { key, pick });
+              } else {
+                autoPickCache.delete(current);
+              }
+            }
+            return pick;
+          },
+          () => {
+            if (autoPickCache.get(current) === entry) autoPickCache.delete(current);
+            return null;
+          },
+        );
+        entry.inFlight = promise;
+        autoPickCache.set(current, entry);
+      }
+      void promise.then((pick) => {
+        if (live) setAnswer({ source: current, pick });
+      });
+      return () => {
+        live = false;
+      };
+    },
+  );
   return () => {
+    const current = source();
+    if (!current) return null;
+    if (cacheKey) {
+      const key = cacheKey();
+      const cached = autoPickCache.get(current);
+      if (cached && cached.key === key && cached.pick !== undefined) return cached.pick;
+    }
     const known = answer();
-    return known && known.source === source() ? known.pick : null;
+    return known?.source === current ? known.pick : null;
   };
 }

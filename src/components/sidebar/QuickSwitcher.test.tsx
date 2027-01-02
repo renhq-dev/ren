@@ -1725,23 +1725,29 @@ describe("QuickSwitcher search", () => {
       makeThread("b", { title: "Backend work" }),
       makeThread("c", { title: "Docs work" }),
     ];
+    const subscribe = (apply: (event: HarnessSubagentUpdate) => void) => {
+      applyUpdate = apply;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    };
     const client = fakeRoutedClient({
+      listHarnessSubagents: async () => [],
+      subscribeHarnessSubagents: subscribe,
+    });
+    const primaryClient = {
       listHarnessSubagents: async () => [],
       listRunningHarnessSubagents: async () => new Map(),
       listHarnessSubagentsBatch: () =>
         new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
           resolveBatch = resolve;
         }),
-      subscribeHarnessSubagents: (apply: (event: HarnessSubagentUpdate) => void) => {
-        applyUpdate = apply;
-        return { ready: Promise.resolve(), release: vi.fn() };
-      },
-    });
+      subscribeHarnessSubagents: subscribe,
+    };
 
     const { store, disposeStore } = createRoot((disposeStore) => ({
       disposeStore,
       store: createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads: () => threads,
@@ -1840,18 +1846,23 @@ describe("QuickSwitcher search", () => {
     ]);
     const client = fakeRoutedClient({
       listHarnessSubagents: async () => [],
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+    const primaryClient = {
+      listHarnessSubagents: async () => [],
       listRunningHarnessSubagents: async () => new Map(),
       listHarnessSubagentsBatch: () =>
         new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
           resolveBatch = resolve;
         }),
       subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
-    });
+    };
 
     const { store, disposeStore } = createRoot((disposeStore) => ({
       disposeStore,
       store: createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads,
@@ -1954,18 +1965,23 @@ describe("QuickSwitcher search", () => {
     ]);
     const client = fakeRoutedClient({
       listHarnessSubagents: async () => [],
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+    const primaryClient = {
+      listHarnessSubagents: async () => [],
       listRunningHarnessSubagents: async () => new Map(),
       listHarnessSubagentsBatch: () =>
         new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
           resolveBatch = resolve;
         }),
       subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
-    });
+    };
 
     const { store, disposeStore } = createRoot((disposeStore) => ({
       disposeStore,
       store: createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads,
@@ -2075,20 +2091,26 @@ describe("QuickSwitcher search", () => {
       makeThread("g", { title: "Thread G", updatedAt: "2026-12-14T12:00:00.000Z" }),
       makeThread("h", { title: "Thread H", updatedAt: "2026-12-14T11:00:00.000Z" }),
     ]);
+    const listActive = () =>
+      new Promise<HarnessSubagentInfo[]>((resolve) => {
+        resolveActive = resolve;
+      });
     const client = fakeRoutedClient({
-      listHarnessSubagents: () =>
-        new Promise<HarnessSubagentInfo[]>((resolve) => {
-          resolveActive = resolve;
-        }),
+      listHarnessSubagents: listActive,
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+    const primaryClient = {
+      listHarnessSubagents: listActive,
       listRunningHarnessSubagents: async () => new Map(),
       listHarnessSubagentsBatch: async () => new Map(),
       subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
-    });
+    };
 
     const { store, disposeStore } = createRoot((disposeStore) => ({
       disposeStore,
       store: createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads,
@@ -2186,18 +2208,23 @@ describe("QuickSwitcher search", () => {
     ];
     const client = fakeRoutedClient({
       listHarnessSubagents: async () => [],
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+    const primaryClient = {
+      listHarnessSubagents: async () => [],
       listRunningHarnessSubagents: async () => new Map(),
       listHarnessSubagentsBatch: () =>
         new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
           resolveBatch = resolve;
         }),
       subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
-    });
+    };
 
     const { store, disposeStore } = createRoot((disposeStore) => ({
       disposeStore,
       store: createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads: () => threads,

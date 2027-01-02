@@ -529,4 +529,68 @@ describe("GeneralSettings contract", () => {
     expect(reopened.container.querySelector('[role="alert"]')).toBeNull();
     expect(reopened.errors).toEqual([]);
   });
+
+  it("skips autoPick when explicit fast models are configured and caches autoPick per store and catalog across remounts", async () => {
+    const catalogA = [
+      { harnessId: "claude", label: "Claude Code", models: [{ id: "h", label: "Haiku" }] },
+    ] as unknown as HarnessCatalogEntry[];
+    const catalogB = [
+      { harnessId: "claude", label: "Claude Code", models: [{ id: "h2", label: "Haiku 2" }] },
+    ] as unknown as HarnessCatalogEntry[];
+
+    const configuredAutoPick = vi.fn(async (): Promise<AutoPick | null> => ({
+      kind: "model",
+      provider: "claude",
+      model: "h",
+    }));
+    const configured = mountWith(
+      { model: { provider: "claude", model: "h" } },
+      {
+        titles: (): ThreadTitles => ({
+          enabled: true,
+          primary: { provider: "claude", model: "h" },
+          fallback: null,
+          rest: [],
+          instructions: "",
+        }),
+        autoPick: configuredAutoPick,
+      },
+      catalogA,
+    );
+    await flush();
+    expect(configuredAutoPick).not.toHaveBeenCalled();
+    configured.click('[data-predictions] button:not([role="switch"])');
+    await flush();
+    expect(configuredAutoPick).toHaveBeenCalledTimes(1);
+    configured.close();
+    view = null;
+
+    const autoClient = makeClient();
+    const cachedAutoPick = vi.fn(async (): Promise<AutoPick | null> => ({
+      kind: "model",
+      provider: "claude",
+      model: "h",
+    }));
+    stores.set(autoClient, systemStore(undefined, {}, { autoPick: cachedAutoPick }));
+    setClient(autoClient);
+    flushSync();
+
+    const first = mount(catalogA);
+    await flush();
+    expect(cachedAutoPick).toHaveBeenCalledTimes(1);
+    first.close();
+    view = null;
+
+    const second = mount(catalogA);
+    await flush();
+    expect(cachedAutoPick).toHaveBeenCalledTimes(1);
+    second.close();
+    view = null;
+
+    const invalidated = mount(catalogB);
+    await flush();
+    expect(cachedAutoPick).toHaveBeenCalledTimes(2);
+    invalidated.close();
+    view = null;
+  });
 });

@@ -388,9 +388,13 @@ describe("createHarnessSubagentStore", () => {
     });
     const client = fakeRoutedClient({
       listHarnessSubagents: list,
-      listRunningHarnessSubagents: listRunning,
       subscribeHarnessSubagents: subscribe,
     });
+    const primaryClient = {
+      listHarnessSubagents: list,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: subscribe,
+    };
     const threads = Array.from({ length: 10 }, (_, i) => makeThread(`t${i}`));
 
     await createRoot(async (dispose) => {
@@ -398,6 +402,7 @@ describe("createHarnessSubagentStore", () => {
       const [extraId, setExtraId] = createSignal<string | null>(null);
       const store = createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads: () => threads,
@@ -450,20 +455,26 @@ describe("createHarnessSubagentStore", () => {
       id === "t1" ? [sub("s1", t1Status)] : [sub(`${id}-s`, "completed")],
     );
     const listRunning = vi.fn(async () => runningNow);
+    const subscribe = (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+      lifecycle = events;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    };
     const client = fakeRoutedClient({
       listHarnessSubagents: list,
-      listRunningHarnessSubagents: listRunning,
-      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
-        lifecycle = events;
-        return { ready: Promise.resolve(), release: vi.fn() };
-      },
+      subscribeHarnessSubagents: subscribe,
     });
+    const primaryClient = {
+      listHarnessSubagents: list,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: subscribe,
+    };
 
     await createRoot(async (dispose) => {
       const [activeId, setActiveId] = createSignal<string | null>("t1");
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
       const store = createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState,
         threads: () => [makeThread("t0"), makeThread("t1"), makeThread("t2")],
@@ -640,15 +651,20 @@ describe("createHarnessSubagentStore", () => {
       ]);
     });
     const listRunning = vi.fn(async () => new Map([["b", new Set(["sb-run"])]]));
+    const subscribe = (apply: (event: HarnessSubagentUpdate) => void) => {
+      applyUpdate = apply;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    };
     const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      subscribeHarnessSubagents: subscribe,
+    });
+    const primaryClient = {
       listHarnessSubagents: list,
       listHarnessSubagentsBatch: listBatch,
       listRunningHarnessSubagents: listRunning,
-      subscribeHarnessSubagents: (apply: (event: HarnessSubagentUpdate) => void) => {
-        applyUpdate = apply;
-        return { ready: Promise.resolve(), release: vi.fn() };
-      },
-    });
+      subscribeHarnessSubagents: subscribe,
+    };
     const threads = [
       makeThread("a"),
       makeThread("b", { labels: { [PARENT_AGENT_ID_LABEL]: "a" } }),
@@ -659,6 +675,7 @@ describe("createHarnessSubagentStore", () => {
     await createRoot(async (dispose) => {
       const store = createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads: () => threads,
@@ -738,26 +755,32 @@ describe("createHarnessSubagentStore", () => {
           ["b", new Set(["b-sub"])],
         ]),
     );
+    const subscribe = (
+      apply: (event: HarnessSubagentUpdate) => void,
+      _timeline: unknown,
+      events: Lifecycle,
+    ) => {
+      emit.mockImplementation(apply);
+      lifecycle = events;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    };
     const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      subscribeHarnessSubagents: subscribe,
+    });
+    const primaryClient = {
       listHarnessSubagents: list,
       listHarnessSubagentsBatch: listBatch,
       listRunningHarnessSubagents: listRunning,
-      subscribeHarnessSubagents: (
-        apply: (event: HarnessSubagentUpdate) => void,
-        _timeline: unknown,
-        events: Lifecycle,
-      ) => {
-        emit.mockImplementation(apply);
-        lifecycle = events;
-        return { ready: Promise.resolve(), release: vi.fn() };
-      },
-    });
+      subscribeHarnessSubagents: subscribe,
+    };
 
     await createRoot(async (dispose) => {
       const peek = createThreadPeek();
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
       const store = createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState,
         threads: () => [makeThread("a")],
@@ -811,21 +834,27 @@ describe("createHarnessSubagentStore", () => {
     const listBatch = vi.fn(async (ids: readonly string[]) =>
       upgraded ? new Map(ids.map((id) => [id, [sub(`${id}-s`, "completed")]])) : null,
     );
+    const subscribe = (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+      lifecycle = events;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    };
     const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      subscribeHarnessSubagents: subscribe,
+    });
+    const primaryClient = {
       listHarnessSubagents: list,
       listHarnessSubagentsBatch: listBatch,
       listRunningHarnessSubagents: listRunning,
-      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
-        lifecycle = events;
-        return { ready: Promise.resolve(), release: vi.fn() };
-      },
-    });
+      subscribeHarnessSubagents: subscribe,
+    };
 
     await createRoot(async (dispose) => {
       const [activeId, setActiveId] = createSignal<string | null>("t0");
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
       const store = createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState,
         threads: () => [makeThread("t0"), makeThread("t1"), makeThread("t2")],
@@ -890,15 +919,20 @@ describe("createHarnessSubagentStore", () => {
         resolveSummary = resolve;
       });
     });
+    const subscribe = (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+      lifecycle = events;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    };
     const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      subscribeHarnessSubagents: subscribe,
+    });
+    const primaryClient = {
       listHarnessSubagents: list,
       listHarnessSubagentsBatch: listBatch,
       listRunningHarnessSubagents: listRunning,
-      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
-        lifecycle = events;
-        return { ready: Promise.resolve(), release: vi.fn() };
-      },
-    });
+      subscribeHarnessSubagents: subscribe,
+    };
 
     await createRoot(async (dispose) => {
       const [activeId, setActiveId] = createSignal<string | null>("a");
@@ -906,6 +940,7 @@ describe("createHarnessSubagentStore", () => {
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
       const store = createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState,
         threads: () => [makeThread("a"), makeThread("b"), makeThread("c"), makeThread("d")],
@@ -1140,22 +1175,28 @@ describe("createHarnessSubagentStore", () => {
   it("tracks snapshot-hydrated subagent ids while switcher hydration is active and clears them on close", async () => {
     let applyUpdate!: (event: HarnessSubagentUpdate) => void;
     let resolveBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
+    const subscribe = (apply: (event: HarnessSubagentUpdate) => void) => {
+      applyUpdate = apply;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    };
     const client = fakeRoutedClient({
+      listHarnessSubagents: async () => [],
+      subscribeHarnessSubagents: subscribe,
+    });
+    const primaryClient = {
       listHarnessSubagents: async () => [],
       listRunningHarnessSubagents: async () => new Map(),
       listHarnessSubagentsBatch: () =>
         new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
           resolveBatch = resolve;
         }),
-      subscribeHarnessSubagents: (apply: (event: HarnessSubagentUpdate) => void) => {
-        applyUpdate = apply;
-        return { ready: Promise.resolve(), release: vi.fn() };
-      },
-    });
+      subscribeHarnessSubagents: subscribe,
+    };
     const { store, dispose } = createRoot((dispose) => ({
       dispose,
       store: createHarnessSubagentStore({
         client: () => client,
+        primaryClient: () => primaryClient,
         clientEpoch: () => 1,
         connState: () => "connected",
         threads: () => [makeThread("a"), makeThread("b"), makeThread("c")],

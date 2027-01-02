@@ -81,6 +81,8 @@ const messages = {
   setInterval: "Use createInterval or createSharedClock from src/lib/platform/clock.ts.",
   fetch: "Route Edge HTTP calls through src/lib/platform/edgeClient.ts.",
   invokePluginRpc: "Use invokeRenRpc from src/lib/daemon/daemonRpc.ts.",
+  observeEvents:
+    "Use subscribeScopedEvent or subscribeRenewedEvent from src/lib/daemon/clientSubscriptions.ts.",
   startViewTransition: "Use Ren motion primitives for view transitions.",
 };
 type Api = keyof typeof messages;
@@ -92,6 +94,7 @@ const properties = [
   { property: "setInterval" },
   ...["window", "globalThis", "self"].map((object) => ({ object, property: "fetch" as const })),
   { property: "invokePluginRpc" },
+  { property: "observeEvents" },
   { property: "startViewTransition" },
 ] satisfies { property: Api; object?: string }[];
 
@@ -568,6 +571,7 @@ export default defineConfig({
       rules: restrictApis("fetch"),
     },
     { files: ["src/lib/daemon/daemonRpc.ts"], rules: restrictApis("invokePluginRpc") },
+    { files: ["src/lib/daemon/clientSubscriptions.ts"], rules: restrictApis("observeEvents") },
     {
       files: ["src/components/sidebar/UsageSourceIcon.tsx", "src/components/settings/AcpIcon.tsx"],
       rules: { "solid/no-innerhtml": "off" },

@@ -97,7 +97,7 @@ describe("HostSetupCard", () => {
       },
     });
     setPrimaryHostConfigStore(hostConfig);
-    void hostConfig.refresh().catch(() => {});
+    void hostConfig.forceRefresh().catch(() => {});
 
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;

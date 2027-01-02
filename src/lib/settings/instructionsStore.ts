@@ -39,6 +39,7 @@ export function createInstructionsStore(options: {
   const [applied, setApplied] = createSignal<ReadonlyMap<string, AppliedOpen | null>>(new Map());
   const appliedRequests = new Map<string, number>();
   let generation = 0;
+  let inFlight: { gen: number; promise: Promise<void> } | null = null;
 
   const threadPrompt = () => hostConfig()?.config()?.appendSystemPrompt ?? null;
   const threadPromptError = () => {
@@ -46,25 +47,38 @@ export function createInstructionsStore(options: {
     return err ? t("settings.instructions.loadEveryThreadFailed", { error: err }) : null;
   };
 
-  const reload = async () => {
+  const forceRefresh = async () => {
     const mine = ++generation;
-    if (status() !== "ready") setStatus("loading");
-    try {
-      const next = await api.load();
-      if (mine !== generation) return;
-      setFile(next);
-      setError(null);
-      setStatus("ready");
-    } catch (err) {
-      if (mine !== generation) return;
-      setError(errorText(err));
-      if (!file()) setStatus("error");
-    }
+    if (untrack(status) !== "ready") setStatus("loading");
+    const run = (async () => {
+      try {
+        const next = await api.load();
+        if (mine !== generation) return;
+        setFile(next);
+        setError(null);
+        setStatus("ready");
+      } catch (err) {
+        if (mine !== generation) return;
+        setError(errorText(err));
+        if (!file()) setStatus("error");
+      } finally {
+        if (inFlight?.gen === mine) inFlight = null;
+      }
+    })();
+    inFlight = { gen: mine, promise: run };
+    return run;
+  };
+
+  const ensureLoaded = async () => {
+    if (inFlight?.gen === generation) return inFlight.promise;
+    if (untrack(status) === "ready" && untrack(file) !== null) return;
+    return forceRefresh();
   };
 
   const save = async (change: InstructionsChange) => {
     const next = await api.save(change);
     generation++;
+    inFlight = null;
     setFile(next);
     setError(null);
     setStatus("ready");
@@ -88,7 +102,8 @@ export function createInstructionsStore(options: {
     error,
     threadPrompt,
     threadPromptError,
-    reload,
+    ensureLoaded,
+    forceRefresh,
     save,
     applied: (threadId: string) => applied().get(threadId),
     loadApplied,

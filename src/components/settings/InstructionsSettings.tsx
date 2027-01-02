@@ -291,7 +291,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
         class={parts.banner}
         message={listLoadError()}
         action={t("settings.actions.retry")}
-        onAction={() => void store?.reload()}
+        onAction={() => void store?.forceRefresh()}
       />
       <SettingsScroll>
         <div class={list.list}>

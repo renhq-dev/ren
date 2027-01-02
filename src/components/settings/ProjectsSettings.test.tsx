@@ -65,7 +65,11 @@ function mount(remote = false) {
     projects,
     locations: () => [],
     threads: () => [],
-    refreshProjects: () => {
+    ensureLoaded: () => {
+      listed();
+      setTimeout(() => setProjects([ren()]), 1);
+    },
+    forceRefresh: () => {
       listed();
       setTimeout(() => setProjects([ren()]), 1);
     },
@@ -356,7 +360,8 @@ describe("ProjectsSettings", () => {
       projects: () => [ren()],
       locations: () => [],
       threads: () => [],
-      refreshProjects: () => {},
+      ensureLoaded: () => {},
+      forceRefresh: () => {},
     };
     const client = {
       projects: projectsHost,
@@ -420,14 +425,15 @@ describe("ProjectsSettings", () => {
       },
     } as unknown as RenDaemonClient);
     setPrimaryHostConfigStore(primaryHost);
-    await primaryHost.refresh();
+    await primaryHost.forceRefresh();
     let remoteAutoUpdate = true;
     let configGets = 0;
     const projectsHost = {
       projects: () => [ren()],
       locations: () => [],
       threads: () => [],
-      refreshProjects: () => {},
+      ensureLoaded: () => {},
+      forceRefresh: () => {},
     };
     const peerClient = {
       projects: projectsHost,
@@ -536,7 +542,8 @@ describe("ProjectsSettings", () => {
           projects: list,
           locations: () => [],
           threads: () => [],
-          refreshProjects: () => {},
+          ensureLoaded: () => {},
+          forceRefresh: () => {},
           renameProject: async () => {
             throw new Error("Name rejected");
           },

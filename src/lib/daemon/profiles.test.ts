@@ -43,7 +43,7 @@ describe("createProfilesStore optimistic moveTo", () => {
     flush();
 
     try {
-      const boot = hostConfig.refresh();
+      const boot = hostConfig.forceRefresh();
       getDeferred.resolve({ config: { agentProfiles: current } });
       await boot;
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
@@ -123,7 +123,7 @@ describe("createProfilesStore optimistic moveTo", () => {
     flush();
 
     try {
-      const boot = hostConfig.refresh();
+      const boot = hostConfig.forceRefresh();
       must(getQueue[0]).resolve({ config: { agentProfiles: daemonState } });
       await boot;
       expect(store.handle.list().map((p) => p.id)).toEqual(["a", "b", "c"]);
@@ -276,7 +276,7 @@ describe("createProfilesStore optimistic moveTo", () => {
     flush();
 
     try {
-      await hostConfig.refresh();
+      await hostConfig.forceRefresh();
       expect(seen.at(-1)).toBe(true);
 
       store.markStale();
@@ -289,7 +289,7 @@ describe("createProfilesStore optimistic moveTo", () => {
       await canceled;
       expect(seen.at(-1)).toBe(false);
 
-      await hostConfig.refresh();
+      await hostConfig.forceRefresh();
       expect(seen.at(-1)).toBe(true);
 
       store.markStale();

@@ -40,7 +40,7 @@ describe("dictationAvailable", () => {
   it("hides the mic only for the host engine with the primary host's dictation off", async () => {
     const primary = makeHostConfig(false);
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     expect(dictationOff()).toBe(true);
     expect(dictationAvailable()).toBe(false);
     await primary.patch({ features: { dictation: { enabled: true } } });
@@ -51,7 +51,7 @@ describe("dictationAvailable", () => {
     dictationConfig.engine = "gemini";
     const primary = makeHostConfig(false);
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     expect(dictationAvailable()).toBe(true);
   });
 
@@ -60,7 +60,7 @@ describe("dictationAvailable", () => {
     dictationConfig.engineKnown = false;
     const primary = makeHostConfig(false);
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     expect(dictationAvailable()).toBe(true);
   });
 
@@ -68,7 +68,7 @@ describe("dictationAvailable", () => {
     const primary = makeHostConfig(true);
     const peer = makeHostConfig(false);
     setPrimaryHostConfigStore(primary);
-    await primary.refresh();
+    await primary.forceRefresh();
     await peer.patch({ features: { dictation: { enabled: false } } });
     expect(dictationOff()).toBe(false);
     expect(dictationAvailable()).toBe(true);

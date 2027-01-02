@@ -373,7 +373,7 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
   });
 
   bindHostResource(options.connected, () => {
-    host.refreshProjects();
+    host.ensureLoaded();
   });
   bindHostResource(
     () => (options.connected() ? system() : null),

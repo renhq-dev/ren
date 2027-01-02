@@ -139,7 +139,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
             trace.push("refresh");
             const beforeGets = gets.length;
             const hadActive = activeGetId !== null;
-            const refPromise = store.refresh().catch(absorbInjected);
+            const refPromise = store.forceRefresh().catch(absorbInjected);
             activePromises.push(refPromise);
             if (hadActive) {
               assertInvariant(
@@ -292,7 +292,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
         await Promise.all(activePromises);
         await drain();
 
-        const recovered = store.refresh();
+        const recovered = store.forceRefresh();
         const latestGet = gets[gets.length - 1];
         assertInvariant(
           latestGet !== undefined && !latestGet.settled,

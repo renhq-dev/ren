@@ -212,7 +212,7 @@ export function createHostSession(options: HostSessionOptions) {
     if (pending) await pending;
     if (!isCurrent()) return;
 
-    const projectsPromise = projectSnapshot.refreshProjects();
+    const projectsPromise = projectSnapshot.forceRefresh();
 
     const configPromise = getHostConfigStore(conn.api)
       .capture()
