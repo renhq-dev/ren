@@ -680,8 +680,10 @@ cases(
   ['import Check from "@lucide/solid/icons/check"; <Check strokeWidth={2} />'],
   [
     {
-      code: 'import { Check, Plus } from "@lucide/solid";\nexport const A = () => <><Plus size={16} strokeWidth={2} /><Check strokeWidth={1.85} /><Plus size={16} strokeWidth={1.85} /></>;',
+      code: 'import { Check, Plus } from "@lucide/solid";\nexport const A = () => <><Plus size={16} strokeWidth={2} /><Check strokeWidth={1.85} /><Plus size={16} strokeWidth={1.85} /><Plus size={14} /><Check size={16} /></>;',
       errors: [
+        { line: 2, message: /1.85/ },
+        { line: 2, message: /Check/ },
         { line: 2, message: /1.85/ },
         { line: 2, message: /Check/ },
       ],

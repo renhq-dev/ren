@@ -246,6 +246,15 @@ export function lucideImports(program) {
   return icons;
 }
 
+function expectedStrokeWidths(size) {
+  if (size === null) return null;
+  if (size <= 12 || size === 17) return [2];
+  if (size >= 13 && size <= 16) return [1.85];
+  if (size === 18) return [1.85, 2];
+  if (size === 20) return [1.75, 2];
+  return null;
+}
+
 function lucide(context) {
   const icons = lucideImports(context.sourceCode.ast);
   return {
@@ -257,6 +266,20 @@ function lucide(context) {
       const size = numeric(attrs.get("size"));
       const width = numeric(attr);
       const check = source.endsWith("/check") || node.name.name === "Check";
+      if (!attr) {
+        if (check) {
+          context.report({ node, message: "Use strokeWidth={2} on Check." });
+          return;
+        }
+        const expected = expectedStrokeWidths(size);
+        context.report({
+          node,
+          message: expected
+            ? `Use strokeWidth ${expected.join(" or ")} at ${size}px.`
+            : "Use a Lucide strokeWidth of 1.75, 1.85, 2 or 0 for filled icons.",
+        });
+        return;
+      }
       for (const value of width === null ? strokeBranches(attrValue(attr)) : [width]) {
         if (!ALLOWED_STROKE_WIDTHS.has(value) || (check && value !== 2))
           context.report({
@@ -273,16 +296,7 @@ function lucide(context) {
         (width === 0 && stringLiteral(attrs.get("fill")) === "currentColor")
       )
         return;
-      const expected =
-        size <= 12 || size === 17
-          ? [2]
-          : size >= 13 && size <= 16
-            ? [1.85]
-            : size === 18
-              ? [1.85, 2]
-              : size === 20
-                ? [1.75, 2]
-                : null;
+      const expected = expectedStrokeWidths(size);
       if (expected && !expected.includes(width))
         context.report({ node, message: `Use strokeWidth ${expected.join(" or ")} at ${size}px.` });
     },
