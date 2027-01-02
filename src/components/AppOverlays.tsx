@@ -1,4 +1,4 @@
-import { createMemo, createSignal, lazy, onSettled, Show, useContext } from "solid-js";
+import { createMemo, createSignal, lazy, onSettled, Show, untrack, useContext } from "solid-js";
 import { Portal } from "@solidjs/web";
 import { dismissActionFailure } from "../lib/actionFailure";
 import { t } from "../lib/i18n/runtime";
@@ -11,11 +11,14 @@ import {
   focusablesInScope,
   focusFirstAvailable,
 } from "../lib/interaction/focusHandoff";
+import { isImeComposing } from "../lib/interaction/inputGuards";
 import { findLinkPreviewTarget } from "../lib/interaction/linkPreview";
 import { nameRequest } from "../lib/interaction/namePrompt";
-import { topModalPanel } from "../lib/interaction/overlay";
+import { popoverOpener, topModalPanel } from "../lib/interaction/overlay";
+import { bindObserver } from "../lib/interaction/reactive";
 import { Keyed } from "../lib/keyed";
 import { createPresenceValue } from "../lib/motion/presence";
+import { isCoarsePointer } from "../lib/platform/media";
 import { PluginFeaturesContext } from "../lib/pluginFeatures";
 import { createGlobalNoticeClearance } from "../lib/shell/appNotices";
 import { useShell } from "../lib/shell/shellContext";
@@ -26,6 +29,7 @@ import { SplashScreen } from "./shell/SplashScreen";
 import { TooltipHost } from "./shell/TooltipHost";
 import { NoticeDismiss } from "./ui/Callout";
 import { FloatingNotice, NoticeAction } from "./ui/Notice";
+import { SearchField } from "./ui/SearchField";
 import styles from "../App.module.css";
 
 const AppDialogs = lazy(() => import("./AppDialogs"));
@@ -35,6 +39,126 @@ const ContextMenuHost = lazy(() =>
 const LinkPreview = lazy(() =>
   import("./shell/LinkPreview").then((m) => ({ default: m.LinkPreview })),
 );
+
+function QuickSwitcherLoading(props: {
+  isMobile: boolean;
+  byKeyboard: boolean;
+  query: string;
+  onQuery: (next: string) => void;
+  onMounted: (opener: HTMLElement | null) => void;
+  onClose: () => void;
+  shouldRestoreFocus: () => boolean;
+}) {
+  let hostEl: HTMLDivElement | undefined;
+  let panelEl: HTMLDivElement | undefined;
+  let inputEl: HTMLInputElement | undefined;
+  let clearEl: HTMLButtonElement | undefined;
+  let opener: HTMLElement | null = null;
+
+  onSettled(() => {
+    const active = document.activeElement;
+    const raw = active instanceof HTMLElement && active !== document.body ? active : null;
+    opener = (raw ? popoverOpener(raw) : undefined) ?? raw;
+    props.onMounted(opener);
+    if (props.isMobile && isCoarsePointer() && !props.byKeyboard) {
+      panelEl?.focus({ preventScroll: true });
+    } else {
+      inputEl?.focus({ preventScroll: true });
+    }
+    return () => {
+      if (!props.shouldRestoreFocus()) return;
+      const current = document.activeElement;
+      if (current && current !== document.body && !hostEl?.contains(current)) return;
+      if (opener?.isConnected && !opener.closest("[inert]")) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  });
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (isImeComposing(e)) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      props.onClose();
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const stops = [inputEl, clearEl].filter((el): el is HTMLInputElement | HTMLButtonElement =>
+        Boolean(el?.isConnected),
+      );
+      if (!stops.length) return;
+      const index = stops.findIndex((el) => el === document.activeElement);
+      const next =
+        index === -1 ? (e.shiftKey ? -1 : 0) : (index + (e.shiftKey ? -1 : 1)) % stops.length;
+      stops.at(next)?.focus({ preventScroll: true });
+      return;
+    }
+    if (
+      e.key === "ArrowDown" ||
+      e.key === "ArrowUp" ||
+      e.key === "PageDown" ||
+      e.key === "PageUp"
+    ) {
+      e.preventDefault();
+    }
+  };
+
+  return (
+    <Portal>
+      <div
+        ref={(el) => {
+          hostEl = el;
+        }}
+        class={`${styles.quickSwitcherLoadingHost} ${props.isMobile ? styles.quickSwitcherLoadingSheet : ""}`}
+        data-quick-switcher-loading=""
+        onClick={(e) => {
+          if (e.target === e.currentTarget) props.onClose();
+        }}
+      >
+        <div
+          ref={(el) => {
+            panelEl = el;
+          }}
+          class={styles.quickSwitcherLoadingPanel}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("switcher.dialog.ariaLabel")}
+          tabindex={-1}
+          onKeyDown={onKeyDown}
+        >
+          <SearchField
+            variant="strip"
+            inputRef={(el) => {
+              inputEl = el;
+            }}
+            clearRef={(el) => {
+              clearEl = el;
+            }}
+            query={props.query}
+            onQuery={props.onQuery}
+            clear={props.isMobile ? "text" : "icon"}
+            busy
+            busyLabel={t("switcher.search.searching")}
+            role="combobox"
+            placeholder={t("switcher.search.placeholder.active")}
+            aria-label={t("switcher.search.ariaLabel.active")}
+            aria-expanded="false"
+            aria-controls={undefined}
+            aria-autocomplete="list"
+            enterkeyhint="go"
+          />
+        </div>
+      </div>
+    </Portal>
+  );
+}
 
 export function AppOverlays() {
   const app = useShell();
@@ -122,6 +246,18 @@ export function AppOverlays() {
   const [linkPreviewTrigger, setLinkPreviewTrigger] =
     createSignal<LinkPreviewInitialTrigger | null>(null);
   const [linkPreviewActive, setLinkPreviewActive] = createSignal(false);
+  const [pendingSwitcherQuery, setPendingSwitcherQuery] = createSignal("");
+  const [switcherLoadingShown, setSwitcherLoadingShown] = createSignal(false);
+  let pendingSwitcherOpener: HTMLElement | null = null;
+
+  bindObserver(
+    () => !overlays.quickSwitcherOpen(),
+    () => {
+      setPendingSwitcherQuery("");
+      setSwitcherLoadingShown(false);
+      pendingSwitcherOpener = null;
+    },
+  );
 
   onSettled(() => {
     const activate = (link: HTMLElement, pointerY: number | null) => {
@@ -165,8 +301,28 @@ export function AppOverlays() {
           inline
           title={t("startup.somethingWentWrong")}
           label={t("startup.splash.ariaLabel")}
+          fallback={
+            <Show when={overlays.quickSwitcherOpen()}>
+              <QuickSwitcherLoading
+                isMobile={layout.isMobile()}
+                byKeyboard={overlays.quickSwitcherByKeyboard()}
+                query={pendingSwitcherQuery()}
+                onQuery={setPendingSwitcherQuery}
+                onMounted={(opener) => {
+                  pendingSwitcherOpener = opener;
+                  setSwitcherLoadingShown(true);
+                }}
+                onClose={() => overlays.setQuickSwitcherOpen(false)}
+                shouldRestoreFocus={() => !untrack(overlays.quickSwitcherOpen)}
+              />
+            </Show>
+          }
         >
-          <AppDialogs />
+          <AppDialogs
+            quickSwitcherInitialQuery={pendingSwitcherQuery()}
+            quickSwitcherReturnFocus={() => pendingSwitcherOpener}
+            quickSwitcherHandoffFocus={switcherLoadingShown()}
+          />
         </LazyBoundary>
       </Show>
       <Portal>

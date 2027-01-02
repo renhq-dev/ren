@@ -33,7 +33,13 @@ import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
 import { VisualDialog } from "./timeline/VisualDialog";
 import { WhatsNewDialog } from "./whatsNew/WhatsNewDialog";
 
-export default function AppDialogs() {
+export interface AppDialogsProps {
+  quickSwitcherInitialQuery?: string | undefined;
+  quickSwitcherReturnFocus?: (() => HTMLElement | null | undefined) | undefined;
+  quickSwitcherHandoffFocus?: boolean | undefined;
+}
+
+export default function AppDialogs(props: AppDialogsProps = {}) {
   const app = useShell();
   const { daemon, sidebar, harnessCatalog, usage, apiKeys, skillCache } = app.core;
   const {
@@ -344,6 +350,9 @@ export default function AppDialogs() {
         items={quickSwitcherItems()}
         currentThreadId={navigation.routeThreadId()}
         history={historyBinding}
+        initialQuery={props.quickSwitcherInitialQuery}
+        returnFocus={props.quickSwitcherReturnFocus}
+        handoffFocus={props.quickSwitcherHandoffFocus}
         onClose={(promoted) => {
           overlays.setQuickSwitcherOpen(false);
           if (promoted && newThread.newThreadOpen()) {

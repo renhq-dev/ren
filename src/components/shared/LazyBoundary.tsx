@@ -11,6 +11,7 @@ interface LazyBoundaryProps {
   title: string;
   label?: string;
   inline?: boolean | undefined;
+  fallback?: JSX.Element | undefined;
   stageClass?: string | undefined;
   header?: JSX.Element;
   children: JSX.Element;
@@ -62,6 +63,7 @@ export function LazyBoundary(props: LazyBoundaryProps) {
         fallback={
           <>
             <BootHold label={props.label ?? props.title} />
+            {props.fallback}
             <Show when={showPane()}>
               {props.header}
               <LoadingPane label={props.label ?? ""} class={props.stageClass} />

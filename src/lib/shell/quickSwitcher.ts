@@ -930,6 +930,7 @@ export function createSwitcherFocus(input: {
   isActionLocked: () => boolean;
   dialog: () => HTMLElement | undefined;
   field: () => HTMLInputElement | undefined;
+  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
   cancelClose: () => void;
 }) {
   const { mobile, isActionLocked } = input;
@@ -975,8 +976,10 @@ export function createSwitcherFocus(input: {
       input.cancelClose();
       lockedFocusTarget = null;
       if (!open) return;
+      const fallback = input.returnFocus?.() ?? null;
       const focusTarget = active instanceof HTMLElement && active !== document.body ? active : null;
-      openedFromEl = (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
+      openedFromEl =
+        fallback ?? (focusTarget ? popoverOpener(focusTarget) : undefined) ?? focusTarget;
     },
   );
 

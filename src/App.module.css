@@ -998,6 +998,54 @@
   padding-top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
 }
 
+.quickSwitcherLoadingHost {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.quickSwitcherLoadingSheet {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.quickSwitcherLoadingPanel {
+  --switcher-max-h: 560px;
+  --switcher-top: max(
+    var(--safe-top),
+    calc(var(--dialog-notice-clear, 0px) - var(--space-4)),
+    calc((var(--vv-height, 100dvh) - var(--switcher-max-h)) / 2 - var(--space-4))
+  );
+  width: min(560px, calc(100vw - 32px));
+  margin-top: var(--switcher-top);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-window);
+}
+
+.quickSwitcherLoadingSheet > .quickSwitcherLoadingPanel {
+  width: 100%;
+  margin-top: 0;
+  padding-bottom: var(--safe-bottom);
+  border-bottom: 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+}
+
+@media (forced-colors: active) {
+  .quickSwitcherLoadingPanel {
+    border-color: CanvasText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .resizer::after {
     transition: none !important;

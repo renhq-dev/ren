@@ -7,6 +7,7 @@ import {
   createUniqueId,
   lazy,
   Show,
+  untrack,
   type Accessor,
 } from "solid-js";
 import X from "@lucide/solid/icons/x";
@@ -112,6 +113,9 @@ export interface QuickSwitcherProps {
   items: readonly QuickSwitcherItem[] | QuickSwitcherInput;
   currentThreadId: string | null;
   history: SwitcherHistoryActions;
+  initialQuery?: string | undefined;
+  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
+  handoffFocus?: boolean | undefined;
   onClose: (promoted?: boolean) => void;
   onSelect: (item: QuickSwitcherItem, byKeyboard?: boolean) => void;
   onPeekThread?: (
@@ -127,7 +131,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const onSelect = createMemo(() => props.onSelect);
   const onClose = createMemo(() => props.onClose);
   const { isOpen: open, id: session } = createOpenSession(() => props.open);
-  const [query, setQuery] = createKeyedSignal(session, () => "");
+  const [query, setQuery] = createKeyedSignal(session, () => props.initialQuery ?? "");
   const [activeKey, setActiveKey] = createKeyedSignal<string | null, number>(session, () => null);
   const [tab, setTab] = createKeyedSignal<SwitcherTab, number>(session, () => INITIAL_TAB);
   const [historyVisited, setHistoryVisited] = createKeyedSignal(session, () => false);
@@ -204,6 +208,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     isActionLocked,
     dialog: () => dialogEl,
     field: () => inputEl,
+    returnFocus: () => props.returnFocus?.(),
     cancelClose: deferredClose.cancel,
   });
   bindObserver(isActionLocked, () => hoverGlide?.reset());
@@ -369,166 +374,179 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     return item ? optionId(item.key) : undefined;
   };
 
-  const renderContent = () => (
-    <>
-      <SearchField
-        variant="strip"
-        inputRef={(el) => {
-          inputEl = el;
-        }}
-        clearRef={(el) => {
-          clearEl = el;
-        }}
-        query={query()}
-        onQuery={(next) => {
-          if (!isActionLocked()) search(next);
-        }}
-        disabled={isActionLocked()}
-        clear={props.isMobile ? "text" : "icon"}
-        busy={tab() !== "active" && (historyNav()?.busy() ?? false)}
-        busyShown={historyNav()?.busyShown() ?? false}
-        busyLabel={t("switcher.search.searching")}
-        role="combobox"
-        placeholder={placeholderFor(tab())}
-        aria-label={searchLabelFor(tab())}
-        aria-expanded={controlledListId() ? "true" : "false"}
-        aria-controls={controlledListId()}
-        aria-autocomplete="list"
-        aria-activedescendant={activeDescendant()}
-        enterkeyhint="go"
-      >
-        <Show when={props.isMobile}>
-          <Button
-            ref={(el) => {
-              closeEl = el;
-            }}
-            icon
-            size="xs"
-            class={styles.close}
-            onClick={closeManual}
-            aria-label={t("switcher.actions.closeLabel")}
-            data-tooltip={t("common.actions.close")}
-          >
-            <X size={16} strokeWidth={1.85} />
-          </Button>
-        </Show>
-      </SearchField>
-      <div
-        ref={(el) => {
-          tabsEl = el;
-        }}
-        class={styles.tabsRow}
-        onMouseDown={(e) => e.preventDefault()}
-      >
-        <Tabs
-          variant="underline"
-          items={tabs()}
-          value={tab()}
+  const renderContent = () => {
+    onSettled(() => {
+      if (!untrack(() => props.handoffFocus) || !untrack(open)) return;
+      if (untrack(mobile) && isCoarsePointer() && !untrack(openedByKeyboard)) {
+        dialogEl?.focus({ preventScroll: true });
+        return;
+      }
+      if (!inputEl?.isConnected) return;
+      inputEl.focus({ preventScroll: true });
+      const end = inputEl.value.length;
+      if (end > 0) inputEl.setSelectionRange(end, end);
+    });
+    return (
+      <>
+        <SearchField
+          variant="strip"
+          inputRef={(el) => {
+            inputEl = el;
+          }}
+          clearRef={(el) => {
+            clearEl = el;
+          }}
+          query={query()}
+          onQuery={(next) => {
+            if (!isActionLocked()) search(next);
+          }}
           disabled={isActionLocked()}
-          tabId={tabId}
-          panelId={(id) => (id === tab() ? panelId(id) : undefined)}
-          aria-label={t("switcher.tabs.ariaLabel")}
-          onChange={changeTab}
-        />
-      </div>
-      <div
-        ref={ownedRef((el) => {
-          scrollEl = el;
-          scrollDirty = false;
-          const onScroll = () => {
-            scrollDirty = true;
-          };
-          el.addEventListener("scroll", onScroll, { passive: true });
-          const fade = attachScrollFade(el, {
-            readMetrics: () => {
-              const scrollPos = scrollDirty ? el.scrollTop : 0;
-              scrollDirty = scrollPos !== 0;
-              return { scrollPos, scrollSize: el.scrollHeight, clientSize: el.clientHeight };
-            },
-          });
-          const glide = attachHoverGlide(el, {
-            rows: `.${styles.row}:not(:disabled):not([aria-disabled="true"])`,
-            cursor: '[aria-selected="true"]',
-            isSelected: () => false,
-            suspended: isActionLocked,
-          });
-          hoverGlide = glide;
-          return () => {
-            el.removeEventListener("scroll", onScroll);
-            fade.stop();
-            glide.stop();
-            if (scrollEl === el) {
-              scrollEl = undefined;
-              scrollDirty = false;
-            }
-          };
-        })}
-        class={styles.results}
-      >
-        <div
-          id={panelId("active")}
-          role="tabpanel"
-          aria-labelledby={tabId("active")}
-          hidden={tab() !== "active"}
+          clear={props.isMobile ? "text" : "icon"}
+          busy={tab() !== "active" && (historyNav()?.busy() ?? false)}
+          busyShown={historyNav()?.busyShown() ?? false}
+          busyLabel={t("switcher.search.searching")}
+          role="combobox"
+          placeholder={placeholderFor(tab())}
+          aria-label={searchLabelFor(tab())}
+          aria-expanded={controlledListId() ? "true" : "false"}
+          aria-controls={controlledListId()}
+          aria-autocomplete="list"
+          aria-activedescendant={activeDescendant()}
+          enterkeyhint="go"
         >
-          <LazyBoundary title={t("switcher.loadError")} label={t("switcher.search.searching")}>
-            <SwitcherResults
-              items={props.items}
-              currentThreadId={props.currentThreadId}
-              isMobile={props.isMobile}
-              open={props.open}
-              pending={deferredClose.pending()}
-              tab={tab()}
-              query={query()}
-              listId={listId}
-              optionId={optionId}
-              activeKey={activeItem()?.key}
-              locked={isActionLocked()}
-              onActive={setActiveKey}
-              onSelect={select}
-              register={(read) => setReadResults(() => read)}
-            />
-          </LazyBoundary>
-        </div>
-        <Show when={historySession()} keyed>
-          {(session) => (
-            <div
-              id={historyPanelId()}
-              role={historyTab() ? "tabpanel" : undefined}
-              aria-labelledby={historyLabelledBy()}
-              class={styles.historyPane}
-              hidden={tab() === "active"}
+          <Show when={props.isMobile}>
+            <Button
+              ref={(el) => {
+                closeEl = el;
+              }}
+              icon
+              size="xs"
+              class={styles.close}
+              onClick={closeManual}
+              aria-label={t("switcher.actions.closeLabel")}
+              data-tooltip={t("common.actions.close")}
             >
-              <LazyBoundary
-                title={t("switcher.history.loadError")}
-                label={t("switcher.history.loading")}
+              <X size={16} strokeWidth={1.85} />
+            </Button>
+          </Show>
+        </SearchField>
+        <div
+          ref={(el) => {
+            tabsEl = el;
+          }}
+          class={styles.tabsRow}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <Tabs
+            variant="underline"
+            items={tabs()}
+            value={tab()}
+            disabled={isActionLocked()}
+            tabId={tabId}
+            panelId={(id) => (id === tab() ? panelId(id) : undefined)}
+            aria-label={t("switcher.tabs.ariaLabel")}
+            onChange={changeTab}
+          />
+        </div>
+        <div
+          ref={ownedRef((el) => {
+            scrollEl = el;
+            scrollDirty = false;
+            const onScroll = () => {
+              scrollDirty = true;
+            };
+            el.addEventListener("scroll", onScroll, { passive: true });
+            const fade = attachScrollFade(el, {
+              readMetrics: () => {
+                const scrollPos = scrollDirty ? el.scrollTop : 0;
+                scrollDirty = scrollPos !== 0;
+                return { scrollPos, scrollSize: el.scrollHeight, clientSize: el.clientHeight };
+              },
+            });
+            const glide = attachHoverGlide(el, {
+              rows: `.${styles.row}:not(:disabled):not([aria-disabled="true"])`,
+              cursor: '[aria-selected="true"]',
+              isSelected: () => false,
+              suspended: isActionLocked,
+            });
+            hoverGlide = glide;
+            return () => {
+              el.removeEventListener("scroll", onScroll);
+              fade.stop();
+              glide.stop();
+              if (scrollEl === el) {
+                scrollEl = undefined;
+                scrollDirty = false;
+              }
+            };
+          })}
+          class={styles.results}
+        >
+          <div
+            id={panelId("active")}
+            role="tabpanel"
+            aria-labelledby={tabId("active")}
+            hidden={tab() !== "active"}
+          >
+            <LazyBoundary title={t("switcher.loadError")} label={t("switcher.search.searching")}>
+              <SwitcherResults
+                items={props.items}
+                currentThreadId={props.currentThreadId}
+                isMobile={props.isMobile}
+                open={props.open}
+                pending={deferredClose.pending()}
+                tab={tab()}
+                query={query()}
+                listId={listId}
+                optionId={optionId}
+                activeKey={activeItem()?.key}
+                locked={isActionLocked()}
+                onActive={setActiveKey}
+                onSelect={select}
+                register={(read) => setReadResults(() => read)}
+              />
+            </LazyBoundary>
+          </div>
+          <Show when={historySession()} keyed>
+            {(session) => (
+              <div
+                id={historyPanelId()}
+                role={historyTab() ? "tabpanel" : undefined}
+                aria-labelledby={historyLabelledBy()}
+                class={styles.historyPane}
+                hidden={tab() === "active"}
               >
-                <SwitcherHistory
-                  onResume={props.history.onResume}
-                  onRestore={props.history.onRestore}
-                  onImport={props.history.onImport}
-                  onOpenThread={props.history.onOpenThread}
-                  onOpenWorktree={props.history.onOpenWorktree}
-                  client={session.client}
-                  peers={session.peers}
-                  hostLabel={session.hostLabel}
-                  tab={historyTab()}
-                  query={query()}
-                  open={props.open}
-                  listId={historyListId}
-                  optionId={optionId}
-                  register={(nav) => setHistoryNav(() => nav)}
-                  scrollToTop={resetScrollTop}
-                  scrollIntoView={scrollIntoView}
-                  onPromote={promote}
-                />
-              </LazyBoundary>
-            </div>
-          )}
-        </Show>
-      </div>
-    </>
-  );
+                <LazyBoundary
+                  title={t("switcher.history.loadError")}
+                  label={t("switcher.history.loading")}
+                >
+                  <SwitcherHistory
+                    onResume={props.history.onResume}
+                    onRestore={props.history.onRestore}
+                    onImport={props.history.onImport}
+                    onOpenThread={props.history.onOpenThread}
+                    onOpenWorktree={props.history.onOpenWorktree}
+                    client={session.client}
+                    peers={session.peers}
+                    hostLabel={session.hostLabel}
+                    tab={historyTab()}
+                    query={query()}
+                    open={props.open}
+                    listId={historyListId}
+                    optionId={optionId}
+                    register={(nav) => setHistoryNav(() => nav)}
+                    scrollToTop={resetScrollTop}
+                    scrollIntoView={scrollIntoView}
+                    onPromote={promote}
+                  />
+                </LazyBoundary>
+              </div>
+            )}
+          </Show>
+        </div>
+      </>
+    );
+  };
 
   return (
     <Dialog
@@ -539,6 +557,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       sheet={props.isMobile}
       surface={props.isMobile ? "opaque" : "glass"}
       motion="none"
+      returnFocus={props.returnFocus}
       restoreFocus={restoreFocus()}
       byKeyboard={openedByKeyboard()}
       initialFocus={() =>

@@ -375,11 +375,8 @@ describe("AppOverlays", () => {
 
     overlays.setQuickSwitcherOpen(true);
     flush();
-    const input = await vi.waitFor(() => {
-      const el = document.querySelector<HTMLInputElement>('input[role="combobox"]');
-      expect(el).not.toBeNull();
-      return el!;
-    });
+    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(input).not.toBeNull();
     input.value = "changelog";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.waitFor(() => expect(document.querySelector('[role="option"]')).toBeTruthy());
@@ -388,7 +385,9 @@ describe("AppOverlays", () => {
     );
     expect(option).toBeDefined();
 
-    input.dispatchEvent(
+    const activeInput = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(activeInput.value).toBe("changelog");
+    activeInput.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     );
     flush();
