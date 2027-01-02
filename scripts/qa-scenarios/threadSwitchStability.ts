@@ -100,9 +100,15 @@ export function assertOpacityTransitions(samples: OpacitySample[]) {
   }
 }
 
-function observeOpacity(scroll: Locator) {
-  return scroll.evaluateHandle((el) => {
+function observeOpacity(scroll: Locator, heldThreadId: string) {
+  return scroll.evaluateHandle((el, heldId) => {
     const win = el.ownerDocument.defaultView!;
+    const navigateTo = (id: string) => {
+      const next = new URL(win.location.href);
+      next.searchParams.set("thread", id);
+      win.history.replaceState(null, "", `${next.pathname}${next.search}${next.hash}`);
+      win.dispatchEvent(new win.PopStateEvent("popstate"));
+    };
     const column = el.firstElementChild!;
     const samples: OpacitySample[] = [];
     const t0 = win.performance.now();
@@ -176,8 +182,10 @@ function observeOpacity(scroll: Locator) {
       setPhase(next: string) {
         phase = next;
       },
-      waitBelow(threshold: number) {
-        return waitFor((opacity) => opacity < threshold);
+      async switchToHeld(threshold: number, redirectTo?: string) {
+        navigateTo(heldId);
+        await waitFor((opacity) => opacity < threshold);
+        if (redirectTo) navigateTo(redirectTo);
       },
       waitSettled() {
         return waitFor((opacity) => opacity > 0.99);
@@ -187,7 +195,7 @@ function observeOpacity(scroll: Locator) {
         return samples;
       },
     };
-  });
+  }, heldThreadId);
 }
 
 export function assertSwitchFrames(frames: Frame[]) {
@@ -452,14 +460,6 @@ export const threadSwitchStabilityScenario: QaScenario = {
     const scroll = page.locator("main [data-timeline-scroll]").first();
     const select = (long: boolean) =>
       selectSidebarThread(page, mobile, long ? "Heavy 224-item" : "SuperLongUnbrokenThreadTitle");
-    const navigateTo = (threadId: string) =>
-      scroll.evaluate((el, id) => {
-        const win = el.ownerDocument.defaultView!;
-        const next = new URL(win.location.href);
-        next.searchParams.set("thread", id);
-        win.history.replaceState(null, "", `${next.pathname}${next.search}${next.hash}`);
-        win.dispatchEvent(new win.PopStateEvent("popstate"));
-      }, threadId);
     const longRow = scroll.getByText(LONG_ROW).first();
     const shortRow = scroll.getByText(/Check horizontal overflow/).first();
     const intlRow = scroll.getByText(/bidi 文字列/).first();
@@ -610,20 +610,21 @@ export const threadSwitchStabilityScenario: QaScenario = {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await select(false);
     await waitForVisible(shortRow);
-    const opacityProbe = await observeOpacity(scroll);
+    const opacityProbe = await observeOpacity(scroll, intl);
     const setOpacityPhase = (phase: string) =>
       opacityProbe.evaluate((watch, label) => watch.setPhase(label), phase);
-    const waitOpacityBelow = (threshold: number) =>
-      opacityProbe.evaluate((watch, limit) => watch.waitBelow(limit), threshold);
+    const switchToHeld = (threshold: number, redirectTo?: string) =>
+      opacityProbe.evaluate((watch, args) => watch.switchToHeld(args.threshold, args.redirectTo), {
+        threshold,
+        redirectTo,
+      });
     const waitOpacitySettled = () => opacityProbe.evaluate((watch) => watch.waitSettled());
     await waitOpacitySettled();
     let opacitySamples: OpacitySample[];
     try {
       holdThreadId = intl;
       await setOpacityPhase("dim-redirect");
-      await navigateTo(intl);
-      await waitOpacityBelow(0.88);
-      await navigateTo(heavy);
+      await switchToHeld(0.88, heavy);
       await waitForVisible(longRow);
       await waitOpacitySettled();
       await delay(350);
@@ -632,9 +633,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
 
       holdThreadId = intl;
       await setOpacityPhase("leave-redirect");
-      await navigateTo(intl);
-      await waitOpacityBelow(0.54);
-      await navigateTo(overflow);
+      await switchToHeld(0.54, overflow);
       await waitForVisible(shortRow);
       await waitOpacitySettled();
       await delay(250);
@@ -643,8 +642,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
 
       holdThreadId = intl;
       await setOpacityPhase("mid-leave-land");
-      await navigateTo(intl);
-      await waitOpacityBelow(0.54);
+      await switchToHeld(0.54);
       release();
       await waitForVisible(intlRow);
       await waitOpacitySettled();
