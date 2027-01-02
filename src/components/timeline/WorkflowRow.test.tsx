@@ -164,6 +164,7 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   expect(initial).toContain("check-cache");
   expect(initial).toContain("Key migration");
   expect(initial).toContain("Review stale cache keys");
+  expect(initial.indexOf("Key migration")).toBeLessThan(initial.indexOf("Review stale cache keys"));
   expect(link.querySelector('[data-tooltip*="Review stale cache keys"]')).toBeNull();
   expect(link.querySelector("[aria-current]")).toBeNull();
   const receipt = link.parentElement!;
@@ -926,4 +927,36 @@ it("reserves a pending card while initial plugin snapshots are in flight and fal
 
   expect(document.querySelector('[aria-busy="true"]')).toBeNull();
   expect(document.body.textContent).toContain(t("timeline.workflow.unavailable"));
+});
+
+it("exposes inline Resume on a collapsed interrupted wake card and surfaces failures without expanding", async () => {
+  const { peer } = mount(
+    "wake",
+    {
+      status: "interrupted",
+      calls: [],
+      phases: [
+        { title: "Implement", status: "succeeded" },
+        { title: "Review", status: "interrupted" },
+      ],
+      errorSummary: "Host restarted.",
+    },
+    "peer:a",
+    () => Promise.reject(new Error("Host unreachable")),
+  );
+  const toggle = await vi.waitUntil(() => button("[aria-expanded]"));
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  const resumeBtn = button("button:not([aria-expanded],[data-host-id])");
+  expect(resumeBtn.textContent).toContain(t("timeline.workflow.resume"));
+  resumeBtn.click();
+  flushSync();
+  await vi.waitFor(() => {
+    expect(document.querySelector('[role="status"]')?.textContent).toContain("Host unreachable");
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume", { runId: "r" });
+  toggle.click();
+  flushSync();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
 });

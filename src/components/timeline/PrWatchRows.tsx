@@ -9,7 +9,6 @@ import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { prNumberFromUrl } from "../../lib/prWatch/prWatch";
 import type { UserItem } from "../../lib/timeline/timeline";
 import { MessageCard, type MessageCardMotion, type MessageCardRowProps } from "./MessageCard";
-import { TurnFooter } from "./TurnFooter";
 import { PrGlyphIcon } from "../shared/EntityTags";
 import inlineLink from "../ui/InlineLink.module.css";
 import row from "./TimelineRow.module.css";
@@ -59,6 +58,8 @@ function CardHead(props: {
       <PrSender number={props.card.number} title={props.card.title} url={props.card.url} />
       <span
         class={`${row.threadMessageVerb} ${props.card.danger ? row.threadMessageVerbDanger : ""}`}
+        data-tooltip={props.card.verb}
+        data-tooltip-overflow="true"
       >
         {props.card.verb}
       </span>
@@ -114,6 +115,7 @@ function PrWakeCardView(
   props: MessageCardMotion & {
     card: PrWakeCard;
     bodyId: string;
+    timestamp?: string | undefined;
     initialOpen?: boolean | undefined;
   },
 ) {
@@ -131,6 +133,7 @@ function PrWakeCardView(
       preview={props.card.preview}
       arrival={props.arrival}
       holdPosition={props.holdPosition}
+      timestamp={props.timestamp}
       initialOpen={props.initialOpen}
       head={<CardHead card={props.card} />}
     >
@@ -157,18 +160,18 @@ export function PrWakeCards(props: PrWakeCardsProps) {
     >
       <Show when={props.cards.length > 0} fallback={props.fallback}>
         <Keyed each={props.cards} by={(card) => card.key}>
-          {(card) => (
+          {(card, index) => (
             <PrWakeCardView
               card={card()}
               bodyId={bodyId(card())}
               arrival={props.arrival}
               holdPosition={props.holdPosition}
+              timestamp={index() === 0 ? props.timestamp : undefined}
               initialOpen={props.openKeys?.includes(card().key)}
             />
           )}
         </Keyed>
       </Show>
-      <TurnFooter text="" align="right" timestamp={props.timestamp} />
     </div>
   );
 }
@@ -243,6 +246,7 @@ export default function PrTimelineRow(
           expandable={false}
           toggleLabel={() => ""}
           arrival={initiallyHydrated ? undefined : props.arrival}
+          timestamp={props.item.timestamp}
           head={
             <>
               <span class={row.threadMessageModel} aria-hidden="true">
@@ -251,7 +255,13 @@ export default function PrTimelineRow(
               <Show when={fallback().number > 0}>
                 <PrSender number={fallback().number} title="" url={fallback().url || null} />
               </Show>
-              <span class={row.threadMessageVerb}>{fallback().verb}</span>
+              <span
+                class={row.threadMessageVerb}
+                data-tooltip={fallback().verb}
+                data-tooltip-overflow="true"
+              >
+                {fallback().verb}
+              </span>
             </>
           }
         />

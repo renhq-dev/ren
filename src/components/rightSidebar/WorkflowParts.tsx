@@ -55,7 +55,9 @@ export function WorkflowHeading(props: {
   tone?: string | undefined;
   elapsed?: number | undefined;
 }) {
-  const pillTone = createMemo(() => workflowPillTone(props.tone));
+  const pillTone = createMemo(() =>
+    props.tone === "neutral" ? "neutral" : workflowPillTone(props.tone),
+  );
   const isSuccess = createMemo(() => pillTone() === "success");
   return (
     <span class={styles.heading} data-tone={props.tone}>
@@ -236,6 +238,7 @@ export function WorkflowAction(
     stopClass?: string | undefined;
     actionState?: WorkflowActionState | undefined;
     onError?: ((message: string) => void) | undefined;
+    resumeOnly?: boolean;
   },
 ) {
   const context = useContext(PluginFeaturesContext).workflows;
@@ -310,9 +313,14 @@ export function WorkflowAction(
         />
       </Show>
       <Show when={interrupted()}>
-        <span class={styles.cached}>
-          {t("timeline.workflow.saved", { saved: run().cachedCallCount, count: run().totalCalls })}
-        </span>
+        <Show when={!props.resumeOnly}>
+          <span class={styles.cached}>
+            {t("timeline.workflow.saved", {
+              saved: run().cachedCallCount,
+              count: run().totalCalls,
+            })}
+          </span>
+        </Show>
         <Show when={resumable()}>
           <Button
             variant="secondary"
@@ -327,7 +335,7 @@ export function WorkflowAction(
           </Button>
         </Show>
       </Show>
-      <Show when={!onError() && error()}>
+      <Show when={!props.resumeOnly && !onError() && error()}>
         <span class={styles.error} role="status">
           {error()}
         </span>

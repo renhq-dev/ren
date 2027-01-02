@@ -9,10 +9,14 @@ import {
   shouldToggleThreadMessageCard,
   type CardClickPoint,
 } from "../../lib/timeline/turnCards";
+import { createSharedClock } from "../../lib/platform/clock";
+import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import styles from "./TimelineRow.module.css";
+
+const useMessageCardClock = createSharedClock(30_000);
 
 export function createArrival(motion: ArrivalMotion | null | undefined) {
   const [arriving, setArriving] = createSignal(motion ?? null);
@@ -49,6 +53,9 @@ interface MessageCardProps extends MessageCardMotion {
   subhead?: JSX.Element;
   persistentPreview?: boolean;
   preview?: string | null | undefined;
+  inlineAction?: JSX.Element | undefined;
+  inlineNote?: JSX.Element | undefined;
+  timestamp?: string | undefined;
   peek?: MessageCardPeek | null | undefined;
   initialOpen?: boolean | undefined;
   children?: JSX.Element | undefined;
@@ -59,6 +66,14 @@ export function MessageCard(props: MessageCardProps) {
   const arrival = createArrival(untrack(() => props.arrival));
   const expandable = createMemo(() => props.expandable);
   const holdPosition = createMemo(() => props.holdPosition);
+  const nowTick = useMessageCardClock();
+  const relativeTime = createMemo(() =>
+    props.timestamp ? formatRelativeTime(props.timestamp, nowTick()) : null,
+  );
+  const fullTime = createMemo(() =>
+    props.timestamp ? formatFullTimestamp(props.timestamp) : null,
+  );
+  const showPreview = () => Boolean((props.persistentPreview || !open()) && props.preview);
   let cardEl: HTMLDivElement | undefined;
   let pressStart: CardClickPoint | null = null;
   let pendingToggle: number | null = null;
@@ -170,14 +185,45 @@ export function MessageCard(props: MessageCardProps) {
         <div class={styles.threadMessageMain}>
           <div class={styles.threadMessageHead}>
             {props.head}
-            <Show when={expandable()}>
-              <DisclosureChevron down open={open()} class={styles.threadMessageChevron} />
+            <Show when={relativeTime() || expandable()}>
+              <span class={styles.threadMessageHeadEnd}>
+                <Show when={relativeTime()}>
+                  {(text) => (
+                    <Show
+                      when={fullTime()}
+                      fallback={<span class={styles.threadMessageTime}>{text()}</span>}
+                    >
+                      {(full) => (
+                        <time
+                          class={styles.threadMessageTime}
+                          datetime={props.timestamp}
+                          tabindex={0}
+                          data-tooltip={full()}
+                        >
+                          {text()}
+                        </time>
+                      )}
+                    </Show>
+                  )}
+                </Show>
+                <Show when={expandable()}>
+                  <DisclosureChevron down open={open()} class={styles.threadMessageChevron} />
+                </Show>
+              </span>
             </Show>
           </div>
           {props.subhead}
-          <Show when={(props.persistentPreview || !open()) && props.preview}>
-            <div class={styles.threadMessagePreview}>{props.preview}</div>
+          <Show when={showPreview() || props.inlineAction}>
+            <div class={styles.threadMessagePreviewRow}>
+              <Show when={showPreview()}>
+                <div class={styles.threadMessagePreview}>{props.preview}</div>
+              </Show>
+              <Show when={props.inlineAction}>
+                {(action) => <div class={styles.threadMessageInlineAction}>{action()}</div>}
+              </Show>
+            </div>
           </Show>
+          {props.inlineNote}
         </div>
       </div>
       <Disclosure open={open() && expandable()} class={styles.threadMessageDisclosure}>

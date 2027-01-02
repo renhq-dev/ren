@@ -17,6 +17,7 @@ import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import {
   activeWorkflows,
+  createWorkflowActionState,
   formatWorkflowRawResult,
   hasWorkflowRawResult,
   visibleWorkflowPhases,
@@ -48,7 +49,6 @@ import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
 import { DiagnosticBlock } from "../ui/Callout";
 import type { workflowLaunch } from "../../lib/timeline/daemonTools";
-import { TurnFooter, TurnFooterReserve } from "./TurnFooter";
 
 type Reference = { thread: string | null; id: string };
 
@@ -257,7 +257,12 @@ function Result(props: WorkflowProps) {
       </Show>
       <Show when={run().status === "interrupted"}>
         <div class={styles.line}>
-          <WorkflowAction {...props} />
+          <span class={styles.cached}>
+            {t("timeline.workflow.saved", {
+              saved: run().cachedCallCount,
+              count: run().totalCalls,
+            })}
+          </span>
         </div>
       </Show>
     </div>
@@ -305,12 +310,9 @@ export default function WorkflowRow(
             when={pending() && !stalled()}
             fallback={<div class={row.threadMessageCard}>{t("timeline.workflow.unavailable")}</div>}
           >
-            <>
-              <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
-                <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
-              </div>
-              <TurnFooterReserve />
-            </>
+            <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
+              <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
+            </div>
           </Show>
         }
       >
@@ -327,15 +329,16 @@ export default function WorkflowRow(
                         ? t("timeline.workflow.resumed")
                         : t("timeline.workflow.started")
                     }
+                    tone="neutral"
                   />
-                  <Show when={launch().description}>
-                    {(description) => <span class={styles.description}>{description()}</span>}
-                  </Show>
                   <Show when={active()}>
                     <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
                   </Show>
                 </span>
                 <WorkflowTitle run={launch()} />
+                <Show when={launch().description}>
+                  {(description) => <span class={styles.description}>{description()}</span>}
+                </Show>
               </span>
             );
             return (
@@ -360,40 +363,59 @@ export default function WorkflowRow(
           {(current) => {
             const badge = createMemo(() => current().display?.badge);
             const hasSubhead = createMemo(() => Boolean(workflowTitle(current()) || badge()));
+            const actionState = createWorkflowActionState();
+            const isInterrupted = createMemo(() => current().status === "interrupted");
             return (
-              <>
-                <MessageCard
-                  bodyId={bodyId}
-                  bodyHostId={host()}
-                  expandable={hasDetails(current())}
-                  persistentPreview
-                  initialOpen={props.initialOpen}
-                  arrival={props.arrival}
-                  holdPosition={props.holdPosition}
-                  toggleLabel={() =>
-                    [
-                      current().name,
-                      workflowTitle(current()),
-                      workflowVerdict(current().display?.verdict?.label, current().status),
-                    ]
-                      .filter(Boolean)
-                      .join(" ")
-                  }
-                  preview={workflowPreview(current())}
-                  head={<RunHeading run={current()} />}
-                  subhead={
-                    <Show when={hasSubhead()}>
-                      <div class={styles.titleRow}>
-                        <WorkflowTitle run={current()} />
-                        <Show when={badge()}>{(item) => <WorkflowBadge badge={item()} />}</Show>
-                      </div>
-                    </Show>
-                  }
-                >
-                  <Result thread={thread() ?? ""} run={current()} />
-                </MessageCard>
-                <TurnFooter text="" align="right" timestamp={props.timestamp} />
-              </>
+              <MessageCard
+                bodyId={bodyId}
+                bodyHostId={host()}
+                expandable={hasDetails(current())}
+                persistentPreview
+                initialOpen={props.initialOpen}
+                arrival={props.arrival}
+                holdPosition={props.holdPosition}
+                timestamp={props.timestamp}
+                toggleLabel={() =>
+                  [
+                    current().name,
+                    workflowTitle(current()),
+                    workflowVerdict(current().display?.verdict?.label, current().status),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")
+                }
+                preview={workflowPreview(current())}
+                inlineAction={
+                  <Show when={isInterrupted()}>
+                    <WorkflowAction
+                      thread={thread() ?? ""}
+                      run={current()}
+                      actionState={actionState}
+                      resumeOnly
+                    />
+                  </Show>
+                }
+                inlineNote={
+                  <Show when={isInterrupted() && actionState.error()}>
+                    {(message) => (
+                      <span class={styles.error} role="status">
+                        {message()}
+                      </span>
+                    )}
+                  </Show>
+                }
+                head={<RunHeading run={current()} />}
+                subhead={
+                  <Show when={hasSubhead()}>
+                    <div class={styles.titleRow}>
+                      <WorkflowTitle run={current()} />
+                      <Show when={badge()}>{(item) => <WorkflowBadge badge={item()} />}</Show>
+                    </div>
+                  </Show>
+                }
+              >
+                <Result thread={thread() ?? ""} run={current()} />
+              </MessageCard>
             );
           }}
         </Match>

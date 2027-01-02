@@ -883,7 +883,8 @@
 
 .threadMessagePrLink {
   display: inline-flex;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: min(100%, 4.5ch);
   max-width: 100%;
   color: var(--text-primary);
   text-decoration: none;
@@ -919,7 +920,10 @@
 }
 
 .threadMessageVerb {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -932,9 +936,54 @@
   color: var(--warn);
 }
 
+.threadMessageHeadEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.threadMessageHead > :not(.threadMessageHeadEnd) + .threadMessageHeadEnd:has(.threadMessageTime) {
+  padding-left: var(--space-2);
+}
+
+.threadMessageTime {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border-radius: var(--radius-2xs);
+}
+
+.threadMessageTime:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 .threadMessageChevron {
   color: var(--text-muted);
-  margin-left: auto;
+}
+
+.threadMessagePreviewRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.threadMessagePreviewRow:has(> .threadMessageInlineAction) > .threadMessagePreview {
+  padding-top: calc((28px - var(--text-sm) * var(--text-sm-prose-leading)) / 2);
+}
+
+.threadMessageInlineAction {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  pointer-events: auto;
 }
 
 .threadMessagePreview,
@@ -943,6 +992,8 @@
 }
 
 .threadMessagePreview {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -14,7 +14,6 @@ import { Button } from "../ui/Button";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { DelayedSpinner } from "../ui/EmptyPane";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
-import { TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import row from "./TimelineRow.module.css";
 import styles from "./SwarmRow.module.css";
 
@@ -114,12 +113,9 @@ export default function SwarmRow(
             when={pending() && !stalled()}
             fallback={<div class={row.threadMessageCard}>{t("timeline.swarm.unavailable")}</div>}
           >
-            <>
-              <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
-                <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
-              </div>
-              <TurnFooterReserve />
-            </>
+            <div class={`${row.threadMessageCard} ${row.threadMessagePending}`} aria-busy="true">
+              <DelayedSpinner size={14} label={t("timeline.workflow.loading")} />
+            </div>
           </Show>
         }
       >
@@ -140,67 +136,60 @@ export default function SwarmRow(
         </Match>
         <Match when={terminal()}>
           {(current) => (
-            <>
-              <MessageCard
-                bodyId={bodyId}
-                bodyHostId={host()}
-                expandable
-                persistentPreview
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-                toggleLabel={() => [name(), outcome()].join(" ")}
-                preview={counts()}
-                head={
-                  <span class={[styles.line, styles.summary]} data-outcome={current().status}>
-                    {heading()}
-                    <span class={styles.meta}>{outcome()}</span>
-                  </span>
-                }
-              >
-                <div class={styles.details}>
-                  <MiddleTruncate class={styles.branch} text={current().branch} tooltip />
-                  <Keyed each={current().recentCommits} by={(commit) => commit.sha}>
-                    {(commit) => (
-                      <BaseButton
-                        class={[styles.line, styles.commit]}
-                        data-host-id={host() ?? ""}
-                        disabled={Boolean(gitBlocked())}
-                        data-tooltip={gitBlocked()}
-                        aria-description={gitBlocked()}
-                        onClick={(event) => git(event.currentTarget, commit().sha)}
-                      >
-                        <code translate="no">{commit().shortSha}</code>
-                        <span translate="no">{commit().subject}</span>
-                      </BaseButton>
-                    )}
-                  </Keyed>
-                  <div class={[styles.line, styles.actions]}>
-                    <Button
-                      size="sm"
-                      variant="secondary"
+            <MessageCard
+              bodyId={bodyId}
+              bodyHostId={host()}
+              expandable
+              persistentPreview
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+              timestamp={props.timestamp}
+              toggleLabel={() => [name(), outcome()].join(" ")}
+              preview={counts()}
+              head={
+                <span class={[styles.line, styles.summary]} data-outcome={current().status}>
+                  {heading()}
+                  <span class={styles.meta}>{outcome()}</span>
+                </span>
+              }
+            >
+              <div class={styles.details}>
+                <MiddleTruncate class={styles.branch} text={current().branch} tooltip />
+                <Keyed each={current().recentCommits} by={(commit) => commit.sha}>
+                  {(commit) => (
+                    <BaseButton
+                      class={[styles.line, styles.commit]}
                       data-host-id={host() ?? ""}
                       disabled={Boolean(gitBlocked())}
                       data-tooltip={gitBlocked()}
                       aria-description={gitBlocked()}
-                      onClick={(event) => git(event.currentTarget)}
+                      onClick={(event) => git(event.currentTarget, commit().sha)}
                     >
-                      {t("rightSidebar.section.git")}
-                      <ArrowUpRight size={14} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      data-host-id={host() ?? ""}
-                      onClick={open}
-                    >
-                      {t("timeline.swarm.open")}
-                      <ArrowUpRight size={14} aria-hidden="true" />
-                    </Button>
-                  </div>
+                      <code translate="no">{commit().shortSha}</code>
+                      <span translate="no">{commit().subject}</span>
+                    </BaseButton>
+                  )}
+                </Keyed>
+                <div class={[styles.line, styles.actions]}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    data-host-id={host() ?? ""}
+                    disabled={Boolean(gitBlocked())}
+                    data-tooltip={gitBlocked()}
+                    aria-description={gitBlocked()}
+                    onClick={(event) => git(event.currentTarget)}
+                  >
+                    {t("rightSidebar.section.git")}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </Button>
+                  <Button size="sm" variant="secondary" data-host-id={host() ?? ""} onClick={open}>
+                    {t("timeline.swarm.open")}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </Button>
                 </div>
-              </MessageCard>
-              <TurnFooter text="" align="right" timestamp={props.timestamp} />
-            </>
+              </div>
+            </MessageCard>
           )}
         </Match>
       </Switch>
