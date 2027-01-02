@@ -9,7 +9,7 @@ import { flush, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import { asHostKey, type HostInfo } from "../../lib/daemon/hostRef";
+import { asHostId, asHostKey, type HostInfo, type HostKey } from "../../lib/daemon/hostRef";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
 import type { ChangesLine, DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
@@ -133,7 +133,7 @@ it("does not revisit the row style when a subagent snapshot is refreshed", () =>
     () => <HarnessSubagentRow depth={1} subagent={agent()} onOpen={() => {}} />,
     host,
   );
-  const button = must(host.querySelector("button"));
+  const button = must(host.querySelector("button") ?? undefined, "row button");
   const style = vi.spyOn(button, "style", "get");
   update((prev) => ({ ...prev, title: "Updated" }));
   flush();
@@ -363,7 +363,7 @@ describe("RightSidebar", () => {
       "Subagent runningcustom",
       "Subagent completedcodex model",
     ]);
-    const completed = rows()[2];
+    const completed = must(rows()[2], "completed row");
     completed.focus();
     completed.click();
     expect(onOpenSubagent).toHaveBeenCalledWith("completed", completed, true, "srv_b:t2");
@@ -472,7 +472,9 @@ describe("RightSidebar", () => {
     const background = section("Background")!;
     const buttons = () => [...background.querySelectorAll("button")];
     expect(buttons()).toHaveLength(2);
-    const [card, stop] = buttons();
+    const [cardBtn, stopBtn] = buttons();
+    const card = must(cardBtn, "heartbeat card button");
+    const stop = must(stopBtn, "stop button");
     expect(background.textContent).toContain("Heartbeat42m");
     card.focus();
     expect(card.dataset.tooltipNoWarm).toBe("true");
@@ -758,7 +760,7 @@ describe("RightSidebar", () => {
     const node = (id: string): SidebarNode => ({
       thread: { ...thread, id, title: id },
       location: null,
-      parentId: thread.id,
+      parentId: asHostKey(thread.id),
       contextLabel: null,
       ownStatus: "finished",
       effectiveStatus: "finished",
@@ -769,7 +771,7 @@ describe("RightSidebar", () => {
       activity: {
         subscriptions: () => ({
           peers: [node("peer"), node("srv_gpu:other")],
-          quietSubagentIds: new Set<string>(),
+          quietSubagentIds: new Set<HostKey>(),
         }),
         subagentTree: () => ({
           rootId: thread.id,
@@ -856,7 +858,7 @@ describe("RightSidebar", () => {
     expect(host.firstElementChild?.getAttribute("data-host-id")).toBe("srv_gpu");
     mount({
       hostInfo: {
-        hostId: "srv_gpu",
+        hostId: asHostId("srv_gpu"),
         label: "GPU Box",
         isPrimary: false,
         status: "online",
@@ -869,7 +871,7 @@ describe("RightSidebar", () => {
     expect(host.firstElementChild?.getAttribute("data-host-id")).toBe("srv_gpu");
     mount({
       hostInfo: {
-        hostId: "srv_local",
+        hostId: asHostId("srv_local"),
         label: "This Mac",
         isPrimary: true,
         status: "online",
@@ -1202,7 +1204,7 @@ describe("RightSidebar", () => {
     const childNode: SidebarNode = {
       thread: { ...thread, id: "child", title: "Child task" },
       location: null,
-      parentId: "root",
+      parentId: asHostKey("root"),
       contextLabel: null,
       ownStatus: "working",
       effectiveStatus: "working",
@@ -1307,7 +1309,10 @@ describe("RightSidebar", () => {
     rootReturnBtn.click();
     expect(onSelectThread).toHaveBeenLastCalledWith("root", false);
 
-    const activeChildBtn = must(section("Subagents")!.querySelector("button"), "activeChildBtn");
+    const activeChildBtn = must(
+      section("Subagents")!.querySelector("button") ?? undefined,
+      "activeChildBtn",
+    );
     expect(activeChildBtn.getAttribute("aria-current")).toBe("page");
     expect(activeChildBtn.textContent).toBe("Child task");
     expect(section("Subagents")!.textContent).toContain("1 working");
@@ -2394,7 +2399,7 @@ describe("RightSidebar", () => {
       const childNode: SidebarNode = {
         thread: { ...thread, id: "t2", title: "Focus build" },
         location: null,
-        parentId: "t1",
+        parentId: asHostKey("t1"),
         contextLabel: null,
         ownStatus: "working",
         effectiveStatus: "working",
@@ -2447,8 +2452,7 @@ describe("RightSidebar", () => {
           .filter((btn) => btn.hasAttribute("data-selection-snap"))
           .map((btn) => btn.dataset.tooltip);
 
-      const focusButton = treeButtons()[0];
-      expect(focusButton).toBeDefined();
+      const focusButton = must(treeButtons()[0], "focusButton");
       expect(section("Started by")).toBeNull();
       expect(currentLabels()).toEqual([]);
       expect(snappedLabels()).toEqual([]);

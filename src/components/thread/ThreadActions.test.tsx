@@ -5,6 +5,7 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { ThreadActions, type ThreadActionHandlers, type ThreadPendingState } from "./ThreadActions";
+import { makeThread } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 
 describe("ThreadActions Move to", () => {
@@ -85,13 +86,10 @@ describe("ThreadActions Move to", () => {
     dispose = render(
       () => (
         <ThreadActions
-          thread={
-            {
-              id: "t1",
-              labels: { [PARENT_AGENT_ID_LABEL]: options.parent },
-              status: options.status ?? "idle",
-            } as Thread
-          }
+          thread={makeThread("t1", {
+            labels: options.parent ? { [PARENT_AGENT_ID_LABEL]: options.parent } : {},
+            status: options.status ?? "idle",
+          })}
           sidebarState={state()}
           pendingState={options.pendingState}
           showArchiveShortcut={options.showArchiveShortcut ?? false}

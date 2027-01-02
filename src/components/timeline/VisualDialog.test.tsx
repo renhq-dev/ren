@@ -189,8 +189,10 @@ it("keeps an interactive iframe inert and untabbable until verified handshake, a
 it("keeps StaticVisual as a non-button figure with a distinct Open visual button", () => {
   const onOpen = vi.fn();
   const clearHandler = setVisualDialogHandler(onOpen);
-  const content = document.createElement("div");
-  content.textContent = "Chart";
+  const content = document.createDocumentFragment();
+  const body = document.createElement("div");
+  body.textContent = "Chart";
+  content.append(body);
   const peekSpy = vi.spyOn(visualDocs, "peek").mockReturnValue({
     kind: "hit",
     doc: { mode: "static", template: null, visual: { css: "", content } },
@@ -397,7 +399,7 @@ it("dispatches inline [data-ren-draft] clicks from VisualFrame with thread prove
   const onDraft = vi.fn();
   const clearDialog = setVisualDialogHandler(onOpen);
   const clearDraft = setVisualDraftHandler(onDraft);
-  const content = document.createElement("div");
+  const content = document.createDocumentFragment();
   const btn = document.createElement("button");
   btn.type = "button";
   btn.setAttribute("data-ren-draft", "Use Balanced (32px row).");
@@ -504,7 +506,7 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
     targetInput.focus();
   });
 
-  const staticContent = document.createElement("div");
+  const staticContent = document.createDocumentFragment();
   const staticBtn = document.createElement("button");
   staticBtn.type = "button";
   staticBtn.setAttribute("data-ren-draft", "Use Compact.");
@@ -631,8 +633,10 @@ it("routes [data-ren-draft] from interactive and expanded static VisualDialog th
 it("renders failed visual fetches as an unavailable card with Retry instead of Interactive prototype and recovers inline", async () => {
   const onOpen = vi.fn();
   const clearDialog = setVisualDialogHandler(onOpen);
-  const content = document.createElement("div");
-  content.textContent = "Workflow comparison table";
+  const content = document.createDocumentFragment();
+  const body = document.createElement("div");
+  body.textContent = "Workflow comparison table";
+  content.append(body);
   const staticDoc = {
     mode: "static" as const,
     template: null,
@@ -755,8 +759,10 @@ it("renders failed visual fetches as an unavailable card with Retry instead of I
 });
 
 it("keeps remote static visuals inline once readFile arrives instead of getting stuck on Interactive prototype", async () => {
-  const content = document.createElement("div");
-  content.textContent = "Remote comparison table";
+  const content = document.createDocumentFragment();
+  const body = document.createElement("div");
+  body.textContent = "Remote comparison table";
+  content.append(body);
   const staticDoc = {
     mode: "static" as const,
     template: null,
