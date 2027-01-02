@@ -74,15 +74,22 @@ function roomAbove({ anchor, viewport, safeTop, clipTop = -Infinity }: Placement
 
 function above(options: Extract<AnchoredPlacerOptions, { kind: "above" }>): Place {
   return (metrics) => {
-    const { anchor, panel, bounds } = metrics;
+    const { anchor, panel, bounds, main } = metrics;
     const room = clamp(roomAbove(metrics), 0, options.maxHeight);
     if (options.sizing === "height-only") return { maxHeight: room };
-    const left = Math.round(clamp(anchor.left, INSET, bounds.width - INSET - panel.width));
+    const minLeft = main ? Math.max(INSET, main.left + INSET) : INSET;
+    const maxRight = main
+      ? Math.min(bounds.width - INSET, main.left + main.width - INSET)
+      : bounds.width - INSET;
+    const maxWidth = main ? Math.max(0, Math.floor(maxRight - minLeft)) : undefined;
+    const width = maxWidth !== undefined ? Math.min(panel.width, maxWidth) : panel.width;
+    const left = Math.round(clamp(anchor.left, minLeft, Math.max(minLeft, maxRight - width)));
     return {
       left,
       bottom: Math.round(bounds.height - anchor.top + GAP),
+      ...(maxWidth !== undefined ? { maxWidth } : {}),
       ...(options.sizing === "fixed" ? { height: room } : { maxHeight: room }),
-      origin: `${originX(anchor, left, panel.width, "picker")}px bottom`,
+      origin: `${originX(anchor, left, width, "picker")}px bottom`,
     };
   };
 }

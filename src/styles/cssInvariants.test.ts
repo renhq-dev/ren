@@ -56,6 +56,7 @@ const MOBILE_BREAKPOINT = readExportedNumberConstant(
 );
 const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
   "src/components/ui/Overlay.module.css": [
+    ".backdrop",
     ".popover",
     ".popoverGlass",
     ".popoverBody",

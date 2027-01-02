@@ -393,6 +393,7 @@ function FileTreeSpecimen() {
         when={viewOpen()}
         anchor={() => viewBtn}
         place={placeClippedMenu}
+        portal
         aria-label="Diff options"
         motion={viewMotion()}
         byKeyboard={viewByKeyboard()}
@@ -1529,6 +1530,7 @@ export function OverlaysSection() {
           when={menuAnchor()}
           anchor={() => menuAnchor() ?? undefined}
           place={placeMenu}
+          portal
           byKeyboard={menuByKeyboard()}
           initialFocus={menuInitialFocus()}
           motion={menuMotion()}

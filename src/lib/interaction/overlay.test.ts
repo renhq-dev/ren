@@ -245,6 +245,53 @@ describe("createOverlayRegistry", () => {
     expect(key("Escape").defaultPrevented).toBe(false);
   });
 
+  it("defers backdrop pointerdown dismissal for absorbing popovers so backdrop click owns the gesture", () => {
+    const { registry, closed } = setup();
+    const pressAttr = (attr?: string) => {
+      const targetEl = Object.assign(new EventTarget(), {
+        hasAttribute: (name: string) => name === attr,
+      });
+      const event = new Event("pointerdown", { cancelable: true });
+      Object.defineProperty(event, "target", { value: targetEl });
+      return { event, targetEl };
+    };
+    const hostTarget = new EventTarget();
+    const localRegistry = createOverlayRegistry(() => ({
+      defaultView: { Element: EventTarget, HTMLElement: EventTarget } as unknown as Window &
+        typeof globalThis,
+      activeElement: null,
+      addEventListener: (type: string, fn: EventListenerOrEventListenerObject) =>
+        hostTarget.addEventListener(type, fn),
+      removeEventListener: (type: string, fn: EventListenerOrEventListenerObject) =>
+        hostTarget.removeEventListener(type, fn),
+    }));
+    const localClosed: string[] = [];
+    const rmAbsorb = localRegistry.add({
+      modal: false,
+      absorbs: true,
+      contains: () => false,
+      onClose: (r) => localClosed.push(`absorb:${r}`),
+    });
+    hostTarget.dispatchEvent(pressAttr("data-popover-backdrop").event);
+    hostTarget.dispatchEvent(pressAttr("data-dialog-backdrop").event);
+    expect(localClosed).toEqual([]);
+    hostTarget.dispatchEvent(pressAttr().event);
+    expect(localClosed).toEqual(["absorb:dismiss"]);
+    rmAbsorb();
+
+    const rmPass = localRegistry.add({
+      modal: false,
+      absorbs: false,
+      contains: () => false,
+      onClose: (r) => localClosed.push(`pass:${r}`),
+    });
+    hostTarget.dispatchEvent(pressAttr("data-popover-backdrop").event);
+    expect(localClosed).toEqual(["absorb:dismiss", "pass:dismiss"]);
+    rmPass();
+    expect(closed).toEqual([]);
+    expect(registry.hasOpen()).toBe(false);
+  });
+
   it("keeps Tab inside a modal when leaving a portaled non-modal popover opened from it", () => {
     const { registry, key, focusIn, active, closed } = setup();
     const makeControl = (name: string) => {

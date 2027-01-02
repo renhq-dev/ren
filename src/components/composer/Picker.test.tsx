@@ -1,9 +1,10 @@
-import { createSignal, flush, For } from "solid-js";
+import { createSignal, flush, For, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { PickerList, PickerOption } from "../ui/PickerList";
 import { Picker } from "./Picker";
+import { SuggestionPopover } from "./SuggestionPopover";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
@@ -137,5 +138,85 @@ describe("Picker", () => {
     expect(trigger().getAttribute("data-tooltip-detail")).toBe("Detail b");
     expect(trigger().getAttribute("data-tooltip-tone")).toBe("warn");
     expect(trigger().querySelector("[data-glyph]")).not.toBeNull();
+  });
+
+  it("portals Picker with an absorbing backdrop while SuggestionPopover opts out for passthrough clicks", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const [pickerOpen, setPickerOpen] = createSignal(true);
+    const [suggestOpen, setSuggestOpen] = createSignal(false);
+    const outsideClicks = vi.fn();
+    let textarea!: HTMLTextAreaElement;
+    let outsideBtn!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <>
+          <button type="button" ref={(el) => (outsideBtn = el)} onClick={outsideClicks}>
+            Stage action
+          </button>
+          <textarea ref={(el) => (textarea = el)} />
+          <Picker
+            name="reasoning"
+            open={pickerOpen()}
+            onOpenChange={setPickerOpen}
+            label="Reasoning: b"
+            applyingLabel="Updating"
+            applyingTooltip="Updating"
+            glyph={<i />}
+            trigger="b"
+            popoverClass=""
+          >
+            <PickerList label="Select reasoning">
+              <PickerOption selected onPick={() => setPickerOpen(false)}>
+                b
+              </PickerOption>
+            </PickerList>
+          </Picker>
+          <SuggestionPopover
+            open={suggestOpen()}
+            anchor={() => ({
+              element: textarea,
+              rect: () => ({ left: 0, top: 200, width: 300, height: 40 }),
+            })}
+            onClose={() => setSuggestOpen(false)}
+            items={[{ id: "1", label: "README.md" }]}
+            query=""
+            selectedIndex={0}
+            selectionSource="keyboard"
+            onHoverIndex={() => {}}
+            onSelect={() => {}}
+            label="Files"
+            heading="Files"
+            by={(item) => item.id}
+          >
+            {(item) => <span>{item().label}</span>}
+          </SuggestionPopover>
+        </>
+      ),
+      host,
+    );
+    flush();
+
+    const pickerPanel = document.querySelector<HTMLElement>('[data-picker-popover="reasoning"]')!;
+    expect(host.contains(pickerPanel)).toBe(false);
+    expect(document.body.contains(pickerPanel)).toBe(true);
+    const backdrops = document.querySelectorAll<HTMLElement>("[data-popover-backdrop]");
+    expect(backdrops).toHaveLength(1);
+    expect(backdrops[0]!.parentElement).toBe(document.body);
+
+    backdrops[0]!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    backdrops[0]!.click();
+    flush();
+    expect(untrack(pickerOpen)).toBe(false);
+
+    setSuggestOpen(true);
+    flush();
+    expect(document.querySelector('[data-suggestion-popover="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-popover-backdrop][data-active="true"]')).toBeNull();
+    outsideBtn.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    outsideBtn.click();
+    flush();
+    expect(untrack(suggestOpen)).toBe(false);
+    expect(outsideClicks).toHaveBeenCalledTimes(1);
   });
 });

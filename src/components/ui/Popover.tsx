@@ -62,11 +62,14 @@ export interface VirtualAnchor {
   observe?: ((schedule: () => void) => () => void) | undefined;
 }
 
+export type PopoverBackdrop = "transparent" | "dim" | "mobile-dim" | "none";
+
 export interface PopoverProps<T> extends OverlayProps<T> {
   anchor: () => HTMLElement | VirtualAnchor | undefined;
   place: Place;
   initialFocus?: readonly string[] | undefined;
   portal?: boolean | "dialog" | undefined;
+  backdrop?: PopoverBackdrop | undefined;
   instantOpen?: boolean | undefined;
 }
 
@@ -225,12 +228,15 @@ export function Popover<T>(props: PopoverProps<T>) {
     "returnFocus",
     "initialFocus",
     "portal",
+    "backdrop",
     "motion",
     "byKeyboard",
     "instantOpen",
     "children",
     "class",
   );
+  const backdropKind = (): PopoverBackdrop => props.backdrop ?? "transparent";
+  const absorbs = () => backdropKind() !== "none";
   const session = createOpenSession<T>(() => props.when);
 
   const [panel, setPanel] = createSignal<HTMLDivElement>();
@@ -328,6 +334,7 @@ export function Popover<T>(props: PopoverProps<T>) {
   let pointerDismiss = false;
   let closeToken = 0;
   let reconcileFrame = 0;
+  let backdropPressed = false;
 
   const close = (reason: OverlayCloseReason, pressed?: Element) => {
     if (!untrack(session.isOpen)) return;
@@ -426,6 +433,7 @@ export function Popover<T>(props: PopoverProps<T>) {
   };
 
   createEffect(session.isOpen, (open) => {
+    backdropPressed = false;
     if (open) {
       closeToken++;
       cancelRestore();
@@ -474,6 +482,7 @@ export function Popover<T>(props: PopoverProps<T>) {
     anchor?.addEventListener("focusout", leaveByFocus);
     const removeOverlay = attachOverlay({
       modal: false,
+      absorbs: untrack(absorbs),
       contains: (target) => untrack(panel)?.contains(target) || anchorOwns(target),
       panel: () => untrack(panel),
       opener: () => {
@@ -603,6 +612,7 @@ export function Popover<T>(props: PopoverProps<T>) {
       };
       const startPress = (e: MouseEvent) => {
         cancelReconcile();
+        backdropPressed = false;
         pressingInside = true;
         keyboardAction = false;
         lostFocusDuringPress = false;
@@ -708,28 +718,92 @@ export function Popover<T>(props: PopoverProps<T>) {
       };
     });
     const rimSheenRef = glassSheenRef({ spot: true });
+    const backdropRef = ownedRef<HTMLDivElement>((el) => {
+      const onPointerDown = (e: Event) => {
+        const mouse = e instanceof MouseEvent;
+        backdropPressed = !mouse || (e.button === 0 && !e.ctrlKey);
+      };
+      const onMouseDown = (e: MouseEvent) => {
+        if (e.button === 0 && !e.ctrlKey) e.preventDefault();
+      };
+      const onPointerCancel = () => {
+        backdropPressed = false;
+      };
+      const onClick = () => {
+        if (!backdropPressed) return;
+        backdropPressed = false;
+        close("dismiss", el);
+      };
+      const onContextMenu = (e: MouseEvent) => {
+        e.preventDefault();
+        backdropPressed = false;
+        close("dismiss", el);
+      };
+      el.addEventListener("pointerdown", onPointerDown);
+      el.addEventListener("mousedown", onMouseDown);
+      el.addEventListener("pointercancel", onPointerCancel);
+      el.addEventListener("click", onClick);
+      el.addEventListener("contextmenu", onContextMenu);
+      return () => {
+        backdropPressed = false;
+        el.removeEventListener("pointerdown", onPointerDown);
+        el.removeEventListener("mousedown", onMouseDown);
+        el.removeEventListener("pointercancel", onPointerCancel);
+        el.removeEventListener("click", onClick);
+        el.removeEventListener("contextmenu", onContextMenu);
+      };
+    });
 
     return (
-      <div
-        {...rest}
-        ref={panelRef}
-        class={[styles.popover, host() === document.body && styles.popoverFixed, props.class]}
-        data-popover=""
-        data-pointer-open={pointerOpen() ? "true" : undefined}
-        data-motion={props.motion}
-        data-instant-open={props.instantOpen ? "" : undefined}
-        data-popover-exiting={presence.exiting() ? "true" : undefined}
-        data-state={presence.visible() && placed() ? "open" : "closed"}
-        aria-hidden={presence.exiting() ? "true" : undefined}
-      >
-        <span ref={glassRef} class={styles.popoverGlass} aria-hidden="true" />
-        <div ref={bodyRef} class={styles.popoverBody}>
-          <Show when={session.id()} keyed>
-            {(_session) => props.children(session.value)}
-          </Show>
+      <>
+        <Show when={absorbs()}>
+          <div
+            ref={backdropRef}
+            class={[
+              styles.backdrop,
+              host() && host() !== document.body && styles.backdropDialog,
+              backdropKind() === "dim" && styles.backdropDim,
+              backdropKind() === "mobile-dim" && styles.backdropMobileDim,
+            ]}
+            aria-hidden="true"
+            data-popover-backdrop=""
+            data-gesture-ignore=""
+            data-backdrop-scrim={
+              backdropKind() === "dim" || backdropKind() === "mobile-dim"
+                ? backdropKind()
+                : undefined
+            }
+            data-state={presence.visible() && placed() ? "open" : "closed"}
+            data-active={session.isOpen() ? "true" : undefined}
+            data-motion={props.motion}
+          />
+        </Show>
+        <div
+          {...rest}
+          ref={panelRef}
+          class={[
+            styles.popover,
+            host() === document.body && styles.popoverFixed,
+            absorbs() && styles.popoverAbsorbing,
+            props.class,
+          ]}
+          data-popover=""
+          data-pointer-open={pointerOpen() ? "true" : undefined}
+          data-motion={props.motion}
+          data-instant-open={props.instantOpen ? "" : undefined}
+          data-popover-exiting={presence.exiting() ? "true" : undefined}
+          data-state={presence.visible() && placed() ? "open" : "closed"}
+          aria-hidden={presence.exiting() ? "true" : undefined}
+        >
+          <span ref={glassRef} class={styles.popoverGlass} aria-hidden="true" />
+          <div ref={bodyRef} class={styles.popoverBody}>
+            <Show when={session.id()} keyed>
+              {(_session) => props.children(session.value)}
+            </Show>
+          </div>
+          <span ref={[rimMountRef, rimSheenRef]} class={styles.popoverRim} aria-hidden="true" />
         </div>
-        <span ref={[rimMountRef, rimSheenRef]} class={styles.popoverRim} aria-hidden="true" />
-      </div>
+      </>
     );
   };
 

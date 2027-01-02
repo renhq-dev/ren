@@ -1,4 +1,4 @@
-import { createSignal, flush, For } from "solid-js";
+import { createSignal, flush, For, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
@@ -1264,5 +1264,124 @@ describe("Popover contract", () => {
     const bodyPanel = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(dialogEl.contains(bodyPanel)).toBe(false);
     expect(document.body.contains(bodyPanel)).toBe(true);
+  });
+
+  it("absorbs outside clicks on a pointerdown-latched backdrop, cancels on pointercancel, dismisses on contextmenu, and drops data-active on exit", async () => {
+    const [open, setOpen] = createSignal(false);
+    let trigger!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <>
+          <button type="button" ref={(el) => (trigger = el)}>
+            Open
+          </button>
+          <Popover
+            when={open()}
+            anchor={() => trigger}
+            place={place}
+            portal
+            backdrop="mobile-dim"
+            onClose={() => setOpen(false)}
+          >
+            {() => <button type="button">Item</button>}
+          </Popover>
+        </>
+      ),
+      document.body,
+    );
+
+    setOpen(true);
+    flush();
+    const backdrop = () => document.querySelector<HTMLElement>("[data-popover-backdrop]");
+    expect(backdrop()).not.toBeNull();
+    expect(backdrop()!.getAttribute("aria-hidden")).toBe("true");
+    expect(backdrop()!.getAttribute("data-active")).toBe("true");
+    expect(backdrop()!.getAttribute("data-backdrop-scrim")).toBe("mobile-dim");
+    expect(backdrop()!.hasAttribute("data-gesture-ignore")).toBe(true);
+
+    backdrop()!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    flush();
+    expect(untrack(open)).toBe(true);
+
+    backdrop()!.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+    backdrop()!.click();
+    flush();
+    expect(untrack(open)).toBe(true);
+
+    backdrop()!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+    backdrop()!.dispatchEvent(mousedown);
+    expect(mousedown.defaultPrevented).toBe(true);
+    backdrop()!.click();
+    flush();
+    expect(untrack(open)).toBe(false);
+    expect(backdrop()?.getAttribute("data-active")).toBeNull();
+    await exit();
+    expect(backdrop()).toBeNull();
+
+    setOpen(true);
+    flush();
+    const ctx = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    backdrop()!.dispatchEvent(ctx);
+    flush();
+    expect(ctx.defaultPrevented).toBe(true);
+    expect(untrack(open)).toBe(false);
+  });
+
+  it("omits the backdrop for passthrough popovers and places an inner backdrop inside enclosing dialogs for portal='dialog'", () => {
+    const [passOpen, setPassOpen] = createSignal(true);
+    const [nestedOpen, setNestedOpen] = createSignal(true);
+    let dialogEl!: HTMLDivElement;
+    let triggerA!: HTMLButtonElement;
+    let triggerB!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <>
+          <button type="button" ref={(el) => (triggerA = el)}>
+            Suggest
+          </button>
+          <Popover
+            when={passOpen()}
+            anchor={() => triggerA}
+            place={place}
+            backdrop="none"
+            motion="none"
+            onClose={() => setPassOpen(false)}
+          >
+            {() => <div>Suggestions</div>}
+          </Popover>
+          <div ref={(el) => (dialogEl = el)} role="dialog" aria-modal="true">
+            <button type="button" ref={(el) => (triggerB = el)}>
+              Nested
+            </button>
+            <Popover
+              when={nestedOpen()}
+              anchor={() => triggerB}
+              place={place}
+              portal="dialog"
+              motion="none"
+              onClose={() => setNestedOpen(false)}
+            >
+              {() => <button type="button">Option</button>}
+            </Popover>
+          </div>
+        </>
+      ),
+      document.body,
+    );
+
+    const backdrops = document.querySelectorAll<HTMLElement>("[data-popover-backdrop]");
+    expect(backdrops).toHaveLength(1);
+    expect(dialogEl.contains(backdrops[0]!)).toBe(true);
+
+    backdrops[0]!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    expect(untrack(nestedOpen)).toBe(true);
+    backdrops[0]!.click();
+    flush();
+    expect(untrack(nestedOpen)).toBe(false);
+
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    flush();
+    expect(untrack(passOpen)).toBe(false);
   });
 });

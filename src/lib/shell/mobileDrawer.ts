@@ -354,7 +354,12 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
       isEnabled: () => options.isMobile() && options.hasBooted() && !isModalOpen(),
       isOpen: mobileLeftSidebarOpen,
       ignoreTarget: (target) => {
-        if (target.closest("[data-picker-popover], [data-sidebar-menu]") !== null) return true;
+        if (
+          target.closest(
+            "[data-popover-backdrop], [data-popover], [data-picker-popover], [data-sidebar-menu]",
+          ) !== null
+        )
+          return true;
         const dialog = target.closest('[role="dialog"]');
         return dialog !== null && dialog !== asideEl;
       },

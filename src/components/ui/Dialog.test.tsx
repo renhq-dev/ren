@@ -1,4 +1,4 @@
-import { flush, createSignal } from "solid-js";
+import { flush, createSignal, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEEN_PROXIMITY_PX, SHEEN_QUERIES } from "../../lib/motion/glassSheen";
@@ -8,6 +8,7 @@ import { bindThemeColor } from "../../lib/platform/themeColor";
 import { must } from "../../test/assert";
 import { Dialog } from "./Dialog";
 import { DialogBackdrop } from "./DialogBackdrop";
+import { Popover } from "./Popover";
 import { SplitDialog } from "./SplitDialog";
 import backdropStyles from "./DialogBackdrop.module.css";
 import overlay from "./Overlay.module.css";
@@ -912,5 +913,73 @@ describe("Dialog contract", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("dismisses only a nested absorbing popover on outer DialogBackdrop click or contextmenu before closing the dialog", () => {
+    const [dialogOpen, setDialogOpen] = createSignal(true);
+    const [menuOpen, setMenuOpen] = createSignal(true);
+    let trigger!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <>
+          <DialogBackdrop />
+          <Dialog
+            when={dialogOpen()}
+            sheet={false}
+            motion="none"
+            aria-label="Settings"
+            onClose={() => setDialogOpen(false)}
+          >
+            {() => (
+              <>
+                <button type="button" ref={(el) => (trigger = el)}>
+                  Model
+                </button>
+                <Popover
+                  when={menuOpen()}
+                  anchor={() => trigger}
+                  place={() => ({ left: 0, top: 0 })}
+                  portal="dialog"
+                  motion="none"
+                  onClose={() => setMenuOpen(false)}
+                >
+                  {() => <button type="button">Option</button>}
+                </Popover>
+              </>
+            )}
+          </Dialog>
+        </>
+      ),
+      container,
+    );
+    frames.flush();
+    const outer = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
+
+    outer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    flush();
+    expect([untrack(menuOpen), untrack(dialogOpen)]).toEqual([true, true]);
+
+    outer.dispatchEvent(new Event("pointercancel", { bubbles: true }));
+    outer.click();
+    flush();
+    expect([untrack(menuOpen), untrack(dialogOpen)]).toEqual([true, true]);
+
+    outer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    outer.click();
+    flush();
+    expect([untrack(menuOpen), untrack(dialogOpen)]).toEqual([false, true]);
+
+    setMenuOpen(true);
+    flush();
+    const ctx = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    outer.dispatchEvent(ctx);
+    flush();
+    expect(ctx.defaultPrevented).toBe(true);
+    expect([untrack(menuOpen), untrack(dialogOpen)]).toEqual([false, true]);
+
+    outer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    outer.click();
+    flush();
+    expect(untrack(dialogOpen)).toBe(false);
   });
 });

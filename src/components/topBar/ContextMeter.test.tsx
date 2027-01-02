@@ -152,4 +152,25 @@ describe("ContextMeter", () => {
     flush();
     expect(meter.dialog()!.getAttribute("data-motion")).toBe("none");
   });
+
+  it("portals TopBarPopover into document.body with viewport top placement and an absorbing backdrop", () => {
+    const meter = mount(45);
+    const trigger = meter.trigger()!;
+    trigger.style.width = "32px";
+    trigger.style.height = "32px";
+    trigger.getBoundingClientRect = () => new DOMRect(120, 14, 32, 32);
+    trigger.click();
+    flush();
+
+    const dialog = meter.dialog()!;
+    expect(dialog.parentElement).toBe(document.body);
+    expect(dialog.style.top).toBe("54px");
+    const backdrop = document.querySelector<HTMLElement>("[data-popover-backdrop]")!;
+    expect(backdrop.parentElement).toBe(document.body);
+    backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    expect(meter.open()).toBe(true);
+    backdrop.click();
+    flush();
+    expect(meter.open()).toBe(false);
+  });
 });

@@ -12,6 +12,7 @@ import { RightSidebarButton } from "./RightSidebarButton";
 
 const lastPopover: {
   props: {
+    backdrop?: string;
     byKeyboard?: boolean;
     initialFocus?: readonly string[];
     returnFocus?: () => HTMLElement | null | undefined;
@@ -23,6 +24,7 @@ vi.mock("./TopBarPopover", () => ({
   TopBarPopover: (props: {
     open: boolean;
     expanded?: boolean;
+    backdrop?: string;
     byKeyboard?: boolean;
     initialFocus?: readonly string[];
     returnFocus?: () => HTMLElement | null | undefined;
@@ -225,6 +227,7 @@ describe("RightSidebarButton", () => {
       ),
       host,
     );
+    expect(lastPopover.props?.backdrop).toBe("mobile-dim");
     expect(lastPopover.props?.byKeyboard).toBe(true);
     expect(lastPopover.props?.initialFocus?.length).toBeGreaterThan(0);
     expect(lastPopover.props?.returnFocus?.()).toBe(origin);

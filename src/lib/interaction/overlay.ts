@@ -7,6 +7,7 @@ export type OverlayCloseReason = "escape" | "dismiss";
 interface PopoverLayer {
   modal: false;
   persistent?: boolean | undefined;
+  absorbs?: boolean | undefined;
   contains: (target: Element) => boolean;
   panel?: (() => HTMLElement | undefined) | undefined;
   opener?: (() => HTMLElement | undefined) | undefined;
@@ -327,6 +328,14 @@ export function createOverlayRegistry(
     if (!popover) return;
     const view = getTarget().defaultView ?? globalThis;
     const target = e.target instanceof view.Element ? e.target : undefined;
+    if (
+      popover.absorbs &&
+      target &&
+      typeof target.hasAttribute === "function" &&
+      (target.hasAttribute("data-popover-backdrop") || target.hasAttribute("data-dialog-backdrop"))
+    ) {
+      return;
+    }
     if (!target || !popover.contains(target)) popover.onClose("dismiss", target);
   };
 

@@ -21,6 +21,47 @@
     position: fixed;
   }
 
+  .popoverAbsorbing {
+    z-index: var(--z-menu);
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-menu) - 1);
+    background: transparent;
+    opacity: 0;
+    pointer-events: none;
+    touch-action: none;
+  }
+
+  .backdropDialog {
+    position: absolute;
+  }
+
+  .backdrop[data-active="true"] {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  .backdropDim {
+    background: var(--bg-scrim-soft);
+    transition: opacity var(--dur-popover) var(--ease-exit);
+  }
+
+  @media (max-width: 767px) {
+    .backdropMobileDim {
+      background: var(--bg-scrim-soft);
+      transition: opacity var(--dur-popover) var(--ease-exit);
+    }
+  }
+
+  .backdrop[data-state="open"] {
+    opacity: 1;
+    transition-timing-function: var(--ease-out);
+  }
+
   .popoverGlass {
     position: absolute;
     inset: 0;
@@ -554,6 +595,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .backdrop {
+      transition: none;
+    }
+
     .popover,
     .popover[data-state="open"],
     .modal,
@@ -588,6 +633,10 @@
       transform: none;
       transition: none;
     }
+  }
+
+  .backdrop[data-motion="none"] {
+    transition: none;
   }
 
   .popover[data-motion="none"],

@@ -81,6 +81,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
       when={props.open && { items: props.items, selectedIndex: props.selectedIndex }}
       anchor={props.anchor}
       place={placeMentions}
+      backdrop="none"
       onClose={props.onClose}
       motion="none"
       class={styles.popover}

@@ -4,7 +4,6 @@
 
 .hostPopover {
   position: fixed;
-  z-index: var(--z-dialog);
   width: 240px;
   text-align: left;
 }
@@ -191,7 +190,6 @@
 
 .popover {
   position: fixed;
-  z-index: var(--z-dialog);
   width: min(516px, calc(100vw - 24px));
   text-align: left;
 }

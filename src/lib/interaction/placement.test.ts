@@ -100,6 +100,23 @@ describe("above-anchored placers", () => {
         safeTop: 40,
       }).maxHeight,
     ).toBe(70);
+
+    expect(
+      placePicker({
+        anchor: { left: 820, top: 720, width: 96, height: 32 },
+        panel: { left: 0, width: 328, height: 220 },
+        bounds: { width: 1440, height: 900 },
+        viewport: { left: 0, top: 0, width: 1440, height: 900 },
+        main: { left: 260, top: 0, width: 760, height: 900 },
+        safeTop: 0,
+      }),
+    ).toEqual({
+      left: 684,
+      bottom: 188,
+      maxWidth: 744,
+      maxHeight: 480,
+      origin: "184px bottom",
+    });
   });
 });
 

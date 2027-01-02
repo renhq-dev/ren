@@ -140,6 +140,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
     <TopBarPopover
       open={open()}
       motion={props.layout.barPopoverMotion()}
+      backdrop="mobile-dim"
       byKeyboard={openedByKeyboard()}
       initialFocus={initialFocus()}
       returnFocus={returnFocus}

@@ -5,12 +5,13 @@ import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { SLIDE_DOWN, type Place } from "../../lib/interaction/placement";
 import { clamp } from "../../lib/math";
 import { Button, type ButtonProps } from "../ui/Button";
-import { Popover } from "../ui/Popover";
+import { Popover, type PopoverBackdrop } from "../ui/Popover";
 import styles from "./TopBarPopover.module.css";
 
 interface TopBarPopoverProps {
   open: boolean;
   motion?: "none" | undefined;
+  backdrop?: PopoverBackdrop | undefined;
   byKeyboard?: boolean | undefined;
   returnFocus?: () => HTMLElement | null | undefined;
   onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
@@ -63,12 +64,14 @@ function placeBarPopover(
     (hasFrame ? frameRight : viewport.left + viewport.width) - VIEWPORT_INSET - panel.width,
   );
   const left = Math.round(clamp(idealLeft, minLeft, maxLeft));
+  const top = Math.round(anchor.top + anchor.height + VIEWPORT_INSET);
   const originInset = Math.min(16, panel.width / 2);
   const originX = Math.round(
     clamp(anchor.left + anchor.width / 2 - left, originInset, panel.width - originInset),
   );
   return {
     left,
+    top,
     shift: SLIDE_DOWN,
     origin: `${originX}px top`,
   };
@@ -140,6 +143,8 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         when={props.open}
         anchor={() => triggerEl}
         place={PLACE[props.align]}
+        portal
+        backdrop={props.backdrop}
         motion={popoverMotion()}
         byKeyboard={effectiveByKeyboard()}
         returnFocus={props.returnFocus}

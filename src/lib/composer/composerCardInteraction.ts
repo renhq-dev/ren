@@ -9,6 +9,32 @@ interface ComposerCardInteractionOptions {
   focusInput: () => void;
 }
 
+export function handleComposerPopoverMouseDown(e: MouseEvent): void {
+  if (e.button !== 0 || isCoarsePointer()) return;
+  const { target } = e;
+  if (!(target instanceof Element)) return;
+  if (
+    target.closest(
+      'textarea, select, [contenteditable], input:not([type="checkbox"], [type="radio"])',
+    )
+  ) {
+    return;
+  }
+  const active = document.activeElement;
+  if (!active?.closest("[data-picker-popover]")) return;
+  const tab = target.closest<HTMLElement>('[role="tab"], [role="radio"]');
+  if (tab) {
+    if (isDisabled(tab)) return;
+    e.preventDefault();
+    tab.focus({ preventScroll: true });
+    return;
+  }
+  const inScrollbar =
+    (target.scrollHeight > target.clientHeight && e.offsetX >= target.clientWidth) ||
+    (target.scrollWidth > target.clientWidth && e.offsetY >= target.clientHeight);
+  if (!inScrollbar) e.preventDefault();
+}
+
 export function createComposerCardHandlers(options: ComposerCardInteractionOptions) {
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || options.isDictating() || !options.isMenuOpen()) return;
@@ -39,18 +65,7 @@ export function createComposerCardHandlers(options: ComposerCardInteractionOptio
       e.preventDefault();
       return;
     }
-    if (!inPopover) return;
-    const tab = target.closest<HTMLElement>('[role="tab"], [role="radio"]');
-    if (tab) {
-      if (isDisabled(tab)) return;
-      e.preventDefault();
-      tab.focus({ preventScroll: true });
-      return;
-    }
-    const inScrollbar =
-      (target.scrollHeight > target.clientHeight && e.offsetX >= target.clientWidth) ||
-      (target.scrollWidth > target.clientWidth && e.offsetY >= target.clientHeight);
-    if (!inScrollbar) e.preventDefault();
+    handleComposerPopoverMouseDown(e);
   };
 
   const onClick = (e: MouseEvent) => {

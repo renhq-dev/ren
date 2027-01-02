@@ -77,15 +77,15 @@ button.triggerPending:not(:focus-visible) {
 }
 
 .popover {
-  width: min(328px, calc(100% - 16px));
+  width: min(328px, calc(100vw - 16px));
 }
 
 .popoverCompact {
-  width: min(216px, calc(100% - 16px));
+  width: min(216px, calc(100vw - 16px));
 }
 
 .popoverWide {
-  width: min(336px, calc(100% - 16px));
+  width: min(336px, calc(100vw - 16px));
 }
 
 .profileTop {

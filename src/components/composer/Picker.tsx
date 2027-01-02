@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createContext, createSignal, omit, Show, useContext } from "solid-js";
+import { handleComposerPopoverMouseDown } from "../../lib/composer/composerCardInteraction";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
@@ -97,9 +98,11 @@ export function ComposerPopover(props: ComposerPopoverProps) {
         anchor={() => triggerEl}
         returnFocus={returnFocus ? () => returnFocus() ?? triggerEl : undefined}
         place={props.place ?? placePicker}
+        portal
         byKeyboard={openedByKeyboard()}
         motion={openedByKeyboard() ? "none" : undefined}
         instantOpen={props.instantOpen}
+        onMouseDown={handleComposerPopoverMouseDown}
         onClose={() => props.onOpenChange(false)}
         initialFocus={props.initialFocus}
         class={props.popoverClass}
