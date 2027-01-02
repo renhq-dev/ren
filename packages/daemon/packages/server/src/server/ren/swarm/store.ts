@@ -145,27 +145,29 @@ function pruneSubtreeBounded(
   subRoot: string,
   relDirs: string[],
   budget: { remaining: number },
-): { removedEntries: number; complete: boolean; existed: boolean } {
+): { removedEntries: number; complete: boolean; existed: boolean; failed: boolean } {
   const rootStat = lstatSync(subRoot, { throwIfNoEntry: false });
   if (!rootStat) {
     relDirs.length = 0;
-    return { removedEntries: 0, complete: true, existed: false };
+    return { removedEntries: 0, complete: true, existed: false, failed: false };
   }
   if (budget.remaining <= 0) {
-    return { removedEntries: 0, complete: false, existed: true };
+    return { removedEntries: 0, complete: false, existed: true, failed: false };
   }
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     budget.remaining -= 1;
     relDirs.length = 0;
+    const removed = tryUnlinkEntry(subRoot);
     return {
-      removedEntries: tryUnlinkEntry(subRoot) ? 1 : 0,
+      removedEntries: removed ? 1 : 0,
       complete: true,
-      existed: true,
+      existed: removed,
+      failed: !removed,
     };
   }
   if (!isContainedDir(baseReal, subRoot)) {
     relDirs.length = 0;
-    return { removedEntries: 0, complete: true, existed: false };
+    return { removedEntries: 0, complete: true, existed: false, failed: false };
   }
 
   let removedEntries = 0;
@@ -183,27 +185,27 @@ function pruneSubtreeBounded(
 
     if (step.descended) continue;
     if (!step.reachedEnd) {
-      return { removedEntries, complete: false, existed: true };
+      return { removedEntries, complete: false, existed: true, failed: false };
     }
     if (step.hadUnremovable) {
-      if (relDirs.length === 0) return { removedEntries, complete: true, existed: true };
-      relDirs.pop();
-      continue;
+      relDirs.length = 0;
+      return { removedEntries, complete: true, existed: false, failed: true };
     }
 
     budget.remaining -= 1;
     if (tryRemoveEmptyDir(currentDir)) {
       removedEntries += 1;
-      if (relDirs.length === 0) return { removedEntries, complete: true, existed: true };
+      if (relDirs.length === 0) {
+        return { removedEntries, complete: true, existed: true, failed: false };
+      }
       relDirs.pop();
-    } else if (relDirs.length === 0) {
-      return { removedEntries, complete: false, existed: true };
     } else {
-      relDirs.pop();
+      relDirs.length = 0;
+      return { removedEntries, complete: true, existed: false, failed: true };
     }
   }
 
-  return { removedEntries, complete: false, existed: true };
+  return { removedEntries, complete: false, existed: true, failed: false };
 }
 
 function resolveSwarmsBaseReal(directory: string): string | null {
@@ -225,6 +227,7 @@ function pruneRunSubtrees(
   removedPaths: number;
   removedEntries: number;
   hadRemoval: boolean;
+  hadFailure: boolean;
   nextResume: SwarmSubtreeResume | null;
 } {
   const subs: readonly ("scratch" | "attachments")[] =
@@ -232,6 +235,7 @@ function pruneRunSubtrees(
   let removedPaths = 0;
   let removedEntries = 0;
   let hadRemoval = resuming?.hadRemoval ?? false;
+  let hadFailure = false;
 
   for (const sub of subs) {
     const target = join(runDir, sub);
@@ -239,6 +243,10 @@ function pruneRunSubtrees(
     const outcome = pruneSubtreeBounded(baseReal, target, relDirs, budget);
     removedEntries += outcome.removedEntries;
     if (outcome.removedEntries > 0) hadRemoval = true;
+    if (outcome.failed) {
+      hadFailure = true;
+      continue;
+    }
     if (outcome.complete && outcome.existed) {
       removedPaths += 1;
       hadRemoval = true;
@@ -248,12 +256,13 @@ function pruneRunSubtrees(
         removedPaths,
         removedEntries,
         hadRemoval,
+        hadFailure,
         nextResume: { runId, sub, relDirs, hadRemoval },
       };
     }
   }
 
-  return { removedPaths, removedEntries, hadRemoval, nextResume: null };
+  return { removedPaths, removedEntries, hadRemoval, hadFailure, nextResume: null };
 }
 
 function extractPeerAgentIds(snapshotJson: string): string[] {
@@ -479,7 +488,7 @@ export class SwarmStore {
           break;
         }
 
-        if (runResult.hadRemoval) prunedRuns += 1;
+        if (!runResult.hadFailure && runResult.hadRemoval) prunedRuns += 1;
         tryRemoveEmptyDir(runDir);
         nextAfterRowId = rowId;
       }

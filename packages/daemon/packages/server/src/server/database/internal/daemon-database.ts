@@ -50,7 +50,6 @@ export interface WalCheckpointResult {
 export interface DaemonDatabase {
   write<T>(fn: (sql: WriteSql) => T): T;
   read<T>(fn: (sql: ReadSql) => T): T;
-  writeGeneration?(): number;
   incrementalVacuum?(pages: number): void;
   checkpointWal?(): WalCheckpointResult | null;
   close(): void;
@@ -315,7 +314,6 @@ interface IterateInput {
 export class SqliteDaemonDatabase implements DaemonDatabase {
   private state: TransactionState = "none";
   private savepoints = 0;
-  private generation = 0;
   private closed = false;
   private readonly statements = new Map<string, StatementSync>();
   private readonly iterating = new Set<StatementSync>();
@@ -337,11 +335,6 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     this.assertOpen();
     if (this.state !== "none") return this.scoped(fn);
     return this.transaction("read", "BEGIN", fn);
-  }
-
-  writeGeneration(): number {
-    this.assertOpen();
-    return this.generation;
   }
 
   incrementalVacuum(pages: number): void {
@@ -405,10 +398,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     try {
       const result = this.scoped(fn);
       this.connection.exec("COMMIT");
-      if (state === "write") {
-        this.generation += 1;
-        this.startPendingCheckpointer();
-      }
+      if (state === "write") this.startPendingCheckpointer();
       return result;
     } catch (error) {
       if (this.connection.isTransaction) this.connection.exec("ROLLBACK");

@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   opendirSync,
@@ -601,6 +602,69 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     expect(afterFlip.prunedRuns).toBe(0);
     expect(existsSync(recheckDir)).toBe(true);
   });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "defers a run with an unremovable nested file, advances to later eligible runs, and retries on a later sweep",
+    async () => {
+      const dir = await makeTempDir("ren-state-gc-swarm-eacces-");
+      const store = new SwarmStore(path.join(dir, "swarms"));
+      openStores.push(store);
+
+      const makeFinished = (id: string) => ({
+        id,
+        name: `swarm-${id}`,
+        originAgentId: "origin-aged",
+        workspaceId: "wks_1",
+        worktree: "/tmp/wt",
+        branch: "main",
+        baseCommit: "0".repeat(40),
+        startedAt: "2026-12-01T00:00:00.000Z",
+        finishedAt: "2026-12-01T00:10:00.000Z",
+        status: "finished" as const,
+        claims: [],
+        signedOffCount: 1,
+        messageCount: 0,
+        commitCount: 0,
+        recentCommits: [],
+        peers: [],
+      });
+
+      store.create(makeFinished("blocked-run"), "blocked goal");
+      const blockedSubDir = path.join(dir, "swarms", "blocked-run", "scratch", "sub");
+      mkdirSync(blockedSubDir, { recursive: true });
+      const blockedFile = path.join(blockedSubDir, "locked.txt");
+      writeFileSync(blockedFile, "locked");
+
+      store.create(makeFinished("removable-run"), "removable goal");
+      writeFileSync(path.join(dir, "swarms", "removable-run", "scratch", "ok.txt"), "ok");
+      writeFileSync(path.join(dir, "swarms", "removable-run", "attachments", "ok.png"), "png");
+
+      chmodSync(blockedSubDir, 0o500);
+      try {
+        const firstSweep = store.pruneArtifacts(() => true, { limit: 10, entryLimit: 500 });
+        expect(firstSweep.done).toBe(true);
+        expect(firstSweep.nextAfterRowId).toBeGreaterThan(1);
+        expect(firstSweep.prunedRuns).toBe(1);
+        expect(existsSync(blockedFile)).toBe(true);
+        expect(existsSync(path.join(dir, "swarms", "removable-run"))).toBe(false);
+      } finally {
+        chmodSync(blockedSubDir, 0o700);
+      }
+
+      let checkedBlocked = false;
+      const secondSweep = store.pruneArtifacts(
+        (run) => {
+          if (run.id === "blocked-run") checkedBlocked = true;
+          return true;
+        },
+        { limit: 10, entryLimit: 500, afterRowId: 0 },
+      );
+      expect(checkedBlocked).toBe(true);
+      expect(secondSweep.done).toBe(true);
+      expect(secondSweep.prunedRuns).toBe(1);
+      expect(existsSync(path.join(dir, "swarms", "blocked-run"))).toBe(false);
+    },
+  );
 
   it("protects finished swarms referenced by another active thread, with an active peer, or when reference scan is incomplete", async () => {
     const dir = await makeTempDir("ren-state-gc-swarm-protect-");
@@ -1279,7 +1343,7 @@ describe("pruneUnreferencedArtifacts", () => {
       const pass = runPass();
       expect(pass.referenceScanComplete).toBe(false);
       const scan = cursorState.referenceScan;
-      if (scan?.stage === "scopes" && scan.lastScopeId >= 3) {
+      if (scan?.stage === "agents" && scan.lastAgentId === "c-after") {
         passedScopeWhileArchived = true;
         break;
       }
@@ -1443,7 +1507,6 @@ describe("pruneUnreferencedArtifacts", () => {
     let visitedDataRows = 0;
     const countingDb: DaemonDatabase = {
       write: (fn) => db.write(fn),
-      writeGeneration: () => db.writeGeneration?.() ?? 0,
       close: () => db.close(),
       read: (fn) =>
         db.read((sql) => {
@@ -1454,6 +1517,7 @@ describe("pruneUnreferencedArtifacts", () => {
                 if (
                   row !== undefined &&
                   !argArray[0].includes("sqlite_master") &&
+                  !argArray[0].includes("sqlite_temp_master") &&
                   !argArray[0].startsWith("PRAGMA ")
                 ) {
                   visitedDataRows += 1;
@@ -1518,6 +1582,134 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(visitedDataRows).toBeLessThan(30);
   });
 
+  it("completes multi-slice scans despite recurring unrelated and targeted database writes between slices", async () => {
+    const db = openTestDb(":memory:");
+    const storage = new AgentStorage(
+      path.join(await makeTempDir("ren-state-gc-recurring-writes-"), "agents"),
+      silentLogger,
+      { database: db },
+    );
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    for (let i = 0; i < 60; i += 1) {
+      const id = `active-${String(i).padStart(3, "0")}`;
+      await storage.upsert(makeAgentRecord({ id, archivedAt: null }));
+      timeline.create({ agentId: id }, { epoch: `e-${i}` });
+      timeline.append({ agentId: id }, [{ item: { type: "user_message", text: `msg ${i}` } }]);
+    }
+
+    const lateVisual = "recurring-write-0123456789abcdef.html";
+    let state = null;
+    let completed = false;
+    let finalRefs: Set<string> | null = null;
+    for (let pass = 0; pass < 20; pass += 1) {
+      const slice = collectActiveArtifactReferences(db, { maxRows: 25 }, state);
+      state = slice.state;
+      if (slice.complete) {
+        completed = true;
+        finalRefs = slice.refs.visuals;
+        break;
+      }
+      db.write((sql) => {
+        sql.run(
+          "INSERT OR REPLACE INTO agent_storage_meta (key, value) VALUES (?, ?)",
+          "heartbeat",
+          String(pass),
+        );
+      });
+      if (pass === 1) {
+        timeline.append({ agentId: "active-000" }, [
+          { item: { type: "user_message", text: `Added ${lateVisual}` } },
+        ]);
+      }
+    }
+    expect(completed).toBe(true);
+    expect(finalRefs?.has(lateVisual)).toBe(true);
+  });
+
+  it("skips large archived child scope prefixes and suffixes via active-agent indexes", async () => {
+    const db = openTestDb(":memory:");
+    const storage = new AgentStorage(
+      path.join(await makeTempDir("ren-state-gc-archived-scopes-"), "agents"),
+      silentLogger,
+      { database: db },
+    );
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    await storage.upsert(
+      makeAgentRecord({
+        id: "archived-prefix",
+        archivedAt: new Date(BASE_NOW - 20 * DAY_MS).toISOString(),
+      }),
+    );
+    await storage.upsert(makeAgentRecord({ id: "only-active", archivedAt: null }));
+    await storage.upsert(
+      makeAgentRecord({
+        id: "archived-suffix",
+        archivedAt: new Date(BASE_NOW - 20 * DAY_MS).toISOString(),
+      }),
+    );
+
+    const activeVisual = "indexed-active-0123456789abcdef.html";
+    db.write((sql) => {
+      for (let i = 0; i < 20_000; i += 1) {
+        sql.run(
+          "INSERT INTO timeline_scopes (agent_id, subagent_id, epoch, next_seq, min_seq, active_count, active_max_seq_end, retirement_count) " +
+            "VALUES (?, ?, ?, 1, 1, 0, 0, 0)",
+          "archived-prefix",
+          `pre-${i}`,
+          `ep-pre-${i}`,
+        );
+      }
+    });
+    timeline.create({ agentId: "only-active" }, { epoch: "e-only" });
+    timeline.append({ agentId: "only-active" }, [
+      { item: { type: "user_message", text: `Keep ${activeVisual}` } },
+    ]);
+    db.write((sql) => {
+      for (let i = 0; i < 20_000; i += 1) {
+        sql.run(
+          "INSERT INTO timeline_scopes (agent_id, subagent_id, epoch, next_seq, min_seq, active_count, active_max_seq_end, retirement_count) " +
+            "VALUES (?, ?, ?, 1, 1, 0, 0, 0)",
+          "archived-suffix",
+          `suf-${i}`,
+          `ep-suf-${i}`,
+        );
+      }
+    });
+
+    const plan = db.read((sql) =>
+      sql.all<{ detail: string }>(
+        "EXPLAIN QUERY PLAN SELECT id, subagent_id, epoch, next_seq FROM timeline_scopes " +
+          "WHERE agent_id = ? AND subagent_id IS NOT NULL ORDER BY subagent_id ASC LIMIT 1",
+        "only-active",
+      ),
+    );
+    expect(plan.some((row) => row.detail.includes("USING INDEX timeline_scopes_child"))).toBe(true);
+
+    let state = null;
+    let complete = false;
+    let maxSliceMs = 0;
+    let finalRefs: Set<string> | null = null;
+    for (let i = 0; i < 20; i += 1) {
+      const t0 = performance.now();
+      const slice = collectActiveArtifactReferences(db, { maxRows: 1, maxDurationMs: 5 }, state);
+      const elapsed = performance.now() - t0;
+      if (elapsed > maxSliceMs) maxSliceMs = elapsed;
+      state = slice.state;
+      if (slice.complete) {
+        complete = true;
+        finalRefs = slice.refs.visuals;
+        break;
+      }
+    }
+    expect(complete).toBe(true);
+    expect(finalRefs?.has(activeVisual)).toBe(true);
+    expect(maxSliceMs).toBeLessThan(50);
+  });
+
   it("revisits queue recipients when a held message is withdrawn and replaced with reused rowid during paused catch-up", async () => {
     const dir = await makeTempDir("ren-state-gc-queue-rowid-");
     const renHome = path.join(dir, "daemon");
@@ -1567,6 +1759,25 @@ describe("pruneUnreferencedArtifacts", () => {
     const pass1 = runPass();
     expect(pass1.referenceScanComplete).toBe(false);
 
+    await storage.upsert(
+      makeAgentRecord({
+        id: "a-queue",
+        archivedAt: null,
+        updatedAt: new Date(BASE_NOW + 500).toISOString(),
+      }),
+    );
+
+    let enteredCatchup = false;
+    for (let i = 0; i < 15; i += 1) {
+      const pass = runPass();
+      expect(pass.referenceScanComplete).toBe(false);
+      if (cursorState.referenceScan?.stage === "catchup") {
+        enteredCatchup = true;
+        break;
+      }
+    }
+    expect(enteredCatchup).toBe(true);
+
     await queue.enqueue({
       recipientId: "a-queue",
       id: "held-a-1",
@@ -1607,7 +1818,7 @@ describe("pruneUnreferencedArtifacts", () => {
       expect(pass.referenceScanComplete).toBe(false);
       if (
         cursorState.referenceScan?.stage === "catchup" &&
-        cursorState.referenceScan.catchupPhase === "queue"
+        cursorState.referenceScan.catchupQueueRecipientId !== null
       ) {
         pausedInCatchupQueue = true;
         break;

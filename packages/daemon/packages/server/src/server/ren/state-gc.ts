@@ -94,11 +94,6 @@ interface ActiveArtifactReferences {
   swarmRunIds: Set<string>;
 }
 
-interface DbChangeVersion {
-  writeGen: number | null;
-  dataVersion: number;
-}
-
 interface CoveredScopeSnapshot {
   epoch: string;
   nextSeq: number;
@@ -114,22 +109,25 @@ interface ActiveScopeScan {
 }
 
 export interface ReferenceScanState {
-  stage: "agents" | "scopes" | "queue" | "catchup";
+  stage: "agents" | "queue" | "catchup";
   multiSlice: boolean;
-  scanStartVersion: DbChangeVersion;
-  catchupStartVersion: DbChangeVersion | null;
+  dirtyTrackerInstalled: boolean;
+  startDataVersion: number;
   refs: ActiveArtifactReferences;
   coveredAgents: Map<string, string>;
   coveredScopes: Map<number, CoveredScopeSnapshot>;
   coveredQueueMaxSeq: Map<string, number>;
   lastAgentId: string | null;
-  lastScopeId: number;
+  currentAgentId: string | null;
+  currentAgentScopePhase: "root" | "children";
+  lastChildSubagentId: string | null;
   activeScope: ActiveScopeScan | null;
   lastQueueRecipientId: string | null;
   lastQueueSeq: number;
-  catchupPhase: "init" | "agents" | "scopes" | "queue";
-  catchupLastAgentId: string | null;
-  catchupLastScopeId: number;
+  lastDirtySeq: number;
+  catchupAgentId: string | null;
+  catchupAgentScopePhase: "root" | "children";
+  catchupChildSubagentId: string | null;
   catchupActiveScope: ActiveScopeScan | null;
   catchupQueueRecipientId: string | null;
   catchupQueueSeq: number;
@@ -894,27 +892,125 @@ function recordScannedText(slice: SliceBudget, refs: ActiveArtifactReferences, t
   scanTextForReferences(text, refs);
 }
 
-function readDbVersion(database: DaemonDatabase, sql: ReadSql): DbChangeVersion {
-  const writeGen = database.writeGeneration ? database.writeGeneration() : null;
-  const dataVersion = sql.get<{ data_version: number }>("PRAGMA data_version")?.data_version ?? 0;
-  return { writeGen, dataVersion };
+const DIRTY_TRIGGER_NAMES = [
+  "_ren_gc_tr_agents_ins",
+  "_ren_gc_tr_agents_upd",
+  "_ren_gc_tr_scopes_ins",
+  "_ren_gc_tr_scopes_upd",
+  "_ren_gc_tr_rows_ins",
+  "_ren_gc_tr_rows_upd",
+  "_ren_gc_tr_text_ins",
+  "_ren_gc_tr_text_upd",
+  "_ren_gc_tr_queue_ins",
+  "_ren_gc_tr_queue_upd",
+] as const;
+
+function tempTableExists(sql: ReadSql, name: string): boolean {
+  return (
+    sql.get("SELECT 1 FROM sqlite_temp_master WHERE type = 'table' AND name = ?", name) !==
+    undefined
+  );
 }
 
-function dbVersionChanged(before: DbChangeVersion, after: DbChangeVersion): boolean {
-  if (before.dataVersion !== after.dataVersion) return true;
-  if (before.writeGen === null || after.writeGen === null) return false;
-  return before.writeGen !== after.writeGen;
+function readDataVersion(sql: ReadSql): number {
+  return sql.get<{ data_version: number }>("PRAGMA data_version")?.data_version ?? 0;
 }
 
-function createInitialReferenceScanState(
-  database: DaemonDatabase,
-  sql: ReadSql,
-): ReferenceScanState {
+function installDirtyTracker(database: DaemonDatabase): boolean {
+  try {
+    database.write((sql) => {
+      sql.exec(
+        "CREATE TEMP TABLE IF NOT EXISTS _ren_gc_dirty (" +
+          "seq INTEGER PRIMARY KEY AUTOINCREMENT, " +
+          "kind TEXT NOT NULL, " +
+          "key TEXT NOT NULL" +
+          "); " +
+          "CREATE UNIQUE INDEX IF NOT EXISTS temp._ren_gc_dirty_kind_key ON _ren_gc_dirty (kind, key); " +
+          "DELETE FROM temp._ren_gc_dirty;",
+      );
+      const hasAgents = tableExists(sql, "agents");
+      const hasScopes = tableExists(sql, "timeline_scopes");
+      if (hasAgents) {
+        sql.exec(
+          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_agents_ins " +
+            "AFTER INSERT ON main.agents WHEN NEW.archived_at IS NULL " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('agent', NEW.id); END; " +
+            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_agents_upd " +
+            "AFTER UPDATE OF archived_at, updated_at, record_json ON main.agents WHEN NEW.archived_at IS NULL " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('agent', NEW.id); END;",
+        );
+      }
+      if (hasScopes) {
+        sql.exec(
+          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_scopes_ins " +
+            "AFTER INSERT ON main.timeline_scopes " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.id AS TEXT)); END; " +
+            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_scopes_upd " +
+            "AFTER UPDATE OF epoch, next_seq ON main.timeline_scopes " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.id AS TEXT)); END;",
+        );
+      }
+      if (tableExists(sql, "timeline_rows")) {
+        const updateWhen =
+          hasAgents && hasScopes
+            ? "WHEN EXISTS (SELECT 1 FROM main.timeline_scopes s JOIN main.agents a ON a.id = s.agent_id WHERE s.id = NEW.scope_id AND a.archived_at IS NULL) "
+            : "";
+        sql.exec(
+          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_rows_ins " +
+            "AFTER INSERT ON main.timeline_rows " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END; " +
+            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_rows_upd " +
+            `AFTER UPDATE OF row, seq_end ON main.timeline_rows ${updateWhen}` +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END;",
+        );
+      }
+      if (tableExists(sql, "timeline_text")) {
+        sql.exec(
+          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_text_ins " +
+            "AFTER INSERT ON main.timeline_text " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END; " +
+            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_text_upd " +
+            "AFTER UPDATE OF text_json ON main.timeline_text " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('scope', CAST(NEW.scope_id AS TEXT)); END;",
+        );
+      }
+      if (tableExists(sql, "agent_message_queue_items")) {
+        sql.exec(
+          "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_queue_ins " +
+            "AFTER INSERT ON main.agent_message_queue_items " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('queue', NEW.recipient_id); END; " +
+            "CREATE TEMP TRIGGER IF NOT EXISTS _ren_gc_tr_queue_upd " +
+            "AFTER UPDATE OF text_json, attachments_json ON main.agent_message_queue_items " +
+            "BEGIN INSERT OR REPLACE INTO _ren_gc_dirty (kind, key) VALUES ('queue', NEW.recipient_id); END;",
+        );
+      }
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function teardownDirtyTracker(database: DaemonDatabase): void {
+  try {
+    database.write((sql) => {
+      const statements = [
+        ...DIRTY_TRIGGER_NAMES.map((name) => `DROP TRIGGER IF EXISTS temp.${name};`),
+        "DROP TABLE IF EXISTS temp._ren_gc_dirty;",
+      ];
+      sql.exec(statements.join(" "));
+    });
+  } catch {
+    return;
+  }
+}
+
+function createInitialReferenceScanState(sql: ReadSql): ReferenceScanState {
   return {
     stage: "agents",
     multiSlice: false,
-    scanStartVersion: readDbVersion(database, sql),
-    catchupStartVersion: null,
+    dirtyTrackerInstalled: false,
+    startDataVersion: readDataVersion(sql),
     refs: {
       providerImages: new Set(),
       uploadDirs: new Set(),
@@ -925,13 +1021,16 @@ function createInitialReferenceScanState(
     coveredScopes: new Map(),
     coveredQueueMaxSeq: new Map(),
     lastAgentId: null,
-    lastScopeId: -1,
+    currentAgentId: null,
+    currentAgentScopePhase: "root",
+    lastChildSubagentId: null,
     activeScope: null,
     lastQueueRecipientId: null,
     lastQueueSeq: -1,
-    catchupPhase: "init",
-    catchupLastAgentId: null,
-    catchupLastScopeId: -1,
+    lastDirtySeq: 0,
+    catchupAgentId: null,
+    catchupAgentScopePhase: "root",
+    catchupChildSubagentId: null,
     catchupActiveScope: null,
     catchupQueueRecipientId: null,
     catchupQueueSeq: -1,
@@ -1033,42 +1132,84 @@ function advanceScopeScan(
   return false;
 }
 
-function scanAgentsStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
-  if (!tableExists(sql, "agents")) {
-    state.stage = "scopes";
-    return true;
+function nextScopeForAgent(
+  sql: ReadSql,
+  agentId: string,
+  phase: "root" | "children",
+  lastChildSubagentId: string | null,
+): {
+  scope: { id: number; epoch: string; next_seq: number } | null;
+  nextPhase: "root" | "children";
+  nextChildId: string | null;
+  done: boolean;
+} {
+  if (!tableExists(sql, "timeline_scopes")) {
+    return { scope: null, nextPhase: "children", nextChildId: null, done: true };
   }
-  while (budgetRemaining(slice)) {
-    const pageLimit = pageLimitFor(slice);
-    const rows =
-      state.lastAgentId === null
-        ? sql.all<{ id: string; updated_at: string; record_json: string }>(
-            "SELECT id, updated_at, record_json FROM agents " +
-              "WHERE archived_at IS NULL ORDER BY id ASC LIMIT ?",
-            pageLimit,
-          )
-        : sql.all<{ id: string; updated_at: string; record_json: string }>(
-            "SELECT id, updated_at, record_json FROM agents " +
-              "WHERE archived_at IS NULL AND id > ? ORDER BY id ASC LIMIT ?",
-            state.lastAgentId,
-            pageLimit,
-          );
-    for (const row of rows) {
-      recordScannedText(slice, state.refs, row.record_json);
-      state.coveredAgents.set(row.id, row.updated_at);
-      state.lastAgentId = row.id;
-      if (!budgetRemaining(slice)) return false;
-    }
-    if (rows.length < pageLimit) {
-      state.stage = "scopes";
-      return true;
+  if (phase === "root") {
+    const root = sql.get<{ id: number; epoch: string; next_seq: number }>(
+      "SELECT id, epoch, next_seq FROM timeline_scopes WHERE agent_id = ? AND subagent_id IS NULL",
+      agentId,
+    );
+    if (root) {
+      return { scope: root, nextPhase: "children", nextChildId: null, done: false };
     }
   }
-  return false;
+  const child =
+    lastChildSubagentId === null
+      ? sql.get<{ id: number; subagent_id: string; epoch: string; next_seq: number }>(
+          "SELECT id, subagent_id, epoch, next_seq FROM timeline_scopes " +
+            "WHERE agent_id = ? AND subagent_id IS NOT NULL ORDER BY subagent_id ASC LIMIT 1",
+          agentId,
+        )
+      : sql.get<{ id: number; subagent_id: string; epoch: string; next_seq: number }>(
+          "SELECT id, subagent_id, epoch, next_seq FROM timeline_scopes " +
+            "WHERE agent_id = ? AND subagent_id IS NOT NULL AND subagent_id > ? " +
+            "ORDER BY subagent_id ASC LIMIT 1",
+          agentId,
+          lastChildSubagentId,
+        );
+  if (!child) {
+    return { scope: null, nextPhase: "children", nextChildId: lastChildSubagentId, done: true };
+  }
+  return {
+    scope: { id: child.id, epoch: child.epoch, next_seq: child.next_seq },
+    nextPhase: "children",
+    nextChildId: child.subagent_id,
+    done: false,
+  };
 }
 
-function scanScopesStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
-  if (!tableExists(sql, "agents") || !tableExists(sql, "timeline_scopes")) {
+function buildScopeDeltaScan(
+  coveredScopes: Map<number, CoveredScopeSnapshot>,
+  scope: { id: number; epoch: string; next_seq: number },
+): ActiveScopeScan | null {
+  const prev = coveredScopes.get(scope.id);
+  if (!prev || prev.epoch !== scope.epoch || scope.next_seq < prev.nextSeq) {
+    return {
+      scopeId: scope.id,
+      epoch: scope.epoch,
+      nextSeq: scope.next_seq,
+      fromSeq: 0,
+      subPhase: "rows",
+      seqStart: -1,
+    };
+  }
+  if (scope.next_seq > prev.nextSeq) {
+    return {
+      scopeId: scope.id,
+      epoch: scope.epoch,
+      nextSeq: scope.next_seq,
+      fromSeq: prev.nextSeq,
+      subPhase: "rows",
+      seqStart: -1,
+    };
+  }
+  return null;
+}
+
+function scanAgentsStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!tableExists(sql, "agents")) {
     state.stage = "queue";
     return true;
   }
@@ -1083,49 +1224,61 @@ function scanScopesStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBu
       if (!budgetRemaining(slice)) return false;
     }
 
-    const scopeRow = sql.get<{ id: number; epoch: string; next_seq: number }>(
-      "SELECT s.id, s.epoch, s.next_seq " +
-        "FROM timeline_scopes s " +
-        "JOIN agents a ON a.id = s.agent_id " +
-        "WHERE a.archived_at IS NULL AND s.id > ? " +
-        "ORDER BY s.id ASC LIMIT 1",
-      state.lastScopeId,
-    );
-    if (!scopeRow) {
+    if (state.currentAgentId !== null) {
+      const next = nextScopeForAgent(
+        sql,
+        state.currentAgentId,
+        state.currentAgentScopePhase,
+        state.lastChildSubagentId,
+      );
+      state.currentAgentScopePhase = next.nextPhase;
+      state.lastChildSubagentId = next.nextChildId;
+      if (next.done || !next.scope) {
+        state.currentAgentId = null;
+        continue;
+      }
+      slice.scannedRows += 1;
+      state.activeScope = {
+        scopeId: next.scope.id,
+        epoch: next.scope.epoch,
+        nextSeq: next.scope.next_seq,
+        fromSeq: 0,
+        subPhase: "rows",
+        seqStart: -1,
+      };
+      if (!budgetRemaining(slice)) return false;
+      continue;
+    }
+
+    const row =
+      state.lastAgentId === null
+        ? sql.get<{ id: string; updated_at: string; record_json: string }>(
+            "SELECT id, updated_at, record_json FROM agents " +
+              "WHERE archived_at IS NULL ORDER BY id ASC LIMIT 1",
+          )
+        : sql.get<{ id: string; updated_at: string; record_json: string }>(
+            "SELECT id, updated_at, record_json FROM agents " +
+              "WHERE archived_at IS NULL AND id > ? ORDER BY id ASC LIMIT 1",
+            state.lastAgentId,
+          );
+    if (!row) {
       state.stage = "queue";
       return true;
     }
-    slice.scannedRows += 1;
-    state.lastScopeId = scopeRow.id;
-    state.activeScope = {
-      scopeId: scopeRow.id,
-      epoch: scopeRow.epoch,
-      nextSeq: scopeRow.next_seq,
-      fromSeq: 0,
-      subPhase: "rows",
-      seqStart: -1,
-    };
+    recordScannedText(slice, state.refs, row.record_json);
+    state.coveredAgents.set(row.id, row.updated_at);
+    state.lastAgentId = row.id;
+    state.currentAgentId = row.id;
+    state.currentAgentScopePhase = "root";
+    state.lastChildSubagentId = null;
     if (!budgetRemaining(slice)) return false;
   }
   return false;
 }
 
-function scanQueueStage(
-  database: DaemonDatabase,
-  sql: ReadSql,
-  state: ReferenceScanState,
-  slice: SliceBudget,
-): boolean {
+function scanQueueStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
   if (!tableExists(sql, "agent_message_queue_items")) {
-    if (
-      state.multiSlice &&
-      (state.scanStartVersion.writeGen === null ||
-        dbVersionChanged(state.scanStartVersion, readDbVersion(database, sql)))
-    ) {
-      state.stage = "catchup";
-      state.catchupPhase = "init";
-      return true;
-    }
+    if (state.multiSlice) state.stage = "catchup";
     return true;
   }
   while (budgetRemaining(slice)) {
@@ -1167,81 +1320,146 @@ function scanQueueStage(
       if (!budgetRemaining(slice)) return false;
     }
     if (rows.length < pageLimit) {
-      if (
-        state.multiSlice &&
-        (state.scanStartVersion.writeGen === null ||
-          dbVersionChanged(state.scanStartVersion, readDbVersion(database, sql)))
-      ) {
-        state.stage = "catchup";
-        state.catchupPhase = "init";
-      }
+      if (state.multiSlice) state.stage = "catchup";
       return true;
     }
   }
   return false;
 }
 
-function initCatchupState(database: DaemonDatabase, sql: ReadSql, state: ReferenceScanState): void {
-  state.catchupStartVersion = readDbVersion(database, sql);
-  state.catchupLastAgentId = null;
-  state.catchupLastScopeId = -1;
-  state.catchupActiveScope = null;
-  state.catchupQueueRecipientId = null;
-  state.catchupQueueSeq = -1;
-  state.catchupPhase = "agents";
+function drainDirtyAgentScopes(
+  sql: ReadSql,
+  state: ReferenceScanState,
+  slice: SliceBudget,
+): "done" | "scope" | "paused" {
+  while (state.catchupAgentId !== null && budgetRemaining(slice)) {
+    const next = nextScopeForAgent(
+      sql,
+      state.catchupAgentId,
+      state.catchupAgentScopePhase,
+      state.catchupChildSubagentId,
+    );
+    state.catchupAgentScopePhase = next.nextPhase;
+    state.catchupChildSubagentId = next.nextChildId;
+    if (next.done || !next.scope) {
+      state.catchupAgentId = null;
+      return "done";
+    }
+    slice.scannedRows += 1;
+    const delta = buildScopeDeltaScan(state.coveredScopes, next.scope);
+    if (delta) {
+      state.catchupActiveScope = delta;
+      return "scope";
+    }
+    if (!budgetRemaining(slice)) return "paused";
+  }
+  return state.catchupAgentId === null ? "done" : "paused";
 }
 
-function runCatchupAgents(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
-  if (!tableExists(sql, "agents")) {
-    state.catchupPhase = "scopes";
+function drainDirtyQueueRecipient(
+  sql: ReadSql,
+  state: ReferenceScanState,
+  slice: SliceBudget,
+): boolean {
+  if (state.catchupQueueRecipientId === null || !tableExists(sql, "agent_message_queue_items")) {
+    state.catchupQueueRecipientId = null;
     return true;
   }
   while (budgetRemaining(slice)) {
     const pageLimit = pageLimitFor(slice);
-    const rows =
-      state.catchupLastAgentId === null
-        ? sql.all<{ id: string; updated_at: string }>(
-            "SELECT id, updated_at FROM agents WHERE archived_at IS NULL ORDER BY id ASC LIMIT ?",
-            pageLimit,
-          )
-        : sql.all<{ id: string; updated_at: string }>(
-            "SELECT id, updated_at FROM agents WHERE archived_at IS NULL AND id > ? ORDER BY id ASC LIMIT ?",
-            state.catchupLastAgentId,
-            pageLimit,
-          );
+    const rows = sql.all<{ seq: number; text_json: string; attachments_json: string }>(
+      "SELECT seq, text_json, attachments_json " +
+        "FROM agent_message_queue_items " +
+        "WHERE recipient_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?",
+      state.catchupQueueRecipientId,
+      state.catchupQueueSeq,
+      pageLimit,
+    );
     for (const row of rows) {
-      slice.scannedRows += 1;
-      state.catchupLastAgentId = row.id;
-      if (state.coveredAgents.get(row.id) !== row.updated_at) {
-        const record = sql.get<{ record_json: string }>(
-          "SELECT record_json FROM agents WHERE id = ?",
-          row.id,
-        );
-        if (record) {
-          slice.scannedBytes += record.record_json.length;
-          scanTextForReferences(record.record_json, state.refs);
-        }
-        state.coveredAgents.set(row.id, row.updated_at);
-      }
+      recordScannedText(slice, state.refs, row.text_json);
+      recordScannedText(slice, state.refs, row.attachments_json);
+      const prevMax = state.coveredQueueMaxSeq.get(state.catchupQueueRecipientId) ?? 0;
+      if (row.seq > prevMax) state.coveredQueueMaxSeq.set(state.catchupQueueRecipientId, row.seq);
+      state.catchupQueueSeq = row.seq;
       if (!budgetRemaining(slice)) return false;
     }
     if (rows.length < pageLimit) {
-      state.catchupPhase = "scopes";
-      state.catchupLastScopeId = -1;
-      state.catchupActiveScope = null;
+      state.catchupQueueRecipientId = null;
       return true;
     }
   }
   return false;
 }
 
-function runCatchupScopes(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
-  if (!tableExists(sql, "agents") || !tableExists(sql, "timeline_scopes")) {
-    state.catchupPhase = "queue";
-    state.catchupQueueRecipientId = null;
-    state.catchupQueueSeq = -1;
-    return true;
+function applyDirtyRow(
+  sql: ReadSql,
+  state: ReferenceScanState,
+  slice: SliceBudget,
+  row: { seq: number; kind: string; key: string },
+): void {
+  slice.scannedRows += 1;
+  state.lastDirtySeq = row.seq;
+  if (row.kind === "agent" && tableExists(sql, "agents")) {
+    const agent = sql.get<{ updated_at: string; record_json: string }>(
+      "SELECT updated_at, record_json FROM agents WHERE id = ? AND archived_at IS NULL",
+      row.key,
+    );
+    if (!agent) return;
+    slice.scannedBytes += agent.record_json.length;
+    scanTextForReferences(agent.record_json, state.refs);
+    state.coveredAgents.set(row.key, agent.updated_at);
+    state.catchupAgentId = row.key;
+    state.catchupAgentScopePhase = "root";
+    state.catchupChildSubagentId = null;
+    return;
   }
+  if (row.kind === "scope" && tableExists(sql, "agents") && tableExists(sql, "timeline_scopes")) {
+    const scopeId = Number(row.key);
+    if (!Number.isInteger(scopeId)) return;
+    const scope = sql.get<{ id: number; epoch: string; next_seq: number }>(
+      "SELECT s.id, s.epoch, s.next_seq " +
+        "FROM timeline_scopes s JOIN agents a ON a.id = s.agent_id " +
+        "WHERE s.id = ? AND a.archived_at IS NULL",
+      scopeId,
+    );
+    if (!scope) return;
+    const delta = buildScopeDeltaScan(state.coveredScopes, scope);
+    if (delta) state.catchupActiveScope = delta;
+    return;
+  }
+  if (row.kind === "queue") {
+    state.catchupQueueRecipientId = row.key;
+    state.catchupQueueSeq = state.coveredQueueMaxSeq.get(row.key) ?? 0;
+  }
+}
+
+function resetScanAfterExternalWrite(sql: ReadSql, state: ReferenceScanState): void {
+  state.stage = "agents";
+  state.startDataVersion = readDataVersion(sql);
+  state.lastAgentId = null;
+  state.currentAgentId = null;
+  state.currentAgentScopePhase = "root";
+  state.lastChildSubagentId = null;
+  state.activeScope = null;
+  state.lastQueueRecipientId = null;
+  state.lastQueueSeq = -1;
+  state.catchupAgentId = null;
+  state.catchupActiveScope = null;
+  state.catchupQueueRecipientId = null;
+  state.lastDirtySeq = tempTableExists(sql, "_ren_gc_dirty")
+    ? (sql.get<{ max_seq: number | null }>("SELECT MAX(seq) AS max_seq FROM temp._ren_gc_dirty")
+        ?.max_seq ?? 0)
+    : 0;
+}
+
+function scanCatchupStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!state.multiSlice) return true;
+  if (readDataVersion(sql) !== state.startDataVersion) {
+    resetScanAfterExternalWrite(sql, state);
+    return false;
+  }
+  if (!tempTableExists(sql, "_ren_gc_dirty")) return true;
+
   while (budgetRemaining(slice)) {
     if (state.catchupActiveScope) {
       if (!advanceScopeScan(sql, state.catchupActiveScope, slice, state.refs)) return false;
@@ -1253,129 +1471,36 @@ function runCatchupScopes(sql: ReadSql, state: ReferenceScanState, slice: SliceB
       if (!budgetRemaining(slice)) return false;
     }
 
-    const pageLimit = pageLimitFor(slice);
-    const rows = sql.all<{ id: number; epoch: string; next_seq: number }>(
-      "SELECT s.id, s.epoch, s.next_seq " +
-        "FROM timeline_scopes s " +
-        "JOIN agents a ON a.id = s.agent_id " +
-        "WHERE a.archived_at IS NULL AND s.id > ? " +
-        "ORDER BY s.id ASC LIMIT ?",
-      state.catchupLastScopeId,
-      pageLimit,
+    if (state.catchupAgentId !== null) {
+      const agentOutcome = drainDirtyAgentScopes(sql, state, slice);
+      if (agentOutcome === "scope") {
+        if (!budgetRemaining(slice)) return false;
+        continue;
+      }
+      if (agentOutcome === "paused") return false;
+      if (!budgetRemaining(slice)) return false;
+    }
+
+    if (state.catchupQueueRecipientId !== null) {
+      if (!drainDirtyQueueRecipient(sql, state, slice)) return false;
+      if (!budgetRemaining(slice)) return false;
+    }
+
+    const dirtyRow = sql.get<{ seq: number; kind: string; key: string }>(
+      "SELECT seq, kind, key FROM temp._ren_gc_dirty WHERE seq > ? ORDER BY seq ASC LIMIT 1",
+      state.lastDirtySeq,
     );
-    let queuedScope = false;
-    for (const row of rows) {
-      slice.scannedRows += 1;
-      state.catchupLastScopeId = row.id;
-      const prev = state.coveredScopes.get(row.id);
-      if (!prev || prev.epoch !== row.epoch || row.next_seq < prev.nextSeq) {
-        state.catchupActiveScope = {
-          scopeId: row.id,
-          epoch: row.epoch,
-          nextSeq: row.next_seq,
-          fromSeq: 0,
-          subPhase: "rows",
-          seqStart: -1,
-        };
-        queuedScope = true;
-        break;
+    if (!dirtyRow) {
+      if (readDataVersion(sql) !== state.startDataVersion) {
+        resetScanAfterExternalWrite(sql, state);
+        return false;
       }
-      if (row.next_seq > prev.nextSeq) {
-        state.catchupActiveScope = {
-          scopeId: row.id,
-          epoch: row.epoch,
-          nextSeq: row.next_seq,
-          fromSeq: prev.nextSeq,
-          subPhase: "rows",
-          seqStart: -1,
-        };
-        queuedScope = true;
-        break;
-      }
-      if (!budgetRemaining(slice)) return false;
-    }
-    if (queuedScope) {
-      if (!budgetRemaining(slice)) return false;
-      continue;
-    }
-    if (rows.length < pageLimit) {
-      state.catchupPhase = "queue";
-      state.catchupQueueRecipientId = null;
-      state.catchupQueueSeq = -1;
       return true;
     }
+    applyDirtyRow(sql, state, slice, dirtyRow);
+    if (!budgetRemaining(slice)) return false;
   }
   return false;
-}
-
-function runCatchupQueue(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
-  if (!tableExists(sql, "agent_message_queue_items")) return true;
-  while (budgetRemaining(slice)) {
-    const pageLimit = pageLimitFor(slice);
-    const rows =
-      state.catchupQueueRecipientId === null
-        ? sql.all<{
-            recipient_id: string;
-            seq: number;
-            text_json: string;
-            attachments_json: string;
-          }>(
-            "SELECT recipient_id, seq, text_json, attachments_json " +
-              "FROM agent_message_queue_items ORDER BY recipient_id ASC, seq ASC LIMIT ?",
-            pageLimit,
-          )
-        : sql.all<{
-            recipient_id: string;
-            seq: number;
-            text_json: string;
-            attachments_json: string;
-          }>(
-            "SELECT recipient_id, seq, text_json, attachments_json " +
-              "FROM agent_message_queue_items " +
-              "WHERE recipient_id > ? OR (recipient_id = ? AND seq > ?) " +
-              "ORDER BY recipient_id ASC, seq ASC LIMIT ?",
-            state.catchupQueueRecipientId,
-            state.catchupQueueRecipientId,
-            state.catchupQueueSeq,
-            pageLimit,
-          );
-    for (const row of rows) {
-      const prevMax = state.coveredQueueMaxSeq.get(row.recipient_id) ?? 0;
-      if (row.seq > prevMax) {
-        recordScannedText(slice, state.refs, row.text_json);
-        recordScannedText(slice, state.refs, row.attachments_json);
-        state.coveredQueueMaxSeq.set(row.recipient_id, row.seq);
-      } else {
-        slice.scannedRows += 1;
-      }
-      state.catchupQueueRecipientId = row.recipient_id;
-      state.catchupQueueSeq = row.seq;
-      if (!budgetRemaining(slice)) return false;
-    }
-    if (rows.length < pageLimit) return true;
-  }
-  return false;
-}
-
-function scanCatchupStage(
-  database: DaemonDatabase,
-  sql: ReadSql,
-  state: ReferenceScanState,
-  slice: SliceBudget,
-): boolean {
-  if (!state.multiSlice) return true;
-  if (state.catchupPhase === "init") initCatchupState(database, sql, state);
-  if (state.catchupPhase === "agents" && !runCatchupAgents(sql, state, slice)) return false;
-  if (state.catchupPhase === "scopes" && !runCatchupScopes(sql, state, slice)) return false;
-  if (state.catchupPhase === "queue" && !runCatchupQueue(sql, state, slice)) return false;
-  if (
-    state.catchupStartVersion &&
-    dbVersionChanged(state.catchupStartVersion, readDbVersion(database, sql))
-  ) {
-    state.catchupPhase = "init";
-    return false;
-  }
-  return true;
 }
 
 export interface ActiveReferenceScanResult {
@@ -1401,25 +1526,28 @@ export function collectActiveArtifactReferences(
   };
 
   const result = database.read((sql): { complete: boolean; state: ReferenceScanState } => {
-    const state = priorState ?? createInitialReferenceScanState(database, sql);
+    const state = priorState ?? createInitialReferenceScanState(sql);
     if (state.stage === "agents" && !scanAgentsStage(sql, state, slice)) {
       state.multiSlice = true;
       return { complete: false, state };
     }
-    if (state.stage === "scopes" && !scanScopesStage(sql, state, slice)) {
+    if (state.stage === "queue" && !scanQueueStage(sql, state, slice)) {
       state.multiSlice = true;
       return { complete: false, state };
     }
-    if (state.stage === "queue" && !scanQueueStage(database, sql, state, slice)) {
-      state.multiSlice = true;
-      return { complete: false, state };
-    }
-    if (state.stage === "catchup" && !scanCatchupStage(database, sql, state, slice)) {
+    if (state.stage === "catchup" && !scanCatchupStage(sql, state, slice)) {
       state.multiSlice = true;
       return { complete: false, state };
     }
     return { complete: true, state };
   });
+
+  if (!result.complete && !result.state.dirtyTrackerInstalled) {
+    result.state.dirtyTrackerInstalled = installDirtyTracker(database);
+  } else if (result.complete && result.state.dirtyTrackerInstalled) {
+    teardownDirtyTracker(database);
+    result.state.dirtyTrackerInstalled = false;
+  }
 
   return {
     complete: result.complete,
@@ -1929,24 +2057,7 @@ export function runStateGcPass(
     }
   }
 
-  const beforeTimelineWriteGen = options.database.writeGeneration?.() ?? null;
   const timeline = runTimelineGcStep(options, nowMs, cursorState);
-  const afterTimelineWriteGen = options.database.writeGeneration?.() ?? null;
-  if (
-    cursorState?.referenceScan &&
-    beforeTimelineWriteGen !== null &&
-    afterTimelineWriteGen !== null &&
-    afterTimelineWriteGen > beforeTimelineWriteGen
-  ) {
-    const delta = afterTimelineWriteGen - beforeTimelineWriteGen;
-    if (cursorState.referenceScan.scanStartVersion.writeGen !== null) {
-      cursorState.referenceScan.scanStartVersion.writeGen += delta;
-    }
-    const catchupVersion = cursorState.referenceScan.catchupStartVersion;
-    if (catchupVersion && catchupVersion.writeGen !== null) {
-      catchupVersion.writeGen += delta;
-    }
-  }
   const refState: { value: ActiveReferenceScanResult | null } = { value: null };
   const getActiveRefs = (): ActiveReferenceScanResult => {
     if (!refState.value) {
@@ -2044,6 +2155,10 @@ export function createStateGc(options: StateGcOptions) {
       cancelInitial = null;
       cancelSchedule?.();
       cancelSchedule = null;
+      if (cursorState.referenceScan?.dirtyTrackerInstalled) {
+        teardownDirtyTracker(options.database);
+      }
+      cursorState.referenceScan = null;
       closeArtifactDirCursors(cursorState.artifactDirs);
     },
   };
