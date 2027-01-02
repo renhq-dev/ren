@@ -507,6 +507,32 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
     return this.database.read((sql) => listChildren(sql, agentId));
   }
 
+  childrenByAgents(agentIds: readonly string[]): Map<string, TimelineChild[]> {
+    const unique = [...new Set(agentIds)];
+    if (unique.length === 0) return new Map();
+    return this.database.read((sql) => {
+      const byAgent = new Map<string, TimelineChild[]>();
+      const chunkSize = 500;
+      for (let offset = 0; offset < unique.length; offset += chunkSize) {
+        const chunk = unique.slice(offset, offset + chunkSize);
+        const placeholders = chunk.map(() => "?").join(", ");
+        const rows = sql.all<ScopeRecord & { agent_id: string; subagent_id: string }>(
+          `SELECT ${SCOPE_COLUMNS}, agent_id, subagent_id FROM timeline_scopes ` +
+            `WHERE agent_id IN (${placeholders}) AND subagent_id IS NOT NULL ` +
+            "AND child_retired = 0 AND descriptor IS NOT NULL",
+          ...chunk,
+        );
+        for (const row of rows) {
+          const child = toChild(row.subagent_id, row);
+          const list = byAgent.get(row.agent_id);
+          if (list) list.push(child);
+          else byAgent.set(row.agent_id, [child]);
+        }
+      }
+      return byAgent;
+    });
+  }
+
   runningChildren(): Map<string, string[]> {
     return this.database.read((sql) => {
       const rows = sql.all<{ agent_id: string; subagent_id: string }>(

@@ -11,6 +11,8 @@ import type {
   RoutedRenDaemonClient,
 } from "../daemon/daemon";
 import { createSubagentTimeline } from "./subagentTimeline";
+import { createThreadPeek } from "./threadPeek";
+import { buildSubagentTree } from "./subagentTree";
 import {
   createHarnessSubagentStore,
   createHarnessSubagentTracker,
@@ -26,6 +28,7 @@ import {
   type HarnessSubagentsByThread,
 } from "./harnessSubagents";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { buildSidebarSections } from "../sidebar/sidebar";
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
@@ -617,6 +620,223 @@ describe("createHarnessSubagentStore", () => {
       expect(store.subscription("srv_gpu:m-idle")).toBe("pending");
       expect(store.subscription("p-active")).toBe("ready");
       expect(store.subscription("srv_old:l-run")).toBe("ready");
+      dispose();
+    });
+  });
+
+  it("batch-loads displayed tree descendants and switcher threads (including settled subagents) and reconciles live deltas", async () => {
+    let applyUpdate!: (event: HarnessSubagentUpdate) => void;
+    let resolveSwitcherBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
+    const list = vi.fn(async (id: string) => [sub(`${id}-single`, "completed")]);
+    const listBatch = vi.fn(async (ids: readonly string[]) => {
+      if (ids.includes("c")) {
+        return new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
+          resolveSwitcherBatch = resolve;
+        });
+      }
+      return new Map<string, HarnessSubagentInfo[]>([
+        ["a", [sub("sa-done", "completed")]],
+        ["b", [sub("sb-run", "running"), sub("sb-done", "completed")]],
+      ]);
+    });
+    const listRunning = vi.fn(async () => new Map([["b", new Set(["sb-run"])]]));
+    const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      listHarnessSubagentsBatch: listBatch,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: (apply: (event: HarnessSubagentUpdate) => void) => {
+        applyUpdate = apply;
+        return { ready: Promise.resolve(), release: vi.fn() };
+      },
+    });
+    const threads = [
+      makeThread("a"),
+      makeThread("b", { labels: { [PARENT_AGENT_ID_LABEL]: "a" } }),
+      makeThread("c"),
+      makeThread("d", { status: "closed" }),
+    ];
+
+    await createRoot(async (dispose) => {
+      const store = createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => threads,
+        activeThreadId: () => "a",
+        extraThreadIds: () => ["a", "b"],
+        reconnect: vi.fn(),
+      });
+      await flush();
+
+      expect(list).not.toHaveBeenCalled();
+      expect(listBatch.mock.calls).toEqual([[["a", "b"]]]);
+      expect(store.forThread("b").map((s) => `${s.id}:${s.status}`)).toEqual([
+        "sb-run:running",
+        "sb-done:completed",
+      ]);
+
+      const { inbox } = buildSidebarSections(threads, [], DEFAULT_SIDEBAR_STATE, {
+        waitingThreadIds: store.runningThreadIds(),
+      });
+      const nodeById = new Map<string, (typeof inbox)[number]>();
+      const indexNodes = (nodes: readonly (typeof inbox)[number][]) => {
+        for (const node of nodes) {
+          nodeById.set(node.thread.id, node);
+          indexNodes(node.children);
+        }
+      };
+      indexNodes(inbox);
+      const tree = buildSubagentTree({
+        nodeById,
+        threadId: "a",
+        harnessForThread: store.forThread,
+      });
+      expect(
+        tree.activeEntries
+          .filter((entry) => entry.kind === "harness")
+          .map((entry) => `${entry.parentThreadId}:${entry.subagent.id}`),
+      ).toEqual(["b:sb-run"]);
+      expect(
+        tree.completedEntries.map((entry) => `${entry.parentThreadId}:${entry.subagent.id}`),
+      ).toEqual(["a:sa-done", "b:sb-done"]);
+
+      store.setAllThreadsRequired(true);
+      await flush();
+      expect(listBatch.mock.calls).toEqual([[["a", "b"]], [["c", "d"]]]);
+
+      applyUpdate({ kind: "upsert", parentThreadId: "c", subagent: sub("sc-live", "running") });
+      resolveSwitcherBatch(
+        new Map([
+          ["c", [sub("sc-old", "completed")]],
+          ["d", [sub("sd-old", "completed"), sub("sd-stuck", "running")]],
+        ]),
+      );
+      await flush();
+
+      expect(store.forThread("c").map((s) => `${s.id}:${s.status}`)).toEqual([
+        "sc-old:completed",
+        "sc-live:running",
+      ]);
+      expect(store.forThread("d").map((s) => `${s.id}:${s.status}`)).toEqual(["sd-old:completed"]);
+      expect([...store.runningThreadIds()].sort()).toEqual(["b", "c"]);
+      dispose();
+    });
+  });
+
+  it("keeps the parent of a peeked harness subagent focused and refetched on reconnect", async () => {
+    let lifecycle!: Lifecycle;
+    const list = vi.fn(async (id: string) => [sub(`${id}-sub`, "running")]);
+    const listBatch = vi.fn(
+      async (ids: readonly string[]) =>
+        new Map(ids.map((id) => [id, [sub(`${id}-sub`, "running")]])),
+    );
+    const listRunning = vi.fn(
+      async () =>
+        new Map([
+          ["a", new Set(["a-sub"])],
+          ["b", new Set(["b-sub"])],
+        ]),
+    );
+    const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      listHarnessSubagentsBatch: listBatch,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+        lifecycle = events;
+        return { ready: Promise.resolve(), release: vi.fn() };
+      },
+    });
+
+    await createRoot(async (dispose) => {
+      const peek = createThreadPeek();
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const store = createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState,
+        threads: () => [makeThread("a"), makeThread("b")],
+        activeThreadId: () => "a",
+        extraThreadId: () => peek.presentedTargetId(),
+        reconnect: vi.fn(),
+      });
+      await flush();
+
+      peek.peek("b");
+      peek.peekHarness("b", "b-sub");
+      await flush();
+      expect(peek.threadId()).toBeNull();
+      expect(peek.presentedTargetId()).toBe("b");
+      expect(store.forThread("b").map((s) => s.id)).toEqual(["b-sub"]);
+
+      list.mockClear();
+      listBatch.mockClear();
+      setConnState("reconnecting");
+      await flush();
+      setConnState("connected");
+      lifecycle.onRestored(null);
+      await flush();
+
+      expect(listBatch.mock.calls).toEqual([[["a", "b"]]]);
+      expect(store.forThread("b").map((s) => s.id)).toEqual(["b-sub"]);
+      dispose();
+    });
+  });
+
+  it("re-evaluates running-summary support on restore after a legacy daemon upgrades", async () => {
+    let lifecycle!: Lifecycle;
+    let upgraded = false;
+    const list = vi.fn(async (id: string) => [
+      sub(`${id}-s`, id === "t2" ? "running" : "completed"),
+    ]);
+    const listRunning = vi.fn(async () => (upgraded ? new Map([["t2", new Set(["t2-s"])]]) : null));
+    const listBatch = vi.fn(async (ids: readonly string[]) =>
+      upgraded ? new Map(ids.map((id) => [id, [sub(`${id}-s`, "completed")]])) : null,
+    );
+    const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      listHarnessSubagentsBatch: listBatch,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+        lifecycle = events;
+        return { ready: Promise.resolve(), release: vi.fn() };
+      },
+    });
+
+    await createRoot(async (dispose) => {
+      const [activeId, setActiveId] = createSignal<string | null>("t0");
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const store = createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState,
+        threads: () => [makeThread("t0"), makeThread("t1"), makeThread("t2")],
+        activeThreadId: activeId,
+        reconnect: vi.fn(),
+      });
+      await flush();
+
+      expect(listRunning).toHaveBeenCalledTimes(1);
+      expect(list.mock.calls.map(([id]) => id).sort()).toEqual(["t0", "t1", "t2"]);
+      expect([...store.runningThreadIds()]).toEqual(["t2"]);
+
+      upgraded = true;
+      list.mockClear();
+      listBatch.mockClear();
+      listRunning.mockClear();
+      setConnState("reconnecting");
+      await flush();
+      setConnState("connected");
+      lifecycle.onRestored(null);
+      await flush();
+
+      expect(listRunning).toHaveBeenCalledTimes(1);
+      expect(list.mock.calls).toEqual([["t0"]]);
+      expect(listBatch).not.toHaveBeenCalled();
+      expect([...store.runningThreadIds()]).toEqual(["t2"]);
+
+      setActiveId("t1");
+      await flush();
+      expect(list.mock.calls).toEqual([["t0"], ["t1"]]);
       dispose();
     });
   });

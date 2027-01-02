@@ -4169,6 +4169,23 @@ export class DaemonClientCore {
     return ren.listRunningProviderSubagents(send.bind(this), options);
   }
 
+  listProviderSubagentsBatch(
+    parentAgentIds: readonly string[],
+    options: { requestId?: string; timeout?: number } = {},
+  ) {
+    if (!this.supportsRunningProviderSubagents()) {
+      return Promise.reject(
+        new HostFeatureUnsupportedError(
+          "renProviderSubagentsRunning",
+          "Update the host to list provider subagents in batch.",
+        ),
+      );
+    }
+    const send =
+      this.sendNamespacedCorrelatedSessionRequest<"agent.provider_subagents.list_batch.response">;
+    return ren.listProviderSubagentsBatch(send.bind(this), parentAgentIds, options);
+  }
+
   async listAgentBackgroundWork(
     agentId: string,
     options: { requestId?: string; timeout?: number } = {},

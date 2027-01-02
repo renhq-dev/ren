@@ -195,7 +195,10 @@ import { HOST_UPDATE_PLUGIN_ID } from "@ren/protocol/ren/host-update";
 import { isSidebarDelegation } from "./ren/sidebar/contribute.js";
 import { withBackgroundAttention } from "./ren/swarm/attention.js";
 import { answerAgentPrompts } from "./ren/session/fetch-agent-prompts.js";
-import { answerRunningProviderSubagents } from "./ren/session/list-running-provider-subagents.js";
+import {
+  answerProviderSubagentsBatch,
+  answerRunningProviderSubagents,
+} from "./ren/session/list-running-provider-subagents.js";
 import { answerPathInspect } from "./ren/session/inspect-path.js";
 import { findRequestedWorkspace, requestCheckedOutBranch } from "./ren/session/create-workspace.js";
 import {
@@ -3307,6 +3310,10 @@ export class Session {
       case "agent.provider_subagents.list_running.request":
         return answerRunningProviderSubagents(msg, () =>
           this.listVisibleRunningProviderSubagents(source),
+        ).then((response) => this.emitForSource(response, source));
+      case "agent.provider_subagents.list_batch.request":
+        return answerProviderSubagentsBatch(msg, () =>
+          this.listVisibleProviderSubagentsBatch(msg.parentAgentIds, source),
         ).then((response) => this.emitForSource(response, source));
       case "agent.background_work.list.request":
         return this.handleAgentBackgroundWorkListRequest(msg);
@@ -7483,6 +7490,40 @@ export class Session {
       running.push({ parentAgentId, subagentIds });
     }
     return running;
+  }
+
+  private async listVisibleProviderSubagentsBatch(
+    parentAgentIds: readonly string[],
+    source?: object,
+  ): Promise<
+    Array<{
+      parentAgentId: string;
+      subagents: Awaited<ReturnType<AgentManager["listProviderSubagents"]>>;
+    }>
+  > {
+    if (parentAgentIds.length === 0) return [];
+    const byParent = await this.agentManager.listProviderSubagentsBatch(parentAgentIds);
+    if (byParent.size === 0) return [];
+    const allowsProjectless = source
+      ? this.supportsForSource(CLIENT_CAPS.projectlessWorkspaces, source)
+      : this.supports(CLIENT_CAPS.projectlessWorkspaces);
+    const result: Array<{
+      parentAgentId: string;
+      subagents: Awaited<ReturnType<AgentManager["listProviderSubagents"]>>;
+    }> = [];
+    for (const [parentAgentId, subagents] of byParent) {
+      if (subagents.length === 0) continue;
+      const live = this.agentManager.getAgent(parentAgentId);
+      if (live?.internal) continue;
+      const stored = await this.agentStorage.get(parentAgentId);
+      if (stored?.internal) continue;
+      if (!live && !stored) continue;
+      if (!allowsProjectless && (await this.resolveAgentWorkspaceProjectless(parentAgentId))) {
+        continue;
+      }
+      result.push({ parentAgentId, subagents });
+    }
+    return result;
   }
 
   private async handleProviderSubagentListRequest(

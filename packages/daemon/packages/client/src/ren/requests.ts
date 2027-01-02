@@ -3,6 +3,8 @@ import type {
   AgentPromptsResponse,
   PathInspectResponse,
   ProjectDefaultBaseBranchSetResponse,
+  ProviderSubagentsListBatchEntry,
+  ProviderSubagentsListBatchResponse,
   ProviderSubagentsListRunningResponse,
   RunningProviderSubagentsEntry,
 } from "@ren/protocol/messages";
@@ -40,6 +42,30 @@ export async function listRunningProviderSubagents(
   });
   if (error !== null) throw new Error(error);
   return running;
+}
+
+export async function listProviderSubagentsBatch(
+  send: Send<
+    "agent.provider_subagents.list_batch.request",
+    ProviderSubagentsListBatchResponse["payload"]
+  >,
+  parentAgentIds: readonly string[],
+  options?: { requestId?: string; timeout?: number },
+): Promise<ProviderSubagentsListBatchEntry[]> {
+  const unique = [...new Set(parentAgentIds)];
+  if (unique.length === 0) return [];
+  const entries: ProviderSubagentsListBatchEntry[] = [];
+  for (let offset = 0; offset < unique.length; offset += 1000) {
+    const chunk = unique.slice(offset, offset + 1000);
+    const { byParent, error } = await send({
+      ...(offset === 0 && options?.requestId !== undefined ? { requestId: options.requestId } : {}),
+      ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
+      message: { type: "agent.provider_subagents.list_batch.request", parentAgentIds: chunk },
+    });
+    if (error !== null) throw new Error(error);
+    entries.push(...byParent);
+  }
+  return entries;
 }
 
 export type PathInspection = Omit<PathInspectResponse["payload"], "requestId" | "error">;

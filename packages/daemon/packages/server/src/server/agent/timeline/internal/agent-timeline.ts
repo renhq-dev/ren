@@ -365,6 +365,37 @@ export class AgentTimeline {
     return this.run({ agentId }, () => this.backendFor({ agentId }).children(agentId));
   }
 
+  async listChildrenByAgents(agentIds: readonly string[]): Promise<Map<string, TimelineChild[]>> {
+    if (this.closed) throw new TimelineClosedError();
+    if (agentIds.length === 0) return new Map();
+    const pending: Promise<void>[] = [];
+    const persistentIds: string[] = [];
+    const memoryIds: string[] = [];
+    const seen = new Set<string>();
+    for (const agentId of agentIds) {
+      if (seen.has(agentId)) continue;
+      seen.add(agentId);
+      const tail = this.tails.get(agentId);
+      if (tail) pending.push(tail);
+      if (this.memoryAgents.has(agentId)) memoryIds.push(agentId);
+      else persistentIds.push(agentId);
+    }
+    if (pending.length > 0) await Promise.all(pending);
+    if (this.closed) throw new TimelineClosedError();
+    const byAgent = new Map<string, TimelineChild[]>();
+    if (persistentIds.length > 0) {
+      for (const [agentId, children] of await this.backend.childrenByAgents(persistentIds)) {
+        if (children.length > 0) byAgent.set(agentId, children);
+      }
+    }
+    if (memoryIds.length > 0) {
+      for (const [agentId, children] of await this.memory.childrenByAgents(memoryIds)) {
+        if (children.length > 0) byAgent.set(agentId, children);
+      }
+    }
+    return byAgent;
+  }
+
   async listRunningChildren(): Promise<Map<string, string[]>> {
     if (this.closed) throw new TimelineClosedError();
     if (this.tails.size > 0) await Promise.all(this.tails.values());

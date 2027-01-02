@@ -233,6 +233,23 @@ export class ProviderSubagentStore {
     return this.timeline.listRunningChildren();
   }
 
+  async listByParents(
+    parentAgentIds: readonly string[],
+  ): Promise<Map<string, ProviderSubagentDescriptor[]>> {
+    const raw = await this.timeline.listChildrenByAgents(parentAgentIds);
+    const byParent = new Map<string, ProviderSubagentDescriptor[]>();
+    for (const [parentAgentId, children] of raw) {
+      const descriptors = children
+        .flatMap((child) => {
+          if (child.retired || !child.descriptor) return [];
+          return [{ ...child.descriptor, model: child.descriptor.model ?? null }];
+        })
+        .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+      if (descriptors.length > 0) byParent.set(parentAgentId, descriptors);
+    }
+    return byParent;
+  }
+
   async get(parentAgentId: string, subagentId: string): Promise<ProviderSubagentDescriptor | null> {
     return (
       (

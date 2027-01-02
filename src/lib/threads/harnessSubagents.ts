@@ -216,7 +216,7 @@ export type HarnessSubagentHostClient = Pick<
   RenDaemonClient,
   "listHarnessSubagents" | "subscribeHarnessSubagents"
 > &
-  Partial<Pick<RenDaemonClient, "listRunningHarnessSubagents">>;
+  Partial<Pick<RenDaemonClient, "listRunningHarnessSubagents" | "listHarnessSubagentsBatch">>;
 
 export interface HarnessSubagentPeerChannel {
   hostId: HostId;
@@ -225,11 +225,16 @@ export interface HarnessSubagentPeerChannel {
 
 export type HarnessSubagentStore = ReturnType<typeof createHarnessSubagentStore>;
 
+const NO_THREAD_IDS: readonly string[] = [];
+
 type HostSummaryMode = "pending" | "summary" | "legacy";
 
 interface HostBinding {
   hostId: HostId | null;
   listThread: (threadId: string) => Promise<HarnessSubagentInfo[]>;
+  listBatch?:
+    | ((threadIds: readonly string[]) => Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>)
+    | undefined;
   listRunning?: (() => Promise<RunningSubagentIdsByThread | null>) | undefined;
   subscribe: (
     handler: (event: HarnessSubagentUpdate) => void,
@@ -354,6 +359,7 @@ export function createHarnessSubagentStore(options: {
   threads: Accessor<readonly Thread[]>;
   activeThreadId: Accessor<string | null>;
   extraThreadId?: Accessor<string | null>;
+  extraThreadIds?: Accessor<readonly string[]>;
   reconnect: () => void;
 }) {
   const [byThread, setByThread] = createSignal<HarnessSubagentsByThread>(new Map());
@@ -369,6 +375,7 @@ export function createHarnessSubagentStore(options: {
   );
   const [attempt, setAttempt] = createSignal(0);
   const [restoredHosts, setRestoredHosts] = createSignal<ReadonlySet<string | null> | null>(null);
+  const [allThreadsRequired, setAllThreadsRequired] = createSignal(false);
   const connected = createMemo(() => options.connState() === "connected");
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
   const perHostMode = Boolean(options.peerChannels);
@@ -388,24 +395,32 @@ export function createHarnessSubagentStore(options: {
   const controllerKeyForThread = (threadId: string): HostId | null =>
     perHostMode ? hostIdFromKey(threadId) : null;
 
-  const focusedThreadIds = (): string[] => {
+  const requiredThreadIdsForHost = (targetHostId: string | null): string[] => {
     const listed = untrack(threadsById);
+    const seen = new Set<string>();
     const ids: string[] = [];
-    const activeId = untrack(options.activeThreadId);
-    if (activeId !== null && listed.has(activeId)) ids.push(activeId);
-    const extraId = untrack(() => options.extraThreadId?.() ?? null);
-    if (extraId !== null && extraId !== activeId && listed.has(extraId)) ids.push(extraId);
+    const add = (id: string | null) => {
+      if (id === null || seen.has(id) || !listed.has(id) || hostIdFromKey(id) !== targetHostId) {
+        return;
+      }
+      seen.add(id);
+      ids.push(id);
+    };
+    add(untrack(options.activeThreadId));
+    add(untrack(() => options.extraThreadId?.() ?? null));
+    for (const id of untrack(() => options.extraThreadIds?.() ?? NO_THREAD_IDS)) add(id);
+    if (untrack(allThreadsRequired)) {
+      for (const thread of untrack(options.threads)) add(thread.id);
+    }
     return ids;
   };
 
   const trackedThreadIdsForHost = (targetHostId: string | null): string[] => {
-    const activeId = untrack(options.activeThreadId);
-    const extraId = untrack(() => options.extraThreadId?.() ?? null);
+    const required = new Set(requiredThreadIdsForHost(targetHostId));
     return untrack(options.threads)
       .filter(
         (a) =>
-          hostIdFromKey(a.id) === targetHostId &&
-          (a.status !== "closed" || a.id === activeId || a.id === extraId),
+          hostIdFromKey(a.id) === targetHostId && (a.status !== "closed" || required.has(a.id)),
       )
       .map((a) => a.id);
   };
@@ -482,15 +497,85 @@ export function createHarnessSubagentStore(options: {
     }
   };
 
-  const syncThread = (threadId: string, controllerKey: HostId | null) => {
-    if (requested.has(threadId)) return;
-    const controller = controllers.get(controllerKey);
-    if (!controller) return;
-    void loadThread(threadId, controller);
+  const loadBatch = async (threadIds: readonly string[], controller: HostController) => {
+    const listBatch = controller.binding.listBatch;
+    if (threadIds.length <= 1 || !listBatch) {
+      for (const threadId of threadIds) void loadThread(threadId, controller);
+      return;
+    }
+    const deltasByThread = new Map<string, HarnessSubagentUpdate[]>();
+    for (const threadId of threadIds) {
+      const deltas: HarnessSubagentUpdate[] = [];
+      deltasByThread.set(threadId, deltas);
+      pendingThreadDeltas.set(threadId, deltas);
+      requested.add(threadId);
+    }
+    const isLatest = (threadId: string, deltas: HarnessSubagentUpdate[]) =>
+      controller.active() && pendingThreadDeltas.get(threadId) === deltas;
+    const fallbackPerThread = () => {
+      const retryIds: string[] = [];
+      for (const [threadId, deltas] of deltasByThread) {
+        if (!isLatest(threadId, deltas)) continue;
+        requested.delete(threadId);
+        pendingThreadDeltas.delete(threadId);
+        retryIds.push(threadId);
+      }
+      for (const threadId of retryIds) void loadThread(threadId, controller);
+    };
+    try {
+      const batch = await listBatch(threadIds);
+      if (batch === null) {
+        fallbackPerThread();
+        return;
+      }
+      const resolved: Array<{ threadId: string; merged: readonly HarnessSubagentInfo[] }> = [];
+      for (const [threadId, deltas] of deltasByThread) {
+        if (!isLatest(threadId, deltas)) continue;
+        const snapshot = batch.get(threadId) ?? NO_HARNESS_SUBAGENTS;
+        resolved.push({ threadId, merged: deltas.reduce(applyHarnessSubagentDelta, snapshot) });
+      }
+      if (resolved.length > 0) {
+        setByThread((prev) => {
+          let next = prev;
+          for (const { threadId, merged } of resolved) {
+            next = replaceThreadSubagents(next, threadId, merged);
+          }
+          return next;
+        });
+        setRunningByThread((prev) => {
+          let next = prev;
+          for (const { threadId, merged } of resolved) {
+            next = replaceRunningForThread(next, threadId, runningIdsFromSubagents(merged));
+          }
+          return next;
+        });
+      }
+    } catch (err) {
+      if (isUnsupportedDaemonRequest(err)) {
+        fallbackPerThread();
+        return;
+      }
+      for (const [threadId, deltas] of deltasByThread) {
+        if (isLatest(threadId, deltas)) requested.delete(threadId);
+      }
+    } finally {
+      for (const [threadId, deltas] of deltasByThread) {
+        if (pendingThreadDeltas.get(threadId) === deltas) pendingThreadDeltas.delete(threadId);
+      }
+    }
   };
 
-  const resyncThreads = (threadIds: Iterable<string>, controller: HostController) => {
-    for (const threadId of threadIds) void loadThread(threadId, controller);
+  const loadThreadsForHost = (threadIds: readonly string[], controller: HostController) => {
+    if (threadIds.length === 0) return;
+    if (threadIds.length === 1 || !controller.binding.listBatch) {
+      for (const threadId of threadIds) void loadThread(threadId, controller);
+      return;
+    }
+    void loadBatch(threadIds, controller);
+  };
+
+  const resyncThreads = (threadIds: readonly string[], controller: HostController) => {
+    loadThreadsForHost(threadIds, controller);
   };
 
   const clearHostThreadCache = (targetHostId: HostId | null, keepIds: ReadonlySet<string>) => {
@@ -523,9 +608,20 @@ export function createHarnessSubagentStore(options: {
     const scopeTimeline = (event: HarnessSubagentTimelineEvent): HarnessSubagentTimelineEvent =>
       hostId === null ? event : { ...event, parentThreadId: scopeId(event.parentThreadId) };
 
-    const loadRunningSummary = async () => {
+    const loadRunningSummary = async (restoreOptions?: {
+      restoredHostId: HostId | null;
+      keepFocused: ReadonlySet<string>;
+    }) => {
+      const applyLegacyFallback = () => {
+        setHostMode(hostId, "legacy");
+        if (!restoreOptions) return;
+        const remaining = trackedThreadIdsForHost(restoreOptions.restoredHostId).filter(
+          (id) => !restoreOptions.keepFocused.has(id),
+        );
+        resyncThreads(remaining, controller);
+      };
       if (!binding.listRunning) {
-        if (active) setHostMode(hostId, "legacy");
+        if (active) applyLegacyFallback();
         return;
       }
       const seq = ++summarySeq;
@@ -536,7 +632,7 @@ export function createHarnessSubagentStore(options: {
         const rawSummary = await binding.listRunning();
         if (!isLatest()) return;
         if (rawSummary === null) {
-          setHostMode(hostId, "legacy");
+          applyLegacyFallback();
           return;
         }
         const scopedSummary = new Map<string, ReadonlySet<string>>();
@@ -544,11 +640,14 @@ export function createHarnessSubagentStore(options: {
           if (subIds.size > 0) scopedSummary.set(scopeId(rawParentId), subIds);
         }
         setHostMode(hostId, "summary");
+        if (restoreOptions) {
+          clearHostThreadCache(restoreOptions.restoredHostId, restoreOptions.keepFocused);
+        }
         setRunningByThread((prev) => replaceRunningForHost(prev, hostId, scopedSummary, deltas));
       } catch (err) {
         if (!isLatest()) return;
         if (isUnsupportedDaemonRequest(err)) {
-          setHostMode(hostId, "legacy");
+          applyLegacyFallback();
           return;
         }
         markFailed(hostId);
@@ -613,14 +712,13 @@ export function createHarnessSubagentStore(options: {
         onRestored: (eventHostId) => {
           if (!active) return;
           const restoredHostId = hostId ?? (eventHostId ? asHostId(eventHostId) : null);
-          const mode = untrack(hostModes).get(hostId);
-          if (mode === "legacy") {
+          if (!binding.listRunning || restoredHostId !== hostId) {
             resyncThreads(trackedThreadIdsForHost(restoredHostId), controller);
           } else {
-            const focused = focusedThreadIds().filter((id) => hostIdFromKey(id) === restoredHostId);
-            clearHostThreadCache(restoredHostId, new Set(focused));
+            const focused = requiredThreadIdsForHost(restoredHostId);
+            const keepFocused = new Set(focused);
             resyncThreads(focused, controller);
-            void loadRunningSummary();
+            void loadRunningSummary({ restoredHostId, keepFocused });
           }
           markRestored(restoredHostId);
           if (clearFailed(restoredHostId) && restoredHostId === hostId) setHostReady(hostId, true);
@@ -666,6 +764,11 @@ export function createHarnessSubagentStore(options: {
       return {
         hostId: null,
         listThread: (threadId) => primary.listHarnessSubagents(rawIdFromKey(threadId)),
+        listBatch: primary.listHarnessSubagentsBatch
+          ? (threadIds) =>
+              primary.listHarnessSubagentsBatch?.(threadIds.map((id) => rawIdFromKey(id))) ??
+              Promise.resolve(null)
+          : undefined,
         listRunning: primary.listRunningHarnessSubagents
           ? () => primary.listRunningHarnessSubagents?.() ?? Promise.resolve(null)
           : undefined,
@@ -678,6 +781,11 @@ export function createHarnessSubagentStore(options: {
     return {
       hostId: null,
       listThread: (threadId) => routed.listHarnessSubagents(threadId),
+      listBatch:
+        "listHarnessSubagentsBatch" in routed &&
+        typeof routed.listHarnessSubagentsBatch === "function"
+          ? (threadIds) => routed.listHarnessSubagentsBatch(threadIds)
+          : undefined,
       listRunning:
         "listRunningHarnessSubagents" in routed &&
         typeof routed.listRunningHarnessSubagents === "function"
@@ -732,6 +840,20 @@ export function createHarnessSubagentStore(options: {
         const controller = openHost({
           hostId,
           listThread: (threadId) => peerClient.listHarnessSubagents(rawIdFromKey(threadId)),
+          listBatch: peerClient.listHarnessSubagentsBatch
+            ? async (threadIds) => {
+                const rawBatch = await peerClient.listHarnessSubagentsBatch?.(
+                  threadIds.map((id) => rawIdFromKey(id)),
+                );
+                if (!rawBatch) return null;
+                const primaryId = untrack(() => options.primaryHostId?.() ?? null);
+                const scoped = new Map<string, HarnessSubagentInfo[]>();
+                for (const [rawParentId, subagents] of rawBatch) {
+                  scoped.set(toHostKey(hostId, rawParentId, primaryId), subagents);
+                }
+                return scoped;
+              }
+            : undefined,
           listRunning: peerClient.listRunningHarnessSubagents
             ? () => peerClient.listRunningHarnessSubagents?.() ?? Promise.resolve(null)
             : undefined,
@@ -798,6 +920,8 @@ export function createHarnessSubagentStore(options: {
       const listed = threadsById();
       const activeId = options.activeThreadId();
       const extraId = options.extraThreadId?.() ?? null;
+      const extraIds = options.extraThreadIds?.() ?? NO_THREAD_IDS;
+      const allRequired = allThreadsRequired();
       let hasLegacy = false;
       for (const mode of modes.values()) {
         if (mode === "legacy") {
@@ -811,25 +935,44 @@ export function createHarnessSubagentStore(options: {
         listed,
         activeId,
         extraId,
-        threads: hasLegacy ? options.threads() : null,
+        extraIds,
+        allRequired,
+        threads: hasLegacy || allRequired ? options.threads() : null,
       };
     },
     (current) => {
       if (!current) return;
-      const { ready, modes, listed, activeId, extraId, threads } = current;
-      const focused = [activeId, extraId];
-      for (const threadId of focused) {
-        if (threadId === null || !listed.has(threadId)) continue;
+      const { ready, modes, listed, activeId, extraId, extraIds, allRequired, threads } = current;
+      const byHost = new Map<HostId | null, string[]>();
+      const enqueue = (threadId: string) => {
+        if (requested.has(threadId) || !listed.has(threadId)) return;
         const controllerKey = controllerKeyForThread(threadId);
-        if (!ready.has(controllerKey)) continue;
-        syncThread(threadId, controllerKey);
+        if (!ready.has(controllerKey)) return;
+        let list = byHost.get(controllerKey);
+        if (!list) {
+          list = [];
+          byHost.set(controllerKey, list);
+        }
+        if (!list.includes(threadId)) list.push(threadId);
+      };
+      if (activeId !== null) enqueue(activeId);
+      if (extraId !== null) enqueue(extraId);
+      for (const threadId of extraIds) enqueue(threadId);
+      if (threads) {
+        for (const thread of threads) {
+          if (allRequired) {
+            enqueue(thread.id);
+            continue;
+          }
+          if (thread.status === "closed") continue;
+          const controllerKey = controllerKeyForThread(thread.id);
+          if (modes.get(controllerKey) !== "legacy") continue;
+          enqueue(thread.id);
+        }
       }
-      if (!threads) return;
-      for (const thread of threads) {
-        if (thread.status === "closed") continue;
-        const controllerKey = controllerKeyForThread(thread.id);
-        if (modes.get(controllerKey) !== "legacy" || !ready.has(controllerKey)) continue;
-        syncThread(thread.id, controllerKey);
+      for (const [controllerKey, ids] of byHost) {
+        const controller = controllers.get(controllerKey);
+        if (controller) loadThreadsForHost(ids, controller);
       }
     },
   );
@@ -847,6 +990,7 @@ export function createHarnessSubagentStore(options: {
       ),
     runningThreadIds,
     subscription,
+    setAllThreadsRequired,
     recover: () => {
       if (options.connState() === "error") options.reconnect();
       else setAttempt((n) => n + 1);

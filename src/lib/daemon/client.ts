@@ -200,6 +200,9 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   ): Promise<AgentMessageReceipt>;
   listSkills(source: SkillSource<Id>): Promise<SkillEntry[]>;
   listHarnessSubagents(threadId: Id): Promise<HarnessSubagentInfo[]>;
+  listHarnessSubagentsBatch(
+    threadIds: readonly Id[],
+  ): Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>;
   listRunningHarnessSubagents(): Promise<ReadonlyMap<string, ReadonlySet<string>> | null>;
   subscribeHarnessSubagents(
     handler: (event: HarnessSubagentUpdate) => void,
@@ -363,6 +366,26 @@ export function createRenDaemonClient({
     listHarnessSubagents: async (threadId) => {
       const { subagents } = await daemon.listProviderSubagents(threadId);
       return subagents.map((subagent) => toHarnessSubagentInfo(subagent));
+    },
+    listHarnessSubagentsBatch: async (threadIds) => {
+      if (!daemon.supportsRunningProviderSubagents()) return null;
+      if (threadIds.length === 0) return new Map();
+      try {
+        const entries = await daemon.listProviderSubagentsBatch(threadIds);
+        const byThread = new Map<string, HarnessSubagentInfo[]>();
+        for (const entry of entries) {
+          byThread.set(
+            entry.parentAgentId,
+            entry.subagents.map((subagent) => toHarnessSubagentInfo(subagent)),
+          );
+        }
+        return byThread;
+      } catch (err) {
+        if (err instanceof HostFeatureUnsupportedError || isUnsupportedDaemonRequest(err)) {
+          return null;
+        }
+        throw err;
+      }
     },
     listRunningHarnessSubagents: async () => {
       if (!daemon.supportsRunningProviderSubagents()) return null;
@@ -542,6 +565,33 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       return base.listSkills(source);
     },
     listHarnessSubagents: routeById(route, "listHarnessSubagents"),
+    listHarnessSubagentsBatch: async (threadIds) => {
+      if (threadIds.length === 0) return new Map();
+      const grouped = new Map<HostId | null, { client: RenDaemonClient; rawIds: RawId[] }>();
+      for (const id of threadIds) {
+        const { hostId, rawId, client } = route(id);
+        const entry = grouped.get(hostId);
+        if (entry) entry.rawIds.push(rawId);
+        else grouped.set(hostId, { client, rawIds: [rawId] });
+      }
+      const primaryId = deps.resolvePrimaryHostId();
+      const merged = new Map<string, HarnessSubagentInfo[]>();
+      const results = await Promise.all(
+        [...grouped.entries()].map(async ([hostId, { client, rawIds }]) => ({
+          hostId,
+          batch: await client.listHarnessSubagentsBatch(rawIds),
+        })),
+      );
+      for (const { hostId, batch } of results) {
+        if (batch === null) return null;
+        for (const [rawParentId, subagents] of batch) {
+          const scopedId =
+            hostId === null ? rawParentId : toHostKey(hostId, rawParentId, primaryId);
+          merged.set(scopedId, subagents);
+        }
+      }
+      return merged;
+    },
     listRunningHarnessSubagents: () => deps.primary.listRunningHarnessSubagents(),
     subscribeHarnessSubagents: (handler, onTimeline, lifecycle) => {
       const primarySub = deps.primary.subscribeHarnessSubagents(handler, onTimeline, lifecycle);

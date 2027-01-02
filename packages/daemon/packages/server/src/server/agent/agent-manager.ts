@@ -2781,6 +2781,15 @@ export class AgentManager {
     return byParent;
   }
 
+  async listProviderSubagentsBatch(
+    parentAgentIds: readonly string[],
+  ): Promise<Map<string, ProviderSubagentDescriptor[]>> {
+    if (this.pendingProviderStarts.size) await Promise.allSettled(this.pendingProviderStarts);
+    const publicIds = parentAgentIds.filter((id) => !this.agents.get(id)?.internal);
+    if (publicIds.length === 0) return new Map();
+    return await this.providerSubagents.listByParents(publicIds);
+  }
+
   listAgentBackgroundWork(agentId: string): AgentBackgroundWorkItem[] {
     const agent = this.agents.get(agentId);
     if (agent?.internal || (!agent && !this.backgroundWork.summary(agentId))) {

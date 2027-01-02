@@ -9998,6 +9998,10 @@ const gatedCalls: Record<string, GatedCall> = {
     call: (c) => c.listRunningProviderSubagents(),
     feature: "renProviderSubagentsRunning",
   },
+  listProviderSubagentsBatch: {
+    call: (c) => c.listProviderSubagentsBatch(["a"]),
+    feature: "renProviderSubagentsRunning",
+  },
   listAgentBackgroundWork: { call: (c) => c.listAgentBackgroundWork("a") },
   stopAgentBackgroundWork: { call: (c) => c.stopAgentBackgroundWork("a", backgroundWorkItem) },
   listAgentQueue: { call: (c) => c.listAgentQueue("a"), feature: "agentMessageQueue" },

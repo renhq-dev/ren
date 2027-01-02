@@ -6,12 +6,21 @@ import type { ProviderSubagentDescriptor } from "../../agent/provider-subagents/
 import { SessionAuthorization } from "../../authorization/index.js";
 import { createDaemonTestContext } from "../../test-utils/daemon-test-context.js";
 import { createTestAgentClients } from "../../test-utils/fake-agent-client.js";
-import { answerRunningProviderSubagents } from "./list-running-provider-subagents.js";
+import {
+  answerProviderSubagentsBatch,
+  answerRunningProviderSubagents,
+} from "./list-running-provider-subagents.js";
 
 const request = {
   type: "agent.provider_subagents.list_running.request",
   requestId: "req",
 } as const;
+
+const batchRequest = {
+  type: "agent.provider_subagents.list_batch.request" as const,
+  requestId: "req-batch",
+  parentAgentIds: ["a1"],
+};
 
 function makeDescriptor(
   parentAgentId: string,
@@ -50,6 +59,19 @@ it("requires workspace.read in both directions and formats handler errors", asyn
   expect(reader.allowsOutbound(response)).toBe(true);
   expect(denied.allowsInbound(request)).toBe(false);
   expect(denied.allowsOutbound(response)).toBe(false);
+
+  const batchResponse = await answerProviderSubagentsBatch(batchRequest, async () => {
+    throw new Error("Batch failed");
+  });
+  expect(batchResponse.payload).toEqual({
+    requestId: "req-batch",
+    byParent: [],
+    error: "Batch failed",
+  });
+  expect(reader.allowsInbound(batchRequest)).toBe(true);
+  expect(reader.allowsOutbound(batchResponse)).toBe(true);
+  expect(denied.allowsInbound(batchRequest)).toBe(false);
+  expect(denied.allowsOutbound(batchResponse)).toBe(false);
 });
 
 describe.each(TIMELINE_CONTRACT_BACKENDS)("$name runningChildren", ({ create }) => {
@@ -103,6 +125,21 @@ describe.each(TIMELINE_CONTRACT_BACKENDS)("$name runningChildren", ({ create }) 
         ["a3", ["s6"]],
       ]),
     );
+
+    const batched = await backend.childrenByAgents(["a1", "a2"]);
+    expect(
+      new Map(
+        [...batched.entries()].map(([k, children]) => [
+          k,
+          children.map((c) => c.subagentId).sort(),
+        ]),
+      ),
+    ).toEqual(
+      new Map([
+        ["a1", ["s1", "s2"]],
+        ["a2", ["s4", "s5"]],
+      ]),
+    );
   });
 });
 
@@ -132,9 +169,13 @@ it("lists visible running provider subagents in one RPC and excludes internal, a
     const archived = await ctx.client.createAgent({ provider: "codex", cwd: tmpdir() });
     const emitArchived = latestEmitter();
     const manager = ctx.daemon.daemon.agentManager;
-    await manager.createAgent({ provider: "codex", cwd: tmpdir(), internal: true }, undefined, {
-      workspaceId: visible.workspaceId,
-    });
+    const internal = await manager.createAgent(
+      { provider: "codex", cwd: tmpdir(), internal: true },
+      undefined,
+      {
+        workspaceId: visible.workspaceId,
+      },
+    );
     const emitInternal = latestEmitter();
 
     const upsert = (
@@ -168,6 +209,21 @@ it("lists visible running provider subagents in one RPC and excludes internal, a
     expect(await ctx.client.listRunningProviderSubagents()).toEqual([
       { parentAgentId: visible.id, subagentIds: ["sub-run"] },
     ]);
+
+    const batch = await ctx.client.listProviderSubagentsBatch([visible.id, closed.id, internal.id]);
+    expect(
+      batch
+        .map((entry) => ({
+          parentAgentId: entry.parentAgentId,
+          ids: entry.subagents.map((s) => `${s.id}:${s.status}`).sort(),
+        }))
+        .sort((a, b) => a.parentAgentId.localeCompare(b.parentAgentId)),
+    ).toEqual(
+      [
+        { parentAgentId: visible.id, ids: ["sub-done:completed", "sub-run:running"] },
+        { parentAgentId: closed.id, ids: ["sub-closed:canceled"] },
+      ].sort((a, b) => a.parentAgentId.localeCompare(b.parentAgentId)),
+    );
 
     emitVisible(upsert("sub-run", "completed"));
     await expect.poll(() => ctx.client.listRunningProviderSubagents()).toEqual([]);

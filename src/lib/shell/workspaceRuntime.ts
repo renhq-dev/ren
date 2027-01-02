@@ -27,6 +27,7 @@ import { createThreadActionState, describeBackgroundActionError } from "../threa
 import { cachedPage } from "../timeline/timelineCache";
 import { createWorktreeSetupStore } from "../locations/worktreeSetup";
 import { createHarnessSubagentStore, isSameIdSet } from "../threads/harnessSubagents";
+import { resolveRootThreadId } from "../threads/subagentTree";
 import { createSelectedThread } from "../threads/selectedThread";
 import { createThreadNavigation, type ThreadNavigation } from "../threads/threadNavigation";
 import { createThreadAttention } from "../threads/threadAttention";
@@ -67,6 +68,7 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
   const readyThreadId = createMemo(() => readyThread()?.id);
   const activityThreadId = () => readyThreadId() ?? null;
   const peek = createThreadPeek();
+  const [treeThreadIds, setTreeThreadIds] = createSignal<readonly string[]>([]);
   const harnessSubagents = createHarnessSubagentStore({
     client: daemon.getClient,
     primaryClient: () => daemon.getClientForHost(null),
@@ -76,7 +78,8 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
     connState: daemon.connState,
     threads: daemon.threads,
     activeThreadId: activityThreadId,
-    extraThreadId: () => peek.threadId(),
+    extraThreadId: () => peek.presentedTargetId(),
+    extraThreadIds: treeThreadIds,
     reconnect: () => void daemon.connect(),
   });
   const workingThreadIds = createMemo<ReadonlySet<string>>(
@@ -302,6 +305,30 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
     const composerScope = createMemo(() =>
       draftPresented() ? newThread.hostScope : presentedScope,
     );
+    const displayedTreeThreadIds = createMemo<readonly string[]>(
+      () => {
+        const nodeById = navigation.sidebarNodeMap();
+        const rootId = resolveRootThreadId(nodeById, presentedId());
+        const rootNode = rootId ? nodeById.get(rootId) : null;
+        if (!rootNode) return [];
+        const ids: string[] = [];
+        const seen = new Set<string>();
+        const visit = (node: SidebarNode) => {
+          const id = node.thread.id;
+          if (seen.has(id)) return;
+          seen.add(id);
+          ids.push(id);
+          for (const child of node.children) visit(child);
+        };
+        visit(rootNode);
+        return ids;
+      },
+      {
+        equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
+      },
+    );
+    createEffect(displayedTreeThreadIds, setTreeThreadIds);
+
     const presentedRelations = createThreadRelations({
       threadId: presentedId,
       node: presentedNode,

@@ -4272,6 +4272,24 @@ export const ProviderSubagentListResponseMessageSchema = z.object({
   }),
 });
 
+export const ProviderSubagentsListBatchEntrySchema = z.object({
+  parentAgentId: z.string(),
+  subagents: z.array(ProviderSubagentDescriptorPayloadSchema),
+});
+export type ProviderSubagentsListBatchEntry = z.infer<typeof ProviderSubagentsListBatchEntrySchema>;
+
+export const ProviderSubagentsListBatchResponseSchema = z.object({
+  type: z.literal("agent.provider_subagents.list_batch.response"),
+  payload: z.object({
+    requestId: z.string(),
+    byParent: z.array(ProviderSubagentsListBatchEntrySchema),
+    error: z.string().nullable(),
+  }),
+});
+export type ProviderSubagentsListBatchResponse = z.infer<
+  typeof ProviderSubagentsListBatchResponseSchema
+>;
+
 export const AgentBackgroundWorkItemSchema = z.object({
   id: z.string(),
   // Open string: known kinds include "shell" and "monitor".
@@ -5832,6 +5850,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
   AgentTimelineRewindMessageSchema,
   AgentTimelineSearchResponseMessageSchema,
   ProviderSubagentListResponseMessageSchema,
+  ProviderSubagentsListBatchResponseSchema,
   ProviderSubagentTimelineResponseMessageSchema,
   ProviderSubagentUpdateMessageSchema,
   AgentBackgroundWorkListResponseMessageSchema,

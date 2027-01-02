@@ -83,6 +83,9 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
   });
 
   const workspace = model.present(layout, hasBooted, overlays.splashMounted);
+  createEffect(overlays.quickSwitcherOpen, (open) => {
+    workspace.harnessSubagents.setAllThreadsRequired(open);
+  });
   const {
     navigation,
     peek,

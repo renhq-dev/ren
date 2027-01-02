@@ -1187,6 +1187,7 @@ it.each(SCHEMA_SEEDS)(
       accepted: true,
       page: null,
       running: [{ parentAgentId: peer.agentId, subagentIds: ["sub-1"] }],
+      parentAgentIds: [peer.agentId],
       input,
       patch: input,
       host,

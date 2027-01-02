@@ -141,6 +141,15 @@ export type ProviderSubagentsListRunningResponse = z.infer<
   typeof ProviderSubagentsListRunningResponseSchema
 >;
 
+export const ProviderSubagentsListBatchRequestSchema = z.object({
+  type: z.literal("agent.provider_subagents.list_batch.request"),
+  requestId: z.string(),
+  parentAgentIds: z.array(z.string()).max(1000),
+});
+export type ProviderSubagentsListBatchRequest = z.infer<
+  typeof ProviderSubagentsListBatchRequestSchema
+>;
+
 export const ReverseHostRouteSchema = z.object({ routeId: z.uuid() });
 const reverseRequestId = z.string().min(1).max(256);
 const reverseFrame = ReverseHostRouteSchema.extend({
@@ -171,6 +180,7 @@ export const renRequests = [
   reverseClose.extend({ type: z.literal("ren.reverse_host.close.request") }),
   AgentPromptsRequestSchema,
   ProviderSubagentsListRunningRequestSchema,
+  ProviderSubagentsListBatchRequestSchema,
   ProjectDefaultBaseBranchSetRequestSchema,
   PathInspectRequestSchema,
 ] as const;
