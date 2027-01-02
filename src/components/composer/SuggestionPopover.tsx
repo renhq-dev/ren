@@ -4,7 +4,7 @@ import { observeSize } from "../../lib/motion/observeSize";
 import { createMemo, createUniqueId, Show, untrack, type Accessor } from "solid-js";
 import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
-import { createAnchoredPlacer } from "../../lib/interaction/placement";
+import { createAnchoredPlacer, type Place } from "../../lib/interaction/placement";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
 import { BaseButton } from "../ui/BaseButton";
@@ -17,11 +17,28 @@ import { InlineEmpty } from "../ui/EmptyPane";
 import styles from "./SuggestionPopover.module.css";
 
 const MIN_LIST_HEIGHT = 32;
-const placeMentions = createAnchoredPlacer({
+const STACK_GAP = 8;
+const MIN_STACK_ROOM = 96;
+const basePlaceMentions = createAnchoredPlacer({
   kind: "above",
   maxHeight: 280,
   sizing: "height-only",
 });
+
+export const placeMentions: Place = (metrics) => {
+  if (metrics.anchor.top >= -2) return basePlaceMentions(metrics);
+  const aboveStack = basePlaceMentions(metrics);
+  if ((aboveStack.maxHeight ?? 0) >= MIN_STACK_ROOM) {
+    return {
+      bottom: Math.round(metrics.bounds.height - metrics.anchor.top + STACK_GAP),
+      maxHeight: aboveStack.maxHeight,
+    };
+  }
+  return basePlaceMentions({
+    ...metrics,
+    anchor: { ...metrics.anchor, top: -1, height: metrics.bounds.height + 2 },
+  });
+};
 
 export interface SuggestionListProps<T> {
   listId?: string;

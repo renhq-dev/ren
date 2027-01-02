@@ -5,6 +5,7 @@ import type { ComposerHandle } from "../../lib/shell/stageControls";
 import { createMemo, onSettled, Show, useContext } from "solid-js";
 import type { Thread, Location } from "../../lib/daemon/domain";
 import Upload from "@lucide/solid/icons/upload";
+import type { Box } from "../../lib/interaction/placement";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { t } from "../../lib/i18n/runtime";
 import { draftInstructionsChip } from "../../lib/settings/instructions";
@@ -48,6 +49,27 @@ export interface ComposerProps extends ComposerControllerProps {
   latestReply?: LatestReply | null | undefined;
   handleRef?: ((handle: ComposerHandle | null) => void) | undefined;
   readSentPrompts: ReadSentPrompts;
+}
+
+export function composerAnchorRect(card: HTMLElement | undefined): Box {
+  if (!card) return { left: 0, top: 0, width: 0, height: 0 };
+  const rect = card.getBoundingClientRect();
+  let top = rect.top;
+  for (let el = card.previousElementSibling; el; el = el.previousElementSibling) {
+    if (!(el instanceof HTMLElement)) continue;
+    if (el.hasAttribute("data-queue-empty")) continue;
+    const target = el.querySelector<HTMLElement>("[data-queue-surface]") ?? el;
+    const box = target.getBoundingClientRect();
+    if (box.height > 0 && box.width > 0) {
+      top = Math.min(top, box.top);
+    }
+  }
+  return {
+    left: rect.left,
+    top,
+    width: rect.width,
+    height: rect.bottom - top,
+  };
 }
 
 export function Composer(props: ComposerProps) {
@@ -254,14 +276,7 @@ export function Composer(props: ComposerProps) {
                   preview={dictation.preview()}
                   transcribing={dictation.transcribing()}
                   listening={dictation.listening()}
-                  anchorRect={() =>
-                    ctrl.refs.card?.getBoundingClientRect() ?? {
-                      left: 0,
-                      top: 0,
-                      width: 0,
-                      height: 0,
-                    }
-                  }
+                  anchorRect={() => composerAnchorRect(ctrl.refs.card)}
                   readSentPrompts={props.readSentPrompts}
                   onCommit={ctrl.drafts.commitText}
                   onFiles={ctrl.drafts.addFiles}

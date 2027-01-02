@@ -14,7 +14,8 @@ import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daem
 import { stubFrames } from "../../test/domStubs";
 import { setLocale, t } from "../../lib/i18n/runtime";
 import { TestComposer as Composer } from "../../test/TestComposer";
-import type { ComposerHandle, ComposerProps } from "./Composer";
+import { composerAnchorRect, type ComposerHandle, type ComposerProps } from "./Composer";
+import { placeMentions } from "./SuggestionPopover";
 
 let dispose: (() => void) | null = null;
 let host: HTMLDivElement | null = null;
@@ -1924,5 +1925,68 @@ describe("Composer", () => {
     } finally {
       localStorage.removeItem("ren.drafts.v1");
     }
+  });
+
+  it("anchors suggestion popovers above visible queue/prompt cards with tight-viewport fallback", () => {
+    const column = document.createElement("div");
+    const emptyQueue = document.createElement("div");
+    emptyQueue.setAttribute("data-queue-empty", "true");
+    emptyQueue.getBoundingClientRect = () => new DOMRect(100, 620, 600, 40);
+
+    const queueZone = document.createElement("div");
+    queueZone.getBoundingClientRect = () => new DOMRect(100, 680, 600, 62);
+    const queueSurface = document.createElement("div");
+    queueSurface.setAttribute("data-queue-surface", "");
+    queueSurface.getBoundingClientRect = () => new DOMRect(100, 660, 600, 82);
+    queueZone.append(queueSurface);
+
+    const card = document.createElement("form");
+    card.getBoundingClientRect = () => new DOMRect(100, 750, 600, 100);
+
+    column.append(emptyQueue, queueZone, card);
+    expect(composerAnchorRect(card)).toEqual({
+      left: 100,
+      top: 660,
+      width: 600,
+      height: 190,
+    });
+
+    queueZone.remove();
+    expect(composerAnchorRect(card)).toEqual({
+      left: 100,
+      top: 750,
+      width: 600,
+      height: 100,
+    });
+
+    const resting = placeMentions({
+      anchor: { left: -1, top: -1, width: 600, height: 100 },
+      panel: { left: -1, width: 600, height: 140 },
+      bounds: { width: 598, height: 98 },
+      viewport: { left: -101, top: -751, width: 1440, height: 900 },
+      safeTop: 0,
+    });
+    expect(resting.bottom).toBeUndefined();
+    expect(resting.maxHeight).toBe(280);
+
+    const stacked = placeMentions({
+      anchor: { left: -1, top: -91, width: 600, height: 190 },
+      panel: { left: -1, width: 600, height: 140 },
+      bounds: { width: 598, height: 98 },
+      viewport: { left: -101, top: -751, width: 1440, height: 900 },
+      safeTop: 0,
+    });
+    expect(stacked.bottom).toBe(197);
+    expect(stacked.maxHeight).toBe(280);
+
+    const tight = placeMentions({
+      anchor: { left: -1, top: -91, width: 600, height: 190 },
+      panel: { left: -1, width: 600, height: 140 },
+      bounds: { width: 598, height: 98 },
+      viewport: { left: -101, top: -170, width: 390, height: 320 },
+      safeTop: 0,
+    });
+    expect(tight.bottom).toBeUndefined();
+    expect(tight.maxHeight).toBe(149);
   });
 });

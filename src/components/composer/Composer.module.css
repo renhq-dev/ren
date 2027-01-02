@@ -888,6 +888,8 @@
   .leftActions > button::before,
   .actions > button::before {
     top: calc(50% - 22px);
+    right: auto;
+    bottom: auto;
     left: 50%;
     width: max(100%, 44px);
     height: 44px;

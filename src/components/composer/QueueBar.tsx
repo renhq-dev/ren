@@ -185,9 +185,10 @@ export function QueueBar(props: QueueBarProps) {
           data-peek-count={collapsed() ? String(ctrl.deck().cards.length - 1) : undefined}
           data-expanded={expanded() ? "true" : undefined}
           data-locked={ctrl.locked() ? "true" : undefined}
+          data-queue-empty={queue().items().length === 0 ? "true" : undefined}
           onKeyDown={ctrl.onZoneKeyDown}
         >
-          <div ref={ctrl.ref("bar")} class={styles.surface}>
+          <div ref={ctrl.ref("bar")} class={styles.surface} data-queue-surface="">
             <div ref={ctrl.ref("ghostLayer")} class={styles.ghostLayer} aria-hidden="true" />
             <Show when={expanded()}>
               {(() => {
