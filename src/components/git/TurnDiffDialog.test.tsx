@@ -23,7 +23,7 @@ let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
 
 beforeEach(() => {
-  stubMatchMedia();
+  stubMatchMedia((q) => q.includes("reduce"));
   vi.stubGlobal("CSS", { escape: (value: string) => value, supports: () => false });
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
   localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
@@ -87,7 +87,7 @@ const escape = () =>
   );
 
 describe("TurnDiffDialog", () => {
-  it("renders recorded multi-edit and write diffs on desktop, supports file switching, File open, Open Git, and restores focus", () => {
+  it("renders recorded multi-edit and write diffs on desktop, supports file switching, File open, Open Git, and restores focus", async () => {
     const opener = document.createElement("button");
     host.append(opener);
     opener.focus();
@@ -122,7 +122,8 @@ describe("TurnDiffDialog", () => {
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog.getAttribute("aria-label")).toBe("Turn changes");
-    expect(dialog.textContent).toContain("Edit 1 of 2");
+    await vi.waitFor(() => expect(dialog.textContent).toContain("Edit 1 of 2"));
+    expect(dialog.textContent).toContain("Edit 2 of 2");
     expect(dialog.textContent).toContain("Edit 2 of 2");
     expect(dialog.textContent).toContain("return a + 1;");
 
@@ -153,11 +154,11 @@ describe("TurnDiffDialog", () => {
 
     escape();
     flushSync();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(opener);
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it("stays usable offline while disabling live File and Open Git actions with a blocked explanation", () => {
+  it("stays usable offline while disabling live File and Open Git actions with a blocked explanation", async () => {
     const diff = sampleTurnDiff();
     dispose = render(
       () => (
@@ -177,7 +178,7 @@ describe("TurnDiffDialog", () => {
     flushSync();
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("const a = 2;");
+    await vi.waitFor(() => expect(dialog.textContent).toContain("const a = 2;"));
     const openFileBtn = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent?.trim() === "File",
     )!;
@@ -189,7 +190,7 @@ describe("TurnDiffDialog", () => {
     expect(openGitBtn.getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("drills directly into a linked file on phone, steps between files, and backs out on Escape", () => {
+  it("drills directly into a linked file on phone, steps between files, and backs out on Escape", async () => {
     const diff = sampleTurnDiff();
     const [target, setTarget] = createSignal<TurnDiffTarget | null>({
       diff,
@@ -214,7 +215,7 @@ describe("TurnDiffDialog", () => {
     flushSync();
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("1 / 2");
+    await vi.waitFor(() => expect(dialog.textContent).toContain("1 / 2"));
     expect(dialog.textContent).toContain("const a = 2;");
 
     const nextBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Next file"]')!;
@@ -231,6 +232,6 @@ describe("TurnDiffDialog", () => {
 
     escape();
     flushSync();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
   });
 });

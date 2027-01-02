@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, lazy, Show } from "solid-js";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -11,7 +11,7 @@ import { LazyBoundary } from "../shared/LazyBoundary";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader, ReadingError } from "../ui/ReadingDialog";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
-import HeartbeatView from "./HeartbeatView";
+const HeartbeatView = lazy(() => import("./HeartbeatView"));
 
 interface HeartbeatDialogProps extends HeartbeatSource {
   target: HeartbeatTarget | null;

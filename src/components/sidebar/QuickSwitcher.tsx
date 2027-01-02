@@ -1,6 +1,14 @@
 import { createSwitcherFocus } from "../../lib/shell/quickSwitcher";
 import { ownedRef } from "../../lib/ownedRef";
-import { onSettled, createMemo, createSignal, createUniqueId, Show, type Accessor } from "solid-js";
+import {
+  onSettled,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  lazy,
+  Show,
+  type Accessor,
+} from "solid-js";
 import X from "@lucide/solid/icons/x";
 import type {
   ArchiveHost,
@@ -31,9 +39,10 @@ import { Dialog } from "../ui/Dialog";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { SearchField } from "../ui/SearchField";
 import { Tabs } from "../ui/Tabs";
-import SwitcherResults from "./SwitcherResults";
-import SwitcherHistory from "./SwitcherHistory";
 import styles from "./QuickSwitcher.module.css";
+
+const SwitcherResults = lazy(() => import("./SwitcherResults"));
+const SwitcherHistory = lazy(() => import("./SwitcherHistory"));
 
 type SwitcherTab = "active" | HistoryTab;
 const INITIAL_TAB: SwitcherTab = "active";

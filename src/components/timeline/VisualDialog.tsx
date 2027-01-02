@@ -1,12 +1,13 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, lazy, Show } from "solid-js";
 import LayoutPanelTop from "@lucide/solid/icons/layout-panel-top";
 import { t } from "../../lib/i18n/runtime";
 import { addVisualDraft, type VisualDialogTarget } from "../../lib/visuals/visualInteract";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
-import VisualDialogView from "./VisualDialogView";
 import styles from "./VisualDialog.module.css";
+
+const VisualDialogView = lazy(() => import("./VisualDialogView"));
 
 interface VisualDialogProps {
   target: VisualDialogTarget | null;

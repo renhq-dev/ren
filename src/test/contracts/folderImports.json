@@ -4,7 +4,7 @@
     "components/composer": ["components/shared", "components/timeline"],
     "components/firstRun": ["components/settings"],
     "components/git": ["components/shared", "components/timeline"],
-    "components/media": ["components/timeline"],
+    "components/media": ["components/shared", "components/timeline"],
     "components/rightSidebar": ["components/shared"],
     "components/settings": ["components/shared", "components/shell", "components/whatsNew"],
     "components/setup": ["components/shared", "components/shell"],

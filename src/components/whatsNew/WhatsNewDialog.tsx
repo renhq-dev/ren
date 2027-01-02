@@ -1,4 +1,4 @@
-import { untrack, createMemo, createSignal } from "solid-js";
+import { untrack, createMemo, createSignal, lazy } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import {
   createWhatsNewState,
@@ -12,8 +12,12 @@ import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Pill } from "../ui/Pill";
-import { ReleaseNotesContent } from "./ReleaseNotesContent";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import styles from "./WhatsNewDialog.module.css";
+
+const ReleaseNotesContent = lazy(() =>
+  import("./ReleaseNotesContent").then((mod) => ({ default: mod.ReleaseNotesContent })),
+);
 
 export interface WhatsNewDialogProps {
   open: boolean;
@@ -74,7 +78,9 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
               closeLabel={t("whatsNew.closeLabel")}
               onClose={() => onClose()()}
             />
-            <ReleaseNotesContent state={whatsNew.state()} onRetry={whatsNew.retry} />
+            <LazyBoundary title={t("whatsNew.loadFailed")} label={t("whatsNew.loading")}>
+              <ReleaseNotesContent state={whatsNew.state()} onRetry={whatsNew.retry} />
+            </LazyBoundary>
             <DialogFooter
               start={
                 <InlineExternalLink href={changelogHref()} muted class={styles.footerLink}>
