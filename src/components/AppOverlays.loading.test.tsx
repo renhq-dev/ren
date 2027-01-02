@@ -21,6 +21,7 @@ import { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import { stubMatchMedia } from "../test/domStubs";
 import { makeThread } from "../test/builders";
 import { asHostId } from "../lib/daemon/hostRef";
+import type { HostScope } from "../lib/harnesses/hostScope";
 import type { HarnessCatalogEntry } from "../lib/harnesses/models";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../lib/pluginFeatures";
 import { createSwarmStore } from "../lib/swarm/swarmStore";
@@ -81,13 +82,20 @@ function createRuntime(opts: {
   whatsNew: ReleaseMetadata;
   onOpenWhatsNew: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   daemon?: ReturnType<typeof fakeDaemon>;
-  swarmScope?: {
-    hostId: () => ReturnType<typeof asHostId> | null;
-    catalog: () => readonly HarnessCatalogEntry[];
-  };
+  swarmScope?: Pick<HostScope, "hostId" | "catalog">;
 }) {
   const emptyCatalog = buildNewThreadCatalog([], [], []);
   const daemon = opts.daemon ?? fakeDaemon({ connState: () => "connected" });
+  const defaultSwarmScope: Pick<HostScope, "hostId" | "catalog"> = {
+    hostId: () => null,
+    catalog: () => [],
+  };
+  const invokedSubagents: Pick<
+    ShellRuntime["pluginFeatures"]["invokedSubagents"],
+    "catalogForHost"
+  > = {
+    catalogForHost: () => [],
+  };
   const notices = createOwned(() =>
     createAppNotices({
       hasBooted: () => true,
@@ -198,10 +206,7 @@ function createRuntime(opts: {
         offlineBusy: () => false,
         offlineConnecting: () => false,
       } as never,
-      swarmScope: (opts.swarmScope ?? {
-        hostId: () => null,
-        catalog: () => [],
-      }) as never,
+      swarmScope: opts.swarmScope ?? defaultSwarmScope,
       threadLookup: {
         get: () => null,
         byId: () => null,
@@ -311,9 +316,7 @@ function createRuntime(opts: {
       phase: () => "ready",
       splashError: () => ({ title: null, command: null, hint: null }),
     } as never,
-    pluginFeatures: {
-      invokedSubagents: { catalogForHost: () => [] },
-    } as never,
+    pluginFeatures: { invokedSubagents },
     onContentClick: () => {},
   } as unknown as ShellRuntime;
 }

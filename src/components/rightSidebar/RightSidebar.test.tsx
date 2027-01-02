@@ -12,7 +12,13 @@ import { flush, createRoot, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import { asHostId, asHostKey, type HostInfo, type HostKey } from "../../lib/daemon/hostRef";
+import {
+  asHostId,
+  asHostKey,
+  type HostId,
+  type HostInfo,
+  type HostKey,
+} from "../../lib/daemon/hostRef";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
 import type { ChangesLine, DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
 import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
@@ -37,8 +43,8 @@ import { ACTIVITY_ROW_SELECTOR, BackgroundRows, HarnessSubagentRow } from "./Act
 import { RightSidebar } from "./RightSidebar";
 import { createStageSwitch, type StageSwitch } from "../../lib/timeline/stageSwitch";
 import { invokedSubagentsForStage } from "../../lib/threads/invokedSubagentContext";
-import { createSwarmStore } from "../../lib/swarm/swarmStore";
-import { createWorkflowStore } from "../../lib/workflows/workflowStore";
+import { createSwarmStore, type SwarmStore } from "../../lib/swarm/swarmStore";
+import { createWorkflowStore, type WorkflowStore } from "../../lib/workflows/workflowStore";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { RightSidebarContent, RightSidebarPanel } from "./RightSidebarPanel";
 
@@ -160,9 +166,13 @@ function mount(
     disconnect?: () => "primary" | "peer" | null;
     hostInfo?: HostInfo;
     hostStatus?: typeof defaultHostRuntime.hostStatus;
+    primaryHostId?: () => HostId | null;
+    hostLabel?: (id: HostId | null) => string | null;
     activity?: Partial<ThreadActivityStore>;
     worktreeSetup?: WorktreeSetupStore;
     instructions?: InstructionsStore;
+    swarms?: SwarmStore | null;
+    workflows?: WorkflowStore | null;
     error?: () => string | null;
     sameWorktreeThreads?: readonly SidebarNode[] | (() => readonly SidebarNode[]);
     worktreeBase?: DraftWorktreeBase | null;
@@ -179,24 +189,25 @@ function mount(
   } = {},
 ) {
   dispose?.();
-  const view = {
+  const view: RightSidebarView = {
     location: () => ({ ...baseLoc, ...(typeof opts.loc === "function" ? opts.loc() : opts.loc) }),
     isGit: () => true,
     changes: opts.changes ?? (() => ({ kind: "clean" })),
     baseRef: () => (opts.baseRef === undefined ? "origin/main" : opts.baseRef),
     error: opts.error ?? (() => null),
     retry: () => opts.onAct?.("retry"),
-  } as unknown as RightSidebarView;
+  };
   const activity = { ...baseActivity, ...opts.activity };
   const current = opts.thread ?? (() => thread);
   const sidebar = () => (
     <HostRuntimeContext
       value={{
         ...defaultHostRuntime,
+        primaryHostId: opts.primaryHostId ?? defaultHostRuntime.primaryHostId,
         hostStatus: opts.hostStatus ?? defaultHostRuntime.hostStatus,
         hostConnected: (id) =>
           opts.disconnect?.() !== "primary" && (!id || opts.disconnect?.() !== "peer"),
-        hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : null),
+        hostLabel: opts.hostLabel ?? ((id) => (id === "srv_gpu" ? "GPU Box" : null)),
       }}
     >
       <RightSidebar
@@ -237,6 +248,15 @@ function mount(
           ...defaultPluginFeatures,
           instructions: opts.instructions ?? null,
           prWatch: () => opts.prWatch ?? null,
+          swarms: opts.swarms ?? null,
+          workflows: opts.workflows
+            ? {
+                store: () => opts.workflows ?? null,
+                reveal: () => {},
+                target: () => null,
+                clear: () => {},
+              }
+            : defaultPluginFeatures.workflows,
         }}
       >
         {sidebar()}
@@ -2605,15 +2625,22 @@ describe("RightSidebar", () => {
     loadSpy.mockRestore();
   });
 
-  it("waits on pending peer run snapshots, renders remote WorkflowSection without duplicating Background, and falls back to Background when the peer is offline", async () => {
+  it("bounds Background suppression to the initial wait across stalled or newly joining peers and replaces monitors when matching runs arrive", async () => {
+    vi.useFakeTimers();
     const homeWf = fakePluginClient();
-    const peerWf = fakePluginClient();
+    const stalledPeerWf = fakePluginClient();
+    const joiningPeerWf = fakePluginClient();
     const homeSw = fakePluginClient();
+    const stalledPeerSw = fakePluginClient();
+    const joiningPeerSw = fakePluginClient();
     const [wfHosts, setWfHosts] = createSignal([
       { serverId: "home", client: homeWf.client },
-      { serverId: "srv_gpu", client: peerWf.client },
+      { serverId: "srv_stalled", client: stalledPeerWf.client },
     ]);
-    const barrier = createBootBarrier();
+    const [swHosts, setSwHosts] = createSignal([
+      { serverId: "home", client: homeSw.client },
+      { serverId: "srv_stalled", client: stalledPeerSw.client },
+    ]);
     const bgItems = (): ThreadBackgroundWorkItem[] => [
       {
         id: "daemon:workflow:wf-remote",
@@ -2623,114 +2650,136 @@ describe("RightSidebar", () => {
         canStop: true,
       },
       {
-        id: "daemon:swarm:sw-offline",
+        id: "daemon:swarm:sw-remote",
         kind: "monitor",
-        description: "Offline swarm",
+        description: "Remote swarm",
         startedAt: "2026-12-14T04:00:00.000Z",
         canStop: true,
       },
     ];
-    const view = {
-      location: () => baseLoc,
-      isGit: () => true,
-      changes: () => ({ kind: "clean" }),
-      baseRef: () => "origin/main",
-      error: () => null,
-      retry: () => {},
-    } as unknown as RightSidebarView;
-    const activity = { ...baseActivity, bgItems };
     const { wfStore, swStore, stopStores } = createRoot((stop) => ({
       wfStore: createWorkflowStore({
         hosts: wfHosts,
         primaryHostId: () => "home",
       }),
       swStore: createSwarmStore({
-        hosts: () => [{ serverId: "home", client: homeSw.client }],
+        hosts: swHosts,
         primaryHostId: () => "home",
       }),
       stopStores: stop,
     }));
-    flush();
-    homeWf.push({ runs: [] });
-    homeSw.push({ runs: [] });
-    flush();
-    const unmount = render(
-      () => (
-        <HostRuntimeContext
-          value={{
-            ...defaultHostRuntime,
-            primaryHostId: () => asHostId("home"),
-            hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : "Home"),
-          }}
-        >
-          <PluginFeaturesContext
-            value={{
-              ...defaultPluginFeatures,
-              swarms: swStore,
-              workflows: {
-                store: () => wfStore,
-                reveal: () => {},
-                target: () => null,
-                clear: () => {},
+    try {
+      flush();
+      homeWf.push({ runs: [] });
+      homeSw.push({ runs: [] });
+      flush();
+      mount({
+        primaryHostId: () => asHostId("home"),
+        hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : "Home"),
+        swarms: swStore,
+        workflows: wfStore,
+        activity: { bgItems },
+      });
+      const unmount = dispose;
+      dispose = () => {
+        unmount?.();
+        stopStores();
+      };
+      flush();
+
+      expect(section("Workflows")).toBeNull();
+      expect(section("Swarm")).toBeNull();
+      expect(section("Background")).toBeNull();
+
+      vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS - 1);
+      flush();
+      expect(section("Background")).toBeNull();
+
+      vi.advanceTimersByTime(1);
+      flush();
+      expect(section("Background")?.textContent).toContain("Remote build");
+      expect(section("Background")?.textContent).toContain("Remote swarm");
+      expect(
+        section("Background")?.querySelector('button[aria-label="Stop Remote build"]'),
+      ).not.toBeNull();
+      expect(
+        section("Background")?.querySelector('button[aria-label="Stop Remote swarm"]'),
+      ).not.toBeNull();
+
+      setWfHosts([
+        { serverId: "home", client: homeWf.client },
+        { serverId: "srv_stalled", client: stalledPeerWf.client },
+        { serverId: "srv_gpu", client: joiningPeerWf.client },
+      ]);
+      setSwHosts([
+        { serverId: "home", client: homeSw.client },
+        { serverId: "srv_stalled", client: stalledPeerSw.client },
+        { serverId: "srv_gpu", client: joiningPeerSw.client },
+      ]);
+      flush();
+      expect(wfStore.pending("srv_gpu")).toBe(true);
+      expect(swStore.pending("srv_gpu")).toBe(true);
+      expect(section("Background")?.textContent).toContain("Remote build");
+      expect(section("Background")?.textContent).toContain("Remote swarm");
+
+      joiningPeerWf.push({
+        runs: [
+          {
+            id: "wf-remote",
+            originAgentId: thread.id,
+            originServerId: "home",
+            name: "build",
+            title: "Remote build",
+            description: "",
+            status: "running",
+            startedAt: "2026-12-14T04:00:00.000Z",
+            completedCalls: 0,
+            totalCalls: 1,
+            cachedCallCount: 0,
+            phases: [{ title: "Build", status: "running" }],
+            calls: [],
+          },
+        ],
+      });
+      flush();
+
+      await vi.waitFor(() => expect(section("Workflows")).not.toBeNull());
+      expect(section("Workflows")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+      expect(section("Background")?.textContent).not.toContain("Remote build");
+      expect(section("Background")?.textContent).toContain("Remote swarm");
+
+      joiningPeerSw.push({
+        runs: [
+          {
+            id: "sw-remote",
+            originAgentId: thread.id,
+            originServerId: "home",
+            name: "Remote swarm",
+            status: "active",
+            startedAt: "2026-12-14T04:00:00.000Z",
+            claims: [],
+            signedOffCount: 0,
+            peers: [
+              {
+                agentId: "p1",
+                name: "opal",
+                provider: "codex",
+                model: "gpt-5.4",
+                status: "active",
+                activity: "working",
+                unreadCount: 0,
               },
-            }}
-          >
-            <ShellContext value={{ bootBarrier: barrier } as unknown as ShellRuntime}>
-              <RightSidebar
-                class=""
-                thread={thread}
-                view={view}
-                activity={activity}
-                sameWorktreeThreads={[]}
-                actions={sidebarActions}
-              />
-            </ShellContext>
-          </PluginFeaturesContext>
-        </HostRuntimeContext>
-      ),
-      host,
-    );
-    dispose = () => {
-      unmount();
-      stopStores();
-    };
-    flush();
+            ],
+          },
+        ],
+      });
+      flush();
 
-    expect(section("Workflows")).toBeNull();
-    expect(section("Background")).toBeNull();
-    expect(barrier.has("right-sidebar-activity")).toBe(false);
-
-    peerWf.push({
-      runs: [
-        {
-          id: "wf-remote",
-          originAgentId: thread.id,
-          originServerId: "home",
-          name: "build",
-          title: "Remote build",
-          description: "",
-          status: "running",
-          startedAt: "2026-12-14T04:00:00.000Z",
-          completedCalls: 0,
-          totalCalls: 1,
-          cachedCallCount: 0,
-          phases: [{ title: "Build", status: "running" }],
-          calls: [],
-        },
-      ],
-    });
-    flush();
-
-    await vi.waitFor(() => expect(section("Workflows")).not.toBeNull());
-    expect(barrier.has("right-sidebar-activity")).toBe(true);
-    expect(section("Workflows")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
-    expect(section("Background")?.textContent).not.toContain("Remote build");
-    expect(section("Background")?.textContent).toContain("Offline swarm");
-
-    setWfHosts([{ serverId: "home", client: homeWf.client }]);
-    flush();
-    await vi.waitFor(() => expect(section("Workflows")).toBeNull());
-    expect(section("Background")?.textContent).toContain("Remote build");
-    expect(section("Background")?.textContent).toContain("Offline swarm");
+      await vi.waitFor(() => expect(section("Swarm")).not.toBeNull());
+      expect(section("Swarm")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+      expect(section("Background")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -99,6 +99,7 @@ export function createSidebarActivity(options: {
     const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
     return createMemo<boolean>((shown) => shown || !pending() || stalled());
   });
+  const ready = () => initialActivity()();
   const prs = createFrozenSection(
     createMemo(() => {
       const id = threadId();
@@ -112,19 +113,18 @@ export function createSidebarActivity(options: {
     () => {
       const id = threadId();
       if (!id) return [];
-      const host = hostIdFromKey(id);
       const wf = options.workflows?.() ?? null;
       const sw = options.swarms?.() ?? null;
       const items = withoutPrWatchWork(activity().bgItems(), prs.live()).filter((item) => {
         const wfRunId = workflowWorkRunId(item);
         if (wfRunId !== null) {
           if (!wf) return false;
-          return !wf.knownIds().has(wfRunId) && !wf.pending(host) && !wf.pending();
+          return ready() && !wf.knownIds().has(wfRunId);
         }
         const swRunId = swarmWorkRunId(item);
         if (swRunId !== null) {
           if (!sw) return false;
-          return !sw.knownIds().has(swRunId) && !sw.pending(host) && !sw.pending();
+          return ready() && !sw.knownIds().has(swRunId);
         }
         return true;
       });
@@ -132,11 +132,11 @@ export function createSidebarActivity(options: {
     },
     (item) => item.id,
     popoverFrozen,
-    () => joinResetKey(resetKey(), activity().bgKnown()),
+    () => joinResetKey(resetKey(), activity().bgKnown(), ready()),
   );
   return {
     siblings,
-    ready: () => initialActivity()(),
+    ready,
     hasSubagentTree,
     activeTreeEntries,
     completedEntries: completed.items,
