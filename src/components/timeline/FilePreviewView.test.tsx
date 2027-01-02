@@ -15,6 +15,7 @@ import {
   setCachedImageDims,
 } from "../../lib/media/mediaCache";
 import { setLocale } from "../../lib/i18n/runtime";
+import { createHighlightWorkerHandler } from "../../lib/timeline/highlightWorkerRuntime";
 import { stubMatchMedia } from "../../test/domStubs";
 import FilePreviewView from "./FilePreviewView";
 
@@ -407,6 +408,119 @@ describe("FilePreviewView CodeView DOM stability", () => {
       expect(sel.toString()).toBe("");
     } finally {
       forgetPreview(previewCacheKey(path, null));
+    }
+  });
+
+  it("offloads large FilePreviewView highlighting to the worker, reuses row DOM slots, and discards stale file results", async () => {
+    const pending: (() => Promise<void>)[] = [];
+    class FakeWorker {
+      private listeners = new Map<string, ((event: MessageEvent<unknown>) => void)[]>();
+      private handler = createHighlightWorkerHandler((response) => {
+        const event = { data: response } as MessageEvent<unknown>;
+        for (const fn of this.listeners.get("message") ?? []) fn(event);
+      });
+
+      postMessage(data: unknown) {
+        pending.push(() => this.handler(data));
+      }
+
+      addEventListener(type: string, fn: (event: MessageEvent<unknown>) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+
+      terminate() {}
+    }
+
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.resetModules();
+    const freshSolid = await import("solid-js");
+    const freshWeb = await import("@solidjs/web");
+    const { default: FreshFilePreviewView } = await import("./FilePreviewView");
+    const freshPreview = await import("../../lib/media/filePreview");
+
+    const pathA = "/Users/me/worker-a.ts";
+    const pathB = "/Users/me/worker-b.ts";
+    const textA = Array.from(
+      { length: 900 },
+      (_, i) => `const alpha_${i + 1}: number = ${i + 1};`,
+    ).join("\n");
+    const textB = Array.from(
+      { length: 900 },
+      (_, i) => `export function beta_${i + 1}(): string { return "${i + 1}"; }`,
+    ).join("\n");
+    freshPreview.cachePreview(freshPreview.previewCacheKey(pathA, null), {
+      text: textA,
+      size: textA.length,
+    });
+    freshPreview.cachePreview(freshPreview.previewCacheKey(pathB, null), {
+      text: textB,
+      size: textB.length,
+    });
+
+    const [target, setTarget] = freshSolid.createSignal<FilePreviewTarget>({
+      path: pathA,
+      line: null,
+      endLine: null,
+      origin: freshPreview.LOCAL_FILE_ORIGIN,
+    });
+    const readFile = vi.fn(() => new Promise<never>(() => {}));
+
+    try {
+      dispose = freshWeb.render(
+        () => (
+          <FreshFilePreviewView
+            target={target()}
+            readFile={readFile}
+            listDirectory={null}
+            connected
+            onOpen={() => {}}
+            onOpenMediaViewer={() => {}}
+            onListing={() => {}}
+          />
+        ),
+        host,
+      );
+
+      const line1Before = host.querySelector<HTMLDivElement>('[data-line="1"]')!;
+      expect(line1Before).not.toBeNull();
+      expect(line1Before.lastElementChild?.textContent).toBe("const alpha_1: number = 1;");
+      expect(line1Before.lastElementChild?.querySelectorAll("span").length).toBe(0);
+
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+
+      setTarget({
+        path: pathB,
+        line: null,
+        endLine: null,
+        origin: freshPreview.LOCAL_FILE_ORIGIN,
+      });
+      freshSolid.flush();
+      expect(host.querySelector('[data-line="1"]')?.lastElementChild?.textContent).toBe(
+        'export function beta_1(): string { return "1"; }',
+      );
+
+      await pending.shift()!();
+      freshSolid.flush();
+      expect(
+        host.querySelector('[data-line="1"]')?.lastElementChild?.querySelectorAll("span").length,
+      ).toBe(0);
+
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      await pending.shift()!();
+      freshSolid.flush();
+
+      const line1After = host.querySelector<HTMLDivElement>('[data-line="1"]')!;
+      expect(line1After).toBe(line1Before);
+      expect(line1After.lastElementChild?.textContent).toBe(
+        'export function beta_1(): string { return "1"; }',
+      );
+      expect(line1After.lastElementChild?.querySelectorAll("span").length).toBeGreaterThan(0);
+    } finally {
+      freshPreview.forgetPreview(freshPreview.previewCacheKey(pathA, null));
+      freshPreview.forgetPreview(freshPreview.previewCacheKey(pathB, null));
+      vi.resetModules();
     }
   });
 });

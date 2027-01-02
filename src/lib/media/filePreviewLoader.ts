@@ -12,7 +12,22 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { isVideoPath, videoMimeType } from "../links";
-import { isLanguageLoaded, loadLanguage, raceGrammar, type Language } from "../timeline/highlight";
+import {
+  isLanguageLoaded,
+  loadLanguage,
+  raceGrammar,
+  tokenize,
+  type CodeToken,
+  type Language,
+} from "../timeline/highlight";
+import {
+  allocateHighlightSlot,
+  canUseHighlightWorker,
+  cancelHighlightJob,
+  scheduleHighlightJob,
+  shouldUseHighlightWorker,
+  WORKER_HIGHLIGHT_MIN_CHARS,
+} from "../timeline/highlightOffload";
 import { computeLineRangeScrollTop, LINE_HEIGHT_PX } from "../timeline/virtualLines";
 import { childNameWithin, sortDirectoryEntries, type DirectoryEntry } from "./directoryPreview";
 import {
@@ -29,6 +44,7 @@ import {
   previewLanguage,
   readCachedPreview,
   reloadOnReconnect,
+  splitTokenLines,
   toLocalFileRef,
   type CachedPreview,
   type PreviewLineRange,
@@ -61,9 +77,7 @@ export interface DirectoryListing {
   count: number;
 }
 
-export function useHighlightLanguage(
-  language: Accessor<Language | null>,
-): Accessor<Language | null> {
+function useHighlightLanguage(language: Accessor<Language | null>): Accessor<Language | null> {
   const loaded = createMemo(() => {
     const lang = language();
     return lang && isLanguageLoaded(lang) ? lang : null;
@@ -75,6 +89,80 @@ export function useHighlightLanguage(
     },
   );
   return loaded;
+}
+
+type WorkerPreviewLines =
+  | { readonly kind: "idle" }
+  | {
+      readonly kind: "ready";
+      readonly language: Language;
+      readonly text: string;
+      readonly lines: CodeToken[][];
+    };
+
+export function useHighlightedPreviewLines(
+  language: Accessor<Language | null>,
+  text: Accessor<string>,
+): Accessor<CodeToken[][]> {
+  const [workerFallback, setWorkerFallback] = createSignal(false);
+  const useWorker = createMemo(
+    () => !workerFallback() && language() !== null && shouldUseHighlightWorker(text()),
+  );
+  const mainLanguage = createMemo(() => (useWorker() ? null : language()));
+  const active = useHighlightLanguage(mainLanguage);
+  const [workerResult, setWorkerResult] = createSignal<WorkerPreviewLines>({ kind: "idle" });
+  let slotId: number | null = null;
+  onCleanup(() => {
+    if (slotId !== null) cancelHighlightJob(slotId);
+  });
+
+  createEffect(
+    () => (useWorker() ? { language: language(), text: text() } : null),
+    (job) => {
+      if (!job?.language) {
+        if (slotId !== null) cancelHighlightJob(slotId);
+        return;
+      }
+      const current = untrack(workerResult);
+      if (
+        current.kind === "ready" &&
+        current.language === job.language &&
+        current.text === job.text
+      ) {
+        return;
+      }
+      slotId ??= allocateHighlightSlot();
+      const targetLang = job.language;
+      const targetText = job.text;
+      const scheduled = scheduleHighlightJob(slotId, targetLang, targetText, "preview", {
+        onLines: (decoded) => {
+          if (untrack(language) !== targetLang || untrack(text) !== targetText) return;
+          if (!decoded) return;
+          setWorkerResult({
+            kind: "ready",
+            language: targetLang,
+            text: targetText,
+            lines: decoded,
+          });
+        },
+        onFallback: () => {
+          setWorkerFallback(true);
+        },
+      });
+      if (!scheduled) setWorkerFallback(true);
+    },
+  );
+
+  return createMemo<CodeToken[][]>(() => {
+    const currentText = text();
+    if (!useWorker()) return splitTokenLines(tokenize(active(), currentText));
+    const currentLang = language();
+    const result = workerResult();
+    if (result.kind === "ready" && result.language === currentLang && result.text === currentText) {
+      return result.lines;
+    }
+    return splitTokenLines([{ kind: null, text: currentText }]);
+  });
 }
 
 interface MeasuredLine {
@@ -467,6 +555,7 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
       const waitForGrammar =
         result.kind === "text" &&
         highlightLanguage(path, result.size) !== null &&
+        !(canUseHighlightWorker() && result.size >= WORKER_HIGHLIGHT_MIN_CHARS) &&
         !(
           canPreviewMarkdown(path, result.size) &&
           (options.mode() ?? defaultFilePreviewMode(target)) === "preview"

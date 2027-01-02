@@ -1,12 +1,25 @@
-import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import { createListReconciler } from "../sameValue";
 import {
-  loadLanguage,
   isLanguageLoaded,
+  loadLanguage,
   tokenize,
   type CodeToken,
   type Language,
 } from "./highlight";
+import {
+  allocateHighlightSlot,
+  cancelHighlightJob,
+  scheduleHighlightJob,
+  shouldUseHighlightWorker,
+} from "./highlightOffload";
 
 interface CodeLineFadeState {
   code: string;
@@ -55,23 +68,28 @@ export const reconcileCodeTokenLines = createListReconciler<CodeToken[]>(
     a.every(({ kind, text }, i) => kind === b[i]?.kind && text === b[i].text),
 );
 
+function appendPlainTail(prev: CodeLinesState, code: string): CodeLinesState | null {
+  if (!prev.code || !code.startsWith(prev.code)) return null;
+  const lastNewline = prev.code.lastIndexOf("\n");
+  if (lastNewline === -1) return null;
+  const complete = prev.code.endsWith("\n") ? prev.lines : prev.lines.slice(0, -1);
+  const tailLines = splitCodeTokenLines([{ kind: null, text: code.slice(lastNewline + 1) }]);
+  return {
+    language: prev.language,
+    code,
+    lines: [...complete, ...tailLines],
+  };
+}
+
 export function computeCodeLines(
   prev: CodeLinesState | undefined,
   language: Language | null,
   code: string,
 ): CodeLinesState {
   if (prev?.language === language && prev.code === code) return prev;
-  if (language === null && prev?.language === null && prev.code && code.startsWith(prev.code)) {
-    const lastNewline = prev.code.lastIndexOf("\n");
-    if (lastNewline !== -1) {
-      const complete = prev.code.endsWith("\n") ? prev.lines : prev.lines.slice(0, -1);
-      const tailLines = splitCodeTokenLines(tokenize(null, code.slice(lastNewline + 1)));
-      return {
-        language,
-        code,
-        lines: [...complete, ...tailLines],
-      };
-    }
+  if (language === null && prev?.language === null) {
+    const appended = appendPlainTail(prev, code);
+    if (appended) return appended;
   }
   const nextLines = splitCodeTokenLines(tokenize(language, code));
   return {
@@ -96,6 +114,15 @@ export function planCodeLineFade(
   };
 }
 
+type WorkerLinesResult =
+  | { readonly kind: "idle" }
+  | {
+      readonly kind: "ready";
+      readonly language: Language;
+      readonly code: string;
+      readonly lines: CodeToken[][];
+    };
+
 interface CodeBlockLinesOptions {
   code: Accessor<string>;
   language: Accessor<Language | null>;
@@ -105,20 +132,91 @@ interface CodeBlockLinesOptions {
 }
 
 export function createCodeBlockLines(options: CodeBlockLinesOptions) {
+  const [workerFallback, setWorkerFallback] = createSignal(false);
+  const useWorker = createMemo(() => {
+    if (workerFallback()) return false;
+    return options.language() !== null && shouldUseHighlightWorker(options.code());
+  });
   const loadedLanguage = createMemo(() => {
     const wanted = options.language();
     return wanted && isLanguageLoaded(wanted) ? wanted : null;
   });
   createEffect(
-    () => (loadedLanguage() ? null : options.language()),
+    () => (useWorker() || loadedLanguage() ? null : options.language()),
     (wanted) => {
       if (wanted) void loadLanguage(wanted);
     },
   );
 
-  const lineState = createMemo<CodeLinesState>((prev) =>
-    computeCodeLines(prev, loadedLanguage(), options.code()),
+  const [workerResult, setWorkerResult] = createSignal<WorkerLinesResult>({ kind: "idle" });
+  let slotId: number | null = null;
+  onCleanup(() => {
+    if (slotId !== null) cancelHighlightJob(slotId);
+  });
+
+  createEffect(
+    () => (useWorker() ? { language: options.language(), code: options.code() } : null),
+    (job) => {
+      if (!job?.language) {
+        if (slotId !== null) cancelHighlightJob(slotId);
+        return;
+      }
+      const current = untrack(workerResult);
+      if (
+        current.kind === "ready" &&
+        current.language === job.language &&
+        current.code === job.code
+      ) {
+        return;
+      }
+      slotId ??= allocateHighlightSlot();
+      const targetLang = job.language;
+      const targetCode = job.code;
+      const scheduled = scheduleHighlightJob(slotId, targetLang, targetCode, "code", {
+        onLines: (decoded) => {
+          if (untrack(options.language) !== targetLang || untrack(options.code) !== targetCode) {
+            return;
+          }
+          if (!decoded) return;
+          setWorkerResult({
+            kind: "ready",
+            language: targetLang,
+            code: targetCode,
+            lines: decoded,
+          });
+        },
+        onFallback: () => {
+          setWorkerFallback(true);
+        },
+      });
+      if (!scheduled) setWorkerFallback(true);
+    },
   );
+
+  const lineState = createMemo<CodeLinesState>((prev) => {
+    const code = options.code();
+    if (!useWorker()) return computeCodeLines(prev, loadedLanguage(), code);
+    const wanted = options.language();
+    const result = workerResult();
+    if (result.kind === "ready" && result.language === wanted && result.code === code) {
+      return {
+        language: wanted,
+        code,
+        lines: prev ? reconcileCodeTokenLines(prev.lines, result.lines) : result.lines,
+      };
+    }
+    if (prev && (prev.language === wanted || prev.language === null)) {
+      if (prev.code === code) return prev;
+      const appended = appendPlainTail(prev, code);
+      if (appended) return appended;
+    }
+    const nextLines = splitCodeTokenLines([{ kind: null, text: code }]);
+    return {
+      language: null,
+      code,
+      lines: prev ? reconcileCodeTokenLines(prev.lines, nextLines) : nextLines,
+    };
+  });
   const lines = createMemo(() => lineState().lines);
   const arrival = options.arrive
     ? (() => {

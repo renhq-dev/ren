@@ -340,9 +340,6 @@
     "src/lib/timeline/daemonTools.ts": {
       "prop:action:literal": 1
     },
-    "src/lib/timeline/highlight.ts": {
-      "literal": 2
-    },
     "src/lib/timeline/knownTools.ts": {
       "literal": 1,
       "prop:action:literal": 5

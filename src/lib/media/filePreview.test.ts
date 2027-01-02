@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { asHostId } from "../daemon/hostRef";
+import { loadLanguage, tokenize } from "../timeline/highlight";
+import { decodeSpansToPreviewLines } from "../timeline/highlightSpans";
+import { createHighlightWorkerHandler } from "../timeline/highlightWorkerRuntime";
 import {
   cachePreview,
   clampLineRange,
@@ -60,6 +63,20 @@ describe("file preview helpers", () => {
       [{ kind: "string", text: 'y"' }],
     ]);
     expect(splitTokenLines([{ kind: null, text: "" }])).toEqual([[]]);
+  });
+
+  it("matches worker span preview decoding against splitTokenLines", async () => {
+    const code = 'const a: number = 1;\n\nconst s = "x\ny";\n';
+    await loadLanguage("typescript");
+    let spans: Uint32Array | null = null;
+    const handle = createHighlightWorkerHandler((response) => {
+      if (response.kind === "spans") spans = new Uint32Array(response.buffer, 0, response.length);
+    });
+    await handle({ id: 1, language: "typescript", code });
+    expect(spans).not.toBeNull();
+    expect(decodeSpansToPreviewLines(code, spans!)).toEqual(
+      splitTokenLines(tokenize("typescript", code)),
+    );
   });
 
   it("clamps the linked range to the file", () => {

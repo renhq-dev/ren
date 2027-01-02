@@ -24,7 +24,6 @@ import {
   previewCacheKey,
   previewWindow,
   sameLineRange,
-  splitTokenLines,
   windowLineNumber,
   type CachedPreview,
   type FilePreviewMode,
@@ -35,7 +34,7 @@ import {
   bindLineRangeScroll,
   captureVisibleLineAnchor,
   createFilePreviewLoader,
-  useHighlightLanguage,
+  useHighlightedPreviewLines,
   type DirectoryListing,
   type FilePreviewLoaderOptions,
   type VisibleLineAnchor,
@@ -62,7 +61,7 @@ import { bindObserver } from "../../lib/interaction/reactive";
 import { formatBytes } from "../../lib/composer/queue";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
-import { tokenize, type CodeToken } from "../../lib/timeline/highlight";
+import type { CodeToken } from "../../lib/timeline/highlight";
 import { fileBaseName, isVideoPath } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import {
@@ -231,9 +230,8 @@ function CodeView(
   },
 ) {
   const highlight = createMemo(() => highlightLanguage(props.target.path, props.size));
-  const active = useHighlightLanguage(highlight);
+  const lines = useHighlightedPreviewLines(highlight, () => props.text);
   const lineCount = createMemo(() => countTextLines(props.text));
-  const lines = createMemo<CodeToken[][]>(() => splitTokenLines(tokenize(active(), props.text)));
   const fileName = createMemo(() => fileBaseName(props.target.path));
   const wrapLabel = createMemo(() =>
     props.wrap ? t("timeline.preview.unwrapLines") : t("timeline.preview.wrapLines"),

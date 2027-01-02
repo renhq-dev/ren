@@ -1,5 +1,5 @@
 import { untrack, flush as flushSync, createRoot, createSignal, mapArray } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   computeCodeLines,
   countCodeLines,
@@ -9,6 +9,8 @@ import {
   splitCodeTokenLines,
 } from "./codeLines";
 import { loadLanguage, normalizeLanguage, tokenize, type CodeToken } from "./highlight";
+import { WORKER_HIGHLIGHT_MIN_CHARS } from "./highlightOffload";
+import { createHighlightWorkerHandler } from "./highlightWorkerRuntime";
 import { must } from "../../test/assert";
 
 describe("codeLines", () => {
@@ -284,5 +286,148 @@ describe("codeLines", () => {
       splitCodeTokenLines(tokenize("typescript", state.code)),
     );
     expect(unchanged).toBe(state.lines);
+  });
+});
+
+describe("codeLines worker offload", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it("offloads large streaming blocks to the worker while preserving highlighted prefixes and coalescing appends", async () => {
+    const pending: (() => Promise<void>)[] = [];
+    const postedRequests: unknown[] = [];
+
+    class FakeWorker {
+      private listeners = new Map<string, ((event: MessageEvent<unknown>) => void)[]>();
+      private handler = createHighlightWorkerHandler((response) => {
+        const event = { data: response } as MessageEvent<unknown>;
+        for (const fn of this.listeners.get("message") ?? []) fn(event);
+      });
+
+      postMessage(data: unknown) {
+        postedRequests.push(data);
+        pending.push(() => this.handler(data));
+      }
+
+      addEventListener(type: string, fn: (event: MessageEvent<unknown>) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+
+      terminate() {}
+    }
+
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.resetModules();
+    const freshSolid = await import("solid-js");
+    const freshCodeLines = await import("./codeLines");
+    const freshHighlight = await import("./highlight");
+
+    const line = "const value_item: number = 1234567890;\n";
+    const repeatCount = Math.ceil((WORKER_HIGHLIGHT_MIN_CHARS + 500) / line.length);
+    const initial = line.repeat(repeatCount);
+
+    const stream = freshSolid.createRoot((dispose) => {
+      const [code, setCode] = freshSolid.createSignal(initial);
+      const state = freshCodeLines.createCodeBlockLines({
+        code,
+        language: () => freshHighlight.normalizeLanguage("ts"),
+        streaming: () => true,
+        hydrating: () => false,
+        arrive: true,
+      });
+      return { state, setCode, dispose };
+    });
+
+    try {
+      expect(stream.state.lines().length).toBe(repeatCount);
+      expect(stream.state.lines()[0]?.every((tok) => tok.kind === null)).toBe(true);
+
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      await pending.shift()!();
+      freshSolid.flush();
+
+      const afterFirst = stream.state.lines();
+      expect(afterFirst[0]?.[0]).toEqual({ kind: "keyword", text: "const" });
+      const firstLineRef = afterFirst[0];
+
+      const chunk2 = initial + "const next_a = 1;\n";
+      const chunk3 = chunk2 + "const next_b = 2;\n";
+      stream.setCode(chunk2);
+      freshSolid.flush();
+      expect(stream.state.lines()[0]).toBe(firstLineRef);
+      expect(stream.state.lines()[repeatCount]).toEqual([
+        { kind: null, text: "const next_a = 1;\n" },
+      ]);
+
+      stream.setCode(chunk3);
+      freshSolid.flush();
+      expect(stream.state.lines()[0]).toBe(firstLineRef);
+      expect(stream.state.lines()).toHaveLength(repeatCount + 2);
+
+      await vi.waitFor(() => expect(pending.length).toBeGreaterThanOrEqual(1));
+      while (pending.length > 0) {
+        await pending.shift()!();
+      }
+      freshSolid.flush();
+
+      await freshHighlight.loadLanguage("typescript");
+      expect(stream.state.lines()).toEqual(
+        freshCodeLines.splitCodeTokenLines(freshHighlight.tokenize("typescript", chunk3)),
+      );
+      expect(stream.state.lines()[0]).toBe(firstLineRef);
+      expect(postedRequests.length).toBeLessThanOrEqual(3);
+    } finally {
+      stream.dispose();
+    }
+  });
+
+  it("falls back transparently to synchronous main-thread highlighting when the worker errors", async () => {
+    const errorListeners: (() => void)[] = [];
+
+    class FailingWorker {
+      postMessage() {}
+
+      addEventListener(type: string, fn: () => void) {
+        if (type === "error") errorListeners.push(fn);
+      }
+
+      terminate() {}
+    }
+
+    vi.stubGlobal("Worker", FailingWorker);
+    vi.resetModules();
+    const freshSolid = await import("solid-js");
+    const freshCodeLines = await import("./codeLines");
+    const freshHighlight = await import("./highlight");
+
+    const line = "let item: number = 7;\n";
+    const largeCode = line.repeat(Math.ceil((WORKER_HIGHLIGHT_MIN_CHARS + 200) / line.length));
+
+    const block = freshSolid.createRoot((dispose) => {
+      const state = freshCodeLines.createCodeBlockLines({
+        code: () => largeCode,
+        language: () => freshHighlight.normalizeLanguage("ts"),
+        streaming: () => false,
+        hydrating: () => false,
+        arrive: false,
+      });
+      return { state, dispose };
+    });
+
+    try {
+      await vi.waitFor(() => expect(errorListeners.length).toBeGreaterThan(0));
+      for (const fn of errorListeners) fn();
+      freshSolid.flush();
+
+      await vi.waitFor(() => {
+        expect(block.state.lines()[0]?.[0]).toEqual({ kind: "keyword", text: "let" });
+      });
+    } finally {
+      block.dispose();
+    }
   });
 });
