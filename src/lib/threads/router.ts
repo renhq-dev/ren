@@ -1,6 +1,11 @@
 import { asRecord } from "@ren/protocol/ren/records";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
-import { isPhoneViewport, isStandaloneApp } from "../platform/media";
+import {
+  isPhoneViewport,
+  isStandaloneApp,
+  PHONE_MEDIA_QUERY,
+  subscribeMediaQuery,
+} from "../platform/media";
 
 interface UrlParts {
   pathname: string;
@@ -202,22 +207,67 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     (done = false) => done || initial()?.id === options.currentThreadId(),
   );
 
+  const establishDesktopBoundary = () => {
+    if (hasBrowserHistory || !usesBrowserPush()) return;
+    const list = untrack(entries);
+    const cur = untrack(index);
+    const current = cur >= 0 ? list[cur] : undefined;
+    if (!current) return;
+    const existingMeta = readRenHistoryState(window.history.state);
+    hasBrowserHistory = true;
+    if (existingMeta && !existingMeta.boundary) {
+      const slotShift = existingMeta.slot - current.slot;
+      const shifted =
+        slotShift === 0 ? list : list.map((entry) => ({ ...entry, slot: entry.slot + slotShift }));
+      browserSlot = existingMeta.slot;
+      setEntries(shifted);
+      const updatedCurrent = shifted[cur];
+      if (updatedCurrent) syncBrowser(updatedCurrent.threadId, "replace", metaFor(updatedCurrent));
+      return;
+    }
+    const boundarySlot = existingMeta?.boundary ? existingMeta.slot : 0;
+    const startSlot = boundarySlot + 1;
+    const slotShift = startSlot - current.slot;
+    const shifted = list.map((entry) => ({ ...entry, slot: entry.slot + slotShift }));
+    browserSlot = startSlot;
+    setEntries(shifted);
+    const updatedCurrent = shifted[cur];
+    if (!updatedCurrent) return;
+    const url = buildThreadUrl(window.location, updatedCurrent.threadId);
+    window.history.replaceState(
+      buildBrowserState(updatedCurrent.threadId, {
+        session: sessionId,
+        entryId: 0,
+        slot: boundarySlot,
+        boundary: true,
+      }),
+      "",
+      url,
+    );
+    window.history.pushState(
+      buildBrowserState(updatedCurrent.threadId, metaFor(updatedCurrent)),
+      "",
+      url,
+    );
+  };
+
   createEffect(initial, (target) => {
     if (!target) return;
     untrack(() => {
       pendingSlots = [];
       const existingMeta = readRenHistoryState(window.history.state);
+      if (existingMeta && !existingMeta.boundary) {
+        hasBrowserHistory = true;
+        const entry0 = createEntry(target.id, existingMeta.slot);
+        browserSlot = existingMeta.slot;
+        setEntries([entry0]);
+        setIndex(0);
+        applyView(target.id, target.route.threadId !== null);
+        syncBrowser(target.id, "replace", metaFor(entry0));
+        return;
+      }
       if (usesBrowserPush()) {
         hasBrowserHistory = true;
-        if (existingMeta && !existingMeta.boundary) {
-          const entry0 = createEntry(target.id, existingMeta.slot);
-          browserSlot = existingMeta.slot;
-          setEntries([entry0]);
-          setIndex(0);
-          applyView(target.id, target.route.threadId !== null);
-          syncBrowser(target.id, "replace", metaFor(entry0));
-          return;
-        }
         const boundarySlot = existingMeta?.boundary ? existingMeta.slot : 0;
         const startSlot = boundarySlot + 1;
         const entry0 = createEntry(target.id, startSlot);
@@ -329,7 +379,7 @@ export function createThreadRouter(options: ThreadRouterOptions) {
 
   const push = (threadId: string | null) => {
     pendingSlots = [];
-    const list = untrack(entries);
+    let list = untrack(entries);
     const cur = untrack(index);
     const canPush = usesBrowserPush();
     if (cur < 0 || cur >= list.length) {
@@ -341,9 +391,9 @@ export function createThreadRouter(options: ThreadRouterOptions) {
       syncBrowser(threadId, "replace", metaFor(current));
       return;
     }
-    if (canPush && !hasBrowserHistory && current) {
-      hasBrowserHistory = true;
-      syncBrowser(current.threadId, "replace", metaFor(current));
+    if (canPush && !hasBrowserHistory) {
+      establishDesktopBoundary();
+      list = untrack(entries);
     }
     const base = list.slice(0, cur + 1);
     const nextSlot = canPush ? browserSlot + 1 : browserSlot;
@@ -475,8 +525,14 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     insertEntryForSlot(list, prevSlot, resolvedId, clearSelection);
   };
 
+  const stopPhoneMedia = subscribeMediaQuery(PHONE_MEDIA_QUERY, (mobile) => {
+    if (!mobile) establishDesktopBoundary();
+  });
   window.addEventListener("popstate", onPopState);
-  onCleanup(() => window.removeEventListener("popstate", onPopState));
+  onCleanup(() => {
+    stopPhoneMedia();
+    window.removeEventListener("popstate", onPopState);
+  });
 
   return {
     settled,

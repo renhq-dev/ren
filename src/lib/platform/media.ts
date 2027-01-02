@@ -95,6 +95,9 @@ export function subscribeMediaQuery(
   const mq = queryMedia(query);
   const listener = () => onChange(mq.matches);
   if (options?.immediate) onChange(mq.matches);
+  if (typeof mq.addEventListener !== "function") return () => {};
   mq.addEventListener("change", listener);
-  return () => mq.removeEventListener("change", listener);
+  return () => {
+    if (typeof mq.removeEventListener === "function") mq.removeEventListener("change", listener);
+  };
 }

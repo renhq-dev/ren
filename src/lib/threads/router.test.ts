@@ -23,6 +23,7 @@ function fakeWindow(
   const writes: string[] = [];
   const goDeltas: number[] = [];
   const media = options?.media ? new Map(Object.entries(options.media)) : null;
+  const mediaListeners = new Map<string, Set<() => void>>();
   const stepTo = (delta: number) => {
     index += delta;
     for (const fn of listeners) fn();
@@ -58,8 +59,14 @@ function fakeWindow(
             get matches() {
               return media.get(query) ?? false;
             },
-            addEventListener: () => {},
-            removeEventListener: () => {},
+            addEventListener: (_t: string, fn: () => void) => {
+              const set = mediaListeners.get(query) ?? new Set<() => void>();
+              set.add(fn);
+              mediaListeners.set(query, set);
+            },
+            removeEventListener: (_t: string, fn: () => void) => {
+              mediaListeners.get(query)?.delete(fn);
+            },
           }),
         }
       : {}),
@@ -68,6 +75,7 @@ function fakeWindow(
     removeEventListener: (_t: string, fn: () => void) => listeners.delete(fn),
     setMedia(query: string, matches: boolean) {
       media?.set(query, matches);
+      for (const fn of mediaListeners.get(query) ?? []) fn();
     },
     go: stepTo,
     goDeltas: () => goDeltas.splice(0),
@@ -549,6 +557,117 @@ describe("router contract", () => {
     expect(ctx.router.goForward()).toBe(true);
     flush();
     expect(ctx.selectedId()).toBe("a2");
+    ctx.dispose();
+  });
+
+  it("rebinds existing desktop slot on reload at phone width without reversing history or growing browser stack", () => {
+    const win = fakeWindow([{ url: "/?thread=a1" }], {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+    });
+    vi.stubGlobal("window", win);
+
+    const mountSession = (savedId: string | null) =>
+      createRoot((dispose) => {
+        const [selectedId, setSelectedId] = createSignal(savedId);
+        const [newThreadOpen, setDraftOpen] = createSignal(false);
+        const showThread = vi.fn((id: string) => {
+          setDraftOpen(false);
+          setSelectedId(id);
+        });
+        const showDraft = vi.fn((opts?: { clearSelection?: boolean }) => {
+          if (opts?.clearSelection) setSelectedId(null);
+          setDraftOpen(true);
+        });
+        const router = createThreadRouter({
+          ready: () => true,
+          currentThreadId: () => (newThreadOpen() ? null : selectedId()),
+          isSelectable: (id) => ["a1", "a2", "a3"].includes(id),
+          fallbackId: () => selectedId(),
+          showThread,
+          showDraft,
+        });
+        return {
+          router,
+          selectedId,
+          open: (id: string) => {
+            router.push(id);
+            showThread(id);
+          },
+          dispose,
+        };
+      });
+
+    const first = mountSession("a1");
+    flush();
+    first.open("a2");
+    flush();
+    first.dispose();
+
+    win.setMedia(PHONE_MEDIA_QUERY, true);
+    const entriesBeforeReload = win.entries().length;
+    const reloaded = mountSession("a2");
+    flush();
+    expect(win.entries()).toHaveLength(entriesBeforeReload);
+
+    reloaded.open("a3");
+    flush();
+    expect(win.entries()).toHaveLength(entriesBeforeReload);
+
+    win.setMedia(PHONE_MEDIA_QUERY, false);
+    flush();
+    win.go(-1);
+    flush();
+    expect(reloaded.selectedId()).toBe("a1");
+    expect(reloaded.router.canGoBack()).toBe(false);
+    expect(reloaded.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+    expect(reloaded.router.goForward()).toBe(true);
+    flush();
+    expect(reloaded.selectedId()).toBe("a2");
+    expect(reloaded.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(reloaded.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+    reloaded.dispose();
+  });
+
+  it("establishes the desktop entry-0 boundary when a narrow tab widens to desktop while retaining narrow entries", () => {
+    const ctx = setup([{ url: "/external-origin" }, { url: "/?thread=a1" }], "a1", {
+      media: { [PHONE_MEDIA_QUERY]: true },
+      navigator: { standalone: false },
+    });
+    ctx.boot();
+    flush();
+    expect(ctx.win.entries()).toHaveLength(2);
+
+    ctx.open("a3");
+    flush();
+    expect(ctx.win.entries()).toHaveLength(2);
+
+    ctx.win.setMedia(PHONE_MEDIA_QUERY, false);
+    flush();
+    ctx.open("a2");
+    flush();
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a3");
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.router.canGoBack()).toBe(false);
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+
+    ctx.win.goDeltas();
+    ctx.win.go(-1);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.win.location.search).toBe("?thread=a1");
+    expect(ctx.win.goDeltas()).toEqual([1]);
+    expect(ctx.router.canGoBack()).toBe(false);
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
     ctx.dispose();
   });
 
