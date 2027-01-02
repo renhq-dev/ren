@@ -8,6 +8,7 @@ import {
   type CheckoutBaseBranch,
 } from "./worktree-base-ref.js";
 import { resolve, dirname, basename } from "path";
+import { readSlice } from "@ren/plugin/internal/file-io";
 import pLimit from "p-limit";
 import {
   open as openFile,
@@ -401,7 +402,7 @@ export async function listBranchSuggestions(
 
   const ordered = sortBranchSuggestions(filteredNames, branchMeta, query).slice(0, limit);
   const suggestions: BranchSuggestion[] = new Array(ordered.length);
-  const fallbackTasks: Array<Promise<void>> = [];
+  const fallbackEntries: Array<{ name: string; suggestion: BranchSuggestion }> = [];
 
   for (let i = 0; i < ordered.length; i += 1) {
     const name = ordered[i]!;
@@ -429,29 +430,31 @@ export async function listBranchSuggestions(
       continue;
     }
 
-    fallbackTasks.push(
-      runGitCommand(
-        [
-          "rev-list",
-          "--left-right",
-          "--count",
-          `refs/heads/${name}...refs/remotes/origin/${name}`,
-        ],
-        { cwd, envOverlay: READ_ONLY_GIT_ENV },
-      )
-        .then(({ stdout }) => {
-          const [localAhead, localBehind] = stdout.trim().split(/\s+/).map(Number);
-          if (Number.isFinite(localAhead) && Number.isFinite(localBehind)) {
-            suggestion.localAhead = localAhead;
-            suggestion.localBehind = localBehind;
-          }
-        })
-        .catch(() => undefined),
-    );
+    fallbackEntries.push({ name, suggestion });
   }
 
-  if (fallbackTasks.length > 0) {
-    await Promise.all(fallbackTasks);
+  if (fallbackEntries.length > 0) {
+    const revListLimit = pLimit(8);
+    await revListLimit.map(fallbackEntries, async ({ name, suggestion }) => {
+      try {
+        const { stdout } = await runGitCommand(
+          [
+            "rev-list",
+            "--left-right",
+            "--count",
+            `refs/heads/${name}...refs/remotes/origin/${name}`,
+          ],
+          { cwd, envOverlay: READ_ONLY_GIT_ENV },
+        );
+        const [localAhead, localBehind] = stdout.trim().split(/\s+/).map(Number);
+        if (Number.isFinite(localAhead) && Number.isFinite(localBehind)) {
+          suggestion.localAhead = localAhead;
+          suggestion.localBehind = localBehind;
+        }
+      } catch {
+        return;
+      }
+    });
   }
   return suggestions;
 }
@@ -2167,9 +2170,8 @@ export function countBufferLines(buffer: Buffer): number {
 export async function isLikelyBinaryFile(absolutePath: string): Promise<boolean> {
   const handle = await openFile(absolutePath, "r");
   try {
-    const buffer = Buffer.allocUnsafe(UNTRACKED_BINARY_SNIFF_BYTES);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return isLikelyBinaryBuffer(buffer, bytesRead);
+    const slice = await readSlice(handle, 0, UNTRACKED_BINARY_SNIFF_BYTES);
+    return isLikelyBinaryBuffer(slice, slice.length);
   } finally {
     await handle.close();
   }
@@ -2649,31 +2651,87 @@ export interface CheckoutShortstat {
   deletions: number;
 }
 
-function parseCheckoutShortstat(text: string): CheckoutShortstat | null {
+export function parseShortstatCounts(text: string): CheckoutShortstat {
   const trimmed = text.trim();
   if (!trimmed) {
-    return null;
+    return { additions: 0, deletions: 0 };
   }
 
-  let additions = 0;
-  let deletions = 0;
   const addMatch = trimmed.match(/(\d+)\s+insertion/);
-  if (addMatch) {
-    additions = Number.parseInt(addMatch[1], 10);
-  }
   const delMatch = trimmed.match(/(\d+)\s+deletion/);
-  if (delMatch) {
-    deletions = Number.parseInt(delMatch[1], 10);
-  }
+  return {
+    additions: addMatch ? Number.parseInt(addMatch[1]!, 10) : 0,
+    deletions: delMatch ? Number.parseInt(delMatch[1]!, 10) : 0,
+  };
+}
 
-  if (additions === 0 && deletions === 0) {
+function parseCheckoutShortstat(text: string): CheckoutShortstat | null {
+  const counts = parseShortstatCounts(text);
+  if (counts.additions === 0 && counts.deletions === 0) {
     return null;
   }
+  return counts;
+}
 
-  return { additions, deletions };
+export async function computeTrackedWorktreeShortstat(
+  cwd: string,
+  context?: CheckoutContext,
+): Promise<CheckoutShortstat> {
+  const runGit = getRunGitCommand(context);
+  try {
+    const { stdout } = await runGit(["diff", "--shortstat", "HEAD"], {
+      cwd,
+      envOverlay: READ_ONLY_GIT_ENV,
+    });
+    return parseShortstatCounts(stdout);
+  } catch {
+    const [staged, unstaged] = await Promise.all([
+      runGit(["diff", "--cached", "--shortstat"], {
+        cwd,
+        envOverlay: READ_ONLY_GIT_ENV,
+      }).catch(() => ({ stdout: "" })),
+      runGit(["diff", "--shortstat"], {
+        cwd,
+        envOverlay: READ_ONLY_GIT_ENV,
+      }).catch(() => ({ stdout: "" })),
+    ]);
+    const a = parseShortstatCounts(staged.stdout);
+    const b = parseShortstatCounts(unstaged.stdout);
+    return {
+      additions: a.additions + b.additions,
+      deletions: a.deletions + b.deletions,
+    };
+  }
 }
 
 const UNTRACKED_SHORTSTAT_MAX_FILES = 500;
+
+export async function countUntrackedFileLines(
+  cwd: string,
+  files: readonly string[],
+  options?: { maxFiles?: number; maxFileBytes?: number },
+): Promise<number> {
+  const maxFiles = options?.maxFiles ?? UNTRACKED_SHORTSTAT_MAX_FILES;
+  const maxFileBytes = options?.maxFileBytes ?? PER_FILE_DIFF_MAX_BYTES;
+  const limit = pLimit(16);
+  const counts = await limit.map(files.slice(0, maxFiles), async (file) => {
+    const absolutePath = resolve(cwd, file);
+    try {
+      const metadata = await statFile(absolutePath);
+      if (!metadata.isFile() || metadata.size === 0 || metadata.size > maxFileBytes) {
+        return 0;
+      }
+      const buffer = await readFile(absolutePath);
+      if (buffer.length === 0 || isLikelyBinaryBuffer(buffer)) return 0;
+      return countBufferLines(buffer);
+    } catch {
+      return 0;
+    }
+  });
+  let additions = 0;
+  for (const count of counts) additions += count;
+  return additions;
+}
 
 async function countUntrackedAdditions(
   cwd: string,
@@ -2689,24 +2747,7 @@ async function countUntrackedAdditions(
       },
     );
     const files = stdout.split("\0").filter(Boolean);
-
-    const limit = pLimit(16);
-    const counts = await limit.map(files.slice(0, UNTRACKED_SHORTSTAT_MAX_FILES), async (file) => {
-      const absolutePath = resolve(cwd, file);
-      try {
-        const metadata = await statFile(absolutePath);
-        if (!metadata.isFile() || metadata.size === 0 || metadata.size > PER_FILE_DIFF_MAX_BYTES) {
-          return 0;
-        }
-        const buffer = await readFile(absolutePath);
-        if (buffer.length === 0 || isLikelyBinaryBuffer(buffer)) return 0;
-        return countBufferLines(buffer);
-      } catch {
-        return 0;
-      }
-    });
-    let additions = 0;
-    for (const count of counts) additions += count;
+    const additions = await countUntrackedFileLines(cwd, files);
     return { additions, complete: true };
   } catch (error) {
     if (throwOnGitError) {

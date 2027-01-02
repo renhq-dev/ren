@@ -1,4 +1,5 @@
 import { setImmediate } from "node:timers/promises";
+import { readExact } from "@ren/plugin/internal/file-io";
 import { readFileStamp } from "../../../../utils/file-stamp.js";
 import {
   ClaudeMainSessionRuns,
@@ -8516,7 +8517,7 @@ async function readLastClaudeCustomTitle(filePath: string): Promise<string | nul
     const buffer = Buffer.allocUnsafe(Math.min(CLAUDE_TITLE_SCAN_CHUNK_BYTES, end));
     while (end > 0) {
       const length = Math.min(buffer.length, end);
-      const { bytesRead } = await handle.read(buffer, 0, length, end - length);
+      const bytesRead = await readExact(handle, buffer, 0, length, end - length);
       const chunk = buffer.subarray(0, bytesRead);
       let recordEnd = chunk.length;
       for (

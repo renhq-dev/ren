@@ -1,4 +1,4 @@
-import { open } from "node:fs/promises";
+import { JsonlTailReader } from "@ren/plugin/internal/jsonl-tail-reader";
 import { limitAgentTimelineItemContent } from "../../../agent-timeline-content.js";
 import type { ProviderSubagentInputEvent } from "../../../provider-subagents/store.js";
 import { PiHistoryMapper } from "../history-mapper.js";
@@ -117,61 +117,45 @@ async function mapChildLine(
 
 /** Incrementally reads one append-only child transcript. A partial JSONL row is held until newline. */
 export class PiChildSessionFollower {
-  private offset = 0;
-  private pending = Buffer.alloc(0);
+  private readonly reader: JsonlTailReader;
   private readonly mapper = new PiHistoryMapper("pi");
   private items = 0;
   private lastModel: string | null = null;
-  private readonly maxBytes: number;
 
   constructor(
     private readonly id: string,
-    private readonly file: string,
+    file: string,
     maxBytes = MAX_BYTES,
   ) {
-    this.maxBytes = Math.min(maxBytes, MAX_BYTES);
+    const boundedBytes = Math.min(maxBytes, MAX_BYTES);
+    this.reader = new JsonlTailReader(file, {
+      maxFileBytes: boundedBytes,
+      maxLineBytes: boundedBytes,
+      resetOnTruncate: false,
+    });
   }
 
   async readNew(): Promise<ProviderSubagentInputEvent[]> {
-    if (this.offset >= this.maxBytes || this.items >= MAX_ITEMS) return [];
-    try {
-      const handle = await open(this.file, "r");
-      try {
-        const size = Math.min((await handle.stat()).size, this.maxBytes) - this.offset;
-        if (size <= 0) return [];
-        const buffer = Buffer.alloc(size);
-        const { bytesRead } = await handle.read(buffer, 0, size, this.offset);
-        this.offset += bytesRead;
-        const data = Buffer.concat([this.pending, buffer.subarray(0, bytesRead)]);
-        const lastNewline = data.lastIndexOf(10);
-        if (lastNewline < 0) {
-          this.pending = data;
-          return [];
-        }
-        this.pending = data.subarray(lastNewline + 1);
-        const events: ProviderSubagentInputEvent[] = [];
-        for (const line of data.subarray(0, lastNewline).toString("utf8").split("\n")) {
-          if (this.items >= MAX_ITEMS) break;
-          const mapped = await mapChildLine(this.mapper, this.id, line);
-          if (mapped.model && mapped.model !== this.lastModel) {
-            this.lastModel = mapped.model;
-            events.push({
-              type: "upsert",
-              id: this.id,
-              model: mapped.model,
-              ...(mapped.timestamp ? { timestamp: mapped.timestamp } : {}),
-            });
-          }
-          const timeline = mapped.timeline.slice(0, MAX_ITEMS - this.items);
-          this.items += timeline.length;
-          events.push(...timeline);
-        }
-        return events;
-      } finally {
-        await handle.close();
+    if (this.items >= MAX_ITEMS) return [];
+    const lines = await this.reader.readNewLines();
+    if (lines.length === 0) return [];
+    const events: ProviderSubagentInputEvent[] = [];
+    for (const line of lines) {
+      if (this.items >= MAX_ITEMS) break;
+      const mapped = await mapChildLine(this.mapper, this.id, line);
+      if (mapped.model && mapped.model !== this.lastModel) {
+        this.lastModel = mapped.model;
+        events.push({
+          type: "upsert",
+          id: this.id,
+          model: mapped.model,
+          ...(mapped.timestamp ? { timestamp: mapped.timestamp } : {}),
+        });
       }
-    } catch {
-      return [];
+      const timeline = mapped.timeline.slice(0, MAX_ITEMS - this.items);
+      this.items += timeline.length;
+      events.push(...timeline);
     }
+    return events;
   }
 }

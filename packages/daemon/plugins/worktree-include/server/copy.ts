@@ -18,11 +18,17 @@ export type CopyResult =
 // `safe.bareRepository=explicit` stops git from adopting a directory that only
 // looks like a bare repository.
 const GIT_CONFIG_ARGS = ["-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit"];
+const GIT_TIMEOUT_MS = 30_000;
 
 async function git(cwd: string, args: string[], input?: string): Promise<string> {
-  const child = exec("git", [...GIT_CONFIG_ARGS, ...args], { cwd, maxBuffer: 64 * 1024 * 1024 });
+  const child = exec("git", [...GIT_CONFIG_ARGS, ...args], {
+    cwd,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: GIT_TIMEOUT_MS,
+    windowsHide: true,
+  });
   if (input !== undefined) {
-    // Git can exit before it reads all of its input. Its exit code reports the failure.
     child.child.stdin?.on("error", () => {});
     child.child.stdin?.end(input);
   }
@@ -204,14 +210,16 @@ async function findIncludedFiles(source: string): Promise<string[]> {
   );
   if (ignored.length === 0) return [];
 
-  const ignoreCase = await sourceIgnoresCase(source);
-  const patterns = parsePatterns(await readFile(join(source, INCLUDE_FILE), "utf8"));
+  const ignoredDirectories = ignored.filter(isDirectory);
+  const [ignoreCase, includeContents, directories] = await Promise.all([
+    sourceIgnoresCase(source),
+    readFile(join(source, INCLUDE_FILE), "utf8"),
+    ignoredDirectories.length > 0 ? checkIgnore(source, [], ignoredDirectories) : Promise.resolve([]),
+  ]);
+  const patterns = parsePatterns(includeContents);
   const matched = new Set(await matchIncludePatterns(source, ignored, ignoreCase));
   const files = ignored.filter((entry) => !isDirectory(entry) && matched.has(entry));
   const searched = new Set<string>();
-  // Git also lists an untracked folder that holds ignored entries, which are listed on
-  // their own, so only folders Git ignores as a whole are searched.
-  const directories = await checkIgnore(source, [], ignored.filter(isDirectory));
   for (const directory of directories) {
     if (matched.has(directory)) {
       searched.add(directory);

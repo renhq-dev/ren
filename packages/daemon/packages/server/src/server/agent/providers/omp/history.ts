@@ -1,6 +1,7 @@
 import { open, type FileHandle } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";
 import { basename, extname, join } from "node:path";
+import { readExact } from "@ren/plugin/internal/file-io";
 import type {
   AgentMetric,
   AgentProvider,
@@ -407,6 +408,11 @@ interface OmpEntryLocation {
 
 // Yield after each bounded IO chunk, including chunks containing only tiny or invalid records.
 // Keep bytes until a complete line so multi-byte UTF-8 characters survive chunk boundaries.
+function assembleOmpLine(fragments: readonly Buffer[], tail: Buffer, totalLength: number): Buffer {
+  if (fragments.length === 0) return tail;
+  return Buffer.concat([...fragments, tail], totalLength);
+}
+
 async function* readOmpLines(
   file: FileHandle,
   size: number,
@@ -414,28 +420,43 @@ async function* readOmpLines(
   line: Buffer;
   offset: number;
 }> {
+  if (size <= 0) return;
   const chunkSize = 64 * 1024;
+  const chunk = Buffer.allocUnsafe(Math.min(chunkSize, size));
   let fragments: Buffer[] = [];
+  let fragmentBytes = 0;
   let lineOffset = 0;
   for (let position = 0; position < size; ) {
-    const chunk = Buffer.allocUnsafe(Math.min(chunkSize, size - position));
-    const { bytesRead } = await file.read(chunk, 0, chunk.length, position);
-    if (!bytesRead) break;
+    const toRead = Math.min(chunk.length, size - position);
+    const bytesRead = await readExact(file, chunk, 0, toRead, position);
+    if (bytesRead === 0) break;
     let start = 0;
-    for (let index = 0; index < bytesRead; index++) {
-      if (chunk[index] !== 10) continue;
-      const tail = chunk.subarray(start, index);
-      const line = fragments.length ? Buffer.concat([...fragments, tail]) : tail;
-      yield { line, offset: lineOffset };
+    let newline: number;
+    while ((newline = chunk.indexOf(10, start)) !== -1 && newline < bytesRead) {
+      const tail = chunk.subarray(start, newline);
+      yield {
+        line: assembleOmpLine(fragments, tail, fragmentBytes + tail.length),
+        offset: lineOffset,
+      };
       fragments = [];
-      start = index + 1;
+      fragmentBytes = 0;
+      start = newline + 1;
       lineOffset = position + start;
     }
-    if (start < bytesRead) fragments.push(chunk.subarray(start, bytesRead));
+    if (start < bytesRead) {
+      const remainder = Buffer.from(chunk.subarray(start, bytesRead));
+      fragments.push(remainder);
+      fragmentBytes += remainder.length;
+    }
     position += bytesRead;
     await setImmediate();
   }
-  if (fragments.length) yield { line: Buffer.concat(fragments), offset: lineOffset };
+  if (fragments.length) {
+    yield {
+      line: fragments.length === 1 ? fragments[0]! : Buffer.concat(fragments, fragmentBytes),
+      offset: lineOffset,
+    };
+  }
 }
 
 function parseOmpEntry(line: Buffer): OmpSessionEntry | null {

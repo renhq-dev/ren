@@ -1,6 +1,7 @@
 import { open, statfs } from "node:fs/promises";
 import { cpus, freemem, loadavg, platform, release, totalmem, type } from "node:os";
 import path from "node:path";
+import { readSlice, type PositionalFileHandle } from "@ren/plugin/internal/file-io";
 
 import type pino from "pino";
 
@@ -433,20 +434,27 @@ async function safeLogTailSection(options: DaemonDiagnosticsOptions): Promise<st
   }
 }
 
+export async function tailFileHandle(
+  handle: PositionalFileHandle & { stat(): Promise<{ size: number }> },
+  lines: number,
+  maxBytes: number,
+): Promise<string> {
+  const stats = await handle.stat();
+  const length = Math.min(stats.size, maxBytes);
+  const buffer = await readSlice(handle, stats.size - length, length);
+  return buffer
+    .toString("utf8")
+    .split("\n")
+    .filter(Boolean)
+    .slice(-lines)
+    .map((line) => `  ${line}`)
+    .join("\n");
+}
+
 async function tailFile(filePath: string, lines: number, maxBytes: number): Promise<string> {
   const handle = await open(filePath, "r");
   try {
-    const stats = await handle.stat();
-    const length = Math.min(stats.size, maxBytes);
-    const buffer = Buffer.alloc(length);
-    await handle.read(buffer, 0, length, stats.size - length);
-    return buffer
-      .toString("utf8")
-      .split("\n")
-      .filter(Boolean)
-      .slice(-lines)
-      .map((line) => `  ${line}`)
-      .join("\n");
+    return await tailFileHandle(handle, lines, maxBytes);
   } finally {
     await handle.close();
   }

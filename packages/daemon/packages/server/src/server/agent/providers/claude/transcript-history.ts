@@ -3,6 +3,7 @@ import { assignTaskNotificationReplayIds } from "./task-notification-tool-call.j
 import fs, { type FileHandle } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";
 import path from "node:path";
+import { readExact } from "@ren/plugin/internal/file-io";
 import { normalizeProviderReplayTimestamp } from "../../provider-history-timestamps.js";
 import {
   parseClaudeSubagentMeta,
@@ -50,7 +51,7 @@ async function* locatedRecords(
   let oversized = false;
   const buffer = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, remaining));
   while (remaining > 0) {
-    const { bytesRead: count } = await fd.read(buffer, 0, Math.min(buffer.length, remaining), null);
+    const count = await readExact(fd, buffer, 0, Math.min(buffer.length, remaining), null);
     if (count === 0) break;
     remaining -= count;
     let sliceStartedAt = performance.now();
@@ -159,12 +160,9 @@ async function readRecordWindow(
   buffer: Buffer,
   location: RecordLocation,
 ): Promise<Buffer> {
-  let read = 0;
-  while (read < location.length) {
-    const { bytesRead } = await fd.read(buffer, read, buffer.length - read, location.offset + read);
-    if (bytesRead === 0)
-      throw new Error(`Claude transcript was truncated during replay: ${location.file}`);
-    read += bytesRead;
+  const read = await readExact(fd, buffer, 0, buffer.length, location.offset);
+  if (read < location.length) {
+    throw new Error(`Claude transcript was truncated during replay: ${location.file}`);
   }
   return buffer.subarray(0, read);
 }

@@ -1,18 +1,18 @@
-import { access, readFile, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { access } from "node:fs/promises";
+import { join } from "node:path";
+import pLimit from "p-limit";
 
 import type { WorkspaceArchiveWarning } from "@ren/protocol/messages";
 
-import { runGitCommand } from "../../../utils/run-git-command.js";
+import {
+  computeTrackedWorktreeShortstat,
+  countUntrackedFileLines,
+} from "../../../utils/checkout-git.js";
 import { readWorktreeRisks } from "../../../utils/worktree.js";
-
-const READ_ONLY_GIT_ENV = {
-  GIT_OPTIONAL_LOCKS: "0",
-  LC_ALL: "C",
-};
 
 const MAX_UNTRACKED_FILES_TO_COUNT = 500;
 const MAX_UNTRACKED_FILE_BYTES = 512 * 1024;
+const UNCOMMITTED_CHECKOUT_CONCURRENCY = 8;
 
 async function pathExists(targetPath: string): Promise<boolean> {
   try {
@@ -56,78 +56,6 @@ function parsePorcelainZStatus(stdout: string): ParsedPorcelainStatus {
   return { files, untrackedFiles };
 }
 
-function parseShortstat(text: string): { additions: number; deletions: number } {
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return { additions: 0, deletions: 0 };
-  }
-  const addMatch = trimmed.match(/(\d+)\s+insertion/);
-  const delMatch = trimmed.match(/(\d+)\s+deletion/);
-  return {
-    additions: addMatch ? Number.parseInt(addMatch[1]!, 10) : 0,
-    deletions: delMatch ? Number.parseInt(delMatch[1]!, 10) : 0,
-  };
-}
-
-async function countUntrackedLines(
-  worktreePath: string,
-  untrackedFiles: readonly string[],
-): Promise<number> {
-  let additions = 0;
-  for (const relativePath of untrackedFiles.slice(0, MAX_UNTRACKED_FILES_TO_COUNT)) {
-    const absolutePath = resolve(worktreePath, relativePath);
-    try {
-      const metadata = await stat(absolutePath);
-      if (!metadata.isFile() || metadata.size === 0 || metadata.size > MAX_UNTRACKED_FILE_BYTES) {
-        continue;
-      }
-      const buffer = await readFile(absolutePath);
-      if (buffer.includes(0)) {
-        continue;
-      }
-      const normalized = buffer.toString("utf-8").replace(/\r\n/g, "\n");
-      if (normalized.length === 0) {
-        continue;
-      }
-      const lineCount = normalized.split("\n").length;
-      additions += normalized.endsWith("\n") ? lineCount - 1 : lineCount;
-    } catch {
-      // Skip unreadable or vanished files; the file is still counted in `files`.
-    }
-  }
-  return additions;
-}
-
-async function computeTrackedShortstat(
-  worktreePath: string,
-): Promise<{ additions: number; deletions: number }> {
-  try {
-    const { stdout } = await runGitCommand(["diff", "--shortstat", "HEAD"], {
-      cwd: worktreePath,
-      envOverlay: READ_ONLY_GIT_ENV,
-    });
-    return parseShortstat(stdout);
-  } catch {
-    // Unborn HEAD or missing revision: sum staged and unstaged diffs best-effort.
-    const [staged, unstaged] = await Promise.all([
-      runGitCommand(["diff", "--cached", "--shortstat"], {
-        cwd: worktreePath,
-        envOverlay: READ_ONLY_GIT_ENV,
-      }).catch(() => ({ stdout: "" })),
-      runGitCommand(["diff", "--shortstat"], {
-        cwd: worktreePath,
-        envOverlay: READ_ONLY_GIT_ENV,
-      }).catch(() => ({ stdout: "" })),
-    ]);
-    const a = parseShortstat(staged.stdout);
-    const b = parseShortstat(unstaged.stdout);
-    return {
-      additions: a.additions + b.additions,
-      deletions: a.deletions + b.deletions,
-    };
-  }
-}
-
 async function countUncommittedChanges({
   checkoutPath,
   status,
@@ -140,8 +68,11 @@ async function countUncommittedChanges({
     return { files, additions: 0, deletions: 0 };
   }
   const [tracked, untrackedAdditions] = await Promise.all([
-    computeTrackedShortstat(checkoutPath),
-    countUntrackedLines(checkoutPath, untrackedFiles),
+    computeTrackedWorktreeShortstat(checkoutPath),
+    countUntrackedFileLines(checkoutPath, untrackedFiles, {
+      maxFiles: MAX_UNTRACKED_FILES_TO_COUNT,
+      maxFileBytes: MAX_UNTRACKED_FILE_BYTES,
+    }),
   ]);
   return {
     files,
@@ -168,7 +99,7 @@ export async function inspectWorktreeUncommittedChanges(
     includeNestedWorktrees: true,
   })
     .then(async ({ statuses, unpushedSubmoduleCommits }) => ({
-      changes: await Promise.all(statuses.map(countUncommittedChanges)),
+      changes: await pLimit(UNCOMMITTED_CHECKOUT_CONCURRENCY).map(statuses, countUncommittedChanges),
       submoduleCommits: unpushedSubmoduleCommits,
     }))
     .catch(() => {

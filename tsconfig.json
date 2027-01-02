@@ -34,6 +34,7 @@
     "src/test/contracts/terminology.test.ts",
     "src/test/contracts/docsBudget.test.ts",
     "src/test/contracts/lib/**/*.ts",
+    "src/test/contracts/daemonIoInvariants.test.ts",
     "src/test/contracts/designSystemRatchets.test.ts",
     "src/test/contracts/edgeAndConfigParity.test.ts",
     "src/test/contracts/moduleGraph.test.ts",

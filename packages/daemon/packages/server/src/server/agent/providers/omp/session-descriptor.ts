@@ -3,6 +3,7 @@ import { open, readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { existsSync } from "node:fs";
+import { readSlice } from "@ren/plugin/internal/file-io";
 
 import type {
   ImportableProviderSession,
@@ -374,10 +375,9 @@ async function readHeadChunk(filePath: string): Promise<string | null> {
   const handle = await open(filePath, "r").catch(() => null);
   if (!handle) return null;
   try {
-    const buffer = Buffer.alloc(HEAD_BYTES);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead <= 0) return null;
-    return buffer.subarray(0, bytesRead).toString("utf8");
+    const slice = await readSlice(handle, 0, HEAD_BYTES);
+    if (slice.length === 0) return null;
+    return slice.toString("utf8");
   } finally {
     await handle.close().catch(() => undefined);
   }
@@ -431,14 +431,13 @@ function parseSessionHeadFromChunk(chunk: string): OmpSessionHead {
 }
 
 async function readTail(filePath: string): Promise<string> {
-  const fileStats = await stat(filePath);
-  const start = Math.max(0, fileStats.size - TAIL_BYTES);
-  const length = fileStats.size - start;
   const handle = await open(filePath, "r");
   try {
-    const buffer = Buffer.alloc(length);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
-    return buffer.subarray(0, bytesRead).toString("utf8");
+    const fileStats = await handle.stat();
+    const start = Math.max(0, fileStats.size - TAIL_BYTES);
+    const length = fileStats.size - start;
+    const slice = await readSlice(handle, start, length);
+    return slice.toString("utf8");
   } finally {
     await handle.close().catch(() => undefined);
   }

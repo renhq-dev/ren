@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { lstat, open, realpath, rm } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import { readExact } from "@ren/plugin/internal/file-io";
 import { getErrorMessage } from "@ren/protocol/error-utils";
 import type { UploadedFileAttachment } from "@ren/protocol/messages";
 import { z } from "zod";
@@ -32,12 +33,7 @@ async function readFileBytes(path: string, size: number): Promise<Buffer> {
     const stats = await handle.stat();
     if (!stats.isFile() || stats.size !== size) throw new Error("file changed before reading");
     const bytes = Buffer.allocUnsafe(size + 1);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset);
-      if (!bytesRead) break;
-      offset += bytesRead;
-    }
+    const offset = await readExact(handle, bytes, 0, bytes.length, null);
     if (offset !== size) throw new Error("file size changed while reading");
     return bytes.subarray(0, offset);
   } finally {

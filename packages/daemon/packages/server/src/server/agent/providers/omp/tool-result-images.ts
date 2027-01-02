@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
+import { readExact } from "@ren/plugin/internal/file-io";
 import type { AgentStreamEvent } from "../../agent-sdk-types.js";
 import {
   MAX_PROVIDER_IMAGE_BYTES,
@@ -71,7 +72,7 @@ async function readOmpImageBlob(reference: string, directory?: string): Promise<
       throw new Error("Invalid OMP image blob");
     }
     const buffer = Buffer.allocUnsafe(stat.size);
-    const { bytesRead } = await file.read({ buffer, position: 0 });
+    const bytesRead = await readExact(file, buffer, 0, buffer.length, 0);
     if (bytesRead !== buffer.length || createHash("sha256").update(buffer).digest("hex") !== hash) {
       throw new Error("Invalid OMP image blob");
     }

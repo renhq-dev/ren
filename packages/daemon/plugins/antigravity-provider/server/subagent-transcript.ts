@@ -1,7 +1,7 @@
-import { open, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { JsonlTailReader } from "@ren/plugin/internal/jsonl-tail-reader";
 import type {
   ProviderLaunch,
   ProviderTimelineItem,
@@ -195,79 +195,21 @@ export function resolveChildTranscriptPath(
 }
 
 export class JsonlFileReader {
-  private offset = 0;
-  private pending: Buffer<ArrayBufferLike> = Buffer.alloc(0);
+  private readonly reader: JsonlTailReader;
 
-  constructor(private readonly filePath: string) {}
+  constructor(filePath: string) {
+    this.reader = new JsonlTailReader(filePath, {
+      readChunkBytes: READ_CHUNK_BYTES,
+      maxLineBytes: MAX_LINE_BYTES,
+    });
+  }
 
   async seekToEnd(): Promise<void> {
-    try {
-      const info = await stat(this.filePath);
-      this.offset = info.size;
-      this.pending = Buffer.alloc(0);
-    } catch {
-      // Missing transcript leaves offset at 0.
-    }
+    await this.reader.seekToEnd();
   }
 
   async readNewLines(): Promise<string[]> {
-    try {
-      const preInfo = await stat(this.filePath);
-      if (preInfo.size === this.offset) {
-        return [];
-      }
-    } catch {
-      return [];
-    }
-
-    let handle;
-    try {
-      handle = await open(this.filePath, "r");
-    } catch {
-      return [];
-    }
-    const lines: string[] = [];
-    try {
-      const info = await handle.stat();
-      if (info.size < this.offset) {
-        this.offset = 0;
-        this.pending = Buffer.alloc(0);
-      }
-      const limit = info.size;
-      if (limit <= this.offset) return lines;
-
-      while (this.offset < limit) {
-        const chunkSize = Math.min(READ_CHUNK_BYTES, limit - this.offset);
-        const buffer = Buffer.allocUnsafe(chunkSize);
-        const { bytesRead } = await handle.read(buffer, 0, chunkSize, this.offset);
-        if (bytesRead <= 0) break;
-        this.offset += bytesRead;
-
-        const combined =
-          this.pending.length > 0
-            ? Buffer.concat([this.pending, buffer.subarray(0, bytesRead)])
-            : buffer.subarray(0, bytesRead);
-        const lastNewline = combined.lastIndexOf(0x0a);
-        if (lastNewline < 0) {
-          this.pending = combined.length > MAX_LINE_BYTES ? Buffer.alloc(0) : Buffer.from(combined);
-          continue;
-        }
-        this.pending = Buffer.from(combined.subarray(lastNewline + 1));
-        if (this.pending.length > MAX_LINE_BYTES) {
-          this.pending = Buffer.alloc(0);
-        }
-        for (const line of combined.subarray(0, lastNewline).toString("utf8").split("\n")) {
-          const trimmed = line.endsWith("\r") ? line.slice(0, -1) : line;
-          if (trimmed.length > 0) lines.push(trimmed);
-        }
-      }
-      return lines;
-    } catch {
-      // Return lines collected from earlier chunks rather than dropping them after advancing offset.
-      return lines;
-    } finally {
-      await handle.close();
-    }
+    return this.reader.readNewLines();
   }
 }
 

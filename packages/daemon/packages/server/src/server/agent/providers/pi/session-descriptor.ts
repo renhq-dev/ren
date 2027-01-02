@@ -4,6 +4,7 @@ import { open, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { readExact, readSlice } from "@ren/plugin/internal/file-io";
 
 import type {
   ImportableProviderSession,
@@ -229,9 +230,7 @@ async function readSessionFileStart(filePath: string, maxBytes: number): Promise
     throw error;
   });
   try {
-    const buffer = Buffer.alloc(maxBytes);
-    const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0);
-    return buffer.subarray(0, bytesRead);
+    return await readSlice(handle, 0, maxBytes);
   } finally {
     await handle.close().catch(() => undefined);
   }
@@ -416,7 +415,7 @@ async function readPiSessionDescriptor({
       {
         async readHead(size) {
           const buffer = size === HEAD_BYTES ? head : Buffer.allocUnsafe(size);
-          const { bytesRead } = await handle.read(buffer, 0, size, 0);
+          const bytesRead = await readExact(handle, buffer, 0, size, 0);
           return buffer.subarray(0, bytesRead);
         },
         async readTail() {
@@ -488,10 +487,8 @@ async function readTailSliceFromHandle(
 ): Promise<Buffer> {
   const tailStart = Math.max(0, fileSize - TAIL_BYTES);
   const tailLength = fileSize - tailStart;
-  const tailRead = await handle.read(tailBuf, 0, tailLength, tailStart).catch(() => null);
-  return tailRead && tailRead.bytesRead > 0
-    ? tailBuf.subarray(0, tailRead.bytesRead)
-    : EMPTY_BUFFER;
+  const bytesRead = await readExact(handle, tailBuf, 0, tailLength, tailStart).catch(() => 0);
+  return bytesRead > 0 ? tailBuf.subarray(0, bytesRead) : EMPTY_BUFFER;
 }
 
 function parseSessionHeaderFromFirstLine(head: Buffer): PiSessionHeader | null {

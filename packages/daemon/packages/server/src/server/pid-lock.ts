@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { open, readFile, stat, unlink, utimes } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
+import { readSlice } from "@ren/plugin/internal/file-io";
 import { ensurePrivateDirectory } from "./private-files.js";
 import { join } from "node:path";
 import { uptime } from "node:os";
@@ -350,9 +351,8 @@ async function readPidLockFromHandle(fd: FileHandle): Promise<PidLockInfo | null
     if (size === 0) {
       return null;
     }
-    const content = Buffer.alloc(size);
-    const { bytesRead } = await fd.read(content, 0, size, 0);
-    return parsePidLockInfo(JSON.parse(content.subarray(0, bytesRead).toString("utf-8")));
+    const content = await readSlice(fd, 0, size);
+    return parsePidLockInfo(JSON.parse(content.toString("utf-8")));
   } catch {
     return null;
   }

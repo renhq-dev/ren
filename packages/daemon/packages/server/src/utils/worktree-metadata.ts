@@ -1,6 +1,7 @@
 import { mkdir, open, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
+import { readExact } from "@ren/plugin/internal/file-io";
 import pLimit from "p-limit";
 import { dirname, join, resolve } from "path";
 import { z } from "zod";
@@ -470,12 +471,7 @@ async function readBoundedFile(path: string): Promise<string> {
     if (!info.isFile() || info.size > limit)
       throw new Error(`Invalid ren worktree metadata file: ${path}`);
     const buffer = Buffer.alloc(limit + 1);
-    let length = 0;
-    while (length < buffer.length) {
-      const { bytesRead } = await file.read(buffer, length, buffer.length - length);
-      if (bytesRead === 0) break;
-      length += bytesRead;
-    }
+    const length = await readExact(file, buffer, 0, buffer.length, null);
     if (length > limit) throw new Error(`Invalid ren worktree metadata file: ${path}`);
     return buffer.toString("utf8", 0, length);
   } finally {

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
+import { readExact, readSlice } from "@ren/plugin/internal/file-io";
 import { parseLocalImagePath, stripCwdPrefix } from "@ren/protocol/path-utils";
 import { asRecord } from "@ren/protocol/ren/records";
 import { isPathInsideRoot, normalizePathForIdentity } from "../../utils/path.js";
@@ -24,7 +25,6 @@ import { resolveRenHome } from "../ren-home.js";
 const PRIVATE_ATTACHMENT_DIR_MODE = 0o700;
 const MATERIALIZED_IMAGE_FILE_MODE = 0o600;
 const SNAPSHOT_CHUNK_BYTES = 64 * 1024;
-const MIN_SNIFF_BYTES = 12;
 
 function nonEmptyString(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -90,14 +90,7 @@ async function ensurePrivateAttachmentDir(renHome: string): Promise<string | nul
 }
 
 async function readInitialChunk(handle: fs.FileHandle): Promise<Buffer> {
-  const buffer = Buffer.allocUnsafe(SNAPSHOT_CHUNK_BYTES);
-  let filled = 0;
-  while (filled < MIN_SNIFF_BYTES) {
-    const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, null);
-    if (bytesRead === 0) break;
-    filled += bytesRead;
-  }
-  return buffer.subarray(0, filled);
+  return readSlice(handle, null, SNAPSHOT_CHUNK_BYTES);
 }
 
 async function isProtectedDaemonState(renHome: string, realPath: string): Promise<boolean> {
@@ -178,7 +171,7 @@ export async function snapshotLocalImageFile(
 
     const buffer = Buffer.allocUnsafe(SNAPSHOT_CHUNK_BYTES);
     while (true) {
-      const { bytesRead } = await sourceHandle.read(buffer, 0, buffer.length, null);
+      const bytesRead = await readExact(sourceHandle, buffer, 0, buffer.length, null);
       if (bytesRead === 0) break;
       totalBytes += bytesRead;
       if (totalBytes > MAX_PROVIDER_IMAGE_BYTES) return null;

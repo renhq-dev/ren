@@ -345,10 +345,25 @@ interface PluginLogTail {
   nextSequence: number;
 }
 
-class PluginOutputCapture {
-  private readonly pending = new Map<PluginLogEntry["stream"], Buffer>([
-    ["stdout", Buffer.alloc(0)],
-    ["stderr", Buffer.alloc(0)],
+interface PendingStreamLine {
+  chunks: Buffer[];
+  bytes: number;
+}
+
+interface PluginOutputStream {
+  on(event: "data", listener: (chunk: Buffer | string) => void): unknown;
+}
+
+interface PluginOutputSource {
+  stdout?: PluginOutputStream | null;
+  stderr?: PluginOutputStream | null;
+  on(event: "close", listener: () => void): unknown;
+}
+
+export class PluginOutputCapture {
+  private readonly pending = new Map<PluginLogEntry["stream"], PendingStreamLine>([
+    ["stdout", { chunks: [], bytes: 0 }],
+    ["stderr", { chunks: [], bytes: 0 }],
   ]);
   private readonly overflowed = new Set<PluginLogEntry["stream"]>();
   private readonly lastActivity = new Map<PluginLogEntry["stream"], number>();
@@ -356,7 +371,7 @@ class PluginOutputCapture {
   private flushed = false;
 
   constructor(
-    child: PluginChild,
+    child: PluginOutputSource,
     private readonly emit: (stream: PluginLogEntry["stream"], message: string) => void,
   ) {
     child.stdout?.on("data", (chunk) => this.write("stdout", chunk));
@@ -371,7 +386,8 @@ class PluginOutputCapture {
     while (offset < data.length) {
       const newline = data.indexOf(0x0a, offset);
       const end = newline === -1 ? data.length : newline;
-      this.append(stream, data.subarray(offset, end));
+      const slice = data.subarray(offset, end);
+      this.append(stream, newline === -1 && slice.length < data.length ? Buffer.from(slice) : slice);
       if (newline === -1) return;
       this.emitLine(stream);
       offset = newline + 1;
@@ -380,18 +396,30 @@ class PluginOutputCapture {
 
   private append(stream: PluginLogEntry["stream"], chunk: Buffer): void {
     if (chunk.length > 0) this.lastActivity.set(stream, ++this.activitySequence);
-    const current = this.pending.get(stream) ?? Buffer.alloc(0);
-    const remaining = MAX_LOG_LINE_BYTES - current.length;
+    const state = this.pending.get(stream);
+    if (!state) return;
+    const remaining = MAX_LOG_LINE_BYTES - state.bytes;
     if (chunk.length > remaining) this.overflowed.add(stream);
-    if (remaining <= 0) return;
-    this.pending.set(stream, Buffer.concat([current, chunk.subarray(0, remaining)]));
+    if (remaining <= 0 || chunk.length === 0) return;
+    const slice = chunk.length > remaining ? Buffer.from(chunk.subarray(0, remaining)) : chunk;
+    state.chunks.push(slice);
+    state.bytes += slice.length;
   }
 
   private emitLine(stream: PluginLogEntry["stream"]): void {
-    let line = this.pending.get(stream) ?? Buffer.alloc(0);
+    const state = this.pending.get(stream);
+    let line =
+      !state || state.bytes === 0
+        ? Buffer.alloc(0)
+        : state.chunks.length === 1
+          ? state.chunks[0]!
+          : Buffer.concat(state.chunks, state.bytes);
     if (!this.overflowed.has(stream) && line.at(-1) === 0x0d) line = line.subarray(0, -1);
     this.emit(stream, line.toString("utf8"));
-    this.pending.set(stream, Buffer.alloc(0));
+    if (state) {
+      state.chunks = [];
+      state.bytes = 0;
+    }
     this.overflowed.delete(stream);
     this.lastActivity.delete(stream);
   }
@@ -400,9 +428,7 @@ class PluginOutputCapture {
     if (this.flushed) return;
     this.flushed = true;
     const pendingStreams = (["stdout", "stderr"] as const)
-      .filter(
-        (stream) => (this.pending.get(stream)?.length ?? 0) > 0 || this.overflowed.has(stream),
-      )
+      .filter((stream) => (this.pending.get(stream)?.bytes ?? 0) > 0 || this.overflowed.has(stream))
       .sort(
         (left, right) => (this.lastActivity.get(left) ?? 0) - (this.lastActivity.get(right) ?? 0),
       );

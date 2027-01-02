@@ -1580,19 +1580,21 @@ export interface WorktreeRisks {
 }
 
 /** Everything that removing a worktree would delete for good. */
+const WORKTREE_RISK_CONCURRENCY = 8;
+
 export async function readWorktreeRisks(
   worktreePath: string,
   options: { includeNestedWorktrees: boolean },
 ): Promise<WorktreeRisks> {
   const paths = [worktreePath];
-  // Git can list a moved checkout at its old path even after another repository
-  // takes its place. Only the directories inside the removal target are at risk.
   if (options.includeNestedWorktrees) {
     for await (const path of nestedLinkedWorktrees(worktreePath)) paths.push(path);
   }
+  const statusLimit = pLimit(WORKTREE_RISK_CONCURRENCY);
+  const submoduleLimit = pLimit(WORKTREE_RISK_CONCURRENCY);
   const [statuses, commits] = await Promise.all([
-    Promise.all(paths.map(readCheckoutStatus)),
-    Promise.all(paths.map(countUnpushedSubmoduleCommits)),
+    statusLimit.map(paths, readCheckoutStatus),
+    submoduleLimit.map(paths, countUnpushedSubmoduleCommits),
   ]);
   return {
     statuses,
@@ -1625,7 +1627,7 @@ async function countUnpushedSubmoduleCommits(checkoutPath: string): Promise<numb
     gitDirs.push(gitDir);
   }
   for await (const gitDir of embeddedRepositories(checkoutPath)) gitDirs.push(gitDir);
-  const counts = await Promise.all(gitDirs.map(countUnpushedCommits));
+  const counts = await pLimit(WORKTREE_RISK_CONCURRENCY).map(gitDirs, countUnpushedCommits);
   return counts.reduce((total, count) => total + count, 0);
 }
 
@@ -1681,29 +1683,32 @@ async function countUnpushedCommits(gitDir: string): Promise<number> {
       return { commit: entry.slice(0, separator), action: entry.slice(separator + 1) };
     });
 
-  // HEAD has no commit yet when the submodule was added from an empty repository.
-  const head = await git(["rev-parse", "--quiet", "--verify", "HEAD"], {
-    acceptExitCodes: [0, 1],
-  });
-  const headReflog = head.length > 0 ? await readReflog("HEAD") : [];
-  const reflog = [...headReflog, ...(await readReflog("--branches", "--glob=refs/stas[h]"))];
-  const madeHere = new Set(
-    // The stash tip survives reflog expiry. Count the stash once, without its index parent.
-    await git(["for-each-ref", "--format=%(objectname)", "refs/stash"]),
-  );
+  const [headAndReflog, branchAndStashReflog, stashTips, fetched] = await Promise.all([
+    git(["rev-parse", "--quiet", "--verify", "HEAD"], {
+      acceptExitCodes: [0, 1],
+    }).then(async (resolvedHead) => ({
+      head: resolvedHead,
+      headReflog: resolvedHead.length > 0 ? await readReflog("HEAD") : [],
+    })),
+    readReflog("--branches", "--glob=refs/stas[h]"),
+    git(["for-each-ref", "--format=%(objectname)", "refs/stash"]),
+    readFile(join(gitDir, "shallow"), "utf8").then(
+      (content): string[] => content.split(/\r?\n/).filter(Boolean),
+      (error: NodeJS.ErrnoException): string[] => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      },
+    ),
+  ]);
+  const { head, headReflog } = headAndReflog;
+  const reflog = [...headReflog, ...branchAndStashReflog];
+  const madeHere = new Set(stashTips);
   for (const { commit, action } of reflog) {
     if (!MOVES_TO_EXISTING_COMMIT.test(action)) {
       madeHere.add(commit);
     }
   }
 
-  // Git can fetch a pinned commit that no remote branch has. It must not count as made here.
-  const shallowPath = join(gitDir, "shallow");
-  const fetched = (await pathExists(shallowPath))
-    ? (await readFile(shallowPath, "utf8")).split(/\r?\n/).filter(Boolean)
-    : [];
-  // Entries expire oldest first. While the clone is still there, no commit made since is missing,
-  // so whatever was only moved to came from the remote.
   const reflogIsComplete = headReflog.at(-1)?.action.startsWith("clone:") ?? false;
   if (reflogIsComplete) {
     fetched.push(...reflog.map(({ commit }) => commit).filter((commit) => !madeHere.has(commit)));

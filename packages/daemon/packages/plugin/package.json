@@ -55,6 +55,16 @@
       "source": "./src/server/process-internal/process-backend.ts",
       "default": "./dist/server/process-internal/process-backend.js"
     },
+    "./internal/file-io": {
+      "types": "./dist/server/ren/file-io.d.ts",
+      "source": "./src/server/ren/file-io.ts",
+      "default": "./dist/server/ren/file-io.js"
+    },
+    "./internal/jsonl-tail-reader": {
+      "types": "./dist/server/ren/jsonl-tail-reader.d.ts",
+      "source": "./src/server/ren/jsonl-tail-reader.ts",
+      "default": "./dist/server/ren/jsonl-tail-reader.js"
+    },
     "./server/authentication": {
       "types": "./dist/server/authentication.d.ts",
       "source": "./src/server/authentication.ts",

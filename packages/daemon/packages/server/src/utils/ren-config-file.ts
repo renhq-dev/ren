@@ -1,6 +1,7 @@
 import { constants, type Stats } from "node:fs";
 import { lstat, open, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { readExact } from "@ren/plugin/internal/file-io";
 import pLimit from "p-limit";
 import { parseConfigText } from "../server/daemon-config-layout.js";
 import { withTimeout } from "./promise-timeout.js";
@@ -248,12 +249,7 @@ export class ProjectConfigStore {
         return { ok: false, error: createAdmissionError() };
       }
       const bytes = Buffer.alloc(MAX_REN_CONFIG_BYTES + 1);
-      let length = 0;
-      while (length < bytes.length) {
-        const { bytesRead } = await handle.read(bytes, length, bytes.length - length, null);
-        if (bytesRead === 0) break;
-        length += bytesRead;
-      }
+      const length = await readExact(handle, bytes, 0, bytes.length, null);
       if (length > MAX_REN_CONFIG_BYTES) {
         throw new RetryableConfigReadError("ren.json exceeds byte limit");
       }

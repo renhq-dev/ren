@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
 import { lstat, open, type FileHandle } from "node:fs/promises";
+import { readExact, type PositionalFileHandle } from "@ren/plugin/internal/file-io";
 
 export const MAX_REF_FILE_BYTES = 4096;
 export const MAX_GITFILE_BYTES = 1024 * 1024; // 1 MiB (Git's read_gitfile_gently cap)
@@ -106,8 +107,8 @@ function concatBoundedChunks(chunks: readonly Buffer[], total: number): Buffer {
   return Buffer.concat(chunks, total);
 }
 
-async function readHandleBounded(
-  handle: FileHandle,
+export async function readHandleBounded(
+  handle: PositionalFileHandle,
   expectedSize: number,
   maxBytes: number,
 ): Promise<SafeBufferReadOutcome> {
@@ -119,7 +120,7 @@ async function readHandleBounded(
     const remainingCap = maxBytes + 1 - total;
     const chunkSize = Math.min(nextChunkSize, remainingCap);
     const chunk = Buffer.allocUnsafe(chunkSize);
-    const { bytesRead } = await handle.read(chunk, 0, chunkSize, total);
+    const bytesRead = await readExact(handle, chunk, 0, chunkSize, total);
     if (bytesRead === 0) {
       break;
     }
@@ -129,7 +130,6 @@ async function readHandleBounded(
     }
     chunks.push(chunk.subarray(0, bytesRead));
     if (bytesRead < chunkSize) {
-      // Short read on a regular file indicates EOF.
       break;
     }
     nextChunkSize = Math.min(Math.max(chunkSize * 2, 4096), READ_CHUNK_CAP_BYTES);
