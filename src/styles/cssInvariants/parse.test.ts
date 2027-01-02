@@ -10,6 +10,7 @@ import {
   parseSelectors,
   parseSelectorTarget,
   readExportedNumberConstant,
+  resolveRuleSelectors,
   ruleKey,
   selectorCompounds,
   splitSelectorList,
@@ -160,5 +161,39 @@ describe("cssInvariants PostCSS and AST parsers", () => {
     expect(hasStatefulFeature(first(":global([data-self-host]) .b"))).toBe(true);
     expect(hasStatefulFeature(first(".a:has(:focus-visible) .b"))).toBe(true);
     expect(hasStatefulFeature(first(".a.b .c"))).toBe(false);
+  });
+
+  it("resolves native CSS nesting across explicit &, implicit descendants, and nested @media blocks", () => {
+    const rules = parseRules(
+      "synthetic/nesting.module.css",
+      `
+        .fileBar:has(:focus-visible) {
+          & > * { pointer-events: auto; }
+        }
+        .rail[data-ready] {
+          @media (min-width: 768px) {
+            .tab.active > * { opacity: 0; }
+          }
+        }
+        .item:nth-child(2n of .visible) {
+          @media (min-width: 768px) { color: red; }
+        }
+        .a, .b {
+          & + * { margin-top: 8px; }
+        }
+        @keyframes fade {
+          to { opacity: 1; }
+        }
+      `,
+    );
+    expect(
+      rules.map((r) => [r.line, resolveRuleSelectors(r).map((sel) => sel.toString().trim())]),
+    ).toEqual([
+      [3, [".fileBar:has(:focus-visible) > *"]],
+      [7, [".rail[data-ready] .tab.active > *"]],
+      [11, [".item:nth-child(2n of .visible)"]],
+      [14, [":is(.a, .b) + *"]],
+      [17, []],
+    ]);
   });
 });

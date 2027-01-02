@@ -268,6 +268,65 @@ export function hasStatefulFeature(parts: readonly SelectorPartNode[]): boolean 
   return false;
 }
 
+function hasNestingPart(selectorNode: SelectorNode): boolean {
+  let matched = false;
+  walkSelector(selectorNode, (part) => {
+    if (!matched && part.type === "nesting") matched = true;
+  });
+  return matched;
+}
+
+function serializeWithNesting(node: SelectorNode, parentReplacement: string): string {
+  return node.nodes
+    .map((part) => {
+      if (part.type === "nesting") return parentReplacement;
+      if (part.type === "pseudo" && part.nodes && part.nodes.length > 0) {
+        const inner = part.nodes
+          .map((sel) => serializeWithNesting(sel, parentReplacement))
+          .join(", ");
+        return `${part.value ?? ""}(${inner})`;
+      }
+      return part.toString();
+    })
+    .join("");
+}
+
+function formatNestingParent(parentSelectors: readonly SelectorNode[]): string {
+  const joined = parentSelectors.map((sel) => normalizeSpace(sel.toString())).join(", ");
+  const single = parentSelectors.length === 1 ? parentSelectors[0] : undefined;
+  if (
+    single &&
+    selectorCompounds(single).length === 1 &&
+    !single.nodes.some((part) => part.type === "tag")
+  ) {
+    return joined;
+  }
+  return `:is(${joined})`;
+}
+
+export function resolveRuleSelectors(rule: Rule): readonly SelectorNode[] {
+  if (rule.context.some((entry) => entry.startsWith("@keyframes"))) return [];
+  const chain = rule.context.filter((entry) => !entry.startsWith("@"));
+  if (!rule.selector.startsWith("@")) chain.push(rule.selector);
+  if (chain.length === 0) return [];
+  const [first, ...rest] = chain;
+  if (!first) return [];
+  let current = parseSelectors(first);
+  for (const nextRaw of rest) {
+    if (current.length === 0) return [];
+    const parentReplacement = formatNestingParent(current);
+    const expanded: SelectorNode[] = [];
+    for (const child of parseSelectors(nextRaw)) {
+      const resolved = hasNestingPart(child)
+        ? serializeWithNesting(child, parentReplacement)
+        : `${parentReplacement} ${normalizeSpace(child.toString())}`;
+      expanded.push(...parseSelectors(resolved));
+    }
+    current = expanded;
+  }
+  return current;
+}
+
 export function hasSelectorAttribute(
   selectorNode: SelectorNode,
   attribute: string,

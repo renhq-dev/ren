@@ -125,7 +125,7 @@
     z-index: -1;
   }
 
-  .list > .groupCard + :is(.groupCard, [data-section-header]) {
+  .list > .groupCard + :is(.groupCard, [data-section-header], [data-collapse-toggle]) {
     margin-top: var(--space-6);
   }
 

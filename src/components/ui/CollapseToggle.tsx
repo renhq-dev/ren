@@ -17,6 +17,7 @@ export function CollapseToggle(props: CollapseToggleProps) {
     <button
       type="button"
       class={`${styles.toggle} ${props.bleed ? styles.bleed : ""} ${props.class ?? ""}`}
+      data-collapse-toggle=""
       aria-expanded={props.open ? "true" : "false"}
       aria-controls={props.open ? props.controlsId : undefined}
       onClick={() => props.onToggle()}

@@ -34,6 +34,7 @@ import {
   parseSelectorTarget,
   parseSelectors,
   readExportedNumberConstant,
+  resolveRuleSelectors,
   ruleKey,
   selectorCompounds,
   splitSelectorList,
@@ -1547,7 +1548,7 @@ function findHotPathInvalidatorOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
     if (r.file.startsWith("src/components/design/")) continue;
-    for (const sel of parseSelectors(r.selector)) {
+    for (const sel of resolveRuleSelectors(r)) {
       const compounds = selectorCompounds(sel);
       if (compounds.length < 2) continue;
       const subject = compounds.at(-1);
@@ -1609,7 +1610,7 @@ function findHasUniversalOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
     if (r.file.startsWith("src/components/design/")) continue;
-    for (const sel of parseSelectors(r.selector)) {
+    for (const sel of resolveRuleSelectors(r)) {
       const selStr = sel.toString().trim();
       const compounds = selectorCompounds(sel);
       const subject = compounds.at(-1) ?? [];
@@ -1629,7 +1630,7 @@ function findNthOfSelectorOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
     if (r.file.startsWith("src/components/design/")) continue;
-    for (const sel of parseSelectors(r.selector)) {
+    for (const sel of resolveRuleSelectors(r)) {
       const selStr = sel.toString().trim();
       let matched = false;
       walkSelector(sel, (part) => {
@@ -1685,7 +1686,7 @@ function findSiblingUniversalOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
     if (r.file.startsWith("src/components/design/")) continue;
-    for (const sel of parseSelectors(r.selector)) {
+    for (const sel of resolveRuleSelectors(r)) {
       const selStr = sel.toString().trim();
       const matched: string[] = [];
       walkSiblingCombinators(sel, (combinator, nextParts) => {
@@ -1710,7 +1711,7 @@ function findStatefulWholeSubtreeSubjectOffenders(
   for (const r of rules) {
     if (r.file.startsWith("src/components/design/")) continue;
     const matchedSelectors: string[] = [];
-    for (const sel of parseSelectors(r.selector)) {
+    for (const sel of resolveRuleSelectors(r)) {
       const compounds = selectorCompounds(sel);
       if (compounds.length < 2) continue;
       const subject = compounds.at(-1) ?? [];
@@ -2772,7 +2773,7 @@ const view = <>
       findHotPathInvalidatorOffenders([
         ...parseRules(
           "s/hot.module.css",
-          '.btn:hover > :last-child { color: red; } .btn:hover > svg { color: red; } .btn:hover > .icon { color: red; } .btn:hover > :global(.ren-icon) { color: red; } .main[data-main-glide] > * { will-change: transform; } .main[data-main-glide] > [data-track] { will-change: transform; } :root[data-window-active="false"] .bar button { color: gray; } :root[data-window-active="false"] .bar [data-chrome-button] { color: gray; } :global(:root[data-keyboard-open="true"]) .bar div { opacity: 0; } :global(:root[data-keyboard-open="true"]) .bar .pane { opacity: 0; }',
+          '.btn:hover > :last-child { color: red; } .btn:hover > svg { color: red; } .btn:hover > .icon { color: red; } .btn:hover > :global(.ren-icon) { color: red; } .main[data-main-glide] > * { will-change: transform; } .main[data-main-glide] > [data-track] { will-change: transform; } :root[data-window-active="false"] .bar button { color: gray; } :root[data-window-active="false"] .bar [data-chrome-button] { color: gray; } :global(:root[data-keyboard-open="true"]) .bar div { opacity: 0; } :global(:root[data-keyboard-open="true"]) .bar .pane { opacity: 0; }\n.btn:hover {\n  & > span { color: red; }\n}',
         ),
         ...parseRules(
           "src/components/ui/MicroGlass.module.css",
@@ -2785,6 +2786,7 @@ const view = <>
       "s/hot.module.css:1 [data-main-glide] -> featureless subject",
       "s/hot.module.css:1 [data-window-active] -> bare <button>",
       "s/hot.module.css:1 [data-keyboard-open] -> bare <div>",
+      "s/hot.module.css:3 :hover -> bare <span>",
       "src/components/ui/MicroGlass.module.css:1 [data-state] -> featureless subject",
     ]);
 
@@ -2792,42 +2794,46 @@ const view = <>
       findHasUniversalOffenders(
         parseRules(
           "s/has.module.css",
-          ".bar:has(:focus-visible) > * { opacity: 1; }\n.header :has(> button + button) { gap: 4px; }\n.bar:has(:focus-visible) > :global(.ren-thread-link) { opacity: 1; }\n.bar:has(:focus-visible) > .btn { opacity: 1; }",
+          ".bar:has(:focus-visible) > * { opacity: 1; }\n.header :has(> button + button) { gap: 4px; }\n.bar:has(:focus-visible) > :global(.ren-thread-link) { opacity: 1; }\n.bar:has(:focus-visible) > .btn { opacity: 1; }\n.fileBar:has(:focus-visible) {\n  & > * { pointer-events: auto; }\n}\n.header {\n  :has(> button + button) {\n    @media (min-width: 768px) { gap: 4px; }\n  }\n}",
         ),
       ),
     ).toEqual([
       "s/has.module.css:1 :has(...) -> featureless subject: .bar:has(:focus-visible) > *",
       "s/has.module.css:2 bare :has(...) featureless subject: .header :has(> button + button)",
+      "s/has.module.css:6 :has(...) -> featureless subject: .fileBar:has(:focus-visible) > *",
+      "s/has.module.css:10 bare :has(...) featureless subject: .header :has(> button + button)",
     ]);
 
     expect(
       findNthOfSelectorOffenders(
         parseRules(
           "s/nth.module.css",
-          ".item:nth-child(2n of .visible) { color: red; }\n.item:nth-last-child(odd of [data-open]) { color: red; }\n.item:nth-child(2n+1) { color: blue; }",
+          ".item:nth-child(2n of .visible) { color: red; }\n.item:nth-last-child(odd of [data-open]) { color: red; }\n.item:nth-child(2n+1) { color: blue; }\n.item:nth-child(2n of .nested) {\n  @media (min-width: 768px) { color: red; }\n}",
         ),
       ),
     ).toEqual([
       "s/nth.module.css:1 :nth-child(... of S): .item:nth-child(2n of .visible)",
       "s/nth.module.css:2 :nth-child(... of S): .item:nth-last-child(odd of [data-open])",
+      "s/nth.module.css:5 :nth-child(... of S): .item:nth-child(2n of .nested)",
     ]);
 
     expect(
       findSiblingUniversalOffenders(
         parseRules(
           "s/sib.module.css",
-          ".card + * { margin-top: 8px; }\n.card ~ :not(.hidden) { margin-top: 8px; }\n.card + :global(*) { margin-top: 8px; }\n.card + :global(.ren-item) { margin-top: 8px; }\n.card + .next { margin-top: 8px; }\n.item:nth-child(2n+1) { color: blue; }",
+          ".card + * { margin-top: 8px; }\n.card ~ :not(.hidden) { margin-top: 8px; }\n.card + :global(*) { margin-top: 8px; }\n.card + :global(.ren-item) { margin-top: 8px; }\n.card + .next { margin-top: 8px; }\n.item:nth-child(2n+1) { color: blue; }\n.card {\n  & + * { margin-top: 8px; }\n}",
         ),
       ),
     ).toEqual([
       "s/sib.module.css:1 + featureless sibling: .card + *",
       "s/sib.module.css:2 ~ featureless sibling: .card ~ :not(.hidden)",
       "s/sib.module.css:3 + featureless sibling: .card + :global(*)",
+      "s/sib.module.css:8 + featureless sibling: .card + *",
     ]);
 
     const statefulRules = parseRules(
       "s/stateful.module.css",
-      ".rail[data-ready] > .tab > * { opacity: 0; }\n:global([data-self-host]) .content > :not(.header) { grid-column: 2; }\n.rail[data-ready] > .tab > :global(.ren-thread-link) { opacity: 0; }\n.rail[data-ready] > .tab > :global(*) { opacity: 0; }\n.ok[data-ready] > .label { opacity: 0; }\n[data-allowed] > :focus-visible { outline: none; }",
+      ".rail[data-ready] > .tab > * { opacity: 0; }\n:global([data-self-host]) .content > :not(.header) { grid-column: 2; }\n.rail[data-ready] > .tab > :global(.ren-thread-link) { opacity: 0; }\n.rail[data-ready] > .tab > :global(*) { opacity: 0; }\n.ok[data-ready] > .label { opacity: 0; }\n[data-allowed] > :focus-visible { outline: none; }\n.rail[data-ready] {\n  & > .tab.active > * { opacity: 0; }\n}\n.rail[data-ready] > .tab.active > * {\n  @media (forced-colors: none) { opacity: 0; }\n}",
     );
     expect(
       findStatefulWholeSubtreeSubjectOffenders(
@@ -2839,6 +2845,8 @@ const view = <>
         "s/stateful.module.css:1 stateful ancestor -> featureless subject: .rail[data-ready] > .tab > *",
         "s/stateful.module.css:2 stateful ancestor -> featureless subject: :global([data-self-host]) .content > :not(.header)",
         "s/stateful.module.css:4 stateful ancestor -> featureless subject: .rail[data-ready] > .tab > :global(*)",
+        "s/stateful.module.css:8 stateful ancestor -> featureless subject: .rail[data-ready] > .tab.active > *",
+        "s/stateful.module.css:11 stateful ancestor -> featureless subject: .rail[data-ready] > .tab.active > *",
       ],
       stale: ["s/stale.css .old"],
     });
