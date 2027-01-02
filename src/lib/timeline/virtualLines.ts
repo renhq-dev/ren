@@ -56,6 +56,37 @@ function findRowAtOffset(offsets: ArrayLike<number>, target: number): number {
   return low;
 }
 
+function normalizeOverscan(rawOverscan: number | undefined, maxCount: number): number {
+  const value = rawOverscan ?? VIRTUAL_OVERSCAN_LINES;
+  return Number.isFinite(value)
+    ? Math.max(0, Math.floor(value))
+    : value === Infinity
+      ? maxCount + 1
+      : VIRTUAL_OVERSCAN_LINES;
+}
+
+function retainPreviousWindow(
+  prev: VirtualWindow | null | undefined,
+  totalHeightPx: number,
+  totalCount: number,
+  firstVisible: number,
+  lastVisibleExclusive: number,
+  overscan: number,
+): VirtualWindow | null {
+  if (
+    prev?.totalHeightPx === totalHeightPx &&
+    prev.start >= 0 &&
+    prev.end <= totalCount &&
+    prev.start <= prev.end
+  ) {
+    const retainMargin = Math.min(overscan, Math.floor(overscan / 4));
+    const needTop = Math.max(0, firstVisible - retainMargin);
+    const needBottom = Math.min(totalCount, lastVisibleExclusive + retainMargin);
+    if (prev.start <= needTop && prev.end >= needBottom) return prev;
+  }
+  return null;
+}
+
 export function computeVirtualWindow(input: {
   offsets: ArrayLike<number>;
   scrollTop: number;
@@ -64,13 +95,8 @@ export function computeVirtualWindow(input: {
   previous?: VirtualWindow | null;
 }): VirtualWindow {
   const { offsets } = input;
-  const rawOverscan = input.overscan ?? VIRTUAL_OVERSCAN_LINES;
-  const overscan = Number.isFinite(rawOverscan)
-    ? Math.max(0, Math.floor(rawOverscan))
-    : rawOverscan === Infinity
-      ? offsets.length
-      : VIRTUAL_OVERSCAN_LINES;
   const totalCount = offsets.length - 1;
+  const overscan = normalizeOverscan(input.overscan, totalCount);
   if (totalCount <= 0) {
     return { start: 0, end: 0, topSpacerPx: 0, bottomSpacerPx: 0, totalHeightPx: 0 };
   }
@@ -95,18 +121,15 @@ export function computeVirtualWindow(input: {
     }
     lastVisibleExclusive = low;
   }
-  const prev = input.previous;
-  if (
-    prev?.totalHeightPx === totalHeightPx &&
-    prev.start >= 0 &&
-    prev.end <= totalCount &&
-    prev.start <= prev.end
-  ) {
-    const retainMargin = Math.min(overscan, Math.floor(overscan / 4));
-    const needTop = Math.max(0, firstVisible - retainMargin);
-    const needBottom = Math.min(totalCount, lastVisibleExclusive + retainMargin);
-    if (prev.start <= needTop && prev.end >= needBottom) return prev;
-  }
+  const retained = retainPreviousWindow(
+    input.previous,
+    totalHeightPx,
+    totalCount,
+    firstVisible,
+    lastVisibleExclusive,
+    overscan,
+  );
+  if (retained) return retained;
   const start = Math.max(0, firstVisible - overscan);
   const end = Math.min(totalCount, lastVisibleExclusive + overscan);
   return {
@@ -114,6 +137,79 @@ export function computeVirtualWindow(input: {
     end,
     topSpacerPx: offsets[start] ?? 0,
     bottomSpacerPx: totalHeightPx - (offsets[end] ?? 0),
+    totalHeightPx,
+  };
+}
+
+export function computeUniformVirtualWindow(input: {
+  totalCount: number;
+  scrollTop: number;
+  viewportHeight: number;
+  rowHeight?: number;
+  overscan?: number;
+  previous?: VirtualWindow | null;
+}): VirtualWindow {
+  const totalCount = Math.max(0, Math.floor(input.totalCount));
+  const rowHeight = input.rowHeight ?? LINE_HEIGHT_PX;
+  if (totalCount <= 0 || !(rowHeight > 0)) {
+    return { start: 0, end: 0, topSpacerPx: 0, bottomSpacerPx: 0, totalHeightPx: 0 };
+  }
+  const overscan = normalizeOverscan(input.overscan, totalCount);
+  const totalHeightPx = totalCount * rowHeight;
+  const rawScrollTop = Number.isNaN(input.scrollTop) ? 0 : input.scrollTop;
+  const safeViewport = Number.isNaN(input.viewportHeight) ? 0 : Math.max(0, input.viewportHeight);
+  const clampedScroll = Math.max(0, Math.min(rawScrollTop, totalHeightPx - safeViewport));
+  let firstVisible: number;
+  if (clampedScroll <= 0) {
+    firstVisible = 0;
+  } else if (clampedScroll >= totalHeightPx) {
+    firstVisible = totalCount;
+  } else {
+    firstVisible = Math.min(totalCount - 1, Math.floor(clampedScroll / rowHeight));
+    while (firstVisible < totalCount - 1 && (firstVisible + 1) * rowHeight <= clampedScroll) {
+      firstVisible++;
+    }
+    while (firstVisible > 0 && firstVisible * rowHeight > clampedScroll) {
+      firstVisible--;
+    }
+  }
+  const bottomEdge = clampedScroll + safeViewport;
+  let lastVisibleExclusive: number;
+  if (firstVisible >= totalCount) {
+    lastVisibleExclusive = totalCount;
+  } else if (bottomEdge <= clampedScroll) {
+    lastVisibleExclusive = firstVisible + 1;
+  } else {
+    lastVisibleExclusive = Math.max(
+      firstVisible + 1,
+      Math.min(totalCount, Math.ceil(bottomEdge / rowHeight)),
+    );
+    while (lastVisibleExclusive < totalCount && lastVisibleExclusive * rowHeight < bottomEdge) {
+      lastVisibleExclusive++;
+    }
+    while (
+      lastVisibleExclusive > firstVisible + 1 &&
+      (lastVisibleExclusive - 1) * rowHeight >= bottomEdge
+    ) {
+      lastVisibleExclusive--;
+    }
+  }
+  const retained = retainPreviousWindow(
+    input.previous,
+    totalHeightPx,
+    totalCount,
+    firstVisible,
+    lastVisibleExclusive,
+    overscan,
+  );
+  if (retained) return retained;
+  const start = Math.max(0, firstVisible - overscan);
+  const end = Math.min(totalCount, lastVisibleExclusive + overscan);
+  return {
+    start,
+    end,
+    topSpacerPx: start * rowHeight,
+    bottomSpacerPx: totalHeightPx - end * rowHeight,
     totalHeightPx,
   };
 }
@@ -137,11 +233,16 @@ export function computeLineRangeScrollTop(input: {
 
 const WIDE_OR_TAB_RE = /[\t\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/;
 
-export function lineColumns(text: string, tabSize = 4, startCol = 0): number {
-  if (!WIDE_OR_TAB_RE.test(text)) return startCol + text.length;
+function lineColumnsRange(
+  text: string,
+  start: number,
+  end: number,
+  tabSize: number,
+  startCol: number,
+): number {
   const width = tabSize > 0 ? tabSize : 4;
   let col = startCol;
-  for (let i = 0; i < text.length; i++) {
+  for (let i = start; i < end; i++) {
     const code = text.charCodeAt(i);
     if (code === 9) col += width - (col % width);
     else if (
@@ -156,6 +257,51 @@ export function lineColumns(text: string, tabSize = 4, startCol = 0): number {
     }
   }
   return col;
+}
+
+export function lineColumns(text: string, tabSize = 4, startCol = 0): number {
+  if (!WIDE_OR_TAB_RE.test(text)) return startCol + text.length;
+  return lineColumnsRange(text, 0, text.length, tabSize, startCol);
+}
+
+export function countTextLines(text: string): number {
+  let count = 1;
+  let pos = 0;
+  let nl = text.indexOf("\n", pos);
+  while (nl !== -1) {
+    count++;
+    pos = nl + 1;
+    nl = text.indexOf("\n", pos);
+  }
+  if (count > 1 && pos === text.length) count--;
+  return count;
+}
+
+export function maxTextColumns(
+  text: string,
+  startIndex: number,
+  endIndex: number,
+  tabSize = 4,
+): number {
+  if (endIndex <= startIndex) return 0;
+  const hasWideOrTab = WIDE_OR_TAB_RE.test(text);
+  const len = text.length;
+  let max = 0;
+  let line = 0;
+  let pos = 0;
+  while (line < endIndex) {
+    const nl = text.indexOf("\n", pos);
+    const lineEnd = nl === -1 ? len : nl;
+    if (line >= startIndex) {
+      const cols = hasWideOrTab ? lineColumnsRange(text, pos, lineEnd, tabSize, 0) : lineEnd - pos;
+      if (cols > max) max = cols;
+    }
+    if (nl === -1) break;
+    pos = nl + 1;
+    if (pos === len) break;
+    line++;
+  }
+  return max;
 }
 
 function sameVirtualWindow(a: VirtualWindow | null, b: VirtualWindow | null): boolean {
@@ -178,6 +324,10 @@ function readElementVerticalPadding(el: Element | null): number | null {
   return (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
 }
 
+type VirtualLayout =
+  | { readonly kind: "uniform"; readonly count: number; readonly totalHeightPx: number }
+  | { readonly kind: "variable"; readonly offsets: Float64Array; readonly totalHeightPx: number };
+
 export function createVirtualLineScroller<T>(options: {
   items: Accessor<readonly T[]>;
   resetKey?: Accessor<unknown>;
@@ -186,6 +336,7 @@ export function createVirtualLineScroller<T>(options: {
   paddingTop: number;
   paddingBottom?: number;
   lineCols?: (item: T) => number;
+  maxCols?: Accessor<number>;
 }) {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewportHeight, setViewportHeight] = createSignal(0);
@@ -201,50 +352,64 @@ export function createVirtualLineScroller<T>(options: {
       outer !== null || inner !== null ? (outer ?? 0) + (inner ?? 0) : fallbackPadding;
   };
 
-  const rowOffsets = createMemo(() => {
-    if (options.enabled && !options.enabled()) return null;
-    const list = options.items();
-    if (!shouldVirtualizeLines(list.length)) return null;
-    const measure = options.rowHeight;
-    const offsets = new Float64Array(list.length + 1);
-    if (measure) {
+  const layout = createMemo<VirtualLayout | null>(
+    () => {
+      if (options.enabled && !options.enabled()) return null;
+      const list = options.items();
+      if (!shouldVirtualizeLines(list.length)) return null;
+      const measure = options.rowHeight;
+      if (!measure) {
+        return {
+          kind: "uniform",
+          count: list.length,
+          totalHeightPx: list.length * LINE_HEIGHT_PX,
+        };
+      }
+      const offsets = new Float64Array(list.length + 1);
       let total = 0;
       for (let i = 0; i < list.length; i++) {
         const item = list[i];
         total += item !== undefined ? measure(item) : LINE_HEIGHT_PX;
         offsets[i + 1] = total;
       }
-    } else {
-      for (let i = 0; i < list.length; i++) {
-        offsets[i + 1] = (i + 1) * LINE_HEIGHT_PX;
-      }
-    }
-    return offsets;
-  });
-  const virtualized = createMemo(() => rowOffsets() !== null);
+      return { kind: "variable", offsets, totalHeightPx: total };
+    },
+    {
+      equals: (a, b) =>
+        a === b || (a?.kind === "uniform" && b?.kind === "uniform" && a.count === b.count),
+    },
+  );
+  const virtualized = createMemo(() => layout() !== null);
   const windowState = createMemo<{
-    offsets: Float64Array;
+    layout: VirtualLayout;
     viewportHeight: number;
     win: VirtualWindow;
   } | null>(
     (prev = null) => {
-      const offsets = rowOffsets();
-      if (!offsets) return null;
+      const current = layout();
+      if (!current) return null;
       const vh = viewportHeight();
-      return {
-        offsets,
-        viewportHeight: vh,
-        win: computeVirtualWindow({
-          offsets,
-          scrollTop: Math.max(0, scrollTop() - options.paddingTop),
-          viewportHeight: vh,
-          previous: prev?.offsets === offsets && prev.viewportHeight === vh ? prev.win : null,
-        }),
-      };
+      const scroll = Math.max(0, scrollTop() - options.paddingTop);
+      const previous = prev?.layout === current && prev.viewportHeight === vh ? prev.win : null;
+      const win =
+        current.kind === "uniform"
+          ? computeUniformVirtualWindow({
+              totalCount: current.count,
+              scrollTop: scroll,
+              viewportHeight: vh,
+              previous,
+            })
+          : computeVirtualWindow({
+              offsets: current.offsets,
+              scrollTop: scroll,
+              viewportHeight: vh,
+              previous,
+            });
+      return { layout: current, viewportHeight: vh, win };
     },
     {
       equals: (a, b) =>
-        a?.offsets === b?.offsets &&
+        a?.layout === b?.layout &&
         a?.viewportHeight === b?.viewportHeight &&
         sameVirtualWindow(a?.win ?? null, b?.win ?? null),
     },
@@ -256,7 +421,12 @@ export function createVirtualLineScroller<T>(options: {
     return win ? list.slice(win.start, win.end) : list;
   });
   const maxCols = createMemo(() => {
-    if (!virtualized() || !options.lineCols) return 0;
+    if (!virtualized()) return 0;
+    if (options.maxCols) {
+      const max = options.maxCols();
+      return max > 0 ? max + VIRTUAL_LINE_SLACK_COLS : 0;
+    }
+    if (!options.lineCols) return 0;
     let max = 0;
     for (const item of options.items()) {
       const cols = options.lineCols(item);
@@ -267,12 +437,12 @@ export function createVirtualLineScroller<T>(options: {
 
   const readMetrics = (): ScrollFadeMetrics | null =>
     untrack(() => {
-      const offsets = rowOffsets();
+      const current = layout();
       const clientSize = viewportHeight();
-      if (!offsets || clientSize <= 0) return null;
+      if (!current || clientSize <= 0) return null;
       return {
         scrollPos: scrollTop(),
-        scrollSize: (offsets[offsets.length - 1] ?? 0) + verticalPadding,
+        scrollSize: current.totalHeightPx + verticalPadding,
         clientSize,
       };
     });
@@ -294,7 +464,7 @@ export function createVirtualLineScroller<T>(options: {
   });
 
   createEffect(
-    () => [options.items(), virtualized()] as const,
+    () => [layout(), virtualized() ? null : options.items()] as const,
     () => ensureFade()?.update(),
     { defer: true },
   );

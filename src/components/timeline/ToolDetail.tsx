@@ -46,6 +46,15 @@ function formatToolSectionsForCopy(sections: readonly ToolSection[]): string {
     .join("\n\n");
 }
 
+function setElementText(el: HTMLElement, text: string): void {
+  const first = el.firstChild;
+  if (first?.nodeType === 3 && !first.nextSibling) {
+    if (first.nodeValue !== text) first.nodeValue = text;
+  } else {
+    el.textContent = text;
+  }
+}
+
 function patchDiffTextNode(
   parent: HTMLDivElement,
   cursor: ChildNode | null,
@@ -74,7 +83,7 @@ function patchDiffElementNode(
 ): ChildNode | null {
   if (cursor instanceof HTMLElement && cursor.nodeName === tag) {
     if (cursor.className !== className) cursor.className = className;
-    if (cursor.textContent !== text) cursor.textContent = text;
+    setElementText(cursor, text);
     return cursor.nextSibling;
   }
   const el = parent.ownerDocument.createElement(tag === "SPAN" ? "span" : "mark");
@@ -89,22 +98,51 @@ function patchDiffElementNode(
   return null;
 }
 
-function fillDiffRow(el: HTMLDivElement, row: DiffLine, gapText: string | undefined): void {
-  el.setAttribute("data-kind", row.kind);
+interface DiffRowState {
+  row: DiffLine | undefined;
+  gapText: string | undefined;
+  kind: DiffLine["kind"] | undefined;
+  paired: boolean;
+  noTranslate: boolean;
+}
+
+function fillDiffRow(
+  el: HTMLDivElement,
+  row: DiffLine,
+  gapText: string | undefined,
+  state: DiffRowState,
+): void {
+  if (state.kind !== row.kind) {
+    state.kind = row.kind;
+    el.setAttribute("data-kind", row.kind);
+  }
   if (row.kind === "gap") {
-    if (el.hasAttribute("data-paired")) el.removeAttribute("data-paired");
-    if (el.hasAttribute("translate")) el.removeAttribute("translate");
-    el.textContent = gapText ?? "";
+    if (state.paired) {
+      state.paired = false;
+      el.removeAttribute("data-paired");
+    }
+    if (state.noTranslate) {
+      state.noTranslate = false;
+      el.removeAttribute("translate");
+    }
+    setElementText(el, gapText ?? "");
     return;
   }
-  if (row.segments) el.setAttribute("data-paired", "true");
-  else if (el.hasAttribute("data-paired")) el.removeAttribute("data-paired");
-  el.setAttribute("translate", "no");
+  const nextPaired = Boolean(row.segments);
+  if (state.paired !== nextPaired) {
+    state.paired = nextPaired;
+    if (nextPaired) el.setAttribute("data-paired", "true");
+    else el.removeAttribute("data-paired");
+  }
+  if (!state.noTranslate) {
+    state.noTranslate = true;
+    el.setAttribute("translate", "no");
+  }
 
   const hasSign = row.kind !== "note";
   const segments = row.segments;
   if (!hasSign && (!segments || segments.length === 0)) {
-    el.textContent = row.text;
+    setElementText(el, row.text);
     return;
   }
   if (!el.firstChild && !el.isConnected) {
@@ -154,13 +192,18 @@ function fillDiffRow(el: HTMLDivElement, row: DiffLine, gapText: string | undefi
 
 export function renderDiffRow(line: Accessor<DiffLine>) {
   let el: HTMLDivElement | undefined;
-  let renderedRow: DiffLine | undefined;
-  let renderedGapText: string | undefined;
+  const state: DiffRowState = {
+    row: undefined,
+    gapText: undefined,
+    kind: undefined,
+    paired: false,
+    noTranslate: false,
+  };
   const sync = (row: DiffLine, gapText: string | undefined) => {
-    if (!el || (renderedRow === row && renderedGapText === gapText)) return;
-    renderedRow = row;
-    renderedGapText = gapText;
-    fillDiffRow(el, row, gapText);
+    if (!el || (state.row === row && state.gapText === gapText)) return;
+    state.row = row;
+    state.gapText = gapText;
+    fillDiffRow(el, row, gapText, state);
   };
   createRenderEffect(
     () => {

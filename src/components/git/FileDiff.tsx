@@ -165,7 +165,7 @@ export function FileDiff(props: FileDiffProps) {
                         class={styles.rows}
                         style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}
                       >
-                        <For keyed={(line) => line} each={virtual.visibleItems()}>
+                        <For keyed={false} each={virtual.visibleItems()}>
                           {renderDiffRow}
                         </For>
                       </div>

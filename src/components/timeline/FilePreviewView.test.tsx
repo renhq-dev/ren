@@ -243,6 +243,88 @@ describe("FilePreviewView CodeView DOM stability", () => {
       forgetPreview(previewCacheKey(path, null));
     }
   });
+
+  it("recycles virtualized CodeView row slots and token spans in place across disjoint scrolls without stale highlights", async () => {
+    const path = "/Users/me/recycle-highlighted.rs";
+    const text = Array.from({ length: 2600 }, (_, i) =>
+      i % 50 === 49 ? "" : `let item_${i + 1} = ${i + 1};`,
+    ).join("\n");
+    cachePreview(previewCacheKey(path, null), { text, size: text.length });
+    const readFile = vi.fn(() => new Promise<never>(() => {}));
+    try {
+      dispose = render(
+        () => (
+          <FilePreviewView
+            target={{ path, line: 2, endLine: 3, origin: LOCAL_FILE_ORIGIN }}
+            readFile={readFile}
+            listDirectory={null}
+            connected
+            onOpen={() => {}}
+            onOpenMediaViewer={() => {}}
+            onListing={() => {}}
+          />
+        ),
+        host,
+      );
+      const scroller = host.querySelector<HTMLElement>(
+        '[aria-label="recycle-highlighted.rs contents"]',
+      )!;
+      Object.defineProperty(scroller, "clientHeight", { value: 400, configurable: true });
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+
+      await vi.waitFor(() =>
+        expect(
+          scroller.querySelector('[data-line="1"]')?.lastElementChild?.querySelectorAll("span")
+            .length ?? 0,
+        ).toBeGreaterThan(0),
+      );
+
+      const initialRows = Array.from(scroller.querySelectorAll<HTMLDivElement>("[data-line]"));
+      const firstRow = initialRows[0]!;
+      const firstTokenSpan = firstRow.lastElementChild!.querySelector("span")!;
+      expect(scroller.querySelector('[data-line="2"]')?.getAttribute("data-highlighted")).toBe(
+        "true",
+      );
+      expect(scroller.querySelector('[data-line="3"]')?.getAttribute("data-highlighted")).toBe(
+        "true",
+      );
+
+      scroller.scrollTop = 1500 * 20 + 10;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+
+      expect(initialRows.every((row) => scroller.contains(row))).toBe(true);
+      expect(scroller.querySelector('[data-highlighted="true"]')).toBeNull();
+      const line1500 = scroller.querySelector<HTMLDivElement>('[data-line="1500"]');
+      expect(line1500).not.toBeNull();
+      expect(line1500?.firstElementChild?.textContent).toBe("1500");
+      expect(line1500?.lastElementChild?.textContent).toBe("");
+      expect(line1500?.lastElementChild?.childNodes.length).toBe(0);
+
+      const line1501 = scroller.querySelector<HTMLDivElement>('[data-line="1501"]');
+      expect(line1501?.firstElementChild?.textContent).toBe("1501");
+      expect(line1501?.lastElementChild?.textContent).toBe("let item_1501 = 1501;");
+      expect(firstRow.lastElementChild!.contains(firstTokenSpan)).toBe(true);
+
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+      expect(scroller.querySelector('[data-line="1"]')).toBe(firstRow);
+      expect(scroller.querySelector('[data-line="2"]')?.getAttribute("data-highlighted")).toBe(
+        "true",
+      );
+      expect(scroller.querySelector('[data-line="3"]')?.getAttribute("data-highlighted")).toBe(
+        "true",
+      );
+      expect(
+        scroller.querySelector('[data-line="4"]')?.getAttribute("data-highlighted"),
+      ).toBeNull();
+    } finally {
+      forgetPreview(previewCacheKey(path, null));
+    }
+  });
 });
 
 function setVideoMetrics(

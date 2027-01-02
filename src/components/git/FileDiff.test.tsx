@@ -176,4 +176,97 @@ describe("FileDiff contract", () => {
     expect(region.scrollTop).toBe(0);
     expect(region.textContent).toContain("row 1");
   });
+
+  it("recycles virtual diff row DOM slots across disjoint scroll jumps and clears stale attributes and marks", () => {
+    const file: LocationDiffFile = {
+      path: "src/recycle.ts",
+      status: "ok",
+      isNew: false,
+      isDeleted: false,
+      additions: 20,
+      deletions: 20,
+      hunks: [
+        {
+          oldStart: 1,
+          oldCount: 2620,
+          newStart: 1,
+          newCount: 2620,
+          lines: [
+            ...Array.from({ length: 20 }, (_, i) => ({
+              type: "remove" as const,
+              content: `const value_${i} = old_${i};`,
+            })),
+            ...Array.from({ length: 20 }, (_, i) => ({
+              type: "add" as const,
+              content: `const value_${i} = next_${i};`,
+            })),
+            ...Array.from({ length: 2600 }, (_, i) => ({
+              type: "context" as const,
+              content: `context line ${i + 1}`,
+            })),
+          ],
+        },
+        {
+          oldStart: 3000,
+          oldCount: 5,
+          newStart: 3000,
+          newCount: 5,
+          lines: Array.from({ length: 5 }, (_, i) => ({
+            type: "context" as const,
+            content: `plain tail ${i + 1}`,
+          })),
+        },
+      ],
+    };
+
+    dispose = render(
+      () => <FileDiff path={file.path} file={file} loading={false} fallback="Empty" />,
+      host,
+    );
+    const region = host.querySelector<HTMLElement>('[role="region"]')!;
+    Object.defineProperty(region, "clientHeight", { value: 400, configurable: true });
+    region.scrollTop = 0;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+
+    const initialSlots = Array.from(region.querySelectorAll<HTMLDivElement>("[data-kind]"));
+    expect(initialSlots.length).toBeGreaterThan(20);
+    expect(initialSlots[0]?.getAttribute("data-kind")).toBe("remove");
+    expect(initialSlots[0]?.getAttribute("data-paired")).toBe("true");
+    expect(initialSlots[0]?.getAttribute("translate")).toBe("no");
+    expect(initialSlots[0]?.querySelector("mark")?.textContent).toBe("old_0");
+
+    region.scrollTop = 2630 * 20;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+
+    const reusedCount = initialSlots.filter((el) => region.contains(el)).length;
+    expect(reusedCount).toBe(initialSlots.length);
+
+    const gapRow = region.querySelector<HTMLDivElement>('[data-kind="gap"]');
+    expect(gapRow).not.toBeNull();
+    expect(gapRow?.getAttribute("data-paired")).toBeNull();
+    expect(gapRow?.getAttribute("translate")).toBeNull();
+    expect(gapRow?.querySelector("mark")).toBeNull();
+    expect(gapRow?.querySelector("span")).toBeNull();
+
+    const contextRows = Array.from(
+      region.querySelectorAll<HTMLDivElement>('[data-kind="context"]'),
+    );
+    const tailRow = contextRows.find((el) => el.textContent === "  plain tail 1");
+    expect(tailRow).toBeDefined();
+    expect(tailRow?.getAttribute("data-paired")).toBeNull();
+    expect(tailRow?.getAttribute("translate")).toBe("no");
+    expect(tailRow?.querySelector("mark")).toBeNull();
+
+    region.scrollTop = 0;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+    const topAgain = region.querySelector<HTMLDivElement>("[data-kind]");
+    expect(topAgain).toBe(initialSlots[0]);
+    expect(topAgain?.getAttribute("data-kind")).toBe("remove");
+    expect(topAgain?.getAttribute("data-paired")).toBe("true");
+    expect(topAgain?.getAttribute("translate")).toBe("no");
+    expect(topAgain?.querySelector("mark")?.textContent).toBe("old_0");
+  });
 });

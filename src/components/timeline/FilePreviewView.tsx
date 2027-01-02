@@ -66,9 +66,10 @@ import { tokenize, type CodeToken } from "../../lib/timeline/highlight";
 import { fileBaseName, isVideoPath } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import {
+  countTextLines,
   createVirtualLineScroller,
   LINE_HEIGHT_PX,
-  lineColumns,
+  maxTextColumns,
 } from "../../lib/timeline/virtualLines";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
@@ -129,6 +130,57 @@ function readFailureCopy(isDirectory: boolean): FailureCopy {
   };
 }
 
+function setElementText(el: HTMLElement, text: string): void {
+  const first = el.firstChild;
+  if (first?.nodeType === 3 && !first.nextSibling) {
+    if (first.nodeValue !== text) first.nodeValue = text;
+  } else {
+    el.textContent = text;
+  }
+}
+
+function patchTokenTextNode(
+  parent: HTMLSpanElement,
+  cursor: ChildNode | null,
+  text: string,
+): ChildNode | null {
+  if (cursor?.nodeType === 3) {
+    if (cursor.nodeValue !== text) cursor.nodeValue = text;
+    return cursor.nextSibling;
+  }
+  const node = parent.ownerDocument.createTextNode(text);
+  if (cursor) {
+    const next = cursor.nextSibling;
+    parent.replaceChild(node, cursor);
+    return next;
+  }
+  parent.appendChild(node);
+  return null;
+}
+
+function patchTokenSpanNode(
+  parent: HTMLSpanElement,
+  cursor: ChildNode | null,
+  className: string,
+  text: string,
+): ChildNode | null {
+  if (cursor instanceof HTMLElement && cursor.nodeName === "SPAN") {
+    if (cursor.className !== className) cursor.className = className;
+    setElementText(cursor, text);
+    return cursor.nextSibling;
+  }
+  const span = parent.ownerDocument.createElement("span");
+  span.className = className;
+  span.textContent = text;
+  if (cursor) {
+    const next = cursor.nextSibling;
+    parent.replaceChild(span, cursor);
+    return next;
+  }
+  parent.appendChild(span);
+  return null;
+}
+
 function fillTokenLine(el: HTMLSpanElement, tokens: readonly CodeToken[]): void {
   if (tokens.length === 0) {
     if (el.firstChild) el.textContent = "";
@@ -136,23 +188,34 @@ function fillTokenLine(el: HTMLSpanElement, tokens: readonly CodeToken[]): void 
   }
   const first = tokens[0];
   if (tokens.length === 1 && first && !first.kind) {
-    el.textContent = first.text;
+    setElementText(el, first.text);
     return;
   }
-  const doc = el.ownerDocument;
-  const target: Node = el.isConnected ? doc.createDocumentFragment() : el;
-  if (!el.isConnected && el.firstChild) el.textContent = "";
-  for (const token of tokens) {
-    if (token.kind) {
-      const span = doc.createElement("span");
-      span.className = code[token.kind] ?? "";
-      span.textContent = token.text;
-      target.appendChild(span);
-    } else {
-      target.appendChild(doc.createTextNode(token.text));
+  if (!el.firstChild && !el.isConnected) {
+    const doc = el.ownerDocument;
+    for (const token of tokens) {
+      if (token.kind) {
+        const span = doc.createElement("span");
+        span.className = code[token.kind] ?? "";
+        span.textContent = token.text;
+        el.appendChild(span);
+      } else {
+        el.appendChild(doc.createTextNode(token.text));
+      }
     }
+    return;
   }
-  if (target !== el) el.replaceChildren(target);
+  let cursor = el.firstChild;
+  for (const token of tokens) {
+    cursor = token.kind
+      ? patchTokenSpanNode(el, cursor, code[token.kind] ?? "", token.text)
+      : patchTokenTextNode(el, cursor, token.text);
+  }
+  while (cursor) {
+    const next = cursor.nextSibling;
+    el.removeChild(cursor);
+    cursor = next;
+  }
 }
 
 interface PreviewLineEntry {
@@ -169,8 +232,8 @@ function CodeView(
 ) {
   const highlight = createMemo(() => highlightLanguage(props.target.path, props.size));
   const active = useHighlightLanguage(highlight);
+  const lineCount = createMemo(() => countTextLines(props.text));
   const lines = createMemo<CodeToken[][]>(() => splitTokenLines(tokenize(active(), props.text)));
-  const lineCount = createMemo(() => lines().length);
   const fileName = createMemo(() => fileBaseName(props.target.path));
   const wrapLabel = createMemo(() =>
     props.wrap ? t("timeline.preview.unwrapLines") : t("timeline.preview.wrapLines"),
@@ -197,16 +260,13 @@ function CodeView(
   });
   const truncated = () => view().end - view().start < lineCount();
   const digits = () => String(view().end).length;
+  const rawMaxCols = createMemo(() => maxTextColumns(props.text, view().start, view().end, 4));
   const virtual = createVirtualLineScroller({
     items: shownLines,
     enabled: () => !props.wrap,
     paddingTop: CODE_PADDING_TOP_PX,
     paddingBottom: CODE_PADDING_BOTTOM_PX,
-    lineCols: (line) => {
-      let col = 0;
-      for (const token of line.tokens) col = lineColumns(token.text, 4, col);
-      return col;
-    },
+    maxCols: rawMaxCols,
   });
 
   let pendingWrapAnchor: VisibleLineAnchor | null = null;
@@ -247,30 +307,61 @@ function CodeView(
   };
 
   const renderLine = (line: Accessor<PreviewLineEntry>) => {
+    let rowEl: HTMLDivElement | undefined;
+    let numText: Text | undefined;
     let textEl: HTMLSpanElement | undefined;
+    let renderedLineNumber = -1;
+    let renderedHighlighted = false;
     let renderedTokens: readonly CodeToken[] | undefined;
-    const syncTokens = (tokens: readonly CodeToken[]) => {
-      if (!textEl || renderedTokens === tokens) return;
-      renderedTokens = tokens;
-      fillTokenLine(textEl, tokens);
+
+    const sync = (entry: PreviewLineEntry, highlighted: boolean) => {
+      if (!rowEl || !numText || !textEl) return;
+      if (renderedLineNumber !== entry.lineNumber) {
+        renderedLineNumber = entry.lineNumber;
+        const label = String(entry.lineNumber);
+        rowEl.setAttribute("data-line", label);
+        numText.nodeValue = label;
+      }
+      if (renderedHighlighted !== highlighted) {
+        renderedHighlighted = highlighted;
+        if (highlighted) rowEl.setAttribute("data-highlighted", "true");
+        else rowEl.removeAttribute("data-highlighted");
+      }
+      if (renderedTokens !== entry.tokens) {
+        renderedTokens = entry.tokens;
+        fillTokenLine(textEl, entry.tokens);
+      }
     };
-    createRenderEffect(() => line().tokens, syncTokens, { defer: true });
+
+    createRenderEffect(
+      () => {
+        const entry = line();
+        return { entry, highlighted: isHighlighted(entry.lineNumber) };
+      },
+      ({ entry, highlighted }) => sync(entry, highlighted),
+      { defer: true },
+    );
+
     return (
       <div
+        ref={(el) => {
+          rowEl = el;
+          const numSpan = el.firstElementChild;
+          const textSpan = numSpan?.nextElementSibling;
+          if (numSpan instanceof HTMLElement && textSpan instanceof HTMLSpanElement) {
+            numText = el.ownerDocument.createTextNode("");
+            numSpan.appendChild(numText);
+            textEl = textSpan;
+            untrack(() => {
+              const entry = line();
+              sync(entry, isHighlighted(entry.lineNumber));
+            });
+          }
+        }}
         class={styles.line}
-        data-line={line().lineNumber}
-        data-highlighted={isHighlighted(line().lineNumber) ? "true" : undefined}
       >
-        <span class={styles.lineNumber} aria-hidden="true">
-          {line().lineNumber}
-        </span>
-        <span
-          ref={(el) => {
-            textEl = el;
-            syncTokens(untrack(() => line().tokens));
-          }}
-          class={styles.lineText}
-        />
+        <span class={styles.lineNumber} aria-hidden="true" />
+        <span class={styles.lineText} />
       </div>
     );
   };
@@ -343,7 +434,7 @@ function CodeView(
               {(win) => (
                 <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
                   <div style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}>
-                    <For keyed={(line) => line.lineNumber} each={virtual.visibleItems()}>
+                    <For keyed={false} each={virtual.visibleItems()}>
                       {renderLine}
                     </For>
                   </div>

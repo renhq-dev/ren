@@ -5,11 +5,14 @@ import { runSeeded } from "../../test/prng";
 import {
   buildRowOffsets,
   computeLineRangeScrollTop,
+  computeUniformVirtualWindow,
   computeVirtualWindow,
+  countTextLines,
   createVirtualLineScroller,
   DIFF_META_HEIGHT_PX,
   LINE_HEIGHT_PX,
   lineColumns,
+  maxTextColumns,
   shouldVirtualizeLines,
   VIRTUAL_OVERSCAN_LINES,
 } from "./virtualLines";
@@ -227,6 +230,121 @@ describe("computeVirtualWindow", () => {
     expect(computeLineRangeScrollTop({ startLine: 20, endLine: 10, viewportHeight: 600 })).toBe(
       computeLineRangeScrollTop({ startLine: 20, endLine: 20, viewportHeight: 600 }),
     );
+  });
+  it("computes identical uniform-height windows in O(1) without Float64Array and keeps window and maxCols stable on same-length item updates", () => {
+    expect(
+      computeUniformVirtualWindow({ totalCount: 0, scrollTop: 0, viewportHeight: 600 }),
+    ).toEqual({
+      start: 0,
+      end: 0,
+      topSpacerPx: 0,
+      bottomSpacerPx: 0,
+      totalHeightPx: 0,
+    });
+
+    for (const [count, scrollTop, viewportHeight, overscan] of [
+      [5000, 0, 600, undefined],
+      [5000, 412 * LINE_HEIGHT_PX, 600, undefined],
+      [301, 301 * LINE_HEIGHT_PX - 600, 600, undefined],
+      [500, -120, 400, undefined],
+      [500, 50_000, 400, undefined],
+      [500, 0, 0, undefined],
+      [500, 1, 600, 0],
+      [100, Number.NaN, 400, 0],
+      [100, 200, Number.NaN, 0],
+      [100, 200, 400, -10],
+      [1, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+    ] as const) {
+      expect(
+        computeUniformVirtualWindow({
+          totalCount: count,
+          scrollTop,
+          viewportHeight,
+          ...(overscan !== undefined ? { overscan } : {}),
+        }),
+      ).toEqual(
+        computeVirtualWindow({
+          offsets: evenOffsets(count),
+          scrollTop,
+          viewportHeight,
+          ...(overscan !== undefined ? { overscan } : {}),
+        }),
+      );
+    }
+
+    const initial = computeUniformVirtualWindow({
+      totalCount: 5000,
+      scrollTop: 0,
+      viewportHeight: 600,
+    });
+    expect(
+      computeUniformVirtualWindow({
+        totalCount: 5000,
+        scrollTop: 600,
+        viewportHeight: 600,
+        previous: initial,
+      }),
+    ).toBe(initial);
+
+    let float64Allocations = 0;
+    const RealFloat64Array = globalThis.Float64Array;
+    const TrackedFloat64Array = new Proxy(RealFloat64Array, {
+      construct(target, args, newTarget) {
+        float64Allocations++;
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+    vi.stubGlobal("Float64Array", TrackedFloat64Array);
+
+    const [items, setItems] = createSignal(Array.from({ length: 3000 }, (_, i) => ({ id: i })));
+    const readMaxCols = vi.fn(() => 80);
+    const { scroller, dispose } = createRoot((dispose) => ({
+      scroller: createVirtualLineScroller({
+        items,
+        paddingTop: 10,
+        maxCols: readMaxCols,
+      }),
+      dispose,
+    }));
+    try {
+      scroller.setViewportHeight(600);
+      flushSync();
+      const firstWin = scroller.window();
+      expect(scroller.virtualized()).toBe(true);
+      expect(scroller.maxCols()).toBe(84);
+      expect(readMaxCols).toHaveBeenCalledTimes(1);
+      expect(float64Allocations).toBe(0);
+
+      setItems(Array.from({ length: 3000 }, (_, i) => ({ id: i })));
+      flushSync();
+      expect(scroller.window()).toBe(firstWin);
+      expect(scroller.maxCols()).toBe(84);
+      expect(readMaxCols).toHaveBeenCalledTimes(1);
+      expect(float64Allocations).toBe(0);
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("countTextLines and maxTextColumns", () => {
+  it("counts lines matching splitTokenLines semantics and measures column widths over sliced line ranges", () => {
+    expect(countTextLines("")).toBe(1);
+    expect(countTextLines("\n")).toBe(1);
+    expect(countTextLines("a")).toBe(1);
+    expect(countTextLines("a\n")).toBe(1);
+    expect(countTextLines("a\nb")).toBe(2);
+    expect(countTextLines("a\nb\n")).toBe(2);
+    expect(countTextLines("a\r\nb\r\n")).toBe(2);
+    expect(countTextLines("\n\n")).toBe(2);
+
+    const sample = ["short", "x".repeat(40), "\tindented", "日本語line", "end"].join("\n") + "\n";
+    expect(maxTextColumns(sample, 0, 5, 4)).toBe(40);
+    expect(maxTextColumns(sample, 2, 5, 4)).toBe(12);
+    expect(maxTextColumns(sample, 3, 4, 4)).toBe(10);
+    expect(maxTextColumns(sample, 2, 2, 4)).toBe(0);
+    expect(maxTextColumns("", 0, 1, 4)).toBe(0);
   });
 });
 

@@ -22,6 +22,7 @@ import {
 import {
   buildRowOffsets,
   computeLineRangeScrollTop,
+  computeUniformVirtualWindow,
   computeVirtualWindow,
   DIFF_META_HEIGHT_PX,
   LINE_HEIGHT_PX,
@@ -417,15 +418,31 @@ describe("virtualLines differential-oracle fuzz", () => {
           }
 
           if (count > 0 && startLine >= 1 && startLine <= count && effViewport >= effRowHeight) {
-            const uniformOffsets = buildRowOffsets(
-              Array.from({ length: count }, () => effRowHeight),
-            );
+            const uniformHeights = Array.from({ length: count }, () => effRowHeight);
+            const uniformOffsets = buildRowOffsets(uniformHeights);
+            const scroll = Math.max(0, got - effPaddingTop);
             const win = computeVirtualWindow({
               offsets: uniformOffsets,
-              scrollTop: Math.max(0, got - effPaddingTop),
+              scrollTop: scroll,
               viewportHeight: effViewport,
               overscan: 0,
             });
+            const uniformWin = computeUniformVirtualWindow({
+              totalCount: count,
+              scrollTop: scroll,
+              viewportHeight: effViewport,
+              rowHeight: effRowHeight,
+              overscan: 0,
+            });
+            assertFuzz(
+              uniformWin.start === win.start &&
+                uniformWin.end === win.end &&
+                uniformWin.topSpacerPx === win.topSpacerPx &&
+                uniformWin.bottomSpacerPx === win.bottomSpacerPx &&
+                uniformWin.totalHeightPx === win.totalHeightPx,
+              rangeCtx,
+              `uniform window ${JSON.stringify(uniformWin)} != offset window ${JSON.stringify(win)}`,
+            );
             assertFuzz(
               clampedFirst >= win.start && clampedFirst < win.end,
               rangeCtx,
