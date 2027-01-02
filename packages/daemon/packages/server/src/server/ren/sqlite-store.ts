@@ -1,6 +1,15 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
+import type { RunOwner } from "./run-host.js";
+
+export const RUN_OWNER_FILTER =
+  "(? IS NULL OR (origin=? AND json_extract(snapshot,'$.originServerId') IS ?))";
+
+export function ownerParams(owner?: RunOwner) {
+  const id = typeof owner === "string" ? owner : (owner?.originAgentId ?? null);
+  return [id, id, typeof owner === "object" ? owner.originServerId : null] as const;
+}
 
 const RUN_DB_BUSY_TIMEOUT_MS = 5000;
 const STATEMENT_CACHE_MAX_ENTRIES = 64;

@@ -20,7 +20,8 @@ import {
   wakeMessageId as workflowWake,
 } from "@ren/protocol/ren/workflows";
 import { z } from "zod";
-import type { ToolHosts } from "../agent/host-operations/index.js";
+import { HostOperationRejectedError, type ToolHosts } from "../agent/host-operations/index.js";
+import { HostError } from "../connected-hosts/index.js";
 import {
   messageFilesSchema,
   readMessageFiles,
@@ -69,7 +70,7 @@ const WatchSchema = z.object({
 type Watch = z.output<typeof WatchSchema>;
 type Update =
   | { kind: "active"; attentionReason?: Watch["attentionReason"] }
-  | { kind: "terminal"; text: string; messageId: string };
+  | { kind: "terminal"; text: string };
 
 function observation(
   plugin: Plugin,
@@ -96,7 +97,6 @@ function observation(
       `${run.completedCalls}/${run.totalCalls} calls completed`;
     return {
       kind: "terminal",
-      messageId: workflowWake(run.id),
       text: `Workflow ${run.title ?? run.name} ${run.status}. ${summary}\nUse workflow_status with ${target} for the result.`,
     };
   }
@@ -111,7 +111,6 @@ function observation(
   if (run.status === "active") return { kind: "active", attentionReason: run.attentionReason };
   return {
     kind: "terminal",
-    messageId: swarmWake(run.id),
     text: `Swarm ${run.name} ${run.status}. ${run.signedOffCount}/${run.peers.length} signed off, ${run.commitCount} commits on ${run.branch}. Use swarm_summary with ${target}.`,
   };
 }
@@ -124,6 +123,7 @@ export function watchRemoteRuns(host: RoutedHost, server: PluginServerContext, p
   `,
   );
   const namespace = plugin === WORKFLOWS_PLUGIN_ID ? "workflow" : "swarm";
+  const wakeMessageId = plugin === WORKFLOWS_PLUGIN_ID ? workflowWake : swarmWake;
   const active = new Map<string, { watch: Watch; controller: AbortController }>();
   const key = ({ agentId, id }: Watch) => ({ agentId, id, namespace }) as const;
   const save = (watch: Watch) =>
@@ -197,6 +197,32 @@ export function watchRemoteRuns(host: RoutedHost, server: PluginServerContext, p
     }
   }
 
+  async function waitForOutcome(watch: Watch, signal: AbortSignal) {
+    try {
+      if (watch.stopping) {
+        await stop(watch, signal);
+        return;
+      }
+      const terminal = await host.routing
+        .hosts()
+        .use(watch.serverId, (client) => observe(client, watch, signal), signal);
+      return terminal?.text;
+    } catch (error) {
+      const target = `${namespace} runId ${watch.id} on serverId ${watch.serverId}`;
+      if (
+        (error instanceof HostOperationRejectedError || error instanceof HostError) &&
+        error.code === "host_unknown"
+      )
+        return `Stopped tracking ${target} because the host was removed. The run may still be active there.`;
+      if (
+        error instanceof Error &&
+        /^(?:Request failed: )?(?:UNKNOWN_RUN\b|Unknown swarm$)/.test(error.message)
+      )
+        return `Stopped tracking ${target} because the run is gone.`;
+      throw error;
+    }
+  }
+
   async function follow(watch: Watch, signal: AbortSignal) {
     let backoff = 250;
     for (;;) {
@@ -207,17 +233,13 @@ export function watchRemoteRuns(host: RoutedHost, server: PluginServerContext, p
           return;
         }
         signal.throwIfAborted();
-        if (watch.stopping) await stop(watch, signal);
-        else {
-          const terminal = await host.routing
-            .hosts()
-            .use(watch.serverId, (client) => observe(client, watch, signal), signal);
-          if (!terminal) return;
-          if ((await host.isThreadActive(watch.agentId)) && !signal.aborted) {
-            await server.ren.agents
-              .ref(watch.agentId)
-              .send(terminal.text, { messageId: terminal.messageId, activeTurnBehavior: "steer" });
-          }
+        const text = await waitForOutcome(watch, signal);
+        signal.throwIfAborted();
+        if (text && !watch.stopping && (await host.isThreadActive(watch.agentId))) {
+          signal.throwIfAborted();
+          await server.ren.agents
+            .ref(watch.agentId)
+            .send(text, { messageId: wakeMessageId(watch.id), activeTurnBehavior: "steer" });
         }
         signal.throwIfAborted();
         db.prepare("DELETE FROM runs WHERE id=?").run(watch.id);

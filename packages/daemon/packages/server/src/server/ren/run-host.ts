@@ -91,11 +91,6 @@ export async function resolveAgentSelection(
 
 export type RunOwner = string | RemoteOwner;
 
-export function ownerParams(owner?: RunOwner) {
-  const id = typeof owner === "string" ? owner : (owner?.originAgentId ?? null);
-  return [id, id, typeof owner === "object" ? owner.originServerId : null] as const;
-}
-
 export function runOwner(run: {
   originAgentId: string;
   originServerId?: string | undefined;

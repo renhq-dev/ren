@@ -2,6 +2,8 @@ import {
   checkpointRunDb,
   inTransaction,
   openRunDb,
+  ownerParams,
+  RUN_OWNER_FILTER,
   RunStatementCache,
   type RunDbCheckpointResult,
 } from "../sqlite-store.js";
@@ -14,7 +16,7 @@ import {
   type WorkflowRun,
 } from "@ren/protocol/ren/workflows";
 import { finish } from "./view.js";
-import { RunError, ownerParams, type RunOwner } from "../run-host.js";
+import { RunError, type RunOwner } from "../run-host.js";
 
 const StoredProgramSchema = z.object({
   script: z.string().optional(),
@@ -85,7 +87,7 @@ export class WorkflowStore {
   list(agentId?: string, filter = "1", serverId?: string): WorkflowRun[] {
     return this.sql
       .all(
-        `SELECT snapshot FROM runs WHERE ${filter} AND (? IS NULL OR (origin=? AND json_extract(snapshot,'$.originServerId') IS ?)) ORDER BY rowid DESC`,
+        `SELECT snapshot FROM runs WHERE ${filter} AND ${RUN_OWNER_FILTER} ORDER BY rowid DESC`,
         agentId ?? null,
         agentId ?? null,
         serverId ?? null,
@@ -95,14 +97,14 @@ export class WorkflowStore {
 
   get(id: string, owner?: RunOwner): WorkflowRun {
     const exact = this.sql.get(
-      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?) AND json_extract(snapshot,'$.originServerId') IS ?",
+      `SELECT snapshot FROM runs WHERE id=? AND ${RUN_OWNER_FILTER}`,
       id,
       ...ownerParams(owner),
     );
     if (exact) return WorkflowRunSchema.parse(JSON.parse(String(exact.snapshot)));
     if (id.length >= MIN_PREFIX_LENGTH) {
       const matches = this.sql.all(
-        "SELECT snapshot FROM runs WHERE substr(id,1,length(?))=? AND (? IS NULL OR origin=?) AND json_extract(snapshot,'$.originServerId') IS ? LIMIT 2",
+        `SELECT snapshot FROM runs WHERE substr(id,1,length(?))=? AND ${RUN_OWNER_FILTER} LIMIT 2`,
         id,
         id,
         ...ownerParams(owner),

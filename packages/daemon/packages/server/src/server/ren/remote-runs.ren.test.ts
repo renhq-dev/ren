@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { createRenApi } from "@ren/client";
 import { SwarmRunSchema } from "@ren/protocol/ren/swarm";
 import { WorkflowLaunchSchema, WorkflowRunSchema } from "@ren/protocol/ren/workflows";
@@ -57,7 +58,7 @@ async function pair() {
     await client.patchDaemonConfig({
       ren: { threadTitles: { enabled: false }, promptPredictions: { enabled: false } },
     });
-    return { daemon, client, ren, cwd, close };
+    return { daemon, client, ren, cwd, state, close };
   }
   const b = await open("b");
   const a = await open("a");
@@ -109,6 +110,30 @@ async function tool(daemon: TestRenDaemon, agentId: string, name: string, args: 
 }
 
 const meta = 'export const meta={name:"remote",description:"test"};';
+it("allows execution-host workflow controls but requires the remote caller to resume", async () => {
+  const { b, call, launch, wake } = await pair();
+  const { runId } = WorkflowLaunchSchema.parse(
+    await call("run_workflow", {
+      ...launch,
+      script: meta + 'log("started"); await agent("wait for gate");',
+    }),
+  );
+  await expect
+    .poll(() =>
+      b.client.invokePluginRpc("ren-workflows", "get-history", { runId: runId.slice(0, 8) }),
+    )
+    .toMatchObject({
+      entries: expect.arrayContaining([expect.objectContaining({ message: "started" })]),
+    });
+  expect(await b.client.invokePluginRpc("ren-workflows", "stop", { runId })).toMatchObject({
+    status: "stopped",
+  });
+  await wake(runId);
+  await expect(b.client.invokePluginRpc("ren-workflows", "resume", { runId })).rejects.toThrow(
+    /originating thread/,
+  );
+});
+
 it("routes workflows with saved files and recovers one wake after a caller restart offline", async () => {
   const { a, b, call, thread, owner, launch, gate, prompts, wake, online, registration, open } =
     await pair();
@@ -219,6 +244,19 @@ it("routes swarm peers, attention, summary, stop and archive cleanup across host
     status: "stopped",
     elapsedSec: expect.any(Number),
   });
+  const managed = await start();
+  const input = { runId: managed.id };
+  expect(await b.client.invokePluginRpc("ren-swarm", "get-goal", input)).toMatchObject({
+    goal: swarm.goal,
+  });
+  await b.client.invokePluginRpc("ren-swarm", "post-note", { ...input, body: "Review the brief" });
+  expect(await b.client.invokePluginRpc("ren-swarm", "get-messages", input)).toMatchObject({
+    messages: [{ kind: "user", body: "Review the brief" }],
+  });
+  expect(await b.client.invokePluginRpc("ren-swarm", "stop", input)).toMatchObject({
+    status: "stopped",
+  });
+  await wake(managed.id);
   const finished = await start();
   await a.ren.hosts.update(registration, { enabled: false });
   for (const member of finished.peers) {
@@ -267,6 +305,91 @@ it("stops from the waiting menu and retries a deleted caller's cleanup offline",
     )
     .toMatchObject({ status: "stopped" });
 }, 30000);
+
+function watchDb(state: string, plugin: string) {
+  return new DatabaseSync(join(state, "remote", plugin, "runs.sqlite"));
+}
+
+it("clears persisted active and stopping watches when a registered host is removed", async () => {
+  const { a, b, thread, launch, registration, wake, prompts, open } = await pair();
+  const other = await a.client.createAgent({ provider: "claude", cwd: a.cwd });
+  const start = async (id: string) =>
+    WorkflowLaunchSchema.parse(
+      await tool(a.daemon, id, "run_workflow", {
+        ...launch,
+        serverId: b.daemon.daemon.getServerId(),
+        script: meta + 'await agent("wait for gate");',
+      }),
+    );
+  const active = await start(thread.id);
+  const stopping = await start(other.id);
+  await a.ren.hosts.update(registration, { enabled: false });
+  await a.client.archiveAgent(other.id);
+  const db = watchDb(a.state, "ren-workflows");
+  try {
+    const rows = () =>
+      db
+        .prepare(
+          "SELECT id, json_extract(watch,'$.stopping') AS stopping FROM runs ORDER BY stopping",
+        )
+        .all();
+    await expect.poll(rows).toEqual([
+      { id: active.runId, stopping: 0 },
+      { id: stopping.runId, stopping: 1 },
+    ]);
+    await a.ren.hosts.remove(registration);
+    await expect.poll(rows, { timeout: 5000 }).toEqual([]);
+  } finally {
+    db.close();
+  }
+  await wake(active.runId);
+  expect(prompts.a.find((p) => p.includes(active.runId))).toMatch(/host was removed/i);
+  expect(prompts.a.some((p) => p.includes(stopping.runId))).toBe(false);
+  expect(await a.client.listAgentBackgroundWork(thread.id)).toEqual([]);
+  expect((await a.client.fetchAgent(thread.id))?.agent.waitingOn).toBe(0);
+  await a.client.waitForFinish(thread.id, 10000);
+  await a.close();
+  const restarted = await open("a");
+  expect(await restarted.client.listAgentBackgroundWork(thread.id)).toEqual([]);
+  expect(prompts.a.filter((p) => p.includes(active.runId))).toHaveLength(1);
+});
+
+it.each(["ren-workflows", "ren-swarm"])(
+  "retires restored %s watches for missing runs",
+  async (plugin) => {
+    const { a, b, thread, open, wake, prompts } = await pair();
+    await a.close();
+    const db = watchDb(a.state, plugin);
+    try {
+      for (const stopping of [false, true]) {
+        const id = stopping ? "missing-stop" : "missing-active";
+        const watch = {
+          id,
+          agentId: thread.id,
+          serverId: b.daemon.daemon.getServerId(),
+          description: "lost",
+          startedAt: new Date().toISOString(),
+          stopping,
+        };
+        db.prepare("INSERT INTO runs (id,origin,watch) VALUES (?,?,?)").run(
+          id,
+          thread.id,
+          JSON.stringify(watch),
+        );
+      }
+      const restarted = await open("a");
+      await expect
+        .poll(() => db.prepare("SELECT id FROM runs").all(), { timeout: 5000 })
+        .toEqual([]);
+      await wake("missing-active");
+      expect(prompts.a.find((p) => p.includes("missing-active"))).toMatch(/run is gone/i);
+      expect(prompts.a.some((p) => p.includes("missing-stop"))).toBe(false);
+      expect(await restarted.client.listAgentBackgroundWork(thread.id)).toEqual([]);
+    } finally {
+      db.close();
+    }
+  },
+);
 
 it("keeps explicit self local, cleans rejected launches and blocks daemon state", async () => {
   const { a, call, file, thread } = await pair();

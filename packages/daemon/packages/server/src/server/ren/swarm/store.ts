@@ -9,11 +9,13 @@ import {
   type Dir,
 } from "node:fs";
 import { join, sep } from "node:path";
-import { ownerParams, type RunOwner } from "../run-host.js";
+import type { RunOwner } from "../run-host.js";
 import {
   checkpointRunDb,
   inTransaction,
   openRunDb,
+  ownerParams,
+  RUN_OWNER_FILTER,
   RunStatementCache,
   type RunDbCheckpointResult,
 } from "../sqlite-store.js";
@@ -383,7 +385,7 @@ export class SwarmStore {
     return this.sql
       .all(
         `SELECT snapshot FROM runs WHERE ${condition} AND
-      (? IS NULL OR (origin=? AND json_extract(snapshot,'$.originServerId') IS ?) OR EXISTS (SELECT 1 FROM json_each(snapshot,'$.peers') WHERE json_extract(value,'$.agentId')=?))
+      (${RUN_OWNER_FILTER} OR EXISTS (SELECT 1 FROM json_each(snapshot,'$.peers') WHERE json_extract(value,'$.agentId')=?))
       ORDER BY rowid DESC`,
         agentId ?? null,
         agentId ?? null,
@@ -404,7 +406,7 @@ export class SwarmStore {
 
   get(id: string, owner?: RunOwner) {
     const row = this.sql.get(
-      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?) AND json_extract(snapshot,'$.originServerId') IS ?",
+      `SELECT snapshot FROM runs WHERE id=? AND ${RUN_OWNER_FILTER}`,
       id,
       ...ownerParams(owner),
     );

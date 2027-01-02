@@ -527,6 +527,11 @@ export function createService(
       remote?: { origin: RemoteOrigin; workspaceId: string },
     ): Promise<WorkflowLaunch> => {
       const run = store.get(id, remote?.origin);
+      if (!remote && run.originServerId)
+        throw new RunError(
+          "REMOTE_ORIGIN_REQUIRED",
+          "Resume this workflow from its originating thread on " + run.originServerId,
+        );
       return launch(remote?.origin ?? run.originAgentId, {
         resumeRunId: run.id,
         workspaceId: remote?.workspaceId,
