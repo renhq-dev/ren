@@ -90,6 +90,7 @@ interface IndexedHarness {
   idRaw: string;
   titleRaw: string;
   descRaw: string;
+  cleanId: string;
   id: string;
   title: string;
   titleWords: readonly string[];
@@ -98,6 +99,7 @@ interface IndexedHarness {
 
 const indexedHarnessCache = new WeakMap<SearchableHarness, IndexedHarness>();
 const indexedHostHarnessCache = new WeakMap<HostAddHarness, IndexedHarness>();
+const hostCleanIdCache = new WeakMap<HostAddHarness, { raw: string; clean: string }>();
 
 function buildIndexedHarness(idRaw: string, titleRaw: string, descRaw: string): IndexedHarness {
   const title = normalize(titleRaw);
@@ -106,11 +108,20 @@ function buildIndexedHarness(idRaw: string, titleRaw: string, descRaw: string): 
     idRaw,
     titleRaw,
     descRaw,
+    cleanId: cleanId(idRaw),
     id,
     title,
     titleWords: title.split(/[\s-]+/),
     haystack: `${title} ${id} ${normalize(descRaw)}`,
   };
+}
+
+function getHostCleanId(harness: HostAddHarness): string {
+  const cached = hostCleanIdCache.get(harness);
+  if (cached && cached.raw === harness.harnessId) return cached.clean;
+  const clean = cleanId(harness.harnessId);
+  hostCleanIdCache.set(harness, { raw: harness.harnessId, clean });
+  return clean;
 }
 
 function getIndexedHarness(entry: SearchableHarness): IndexedHarness {
@@ -212,9 +223,59 @@ export type AddHarnessRow =
 const MAJOR_HARNESSES = ["claude", "codex", "antigravity", "opencode", "gemini", "mistral-vibe"];
 
 const majorRank = (row: AddHarnessRow) => {
-  const index = MAJOR_HARNESSES.indexOf(cleanId(row.id));
+  const index = MAJOR_HARNESSES.indexOf(getIndexedHarness(row).cleanId);
   return index === -1 ? MAJOR_HARNESSES.length : index;
 };
+
+export function prepareAddHarnessRows(
+  catalog: readonly AcpCatalogEntry[],
+  hostIds: ReadonlySet<string>,
+  hosted: readonly HostAddHarness[],
+): readonly AddHarnessRow[] {
+  const byId = new Map<string, AcpCatalogEntry>();
+  for (const entry of catalog) {
+    byId.set(getIndexedHarness(entry).cleanId, entry);
+  }
+  const rows: AddHarnessRow[] = [];
+  for (const entry of catalog) {
+    const indexed = getIndexedHarness(entry);
+    if (hostIds.has(indexed.cleanId)) continue;
+    const row: AddHarnessRow = {
+      kind: "catalog",
+      id: entry.id,
+      title: entry.title,
+      description: entry.description,
+      ...(entry.iconSvg !== undefined ? { iconSvg: entry.iconSvg } : {}),
+      entry,
+    };
+    indexedHarnessCache.set(row, indexed);
+    rows.push(row);
+  }
+  for (const harness of hosted) {
+    const entry = byId.get(getHostCleanId(harness));
+    const description = harness.description ?? entry?.description ?? "";
+    const row: AddHarnessRow = {
+      kind: "host",
+      id: harness.harnessId,
+      title: harness.label,
+      description,
+      ...(harness.iconSvg !== undefined ? { iconSvg: harness.iconSvg } : {}),
+      placement: harness.placement,
+      installUrl: harness.placement === "not_installed" ? safeHttpUrl(harness.installUrl) : null,
+    };
+    indexedHarnessCache.set(row, getIndexedHostHarness(harness, description));
+    rows.push(row);
+  }
+  return rows;
+}
+
+export function filterAddHarnessRows(
+  rows: readonly AddHarnessRow[],
+  query: string,
+): readonly AddHarnessRow[] {
+  const matches = filterHarnesses(rows, query);
+  return query.trim() ? matches : matches.toSorted((a, b) => majorRank(a) - majorRank(b));
+}
 
 export function buildAddHarnessRows(
   catalog: readonly AcpCatalogEntry[],
@@ -222,40 +283,7 @@ export function buildAddHarnessRows(
   hosted: readonly HostAddHarness[],
   query: string,
 ): readonly AddHarnessRow[] {
-  const byId = new Map(catalog.map((entry) => [cleanId(entry.id), entry]));
-  const rows: AddHarnessRow[] = [
-    ...catalog
-      .filter((entry) => !hostIds.has(cleanId(entry.id)))
-      .map((entry) => {
-        const row: AddHarnessRow = {
-          kind: "catalog",
-          id: entry.id,
-          title: entry.title,
-          description: entry.description,
-          ...(entry.iconSvg !== undefined ? { iconSvg: entry.iconSvg } : {}),
-          entry,
-        };
-        indexedHarnessCache.set(row, getIndexedHarness(entry));
-        return row;
-      }),
-    ...hosted.map((harness) => {
-      const entry = byId.get(cleanId(harness.harnessId));
-      const description = harness.description ?? entry?.description ?? "";
-      const row: AddHarnessRow = {
-        kind: "host",
-        id: harness.harnessId,
-        title: harness.label,
-        description,
-        ...(harness.iconSvg !== undefined ? { iconSvg: harness.iconSvg } : {}),
-        placement: harness.placement,
-        installUrl: harness.placement === "not_installed" ? safeHttpUrl(harness.installUrl) : null,
-      };
-      indexedHarnessCache.set(row, getIndexedHostHarness(harness, description));
-      return row;
-    }),
-  ];
-  const matches = filterHarnesses(rows, query);
-  return query.trim() ? matches : matches.toSorted((a, b) => majorRank(a) - majorRank(b));
+  return filterAddHarnessRows(prepareAddHarnessRows(catalog, hostIds, hosted), query);
 }
 
 export function describeAcpRemoval(label: string, translator: Translator = i18n()): string {

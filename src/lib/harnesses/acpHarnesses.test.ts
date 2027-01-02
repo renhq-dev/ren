@@ -5,9 +5,11 @@ import {
   buildAcpRemovePatch,
   collectHarnessIds,
   buildAddHarnessRows,
+  filterAddHarnessRows,
   filterHarnesses,
   installLinkHost,
   parseAcpHarnessIds,
+  prepareAddHarnessRows,
 } from "./acpHarnesses";
 import { must } from "../../test/assert";
 
@@ -148,19 +150,35 @@ describe("filterHarnesses", () => {
     expect(filterHarnesses(catalog, "qwen kilo")).toEqual([]);
   });
 
-  it("reuses WeakMap normalized indexes across repeated filterHarnesses and buildAddHarnessRows queries", () => {
-    const corpus = Array.from({ length: 30 }, (_, i) => entry(`agent-${i}`, `Agent ${i}`));
+  it("reuses WeakMap normalized and clean-ID indexes across repeated harness searches", () => {
+    const corpus = Array.from({ length: 30 }, (_, i) => entry(`Agent-${i}`, `Agent ${i}`));
+    const hosted = [
+      {
+        harnessId: "Hosted-One",
+        label: "Hosted One",
+        placement: "not_installed" as const,
+        installUrl: null,
+      },
+    ];
+    const hostIds = new Set(["agent-0"]);
     expect(filterHarnesses(corpus, "agent 15")).toHaveLength(1);
-    expect(buildAddHarnessRows(corpus, new Set(), [], "agent 15")).toHaveLength(1);
-    const spy = vi.spyOn(String.prototype, "normalize");
+    expect(buildAddHarnessRows(corpus, hostIds, hosted, "agent 15")).toHaveLength(1);
+    const prepared = prepareAddHarnessRows(corpus, hostIds, hosted);
+    expect(filterAddHarnessRows(prepared, "agent 15")).toHaveLength(1);
+
+    const normalizeSpy = vi.spyOn(String.prototype, "normalize");
+    const lowerSpy = vi.spyOn(String.prototype, "toLowerCase");
     try {
-      expect(filterHarnesses(corpus, "agent 18").map((item) => item.id)).toEqual(["agent-18"]);
-      expect(buildAddHarnessRows(corpus, new Set(), [], "agent 24").map((r) => r.id)).toEqual([
-        "agent-24",
+      expect(filterHarnesses(corpus, "agent 18").map((item) => item.id)).toEqual(["Agent-18"]);
+      expect(buildAddHarnessRows(corpus, hostIds, hosted, "agent 24").map((r) => r.id)).toEqual([
+        "Agent-24",
       ]);
-      expect(spy.mock.calls.length).toBe(2);
+      expect(filterAddHarnessRows(prepared, "hosted").map((r) => r.id)).toEqual(["Hosted-One"]);
+      expect(normalizeSpy.mock.calls.length).toBe(3);
+      expect(lowerSpy.mock.calls.length).toBe(0);
     } finally {
-      spy.mockRestore();
+      normalizeSpy.mockRestore();
+      lowerSpy.mockRestore();
     }
   });
 });

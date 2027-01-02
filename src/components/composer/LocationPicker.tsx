@@ -135,7 +135,7 @@ export default function LocationPicker(
   const projects = createMemo(() =>
     picker.catalogs().map((group) => ({
       ...group,
-      ...buildProjectList(group.catalog(), query(), group.defaults()?.locations),
+      ...buildProjectList(group.catalog(), query(), group.locationModes()),
     })),
   );
   const selectedProject = createMemo(() => {

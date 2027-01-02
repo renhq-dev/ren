@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
+import * as profilesLib from "../../lib/harnesses/profiles";
 import { ModelPicker } from "./ModelPicker";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 import { makeModel } from "../../test/builders";
@@ -393,5 +394,48 @@ describe("ModelPicker contract", () => {
     expect(profileOptions().every((el) => el.disabled)).toBe(true);
     must(profileOptions()[0], "removed profile").click();
     expect(onSelectProfile).not.toHaveBeenCalled();
+  });
+
+  it("does not recompute profile row details when only projectDefault profileId changes", () => {
+    const profileList = Array.from({ length: 20 }, (_, i) => ({
+      id: `p-${i}`,
+      name: `Profile ${i}`,
+      harnessId: "claude",
+      model: "sonnet",
+      effort: null,
+      mode: null,
+    }));
+    const [defaultId, setDefaultId] = createSignal<string | null>("p-0");
+    const setDefault = vi.fn();
+    const detailSpy = vi.spyOn(profilesLib, "formatProfileDetail");
+
+    mount({
+      profiles: profileList,
+      matchedProfileId: "p-0",
+      get projectDefault() {
+        const id = defaultId();
+        return {
+          label: "ren",
+          value: id ? { kind: "profile" as const, profileId: id } : null,
+          set: setDefault,
+        };
+      },
+    });
+    flush();
+
+    const rows = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),
+    ];
+    expect(rows()).toHaveLength(20);
+    expect(must(rows()[0]).textContent).toContain("Default for ren");
+    expect(must(rows()[12]).textContent).not.toContain("Default for ren");
+
+    detailSpy.mockClear();
+    setDefaultId("p-12");
+    flush();
+
+    expect(detailSpy).not.toHaveBeenCalled();
+    expect(must(rows()[0]).textContent).not.toContain("Default for ren");
+    expect(must(rows()[12]).textContent).toContain("Default for ren");
   });
 });

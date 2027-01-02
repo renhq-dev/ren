@@ -295,6 +295,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
     list: () => readonly ProjectChoice[],
     isSelectedProject: (projectId: string) => boolean,
     isPinnedProject: (projectId: string) => boolean,
+    hasDefaults: () => boolean,
   ) => (
     <Keyed each={list()} by={(choice) => choice.projectId}>
       {(choice) => {
@@ -330,30 +331,30 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
               }}
               onClick={() => props.onChooseProject(choice(), props.mode)}
             />
-            <Show when={group().defaults()}>
-              {(defaults) => (
-                <Button
-                  icon
-                  size="xs"
-                  variant="ghost"
-                  class={`${styles.rowAction} ${styles.rowActionQuiet}`}
-                  aria-label={pinLabel()}
-                  data-tooltip={
-                    pinned()
-                      ? t("composer.location.clearDefault")
-                      : t("composer.location.setDefault")
-                  }
-                  aria-pressed={pinned() ? "true" : "false"}
-                  onClick={() => defaults().setDefaultProject(pinned() ? null : choice().projectId)}
-                >
-                  <Star
-                    size={14}
-                    strokeWidth={1.85}
-                    fill={pinned() ? "currentColor" : "none"}
-                    aria-hidden="true"
-                  />
-                </Button>
-              )}
+            <Show when={hasDefaults()}>
+              <Button
+                icon
+                size="xs"
+                variant="ghost"
+                class={`${styles.rowAction} ${styles.rowActionQuiet}`}
+                aria-label={pinLabel()}
+                data-tooltip={
+                  pinned() ? t("composer.location.clearDefault") : t("composer.location.setDefault")
+                }
+                aria-pressed={pinned() ? "true" : "false"}
+                onClick={() =>
+                  group()
+                    .defaults()
+                    ?.setDefaultProject(pinned() ? null : choice().projectId)
+                }
+              >
+                <Star
+                  size={14}
+                  strokeWidth={1.85}
+                  fill={pinned() ? "currentColor" : "none"}
+                  aria-hidden="true"
+                />
+              </Button>
             </Show>
           </div>
         );
@@ -383,6 +384,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
           return getLocationProjectId(current, group().catalog());
         });
         const isPinnedProject = createKeyMatcher(() => group().defaults()?.defaultProjectId);
+        const hasDefaults = createMemo(() => Boolean(group().defaults()));
         const list = createMemo(() => {
           if (
             dormant ||
@@ -433,7 +435,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                   />
                 )}
               </Show>
-              {projectRows(group, list, isSelectedProject, isPinnedProject)}
+              {projectRows(group, list, isSelectedProject, isPinnedProject, hasDefaults)}
               <Show
                 when={
                   props.grouped &&

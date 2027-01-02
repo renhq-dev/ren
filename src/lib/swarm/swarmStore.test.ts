@@ -1,10 +1,7 @@
-import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import { asHostId } from "../daemon/hostRef";
 import { createRoot, createSignal, flush } from "solid-js";
-import { expect, it, vi } from "vitest";
-import type { DiffCompare } from "../daemon/domain";
+import { expect, it } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
-import { createSwarmGit } from "./swarmGit";
 import { createSwarmStore } from "./swarmStore";
 
 it("isolates coordinator and peer lookups and RPCs across disconnect and replacement", async () => {
@@ -163,85 +160,6 @@ it("keeps cross-host coordinators and local peer membership separate while a hos
     expect(store.runsFor("a")[0]?.hostId).toBe("remote");
     await expect(store.getMessages("remote", "r", 0)).rejects.toThrow(Error);
     expect(home.invoke).not.toHaveBeenCalled();
-  } finally {
-    dispose();
-  }
-});
-
-it("gates swarmGit diff bodies to the active diff mode on the changes tab only", () => {
-  const compares: DiffCompare[] = [];
-  const client = {
-    observeDiff: vi.fn((compare: DiffCompare) => {
-      compares.push(compare);
-      return {
-        subscriptionId: `sub-${compares.length}`,
-        ready: new Promise<never>(() => {}),
-        subscribe: () => () => {},
-        release: vi.fn().mockResolvedValue(undefined),
-      };
-    }),
-    git: {
-      listCheckoutCommits: vi.fn().mockResolvedValue({ commits: [], baseRef: "base-sha" }),
-      getCommitFileDiff: vi.fn().mockResolvedValue(null),
-    },
-  };
-  const run: SwarmRun = {
-    id: "r1",
-    originAgentId: "a",
-    name: "swarm",
-    status: "active",
-    workspaceId: "ws-1",
-    worktree: "/repo/swarm",
-    worktreeAvailable: true,
-    branch: "feat/swarm",
-    baseCommit: "base-sha",
-    startedAt: "2026-01-01T00:00:00Z",
-    peers: [],
-    claims: [],
-    recentCommits: [],
-    signedOffCount: 0,
-    messageCount: 0,
-    commitCount: 1,
-  };
-  const button = {} as HTMLElement;
-  const { swarmGit, dispose } = createRoot((dispose) => ({
-    swarmGit: createSwarmGit(
-      {
-        connState: () => "connected",
-        getClientForHost: () => client as never,
-        epochForHost: () => 1,
-      },
-      null,
-      () => run,
-    ),
-    dispose,
-  }));
-  try {
-    flush();
-    expect(compares).toHaveLength(0);
-
-    swarmGit.open("commits", button);
-    flush();
-    expect(compares).toHaveLength(2);
-    expect(compares.every((compare) => compare.includeBodies === false)).toBe(true);
-    expect(swarmGit.diff.branch.includeBodies?.()).toBe(false);
-    expect(swarmGit.diff.uncommitted.includeBodies?.()).toBe(false);
-
-    swarmGit.setView({ tab: "changes", path: null, sha: null });
-    flush();
-    expect(compares).toHaveLength(3);
-    expect(compares.at(-1)).toMatchObject({ base: { rev: "base-sha" } });
-    expect(compares.at(-1)).not.toHaveProperty("includeBodies");
-    expect(swarmGit.diff.branch.includeBodies?.()).toBe(true);
-    expect(swarmGit.diff.uncommitted.includeBodies?.()).toBe(false);
-
-    swarmGit.setView({ tab: "commits", path: null, sha: null });
-    flush();
-    expect(compares).toHaveLength(4);
-    expect(compares.at(-1)).toMatchObject({
-      base: { rev: "base-sha" },
-      includeBodies: false,
-    });
   } finally {
     dispose();
   }

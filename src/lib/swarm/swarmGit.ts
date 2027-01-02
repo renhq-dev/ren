@@ -3,10 +3,18 @@ import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { HostId } from "../daemon/hostRef";
 import { createGitHistoryStore } from "../git/gitHistory";
 import { createLocationDiffStore, type ChangesView, type GitTab } from "../git/locationDiff";
-import type { DaemonStore } from "../daemon/daemon";
+import type { DaemonStore, RenDaemonClient } from "../daemon/daemon";
+
+type SwarmGitClient = Pick<RenDaemonClient, "observeDiff"> & {
+  git: Pick<RenDaemonClient["git"], "listCheckoutCommits" | "getCommitFileDiff">;
+};
+
+type SwarmGitDaemon = Pick<DaemonStore, "connState" | "epochForHost"> & {
+  getClientForHost: (hostId: HostId | null) => SwarmGitClient | null;
+};
 
 export function createSwarmGit(
-  daemon: Pick<DaemonStore, "connState" | "getClientForHost" | "epochForHost">,
+  daemon: SwarmGitDaemon,
   hostId: HostId | null,
   run: Accessor<SwarmRun>,
 ) {

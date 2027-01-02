@@ -270,13 +270,26 @@ export function createHarnessesStore(
     syncDerivedConfig();
     return cachedAcpIds;
   };
+  let cachedAddedHarnesses: readonly Harness[] | null | undefined;
+  let cachedAddedConfig: Record<string, unknown> | null | undefined;
+  let cachedAddedIds: ReadonlySet<string> = new Set();
+  const addedHarnessIds = () => {
+    const list = harnesses();
+    const cfg = harnessConfig();
+    if (list !== cachedAddedHarnesses || cfg !== cachedAddedConfig) {
+      cachedAddedHarnesses = list;
+      cachedAddedConfig = cfg;
+      cachedAddedIds = collectHarnessIds(list ?? [], cfg);
+    }
+    return cachedAddedIds;
+  };
 
   return {
     harnesses,
     accounts,
     addingHarness,
     removingHarness,
-    addedHarnessIds: () => collectHarnessIds(harnesses() ?? [], harnessConfig()),
+    addedHarnessIds,
     isAcpHarness: (harnessId: string) => acpHarnessIds().has(harnessId.trim().toLowerCase()),
     accountsSynced,
     accountStates: accountFlow.accountStates,

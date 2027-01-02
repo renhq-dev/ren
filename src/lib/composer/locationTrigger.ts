@@ -1,6 +1,6 @@
 import { asHostId, type HostId } from "../daemon/hostRef";
 import type { HostSummary } from "../daemon/domain";
-import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import type { NewThreadLocation, ProjectLocationMode } from "@ren/protocol/ren/sidebar";
 import { t } from "../i18n/runtime";
 import { createMemo, mapArray, type Accessor } from "solid-js";
 import { decodeHostValue, hostValue, type HostOption } from "../daemon/hostOptions";
@@ -40,6 +40,21 @@ interface PickerSource {
 export interface PickerGroup extends PickerSource {
   hostId: HostId | null;
   label: string;
+  locationModes: Accessor<Record<string, ProjectLocationMode> | undefined>;
+}
+
+function sameLocationModes(
+  a: Record<string, ProjectLocationMode> | undefined,
+  b: Record<string, ProjectLocationMode> | undefined,
+): boolean {
+  if (a === b) return true;
+  const aKeys = a ? Object.keys(a) : [];
+  const bKeys = b ? Object.keys(b) : [];
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    if (a?.[key] !== b?.[key]) return false;
+  }
+  return true;
 }
 
 export function createPickerCatalogs(
@@ -79,13 +94,21 @@ export function createPickerCatalogs(
   };
   const draftGroup = createMemo<PickerGroup>(() => {
     const current = draft.catalog();
-    return { ...bindHost(draftHostId()), label: "", catalog: () => current };
+    return {
+      ...bindHost(draftHostId()),
+      label: "",
+      catalog: () => current,
+      locationModes: () => draft.defaults()?.locations,
+    };
   });
   const groups = mapArray(online, (option): PickerGroup | null => {
     const selection = decodeHostValue(option.value);
     if (selection.kind === "unregistered") return null;
     const group = bindHost(selection.hostId);
     const current = createMemo(group.catalog);
+    const locationModes = createMemo(() => group.defaults()?.locations, {
+      equals: sameLocationModes,
+    });
     const ready = createMemo<boolean>(
       (loaded = false) => loaded || (!!current() && current()?.loaded !== false),
     );
@@ -96,7 +119,7 @@ export function createPickerCatalogs(
       if (live?.retryProjects) empty.retryProjects = live.retryProjects;
       return empty;
     }, ready);
-    return { ...group, label: option.label, catalog: snapshot };
+    return { ...group, label: option.label, catalog: snapshot, locationModes };
   });
   const catalogs = createMemo(() => groups().filter((group) => group !== null));
   return { draftGroup, draftHostId, catalogs, offline, grouped: () => hosts().length > 1 };

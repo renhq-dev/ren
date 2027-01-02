@@ -15,8 +15,9 @@ import {
   resolvePendingLocation,
 } from "../../lib/locations/locationCatalog";
 import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
-import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
-import { setLocale } from "../../lib/i18n/runtime";
+import type { NewThreadLocation, ProjectLocationMode } from "@ren/protocol/ren/sidebar";
+import * as locationLib from "../../lib/locations/location";
+import { setLocale, t } from "../../lib/i18n/runtime";
 import { NewThreadLocationBar } from "./NewThreadLocationBar";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
@@ -2238,5 +2239,103 @@ describe("NewThreadLocationBar", () => {
     } finally {
       await setLocale("en");
     }
+  });
+
+  it("isolates location-mode preferences so pinning a project does not rebuild project rows", () => {
+    stubAnimate();
+    const projects: Project[] = Array.from({ length: 20 }, (_, i) => ({
+      projectId: `p-${i}`,
+      projectDisplayName: `project-${i}`,
+      projectRootPath: `/Users/h/project-${i}`,
+      projectKind: "git",
+      projectDefaultBaseBranch: null,
+    }));
+    const locations: Location[] = projects.map((p, i) => ({
+      id: `loc-${i}`,
+      projectId: p.projectId,
+      projectDisplayName: p.projectDisplayName,
+      projectRootPath: p.projectRootPath,
+      projectKind: "git",
+      workspaceKind: "local_checkout",
+      workspaceDirectory: p.projectRootPath,
+      name: p.projectDisplayName,
+      branch: "main",
+      status: "done",
+      statusEnteredAt: null,
+      activityAt: null,
+      archivingAt: null,
+      gitRuntime: null,
+    }));
+    const catalog = buildNewThreadCatalog(projects, locations, []);
+    const [sidebarState, setSidebarState] = createSignal<{
+      defaultProjectId: string | null;
+      locations?: Record<string, ProjectLocationMode>;
+    }>({
+      defaultProjectId: "p-0",
+      locations: {},
+    });
+    const setDefaultProject = (projectId: string | null) =>
+      setSidebarState((prev) => ({
+        defaultProjectId: projectId,
+        locations: prev.locations ? { ...prev.locations } : {},
+      }));
+    const setProjectLocation = (projectId: string, mode: ProjectLocationMode) =>
+      setSidebarState((prev) => ({
+        ...prev,
+        locations: { ...prev.locations, [projectId]: mode },
+      }));
+
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={catalog}
+          defaults={{
+            defaultProjectId: sidebarState().defaultProjectId,
+            locations: sidebarState().locations ?? {},
+            setDefaultProject,
+            setProjectLocation,
+          }}
+          location={{ kind: "worktree", projectId: "p-0", label: "project-0" }}
+          chosenLocation={{ kind: "worktree", projectId: "p-0", label: "project-0" }}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={OFFLINE_HOST}
+          connected
+          isMobile={false}
+          onSelectLocation={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    openTarget();
+    const buildSpy = vi.spyOn(locationLib, "buildProjectList");
+    const pinButton = (name: string) =>
+      must(
+        document.querySelector<HTMLButtonElement>(
+          `button[aria-label="${t("composer.location.pin", { project: name })}"], button[aria-label="${t("composer.location.unpin", { project: name })}"]`,
+        ) ?? undefined,
+        `pin button for ${name}`,
+      );
+    expect(pinButton("project-0").getAttribute("aria-pressed")).toBe("true");
+    expect(pinButton("project-10").getAttribute("aria-pressed")).toBe("false");
+
+    setDefaultProject("p-10");
+    flush();
+    expect(buildSpy).not.toHaveBeenCalled();
+    expect(pinButton("project-0").getAttribute("aria-pressed")).toBe("false");
+    expect(pinButton("project-10").getAttribute("aria-pressed")).toBe("true");
+
+    setProjectLocation("p-10", "main");
+    flush();
+    expect(buildSpy).toHaveBeenCalledTimes(1);
+
+    buildSpy.mockClear();
+    setDefaultProject("p-5");
+    flush();
+    expect(buildSpy).not.toHaveBeenCalled();
+    expect(pinButton("project-10").getAttribute("aria-pressed")).toBe("false");
+    expect(pinButton("project-5").getAttribute("aria-pressed")).toBe("true");
   });
 });

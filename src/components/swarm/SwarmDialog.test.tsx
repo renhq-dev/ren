@@ -1,10 +1,13 @@
+import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import { asHostId } from "../../lib/daemon/hostRef";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { render } from "@solidjs/web";
-import { createSignal, flush } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DiffCompare } from "../../lib/daemon/domain";
 import { t } from "../../lib/i18n/runtime";
+import { createSwarmGit } from "../../lib/swarm/swarmGit";
 import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { stubMatchMedia } from "../../test/domStubs";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
@@ -593,4 +596,85 @@ it("avoids re-fetching goal on activity-only upserts and revalidates when worktr
 
   pushUpsert({ status: "finished", worktreeAvailable: true });
   await vi.waitFor(() => expect(goalCalls()).toBe(3));
+});
+
+it("gates createSwarmGit diff bodies to the active diff mode on the changes tab only", () => {
+  const compares: DiffCompare[] = [];
+  const client = {
+    observeDiff: vi.fn((compare: DiffCompare) => {
+      compares.push(compare);
+      return {
+        subscriptionId: `sub-${compares.length}`,
+        ready: new Promise<never>(() => {}),
+        closed: new Promise<void>(() => {}),
+        subscribe: () => () => {},
+        release: vi.fn().mockResolvedValue(undefined),
+      };
+    }),
+    git: {
+      listCheckoutCommits: vi.fn().mockResolvedValue({ commits: [], baseRef: "base-sha" }),
+      getCommitFileDiff: vi.fn().mockResolvedValue(null),
+    },
+  };
+  const run: SwarmRun = {
+    id: "r1",
+    originAgentId: "a",
+    name: "swarm",
+    status: "active",
+    workspaceId: "ws-1",
+    worktree: "/repo/swarm",
+    worktreeAvailable: true,
+    branch: "feat/swarm",
+    baseCommit: "base-sha",
+    startedAt: "2026-01-01T00:00:00Z",
+    peers: [],
+    claims: [],
+    recentCommits: [],
+    signedOffCount: 0,
+    messageCount: 0,
+    commitCount: 1,
+  };
+  const trigger = document.createElement("button");
+  const { swarmGit, stop } = createRoot((stop) => ({
+    swarmGit: createSwarmGit(
+      {
+        connState: () => "connected",
+        getClientForHost: () => client,
+        epochForHost: () => 1,
+      },
+      null,
+      () => run,
+    ),
+    stop,
+  }));
+  try {
+    flush();
+    expect(compares).toHaveLength(0);
+
+    swarmGit.open("commits", trigger);
+    flush();
+    expect(compares).toHaveLength(2);
+    expect(compares.every((compare) => compare.includeBodies === false)).toBe(true);
+    expect(swarmGit.diff.branch.includeBodies?.()).toBe(false);
+    expect(swarmGit.diff.uncommitted.includeBodies?.()).toBe(false);
+    expect(swarmGit.returnFocus()).toBe(trigger);
+
+    swarmGit.setView({ tab: "changes", path: null, sha: null });
+    flush();
+    expect(compares).toHaveLength(3);
+    expect(compares.at(-1)).toMatchObject({ base: { rev: "base-sha" } });
+    expect(compares.at(-1)).not.toHaveProperty("includeBodies");
+    expect(swarmGit.diff.branch.includeBodies?.()).toBe(true);
+    expect(swarmGit.diff.uncommitted.includeBodies?.()).toBe(false);
+
+    swarmGit.setView({ tab: "commits", path: null, sha: null });
+    flush();
+    expect(compares).toHaveLength(4);
+    expect(compares.at(-1)).toMatchObject({
+      base: { rev: "base-sha" },
+      includeBodies: false,
+    });
+  } finally {
+    stop();
+  }
 });

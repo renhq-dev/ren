@@ -120,10 +120,26 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     props.searchable ? filterSelectOptions(ordered(), query(), props.groups) : ordered(),
   );
   const sections = createMemo(() => selectSections(visible(), props.groups));
-  const selected = createMemo(() => {
-    const current = props.value;
-    return props.options.find((o) => o.value === current) ?? null;
+  const optionsByValue = createMemo(() => {
+    const map = new Map<string, O>();
+    for (const option of props.options) {
+      const val = option.value;
+      if (!map.has(val)) map.set(val, option);
+    }
+    return map;
   });
+  const visibleIndexByValue = createMemo(() => {
+    const map = new Map<string, number>();
+    const list = visible();
+    for (let i = 0; i < list.length; i++) {
+      const option = list[i];
+      if (!option) continue;
+      const val = option.value;
+      if (!map.has(val)) map.set(val, i);
+    }
+    return map;
+  });
+  const selected = createMemo(() => optionsByValue().get(props.value) ?? null);
   const [active, setActive] = createSignal<{ query: string; value: string | null } | null>(
     (prev) => {
       if (!open()) return null;
@@ -145,7 +161,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const activeIndex = createMemo(() => {
     const value = active()?.value ?? null;
     if (value === null) return -1;
-    return visible().findIndex((option) => option.value === value);
+    return visibleIndexByValue().get(value) ?? -1;
   });
   const setActiveByIndex = (index: number) => {
     setActiveValue(index >= 0 ? (visible()[index]?.value ?? null) : null);

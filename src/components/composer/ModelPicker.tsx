@@ -160,6 +160,8 @@ export function ModelPicker(props: ModelPickerProps) {
   };
 
   const project = createMemo(() => props.projectDefault);
+  const hasProject = createMemo(() => Boolean(project()));
+  const projectLabel = createMemo(() => project()?.label ?? null);
   const defaultProfileId = createMemo(() => project()?.value?.profileId);
   const isMatchedProfile = createKeyMatcher(() => props.matchedProfileId);
   const isDefaultProfile = createKeyMatcher(defaultProfileId);
@@ -379,7 +381,7 @@ export function ModelPicker(props: ModelPickerProps) {
                     });
                   const detail = createMemo(() => {
                     const settings = formatProfileDetail(p(), props.harnesses);
-                    return project()
+                    return hasProject()
                       ? i18n().format.list([targetLabel(), settings].filter(Boolean), {
                           type: "unit",
                           style: "short",
@@ -388,10 +390,8 @@ export function ModelPicker(props: ModelPickerProps) {
                   });
                   const defaultTag = createMemo(() => {
                     if (!isDefaultProfile(p().id)) return null;
-                    const target = project();
-                    return target
-                      ? t("composer.defaults.forProject", { project: target.label })
-                      : null;
+                    const label = projectLabel();
+                    return label ? t("composer.defaults.forProject", { project: label }) : null;
                   });
                   const removed = () => isOpen() && !liveProfileIds().has(p().id);
                   return (
@@ -425,7 +425,7 @@ export function ModelPicker(props: ModelPickerProps) {
                         <div class={list.optionText}>
                           <div class={styles.profileTop}>
                             <span
-                              class={`${styles.profileName} ${project() ? local.projectProfile : ""}`}
+                              class={`${styles.profileName} ${hasProject() ? local.projectProfile : ""}`}
                               data-tooltip={p().name}
                               data-tooltip-overflow="true"
                             >
@@ -444,7 +444,7 @@ export function ModelPicker(props: ModelPickerProps) {
                                 </Pill>
                               )}
                             </Show>
-                            <Show when={!project()}>
+                            <Show when={!hasProject()}>
                               <span
                                 class={styles.profileTarget}
                                 translate="no"

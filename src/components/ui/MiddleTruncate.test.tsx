@@ -1,6 +1,7 @@
 import { createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
 import { stubFrames } from "../../test/domStubs";
 import { fitMiddleText, MiddleTruncate, splitMiddleText } from "./MiddleTruncate";
 
@@ -148,10 +149,13 @@ describe("MiddleTruncate", () => {
       document.body,
     );
     expect(callbacks).toHaveLength(1);
-    const roots = Array.from(document.body.firstElementChild!.children) as HTMLElement[];
+    const container = must(document.body.firstElementChild ?? undefined, "truncate container");
+    const roots = Array.from(container.querySelectorAll<HTMLElement>(":scope > span"));
     expect(roots).toHaveLength(2);
-    expect(observed.has(roots[0]!)).toBe(true);
-    expect(observed.has(roots[1]!)).toBe(true);
+    const firstRoot = must(roots[0], "first truncate root");
+    const secondRoot = must(roots[1], "second truncate root");
+    expect(observed.has(firstRoot)).toBe(true);
+    expect(observed.has(secondRoot)).toBe(true);
 
     frames.flush();
 
@@ -165,7 +169,9 @@ describe("MiddleTruncate", () => {
     });
 
     for (const [idx, root] of roots.entries()) {
-      const [startEl, , , displayEl] = Array.from(root.children) as HTMLElement[];
+      const spans = Array.from(root.querySelectorAll<HTMLElement>(":scope > span"));
+      const startEl = must(spans[0], "start span");
+      const displayEl = must(spans[3], "display span");
       Object.defineProperty(root, "clientWidth", {
         configurable: true,
         get: () => {
@@ -173,13 +179,13 @@ describe("MiddleTruncate", () => {
           return 120;
         },
       });
-      Object.defineProperty(startEl!, "clientWidth", { configurable: true, get: () => 80 });
-      Object.defineProperty(startEl!, "scrollWidth", { configurable: true, get: () => 240 });
+      Object.defineProperty(startEl, "clientWidth", { configurable: true, get: () => 80 });
+      Object.defineProperty(startEl, "scrollWidth", { configurable: true, get: () => 240 });
       vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 120, 16));
-      vi.spyOn(startEl!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 16));
-      vi.spyOn(displayEl!, "getBoundingClientRect").mockReturnValue(new DOMRect(110, 0, 10, 16));
-      const realDataset = displayEl!.dataset;
-      Object.defineProperty(displayEl!, "dataset", {
+      vi.spyOn(startEl, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 16));
+      vi.spyOn(displayEl, "getBoundingClientRect").mockReturnValue(new DOMRect(110, 0, 10, 16));
+      const realDataset = displayEl.dataset;
+      Object.defineProperty(displayEl, "dataset", {
         configurable: true,
         get: () =>
           new Proxy(realDataset, {
@@ -191,18 +197,18 @@ describe("MiddleTruncate", () => {
       });
     }
 
-    callbacks[0]?.([{ target: roots[0]! }, { target: roots[1]! }]);
+    callbacks[0]?.([{ target: firstRoot }, { target: secondRoot }]);
     expect(ops).toEqual([]);
     expect(frames.pending()).toBe(1);
 
     frames.flush();
     expect(ops).toEqual(["read:0", "read:1", "write:0", "write:1"]);
-    expect(roots[0]!.querySelector("[data-start]")).not.toBeNull();
-    expect(roots[1]!.querySelector("[data-start]")).not.toBeNull();
+    expect(firstRoot.querySelector("[data-start]")).not.toBeNull();
+    expect(secondRoot.querySelector("[data-start]")).not.toBeNull();
 
     setShowSecond(false);
     flush();
-    expect(unobserved).toContain(roots[1]!);
+    expect(unobserved).toContain(secondRoot);
     expect(disconnect).not.toHaveBeenCalled();
 
     dispose();

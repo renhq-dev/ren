@@ -1,7 +1,8 @@
 import { createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
 import { ACP_CATALOG, type AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import {
-  buildAddHarnessRows,
+  filterAddHarnessRows,
+  prepareAddHarnessRows,
   type AddHarnessRow,
   type HostAddHarness,
 } from "../../lib/harnesses/acpHarnesses";
@@ -54,9 +55,11 @@ interface AddHarnessListProps {
 export default function AddHarnessList(props: AddHarnessListProps) {
   const frames = createAnimationFrames();
   const [error, setError] = createSignal<string | null>(null);
-  const results = createMemo(() =>
-    buildAddHarnessRows(ACP_CATALOG, props.store.addedHarnessIds(), props.hosted, props.query),
+  const addedIds = createMemo(() => props.store.addedHarnessIds());
+  const preparedRows = createMemo(() =>
+    prepareAddHarnessRows(ACP_CATALOG, addedIds(), props.hosted),
   );
+  const results = createMemo(() => filterAddHarnessRows(preparedRows(), props.query));
   const adding = () => props.store.addingHarness();
   const addingSlow = createDelayedPending(() => adding() !== null);
   const rove = createRovingFocus({ items: ROW_ACTIONS, reveal: true });
