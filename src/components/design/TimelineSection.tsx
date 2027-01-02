@@ -1,23 +1,49 @@
+import { wakeMessageId as prWatchWakeMessageId } from "@ren/protocol/ren/pr-watch";
+import { wakeMessageId as swarmWakeMessageId, type SwarmRun } from "@ren/protocol/ren/swarm";
+import {
+  wakeMessageId as workflowWakeMessageId,
+  type WorkflowRun,
+} from "@ren/protocol/ren/workflows";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import composer from "../composer/Composer.module.css";
 import { ComposerAttachments } from "../composer/ComposerAttachments";
 import { PromptCard } from "../composer/PromptCard";
 import { QueueBar } from "../composer/QueueBar";
 import { MediaViewer, type MediaViewerGallery } from "../media/MediaViewer";
+import { ImageErrorTile } from "../shared/ImageErrorTile";
 import { Markdown } from "../shared/Markdown";
-import { Shimmer } from "../ui/Shimmer";
+import { CopyPathButton } from "../timeline/FileActions";
+import { FilePreviewDialog } from "../timeline/FilePreviewDialog";
+import fileDialog from "../timeline/FilePreviewDialog.module.css";
+import FilePreviewView from "../timeline/FilePreviewView";
 import { StatusRow, TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
+import { TimelineSignInCard } from "../timeline/TimelineMarkers";
 import { TimelineRow } from "../timeline/TimelineRow";
+import { TurnDiffStrip } from "../timeline/TurnDiffStrip";
+import { VisualFrame } from "../timeline/VisualFrame";
+import WaitingMenu from "../timeline/WaitingMenu";
 import { Button } from "../ui/Button";
+import overlay from "../ui/Overlay.module.css";
+import { ReadingHeader } from "../ui/ReadingDialog";
+import { Shimmer } from "../ui/Shimmer";
 import { Tabs } from "../ui/Tabs";
 import type { QueueExit } from "../../lib/composer/queueRows";
 import type { QueueAttachment } from "../../lib/composer/queue";
-import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
-import { createContentClickHandler } from "../../lib/shell/contentClicks";
-import { composerPlaceholder } from "../../lib/composer/prompts";
-import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { ThreadQueueItem } from "../../lib/daemon/domain";
+import { asHostId, toHostKey } from "../../lib/daemon/hostRef";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
+import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import { composerPlaceholder } from "../../lib/composer/prompts";
+import { previewHostAttr, type FilePreviewTarget } from "../../lib/media/filePreview";
+import { defaultPluginFeatures, PluginFeaturesContext } from "../../lib/pluginFeatures";
+import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
+import { createContentClickHandler } from "../../lib/shell/contentClicks";
+import type { SwarmStore } from "../../lib/swarm/swarmStore";
+import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
+import type { WorkflowStore } from "../../lib/workflows/workflowStore";
 import {
   assistantReply,
   threadMessage,
@@ -25,7 +51,11 @@ import {
   THREAD_MESSAGE_FINISHED,
   CODE_SAMPLE,
   COMPACTION,
+  DESIGN_INTERACTIVE_VISUAL_HTML,
+  DESIGN_STATIC_VISUAL_HTML,
   designClipSrc,
+  designDirectoryEntries,
+  designMarkdownFile,
   DONE_STEP_ITEMS,
   AMBIGUOUS_SWITCH_CATALOG,
   forkChapters,
@@ -35,10 +65,14 @@ import {
   LIVE_STEP_ITEMS,
   MARKDOWN_SAMPLE,
   notice,
+  promptPlanRequest,
+  promptQuestionsRequest,
   promptRequest,
   queueItems,
   senderThread,
   singleStepItems,
+  SPECIMEN_HARNESS_SUBAGENTS,
+  specimenLocation,
   stepItems,
   stepSwapItems,
   SWITCH_CATALOG,
@@ -46,15 +80,16 @@ import {
   STRESS_MARKDOWN,
   SPECIMEN_SKILLS,
   STRESS_PATH,
+  turnDiffFixture,
   userAttachmentMessage,
   userMessage,
   userSingleVideoMessage,
 } from "./fixtures";
 import { API_KEY_DIVIDERS, OutOfQuotaSpecimen } from "./AntigravitySpecimens";
-import { WorkflowSpecimens } from "./WorkflowSpecimens";
+import { SwarmSpecimens, WorkflowSpecimens } from "./WorkflowSpecimens";
 import { PrWatchSpecimens } from "./PrWatchSpecimens";
 import { TurnRhythmSpecimen } from "./TurnRhythmSpecimen";
-import { Caption, Section, Specimen, useCopy, WidthFrame } from "./Specimen";
+import { Caption, Section, Specimen, specimenSettings, useCopy, WidthFrame } from "./Specimen";
 import s from "./Specimen.module.css";
 import styles from "./TimelineSection.module.css";
 
@@ -255,10 +290,13 @@ function LiveActivity() {
                 <Caption>Compact</Caption>
               </div>
               <div class={styles.markRow}>
-                <span class={styles.stillRow}>
-                  <span class={styles.stillDot} aria-hidden="true" />
-                  <span class={styles.stillLabel}>Thinking…</span>
-                </span>
+                <StatusRow
+                  label="Thinking…"
+                  running
+                  shimmer={false}
+                  startedAtMs={startedAt - 14_000}
+                  class={styles.reducedStatus ?? ""}
+                />
                 <Caption>Reduced motion</Caption>
               </div>
             </div>
@@ -276,6 +314,623 @@ const QUEUE_COUNTS = [
   { id: "4", label: "4" },
 ];
 
+const QUEUE_PLUGIN_THREAD = "design-host:origin";
+const VISUAL_ENCODER = new TextEncoder();
+
+function makeVisualReader(html: string): RenDaemonClient["readFile"] {
+  const bytes = VISUAL_ENCODER.encode(html);
+  return async (_dir, filePath) => ({
+    kind: "text",
+    path: filePath,
+    modifiedAt: "2026-12-18T10:00:00.000Z",
+    bytes,
+    mime: "text/html",
+    size: bytes.length,
+    revision: "design",
+  });
+}
+
+const staticVisualReadFile = makeVisualReader(DESIGN_STATIC_VISUAL_HTML);
+const interactiveVisualReadFile = makeVisualReader(DESIGN_INTERACTIVE_VISUAL_HTML);
+const failedVisualReadFile: RenDaemonClient["readFile"] = async () => {
+  throw new Error("Visual file not found");
+};
+
+function VisualFrameSpecimens() {
+  const copy = useCopy();
+  return (
+    <Specimen
+      title="Inline visuals"
+      source="VisualFrame.tsx"
+      note="Static visuals render in an isolated shadow host themed via #ren-visual-theme, interactive prototypes collapse to an envelope trigger, and failed loads offer inline retry."
+      wide
+    >
+      <WidthFrame>
+        <div class={`${styles.column} ${s.stack}`}>
+          <div class={s.stack}>
+            <Caption>Static</Caption>
+            <VisualFrame
+              title={copy(
+                "Frame commit latency",
+                "Frame commit latency across desktop, iPad, and phone viewports",
+              )}
+              path="/design/visuals/frame-commit-static.html"
+              hostId="design"
+              readFile={staticVisualReadFile}
+              connected
+            />
+          </div>
+          <div class={s.stack}>
+            <Caption>Interactive envelope</Caption>
+            <VisualFrame
+              title={copy(
+                "Radius ladder explorer",
+                "Interactive radius ladder explorer with concentric corner inspection",
+              )}
+              path="/design/visuals/radius-interactive.html"
+              hostId="design"
+              readFile={interactiveVisualReadFile}
+              connected
+            />
+          </div>
+          <div class={s.stack}>
+            <Caption>Unavailable with retry</Caption>
+            <VisualFrame
+              title={copy("Missing latency chart", `Missing visual at ${STRESS_PATH}`)}
+              path="/design/visuals/missing-chart.html"
+              hostId="design"
+              readFile={failedVisualReadFile}
+              connected
+            />
+          </div>
+        </div>
+      </WidthFrame>
+    </Specimen>
+  );
+}
+
+function ImageErrorTileSpecimens() {
+  const copy = useCopy();
+  const [retrying, setRetrying] = createSignal(false);
+  const triggerRetry = () => {
+    setRetrying(true);
+    setTimeout(() => setRetrying(false), 600);
+  };
+  return (
+    <Specimen
+      title="Image error tiles"
+      source="ImageErrorTile.tsx"
+      note="Broken images adapt to container geometry: square tiles inside user strips, horizontal bars for wide banners, compact cards for constrained frames, and full cards with detail and retry."
+      wide
+    >
+      <WidthFrame>
+        <div class={styles.imageErrorGrid}>
+          <div class={styles.imageErrorSlot}>
+            <Caption>Tile (56×56)</Caption>
+            <div class={styles.imageErrorTileBox}>
+              <ImageErrorTile layout="tile" retrying={retrying()} onRetry={triggerRetry} />
+            </div>
+          </div>
+          <div class={styles.imageErrorSlot}>
+            <Caption>Tile bordered</Caption>
+            <div class={styles.imageErrorTileBorderedBox}>
+              <ImageErrorTile layout="tile" bordered onRetry={triggerRetry} />
+            </div>
+          </div>
+          <div class={styles.imageErrorSlot}>
+            <Caption>Tile retrying</Caption>
+            <div class={styles.imageErrorTileBox}>
+              <ImageErrorTile layout="tile" retrying onRetry={() => {}} />
+            </div>
+          </div>
+          <div class={styles.imageErrorSlot}>
+            <Caption>Bar</Caption>
+            <div class={styles.imageErrorBarBox}>
+              <ImageErrorTile layout="bar" onRetry={triggerRetry} />
+            </div>
+          </div>
+          <div class={styles.imageErrorSlot}>
+            <Caption>Compact</Caption>
+            <div class={styles.imageErrorCompactBox}>
+              <ImageErrorTile layout="compact" onRetry={triggerRetry} />
+            </div>
+          </div>
+          <div class={styles.imageErrorSlot}>
+            <Caption>Full</Caption>
+            <div class={styles.imageErrorFullBox}>
+              <ImageErrorTile
+                layout="full"
+                detail={copy("ENOENT: no such file or directory", STRESS_PATH)}
+                retrying={retrying()}
+                onRetry={triggerRetry}
+              />
+            </div>
+          </div>
+        </div>
+      </WidthFrame>
+    </Specimen>
+  );
+}
+
+function WaitingMenuSpecimen() {
+  const copy = useCopy();
+  const [open, setOpen] = createSignal(false);
+  const [showError, setShowError] = createSignal(false);
+  let anchorEl: HTMLElement | undefined;
+  const startedAt = Date.now() - 86_000;
+  const subThread = createMemo(() => {
+    const base = senderThread(
+      copy(
+        "Audit the token sheet",
+        "Audit the token sheet across every timeline card and popover surface",
+      ),
+    );
+    return {
+      ...base,
+      status: "running" as const,
+      activeTurn: { turnId: "turn-design-1", startedAt: new Date(startedAt).toISOString() },
+    };
+  });
+  const loc = specimenLocation("main");
+  const subNodes = createMemo(() => [
+    {
+      thread: subThread(),
+      location: loc,
+      parentId: toHostKey(null, "design-thread"),
+      children: [],
+      contextLabel: "ren / main",
+      ownStatus: "working" as const,
+      effectiveStatus: "working" as const,
+      status: "working" as const,
+      isUnread: false,
+      isPinned: false,
+      sortAt: startedAt,
+      latestActivityAt: new Date(startedAt).toISOString(),
+      subtreeLatestAt: startedAt,
+    },
+  ]);
+  const bgItems = createMemo(() => [
+    {
+      id: "bg-design-1",
+      kind: "command",
+      description: copy("pnpm run check --all", `pnpm run check --all ${STRESS_PATH}`),
+      command: copy("pnpm run check --all", `pnpm run check --all ${STRESS_PATH}`),
+      startedAt: new Date(startedAt - 18_000).toISOString(),
+      canStop: true,
+    },
+  ]);
+  const activity: ThreadActivityStore = {
+    subagents: subNodes,
+    waitingPeers: () => [],
+    subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
+    harnessSubagents: () => SPECIMEN_HARNESS_SUBAGENTS.slice(0, 1),
+    runningHarnessSubagents: () => SPECIMEN_HARNESS_SUBAGENTS.slice(0, 1),
+    bgItems,
+    bgKnown: () => true,
+    stoppingIds: () => ({}),
+    stopWork: async () => {},
+    stopError: () => (showError() ? "Couldn't stop background command. Host is busy." : null),
+    clearStopError: () => setShowError(false),
+  };
+  const targets = createMemo(() => {
+    const command = copy("pnpm run a11y -- --built", `pnpm run a11y -- --built ${STRESS_PATH}`);
+    return {
+      threadIds: [subThread().id],
+      harnessSubagentIds: [SPECIMEN_HARNESS_SUBAGENTS[0]?.id ?? ""],
+      bgItemIds: ["bg-design-1"],
+      commands: [
+        {
+          key: "cmd-design-1",
+          command,
+          rawCommand: command,
+          startedAtMs: startedAt - 12_000,
+        },
+      ],
+    };
+  });
+
+  return (
+    <Specimen
+      title="Waiting menu"
+      source="WaitingMenu.tsx StatusRow.tsx"
+      note="Interactive StatusRow trigger that opens WaitingMenu with active subagents, harness subagents, stoppable background work, running commands, and optional stop errors."
+      wide
+    >
+      <WidthFrame>
+        <div class={styles.waitingControls}>
+          <StatusRow
+            label={copy(
+              "Waiting on Audit the token sheet and 3 tasks…",
+              `Waiting on ${STRESS_PATH} and 3 tasks…`,
+            )}
+            running
+            startedAtMs={startedAt}
+            expanded={open()}
+            haspopup="dialog"
+            buttonRef={(el) => {
+              anchorEl = el;
+            }}
+            onClick={() => setOpen((v) => !v)}
+          />
+          <Button variant="secondary" size="sm" onClick={() => setShowError((v) => !v)}>
+            {showError() ? "Hide stop error" : "Show stop error"}
+          </Button>
+          <WaitingMenu
+            open={open()}
+            popupRole="dialog"
+            anchor={() => anchorEl}
+            targets={targets()}
+            activity={activity}
+            threadId="design-thread"
+            onPeek={() => setOpen(false)}
+            onOpenSubagent={() => setOpen(false)}
+            onClose={() => setOpen(false)}
+          />
+        </div>
+      </WidthFrame>
+    </Specimen>
+  );
+}
+
+function QueuedPluginRowsSpecimen() {
+  const copy = useCopy();
+  const start = new Date(Date.now() - 180_000).toISOString();
+  const finish = new Date().toISOString();
+  const swarmRun = createMemo<SwarmRun>(() => ({
+    id: "queued-swarm-1",
+    originAgentId: "origin",
+    workspaceId: "ws-queued-swarm",
+    name: copy("timeline-design-audit", `timeline-design-audit-${STRESS_PATH}`),
+    worktree: "/Users/sam/.local/state/ren/daemon/worktrees/ren/timeline-design-audit",
+    branch: "w257-design-gallery",
+    baseCommit: "f97968c6150274acc066b90390e33f55284b4c6c",
+    status: "finished",
+    startedAt: start,
+    finishedAt: finish,
+    peers: [],
+    signedOffCount: 2,
+    claims: [],
+    messageCount: 3,
+    commitCount: 3,
+    recentCommits: [],
+  }));
+  const workflowRun = createMemo<WorkflowRun>(() => ({
+    id: "queued-workflow-1",
+    name: "review",
+    title: copy("Timeline contrast pass", STRESS_PATH),
+    originAgentId: "origin",
+    description: "Review timeline updates",
+    status: "succeeded",
+    phase: "Review",
+    phases: [{ title: "Review", status: "succeeded" }],
+    startedAt: start,
+    finishedAt: finish,
+    totalCalls: 1,
+    completedCalls: 1,
+    cachedCallCount: 0,
+    calls: [],
+    display: {
+      verdict: { label: "passed", tone: "ok" },
+      summary: "Zero findings.",
+    },
+  }));
+  const [swarmTarget, setSwarmTarget] = createSignal<ReturnType<SwarmStore["target"]>>(null);
+  const [swarmGitTarget, setSwarmGitTarget] =
+    createSignal<ReturnType<SwarmStore["gitTarget"]>>(null);
+  const swarmStore: SwarmStore = {
+    threads: () => [],
+    gitTarget: swarmGitTarget,
+    setGitTarget: setSwarmGitTarget,
+    runsFor: (key) => (key === QUEUE_PLUGIN_THREAD ? [swarmRun()] : []),
+    peerActivity: () => undefined,
+    lookup: () => swarmRun(),
+    pending: () => false,
+    available: () => true,
+    stop: async () => swarmRun(),
+    postNote: async (_host, _runId, body) => ({
+      id: 1,
+      kind: "user",
+      sender: "user",
+      createdAt: finish,
+      body,
+    }),
+    getMessages: async () => ({ messages: [], nextCursor: 0 }),
+    cachedGoal: () => null,
+    getGoal: async () => ({ goal: "", worktreeAvailable: true }),
+    target: swarmTarget,
+    open: (_owner, runId, byKeyboard = false, trigger = null) =>
+      setSwarmTarget({ hostId: null, runId, byKeyboard, trigger }),
+    close: () => setSwarmTarget(null),
+  };
+  const workflowStore: WorkflowStore = {
+    runsFor: (key) => (key === QUEUE_PLUGIN_THREAD ? [workflowRun()] : []),
+    pending: () => false,
+    available: () => true,
+    result: async () => null,
+    stop: async () => workflowRun(),
+    resume: async () => ({ ...workflowRun(), status: "running", runId: "queued-workflow-1" }),
+  };
+  const prWakeId = prWatchWakeMessageId("pw_design", 1);
+  const prWatchStore: PrWatchStore = {
+    hostState: () => null,
+    pending: () => false,
+    available: () => true,
+    watchById: () => null,
+    stepState: () => null,
+    wakeFor: (_host, messageId) =>
+      messageId === prWakeId
+        ? {
+            seq: 1,
+            messageId: prWakeId,
+            at: finish,
+            ending: null,
+            events: [
+              {
+                repo: "acme/app",
+                number: 42,
+                title: copy(
+                  "Tighten timeline card contracts",
+                  "Tighten timeline card contracts across every surface and phone viewport",
+                ),
+                kind: "check_failed",
+                headSha: null,
+                check: {
+                  name: "a11y",
+                  url: "https://github.com/acme/app/actions/runs/1",
+                  description: null,
+                },
+                pending: 0,
+              },
+              {
+                repo: "acme/app",
+                number: 43,
+                title: "Fix WebKit focus ring",
+                kind: "ready_to_merge",
+                headSha: null,
+                mergeState: "CLEAN",
+              },
+            ],
+          }
+        : null,
+    watchesFor: () => [],
+    watchedPrs: () => [],
+    statusFor: () => null,
+    stop: async () => {},
+  };
+  const base = {
+    seq: 1,
+    enqueuedAt: finish,
+    held: false,
+    state: "queued" as const,
+    text: "",
+    sender: { kind: "user" as const },
+  };
+  const pluginRows = createMemo<readonly { label: string; item: ThreadQueueItem }[]>(() => [
+    { label: "QueuedSwarm", item: { ...base, id: swarmWakeMessageId("queued-swarm-1") } },
+    { label: "QueuedWorkflow", item: { ...base, id: workflowWakeMessageId("queued-workflow-1") } },
+    { label: "QueuedPrWake", item: { ...base, id: prWatchWakeMessageId("pw_design", 1) } },
+  ]);
+  const makeSingleQueue = (item: () => ThreadQueueItem) => ({
+    items: () => [item()],
+    animateIn: () => false,
+    intents: new Map<string, QueueExit>(),
+    isPending: () => false,
+    actionFor: () => null,
+    sendNow: async () => {},
+    editItem: async () => {},
+    withdraw: async () => {},
+  });
+
+  return (
+    <PluginFeaturesContext
+      value={{
+        ...defaultPluginFeatures,
+        swarms: swarmStore,
+        workflows: {
+          store: () => workflowStore,
+          reveal: () => {},
+          target: () => null,
+          clear: () => {},
+        },
+        prWatch: () => prWatchStore,
+      }}
+    >
+      <div class={styles.queuedPluginList}>
+        <Caption>Queued plugin rows</Caption>
+        <For each={pluginRows()}>
+          {(entry) => (
+            <div class={s.stack} data-queued-plugin-row={entry.label}>
+              <Caption>{entry.label}</Caption>
+              <QueueBar
+                client={null}
+                clientEpoch={0}
+                threadId={QUEUE_PLUGIN_THREAD}
+                threads={[]}
+                connState="connected"
+                queue={makeSingleQueue(() => entry.item)}
+                harnessCatalog={SWITCH_CATALOG}
+              />
+            </div>
+          )}
+        </For>
+      </div>
+    </PluginFeaturesContext>
+  );
+}
+
+const PREVIEW_CODE_TEXT = [
+  "export function restoreAnchor(view: HTMLElement) {",
+  "  const anchor = findAnchor(view);",
+  "  if (!anchor) return;",
+  "  view.scrollTop += anchor.offset;",
+  "}",
+  "",
+].join("\n");
+
+function FilePreviewSpecimens(props: { onOpenMediaViewer: (gallery: MediaViewerGallery) => void }) {
+  const copy = useCopy();
+  const { phone } = specimenSettings;
+  const origin = { kind: "remote" as const, hostId: asHostId("design") };
+  const codeTarget: FilePreviewTarget = {
+    path: "/Users/sam/Developer/ren/src/lib/motion/scrollAnchor.ts",
+    line: 2,
+    endLine: 4,
+    origin,
+  };
+  const markdownTarget: FilePreviewTarget = {
+    path: "/Users/sam/Developer/ren/docs/DESIGN_SYSTEM.md",
+    line: null,
+    endLine: null,
+    origin,
+  };
+  const dirTarget: FilePreviewTarget = {
+    path: "/Users/sam/Developer/ren/src/components",
+    line: null,
+    endLine: null,
+    kind: "directory",
+    origin,
+  };
+  const [dialogTarget, setDialogTarget] = createSignal<FilePreviewTarget | null>(null);
+  const readFile: RenDaemonClient["readFile"] = async (_dir, filePath) => {
+    const isMarkdown = filePath.endsWith(".md");
+    const content = isMarkdown ? designMarkdownFile(copy(false, true)) : PREVIEW_CODE_TEXT;
+    const bytes = VISUAL_ENCODER.encode(content);
+    return {
+      kind: "text",
+      path: filePath,
+      modifiedAt: "2026-12-18T10:00:00.000Z",
+      bytes,
+      mime: isMarkdown ? "text/markdown" : "text/plain",
+      size: bytes.length,
+      revision: "design",
+    };
+  };
+  const listDirectory: RenDaemonClient["listDirectory"] = async (dirPath) => ({
+    path: dirPath,
+    entries: [...designDirectoryEntries(copy(false, true))],
+  });
+
+  return (
+    <Specimen
+      title="File preview & directory view"
+      source="FilePreviewDialog.tsx FilePreviewView.tsx FilePreviewMarkdown.tsx DirectoryView.tsx"
+      note="Code previews with highlighted line ranges, markdown previews with frontmatter and Preview/Source mode switching, and directory listings with drill-in navigation share ReadingDialog framing."
+      wide
+    >
+      <div class={s.stack}>
+        <div class={s.row}>
+          <Button variant="secondary" size="sm" onClick={() => setDialogTarget(codeTarget)}>
+            Open code dialog
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setDialogTarget(markdownTarget)}>
+            Open markdown dialog
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setDialogTarget(dirTarget)}>
+            Open directory dialog
+          </Button>
+        </div>
+        <WidthFrame>
+          <div class={styles.previewHost}>
+            <div class={styles.previewGrid}>
+              <div
+                class={`${overlay.panel} ${overlay.toneCanvas} ${overlay.modal} ${styles.previewFrame}`}
+                data-state="open"
+                data-host-id={previewHostAttr(codeTarget)}
+              >
+                <div class={overlay.panelBody}>
+                  <ReadingHeader
+                    title="scrollAnchor.ts"
+                    subtitle={
+                      <div class={fileDialog.path}>
+                        <CopyPathButton path={codeTarget.path} />
+                      </div>
+                    }
+                    closeLabel="Close preview"
+                    onClose={() => {}}
+                  />
+                  <FilePreviewView
+                    target={codeTarget}
+                    readFile={readFile}
+                    listDirectory={listDirectory}
+                    connected
+                    onOpen={setDialogTarget}
+                    onOpenMediaViewer={props.onOpenMediaViewer}
+                    onListing={() => {}}
+                  />
+                </div>
+              </div>
+              <div
+                class={`${overlay.panel} ${overlay.toneCanvas} ${overlay.modal} ${styles.previewFrame}`}
+                data-state="open"
+                data-host-id={previewHostAttr(markdownTarget)}
+              >
+                <div class={overlay.panelBody}>
+                  <ReadingHeader
+                    title="DESIGN_SYSTEM.md"
+                    subtitle={
+                      <div class={fileDialog.path}>
+                        <CopyPathButton path={markdownTarget.path} />
+                      </div>
+                    }
+                    closeLabel="Close preview"
+                    onClose={() => {}}
+                  />
+                  <FilePreviewView
+                    target={markdownTarget}
+                    mode="preview"
+                    readFile={readFile}
+                    listDirectory={listDirectory}
+                    connected
+                    onOpen={setDialogTarget}
+                    onOpenMediaViewer={props.onOpenMediaViewer}
+                    onListing={() => {}}
+                  />
+                </div>
+              </div>
+              <div
+                class={`${overlay.panel} ${overlay.toneCanvas} ${overlay.modal} ${styles.previewFrame}`}
+                data-state="open"
+                data-host-id={previewHostAttr(dirTarget)}
+              >
+                <div class={overlay.panelBody}>
+                  <ReadingHeader
+                    title="components"
+                    subtitle={
+                      <div class={fileDialog.path}>
+                        <CopyPathButton path={dirTarget.path} />
+                      </div>
+                    }
+                    closeLabel="Close preview"
+                    onClose={() => {}}
+                  />
+                  <FilePreviewView
+                    target={dirTarget}
+                    readFile={readFile}
+                    listDirectory={listDirectory}
+                    connected
+                    onOpen={setDialogTarget}
+                    onOpenMediaViewer={props.onOpenMediaViewer}
+                    onListing={() => {}}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </WidthFrame>
+      </div>
+      <FilePreviewDialog
+        target={dialogTarget()}
+        isMobile={phone()}
+        readFile={readFile}
+        listDirectory={listDirectory}
+        connected
+        onOpenMediaViewer={props.onOpenMediaViewer}
+        onClose={() => setDialogTarget(null)}
+      />
+    </Specimen>
+  );
+}
+
 export function TimelineSection() {
   const copy = useCopy();
   const [singleRunningOpen, setSingleRunningOpen] = createSignal(true);
@@ -285,6 +940,8 @@ export function TimelineSection() {
   const [waitingStepsOpen, setWaitingStepsOpen] = createSignal(false);
   const [settledStepsOpen, setSettledStepsOpen] = createSignal(true);
   const [answered, setAnswered] = createSignal(false);
+  const [questionsAnswered, setQuestionsAnswered] = createSignal(false);
+  const [planAnswered, setPlanAnswered] = createSignal(false);
   const [gallery, setGallery] = createSignal<MediaViewerGallery | null>(null);
   const singleSteps = singleStepItems();
   const onContentClick = createContentClickHandler({
@@ -453,6 +1110,21 @@ export function TimelineSection() {
     withdraw: async () => {},
   };
   const requests = createMemo(() => (answered() ? [] : [promptRequest(copy(false, true))]));
+  const questionRequests = createMemo(() =>
+    questionsAnswered() ? [] : [promptQuestionsRequest(copy(false, true))],
+  );
+  const planRequests = createMemo(() =>
+    planAnswered() ? [] : [promptPlanRequest(copy(false, true))],
+  );
+  const turnDiff = createMemo(() => turnDiffFixture(copy(false, true)));
+  const structuredTurnFailure = createMemo(() => ({
+    key: "design-turn-failure",
+    type: "assistant_message" as const,
+    text: copy(
+      "[System Error]\n\ncode: rate_limit\n\nRate limit: Too many requests in this window.\n\nHTTP 429 from upstream gateway (retry-after: 30s)",
+      `[System Error]\n\ncode: rate_limit\n\nRate limit: Too many requests while reading ${STRESS_PATH}.\n\nHTTP 429 from upstream gateway (retry-after: 30s)`,
+    ),
+  }));
 
   return (
     <Section id="timeline" title="Timeline" source="src/components/timeline/TimelineRow.tsx">
@@ -490,6 +1162,46 @@ export function TimelineSection() {
           </div>
         </WidthFrame>
       </Specimen>
+
+      <Specimen
+        title="Turn diff strip"
+        source="TurnDiffStrip.tsx"
+        note="Per-turn file summary strip attached below an assistant turn, shown collapsed and expanded with aligned tabular DiffCounts and a truncated-file tag."
+        wide
+      >
+        <WidthFrame>
+          <div class={`${styles.column} ${s.stack}`}>
+            <div class={s.stack}>
+              <Caption>Collapsed</Caption>
+              <TurnDiffStrip
+                diff={turnDiff()}
+                held={false}
+                hostId={null}
+                cwd="/Users/sam/Developer/ren"
+                connected
+                onReview={() => {}}
+                holdPosition={undefined}
+              />
+            </div>
+            <div class={s.stack}>
+              <Caption>Expanded</Caption>
+              <TurnDiffStrip
+                diff={turnDiff()}
+                held={false}
+                hostId={null}
+                cwd="/Users/sam/Developer/ren"
+                connected
+                onReview={() => {}}
+                holdPosition={undefined}
+                initialOpen
+              />
+            </div>
+          </div>
+        </WidthFrame>
+      </Specimen>
+
+      <VisualFrameSpecimens />
+      <ImageErrorTileSpecimens />
 
       <Specimen
         title="Markdown"
@@ -605,6 +1317,8 @@ export function TimelineSection() {
         <LiveActivity />
       </Specimen>
 
+      <WaitingMenuSpecimen />
+
       <Specimen
         title="Chapter dividers"
         source="provider_switch compaction api_key_switch fork_origin"
@@ -664,11 +1378,12 @@ export function TimelineSection() {
       <OutOfQuotaSpecimen />
       <PrWatchSpecimens />
       <WorkflowSpecimens />
+      <SwarmSpecimens />
 
       <Specimen
         title="Notices"
-        source="notification"
-        note="All three notice levels render as compact --text-sm Callout banners: neutral --bg-surface for info, quiet --warn-tint for warnings, and --danger-soft in --danger-text for errors."
+        source="TimelineMarkers.tsx"
+        note="Neutral info, --warn-tint warning, and plain one-line error notices render as compact --text-sm Callout banners. Turn failures with diagnostics, codes, or multi-line details upgrade to EditorialCompactCard (danger), and rejected API keys render TimelineSignInCard in api_key mode."
         wide
       >
         <WidthFrame>
@@ -699,6 +1414,17 @@ export function TimelineSection() {
                   `The harness exited with code 1 while reading ${STRESS_PATH}`,
                 ),
               )}
+            />
+            <TimelineRow item={structuredTurnFailure()} />
+            <TimelineSignInCard
+              itemKey="design-timeline-api-key"
+              kind="api_key"
+              harnessLabel="Antigravity"
+              diagnostic={copy(
+                "invalid_api_key: API key not valid.\nCheck the saved key in Settings › Harnesses.",
+                `invalid_api_key: API key not valid while calling ${STRESS_PATH}`,
+              )}
+              onOpenHarnesses={() => {}}
             />
           </div>
         </WidthFrame>
@@ -777,40 +1503,113 @@ export function TimelineSection() {
               </div>
             </div>
           </WidthFrame>
+          <WidthFrame>
+            <QueuedPluginRowsSpecimen />
+          </WidthFrame>
         </div>
       </Specimen>
 
-      <Specimen title="Prompt" source="PromptCard.tsx" wide>
+      <Specimen
+        title="Prompt"
+        source="PromptCard.tsx"
+        note="Tool permission approvals, interactive single/multi-select questions with optional free-text answers, and markdown plan reviews share one floating card."
+        wide
+      >
         <WidthFrame>
-          <div class={styles.column} data-host-id="">
-            <Show
-              when={!answered()}
-              fallback={
-                <div class={s.row}>
-                  <Caption>Answered</Caption>
-                  <Button variant="secondary" size="sm" onClick={() => setAnswered(false)}>
-                    Ask again
-                  </Button>
-                </div>
-              }
-            >
-              <PromptCard
-                threadId="design-thread"
-                hostId={null}
-                readFile={null}
-                cwd="/Users/sam/Developer/ren"
-                threads={threads()}
-                requests={requests()}
-                disabled={false}
-                onRespond={() => {
-                  setAnswered(true);
-                  return Promise.resolve();
-                }}
-              />
-            </Show>
+          <div class={`${styles.column} ${s.stack}`} data-host-id="">
+            <div class={s.stack}>
+              <Caption>Tool permission</Caption>
+              <Show
+                when={!answered()}
+                fallback={
+                  <div class={s.row}>
+                    <Caption>Answered</Caption>
+                    <Button variant="secondary" size="sm" onClick={() => setAnswered(false)}>
+                      Ask again
+                    </Button>
+                  </div>
+                }
+              >
+                <PromptCard
+                  threadId="design-thread"
+                  hostId={null}
+                  readFile={null}
+                  cwd="/Users/sam/Developer/ren"
+                  threads={threads()}
+                  requests={requests()}
+                  disabled={false}
+                  onRespond={() => {
+                    setAnswered(true);
+                    return Promise.resolve();
+                  }}
+                />
+              </Show>
+            </div>
+            <div class={s.stack}>
+              <Caption>Questions</Caption>
+              <Show
+                when={!questionsAnswered()}
+                fallback={
+                  <div class={s.row}>
+                    <Caption>Answered</Caption>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setQuestionsAnswered(false)}
+                    >
+                      Ask again
+                    </Button>
+                  </div>
+                }
+              >
+                <PromptCard
+                  threadId="design-thread-questions"
+                  hostId={null}
+                  readFile={null}
+                  cwd="/Users/sam/Developer/ren"
+                  threads={threads()}
+                  requests={questionRequests()}
+                  disabled={false}
+                  onRespond={() => {
+                    setQuestionsAnswered(true);
+                    return Promise.resolve();
+                  }}
+                />
+              </Show>
+            </div>
+            <div class={s.stack}>
+              <Caption>Plan review</Caption>
+              <Show
+                when={!planAnswered()}
+                fallback={
+                  <div class={s.row}>
+                    <Caption>Answered</Caption>
+                    <Button variant="secondary" size="sm" onClick={() => setPlanAnswered(false)}>
+                      Ask again
+                    </Button>
+                  </div>
+                }
+              >
+                <PromptCard
+                  threadId="design-thread-plan"
+                  hostId={null}
+                  readFile={null}
+                  cwd="/Users/sam/Developer/ren"
+                  threads={threads()}
+                  requests={planRequests()}
+                  disabled={false}
+                  onRespond={() => {
+                    setPlanAnswered(true);
+                    return Promise.resolve();
+                  }}
+                />
+              </Show>
+            </div>
           </div>
         </WidthFrame>
       </Specimen>
+
+      <FilePreviewSpecimens onOpenMediaViewer={setGallery} />
       <MediaViewer
         image={gallery() ? (gallery()!.items[gallery()!.index] ?? null) : null}
         items={gallery()?.items}

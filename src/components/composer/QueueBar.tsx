@@ -132,7 +132,7 @@ function QueuedThreadMessage(
                 data-tooltip={name()}
                 data-tooltip-overflow="true"
               >
-                {name()}
+                <bdi>{name()}</bdi>
               </span>
             }
           >

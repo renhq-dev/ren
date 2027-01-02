@@ -5,6 +5,7 @@
 
 .access[data-access-row="service"]:focus-visible {
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
 }
 
 .access + * {

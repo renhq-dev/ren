@@ -138,7 +138,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
                   data-tooltip={senderName()}
                   data-tooltip-overflow="true"
                 >
-                  {senderName()}
+                  <bdi>{senderName()}</bdi>
                 </span>
               }
             >

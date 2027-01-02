@@ -378,6 +378,11 @@
   }
 }
 
+.rowWrap .rowAction:active:not(:disabled, [aria-disabled="true"]),
+.folderWrap .rowAction:active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+}
+
 @media (any-hover: none) {
   .folderAdd {
     display: none;

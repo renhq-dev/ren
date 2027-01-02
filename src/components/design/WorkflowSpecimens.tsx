@@ -1,9 +1,12 @@
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
+import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { createMemo, createSignal, For } from "solid-js";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
+import type { SwarmStore } from "../../lib/swarm/swarmStore";
 import WorkflowSection from "../rightSidebar/WorkflowSection";
+import SwarmRow from "../timeline/SwarmRow";
 import { TimelineRow } from "../timeline/TimelineRow";
 import WorkflowRow from "../timeline/WorkflowRow";
 import { Caption, Specimen, useCopy, WidthFrame } from "./Specimen";
@@ -383,6 +386,201 @@ export function WorkflowSpecimens() {
         <div class={styles.pane} data-host-id={hostIdFromKey(offline) ?? ""}>
           <WorkflowSection thread={offline} initialOpenIds={["interrupted"]} offlineDelayMs={0} />
         </div>
+      </Specimen>
+    </PluginFeaturesContext>
+  );
+}
+
+export function SwarmSpecimens() {
+  const copy = useCopy();
+  const start = new Date(Date.now() - 480_000).toISOString();
+  const finish = new Date().toISOString();
+  const runs = createMemo<SwarmRun[]>(() => {
+    const peers: SwarmRun["peers"] = [
+      {
+        agentId: "peer-1",
+        name: "neon",
+        provider: "antigravity",
+        model: "gemini-3-pro",
+        status: "signed_off",
+        activity: "idle",
+        lastReadId: 4,
+        lastReadAt: finish,
+        unreadCount: 0,
+        commitCount: 1,
+      },
+      {
+        agentId: "peer-2",
+        name: "astra",
+        provider: "codex",
+        model: "gpt-5",
+        status: "signed_off",
+        activity: "idle",
+        lastReadId: 4,
+        lastReadAt: finish,
+        unreadCount: 0,
+        commitCount: 1,
+      },
+    ];
+    return [
+      {
+        id: "swarm-live",
+        originAgentId: "origin",
+        workspaceId: "ws-swarm-live",
+        name: copy("timeline-audit", long),
+        worktree: "/Users/sam/.local/state/ren/daemon/worktrees/ren/timeline-audit",
+        branch: copy("w257-timeline-audit", `dev/${long}`),
+        baseCommit: "f97968c6150274acc066b90390e33f55284b4c6c",
+        status: "active",
+        startedAt: start,
+        peers,
+        signedOffCount: 0,
+        claims: [],
+        messageCount: 3,
+        commitCount: 0,
+        recentCommits: [],
+      },
+      {
+        id: "swarm-finished",
+        originAgentId: "origin",
+        workspaceId: "ws-swarm-finished",
+        name: copy("timeline-design-cards", long),
+        worktree: "/Users/sam/.local/state/ren/daemon/worktrees/ren/timeline-design-cards",
+        branch: copy("w243-timeline-cards", `dev/${long}`),
+        baseCommit: "f97968c6150274acc066b90390e33f55284b4c6c",
+        status: "finished",
+        startedAt: start,
+        finishedAt: finish,
+        peers,
+        signedOffCount: 2,
+        claims: [],
+        messageCount: 6,
+        commitCount: 2,
+        recentCommits: [
+          {
+            sha: "0bcd22134020dce08a6b204f00a19e9e76da3c16",
+            shortSha: "0bcd221",
+            subject: copy(
+              "fix(timeline): unify cards, notices, and phone chapter switches",
+              `fix(timeline): unify cards, notices, and phone chapter switches across ${long}`,
+            ),
+            files: ["src/components/timeline/TimelineMarkers.tsx"],
+          },
+          {
+            sha: "546a4db2d47635e99f95f34914c2375019f8c2bc",
+            shortSha: "546a4db",
+            subject: "fix(timeline): preserve forced-color borders on search matches",
+            files: ["src/components/timeline/TimelineRow.module.css"],
+          },
+        ],
+      },
+      {
+        id: "swarm-stopped",
+        originAgentId: "origin",
+        workspaceId: "ws-swarm-stopped",
+        name: copy("dialog-contrast-sweep", long),
+        worktree: "/Users/sam/.local/state/ren/daemon/worktrees/ren/dialog-contrast-sweep",
+        branch: "w245-dialog-contrast",
+        baseCommit: "f97968c6150274acc066b90390e33f55284b4c6c",
+        status: "stopped",
+        startedAt: start,
+        finishedAt: finish,
+        worktreeAvailable: false,
+        peers,
+        signedOffCount: 1,
+        claims: [],
+        messageCount: 4,
+        commitCount: 1,
+        recentCommits: [
+          {
+            sha: "c5ef1b2da8c8552ee79bfd2c8f7bda2397438bba",
+            shortSha: "c5ef1b2",
+            subject: "fix(timeline): align dialogs and entities with design system",
+            files: ["src/components/timeline/FilePreviewView.module.css"],
+          },
+        ],
+      },
+    ];
+  });
+  const [target, setTarget] = createSignal<ReturnType<SwarmStore["target"]>>(null);
+  const [gitTarget, setGitTarget] = createSignal<ReturnType<SwarmStore["gitTarget"]>>(null);
+  const swarmStore: SwarmStore = {
+    threads: () => [],
+    gitTarget,
+    setGitTarget,
+    runsFor: (key) => (key === thread ? runs() : []),
+    peerActivity: () => undefined,
+    lookup: (_host, id) => runs().find((run) => run.id === id),
+    pending: () => false,
+    available: () => true,
+    stop: async () => runs()[0]!,
+    postNote: async (_host, _runId, body) => ({
+      id: 1,
+      kind: "user",
+      sender: "user",
+      createdAt: finish,
+      body,
+    }),
+    getMessages: async () => ({ messages: [], nextCursor: 0 }),
+    cachedGoal: () => null,
+    getGoal: async (_host, id) => ({
+      goal: "Verify swarm receipts",
+      worktreeAvailable: id !== "swarm-stopped",
+    }),
+    target,
+    open: (owner, runId, byKeyboard = false, trigger = null) =>
+      setTarget({ hostId: hostIdFromKey(owner), runId, byKeyboard, trigger }),
+    close: () => setTarget(null),
+  };
+  return (
+    <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: swarmStore }}>
+      <Specimen
+        title="Swarms"
+        source="SwarmRow.tsx MessageCard.tsx"
+        note="Swarm launch receipts, finished and stopped terminal cards (collapsed and expanded), and the unavailable fallback share MessageCard framing with WorkflowRow."
+        wide
+      >
+        <WidthFrame>
+          <div class={styles.thread} data-host-id={hostIdFromKey(thread) ?? ""}>
+            <Caption>Launch receipt</Caption>
+            <SwarmRow
+              thread={thread}
+              id="swarm-live"
+              itemKey="design-swarm-launch"
+              launch={{ runId: "swarm-live", name: copy("timeline-audit", long) }}
+            />
+            <Caption>Closed</Caption>
+            <SwarmRow
+              thread={thread}
+              id="swarm-finished"
+              itemKey="design-swarm-finished-closed"
+              timestamp={finish}
+            />
+            <SwarmRow
+              thread={thread}
+              id="swarm-stopped"
+              itemKey="design-swarm-stopped-closed"
+              timestamp={finish}
+            />
+            <Caption>Expanded</Caption>
+            <SwarmRow
+              thread={thread}
+              id="swarm-finished"
+              itemKey="design-swarm-finished-open"
+              initialOpen
+              timestamp={finish}
+            />
+            <SwarmRow
+              thread={thread}
+              id="swarm-stopped"
+              itemKey="design-swarm-stopped-open"
+              initialOpen
+              timestamp={finish}
+            />
+            <Caption>Unavailable</Caption>
+            <SwarmRow thread={thread} id="swarm-missing" itemKey="design-swarm-unavailable" />
+          </div>
+        </WidthFrame>
       </Specimen>
     </PluginFeaturesContext>
   );

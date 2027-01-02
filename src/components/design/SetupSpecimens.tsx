@@ -639,6 +639,17 @@ function RecoveryCardsSpecimens() {
           onOpenHarnesses={() => {}}
           onSignIn={() => {}}
         />
+        <Caption>Timeline API key rejected</Caption>
+        <TimelineSignInCard
+          as="h3"
+          itemKey="specimen-api-key"
+          kind="api_key"
+          harnessLabel="Antigravity"
+          diagnostic={
+            "invalid_api_key: API key not valid.\nCheck the saved key in Settings › Harnesses."
+          }
+          onOpenHarnesses={() => {}}
+        />
         <Caption>Failed sign-in terminal</Caption>
         <SignInTerminalFailureCard
           as="h3"

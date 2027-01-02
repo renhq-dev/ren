@@ -5,7 +5,9 @@ import { bindSurface, setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
 import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
+import { ReadingSpecimens } from "./ReadingSpecimens";
 import { SetupSpecimens } from "./SetupSpecimens";
+import { TimelineSection } from "./TimelineSection";
 import { WorkflowSpecimens } from "./WorkflowSpecimens";
 import { specimenSettings } from "./Specimen";
 import DesignSystemPage from "./DesignSystemPage";
@@ -257,5 +259,78 @@ describe("design workbench sections and URL state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("renders synced TimelineSection specimens including Swarms, TurnDiffStrip, VisualFrame, ImageErrorTile, WaitingMenu, queued plugin rows, PromptCard modes, FilePreview/DirectoryView, and accurate Notices/PrWatch/Reduced Motion", async () => {
+    dispose = render(() => <TimelineSection />, host);
+
+    expect(host.querySelector('[data-specimen="turn-diff-strip"]')).toBeTruthy();
+    expect(host.querySelector('[data-specimen="inline-visuals"]')).toBeTruthy();
+    expect(host.querySelector('[data-specimen="image-error-tiles"]')).toBeTruthy();
+    expect(host.querySelector('[data-specimen="waiting-menu"]')).toBeTruthy();
+    expect(host.querySelector('[data-specimen="swarms"]')).toBeTruthy();
+    expect(host.querySelector('[data-specimen="file-preview-directory-view"]')).toBeTruthy();
+
+    const prSpecimen = host.querySelector<HTMLElement>('[data-specimen="pr-wakes-in-the-thread"]');
+    expect(prSpecimen?.textContent).toContain("first card header");
+    expect(prSpecimen?.textContent).not.toContain("under the last card");
+
+    const notices = host.querySelector<HTMLElement>('[data-specimen="notices"]');
+    expect(notices?.textContent).toContain("EditorialCompactCard");
+    expect(notices?.querySelector('[data-sign-in-recovery="api_key"]')).toBeTruthy();
+    expect(notices?.textContent).toContain("rate_limit");
+
+    const queue = host.querySelector<HTMLElement>('[data-specimen="queue"]');
+    expect(queue?.querySelector('[data-queued-plugin-row="QueuedSwarm"]')?.textContent).toContain(
+      "timeline-design-audit",
+    );
+    expect(
+      queue?.querySelector('[data-queued-plugin-row="QueuedWorkflow"]')?.textContent,
+    ).toContain("Timeline contrast pass");
+    expect(queue?.querySelector('[data-queued-plugin-row="QueuedPrWake"]')?.textContent).toContain(
+      "#42",
+    );
+
+    const prompt = host.querySelector<HTMLElement>('[data-specimen="prompt"]');
+    expect(prompt?.textContent).toContain("Which surface should lead the rollout?");
+    expect(prompt?.textContent).toContain("Review plan");
+
+    const swarms = host.querySelector<HTMLElement>('[data-specimen="swarms"]');
+    expect(swarms?.querySelectorAll("[data-swarm-id]").length).toBeGreaterThanOrEqual(5);
+
+    const imageErrors = host.querySelector<HTMLElement>('[data-specimen="image-error-tiles"]');
+    expect(imageErrors?.querySelector('[data-image-error-tile=""]')).toBeTruthy();
+    expect(imageErrors?.querySelector('[data-image-error-layout="bar"]')).toBeTruthy();
+    expect(imageErrors?.querySelector('[data-image-error-layout="compact"]')).toBeTruthy();
+    expect(imageErrors?.querySelector('[data-image-error-layout="full"]')).toBeTruthy();
+
+    await vi.waitFor(() => {
+      const visuals = host.querySelector<HTMLElement>('[data-specimen="inline-visuals"]');
+      expect(visuals?.textContent).toContain("Interactive prototype");
+      expect(visuals?.textContent).toContain("Retry");
+    });
+
+    await vi.waitFor(() => {
+      const previews = host.querySelector<HTMLElement>(
+        '[data-specimen="file-preview-directory-view"]',
+      );
+      expect(previews?.textContent).toContain("Timeline surfaces");
+      expect(previews?.textContent).toContain("TimelineRow.tsx");
+    });
+  });
+
+  it("themes ReadingSpecimens visual dialog via #ren-visual-theme and renders TimelineSignInCard api_key mode in SetupSpecimens", () => {
+    dispose = render(
+      () => (
+        <>
+          <ReadingSpecimens />
+          <SetupSpecimens />
+        </>
+      ),
+      host,
+    );
+    expect(host.querySelector('[data-sign-in-recovery="api_key"]')).toBeTruthy();
+    const shadowHost = host.querySelector<HTMLElement>("[data-visual-shadow]") ?? host;
+    expect(shadowHost).toBeTruthy();
   });
 });

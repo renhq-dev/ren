@@ -89,6 +89,7 @@ export default function SwarmRow(
   props: Reference &
     MessageCardRowProps & {
       launch?: ReturnType<typeof swarmLaunch>;
+      initialOpen?: boolean;
       searchActive?: boolean | undefined;
     },
 ) {
@@ -256,6 +257,7 @@ export default function SwarmRow(
               bodyHostId={host()}
               expandable
               persistentPreview
+              initialOpen={props.initialOpen}
               arrival={props.arrival}
               holdPosition={props.holdPosition}
               timestamp={props.timestamp}

@@ -1441,15 +1441,33 @@ function findCornerShapeDriftOffenders(rules: readonly Rule[]): string[] {
   const compensatedRe = /var\(--radius-(?:sm|md|lg|xl|bubble|composer)\b/;
   const uncompensatedOnlyRe =
     /^(?:var\(--radius-(?:xs|2xs)\)(?:\s+var\(--radius-(?:xs|2xs)\)|0)*)$/;
-  const classesWithCornerShapeByFile = new Map<string, Set<string>>();
+  const baseCornerShapeByFile = new Map<string, Map<string, string>>();
   for (const r of rules) {
     if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
-    if (!r.decls.has("corner-shape")) continue;
-    const set = classesWithCornerShapeByFile.get(r.file) ?? new Set<string>();
+    const corner = r.decls.get("corner-shape");
+    if (!corner) continue;
+    if (r.context.some((c) => c.startsWith("@media"))) continue;
+    const map = baseCornerShapeByFile.get(r.file) ?? new Map<string, string>();
     for (const sel of parseSelectors(r.selector)) {
-      for (const cls of subjectClasses(sel)) set.add(cls);
+      if (selectorCompounds(sel).length !== 1) continue;
+      const subject = subjectCompound(sel);
+      if (hasPseudoElement(subject)) continue;
+      const text = sel.toString().trim();
+      if (
+        selectorHasPseudo(text, ":hover") ||
+        selectorHasPseudo(text, ":active") ||
+        selectorHasPseudo(text, ":focus") ||
+        selectorHasPseudo(text, ":focus-visible") ||
+        selectorHasPseudo(text, ":disabled")
+      ) {
+        continue;
+      }
+      const classes = subjectClasses(sel);
+      if (classes.length === 1 && subject.length === 1 && classes[0]) {
+        map.set(classes[0], corner);
+      }
     }
-    classesWithCornerShapeByFile.set(r.file, set);
+    baseCornerShapeByFile.set(r.file, map);
   }
   const offenders: string[] = [];
   for (const r of rules) {
@@ -1459,18 +1477,22 @@ function findCornerShapeDriftOffenders(rules: readonly Rule[]): string[] {
     if (corner && corner !== "round" && corner !== "inherit" && uncompensatedOnlyRe.test(radius)) {
       offenders.push(`${label(r)} corner-shape on uncompensated ${radius}`);
     }
+    const baseMap = baseCornerShapeByFile.get(r.file);
+    if (radius === "inherit") {
+      if (corner === "inherit") continue;
+      const coveredByBase = parseSelectors(r.selector).every((sel) =>
+        subjectClasses(sel).some((cls) => baseMap?.get(cls) === "inherit"),
+      );
+      if (!coveredByBase) {
+        offenders.push(`${label(r)} missing corner-shape: inherit for border-radius: inherit`);
+      }
+      continue;
+    }
     if (!compensatedRe.test(radius) || corner !== undefined) continue;
-    const fileClasses = classesWithCornerShapeByFile.get(r.file);
     const coveredBySameClass = parseSelectors(r.selector).every((sel) =>
-      subjectClasses(sel).some((cls) => fileClasses?.has(cls) ?? false),
+      subjectClasses(sel).some((cls) => baseMap?.has(cls) ?? false),
     );
-    const isModifierRule =
-      (fileClasses?.size ?? 0) > 0 &&
-      parseSelectors(r.selector).every((sel) => {
-        const cls = subjectClasses(sel);
-        return cls.length === 1 && /^\.(?:sm|md|lg|compact|well)$/.test(cls[0] ?? "");
-      });
-    if (!coveredBySameClass && !isModifierRule) {
+    if (!coveredBySameClass) {
       offenders.push(`${label(r)} missing corner-shape for ${radius}`);
     }
   }
@@ -2671,12 +2693,22 @@ describe("design system CSS detector non-vacuity", () => {
       findCornerShapeDriftOffenders(
         parseRules(
           f,
-          ".hasCorner { border-radius: var(--radius-md); corner-shape: var(--corner-shape, round); } .missing { border-radius: var(--radius-lg); } .uncomp { border-radius: var(--radius-xs); corner-shape: var(--corner-shape, round); }",
+          [
+            ".hasCorner { border-radius: var(--radius-md); corner-shape: var(--corner-shape, round); }",
+            ".hasCorner:focus-visible { border-radius: var(--radius-lg); }",
+            ".sm { border-radius: var(--radius-sm); }",
+            ".missing { border-radius: var(--radius-lg); }",
+            ".uncomp { border-radius: var(--radius-xs); corner-shape: var(--corner-shape, round); }",
+            ".inheritBad { border-radius: inherit; }",
+            ".inheritOk { border-radius: inherit; corner-shape: inherit; }",
+          ].join(" "),
         ),
       ),
     ).toEqual([
+      `${f}:1 .sm missing corner-shape for var(--radius-sm)`,
       `${f}:1 .missing missing corner-shape for var(--radius-lg)`,
       `${f}:1 .uncomp corner-shape on uncompensated var(--radius-xs)`,
+      `${f}:1 .inheritBad missing corner-shape: inherit for border-radius: inherit`,
     ]);
 
     expect(

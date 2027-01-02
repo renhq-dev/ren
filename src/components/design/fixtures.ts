@@ -20,6 +20,8 @@ import {
   type TimelineItem,
   type StepItem,
 } from "../../lib/timeline/timeline";
+import type { DirectoryEntry } from "../../lib/media/directoryPreview";
+import type { TurnDiff } from "../../lib/timeline/stepsSummary";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import type { RightSidebarProps } from "../rightSidebar/RightSidebar";
 import designClip from "./design-clip.mp4";
@@ -1385,3 +1387,161 @@ export const AUTO_LINE_SOLE_ALTERNATE = {
   text: "Auto is using Claude Code / Opus 5.5 (Alternate)",
   target: TARGET_SOLE_ALTERNATE,
 };
+
+export function turnDiffFixture(stress: boolean): TurnDiff {
+  const firstPath = stress
+    ? STRESS_PATH.replace("~/Developer/ren/", "")
+    : "src/components/timeline/TurnDiffStrip.tsx";
+  return {
+    key: stress ? "design-turn-diff-stress" : "design-turn-diff",
+    added: 48,
+    removed: 19,
+    files: [
+      {
+        path: firstPath,
+        absolutePath: `/Users/sam/Developer/ren/${firstPath}`,
+        added: 32,
+        removed: 11,
+        items: [],
+      },
+      {
+        path: "src/components/timeline/TurnDiffStrip.module.css",
+        absolutePath: "/Users/sam/Developer/ren/src/components/timeline/TurnDiffStrip.module.css",
+        added: 16,
+        removed: 8,
+        items: [],
+      },
+      {
+        path: "src/lib/timeline/stepsSummary.ts",
+        absolutePath: "/Users/sam/Developer/ren/src/lib/timeline/stepsSummary.ts",
+        added: 0,
+        removed: 0,
+        truncated: true,
+        items: [],
+      },
+    ],
+  };
+}
+
+export function promptQuestionsRequest(stressed: boolean): PromptRequest {
+  return {
+    id: stressed ? "design-prompt-questions-stress" : "design-prompt-questions",
+    provider: "claude",
+    name: "AskUserQuestion",
+    kind: "question",
+    input: {
+      questions: [
+        {
+          header: "Surface",
+          question: stressed
+            ? `Where should the specimen render for ${STRESS_PATH}?`
+            : "Which surface should lead the rollout?",
+          multiSelect: false,
+          allowOther: true,
+          options: [
+            {
+              label: "Timeline first",
+              description: "Align inline cards, receipts, and popovers before dialogs",
+            },
+            {
+              label: "All surfaces together",
+              description: "Update timeline cards and reading dialogs in one pass",
+            },
+          ],
+        },
+        {
+          header: "Verification",
+          question: "Which automated checks should run before handoff?",
+          multiSelect: true,
+          options: [
+            { label: "WebKit captures", description: "Desktop and phone in Slate and Black" },
+            { label: "Axe accessibility", description: "Built gallery contrast and ARIA rules" },
+            { label: "CSS invariants", description: "Static token and corner-shape guardrails" },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+export function promptPlanRequest(stressed: boolean): PromptRequest {
+  const plan = stressed
+    ? `# Timeline alignment plan\n\nUpdate [${STRESS_PATH}](file://${STRESS_PATH.replace("~", "/Users/sam")}) and align inline stage surfaces.\n\n- Unify card elevation on \`--bg-surface\` and \`--bg-raised\`\n- Isolate dynamic titles with \`<bdi>\`\n- Verify desktop and phone captures in Slate and Black\n\n\`\`\`sh\npnpm run verify && pnpm run a11y -- --built\n\`\`\``
+    : `# Timeline alignment plan\n\nAlign inline cards, receipts, and reading dialogs with the design system.\n\n- Keep one timestamp in the first wake card header\n- Share \`MessageCard\` framing across workflow and swarm rows\n- Verify desktop and phone captures in Slate and Black`;
+  return {
+    id: stressed ? "design-prompt-plan-stress" : "design-prompt-plan",
+    provider: "claude",
+    name: "ExitPlanMode",
+    kind: "plan",
+    input: { plan },
+    detail: { type: "plan", text: plan },
+    actions: [
+      { id: "deny", label: "Request changes", behavior: "deny", variant: "secondary" },
+      { id: "allow", label: "Approve plan", behavior: "allow", variant: "primary" },
+    ],
+  };
+}
+
+const VISUAL_THEME_HEAD = `<style id="ren-visual-theme">:root{--bg:#1b1f26;--surface:#20252d;--surface-subtle:#242932;--hairline:#2c323c;--ink:#eef0f5;--muted:#b4bbca;--fill-muted:#4a5468;--accent-soft:#1c2634;}</style>`;
+
+export const DESIGN_STATIC_VISUAL_HTML = `<!doctype html><html><head>${VISUAL_THEME_HEAD}<style>body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,sans-serif}.wrap{padding:16px}.head{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 12px}.title{font-weight:600;color:var(--ink)}.note{color:var(--muted);font-size:12px}.row{display:grid;grid-template-columns:84px 1fr 56px;align-items:center;gap:10px;margin:8px 0}.name{color:var(--muted)}.track{height:10px;border-radius:5px;background:var(--surface-subtle);border:1px solid var(--hairline);overflow:hidden}.fill{height:100%;border-radius:4px}.before{width:82%;background:var(--fill-muted)}.after{width:46%;background:#6ea8fe}.val{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}</style></head><body><div class="wrap"><div class="head"><span class="title">Frame commit, p99</span><span class="note">Lower is better</span></div><div class="row"><span class="name">Before</span><div class="track"><div class="fill before"></div></div><span class="val">11.4 ms</span></div><div class="row"><span class="name">After</span><div class="track"><div class="fill after"></div></div><span class="val">6.4 ms</span></div></div></body></html>`;
+
+export const DESIGN_INTERACTIVE_VISUAL_HTML = `<!doctype html><html><head><meta name="ren-visual-mode" content="interactive">${VISUAL_THEME_HEAD}</head><body><div style="padding:16px;color:var(--ink);background:var(--bg);font:13px system-ui">Interactive prototype</div><script>window.__designVisual=true;</script></body></html>`;
+
+export function designDirectoryEntries(stress: boolean): readonly DirectoryEntry[] {
+  const modifiedAt = "2026-12-18T10:00:00.000Z";
+  const base = "/Users/sam/Developer/ren/src/components";
+  const tsxName = stress
+    ? "DesignSystemSpecimenWithAnUnreasonablyLongFileName.tsx"
+    : "TimelineRow.tsx";
+  return [
+    { name: "design", path: `${base}/design`, kind: "directory", size: 0, modifiedAt },
+    { name: "timeline", path: `${base}/timeline`, kind: "directory", size: 0, modifiedAt },
+    { name: tsxName, path: `${base}/${tsxName}`, kind: "file", size: 18_420, modifiedAt },
+    {
+      name: "DESIGN_SYSTEM.md",
+      path: `${base}/DESIGN_SYSTEM.md`,
+      kind: "file",
+      size: 4_810,
+      modifiedAt,
+    },
+    {
+      name: "stage-capture.png",
+      path: `${base}/stage-capture.png`,
+      kind: "file",
+      size: 94_200,
+      modifiedAt,
+    },
+    {
+      name: "scroll-check.mp4",
+      path: `${base}/scroll-check.mp4`,
+      kind: "file",
+      size: 1_420_000,
+      modifiedAt,
+    },
+  ];
+}
+
+export function designMarkdownFile(stress: boolean): string {
+  const pathLine = stress
+    ? `Verify [long fixture](file://${STRESS_PATH.replace("~", "/Users/sam")}) alongside [tokens.css](file:///Users/sam/Developer/ren/src/styles/tokens.css#L12-L40).`
+    : "Compare [tokens.css](file:///Users/sam/Developer/ren/src/styles/tokens.css#L12-L40) with [DESIGN_SYSTEM.md](file:///Users/sam/Developer/ren/docs/DESIGN_SYSTEM.md).";
+  return [
+    "---",
+    "title: Timeline gallery notes",
+    "surface: Slate & Black",
+    "status: Verified",
+    "---",
+    "",
+    "# Timeline surfaces",
+    "",
+    pathLine,
+    "",
+    "- Inline cards share `--bg-surface` and `--bg-raised` elevation tiers",
+    "- Dynamic titles isolate bidirectional runs with `<bdi>`",
+    "",
+    "```ts",
+    "export const concentric = (outer: number, inset: number) => Math.max(0, outer - inset);",
+    "```",
+  ].join("\n");
+}

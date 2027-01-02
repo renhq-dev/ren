@@ -201,56 +201,68 @@ export function TurnFooter(props: TurnFooterProps) {
     </Show>
   );
 
+  const hasContent = createMemo(
+    () =>
+      props.text.trim().length > 0 ||
+      Boolean(fork.error()) ||
+      Boolean(meta()) ||
+      Boolean(props.onFork) ||
+      Boolean(props.reserveFork) ||
+      (props.align === "right" && (Boolean(props.onRewind) || Boolean(props.reserveRewind))),
+  );
+
   return (
-    <div
-      ref={(el) => {
-        footerEl = el;
-      }}
-      class={`${styles.footer} ${props.align === "right" ? styles.right : ""}`}
-      data-arrive={arriving() ? "" : undefined}
-      onAnimationEnd={settle}
-      onAnimationCancel={settle}
-    >
-      <Show
-        when={props.align === "right"}
-        fallback={
-          <>
-            {renderCopyBtn()}
-            {renderForkBtn()}
-            {renderMeta()}
-          </>
-        }
+    <Show when={hasContent()}>
+      <div
+        ref={(el) => {
+          footerEl = el;
+        }}
+        class={`${styles.footer} ${props.align === "right" ? styles.right : ""}`}
+        data-arrive={arriving() ? "" : undefined}
+        onAnimationEnd={settle}
+        onAnimationCancel={settle}
       >
-        {renderMeta()}
         <Show
-          when={props.onRewind}
+          when={props.align === "right"}
           fallback={
-            <Show when={props.reserveRewind}>
-              <span class={styles.actionReserve} data-footer-action="" aria-hidden="true" />
-            </Show>
+            <>
+              {renderCopyBtn()}
+              {renderForkBtn()}
+              {renderMeta()}
+            </>
           }
         >
-          {(onRewind) => (
-            <Button
-              icon
-              size="xs"
-              class={styles.action}
-              data-footer-action=""
-              disabled={Boolean(props.rewindBlocked)}
-              aria-label={t("timeline.footer.rewindToHere")}
-              aria-description={props.rewindBlocked || undefined}
-              data-tooltip={t("timeline.footer.rewindToHere")}
-              data-tooltip-detail={props.rewindBlocked || undefined}
-              data-tooltip-tone={props.rewindBlocked ? "warn" : undefined}
-              onClick={(e) => onRewind()(isKeyboardActivation(e))}
-            >
-              <RotateCcw size={14} strokeWidth={1.85} />
-            </Button>
-          )}
+          {renderMeta()}
+          <Show
+            when={props.onRewind}
+            fallback={
+              <Show when={props.reserveRewind}>
+                <span class={styles.actionReserve} data-footer-action="" aria-hidden="true" />
+              </Show>
+            }
+          >
+            {(onRewind) => (
+              <Button
+                icon
+                size="xs"
+                class={styles.action}
+                data-footer-action=""
+                disabled={Boolean(props.rewindBlocked)}
+                aria-label={t("timeline.footer.rewindToHere")}
+                aria-description={props.rewindBlocked || undefined}
+                data-tooltip={t("timeline.footer.rewindToHere")}
+                data-tooltip-detail={props.rewindBlocked || undefined}
+                data-tooltip-tone={props.rewindBlocked ? "warn" : undefined}
+                onClick={(e) => onRewind()(isKeyboardActivation(e))}
+              >
+                <RotateCcw size={14} strokeWidth={1.85} />
+              </Button>
+            )}
+          </Show>
+          {renderForkBtn()}
+          {renderCopyBtn()}
         </Show>
-        {renderForkBtn()}
-        {renderCopyBtn()}
-      </Show>
-    </div>
+      </div>
+    </Show>
   );
 }

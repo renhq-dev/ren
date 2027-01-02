@@ -4,7 +4,15 @@ import { describe, expect, it } from "vitest";
 import { managedTooltipTags, staticTooltips } from "../../../oxlint.config.ts";
 import { importAliases, keyedRemount, lucideImports } from "../../../scripts/lib/oxlint-jsx.mjs";
 import { focusManagedTags } from "../../../scripts/lib/oxlint-coverage";
-import { CSS_SOURCES, parseRules, type Rule } from "../../styles/cssInvariants/parse";
+import {
+  CSS_SOURCES,
+  hasPseudoElement,
+  parseRules,
+  parseSelectors,
+  subjectClasses,
+  subjectCompound,
+  type Rule,
+} from "../../styles/cssInvariants/parse";
 import { isNode, jsxAttributes, parseTsModule, walk, type AstNode } from "../ast";
 import { cssAllowlistCounts } from "./lib/designCounts";
 import { findSpinnerCenteringContractOffenders } from "./lib/spinnerCentering";
@@ -115,29 +123,237 @@ function rawButtonCount(file: string, code: string) {
   return count;
 }
 
+const TURN_FOOTER_CONTENT_PROPS = [
+  "timestamp",
+  "durationMs",
+  "onFork",
+  "onRewind",
+  "reserveFork",
+  "reserveRewind",
+] as const;
+
 function findEmptyTurnFooterOffenders(sources: ReadonlyMap<string, string>): string[] {
   const offenders: string[] = [];
   for (const [file, code] of sources) {
     if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
     if (!code.includes("TurnFooter")) continue;
-    forEachOpening(parseTsModule(file, code).program, (node) => {
-      if (
-        !isNode(node.name) ||
-        node.name.type !== "JSXIdentifier" ||
-        node.name.name !== "TurnFooter"
-      )
+    const visit = (node: unknown, insideShow: boolean): void => {
+      if (!isNode(node)) return;
+      if (node.type === "JSXElement" && isNode(node.openingElement)) {
+        const open = node.openingElement;
+        const tag = isNode(open.name) && open.name.type === "JSXIdentifier" ? open.name.name : null;
+        if (tag === "TurnFooter") {
+          const attrs = jsxAttributes(open);
+          const textAttr = attrs.get("text");
+          const isStaticEmpty =
+            !textAttr ||
+            (isNode(textAttr) &&
+              textAttr.type === "JSXAttribute" &&
+              isNode(textAttr.value) &&
+              textAttr.value.type === "Literal" &&
+              typeof textAttr.value.value === "string" &&
+              textAttr.value.value.trim() === "");
+          const hasOtherContentProp = TURN_FOOTER_CONTENT_PROPS.some((prop) => attrs.has(prop));
+          if (isStaticEmpty || (!hasOtherContentProp && !insideShow)) {
+            offenders.push(file);
+          }
+        }
+        const nextInsideShow = insideShow || tag === "Show";
+        for (const value of Object.values(node)) {
+          if (Array.isArray(value)) {
+            for (const item of value) visit(item, nextInsideShow);
+          } else {
+            visit(value, nextInsideShow);
+          }
+        }
         return;
-      const textAttr = jsxAttributes(node).get("text");
-      if (
-        isNode(textAttr) &&
-        textAttr.type === "JSXAttribute" &&
-        isNode(textAttr.value) &&
-        textAttr.value.type === "Literal" &&
-        textAttr.value.value === ""
-      ) {
-        offenders.push(file);
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) {
+          for (const item of value) visit(item, insideShow);
+        } else {
+          visit(value, insideShow);
+        }
+      }
+    };
+    visit(parseTsModule(file, code).program, false);
+  }
+  return offenders;
+}
+
+const SCROLL_FADE_SLOTS: Readonly<Record<string, readonly string[]>> = {
+  "src/components/composer/QueueBar.tsx": ["attachments"],
+  "src/components/composer/PromptCard.tsx": ["code", "plan", "scope", "questions"],
+  "src/components/timeline/WorkflowRow.tsx": ["json"],
+  "src/components/timeline/WaitingMenu.tsx": ["list"],
+};
+
+function refUsesScrollFade(attr: AstNode | undefined): boolean {
+  if (!isNode(attr) || attr.type !== "JSXAttribute" || !isNode(attr.value)) return false;
+  let found = false;
+  walk(attr.value, (node) => {
+    if (
+      !found &&
+      node.type === "Identifier" &&
+      (node.name === "scrollFadeRef" || node.name === "attachScrollFade")
+    ) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function findMissingScrollFadeOffenders(
+  sources: ReadonlyMap<string, string>,
+  slotsByFile: Readonly<Record<string, readonly string[]>> = SCROLL_FADE_SLOTS,
+): string[] {
+  const offenders: string[] = [];
+  for (const [file, slots] of Object.entries(slotsByFile)) {
+    const code = sources.get(file);
+    if (!code) {
+      offenders.push(`${file} missing`);
+      continue;
+    }
+    const seen = new Set<string>();
+    forEachOpening(parseTsModule(file, code).program, (node) => {
+      const attrs = jsxAttributes(node);
+      const refs = classRefsInAttr(attrs.get("class"));
+      const matched = slots.filter((slot) => refs.has(slot));
+      if (matched.length === 0) return;
+      for (const slot of matched) seen.add(slot);
+      if (!refUsesScrollFade(attrs.get("ref"))) {
+        offenders.push(`${file} .${matched.join("/.")} missing scrollFadeRef`);
       }
     });
+    for (const slot of slots) {
+      if (!seen.has(slot)) offenders.push(`${file} missing .${slot}`);
+    }
+  }
+  return offenders;
+}
+
+const BUTTON_FEEDBACK_PROPS = ["background", "background-color", "border-color", "color"] as const;
+const BUTTON_BASE_FILL_PROPS = ["background", "background-color", "border-color"] as const;
+
+function collectButtonConsumerClasses(
+  sources: ReadonlyMap<string, string>,
+): Map<string, Set<string>> {
+  const classesByCss = new Map<string, Set<string>>();
+  for (const [file, code] of sources) {
+    if (
+      !file.startsWith("src/components/") ||
+      file.startsWith("src/components/design/") ||
+      file.startsWith("src/components/ui/")
+    ) {
+      continue;
+    }
+    if (!code.includes("<Button")) continue;
+    const parsed = parseTsModule(file, code);
+    const cssImports = new Map<string, string>();
+    for (const item of parsed.module.staticImports) {
+      const spec = item.moduleRequest.value;
+      if (!spec.endsWith(".module.css")) continue;
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec));
+      for (const entry of item.entries) {
+        if (entry.importName.kind === "Default" && entry.localName.value) {
+          cssImports.set(entry.localName.value, resolved);
+        }
+      }
+    }
+    if (cssImports.size === 0) continue;
+    forEachOpening(parsed.program, (node) => {
+      if (!isNode(node.name) || node.name.type !== "JSXIdentifier" || node.name.name !== "Button") {
+        return;
+      }
+      const classAttr = jsxAttributes(node).get("class");
+      if (!isNode(classAttr) || classAttr.type !== "JSXAttribute" || !isNode(classAttr.value)) {
+        return;
+      }
+      walk(classAttr.value, (expr) => {
+        if (
+          expr.type === "MemberExpression" &&
+          !expr.computed &&
+          isNode(expr.object) &&
+          expr.object.type === "Identifier" &&
+          typeof expr.object.name === "string" &&
+          isNode(expr.property) &&
+          expr.property.type === "Identifier" &&
+          typeof expr.property.name === "string"
+        ) {
+          const cssFile = cssImports.get(expr.object.name);
+          if (!cssFile) return;
+          const set = classesByCss.get(cssFile) ?? new Set<string>();
+          set.add(`.${expr.property.name}`);
+          classesByCss.set(cssFile, set);
+        }
+      });
+    });
+  }
+  return classesByCss;
+}
+
+function findButtonLayerShadowOffenders(
+  sources: ReadonlyMap<string, string>,
+  rulesByFile: ReadonlyMap<string, readonly Rule[]>,
+): string[] {
+  const classesByCss = collectButtonConsumerClasses(sources);
+  const offenders: string[] = [];
+  for (const [cssFile, classes] of [...classesByCss.entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    const fileRules = rulesByFile.get(cssFile);
+    if (!fileRules) continue;
+    for (const cls of [...classes].sort()) {
+      const baseProps = new Set<string>();
+      const hoverProps = new Set<string>();
+      const activeProps = new Set<string>();
+      for (const r of fileRules) {
+        if (r.context.includes("@layer primitives")) continue;
+        if (r.context.some((c) => c.includes("forced-colors: active"))) continue;
+        for (const sel of parseSelectors(r.selector)) {
+          const subject = subjectCompound(sel);
+          if (hasPseudoElement(subject)) continue;
+          if (!subjectClasses(sel).includes(cls)) continue;
+          const subjectText = subject.map((part) => part.toString()).join("");
+          const hasHover = /:hover\b/i.test(subjectText);
+          const hasActive = /:active\b/i.test(subjectText);
+          const hasDisabled = /:disabled\b|aria-disabled/i.test(subjectText);
+          const hasStateAttr =
+            /aria-expanded|aria-pressed|data-state|data-arm/i.test(subjectText) ||
+            subjectClasses(sel).some((c) => /(?:Open|Active)$/.test(c));
+          if (hasHover || hasActive) {
+            const touchesFeedback =
+              BUTTON_FEEDBACK_PROPS.some((p) => r.decls.has(p)) || r.decls.has("transform");
+            if (touchesFeedback && !hasDisabled) {
+              offenders.push(`${cssFile}:${r.line} ${cls} unguarded :hover/:active override`);
+            }
+            for (const prop of BUTTON_FEEDBACK_PROPS) {
+              if (!r.decls.has(prop)) continue;
+              const canonical = prop === "background-color" ? "background" : prop;
+              if (hasHover) hoverProps.add(canonical);
+              if (hasActive) activeProps.add(canonical);
+            }
+          } else if (!hasDisabled && !hasStateAttr) {
+            for (const prop of BUTTON_BASE_FILL_PROPS) {
+              if (!r.decls.has(prop)) continue;
+              baseProps.add(prop === "background-color" ? "background" : prop);
+            }
+          }
+        }
+      }
+      for (const prop of baseProps) {
+        if (!hoverProps.has(prop) || !activeProps.has(prop)) {
+          offenders.push(
+            `${cssFile} ${cls} unlayered base ${prop} shadows @layer primitives Button :hover/:active`,
+          );
+        }
+      }
+      for (const prop of hoverProps) {
+        if (!activeProps.has(prop)) {
+          offenders.push(`${cssFile} ${cls} unlayered :hover ${prop} missing paired :active`);
+        }
+      }
+    }
   }
   return offenders;
 }
@@ -267,12 +483,18 @@ const BIDI_TITLE_SLOTS: Readonly<Record<string, readonly string[]>> = {
   "src/components/rightSidebar/ActivityRows.tsx": ["navLabel"],
   "src/components/rightSidebar/RightSidebarContent.tsx": ["metaVal"],
   "src/components/rightSidebar/SwarmSection.tsx": ["summaryTitle", "name"],
-  "src/components/rightSidebar/WorkflowParts.tsx": ["name"],
+  "src/components/rightSidebar/WorkflowParts.tsx": ["name", "title", "label"],
   "src/components/settings/schedules/SchedulesSettings.tsx": ["rowTitle"],
   "src/components/settings/ProfileList.tsx": ["name"],
   "src/components/settings/SkillsSettings.tsx": ["title"],
   "src/components/swarm/PeerLink.tsx": ["clip"],
+  "src/components/timeline/PrWatchRows.tsx": [
+    "threadMessageSender",
+    "threadMessagePrLabel",
+    "queuedTitle",
+  ],
   "src/components/timeline/SwarmRow.tsx": ["clip"],
+  "src/components/timeline/ThreadMessageCard.tsx": ["threadMessageSender"],
   "src/components/timeline/VisualFrame.tsx": ["title"],
   "src/components/ui/DialogHeader.tsx": ["crumbLabel"],
   "src/components/ui/Select.tsx": ["value", "optionLabel"],
@@ -281,6 +503,7 @@ const BIDI_TITLE_SLOTS: Readonly<Record<string, readonly string[]>> = {
   "src/components/composer/NewThreadCanvas.tsx": ["forkSource"],
   "src/components/composer/LocationPickerViews.tsx": ["rowTitle"],
   "src/components/composer/LocationHostMenu.tsx": ["selectorLabel", "rowLabel"],
+  "src/components/composer/QueueBar.tsx": ["threadMessageSender"],
   "src/components/terminals/TerminalLocationMenu.tsx": ["rowLabel"],
 };
 
@@ -561,7 +784,34 @@ describe("design system ratchets", () => {
   it("keeps empty-text TurnFooters out of wake cards", () => {
     expect(
       findEmptyTurnFooterOffenders(tsxSources),
-      'Pass timestamp directly to MessageCard instead of rendering an orphan <TurnFooter text="" />',
+      "Guard dynamic text-only <TurnFooter> with <Show> or pass timestamp/actions instead of rendering an empty footer",
+    ).toEqual([]);
+  });
+
+  it("attaches scroll-fade refs on timeline and composer scroll regions including QueueBar .attachments", () => {
+    expect(
+      findMissingScrollFadeOffenders(tsxSources),
+      "Attach scrollFadeRef() or attachScrollFade() to every bounded timeline/composer scroll region",
+    ).toEqual([]);
+    const queueCss = CSS_SOURCES["src/components/composer/QueueBar.module.css"] ?? "";
+    const queueRules = parseRules("src/components/composer/QueueBar.module.css", queueCss);
+    expect(
+      queueRules.some(
+        (r) =>
+          r.selector === ".attachments" &&
+          r.entries.some(([prop, val]) => prop === "composes" && /\bthin\b/.test(val)),
+      ),
+      "Keep QueueBar .attachments composing scroll.module.css thin so vertical overflow scrolls with fade",
+    ).toBe(true);
+  });
+
+  it("prevents unlayered Button consumer rules from shadowing @layer primitives :hover/:active feedback", () => {
+    const rulesByFile = new Map(
+      Object.entries(CSS_SOURCES).map(([cssFile, css]) => [cssFile, parseRules(cssFile, css)]),
+    );
+    expect(
+      findButtonLayerShadowOffenders(tsxSources, rulesByFile),
+      "Wrap Button overrides in @layer primitives or pair unlayered base/:hover rules with matching :active and :not(:disabled, [aria-disabled='true']) guards",
     ).toEqual([]);
   });
 
@@ -774,14 +1024,14 @@ describe("design system ratchets", () => {
       rawButtons: 1,
       keyedRemounts: 38,
       staticTooltips: 1,
-      allowlistEntries: 44,
+      allowlistEntries: 43,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
         DIRECT_ON_GLASS_ALLOWLIST: 7,
         FADE_IN_ENTRANCE_ALLOWLIST: 11,
         RADIUS_FULL_BADGE_ALLOWLIST: 7,
         OUTLINE_NONE_SHELL_ALLOWLIST: 4,
-        STATIC_DOT_ALLOWLIST: 4,
+        STATIC_DOT_ALLOWLIST: 3,
         INLINE_PROSE_RING_ALLOWLIST: 2,
       } as Readonly<Record<string, number>>,
     };
@@ -813,11 +1063,84 @@ describe("design system ratchets", () => {
     expect(
       findEmptyTurnFooterOffenders(
         new Map([
-          ["src/components/a/Bad.tsx", 'export const A = () => <TurnFooter text="" />;'],
-          ["src/components/a/Ok.tsx", "export const B = () => <TurnFooter text={body()} />;"],
+          ["src/components/a/BadStatic.tsx", 'export const A = () => <TurnFooter text="" />;'],
+          [
+            "src/components/a/BadDynamic.tsx",
+            "export const B = () => <TurnFooter text={body()} />;",
+          ],
+          [
+            "src/components/a/OkGuarded.tsx",
+            "export const C = () => <Show when={body().trim()}><TurnFooter text={body()} /></Show>;",
+          ],
+          [
+            "src/components/a/OkTimestamp.tsx",
+            "export const D = () => <TurnFooter text={body()} timestamp={ts()} />;",
+          ],
         ]),
       ),
-    ).toEqual(["src/components/a/Bad.tsx"]);
+    ).toEqual(["src/components/a/BadStatic.tsx", "src/components/a/BadDynamic.tsx"]);
+
+    expect(
+      findMissingScrollFadeOffenders(
+        new Map([
+          [
+            "src/components/composer/QueueBar.tsx",
+            "export const Bad = () => <div class={styles.attachments} />;",
+          ],
+          [
+            "src/components/timeline/WorkflowRow.tsx",
+            "export const Ok = () => <pre ref={scrollFadeRef()} class={styles.json} />;",
+          ],
+        ]),
+        {
+          "src/components/composer/QueueBar.tsx": ["attachments"],
+          "src/components/timeline/WorkflowRow.tsx": ["json"],
+        },
+      ),
+    ).toEqual(["src/components/composer/QueueBar.tsx .attachments missing scrollFadeRef"]);
+
+    const buttonCss = "src/components/f/Btn.module.css";
+    const buttonTsx = new Map([
+      [
+        "src/components/f/Btn.tsx",
+        [
+          'import styles from "./Btn.module.css";',
+          "export const A = () => (",
+          "  <>",
+          "    <Button class={styles.baseShadow} />",
+          "    <Button class={styles.hoverOnly} />",
+          "    <Button class={styles.unguarded} />",
+          "    <Button class={styles.layeredOk} />",
+          "    <Button class={styles.pairedOk} />",
+          "  </>",
+          ");",
+        ].join("\n"),
+      ],
+    ]);
+    const buttonRules = new Map<string, readonly Rule[]>([
+      [
+        buttonCss,
+        parseRules(
+          buttonCss,
+          [
+            ".baseShadow { background: var(--bg-surface); }",
+            '.hoverOnly:hover:not(:disabled, [aria-disabled="true"]) { color: var(--text-primary); }',
+            ".unguarded:hover { color: var(--text-primary); }",
+            ".unguarded:active { color: var(--text-primary); }",
+            "@layer primitives { .layeredOk { background: var(--bg-active); } }",
+            ".pairedOk { background: transparent; color: var(--text-muted); }",
+            '.pairedOk:hover:not(:disabled, [aria-disabled="true"]) { background: var(--bg-hover); color: var(--text-primary); }',
+            '.pairedOk:active:not(:disabled, [aria-disabled="true"]) { background: var(--bg-active); color: var(--text-primary); }',
+          ].join("\n"),
+        ),
+      ],
+    ]);
+    expect(findButtonLayerShadowOffenders(buttonTsx, buttonRules)).toEqual([
+      `${buttonCss} .baseShadow unlayered base background shadows @layer primitives Button :hover/:active`,
+      `${buttonCss} .hoverOnly unlayered :hover color missing paired :active`,
+      `${buttonCss}:3 .unguarded unguarded :hover/:active override`,
+      `${buttonCss}:4 .unguarded unguarded :hover/:active override`,
+    ]);
 
     expect(
       findEditorialListProseOffenders(

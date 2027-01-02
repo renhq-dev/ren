@@ -18,6 +18,7 @@
     height: 28px;
     padding: 0 9px;
     border-radius: var(--radius-md);
+    corner-shape: var(--corner-shape, round);
   }
 
   .md.removable {
@@ -28,6 +29,7 @@
     height: 24px;
     padding: 0 7px;
     border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
   }
 
   .sm.withThumb {

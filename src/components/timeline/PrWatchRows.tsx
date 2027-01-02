@@ -27,7 +27,7 @@ function PrSender(props: Pick<PrWakeCard, "number" | "title"> & { url: PrWakeCar
       when={props.url}
       fallback={
         <span class={row.threadMessageSender} data-tooltip={label()} data-tooltip-overflow="true">
-          {content()}
+          <bdi>{content()}</bdi>
         </span>
       }
     >
@@ -40,7 +40,9 @@ function PrSender(props: Pick<PrWakeCard, "number" | "title"> & { url: PrWakeCar
           data-tooltip={label()}
           data-tooltip-overflow="true"
         >
-          <span class={row.threadMessagePrLabel}>{content()}</span>
+          <span class={row.threadMessagePrLabel}>
+            <bdi>{content()}</bdi>
+          </span>
         </a>
       )}
     </Show>
@@ -290,8 +292,10 @@ export function QueuedPrWake(props: { messageId: string; hostId: string | null |
                 }
                 data-tooltip-overflow="true"
               >
-                <span class={styles.number}>{`#${card().number}`}</span>
-                <Show when={card().title}>{` ${card().title}`}</Show>
+                <bdi>
+                  <span class={styles.number}>{`#${card().number}`}</span>
+                  <Show when={card().title}>{` ${card().title}`}</Show>
+                </bdi>
               </span>
               <span class={styles.queuedMeta}>
                 <span class={card().danger ? styles.queuedDanger : undefined}>{card().verb}</span>

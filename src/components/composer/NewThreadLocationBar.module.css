@@ -402,6 +402,7 @@
 
 .rowWrap .rowAction:active:not(:disabled, [aria-disabled="true"]) {
   transform: none;
+  color: var(--text-primary);
   background: var(--bg-active);
   transition-duration: var(--dur-press-in);
 }

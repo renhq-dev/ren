@@ -187,26 +187,94 @@
   background: var(--bg-surface);
 }
 
-.stillRow {
-  display: inline-flex;
+.reducedStatus {
+  width: auto;
+}
+
+.imageErrorGrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.imageErrorSlot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.imageErrorTileBox {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  overflow: hidden;
+}
+
+.imageErrorTileBorderedBox {
+  width: 64px;
+  height: 64px;
+}
+
+.imageErrorBarBox {
+  width: min(100%, 280px);
+  height: 48px;
+}
+
+.imageErrorCompactBox {
+  width: 180px;
+  height: 120px;
+}
+
+.imageErrorFullBox {
+  width: min(100%, 320px);
+  min-height: 168px;
+}
+
+.waitingControls {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--gap-inline);
-  font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
-  letter-spacing: var(--text-sm-tracking);
+  gap: var(--space-3);
 }
 
-.stillDot {
-  width: 6.5px;
-  height: 6.5px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  flex-shrink: 0;
+.queuedPluginList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.stillLabel {
-  font-weight: 500;
-  color: var(--text-secondary);
+.previewHost {
+  container-type: inline-size;
+}
+
+.previewGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@container (min-width: 560px) {
+  .previewGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 880px) {
+  .previewGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.previewFrame {
+  grid-row: auto;
+  --dialog-w: 100%;
+  --dialog-h: 320px;
+  --pad-dialog-x: var(--pad-surface-x);
+  --reading-safe-bottom: 0px;
+  min-width: 0;
 }
 
 .queueControls {

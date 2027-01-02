@@ -761,10 +761,9 @@ it("renders failed visual fetches as an unavailable card with Retry instead of I
     interactiveRetryBtn.click();
     flushSync();
     const card = await vi.waitFor(() => {
-      const el = host.querySelector<HTMLButtonElement>(
-        'button[aria-label="Open Spring playground"]',
-      );
+      const el = host.querySelector<HTMLButtonElement>("button");
       expect(el).not.toBeNull();
+      expect(el!.textContent).toContain("Spring playground");
       expect(el!.textContent).toContain("Interactive prototype");
       expect(document.activeElement).toBe(el);
       return el!;

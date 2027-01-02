@@ -41,7 +41,7 @@ export function WorkflowTitle(props: { run: Pick<WorkflowRun, "name" | "title"> 
     <Show when={workflowTitle(props.run)}>
       {(title) => (
         <span class={styles.title} translate="no">
-          {title()}
+          <bdi>{title()}</bdi>
         </span>
       )}
     </Show>
@@ -223,7 +223,7 @@ export function WorkflowWorkers(props: WorkflowProps & { live?: boolean }) {
                   data-tooltip={label()}
                   data-tooltip-overflow="true"
                 >
-                  {label()}
+                  <bdi>{label()}</bdi>
                 </span>
                 <span class={styles.status} data-tooltip={badge()} data-tooltip-overflow="true">
                   {badge()}

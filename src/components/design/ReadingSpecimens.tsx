@@ -15,6 +15,7 @@ import { CopyPathButton } from "../timeline/FileActions";
 import overlay from "../ui/Overlay.module.css";
 import { ReadingHeader } from "../ui/ReadingDialog";
 import { StateGlyph } from "../shared/StateGlyph";
+import { DESIGN_STATIC_VISUAL_HTML } from "./fixtures";
 import { useCopy, WidthFrame } from "./Specimen";
 import styles from "./ReadingSpecimens.module.css";
 
@@ -45,13 +46,7 @@ const readFile = async () => ({
   size: FILE_BYTES.length,
 });
 
-const VISUAL_HTML = `<div style="padding:16px;font:13px system-ui;color:#c9d1dc">
-  <p style="margin:0 0 12px">Frame commit, p99</p>
-  <div style="height:10px;width:82%;border-radius:5px;background:#5b6675"></div>
-  <p style="margin:6px 0 12px">Before, 11.4 ms</p>
-  <div style="height:10px;width:46%;border-radius:5px;background:#6ea8fe"></div>
-  <p style="margin:6px 0 0">After, 6.4 ms</p>
-</div>`;
+const VISUAL_HTML = DESIGN_STATIC_VISUAL_HTML;
 
 const ROWS: readonly TimelineItem[] = [
   {

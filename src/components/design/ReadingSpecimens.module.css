@@ -20,6 +20,7 @@
 }
 
 .frame {
+  grid-row: auto;
   --dialog-w: 100%;
   --dialog-h: 320px;
   --pad-dialog-x: var(--pad-surface-x);

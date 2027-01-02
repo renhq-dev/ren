@@ -1,4 +1,4 @@
-import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
@@ -40,8 +40,9 @@ export function TurnDiffStrip(props: {
   connected: boolean;
   onReview: ReviewTurn | undefined;
   holdPosition: ((apply: () => void) => void) | undefined;
+  initialOpen?: boolean;
 }) {
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createSignal(untrack(() => Boolean(props.initialOpen)));
   const id = createUniqueId();
   const review = createMemo(() => props.onReview);
   const hold = createMemo(() => props.holdPosition);

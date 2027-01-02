@@ -217,7 +217,6 @@ export function VisualFrame(props: VisualFrameProps) {
           data-arrive={arriving() ? "materialize" : undefined}
           onAnimationEnd={settle}
           onAnimationCancel={settle}
-          aria-label={t("timeline.visual.openTitle", { title: titleLabel() })}
           onClick={(e) => openModal(e.currentTarget, isKeyboardActivation(e))}
         >
           <span class={styles.badge} aria-hidden="true">
@@ -229,7 +228,7 @@ export function VisualFrame(props: VisualFrameProps) {
             </span>
             <span class={styles.subtitle}>{t("timeline.visual.interactivePrototype")}</span>
           </span>
-          <span class={styles.cue} aria-hidden="true">
+          <span class={styles.cue}>
             {t("timeline.visual.openAction")}
             <Maximize2 size={14} strokeWidth={1.85} aria-hidden="true" />
           </span>

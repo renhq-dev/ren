@@ -1,4 +1,4 @@
-import { flush as flushSync } from "solid-js";
+import { createSignal, flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatFullTimestamp } from "../../lib/timeFormat";
@@ -127,5 +127,27 @@ describe("TurnFooter", () => {
     await Promise.resolve();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(forkBtn);
+  });
+
+  it("omits the footer container when text is dynamically empty and no metadata or actions are present", () => {
+    const [text, setText] = createSignal("");
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(render(() => <TurnFooter text={text()} align="right" />, host));
+
+    expect(host.childElementCount).toBe(0);
+
+    setText("   ");
+    flushSync();
+    expect(host.childElementCount).toBe(0);
+
+    setText("Hello");
+    flushSync();
+    expect(host.childElementCount).toBe(1);
+    expect(host.querySelector('button[aria-label="Copy message"]')).toBeTruthy();
+
+    setText("");
+    flushSync();
+    expect(host.childElementCount).toBe(0);
   });
 });
