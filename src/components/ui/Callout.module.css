@@ -106,7 +106,8 @@
     color: var(--dismiss-color, var(--text-muted));
     transition:
       background var(--dur-press) var(--ease-out),
-      color var(--dur-press) var(--ease-out);
+      color var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
   }
 
   .controls > .dismiss:not(:first-child) {
@@ -119,13 +120,14 @@
     .dismiss:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--dismiss-hover-bg, var(--bg-hover));
       color: var(--dismiss-hover-color, var(--text-primary));
-      transition-duration: 0ms;
+      transition-duration: 0ms, 0ms, var(--dur-press);
     }
   }
 
   .dismiss:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--dismiss-active-bg, var(--bg-active));
     color: var(--dismiss-active-color, var(--text-primary));
+    transform: var(--press-control);
     transition-duration: var(--dur-press-in);
   }
 

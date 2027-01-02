@@ -30,10 +30,16 @@
 .file {
   min-height: 32px;
   padding-inline: var(--pad-row-x);
-  border-radius: var(--radius-sm);
+  border-radius: calc(var(--radius-lg) - var(--space-1) - 1px);
   corner-shape: var(--corner-shape, round);
   color: var(--text-primary);
   text-align: start;
+  transition: background-color var(--dur-press) var(--ease-out);
+}
+
+.summary:focus-visible,
+.file:focus-visible {
+  outline-offset: -2px;
 }
 
 .summary {
@@ -116,16 +122,17 @@
 }
 
 @media (any-hover: hover) {
-  .summary:hover,
-  .file:hover:not([aria-disabled="true"]) {
+  .summary:hover:not(:disabled, [aria-disabled="true"]),
+  .file:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
+    transition-duration: 0ms;
   }
 
-  .file:hover:not([aria-disabled="true"])::before {
+  .file:hover:not(:disabled, [aria-disabled="true"])::before {
     background-color: var(--accent);
   }
 
-  .file:hover:not([aria-disabled="true"]) .chevron {
+  .file:hover:not(:disabled, [aria-disabled="true"]) .chevron {
     opacity: 1;
   }
 }
@@ -142,9 +149,10 @@
   }
 }
 
-.summary:active,
-.file:active:not([aria-disabled="true"]) {
+.summary:active:not(:disabled, [aria-disabled="true"]),
+.file:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
 }
 
 @media (max-width: 767px) {

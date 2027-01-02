@@ -38,7 +38,7 @@
 }
 
 .scopeDivider {
-  border-top: 1px solid var(--on-glass-border-subtle);
+  border-top: 1px solid var(--border-subtle);
   padding-top: var(--space-3);
   flex-shrink: 0;
 }

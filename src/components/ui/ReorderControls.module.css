@@ -24,7 +24,8 @@
     transition:
       background var(--dur-press) var(--ease-out),
       color var(--dur-press) var(--ease-out),
-      opacity var(--dur-press) var(--ease-out);
+      opacity var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
   }
 
   .move:is(:disabled, [aria-disabled="true"]) {
@@ -42,6 +43,7 @@
   .move:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     color: var(--text-primary);
+    transform: var(--press-control);
     transition-duration: var(--dur-press-in);
   }
 

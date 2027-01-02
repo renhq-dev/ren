@@ -4,7 +4,6 @@
 }
 
 .backButton {
-  --button-md: 32px;
   position: relative;
   flex-shrink: 0;
   width: 32px;
@@ -72,7 +71,6 @@
 }
 
 .trigger {
-  --button-md: 32px;
   --button-radius: var(--radius-sm);
   position: relative;
   flex: 0 1 auto;

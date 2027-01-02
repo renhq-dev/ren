@@ -127,6 +127,50 @@
   transition-duration: var(--dur-press-in);
 }
 
+@media (forced-colors: active) {
+  .rowWrapActive,
+  :root[data-window-active="false"] .rowWrapActive,
+  .list:not([data-dragging="true"])
+    .rowWrapActive:has(> .item:active:not(:disabled, [aria-disabled="true"])) {
+    forced-color-adjust: none;
+    --surface-muted-ink: HighlightText;
+    --text-primary: HighlightText;
+    --text-secondary: HighlightText;
+    --text-muted: HighlightText;
+    --text-muted-raised: HighlightText;
+    --danger-text: HighlightText;
+    --warn: HighlightText;
+    --accent: HighlightText;
+    --forced-indicator-fg: HighlightText;
+    --forced-indicator-bg: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .rowWrapActive > .item:focus-visible,
+  .rowWrapActive .rowAction:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+}
+
+@media (forced-colors: active) and (any-hover: hover) {
+  .rowWrapActive:hover {
+    --surface-muted-ink: HighlightText;
+    --text-primary: HighlightText;
+    --text-secondary: HighlightText;
+    --text-muted: HighlightText;
+    --text-muted-raised: HighlightText;
+    --danger-text: HighlightText;
+    --warn: HighlightText;
+    --accent: HighlightText;
+    --forced-indicator-fg: HighlightText;
+    --forced-indicator-bg: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rowWrap {
     transition: none;

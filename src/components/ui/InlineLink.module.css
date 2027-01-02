@@ -26,7 +26,6 @@
   }
 
   .external {
-    --link-hit-bottom: -14px;
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -73,10 +72,10 @@
     .action::before {
       content: "";
       position: absolute;
-      top: var(--link-hit-top, -6px);
+      top: var(--link-hit-top, calc(50% - 22px));
       left: -8px;
       right: -8px;
-      bottom: var(--link-hit-bottom, -19px);
+      bottom: var(--link-hit-bottom, calc(50% - 22px));
     }
 
     .muted::before {

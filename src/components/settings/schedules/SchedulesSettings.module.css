@@ -57,7 +57,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-code-inline);
   letter-spacing: 0;
-  color: var(--text-muted);
+  color: var(--text-muted-raised);
 }
 
 .rowLocationIcon {
@@ -66,7 +66,7 @@
 }
 
 .rowStatePrefix {
-  color: var(--text-muted);
+  color: var(--text-muted-raised);
   font-weight: 400;
   margin-inline-end: var(--space-1);
 }
@@ -311,7 +311,6 @@
 }
 
 .outputButton {
-  border-width: 0;
   padding: 0 11px;
 }
 

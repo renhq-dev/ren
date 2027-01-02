@@ -56,7 +56,7 @@
     font-size: var(--text-sm);
     line-height: var(--text-sm-prose-leading);
     letter-spacing: var(--text-sm-tracking);
-    max-width: 60ch;
+    max-width: var(--measure-ui);
   }
 
   .root .notes > div {

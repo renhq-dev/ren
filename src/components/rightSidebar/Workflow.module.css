@@ -175,6 +175,7 @@
   min-width: 0;
   color: var(--text-muted);
   line-height: var(--text-sm-prose-leading);
+  text-wrap: pretty;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

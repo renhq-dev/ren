@@ -1,5 +1,4 @@
 .trigger {
-  --button-md: 32px;
   --button-radius: var(--radius-full);
   position: relative;
   width: 32px;

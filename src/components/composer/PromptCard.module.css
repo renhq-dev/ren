@@ -106,11 +106,19 @@
   .codeFrame {
     border-color: var(--border-default);
   }
+
+  .footer {
+    border-top: 1px solid var(--border-subtle);
+  }
 }
 
 @media (forced-colors: active) {
   .codeFrame {
     border-color: CanvasText;
+  }
+
+  .footer {
+    border-top: 1px solid CanvasText;
   }
 }
 
@@ -235,16 +243,6 @@
   margin-top: var(--space-3);
   padding: 10px var(--pad-surface-x);
   background: var(--bg-surface);
-}
-
-@media (prefers-contrast: more) {
-  .codeFrame {
-    border-color: var(--border-subtle);
-  }
-
-  .footer {
-    border-top: 1px solid var(--border-subtle);
-  }
 }
 
 .action {

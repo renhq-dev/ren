@@ -154,7 +154,7 @@
 
   .pane > .crashDetails {
     width: 100%;
-    max-width: min(100%, 64ch);
+    max-width: min(100%, var(--measure-ui));
     margin-top: var(--space-3);
     align-items: center;
   }

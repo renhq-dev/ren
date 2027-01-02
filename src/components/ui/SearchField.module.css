@@ -106,7 +106,8 @@
     color: var(--text-muted);
     transition:
       background var(--dur-press) var(--ease-out),
-      color var(--dur-press) var(--ease-out);
+      color var(--dur-press) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
   }
 
   .clearIcon {
@@ -157,7 +158,7 @@
     .clear:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--bg-hover);
       color: var(--text-primary);
-      transition-duration: 0ms;
+      transition-duration: 0ms, 0ms, var(--dur-press);
     }
   }
 
@@ -165,6 +166,10 @@
     background: var(--bg-active);
     color: var(--text-primary);
     transition-duration: var(--dur-press-in);
+  }
+
+  .clearIcon:active:not(:disabled, [aria-disabled="true"]) {
+    transform: var(--press-control);
   }
 
   @media (max-width: 767px) {

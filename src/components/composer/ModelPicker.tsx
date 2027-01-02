@@ -399,20 +399,22 @@ export function ModelPicker(props: ModelPickerProps) {
                       }}
                     >
                       <div class={`${rows.rowLeft} ${list.optionLeft}`}>
-                        <ModelIcon
-                          brand={resolveModelBrand(
-                            p().model,
-                            p().harnessId,
-                            parentHarnessByAccountId(),
-                          )}
-                          label={resolveModelIconLabel(
-                            props.harnesses,
-                            p().harnessId,
-                            p().model ?? null,
-                          )}
-                          size={16}
-                          class={styles.brandIcon}
-                        />
+                        <span class={list.optionIcon}>
+                          <ModelIcon
+                            brand={resolveModelBrand(
+                              p().model,
+                              p().harnessId,
+                              parentHarnessByAccountId(),
+                            )}
+                            label={resolveModelIconLabel(
+                              props.harnesses,
+                              p().harnessId,
+                              p().model ?? null,
+                            )}
+                            size={16}
+                            class={styles.brandIcon}
+                          />
+                        </span>
                         <div class={list.optionText}>
                           <div class={styles.profileTop}>
                             <span

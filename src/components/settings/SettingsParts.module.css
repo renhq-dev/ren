@@ -232,7 +232,7 @@
 }
 
 .lead {
-  max-width: 60ch;
+  max-width: var(--measure-ui);
   margin: 0 var(--pad-row-x) var(--space-3);
   color: var(--text-secondary);
   line-height: var(--text-sm-prose-leading);
@@ -241,7 +241,7 @@
 }
 
 .sectionNote {
-  max-width: 60ch;
+  max-width: var(--measure-ui);
   margin: 0 var(--pad-row-x) var(--gap-inline);
   color: var(--text-secondary);
   line-height: var(--text-sm-prose-leading);

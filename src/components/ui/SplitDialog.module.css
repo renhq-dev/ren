@@ -376,6 +376,14 @@
     margin-left: var(--split-rail-w);
   }
 
+  @media (max-width: 767px) {
+    .railRow,
+    .railRowWrap {
+      height: auto;
+      min-height: 44px;
+    }
+  }
+
   @media (forced-colors: active) {
     .railRowActive,
     :root[data-window-active="false"] .railRowActive,
