@@ -42,17 +42,19 @@ interface WindowReport {
   events: StabilityEvent[];
 }
 
-interface StabilityGlobal {
-  __renQaStability?: {
-    beginWindow: (label: string, opts?: { root?: string }) => void;
-    endWindow: () => WindowReport;
-    getReport: () => StabilityReport;
-  };
+interface StabilityApi {
+  beginWindow: (label: string, opts?: { root?: string }) => void;
+  endWindow: () => WindowReport;
+  getReport: () => StabilityReport;
+}
+
+declare global {
+  var __renQaStability: StabilityApi | undefined;
 }
 
 async function readBootStability(page: Page): Promise<StabilityReport> {
   return page.evaluate(() => {
-    const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
+    const api = globalThis.__renQaStability;
     const report = api?.getReport();
     if (!report || report.syntheticCls === null)
       throw new Error("Missing boot geometry measurements");
@@ -121,7 +123,7 @@ export async function checkDraftSwitchStability(
     await openNewThreadDraft(probe, mobile);
     await waitForVisible(probe.locator("main h1"));
     const started = await probe.evaluate(() => {
-      const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
+      const api = globalThis.__renQaStability;
       if (!api) return false;
       api.beginWindow("draft-switch", { root: "main" });
       return true;
@@ -148,7 +150,7 @@ export async function checkDraftSwitchStability(
       );
     }
     const switchReport = await probe.evaluate(() => {
-      const api = (globalThis as unknown as StabilityGlobal).__renQaStability;
+      const api = globalThis.__renQaStability;
       return api ? api.endWindow() : null;
     });
     assertScenario(

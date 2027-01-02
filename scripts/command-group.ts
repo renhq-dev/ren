@@ -11,7 +11,14 @@ export function watchCommands(cwd: string, env: NodeJS.ProcessEnv) {
         if (detached && child.pid) process.kill(-child.pid, sig);
         else child.kill(sig);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+        if (!(
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "ESRCH"
+        )) {
+          throw error;
+        }
       }
     }
   };

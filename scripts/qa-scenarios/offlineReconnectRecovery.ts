@@ -76,10 +76,10 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
       await waitForVisible(scroll.getByRole("figure"));
       const height = await scroll.evaluate(
         (el, row) => {
+          const win = el.ownerDocument.defaultView;
+          if (!win) throw new Error("Missing defaultView");
           const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top;
-          const padding = parseFloat(
-            el.ownerDocument.defaultView!.getComputedStyle(el).scrollPaddingTop,
-          );
+          const padding = parseFloat(win.getComputedStyle(el).scrollPaddingTop);
           return Math.round(el.scrollHeight - el.scrollTop - top + padding);
         },
         await reply.elementHandle(),

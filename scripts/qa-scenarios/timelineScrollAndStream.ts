@@ -76,8 +76,10 @@ export const timelineScrollAndStreamScenario: QaScenario = {
 
     const readAnchorOffset = () =>
       reply.evaluate((row) => {
-        const scroll = row.closest("[data-timeline-scroll]")!;
-        const style = row.ownerDocument.defaultView!.getComputedStyle(scroll);
+        const scroll = row.closest("[data-timeline-scroll]");
+        const win = row.ownerDocument.defaultView;
+        if (!scroll || !win) throw new Error("Missing timeline scroll container or defaultView");
+        const style = win.getComputedStyle(scroll);
         return (
           row.getBoundingClientRect().top -
           scroll.getBoundingClientRect().top -
@@ -117,8 +119,9 @@ export const timelineScrollAndStreamScenario: QaScenario = {
     );
 
     const lateAnchorDrift = await scroller.evaluate(async (el) => {
-      const win = el.ownerDocument.defaultView!;
-      const column = el.firstElementChild!;
+      const win = el.ownerDocument.defaultView;
+      const column = el.firstElementChild;
+      if (!win || !column) throw new Error("Missing timeline column or defaultView");
       const rows = column.querySelectorAll("[data-timeline-key]");
       if (rows.length < 2) throw new Error("expected an earlier row above the live reply");
       const firstRow = rows[0];

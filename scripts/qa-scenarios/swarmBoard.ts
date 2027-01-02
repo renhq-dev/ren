@@ -171,9 +171,11 @@ export const swarmBoardScenario: QaScenario = {
     await input.focus();
     await capture("note", board);
     const singleRing = await input.evaluate((el) => {
-      const win = el.ownerDocument.defaultView!;
+      const win = el.ownerDocument.defaultView;
+      const parent = el.parentElement;
+      if (!win || !parent) throw new Error("Missing swarm note input parent or defaultView");
       const inner = win.getComputedStyle(el);
-      const frame = win.getComputedStyle(el.parentElement!);
+      const frame = win.getComputedStyle(parent);
       return (
         el.matches(":focus-visible") &&
         inner.outlineStyle === "none" &&

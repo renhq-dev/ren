@@ -38,7 +38,9 @@ export async function seedSwarms(
           id: messages.length + 1,
           createdAt: ago(start - 60 * (messages.length + 1)),
         });
-      const author = spec.peers.at(-1)!.title;
+      const lastPeer = spec.peers.at(-1);
+      if (!lastPeer) throw new Error(`Seeded swarm "${spec.id}" requires at least one peer`);
+      const author = lastPeer.title;
       const claims = finished
         ? []
         : [

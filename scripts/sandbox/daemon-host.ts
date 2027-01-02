@@ -14,6 +14,7 @@ import {
   type RenDaemon,
   type StoredAgentRecord,
 } from "@ren/server/sandbox";
+import { isRecord } from "@ren/protocol/ren/records";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { createSandboxAgentClients, installedProvidersForMode } from "./fake-providers.ts";
 import { seedSwarms } from "./swarm.ts";
@@ -571,17 +572,53 @@ async function runHost(input: DaemonHostInput): Promise<void> {
   process.stdout.write(`${JSON.stringify(ready)}\n`);
 }
 
+function isHostSeedConfig(value: unknown): value is HostSeedConfig {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    (value.providerMode === "empty" ||
+      value.providerMode === "disabled" ||
+      value.providerMode === "single" ||
+      value.providerMode === "standard") &&
+    Array.isArray(value.repos) &&
+    Array.isArray(value.visuals) &&
+    Array.isArray(value.threads) &&
+    isRecord(value.sidebar)
+  );
+}
+
+function parseDaemonHostInput(raw: string): DaemonHostInput {
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.hostRoot !== "string" ||
+    typeof parsed.stateDir !== "string" ||
+    typeof parsed.renHome !== "string" ||
+    typeof parsed.homeDir !== "string" ||
+    !isHostSeedConfig(parsed.config)
+  ) {
+    throw new Error("daemon-host: invalid seed spec payload");
+  }
+  return {
+    hostRoot: parsed.hostRoot,
+    stateDir: parsed.stateDir,
+    renHome: parsed.renHome,
+    homeDir: parsed.homeDir,
+    config: parsed.config,
+  };
+}
+
 async function main(): Promise<void> {
   const specPath = process.argv[2];
   if (!specPath) {
     throw new Error("daemon-host: missing spec file path");
   }
   const raw = await fsp.readFile(specPath, "utf8");
-  const input = JSON.parse(raw) as DaemonHostInput;
+  const input = parseDaemonHostInput(raw);
   await runHost(input);
 }
 
-main().catch((error) => {
+main().catch((error: unknown) => {
   process.stderr.write(
     `${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
   );

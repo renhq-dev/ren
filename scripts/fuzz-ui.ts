@@ -330,8 +330,9 @@ async function run(signal: AbortSignal): Promise<void> {
     throw new Error(`fuzz-ui: spec file not found: ${opts.specPath}`);
   }
   const chrome = resolveChromeBinary({ headed: opts.headed });
-  const tempTraceDir = opts.outDir ? null : mkdtempSync(path.join(os.tmpdir(), "ren-fuzz-ui-"));
-  const traceDir = opts.outDir ?? tempTraceDir!;
+  let tempTraceDir: string | null = null;
+  const traceDir =
+    opts.outDir ?? (tempTraceDir = mkdtempSync(path.join(os.tmpdir(), "ren-fuzz-ui-")));
   mkdirSync(traceDir, { recursive: true });
   const outputPath = path.join(traceDir, "trace.bin");
 

@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { isRecord } from "@ren/protocol/ren/records";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 import { renamePath, renameText } from "./rename.mjs";
 
@@ -98,7 +99,11 @@ export function usePaseo() {
       .filter(Boolean)
       .map((row) => row.split("\t"));
   const decisions = () => Object.fromEntries(log().map(([sha, decision]) => [sha, decision]));
-  const state = () => JSON.parse(read("paseo.json")) as Record<string, unknown>;
+  const state = (): Record<string, unknown> => {
+    const parsed: unknown = JSON.parse(read("paseo.json"));
+    if (!isRecord(parsed)) throw new Error("Expected paseo.json object");
+    return parsed;
+  };
   const release = (tag: string) => git(paseo, "tag", tag);
   const waiting = (output: string) => output.split("Decided:")[0];
 
@@ -131,12 +136,12 @@ export function usePaseo() {
       ),
     });
   });
-  afterAll(() => rmSync(template, { recursive: true, force: true }));
   beforeEach(() => {
     open(mkdtempSync(path.join(tmpdir(), "ren-paseo-")));
     cpSync(template, root, { recursive: true });
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => rmSync(template, { recursive: true, force: true }));
 
   return {
     commit: (title: string, files: Files = {}) => save(ren, title, files),

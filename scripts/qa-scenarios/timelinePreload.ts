@@ -14,8 +14,9 @@ import type { QaScenario } from "./types.ts";
 function observeReveal(scroll: Locator, local: boolean, broken: boolean) {
   return scroll.evaluateHandle(
     (el, { local, broken }) => {
-      const column = el.firstElementChild!;
-      const win = el.ownerDocument.defaultView!;
+      const column = el.firstElementChild;
+      const win = el.ownerDocument.defaultView;
+      if (!column || !win) throw new Error("Missing timeline column or defaultView");
       const frames: { top: number; max: number; visual: number; workflow: number }[] = [];
       const height = (selector: string) =>
         column.querySelector(selector)?.getBoundingClientRect().height ?? 0;
@@ -87,7 +88,8 @@ export const timelinePreloadScenario: QaScenario = {
     };
     await cold();
     const count = await scroll.evaluateHandle((el) => {
-      const win = el.ownerDocument.defaultView!;
+      const win = el.ownerDocument.defaultView;
+      if (!win) throw new Error("Missing defaultView");
       const original = globalThis.fetch;
       let requests = 0;
       globalThis.fetch = (input, init) => {

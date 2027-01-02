@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRenApi } from "@ren/client";
 import { DaemonClient } from "@ren/client/internal/daemon-client";
+import { isRecord } from "@ren/protocol/ren/records";
 import { seedHostStubs, writeHostStubs } from "./host-stubs.ts";
 import { buildPresetHostPlans } from "./presets.ts";
 import type {
@@ -323,6 +324,16 @@ async function spawnDaemonHost(
         stderrBuf += chunk.toString("utf8");
       };
 
+      const parseStringMap = (value: unknown): Record<string, string> | null => {
+        if (!isRecord(value)) return null;
+        const out: Record<string, string> = {};
+        for (const [k, v] of Object.entries(value)) {
+          if (typeof v !== "string") return null;
+          out[k] = v;
+        }
+        return out;
+      };
+
       const onStdout = (chunk: Buffer) => {
         stdoutBuf += chunk.toString("utf8");
         const nl = stdoutBuf.indexOf("\n");
@@ -330,24 +341,28 @@ async function spawnDaemonHost(
         const line = stdoutBuf.slice(0, nl).trim();
         if (!line) return;
         try {
-          const parsed = JSON.parse(line) as {
-            type?: string;
-            port: number;
-            serverId: string;
-            daemonUrl: string;
-            stateDir: string;
-            threads: Record<string, string>;
-            workspaces: Record<string, string>;
-          };
-          if (parsed.type === "ready") {
+          const parsed: unknown = JSON.parse(line);
+          if (isRecord(parsed) && parsed.type === "ready") {
+            const threads = parseStringMap(parsed.threads);
+            const workspaces = parseStringMap(parsed.workspaces);
+            if (
+              typeof parsed.port !== "number" ||
+              typeof parsed.serverId !== "string" ||
+              typeof parsed.daemonUrl !== "string" ||
+              typeof parsed.stateDir !== "string" ||
+              !threads ||
+              !workspaces
+            ) {
+              throw new Error("missing required ready payload fields");
+            }
             cleanupListeners();
             resolve({
               port: parsed.port,
               serverId: parsed.serverId,
               daemonUrl: parsed.daemonUrl,
               stateDir: parsed.stateDir,
-              threads: parsed.threads,
-              workspaces: parsed.workspaces,
+              threads,
+              workspaces,
             });
           }
         } catch (error) {
@@ -377,7 +392,7 @@ async function spawnDaemonHost(
       child.on("exit", onExit);
       child.on("error", onError);
     },
-  ).catch(async (error) => {
+  ).catch(async (error: unknown) => {
     await stopChild(child);
     throw error;
   });
@@ -548,10 +563,15 @@ export async function startSandbox(
 
   try {
     await writeSandboxBinStubs(binDir);
-    if (withWebServer && options.port === undefined) {
-      webPortReservation = await reserveFreePort(host);
+    let webPort: number | null = null;
+    if (withWebServer) {
+      if (options.port !== undefined) {
+        webPort = options.port;
+      } else {
+        webPortReservation = await reserveFreePort(host);
+        webPort = webPortReservation.port;
+      }
     }
-    const webPort = withWebServer ? (options.port ?? webPortReservation!.port) : null;
     const hostEnv = {
       PATH: buildSandboxPath(binDir),
       REN_SERVICE_URL: `http://${host}:${webPort ?? 1}`,
@@ -559,9 +579,10 @@ export async function startSandbox(
     };
     const initialPlans = buildPresetHostPlans(options.preset, state !== undefined ? { state } : {});
 
+    const peerPlan = initialPlans.peer;
     let peerDaemon: SpawnedDaemonHost | null = null;
-    if (initialPlans.peer) {
-      peerDaemon = await spawnDaemonHost(rootDir, hostEnv, initialPlans.peer);
+    if (peerPlan) {
+      peerDaemon = await spawnDaemonHost(rootDir, hostEnv, peerPlan);
       children.push(peerDaemon.child);
       signal?.throwIfAborted();
     }
@@ -575,9 +596,9 @@ export async function startSandbox(
     signal?.throwIfAborted();
 
     const peerLinks: Array<{ label: string; connection: string; expectOnline: boolean }> = [];
-    if (peerDaemon) {
+    if (peerDaemon && peerPlan) {
       peerLinks.push({
-        label: initialPlans.peer!.name,
+        label: peerPlan.name,
         connection: `tcp://127.0.0.1:${peerDaemon.port}`,
         expectOnline: true,
       });
@@ -635,17 +656,17 @@ export async function startSandbox(
       },
     };
 
-    if (peerDaemon) {
+    if (peerDaemon && peerPlan) {
       for (const [alias, id] of Object.entries(peerDaemon.threads)) {
         threads[alias] = `${peerDaemon.serverId}:${id}`;
       }
       for (const [key, id] of Object.entries(peerDaemon.workspaces)) {
-        workspaces[`${initialPlans.peer!.name}:${key}`] = `${peerDaemon.serverId}:${id}`;
+        workspaces[`${peerPlan.name}:${key}`] = `${peerDaemon.serverId}:${id}`;
       }
-      hosts[initialPlans.peer!.name] = {
+      hosts[peerPlan.name] = {
         daemonUrl: peerDaemon.daemonUrl,
         serverId: peerDaemon.serverId,
-        label: initialPlans.peer!.name,
+        label: peerPlan.name,
         status: "online",
       };
     }

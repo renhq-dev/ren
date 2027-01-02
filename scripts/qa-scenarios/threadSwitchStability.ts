@@ -106,6 +106,8 @@ interface TimelineGate {
 
 function installTimelineGate(heldId: string) {
   const scope: typeof globalThis & TimelineGate = globalThis;
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null;
   globalThis.WebSocket = class extends WebSocket {
     constructor(...args: ConstructorParameters<typeof WebSocket>) {
       super(...args);
@@ -117,10 +119,15 @@ function installTimelineGate(heldId: string) {
           !event.data.includes("fetch_agent_timeline_response")
         )
           return;
-        const { message } = JSON.parse(event.data) as {
-          message?: { type: string; payload: { agentId: string } };
-        };
-        if (message?.type !== "fetch_agent_timeline_response" || message.payload.agentId !== heldId)
+        const envelope: unknown = JSON.parse(event.data);
+        if (!isRecord(envelope)) return;
+        const { message } = envelope;
+        if (
+          !isRecord(message) ||
+          message.type !== "fetch_agent_timeline_response" ||
+          !isRecord(message.payload) ||
+          message.payload.agentId !== heldId
+        )
           return;
         event.stopImmediatePropagation();
         buffered.push(() => this.dispatchEvent(event));
@@ -131,14 +138,15 @@ function installTimelineGate(heldId: string) {
 
 function observeOpacity(scroll: Locator, heldThreadId: string) {
   return scroll.evaluateHandle((el, heldId) => {
-    const win = el.ownerDocument.defaultView!;
+    const win = el.ownerDocument.defaultView;
+    const column = el.firstElementChild;
+    if (!win || !column) throw new Error("Missing timeline column or defaultView");
     const navigateTo = (id: string) => {
       const next = new URL(win.location.href);
       next.searchParams.set("thread", id);
       win.history.replaceState(null, "", `${next.pathname}${next.search}${next.hash}`);
       win.dispatchEvent(new win.PopStateEvent("popstate"));
     };
-    const column = el.firstElementChild!;
     const samples: OpacitySample[] = [];
     const t0 = win.performance.now();
     let phase = "idle";
@@ -161,12 +169,17 @@ function observeOpacity(scroll: Locator, heldThreadId: string) {
             ? (anim as { transitionProperty?: unknown }).transitionProperty
             : undefined;
         const isCssTransition = ctor === "CSSTransition" && transitionProperty === "opacity";
-        const effect = anim.effect as {
-          getKeyframes?: () => Array<{ opacity?: unknown }>;
-        } | null;
+        const hasGetKeyframes = (
+          effect: unknown,
+        ): effect is { getKeyframes: () => ReadonlyArray<{ opacity?: unknown }> } =>
+          typeof effect === "object" &&
+          effect !== null &&
+          "getKeyframes" in effect &&
+          typeof effect.getKeyframes === "function";
+        const effect: unknown = anim.effect;
         const hasOpacityKeyframe =
           ctor !== "CSSTransition" &&
-          typeof effect?.getKeyframes === "function" &&
+          hasGetKeyframes(effect) &&
           effect.getKeyframes().some((kf) => kf.opacity !== undefined);
         if (isCssTransition) opacityAnimations.push("CSSTransition");
         else if (hasOpacityKeyframe) opacityAnimations.push("Animation");
@@ -268,8 +281,9 @@ function observeTimeline(scroll: Locator, finished: string) {
   const markers = { finalText: finished, marker: LONG_ROW.source };
   return scroll.evaluateHandle((el, { finalText, marker }) => {
     const longRow = new RegExp(marker);
-    const win = el.ownerDocument.defaultView!;
-    const column = el.firstElementChild!;
+    const win = el.ownerDocument.defaultView;
+    const column = el.firstElementChild;
+    if (!win || !column) throw new Error("Missing timeline column or defaultView");
     const frames: Frame[] = [];
     let phase = "cached";
     let raf = 0;
@@ -379,11 +393,13 @@ function observeTimeline(scroll: Locator, finished: string) {
 
 async function checkReadingAnchor(scroll: Locator) {
   await scroll.evaluate(async (el) => {
-    const win = el.ownerDocument.defaultView!;
-    const column = el.firstElementChild!;
+    const win = el.ownerDocument.defaultView;
+    const column = el.firstElementChild;
+    if (!win || !column) throw new Error("Missing timeline column or defaultView");
     const replies = column.querySelectorAll("[data-timeline-segments]");
-    const reply = replies[Math.floor(replies.length / 2)];
-    const code = reply.lastElementChild!;
+    const reply = replies.item(Math.floor(replies.length / 2));
+    const code = reply.lastElementChild;
+    if (!code) throw new Error("Missing code block in anchor reply");
     const top = () => code.getBoundingClientRect().top - el.getBoundingClientRect().top;
     const paint = () =>
       new Promise<void>((resolve) =>

@@ -80,9 +80,10 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
     );
     const sample = await target.evaluate(async (button) => {
       const doc = button.ownerDocument;
-      const win = doc.defaultView!;
-      const section = button.closest("section")!;
-      const column = doc.querySelector("main [data-timeline-scroll] > div")!;
+      const win = doc.defaultView;
+      const section = button.closest("section");
+      const column = doc.querySelector("main [data-timeline-scroll] > div");
+      if (!win || !section || !column) throw new Error("Missing sidebar DOM elements");
       const fills = () => {
         const painted: string[] = [];
         for (const row of section.querySelectorAll("button[data-thread-key]")) {
@@ -92,7 +93,9 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
         return painted;
       };
       const initial = fills();
-      button.closest("button")!.click();
+      const targetButton = button.closest("button");
+      if (!targetButton) throw new Error("Missing clickable thread button");
+      targetButton.click();
       await Promise.resolve();
       const current = button.getAttribute("aria-current");
       const connected = button.isConnected;

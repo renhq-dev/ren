@@ -17,7 +17,8 @@ const HEADER = "button[data-disclosure]:not([data-step-key])";
 function observeStream(group: Locator) {
   return group.evaluateHandle((root, headerSelector) => {
     const doc = root.ownerDocument;
-    const win = doc.defaultView!;
+    const win = doc.defaultView;
+    if (!win) throw new Error("Missing defaultView");
     type Target = NonNullable<typeof root.firstElementChild>;
     const seen = new Map<string, Target>();
     const times = new Map<string, number>();
@@ -138,9 +139,10 @@ function observeStream(group: Locator) {
 
 async function checkStepFollowing(step: Locator) {
   const result = await step.evaluate(async (button) => {
-    const win = button.ownerDocument.defaultView!;
-    const content = button.parentElement!.parentElement!;
-    const list = content.parentElement!;
+    const win = button.ownerDocument.defaultView;
+    const content = button.parentElement?.parentElement;
+    const list = content?.parentElement;
+    if (!win || !content || !list) throw new Error("Missing step list DOM ancestors");
     const paint = () =>
       new Promise<void>((resolve) =>
         win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())),

@@ -1,7 +1,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { postcss as css, createSelectorParser as parser } from "../../../scripts/lib/postcss.mjs";
+import {
+  postcss,
+  createSelectorParser,
+  type PostCssAtRule,
+  type PostCssNode,
+  type SelectorNode,
+  type SelectorPartNode,
+} from "../../../scripts/lib/postcss.mjs";
 import { isNode, jsxAttributes, parseTsModule, walk, type AstNode } from "../../test/ast";
+
+export type { SelectorNode, SelectorPartNode };
 
 export interface Rule {
   file: string;
@@ -12,66 +21,6 @@ export interface Rule {
   decls: Map<string, string>;
 }
 
-interface PostCssPosition {
-  line?: number;
-}
-
-interface PostCssNode {
-  type: string;
-  parent?: PostCssNode;
-  source?: { start?: PostCssPosition };
-  nodes?: readonly PostCssNode[];
-}
-
-interface PostCssRule extends PostCssNode {
-  type: "rule";
-  selector: string;
-}
-
-interface PostCssAtRule extends PostCssNode {
-  type: "atrule";
-  name: string;
-  params: string;
-}
-
-interface PostCssDecl extends PostCssNode {
-  type: "decl";
-  prop: string;
-  value: string;
-}
-
-interface PostCssRoot extends PostCssNode {
-  walk(callback: (node: PostCssNode) => void): void;
-}
-
-interface PostCssApi {
-  parse(css: string, opts?: { from?: string }): PostCssRoot;
-}
-
-export interface SelectorPartNode {
-  type: string;
-  value?: string;
-  attribute?: string;
-  nodes?: readonly SelectorNode[];
-  toString(): string;
-}
-
-export interface SelectorNode {
-  type: "selector";
-  nodes: readonly SelectorPartNode[];
-  toString(): string;
-}
-
-interface SelectorRootNode {
-  nodes: readonly SelectorNode[];
-}
-
-type SelectorParserFactory = () => {
-  astSync(selector: string): SelectorRootNode;
-};
-
-const postcss = css as PostCssApi;
-const createSelectorParser = parser as SelectorParserFactory;
 const selectorParser = createSelectorParser();
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -93,9 +42,9 @@ function ancestorContexts(node: PostCssNode): string[] {
   let current = node.parent;
   while (current && current.type !== "root") {
     if (current.type === "atrule") {
-      context.push(formatAtRule(current as PostCssAtRule));
+      context.push(formatAtRule(current));
     } else if (current.type === "rule") {
-      context.push(normalizeSpace((current as PostCssRule).selector));
+      context.push(normalizeSpace(current.selector));
     }
     current = current.parent;
   }
@@ -106,9 +55,8 @@ function collectDirectDecls(node: PostCssNode): [string, string][] {
   const entries: [string, string][] = [];
   for (const child of node.nodes ?? []) {
     if (child.type !== "decl") continue;
-    const declNode = child as PostCssDecl;
-    const property = declNode.prop.trim().toLowerCase();
-    const value = normalizeSpace(declNode.value);
+    const property = child.prop.trim().toLowerCase();
+    const value = normalizeSpace(child.value);
     if (property) entries.push([property, value]);
   }
   return entries;
@@ -121,10 +69,7 @@ export function parseRules(file: string, css: string): Rule[] {
     if (node.type !== "rule" && node.type !== "atrule") return;
     const entries = collectDirectDecls(node);
     if (entries.length === 0) return;
-    const selector =
-      node.type === "rule"
-        ? normalizeSpace((node as PostCssRule).selector)
-        : formatAtRule(node as PostCssAtRule);
+    const selector = node.type === "rule" ? normalizeSpace(node.selector) : formatAtRule(node);
     rules.push({
       file,
       line: node.source?.start?.line ?? 1,
@@ -344,12 +289,11 @@ export function stripCssComments(file: string, css: string): string {
   const chunks: string[] = [];
   root.walk((node) => {
     if (node.type === "rule") {
-      chunks.push((node as PostCssRule).selector);
+      chunks.push(node.selector);
     } else if (node.type === "atrule") {
-      chunks.push(formatAtRule(node as PostCssAtRule));
+      chunks.push(formatAtRule(node));
     } else if (node.type === "decl") {
-      const declNode = node as PostCssDecl;
-      chunks.push(`${declNode.prop}: ${declNode.value}`);
+      chunks.push(`${node.prop}: ${node.value}`);
     }
   });
   return chunks.join("\n");
