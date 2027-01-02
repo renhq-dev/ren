@@ -17,7 +17,7 @@ import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending"
 import { ARRIVAL_AFTER_MS } from "../../lib/timeline/threadArrival";
 import * as timelineEffects from "../../lib/timeline/timelineEffects";
 import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSwitchController";
-import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
+import { makeThread, makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { Timeline } from "./Timeline";
 import styles from "./Timeline.module.css";
@@ -569,7 +569,7 @@ it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout
         client={localClient}
         hostOffline={null}
         threadId={threadId()}
-        thread={{ status: "idle" } as Thread}
+        thread={makeThread(threadId())}
         creating={false}
         creatingStatus={null}
         optimistic={createOptimisticStore()}
@@ -590,8 +590,10 @@ it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout
   await vi.waitFor(() => expect(timelineHost.textContent).toContain("Loaded message"));
   vi.useFakeTimers();
 
-  const scroll = timelineHost.querySelector<HTMLElement>("[data-timeline-scroll]")!;
-  const column = scroll.firstElementChild as HTMLElement;
+  const scroll = timelineHost.querySelector("[data-timeline-scroll]");
+  if (!(scroll instanceof HTMLElement)) throw new Error("expected timeline scroll element");
+  const column = scroll.firstElementChild;
+  if (!(column instanceof HTMLElement)) throw new Error("expected timeline column element");
   const shadowHost = document.createElement("div");
   shadowHost.setAttribute("data-shadow-focus", "");
   const shadowRoot = shadowHost.attachShadow({ mode: "open" });
@@ -603,8 +605,8 @@ it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout
   const shadowClicks = vi.fn();
   shadowBtn.addEventListener("click", shadowClicks);
 
-  const copyBtn = column.querySelector<HTMLButtonElement>("button")!;
-  expect(copyBtn).not.toBeNull();
+  const copyBtn = column.querySelector("button");
+  if (!(copyBtn instanceof HTMLButtonElement)) throw new Error("expected column button");
   const clicks = vi.fn();
   copyBtn.addEventListener("click", clicks);
   shadowBtn.focus();
@@ -678,7 +680,8 @@ it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout
   await vi.advanceTimersByTimeAsync(20);
   expect(column.getAttribute("aria-hidden")).toBeNull();
   expect(timelineHost.querySelector("[data-timeline-switch-shield]")).toBeNull();
-  const nextBtn = column.querySelector<HTMLButtonElement>("button")!;
+  const nextBtn = column.querySelector("button");
+  if (!(nextBtn instanceof HTMLButtonElement)) throw new Error("expected next column button");
   nextBtn.focus();
   expect(document.activeElement).toBe(nextBtn);
 });

@@ -60,29 +60,29 @@ describe("searchHighlight fuzzing", () => {
     row.innerHTML =
       "<p data-search-text>foo<span data-search-skip>XXX</span>bar <span>foobar</span></p>";
     const pattern = buildSearchPattern("foobar");
-    expect(pattern).not.toBeNull();
-    const ranges = findRowRanges(row, pattern!);
+    if (!pattern) throw new Error("expected search pattern");
+    const ranges = findRowRanges(row, pattern);
     expect(ranges).toHaveLength(1);
     expect(ranges[0]?.toString()).toBe("foobar");
 
     const skippedAncestor = document.createElement("div");
     skippedAncestor.innerHTML =
       "<div data-search-skip><p data-search-text>foobar</p></div><div data-search-text data-search-skip>foobar</div>";
-    expect(findRowRanges(skippedAncestor, pattern!)).toEqual([]);
+    expect(findRowRanges(skippedAncestor, pattern)).toEqual([]);
 
     const emptySkip = document.createElement("div");
     emptySkip.innerHTML = "<p data-search-text>foo<span data-search-skip></span>bar</p>";
-    expect(serializeRanges(findRowRanges(emptySkip, pattern!))).toEqual(
-      serializeRanges(referenceFindRowRanges(emptySkip, pattern!)),
+    expect(serializeRanges(findRowRanges(emptySkip, pattern))).toEqual(
+      serializeRanges(referenceFindRowRanges(emptySkip, pattern)),
     );
-    expect(findRowRanges(emptySkip, pattern!)).toHaveLength(1);
+    expect(findRowRanges(emptySkip, pattern)).toHaveLength(1);
 
     const iconSkip = document.createElement("div");
     iconSkip.innerHTML = "<p data-search-text>foo<span data-search-skip><svg></svg></span>bar</p>";
-    expect(serializeRanges(findRowRanges(iconSkip, pattern!))).toEqual(
-      serializeRanges(referenceFindRowRanges(iconSkip, pattern!)),
+    expect(serializeRanges(findRowRanges(iconSkip, pattern))).toEqual(
+      serializeRanges(referenceFindRowRanges(iconSkip, pattern)),
     );
-    expect(findRowRanges(iconSkip, pattern!)).toHaveLength(1);
+    expect(findRowRanges(iconSkip, pattern)).toHaveLength(1);
 
     await runSeeded("search-highlight-fuzz", 0x5ea2_0427, (rng) => {
       const words = ["foo", "bar", "baz", "alpha", "beta", "😀", "a\u0301", "123", "   "];
