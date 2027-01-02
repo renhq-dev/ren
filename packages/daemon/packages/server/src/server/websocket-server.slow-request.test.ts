@@ -332,6 +332,22 @@ describe("ws_slow_request concurrency and suspend-gap telemetry", () => {
     expect(postLog?.suspendGapMs).toBeUndefined();
   });
 
+  it("does not emit ws_slow_request for intentionally blocking wait_for_finish_request calls", async () => {
+    let now = 20_000;
+    const { server, logs, logger } = createSlowRequestHarness({ monotonicNow: () => now });
+    servers.push(server);
+
+    const gate = createDeferred();
+    const session = attachFakeSession(server, logger, () => gate.promise);
+
+    const req = session.send("req-wait", "wait_for_finish_request");
+    now += 120_000;
+    gate.resolve();
+    await req;
+
+    expect(logs.filter((entry) => entry.msg === "ws_slow_request")).toHaveLength(0);
+  });
+
   it("calling close() twice stops the suspend gap detector only once", async () => {
     let now = 1_000;
     const detector = new SuspendGapDetector({

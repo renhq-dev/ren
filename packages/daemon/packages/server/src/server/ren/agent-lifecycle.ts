@@ -3,13 +3,85 @@ import type { Logger } from "pino";
 import { getParentAddressFromLabels } from "@ren/protocol/agent-labels";
 import type { AgentManager } from "../agent/agent-manager.js";
 import type { AgentStorage, StoredAgentRecord } from "../agent/agent-storage.js";
+import type { WorkspaceRegistry } from "../workspace-registry.js";
+
+export async function removeEmptyBackgroundDirectoryWorkspace({
+  workspaceId,
+  agentManager,
+  agentStorage,
+  workspaceRegistry,
+}: {
+  workspaceId: string;
+  agentManager: Pick<AgentManager, "listAgents">;
+  agentStorage: Pick<AgentStorage, "listHeadsByWorkspaces">;
+  workspaceRegistry: Pick<WorkspaceRegistry, "get" | "remove">;
+}): Promise<boolean> {
+  const workspace = await workspaceRegistry.get(workspaceId);
+  if (
+    !workspace ||
+    workspace.archivedAt ||
+    !workspace.background ||
+    workspace.kind !== "directory"
+  ) {
+    return false;
+  }
+  const hasLiveAgent = agentManager
+    .listAgents({ includeInternal: true })
+    .some((agent) => agent.workspaceId === workspaceId);
+  if (hasLiveAgent) return false;
+  const storedHeads = await agentStorage.listHeadsByWorkspaces([workspaceId]);
+  if (storedHeads.length > 0) return false;
+  await workspaceRegistry.remove(workspaceId);
+  return true;
+}
+
+export async function cleanupOrphanedBackgroundWorkspaces({
+  workspaceRegistry,
+  agentStorage,
+  logger,
+}: {
+  workspaceRegistry: Pick<WorkspaceRegistry, "listActive" | "remove">;
+  agentStorage: Pick<AgentStorage, "listHeadsByWorkspaces">;
+  logger: Logger;
+}): Promise<string[]> {
+  const active = await workspaceRegistry.listActive();
+  const candidates = active.filter(
+    (workspace) => !workspace.archivedAt && workspace.background && workspace.kind === "directory",
+  );
+  if (candidates.length === 0) return [];
+  const heads = await agentStorage.listHeadsByWorkspaces(
+    candidates.map((workspace) => workspace.workspaceId),
+  );
+  const occupiedWorkspaceIds = new Set(
+    heads.map((head) => head.workspaceId).filter((id): id is string => Boolean(id)),
+  );
+  const removed: string[] = [];
+  for (const workspace of candidates) {
+    if (occupiedWorkspaceIds.has(workspace.workspaceId)) continue;
+    await workspaceRegistry.remove(workspace.workspaceId);
+    removed.push(workspace.workspaceId);
+  }
+  if (removed.length > 0) {
+    logger.info(
+      { removedCount: removed.length },
+      "Removed orphaned empty background directory workspaces on startup",
+    );
+  }
+  return removed;
+}
 
 export async function deleteAgentCommand(
   {
     agentManager,
     agentStorage,
+    workspaceRegistry,
     logger,
-  }: { agentManager: AgentManager; agentStorage: AgentStorage; logger: Logger },
+  }: {
+    agentManager: AgentManager;
+    agentStorage: AgentStorage;
+    workspaceRegistry?: Pick<WorkspaceRegistry, "get" | "remove">;
+    logger: Logger;
+  },
   agentId: string,
   caller?: DaemonCaller,
 ): Promise<void> {
@@ -43,6 +115,19 @@ export async function deleteAgentCommand(
         },
         preClosure,
       );
+      if (workspaceRegistry && knownAgent.workspaceId) {
+        await removeEmptyBackgroundDirectoryWorkspace({
+          workspaceId: knownAgent.workspaceId,
+          agentManager,
+          agentStorage,
+          workspaceRegistry,
+        }).catch((error: unknown) => {
+          logger.warn(
+            { err: error, agentId, workspaceId: knownAgent.workspaceId },
+            "Failed to clean up empty background directory workspace after agent delete",
+          );
+        });
+      }
     }
   } finally {
     releaseTeardownGuard();

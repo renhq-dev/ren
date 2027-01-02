@@ -137,6 +137,7 @@ import { providerInstancesSchema } from "./agent/provider-instances/index.js";
 import { createAgentProviderRuntime } from "./agent/provider-runtime.js";
 import { PROVIDER_BACKGROUND_REFRESH_INTERVAL_MS } from "./agent/provider-refresh-schedule.js";
 import { pinWorktreeBranchIdentities } from "./worktree-branch-identities.js";
+import { cleanupOrphanedBackgroundWorkspaces } from "./ren/agent-lifecycle.js";
 import { clearWorkspaceParentLinks } from "./workspace-parent-links.js";
 import { SqliteWorkspaceRegistry, workspaceRegistrySchema } from "./sqlite-workspace-registry.js";
 import { WorkspaceReconciliationService } from "./workspace-reconciliation-service.js";
@@ -583,6 +584,7 @@ async function assembleRenDaemon({
           createRenHost({
             agentManager: () => agentManager,
             agentStorage: () => agentStorage,
+            workspaceRegistry: () => workspaceRegistry,
             workflowWorkspace: async (id) => workspaceRegistry?.get(id) ?? null,
             workflowProvider: (provider, cwd) =>
               providerSnapshotManager.getProvider({ provider, cwd, wait: true }),
@@ -1038,6 +1040,7 @@ async function assembleRenDaemon({
   logger.info({ elapsed: elapsed() }, "Agent storage initialized");
   await Promise.all([projectRegistry.initialize(), workspaceRegistry.initialize()]);
   await pinWorktreeBranchIdentities({ workspaceRegistry, logger });
+  await cleanupOrphanedBackgroundWorkspaces({ workspaceRegistry, agentStorage, logger });
   logger.info({ elapsed: elapsed() }, "Workspace registries initialized");
   const workspaceReconciliation = new WorkspaceReconciliationService({
     serverId,
@@ -1096,7 +1099,7 @@ async function assembleRenDaemon({
       undefined,
       context,
     );
-    if (firstAgentContext) {
+    if (firstAgentContext && !workspace.background) {
       workspaceAutoName.scheduleForDirectory({
         workspaceId: workspace.workspaceId,
         cwd: workspace.cwd,

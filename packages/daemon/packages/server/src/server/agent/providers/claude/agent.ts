@@ -219,6 +219,15 @@ const CLAUDE_SETTING_SOURCES: NonNullable<ClaudeOptions["settingSources"]> = [
 const CLAUDE_SDK_MCP_INITIALIZE_VERSION_ERROR_RE =
   /This Claude Code(?:\s+\(version\s+(.+?)\))?\s+is too old to read MCP servers (?:from the initialize request|over stdin)/i;
 
+function isClaudeStderrWarningOnly(trimmed: string): boolean {
+  if (!trimmed) return false;
+  return trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .every((line) => /^warning:/i.test(line));
+}
+
 function matchClaudeSdkMcpInitializeVersionError(
   error: unknown,
 ): { reportedVersion?: string } | null {
@@ -4790,7 +4799,12 @@ class ClaudeAgentSession implements AgentSession {
       settingSources: CLAUDE_SETTING_SOURCES,
       stderr: (data: string) => {
         this.captureStderr(data);
-        this.logger.error({ stderr: data.trim() }, "Claude Agent SDK stderr");
+        const trimmed = data.trim();
+        if (isClaudeStderrWarningOnly(trimmed)) {
+          this.logger.warn({ stderr: trimmed }, "Claude Agent SDK stderr");
+          return;
+        }
+        this.logger.error({ stderr: trimmed }, "Claude Agent SDK stderr");
       },
       // Required for provider-level /rewind support.
       enableFileCheckpointing: true,

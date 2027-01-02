@@ -155,6 +155,7 @@ import {
   cancelAgentRunCommand,
   deleteAgentCommand,
   detachAgentAndPublish,
+  removeEmptyBackgroundDirectoryWorkspace,
   updateAgentCommand,
 } from "./agent/lifecycle-command.js";
 import {
@@ -3728,6 +3729,7 @@ export class Session {
       {
         agentManager: this.agentManager,
         agentStorage: this.agentStorage,
+        workspaceRegistry: this.workspaceRegistry,
         logger: this.sessionLogger,
       },
       agentId,
@@ -4745,6 +4747,7 @@ export class Session {
     );
 
     let createdWorktreeForCleanup: CreateRenWorktreeWorkflowResult | null = null;
+    let createdBackgroundWorkspaceId: string | null = null;
     let createdAgentId: string | null = null;
     try {
       const requestedCwd = resolve(config.cwd);
@@ -4789,6 +4792,9 @@ export class Session {
         createdWorktree,
         workspacePromptTitle,
       });
+      if (resolvedIntent.createdDirectoryWorkspace && resolvedIntent.background) {
+        createdBackgroundWorkspaceId = resolvedIntent.intent.workspaceId;
+      }
       const resolvedCwd = resolve(resolvedIntent.config.cwd);
       if (!(await this.filesystem.isDirectory(resolvedCwd))) {
         throw new Error(`Working directory does not exist or is not a directory: ${resolvedCwd}`);
@@ -4837,7 +4843,11 @@ export class Session {
       await this.agentUpdates.forwardLiveAgent(
         this.agentManager.getAgent(snapshot.id) ?? liveSnapshot,
       );
-      if (resolvedIntent.createdDirectoryWorkspace && hasInitialCreationPrompt(msg)) {
+      if (
+        resolvedIntent.createdDirectoryWorkspace &&
+        hasInitialCreationPrompt(msg) &&
+        !resolvedIntent.background
+      ) {
         this.workspaceAutoName.scheduleForDirectory(
           {
             workspaceId: resolvedIntent.intent.workspaceId,
@@ -4866,6 +4876,19 @@ export class Session {
         createdWorktree: createdWorktreeForCleanup,
         createdAgentId,
       });
+      if (createdBackgroundWorkspaceId && !createdAgentId) {
+        await removeEmptyBackgroundDirectoryWorkspace({
+          workspaceId: createdBackgroundWorkspaceId,
+          agentManager: this.agentManager,
+          agentStorage: this.agentStorage,
+          workspaceRegistry: this.workspaceRegistry,
+        }).catch((cleanupError) => {
+          this.sessionLogger.warn(
+            { err: cleanupError, workspaceId: createdBackgroundWorkspaceId },
+            "Failed to clean up empty background directory workspace after failed agent creation",
+          );
+        });
+      }
       throw error;
     }
   }
@@ -6436,7 +6459,7 @@ export class Session {
           "Background snapshot refresh failed after workspace.create",
         );
       });
-    if (request.firstAgentContext) {
+    if (request.firstAgentContext && !workspace.background) {
       const firstAgentContext = request.firstAgentContext;
       this.workspaceAutoName.scheduleForDirectory(
         {
@@ -6522,7 +6545,7 @@ export class Session {
           "Background snapshot refresh failed after workspace.create",
         );
       });
-    if (!reusedExisting && request.firstAgentContext) {
+    if (!reusedExisting && request.firstAgentContext && !workspace.background) {
       const firstAgentContext = request.firstAgentContext;
       this.workspaceAutoName.scheduleForDirectory(
         {

@@ -940,6 +940,59 @@ test("captures Claude stderr in the turn failure diagnostic when stderr arrives 
   }
 });
 
+test("logs Warning-only Claude SDK stderr lines at warn instead of error", async () => {
+  const warningLine = "Warning: claude.ai MCP servers blocked by enterprise policy";
+  const mixedChunk = "Warning: minor notice\nError: fatal failure";
+
+  sdkQueryFactory.mockImplementation(
+    ({ options }: { options: { stderr?: (data: string) => void } }) => {
+      options.stderr?.(`${warningLine}\n`);
+      options.stderr?.(`Warning: first notice\nWarning: second notice\n`);
+      options.stderr?.(`${mixedChunk}\n`);
+      return createBaseQueryMock(
+        vi.fn(async () => ({
+          done: true,
+          value: undefined,
+        })),
+      );
+    },
+  );
+
+  const loggerSpy = createSpyLogger();
+  const client = new ClaudeAgentClient({
+    logger: loggerSpy.logger,
+    queryFactory: sdkQueryFactory,
+    resolveBinary: async () => "/test/claude/bin",
+  });
+  const session = await client.createSession({
+    provider: "claude",
+    cwd: process.cwd(),
+  });
+
+  try {
+    await collectUntilTerminal(streamSession(session, "hello"));
+
+    expect(loggerSpy.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ stderr: warningLine }),
+      "Claude Agent SDK stderr",
+    );
+    expect(loggerSpy.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ stderr: "Warning: first notice\nWarning: second notice" }),
+      "Claude Agent SDK stderr",
+    );
+    expect(loggerSpy.error).not.toHaveBeenCalledWith(
+      expect.objectContaining({ stderr: warningLine }),
+      "Claude Agent SDK stderr",
+    );
+    expect(loggerSpy.error).toHaveBeenCalledWith(
+      expect.objectContaining({ stderr: mixedChunk }),
+      "Claude Agent SDK stderr",
+    );
+  } finally {
+    await session.close();
+  }
+});
+
 test("preserves bypass capability across query restarts triggered by thinking changes", async () => {
   const capturedOptions: Array<{
     permissionMode?: string;

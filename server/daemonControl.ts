@@ -7,6 +7,29 @@ import { run, sleep } from "./process.ts";
 
 type DaemonState = "running" | "stopped" | "not_ready" | "unreachable";
 
+const SCOPED_DAEMON_ENV_KEYS = [
+  "REN_DAEMON_AGENT_ID",
+  "REN_DAEMON_AGENT_CWD",
+  "REN_DAEMON_WORKSPACE_ID",
+  "REN_DAEMON_TERMINAL_ID",
+  "REN_DAEMON_ZSH_ZDOTDIR",
+  "REN_DAEMON_ZSH_INTEGRATION_LOADED",
+  "REN_DAEMON_ZSH_COMMAND_ACTIVE",
+  "REN_DAEMON_WORKTREE_PATH",
+  "REN_DAEMON_BRANCH_NAME",
+  "REN_DAEMON_WORKTREE_PORT",
+  "REN_DAEMON_SOURCE_CHECKOUT_PATH",
+  "REN_DAEMON_ROOT_PATH",
+] as const;
+
+export function scrubScopedDaemonEnv(env: Env): Env {
+  const next: Record<string, string | undefined> = { ...env };
+  for (const key of SCOPED_DAEMON_ENV_KEYS) {
+    delete next[key];
+  }
+  return next;
+}
+
 export interface DaemonStatus {
   state: DaemonState;
   version: string;
@@ -130,9 +153,10 @@ export async function restartDaemonKeepingTerminals(
   const steps: readonly (readonly string[])[] = wasRunning
     ? [["stop", "--keep-terminals"], ["start"]]
     : [["start"]];
+  const cleanEnv = scrubScopedDaemonEnv(env);
   for (const step of steps) {
     const result = await run([...ctx.layout.daemon, "daemon", ...step, "--home", daemonHome], {
-      env,
+      env: cleanEnv,
       ...(options.inherit ? { inherit: true } : {}),
     });
     if (result.code !== 0) {

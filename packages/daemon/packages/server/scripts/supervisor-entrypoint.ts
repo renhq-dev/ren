@@ -9,6 +9,7 @@ import {
   updatePidLock,
 } from "../src/server/pid-lock.js";
 import { resolveRenHome } from "../src/server/ren-home.js";
+import { stripScopedProcessEnv } from "../src/server/ren-env.js";
 import { daemonLogPath } from "../src/server/daemon-instance.js";
 import { withDefaultThreadpoolSize } from "../src/server/daemon-threadpool.js";
 import { PRIVATE_FILE_MODE } from "../src/server/private-files.js";
@@ -92,7 +93,7 @@ async function main(): Promise<void> {
   const config = parseConfig(process.argv.slice(2));
   const workerEntry = config.devMode ? resolveDevWorkerEntry() : resolveWorkerEntry();
   const workerExecArgv = resolveWorkerExecArgv(workerEntry, config.devMode);
-  const workerEnv = withDefaultThreadpoolSize({ env: process.env });
+  const workerEnv = withDefaultThreadpoolSize({ env: stripScopedProcessEnv(process.env) });
 
   const renHome = resolveRenHome(workerEnv);
   const persistedConfig = loadPersistedConfig(renHome);

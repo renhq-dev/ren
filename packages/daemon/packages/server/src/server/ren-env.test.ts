@@ -7,7 +7,9 @@ import {
   createRenInternalEnv,
   mergeProcessEnv,
   resolveRenNodeEnv,
+  SCOPED_PROCESS_ENV_KEYS,
   stripAgentIdentityEnv,
+  stripScopedProcessEnv,
 } from "./ren-env.js";
 
 describe("ren env contract", () => {
@@ -45,22 +47,112 @@ describe("ren env contract", () => {
     });
   });
 
-  test("builds external process env by scrubbing runtime control vars after overlays", () => {
-    const env = createExternalProcessEnv(baseEnv, {
-      ELECTRON_NO_ATTACH_CONSOLE: "1",
-      ELECTRON_RUN_AS_NODE: "0",
-      EXTRA_VALUE: "from-overlay",
-      REN_DAEMON_NODE_ENV: "test",
-      REN_DAEMON_SUPERVISED: "1",
-      PATH: "/custom/bin",
-    });
+  test("builds external process env by scrubbing runtime control and inherited scoped vars while keeping overlays", () => {
+    const env = createExternalProcessEnv(
+      {
+        ...baseEnv,
+        REN_DAEMON_HOME: "/tmp/ren-home",
+        REN_DAEMON_HOST: "127.0.0.1:6768",
+        REN_DAEMON_AGENT_CWD: "/stale/cwd",
+        REN_DAEMON_WORKSPACE_ID: "wks-stale",
+        REN_DAEMON_TERMINAL_ID: "trm-stale",
+        REN_DAEMON_ZSH_ZDOTDIR: "/stale/zdotdir",
+        REN_DAEMON_ZSH_INTEGRATION_LOADED: "1",
+        REN_DAEMON_ZSH_COMMAND_ACTIVE: "1",
+        REN_DAEMON_WORKTREE_PATH: "/stale/worktree",
+        REN_DAEMON_BRANCH_NAME: "stale-branch",
+        REN_DAEMON_WORKTREE_PORT: "59213",
+        REN_DAEMON_SOURCE_CHECKOUT_PATH: "/stale/source",
+        REN_DAEMON_ROOT_PATH: "/stale/root",
+      },
+      {
+        ELECTRON_NO_ATTACH_CONSOLE: "1",
+        ELECTRON_RUN_AS_NODE: "0",
+        EXTRA_VALUE: "from-overlay",
+        REN_DAEMON_NODE_ENV: "test",
+        REN_DAEMON_SUPERVISED: "1",
+        PATH: "/custom/bin",
+      },
+    );
 
     for (const key of runtimeControlEnvKeys) {
       expect(env[key]).toBeUndefined();
     }
+    for (const key of SCOPED_PROCESS_ENV_KEYS) {
+      expect(env[key]).toBeUndefined();
+    }
     expect(env.NODE_ENV).toBe("development");
-    expect(env.REN_DAEMON_AGENT_ID).toBe("agent-123");
+    expect(env.REN_DAEMON_HOME).toBe("/tmp/ren-home");
+    expect(env.REN_DAEMON_HOST).toBe("127.0.0.1:6768");
     expect(env.PATH).toBe("/custom/bin");
+  });
+
+  test("preserves explicit scoped target overlays and keeps them across nested sanitization", () => {
+    const agentEnv = createExternalProcessEnv(
+      {
+        ...baseEnv,
+        REN_DAEMON_TERMINAL_ID: "trm-stale",
+        REN_DAEMON_WORKTREE_PATH: "/stale/worktree",
+        REN_DAEMON_WORKSPACE_ID: "wks-stale",
+        REN_DAEMON_HOME: "/tmp/ren-home",
+      },
+      {
+        REN_DAEMON_AGENT_ID: "agent-target",
+        REN_DAEMON_AGENT_CWD: "/target/cwd",
+        REN_DAEMON_WORKSPACE_ID: "wks-target",
+      },
+    );
+
+    expect(agentEnv.REN_DAEMON_AGENT_ID).toBe("agent-target");
+    expect(agentEnv.REN_DAEMON_AGENT_CWD).toBe("/target/cwd");
+    expect(agentEnv.REN_DAEMON_WORKSPACE_ID).toBe("wks-target");
+    expect(agentEnv.REN_DAEMON_HOME).toBe("/tmp/ren-home");
+    expect(agentEnv.REN_DAEMON_TERMINAL_ID).toBeUndefined();
+    expect(agentEnv.REN_DAEMON_WORKTREE_PATH).toBeUndefined();
+
+    const nested = createExternalProcessEnv(agentEnv);
+    expect(nested.REN_DAEMON_AGENT_ID).toBe("agent-target");
+    expect(nested.REN_DAEMON_AGENT_CWD).toBe("/target/cwd");
+    expect(nested.REN_DAEMON_WORKSPACE_ID).toBe("wks-target");
+
+    const selfCmd = buildSelfNodeCommand(["worker.js"], agentEnv);
+    expect(selfCmd.env.REN_DAEMON_AGENT_ID).toBe("agent-target");
+    expect(selfCmd.env.REN_DAEMON_WORKSPACE_ID).toBe("wks-target");
+    expect(selfCmd.env[ELECTRON_RUN_AS_NODE]).toBe("1");
+
+    const terminalEnv = createExternalProcessEnv(
+      {
+        ...baseEnv,
+        REN_DAEMON_TERMINAL_ID: "trm-stale",
+        REN_DAEMON_BRANCH_NAME: "stale-branch",
+      },
+      {
+        REN_DAEMON_TERMINAL_ID: "trm-target",
+        REN_DAEMON_BRANCH_NAME: "target-branch",
+        REN_DAEMON_WORKTREE_PORT: "41234",
+      },
+    );
+    expect(terminalEnv.REN_DAEMON_TERMINAL_ID).toBe("trm-target");
+    expect(terminalEnv.REN_DAEMON_BRANCH_NAME).toBe("target-branch");
+    expect(terminalEnv.REN_DAEMON_WORKTREE_PORT).toBe("41234");
+  });
+
+  test("strips scoped process vars case-insensitively on Windows", () => {
+    const stripped = stripScopedProcessEnv(
+      {
+        HOME: "C:\\Users\\alice",
+        REN_DAEMON_HOME: "C:\\ren",
+        ren_daemon_terminal_id: "trm-stale",
+        Ren_Daemon_Worktree_Path: "C:\\stale",
+        REN_DAEMON_AGENT_ID: "agent-stale",
+      },
+      { platform: "win32" },
+    );
+
+    expect(stripped).toEqual({
+      HOME: "C:\\Users\\alice",
+      REN_DAEMON_HOME: "C:\\ren",
+    });
   });
 
   test("applies non-control overlays to external process env", () => {

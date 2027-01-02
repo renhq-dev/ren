@@ -7,10 +7,12 @@ import { deleteAgentCommand, detachAgentAndPublish } from "./agent-lifecycle.js"
 import { isRenToolEnabled } from "../agent/ren-tool-policy.js";
 import { swarmActivityHost } from "./swarm/attention.js";
 import type { RenHost } from "./features.js";
+import type { WorkspaceRegistry } from "../workspace-registry.js";
 
 export function createRenHost(input: {
   agentManager: () => AgentManager;
   agentStorage: () => AgentStorage;
+  workspaceRegistry?: () => Pick<WorkspaceRegistry, "get" | "remove"> | null | undefined;
   daemonConfigStore: DaemonConfigStore;
   workflowWorkspace: RenHost["runWorkspace"];
   workflowProvider: RenHost["runProvider"];
@@ -78,7 +80,13 @@ export function createRenHost(input: {
     renameThread: async (threadId, title) => {
       await updateAgentCommand(agents(), { agentId: threadId, name: title });
     },
-    deleteThread: (threadId) => deleteAgentCommand({ ...agents(), logger }, threadId),
+    deleteThread: (threadId) => {
+      const workspaceRegistry = input.workspaceRegistry?.() ?? undefined;
+      return deleteAgentCommand(
+        { ...agents(), ...(workspaceRegistry ? { workspaceRegistry } : {}), logger },
+        threadId,
+      );
+    },
     detachThread: (threadId) =>
       detachAgentAndPublish(
         {

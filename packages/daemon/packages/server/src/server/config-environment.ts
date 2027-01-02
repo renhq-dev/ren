@@ -1,4 +1,6 @@
 
+import { stripScopedProcessEnv } from "./ren-env.js";
+
 // Daemon configuration inputs. General provider credentials and executable/runtime
 // controls remain available to managed launches and their agent processes.
 export const DAEMON_SETTING_ENV_KEYS = [
@@ -40,7 +42,7 @@ export function daemonLaunchEnvironment(input: {
   home: string;
   mode: "managed" | "deployment";
 }): NodeJS.ProcessEnv {
-  const env = { ...input.env };
+  const env = stripScopedProcessEnv(input.env);
   if (input.mode === "managed") {
     for (const key of DAEMON_SETTING_ENV_KEYS) delete env[key];
   }

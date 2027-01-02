@@ -24,6 +24,44 @@ export const AGENT_IDENTITY_ENV_KEYS: ReadonlySet<string> = new Set(
   Object.values(AGENT_IDENTITY_ENV),
 );
 
+export const SCOPED_PROCESS_ENV_KEYS = [
+  AGENT_IDENTITY_ENV.agentId,
+  AGENT_IDENTITY_ENV.agentCwd,
+  AGENT_IDENTITY_ENV.workspaceId,
+  "REN_DAEMON_TERMINAL_ID",
+  "REN_DAEMON_ZSH_ZDOTDIR",
+  "REN_DAEMON_ZSH_INTEGRATION_LOADED",
+  "REN_DAEMON_ZSH_COMMAND_ACTIVE",
+  "REN_DAEMON_WORKTREE_PATH",
+  "REN_DAEMON_BRANCH_NAME",
+  "REN_DAEMON_WORKTREE_PORT",
+  "REN_DAEMON_SOURCE_CHECKOUT_PATH",
+  "REN_DAEMON_ROOT_PATH",
+] as const;
+
+const SCOPED_PROCESS_ENV_KEY_SET: ReadonlySet<string> = new Set(SCOPED_PROCESS_ENV_KEYS);
+const SCOPED_PROCESS_ENV_LOWER_KEY_SET: ReadonlySet<string> = new Set(
+  SCOPED_PROCESS_ENV_KEYS.map((key) => key.toLowerCase()),
+);
+const sanitizedExternalEnvs = new WeakSet<ProcessEnvRecord>();
+
+export function stripScopedProcessEnv<T extends ProcessEnvRecord>(
+  env: T,
+  options?: { platform?: NodeJS.Platform },
+): T {
+  const caseInsensitive = (options?.platform ?? process.platform) === "win32";
+  const next: ProcessEnvRecord = {};
+  for (const [key, value] of Object.entries(env)) {
+    const blocked = caseInsensitive
+      ? SCOPED_PROCESS_ENV_LOWER_KEY_SET.has(key.toLowerCase())
+      : SCOPED_PROCESS_ENV_KEY_SET.has(key);
+    if (!blocked) {
+      next[key] = value;
+    }
+  }
+  return next as T;
+}
+
 /** Remove per-agent ren identity variables before sharing a launch env outside that agent. */
 export function stripAgentIdentityEnv(
   env: Readonly<Record<string, string>>,
@@ -91,7 +129,8 @@ function buildExternalProcessEnv(
   baseEnv: ProcessEnvRecord,
   overlays: ProcessEnvRecord[],
 ): ExternalProcessEnv {
-  const sanitized = mergeProcessEnv(baseEnv, overlays);
+  const cleanBase = sanitizedExternalEnvs.has(baseEnv) ? baseEnv : stripScopedProcessEnv(baseEnv);
+  const sanitized = mergeProcessEnv(cleanBase, overlays);
   for (const key of RUNTIME_CONTROL_ENV_KEYS) {
     delete sanitized[key];
   }
@@ -100,6 +139,7 @@ function buildExternalProcessEnv(
       delete sanitized[key];
     }
   }
+  sanitizedExternalEnvs.add(sanitized);
   return sanitized as ExternalProcessEnv;
 }
 
@@ -119,12 +159,13 @@ export function createExternalProcessEnv(
 export function buildSelfNodeCommand(
   args: string[],
   baseEnv: ProcessEnvRecord = process.env,
+  ...overlays: ProcessEnvRecord[]
 ): {
   command: string;
   args: string[];
   env: ExternalProcessEnv;
 } {
-  const env = buildExternalProcessEnv(baseEnv, []);
+  const env = buildExternalProcessEnv(baseEnv, overlays);
   env[ELECTRON_RUN_AS_NODE] = "1";
   return {
     command: process.execPath,

@@ -16,6 +16,7 @@ const CURRENT: string = JSON.parse(
 const CLI = `#!/bin/sh
 echo "ren-daemon $*" >> "$STUB_DIR/calls.log"
 [ "$2" = start ] && echo "$REN_STATE_DIR" > "$STUB_DIR/state-env"
+[ "$2" = start ] && printf '%s|%s|%s|%s|%s\n' "$REN_DAEMON_TERMINAL_ID" "$REN_DAEMON_WORKTREE_PATH" "$REN_DAEMON_BRANCH_NAME" "$REN_DAEMON_AGENT_ID" "$REN_DAEMON_WORKSPACE_ID" > "$STUB_DIR/scoped-env"
 [ "$2" = config ] && [ "$3" = set ] && printf '{"daemon":{"listen":"%s"}}' "$5" > "$8/config.json"
 if [ "$2" = status ]; then
   n=$(cat "$STUB_DIR/n" 2>/dev/null || echo 0)
@@ -54,6 +55,11 @@ describe("ren up", { timeout: 15_000 }, () => {
       REN_STATE_DIR?: string;
       XDG_STATE_HOME?: string;
       REN_DAEMON_PORT?: string;
+      REN_DAEMON_TERMINAL_ID?: string;
+      REN_DAEMON_WORKTREE_PATH?: string;
+      REN_DAEMON_BRANCH_NAME?: string;
+      REN_DAEMON_AGENT_ID?: string;
+      REN_DAEMON_WORKSPACE_ID?: string;
       PORT?: string;
       REN_SERVER_MODE?: string;
       TAILSCALE_BIN?: string;
@@ -219,6 +225,23 @@ describe("ren up", { timeout: 15_000 }, () => {
       "ren-daemon daemon start --home <home>",
       "server ws://127.0.0.1:54321 --port 5199 --host 127.0.0.1 true",
     ]);
+  });
+
+  it("scrubs inherited terminal, worktree, and agent REN_DAEMON_* vars before launching daemon", async () => {
+    const { code } = await run(
+      "127.0.0.1:6768",
+      [{ localDaemon: "running", daemonVersion: CURRENT, listen: "127.0.0.1:6768" }],
+      {},
+      () => ({
+        REN_DAEMON_TERMINAL_ID: "trm_leaked",
+        REN_DAEMON_WORKTREE_PATH: "/tmp/plant-kolibri",
+        REN_DAEMON_BRANCH_NAME: "plant-kolibri",
+        REN_DAEMON_AGENT_ID: "agent_leaked",
+        REN_DAEMON_WORKSPACE_ID: "wks_leaked",
+      }),
+    );
+    expect(code).toBe(0);
+    expect(await fsp.readFile(path.join(root, "stub/scoped-env"), "utf8")).toBe("||||\n");
   });
 
   it.each([

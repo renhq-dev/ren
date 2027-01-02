@@ -675,6 +675,9 @@ interface ClosePhysicalSocketParams {
 }
 
 const SLOW_REQUEST_THRESHOLD_MS = 500;
+const SLOW_REQUEST_EXEMPT_TYPES: ReadonlySet<string> = new Set([
+  "wait_for_finish_request",
+]);
 const EXTERNAL_SESSION_DISCONNECT_GRACE_MS = 90_000;
 const HELLO_TIMEOUT_MS = 15_000;
 // Leave time for the rest of daemon cleanup before the worker's shutdown deadline.
@@ -4676,7 +4679,10 @@ export class VoiceAssistantWebSocketServer {
     const durationMs = endMs - startMs;
     this.recordRequestLatency(message.message.type, durationMs);
 
-    if (durationMs >= SLOW_REQUEST_THRESHOLD_MS) {
+    if (
+      durationMs >= SLOW_REQUEST_THRESHOLD_MS &&
+      !SLOW_REQUEST_EXEMPT_TYPES.has(message.message.type)
+    ) {
       const suspend = this.suspendGapDetector.measureOverlap(startMs, endMs);
       activeConnection.connectionLogger.warn(
         {

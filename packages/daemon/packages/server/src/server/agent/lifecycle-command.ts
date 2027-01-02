@@ -1,4 +1,8 @@
-export { deleteAgentCommand, detachAgentAndPublish } from "../ren/agent-lifecycle.js";
+export {
+  deleteAgentCommand,
+  detachAgentAndPublish,
+  removeEmptyBackgroundDirectoryWorkspace,
+} from "../ren/agent-lifecycle.js";
 import type { Logger } from "pino";
 
 import {

@@ -8,7 +8,7 @@ import stripAnsi from "strip-ansi";
 import pLimit from "p-limit";
 import {
   buildStringCommandShellInvocation,
-  createStringCommandShellEnv,
+  createStringCommandShellEnvOverlay,
   type StringCommandShellInvocation,
 } from "./string-command-shell.js";
 import type { ProjectConfigStore } from "./ren-config-file.js";
@@ -722,8 +722,10 @@ export async function runWorktreeSetupCommands(options: {
     if (!prepared) {
       throw new WorktreeSetupError(`Worktree setup canceled before: ${cmd}`, results);
     }
-    const setupEnv = createStringCommandShellEnv(
-      createExternalProcessEnv(process.env, prepared.env),
+    const setupEnv = createExternalProcessEnv(
+      process.env,
+      prepared.env,
+      createStringCommandShellEnvOverlay(),
     );
     const result = await execLifecycleCommand({
       command: cmd,
@@ -862,7 +864,11 @@ export async function runWorktreeTeardownCommands(options: {
       command: cmd,
       wrap: prepared.wrap,
       cwd: teardownCwd,
-      env: createStringCommandShellEnv(createExternalProcessEnv(process.env, prepared.env)),
+      env: createExternalProcessEnv(
+        process.env,
+        prepared.env,
+        createStringCommandShellEnvOverlay(),
+      ),
       index: index + 1,
       total: teardownCommands.length,
       signal: deadline,

@@ -28,6 +28,7 @@ import {
   ensureDaemonHomeConfig,
   isDaemonOutdated,
   parseDaemonPort,
+  scrubScopedDaemonEnv,
   settleDaemonStatus,
   type DaemonStatus,
 } from "./daemonControl.ts";
@@ -210,7 +211,7 @@ async function startOwnedHost(
   }: Pick<ServeOptions, "stateDir" | "host" | "port" | "serverMode">,
 ): Promise<() => Promise<void>> {
   const { layout, out } = ctx;
-  const env: Env = { ...ctx.env, REN_STATE_DIR: stateDir };
+  const env: Env = { ...scrubScopedDaemonEnv(ctx.env), REN_STATE_DIR: stateDir };
   const daemonHome = path.join(stateDir, "daemon");
   const app = path.join(stateDir, "app");
   const local = `http://${reachableHost(host)}:${port}`;
