@@ -85,7 +85,7 @@ function baseClassDecls(
   rulesByFile: ReadonlyMap<string, readonly Rule[]>,
   cssFile: string,
   className: string,
-  seen: Set<string> = new Set(),
+  seen = new Set<string>(),
 ): Map<string, string> {
   const visitKey = `${cssFile}#${className}`;
   if (seen.has(visitKey)) return new Map();

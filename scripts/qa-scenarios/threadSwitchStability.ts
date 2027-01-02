@@ -106,8 +106,6 @@ interface TimelineGate {
 
 function installTimelineGate(heldId: string) {
   const scope: typeof globalThis & TimelineGate = globalThis;
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null;
   globalThis.WebSocket = class extends WebSocket {
     constructor(...args: ConstructorParameters<typeof WebSocket>) {
       super(...args);
@@ -120,13 +118,22 @@ function installTimelineGate(heldId: string) {
         )
           return;
         const envelope: unknown = JSON.parse(event.data);
-        if (!isRecord(envelope)) return;
+        if (!envelope || typeof envelope !== "object" || !("message" in envelope)) return;
         const { message } = envelope;
         if (
-          !isRecord(message) ||
+          !message ||
+          typeof message !== "object" ||
+          !("type" in message) ||
           message.type !== "fetch_agent_timeline_response" ||
-          !isRecord(message.payload) ||
-          message.payload.agentId !== heldId
+          !("payload" in message)
+        )
+          return;
+        const { payload } = message;
+        if (
+          !payload ||
+          typeof payload !== "object" ||
+          !("agentId" in payload) ||
+          payload.agentId !== heldId
         )
           return;
         event.stopImmediatePropagation();
