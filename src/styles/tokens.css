@@ -10,6 +10,18 @@
   initial-value: 0;
 }
 
+@property --left-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 260px;
+}
+
+@property --right-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 280px;
+}
+
 :root {
   color-scheme: dark;
 

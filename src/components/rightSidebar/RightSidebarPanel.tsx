@@ -5,6 +5,7 @@ import { emptyDraftSidebarMessage } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import { chromeDragRegion } from "../../lib/platform/platform";
+import { ownedRef } from "../../lib/ownedRef";
 import { t } from "../../lib/i18n/runtime";
 import { InlineEmpty } from "../ui/EmptyPane";
 import { LazyBoundary } from "../shared/LazyBoundary";
@@ -76,7 +77,10 @@ export function RightSidebarPanel() {
   );
   return (
     <aside
-      ref={layout.refs.rightAside}
+      ref={ownedRef((el) => {
+        layout.refs.rightAside(el);
+        return () => layout.refs.rightAside(undefined, el);
+      })}
       tabindex={-1}
       class={styles.panel}
       data-panel-glide={glide()}

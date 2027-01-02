@@ -17,6 +17,7 @@ import { nameRequest } from "../lib/interaction/namePrompt";
 import { popoverOpener, topModalPanel } from "../lib/interaction/overlay";
 import { bindObserver } from "../lib/interaction/reactive";
 import { Keyed } from "../lib/keyed";
+import { ownedRef } from "../lib/ownedRef";
 import { createPresenceValue } from "../lib/motion/presence";
 import { isCoarsePointer } from "../lib/platform/media";
 import { PluginFeaturesContext } from "../lib/pluginFeatures";
@@ -328,9 +329,14 @@ export function AppOverlays() {
       <Portal>
         <Show when={hasGlobalStatusNotice() || copiedNoticePresence.value()}>
           <div
-            ref={(el) => {
+            ref={ownedRef((el) => {
               globalNoticesEl = el;
-            }}
+              layout.refs.globalNotices(el);
+              return () => {
+                if (globalNoticesEl === el) globalNoticesEl = undefined;
+                layout.refs.globalNotices(undefined, el);
+              };
+            })}
             class={styles.globalNoticeOverlay}
             data-global-notices=""
             data-left-open={!layout.isMobile() && layout.leftSidebarOpen() ? "" : undefined}

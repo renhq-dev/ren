@@ -311,7 +311,7 @@ describe("RightSidebar", () => {
           <ShellContext
             value={
               {
-                layout: { refs: {}, rightSidebarGliding: () => false },
+                layout: { refs: { rightAside: () => {} }, rightSidebarGliding: () => false },
                 workspace: {
                   presentedReadyThread: () => (ready() ? { ...thread, id: presentedId() } : null),
                   rightSidebar: {

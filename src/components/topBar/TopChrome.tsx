@@ -2,6 +2,7 @@ import { useShell } from "../../lib/shell/shellContext";
 import type { JSX } from "@solidjs/web";
 import { createMemo } from "solid-js";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
+import { ownedRef } from "../../lib/ownedRef";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
 import {
   useDesktopRightSidebarAvailability,
@@ -14,6 +15,7 @@ import { RightSidebarButton } from "./RightSidebarButton";
 import styles from "./TopChrome.module.css";
 
 interface UnitProps {
+  ref?: ((el: HTMLDivElement) => void) | undefined;
   class: string | undefined;
   side: ChromeSide;
   collapsed: boolean;
@@ -26,6 +28,7 @@ interface UnitProps {
 function Unit(props: UnitProps) {
   return (
     <div
+      ref={props.ref}
       class={`${styles.unit} ${styles.glass} ${props.class ?? ""} ${props.collapsed ? styles.frosted : styles.vibrant}`}
       data-chrome-side={props.side}
       data-collapsed={props.collapsed ? "" : undefined}
@@ -64,7 +67,14 @@ export function TopChrome() {
   );
 
   return (
-    <div ref={layout.refs.chrome} class={styles.layer} onClick={shell.onContentClick}>
+    <div
+      ref={ownedRef((el) => {
+        layout.refs.chrome(el);
+        return () => layout.refs.chrome(undefined, el);
+      })}
+      class={styles.layer}
+      onClick={shell.onContentClick}
+    >
       <Unit class={styles.leftSidebarToggle} side="left" collapsed={leftCollapsed()}>
         <LeftSidebarToggleButton
           layout={layout}
@@ -72,7 +82,16 @@ export function TopChrome() {
           updateDot={collapsedUpdateDot()}
         />
       </Unit>
-      <Unit class={styles.leftTools} side="left" collapsed={leftCollapsed()} solo={solo()}>
+      <Unit
+        ref={ownedRef((el) => {
+          layout.refs.leftTools(el);
+          return () => layout.refs.leftTools(undefined, el);
+        })}
+        class={styles.leftTools}
+        side="left"
+        collapsed={leftCollapsed()}
+        solo={solo()}
+      >
         <QuickSwitcherButton onOpen={shell.openQuickSwitcher} />
         <NewThreadButton
           navigation={navigation}
@@ -82,6 +101,10 @@ export function TopChrome() {
         />
       </Unit>
       <Unit
+        ref={ownedRef((el) => {
+          layout.refs.rightTools(el);
+          return () => layout.refs.rightTools(undefined, el);
+        })}
         class={styles.rightTools}
         side="right"
         collapsed={rightCollapsed()}

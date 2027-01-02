@@ -231,6 +231,7 @@ function createTestContext(
       toggleLeftSidebar: () => {},
       toggleRightSidebar: () => {},
       rightSidebarAvailable: () => false,
+      refs: { globalNotices: () => {} },
     } as never,
     threadDialogs: {
       terminals: {

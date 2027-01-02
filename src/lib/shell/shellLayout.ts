@@ -42,6 +42,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
   let rightDividerEl: HTMLElement | undefined;
   let scrimEl: HTMLDivElement | undefined;
   let chromeEl: HTMLDivElement | undefined;
+  let leftToolsEl: HTMLDivElement | undefined;
+  let rightToolsEl: HTMLDivElement | undefined;
+  let globalNoticesEl: HTMLDivElement | undefined;
 
   const panes = createPaneResizeController({
     isMobile,
@@ -59,6 +62,9 @@ export function createShellLayout(options: ShellLayoutOptions) {
       leftDivider: () => leftDividerEl,
       rightDivider: () => rightDividerEl,
       chrome: () => chromeEl,
+      leftTools: () => leftToolsEl,
+      rightTools: () => rightToolsEl,
+      globalNotices: () => globalNoticesEl,
     },
   });
 
@@ -277,14 +283,18 @@ export function createShellLayout(options: ShellLayoutOptions) {
         shellEl = el;
         setMounted(true);
       },
-      aside: (el: HTMLElement) => {
+      aside: (el: HTMLElement | undefined, prev?: HTMLElement) => {
+        if (el === undefined && prev && asideEl !== prev) return;
         asideEl = el;
+        if (el) panes.syncAside();
       },
       paneScroll: (el: HTMLDivElement) => {
         paneScrollEl = el;
       },
-      rightAside: (el: HTMLElement) => {
+      rightAside: (el: HTMLElement | undefined, prev?: HTMLElement) => {
+        if (el === undefined && prev && rightAsideEl !== prev) return;
         rightAsideEl = el;
+        if (el) panes.syncRightAside();
       },
       main: (el: HTMLElement) => {
         mainEl = el;
@@ -307,8 +317,24 @@ export function createShellLayout(options: ShellLayoutOptions) {
       scrim: (el: HTMLDivElement) => {
         scrimEl = el;
       },
-      chrome: (el: HTMLDivElement) => {
+      chrome: (el: HTMLDivElement | undefined, prev?: HTMLDivElement) => {
+        if (el === undefined && prev && chromeEl !== prev) return;
         chromeEl = el;
+      },
+      leftTools: (el: HTMLDivElement | undefined, prev?: HTMLDivElement) => {
+        if (el === undefined && prev && leftToolsEl !== prev) return;
+        leftToolsEl = el;
+        if (el) panes.syncLeftTools();
+      },
+      rightTools: (el: HTMLDivElement | undefined, prev?: HTMLDivElement) => {
+        if (el === undefined && prev && rightToolsEl !== prev) return;
+        rightToolsEl = el;
+        if (el) panes.syncRightTools();
+      },
+      globalNotices: (el: HTMLDivElement | undefined, prev?: HTMLDivElement) => {
+        if (el === undefined && prev && globalNoticesEl !== prev) return;
+        globalNoticesEl = el;
+        if (el) panes.syncGlobalNotices();
       },
     },
   };

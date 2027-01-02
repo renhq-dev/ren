@@ -186,9 +186,16 @@ describe("createShellLayout", () => {
     const docListeners = new Set<(ev: Event) => void>();
     vi.stubGlobal("window", Object.assign(Object.create(window), { innerWidth: 1440 }));
     vi.stubGlobal("localStorage", { getItem: () => stored, setItem });
+    const rootWrites: Array<[string, string]> = [];
     vi.stubGlobal(
       "document",
       Object.assign(Object.create(document), {
+        documentElement: {
+          dataset: {},
+          style: {
+            setProperty: (k: string, v: string) => rootWrites.push([k, v]),
+          },
+        },
         addEventListener: (type: string, fn: (ev: Event) => void, capture?: boolean) => {
           if (type === "selectstart" && capture) docListeners.add(fn);
         },
@@ -199,14 +206,48 @@ describe("createShellLayout", () => {
     );
     const layout = mount();
     const frames = stubFrames();
-    const chromeVars = new Map<string, string>();
-    layout.refs.aside({ style: {} } as unknown as HTMLElement);
-    layout.refs.chrome({
+    const aside = makePane();
+    const right = makePane();
+    const leftToolsVars = new Map<string, string>();
+    const leftToolsWrites: Array<[string, string]> = [];
+    const rightToolsVars = new Map<string, string>();
+    const rightToolsWrites: Array<[string, string]> = [];
+    const noticeVars = new Map<string, string>();
+    const noticeWrites: Array<[string, string]> = [];
+    layout.refs.aside(aside.el as unknown as HTMLElement);
+    layout.refs.rightAside(right.el as unknown as HTMLElement);
+    layout.refs.leftTools({
       style: {
-        setProperty: (k: string, v: string) => chromeVars.set(k, v),
-        removeProperty: (k: string) => chromeVars.delete(k),
+        setProperty: (k: string, v: string) => {
+          leftToolsVars.set(k, v);
+          leftToolsWrites.push([k, v]);
+        },
       },
     } as unknown as HTMLDivElement);
+    layout.refs.rightTools({
+      style: {
+        setProperty: (k: string, v: string) => {
+          rightToolsVars.set(k, v);
+          rightToolsWrites.push([k, v]);
+        },
+      },
+    } as unknown as HTMLDivElement);
+    layout.refs.globalNotices({
+      style: {
+        setProperty: (k: string, v: string) => {
+          noticeVars.set(k, v);
+          noticeWrites.push([k, v]);
+        },
+      },
+    } as unknown as HTMLDivElement);
+    expect([
+      aside.el.style.width,
+      right.el.style.width,
+      leftToolsVars.get("--left-w"),
+      rightToolsVars.get("--right-w"),
+      noticeVars.get("--left-w"),
+      noticeVars.get("--right-w"),
+    ]).toEqual(["340px", "360px", "340px", "360px", "340px", "360px"]);
     const handlers: Record<string, (e: unknown) => void> = {};
     const target = {
       setPointerCapture: vi.fn(),
@@ -237,15 +278,38 @@ describe("createShellLayout", () => {
     const move = (clientX: number) => must(handlers.pointermove)({ pointerId: 1, clientX });
     move(350);
     move(360);
-    expect(chromeVars.has("--left-w")).toBe(false);
+    expect(leftToolsVars.get("--left-w")).toBe("340px");
     expect(frames.pending()).toBe(1);
     frames.flush();
     flush();
-    expect(chromeVars.get("--left-w")).toBe("360px");
+    expect([
+      aside.el.style.width,
+      leftToolsVars.get("--left-w"),
+      noticeVars.get("--left-w"),
+    ]).toEqual(["360px", "360px", "360px"]);
     move(380);
+    frames.flush();
+    flush();
+    aside.widthWrites.length = 0;
+    right.widthWrites.length = 0;
+    leftToolsWrites.length = 0;
+    rightToolsWrites.length = 0;
+    noticeWrites.length = 0;
     must(handlers.pointerup)({ pointerId: 1, type: "pointerup" });
     flush();
-    expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
+    expect([
+      layout.leftSidebarWidth(),
+      aside.el.style.width,
+      leftToolsVars.get("--left-w"),
+      noticeVars.get("--left-w"),
+    ]).toEqual([380, "380px", "380px", "380px"]);
+    expect([
+      aside.widthWrites,
+      right.widthWrites,
+      leftToolsWrites,
+      rightToolsWrites,
+      noticeWrites,
+    ]).toEqual([[], [], [], [], []]);
 
     expect(frames.pending()).toBe(0);
 
@@ -254,22 +318,38 @@ describe("createShellLayout", () => {
     move(350);
     frames.flush();
     flush();
+    expect([
+      aside.el.style.width,
+      leftToolsVars.get("--left-w"),
+      noticeVars.get("--left-w"),
+    ]).toEqual(["350px", "350px", "350px"]);
     move(330);
     must(handlers.pointercancel)({ pointerId: 1, type: "pointercancel" });
     frames.flush();
     flush();
-    expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
+    expect([
+      layout.leftSidebarWidth(),
+      aside.el.style.width,
+      leftToolsVars.get("--left-w"),
+      noticeVars.get("--left-w"),
+    ]).toEqual([380, "380px", "380px", "380px"]);
 
     layout.resetPaneWidth("left", { fromDoubleClick: true });
     flush();
     expect(layout.leftSidebarWidth()).toBe(380);
     layout.resetPaneWidth("left");
     flush();
-    expect(layout.leftSidebarWidth()).toBe(260);
+    expect([
+      layout.leftSidebarWidth(),
+      aside.el.style.width,
+      leftToolsVars.get("--left-w"),
+      noticeVars.get("--left-w"),
+    ]).toEqual([260, "260px", "260px", "260px"]);
     expect(JSON.parse(setItem.mock.lastCall?.[1] ?? "null")).toMatchObject({
       leftWidth: 260,
       detailsWidth: 360,
     });
+    expect(rootWrites.filter(([k]) => k === "--left-w" || k === "--right-w")).toEqual([]);
   });
 
   it("glides panes and 1px dividers on GPU transforms with zero aside/mainInner width writes and reverses cleanly mid-flight", () => {
@@ -286,6 +366,9 @@ describe("createShellLayout", () => {
         removeProperty: (k: string) => chromeVars.delete(k),
       },
     } as unknown as HTMLDivElement);
+
+    expect(aside.el.style.width).toBe("260px");
+    aside.widthWrites.length = 0;
 
     layout.toggleLeftSidebar(click);
     expect([
@@ -310,6 +393,9 @@ describe("createShellLayout", () => {
     mainCard.last()!.seek(64);
     const mid = livePaneWidth("left", 0);
     expect(mid).toBeLessThan(260);
+    expect(aside.el.style.width).toBe("260px");
+    aside.widthWrites.length = 0;
+
     layout.toggleLeftSidebar(click);
     expect(livePaneWidth("left", 0)).toBeCloseTo(mid, 2);
     mainCard.last()!.finish();
@@ -339,6 +425,9 @@ describe("createShellLayout", () => {
     ]);
 
     reduced = true;
+    expect(aside.el.style.width).toBe("260px");
+    aside.widthWrites.length = 0;
+
     layout.toggleLeftSidebar(click);
     flush();
     expect([layout.leftSidebarOpen(), layout.leftSidebarGliding()]).toEqual([false, false]);
@@ -370,11 +459,19 @@ describe("createShellLayout", () => {
       }),
     );
     const { layout, right, mainCard } = mountWithPanes();
-    const chromeVars = new Map<string, string>();
+    const rightToolsVars = new Map<string, string>();
+    const rightToolsWrites: Array<[string, string]> = [];
+    const noticeVars = new Map<string, string>();
     const rightTools = Object.assign(new FakeAnimatable(), {
       dataset: { chromeSide: "right" },
+      style: {
+        setProperty: (k: string, v: string) => {
+          rightToolsVars.set(k, v);
+          rightToolsWrites.push([k, v]);
+        },
+      },
       getBoundingClientRect: () => {
-        const widthVar = chromeVars.get("--right-w") ?? rootVars.get("--right-w") ?? "0px";
+        const widthVar = rightToolsVars.get("--right-w") ?? "0px";
         return { left: 1180 - Number.parseFloat(widthVar), top: 8, width: 82 };
       },
     });
@@ -384,12 +481,23 @@ describe("createShellLayout", () => {
     } as unknown as HTMLDivElement);
     layout.refs.chrome({
       style: {
-        setProperty: (k: string, v: string) => chromeVars.set(k, v),
-        removeProperty: (k: string) => chromeVars.delete(k),
+        setProperty: () => {},
+        removeProperty: () => {},
+      },
+    } as unknown as HTMLDivElement);
+    layout.refs.rightTools(rightTools as unknown as HTMLDivElement);
+    layout.refs.globalNotices({
+      style: {
+        setProperty: (k: string, v: string) => noticeVars.set(k, v),
       },
     } as unknown as HTMLDivElement);
 
-    expect(rootVars.get("--right-w")).toBe("420px");
+    expect([
+      right.el.style.width,
+      rightToolsVars.get("--right-w"),
+      noticeVars.get("--right-w"),
+      rootVars.has("--right-w"),
+    ]).toEqual(["420px", "420px", "420px", false]);
     rootWrites.length = 0;
     layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
     expect([
@@ -401,23 +509,183 @@ describe("createShellLayout", () => {
       { transform: "translate3d(0px, 0, 0)" },
       { transform: "translate3d(182px, 0, 0)" },
     ]);
-    expect(rootWrites.filter(([k]) => k === "--right-w")).toEqual([]);
+    expect(rootWrites.filter(([k]) => k === "--right-w" || k === "--left-w")).toEqual([]);
     expect(right.el.style.width).toBe("420px");
-    expect(chromeVars.get("--right-w")).toBe("238px");
+    expect([rightToolsVars.get("--right-w"), noticeVars.get("--right-w")]).toEqual([
+      "238px",
+      "238px",
+    ]);
     expect(rightTools.last()!.ends()).toEqual([
       { transform: "translate3d(-182px, 0px, 0)" },
       { transform: "translate3d(0px, 0px, 0)" },
     ]);
     expect(mainCard.running.size).toBe(1);
+    rightToolsWrites.length = 0;
     mainCard.last()!.finish();
     flush();
     expect([
       layout.rightSidebarGliding(),
       layout.rightSidebarResizer(),
-      rootVars.get("--right-w"),
-    ]).toEqual([false, true, "238px"]);
-    expect(right.el.style.width).toBe("");
-    expect(chromeVars.has("--right-w")).toBe(false);
+      right.el.style.width,
+      rightToolsVars.get("--right-w"),
+      noticeVars.get("--right-w"),
+    ]).toEqual([false, true, "238px", "238px", "238px"]);
+    expect(rightToolsWrites.filter(([k]) => k === "--right-w")).toEqual([]);
+    expect(rootWrites.filter(([k]) => k === "--right-w" || k === "--left-w")).toEqual([]);
+  });
+
+  it("syncs scoped widths across right drag, late-mounted global notices, keyboard resize, viewport clamp, and mobile transitions without touching :root", () => {
+    const stored = JSON.stringify({
+      leftWidth: 280,
+      leftOpen: true,
+      detailsOpen: true,
+      detailsWidth: 340,
+    });
+    const mqListeners = new Set<() => void>();
+    const resizeListeners = new Set<() => void>();
+    let mobileMatches = false;
+    let innerWidth = 1440;
+    const rootWrites: Array<[string, string]> = [];
+    vi.stubGlobal("window", {
+      get innerWidth() {
+        return innerWidth;
+      },
+      addEventListener: (type: string, fn: () => void) => {
+        if (type === "resize") resizeListeners.add(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        if (type === "resize") resizeListeners.delete(fn);
+      },
+      matchMedia: (query: string) => ({
+        get matches() {
+          return query.includes("max-width") ? mobileMatches : false;
+        },
+        addEventListener: (_type: string, fn: () => void) => {
+          if (query.includes("max-width")) mqListeners.add(fn);
+        },
+        removeEventListener: (_type: string, fn: () => void) => {
+          if (query.includes("max-width")) mqListeners.delete(fn);
+        },
+      }),
+    });
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem: () => {} });
+    vi.stubGlobal(
+      "document",
+      Object.assign(Object.create(document), {
+        documentElement: {
+          dataset: {},
+          style: {
+            setProperty: (k: string, v: string) => rootWrites.push([k, v]),
+          },
+        },
+      }),
+    );
+
+    const layout = mount();
+    const frames = stubFrames();
+    const aside = makePane();
+    const right = makePane();
+    const leftToolsVars = new Map<string, string>();
+    const rightToolsVars = new Map<string, string>();
+    const rightToolsWrites: Array<[string, string]> = [];
+    layout.refs.aside(aside.el as unknown as HTMLElement);
+    layout.refs.rightAside(right.el as unknown as HTMLElement);
+    layout.refs.leftTools({
+      style: {
+        setProperty: (k: string, v: string) => leftToolsVars.set(k, v),
+      },
+    } as unknown as HTMLDivElement);
+    layout.refs.rightTools({
+      style: {
+        setProperty: (k: string, v: string) => {
+          rightToolsVars.set(k, v);
+          rightToolsWrites.push([k, v]);
+        },
+      },
+    } as unknown as HTMLDivElement);
+
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const target = {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture: () => true,
+      releasePointerCapture: vi.fn(),
+      setAttribute: () => {},
+      addEventListener: (t: string, fn: (e: unknown) => void) => (handlers[t] = fn),
+      removeEventListener: () => {},
+    };
+    layout.startPaneResize("right", {
+      currentTarget: target,
+      pointerId: 7,
+      pointerType: "mouse",
+      button: 0,
+      clientX: 1100,
+      preventDefault: vi.fn(),
+    } as unknown as PointerEvent & { currentTarget: HTMLElement });
+    flush();
+
+    must(handlers.pointermove)({ pointerId: 7, clientX: 1060 });
+    frames.flush();
+    flush();
+    expect([right.el.style.width, rightToolsVars.get("--right-w")]).toEqual(["380px", "380px"]);
+
+    const noticeVars = new Map<string, string>();
+    const noticeWrites: Array<[string, string]> = [];
+    layout.refs.globalNotices({
+      style: {
+        setProperty: (k: string, v: string) => {
+          noticeVars.set(k, v);
+          noticeWrites.push([k, v]);
+        },
+      },
+    } as unknown as HTMLDivElement);
+    expect([noticeVars.get("--left-w"), noticeVars.get("--right-w")]).toEqual(["280px", "380px"]);
+
+    right.widthWrites.length = 0;
+    rightToolsWrites.length = 0;
+    noticeWrites.length = 0;
+    must(handlers.pointerup)({ pointerId: 7, type: "pointerup" });
+    flush();
+    expect([
+      layout.effectiveRightSidebarWidth(),
+      right.el.style.width,
+      rightToolsVars.get("--right-w"),
+      noticeVars.get("--right-w"),
+    ]).toEqual([380, "380px", "380px", "380px"]);
+    expect([right.widthWrites, rightToolsWrites, noticeWrites]).toEqual([[], [], []]);
+
+    layout.resizeRightSidebarBy(-20);
+    layout.resizeLeftBy(20);
+    flush();
+    expect([
+      aside.el.style.width,
+      right.el.style.width,
+      leftToolsVars.get("--left-w"),
+      rightToolsVars.get("--right-w"),
+      noticeVars.get("--left-w"),
+      noticeVars.get("--right-w"),
+    ]).toEqual(["300px", "360px", "300px", "360px", "300px", "360px"]);
+
+    innerWidth = 1240;
+    for (const fn of resizeListeners) fn();
+    flush();
+    expect([
+      layout.effectiveRightSidebarWidth(),
+      right.el.style.width,
+      rightToolsVars.get("--right-w"),
+      noticeVars.get("--right-w"),
+    ]).toEqual([258, "258px", "258px", "258px"]);
+
+    mobileMatches = true;
+    for (const fn of mqListeners) fn();
+    flush();
+    expect(aside.el.style.width).toBe("");
+
+    mobileMatches = false;
+    for (const fn of mqListeners) fn();
+    flush();
+    expect(aside.el.style.width).toBe("300px");
+
+    expect(rootWrites.filter(([k]) => k === "--left-w" || k === "--right-w")).toEqual([]);
   });
 
   it("keeps mobile drawer main lock on aria-hidden + focus guard with on-demand inert for reachesPage, defers aside inert on close, and respects reduced motion", () => {
@@ -1257,8 +1525,10 @@ describe("createShellLayout", () => {
     expect(mountedRight!.el.style.width).toBe("280px");
     expect(mountedRight!.el.running.size).toBe(1);
     expect(mainRightEdge.running.size).toBe(1);
+    mountedRight!.widthWrites.length = 0;
     mainCard.last()!.finish();
-    expect(mountedRight!.el.style.width).toBe("");
+    expect(mountedRight!.el.style.width).toBe("280px");
+    expect(mountedRight!.widthWrites).toEqual([]);
   });
 
   it("allows closing mobile drawer swipes on aside role=dialog while ignoring nested dialogs and sidebar menus", () => {

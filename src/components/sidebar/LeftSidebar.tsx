@@ -3,6 +3,7 @@ import { createMemo, createSignal, lazy, Show } from "solid-js";
 import Settings from "@lucide/solid/icons/settings";
 import { effectiveMultiHost, hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import { chromeDragRegion } from "../../lib/platform/platform";
+import { ownedRef } from "../../lib/ownedRef";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -86,7 +87,10 @@ export function LeftSidebar() {
 
   return (
     <aside
-      ref={layout.refs.aside}
+      ref={ownedRef((el) => {
+        layout.refs.aside(el);
+        return () => layout.refs.aside(undefined, el);
+      })}
       class={`${styles.pane} ${styles.leftSidebar} ${layout.isMobile() ? styles.isDrawer : ""} ${layout.leftSidebarVisible() ? styles.isOpen : ""}`}
       data-glide={
         layout.leftSidebarGliding() ? (layout.leftSidebarOpen() ? "in" : "out") : undefined

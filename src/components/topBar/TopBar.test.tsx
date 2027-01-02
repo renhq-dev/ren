@@ -248,7 +248,7 @@ function mountChrome(
   const [hasRightSidebarContent, setHasRightSidebarContent] = createSignal(Boolean(scene.thread));
   const toggleRight = vi.fn();
   const layout = {
-    refs: { chrome: () => {} },
+    refs: { chrome: () => {}, leftTools: () => {}, rightTools: () => {} },
     leftSidebarOpen: leftOpen,
     leftSidebarPresent: leftPresent,
     rightSidebarSlot: () => scene.rightSidebarSlot ?? false,
