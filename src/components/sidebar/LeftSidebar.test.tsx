@@ -455,47 +455,68 @@ describe("LeftSidebar", () => {
     );
 
     expect(paneScrollEl).toBeDefined();
+    const scrollFrameEl = paneScrollEl!.parentElement as HTMLElement;
+    expect(scrollFrameEl).not.toBeNull();
+    expect(scrollFrameEl).not.toBe(host.querySelector("aside"));
     Object.defineProperties(paneScrollEl!, {
       scrollHeight: { value: 600, configurable: true },
       clientHeight: { value: 200, configurable: true },
       scrollTop: { value: 0, writable: true, configurable: true },
     });
 
+    const expectScrollerUnmasked = () => {
+      expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+      expect(paneScrollEl!.style.getPropertyValue("mask-image")).toBe("");
+      expect(paneScrollEl!.style.getPropertyValue("-webkit-mask-image")).toBe("");
+    };
+
     flushFrames();
     expect(observedTargets.has(paneScrollEl!)).toBe(false);
-    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+    expect(scrollFrameEl.hasAttribute("data-scroll-fade")).toBe(false);
+    expectScrollerUnmasked();
 
     const framesBeforeHiddenMutation = scheduledFrames;
     const probeNode = document.createElement("span");
     paneScrollEl!.append(probeNode);
     await Promise.resolve();
     expect(scheduledFrames).toBe(framesBeforeHiddenMutation);
-    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+    expect(scrollFrameEl.hasAttribute("data-scroll-fade")).toBe(false);
+    expectScrollerUnmasked();
 
     setLeftSidebarVisible(true);
     setLeftSidebarPresent(true);
     flushSync();
     expect(observedTargets.has(paneScrollEl!)).toBe(true);
     flushFrames();
-    expect(paneScrollEl!.getAttribute("data-scroll-fade")).toBe("y");
+    expect(scrollFrameEl.getAttribute("data-scroll-fade")).toBe("y");
+    expect(scrollFrameEl.style.getPropertyValue("mask-image")).toBeTruthy();
+    expect(scrollFrameEl.style.getPropertyValue("-webkit-mask-image")).toBe(
+      scrollFrameEl.style.getPropertyValue("mask-image"),
+    );
+    expectScrollerUnmasked();
 
     const framesBeforeOpenMutation = scheduledFrames;
     probeNode.textContent = "updated";
     await Promise.resolve();
     expect(scheduledFrames).toBeGreaterThan(framesBeforeOpenMutation);
     flushFrames();
+    expectScrollerUnmasked();
 
     setLeftSidebarVisible(false);
     setLeftSidebarPresent(false);
     flushSync();
     expect(observedTargets.has(paneScrollEl!)).toBe(false);
-    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+    expect(scrollFrameEl.hasAttribute("data-scroll-fade")).toBe(false);
+    expect(scrollFrameEl.style.getPropertyValue("mask-image")).toBe("");
+    expect(scrollFrameEl.style.getPropertyValue("-webkit-mask-image")).toBe("");
+    expectScrollerUnmasked();
 
     const framesAfterHide = scheduledFrames;
     probeNode.textContent = "updated while hidden";
     await Promise.resolve();
     expect(scheduledFrames).toBe(framesAfterHide);
-    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+    expect(scrollFrameEl.hasAttribute("data-scroll-fade")).toBe(false);
+    expectScrollerUnmasked();
 
     const observesBeforeReopen = observeCalls;
     setLeftSidebarVisible(true);
@@ -504,6 +525,8 @@ describe("LeftSidebar", () => {
     expect(observeCalls).toBe(observesBeforeReopen + 1);
     expect(observedTargets.has(paneScrollEl!)).toBe(true);
     flushFrames();
-    expect(paneScrollEl!.getAttribute("data-scroll-fade")).toBe("y");
+    expect(scrollFrameEl.getAttribute("data-scroll-fade")).toBe("y");
+    expect(scrollFrameEl.style.getPropertyValue("mask-image")).toBeTruthy();
+    expectScrollerUnmasked();
   });
 });

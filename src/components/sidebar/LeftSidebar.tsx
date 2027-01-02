@@ -54,11 +54,17 @@ export function LeftSidebar() {
       !threadDialogs.terminals.isOpen(),
   );
   const [scrollEl, setScrollEl] = createSignal<HTMLDivElement | undefined>();
+  const [scrollFrameEl, setScrollFrameEl] = createSignal<HTMLDivElement | undefined>();
   let settingsBtnEl: HTMLButtonElement | undefined;
   bindObserver(
-    () => (layout.leftSidebarPresent() ? scrollEl() : undefined),
-    (el) => {
-      const fade = attachScrollFade(el);
+    () => {
+      if (!layout.leftSidebarPresent()) return undefined;
+      const el = scrollEl();
+      const maskEl = scrollFrameEl();
+      return el && maskEl ? { el, maskEl } : undefined;
+    },
+    ({ el, maskEl }) => {
+      const fade = attachScrollFade(el, { maskEl });
       return () => fade.stop();
     },
   );
@@ -137,54 +143,56 @@ export function LeftSidebar() {
         </div>
       </div>
 
-      <div
-        ref={(el) => {
-          setScrollEl(el);
-          layout.refs.paneScroll(el);
-        }}
-        class={styles.paneScroll}
-      >
-        <ThreadList
-          sections={navigation.displayedSections()}
-          nodeById={navigation.sidebarNodeMap()}
-          creatingThreadIds={newThread.creatingThreadIds()}
-          pendingThreadIds={newThread.pendingThreadIds()}
-          selectedId={daemon.selectedId()}
-          connState={daemon.connState()}
-          initialLoaded={loaded()}
-          error={layout.isMobile() && !notices.connection.value() ? daemon.error() : null}
-          onRetry={() => void daemon.connect()}
-          sidebarState={newThread.effectiveSidebarState()}
-          collapsedFolders={sidebar.collapsedFolders()}
-          collapsedSections={sidebar.collapsedSections()}
-          visible={threadListVisible()}
-          draftActive={newThread.newThreadOpen()}
-          onSortChange={(mode) => sidebar.setSortMode(mode)}
-          onSelect={(id, byKeyboard) => {
-            navigation.selectThread(id, true);
-            if (byKeyboard && layout.isMobile()) layout.runWhenMainInteractive(focusOpenedThread);
+      <div ref={setScrollFrameEl} class={styles.paneScrollFrame}>
+        <div
+          ref={(el) => {
+            setScrollEl(el);
+            layout.refs.paneScroll(el);
           }}
-          onPeek={workspace.peek.peek}
-          onPinThread={(threadId) => {
-            sidebar.setThreadPinned(threadId, true);
-            sidebar.expandSection("pinned");
-          }}
-          onRenameFolder={(folderId, name) => sidebar.renameFolder(folderId, name)}
-          onReorderFolder={(folderId, toIndex) => sidebar.moveFolder(folderId, toIndex)}
-          onDeleteFolder={(folderId) => sidebar.deleteFolder(folderId)}
-          onToggleFolderCollapsed={(folderId) => sidebar.toggleFolderCollapsed(folderId)}
-          onToggleSectionCollapsed={(section) => sidebar.toggleSectionCollapsed(section)}
-          onExpandFolder={(folderId) => sidebar.expandFolder(folderId)}
-          onExpandSection={(section) => sidebar.expandSection(section)}
-          onNewThreadIn={(folderId) => navigation.openNewThread("", folderId)}
-          threadActions={workspace.threadActions}
-          findInThreadId={workspace.readyThreadId() ?? null}
-          onFindInThread={shell.findInThread}
-          searchActive={overlays.quickSwitcherOpen()}
-          onRegisterFlip={workspace.registerSidebarFlip}
-          keyHostLabelFor={keyHostLabelFor}
-          scrollContainer={scrollEl}
-        />
+          class={styles.paneScroll}
+        >
+          <ThreadList
+            sections={navigation.displayedSections()}
+            nodeById={navigation.sidebarNodeMap()}
+            creatingThreadIds={newThread.creatingThreadIds()}
+            pendingThreadIds={newThread.pendingThreadIds()}
+            selectedId={daemon.selectedId()}
+            connState={daemon.connState()}
+            initialLoaded={loaded()}
+            error={layout.isMobile() && !notices.connection.value() ? daemon.error() : null}
+            onRetry={() => void daemon.connect()}
+            sidebarState={newThread.effectiveSidebarState()}
+            collapsedFolders={sidebar.collapsedFolders()}
+            collapsedSections={sidebar.collapsedSections()}
+            visible={threadListVisible()}
+            draftActive={newThread.newThreadOpen()}
+            onSortChange={(mode) => sidebar.setSortMode(mode)}
+            onSelect={(id, byKeyboard) => {
+              navigation.selectThread(id, true);
+              if (byKeyboard && layout.isMobile()) layout.runWhenMainInteractive(focusOpenedThread);
+            }}
+            onPeek={workspace.peek.peek}
+            onPinThread={(threadId) => {
+              sidebar.setThreadPinned(threadId, true);
+              sidebar.expandSection("pinned");
+            }}
+            onRenameFolder={(folderId, name) => sidebar.renameFolder(folderId, name)}
+            onReorderFolder={(folderId, toIndex) => sidebar.moveFolder(folderId, toIndex)}
+            onDeleteFolder={(folderId) => sidebar.deleteFolder(folderId)}
+            onToggleFolderCollapsed={(folderId) => sidebar.toggleFolderCollapsed(folderId)}
+            onToggleSectionCollapsed={(section) => sidebar.toggleSectionCollapsed(section)}
+            onExpandFolder={(folderId) => sidebar.expandFolder(folderId)}
+            onExpandSection={(section) => sidebar.expandSection(section)}
+            onNewThreadIn={(folderId) => navigation.openNewThread("", folderId)}
+            threadActions={workspace.threadActions}
+            findInThreadId={workspace.readyThreadId() ?? null}
+            onFindInThread={shell.findInThread}
+            searchActive={overlays.quickSwitcherOpen()}
+            onRegisterFlip={workspace.registerSidebarFlip}
+            keyHostLabelFor={keyHostLabelFor}
+            scrollContainer={scrollEl}
+          />
+        </div>
       </div>
 
       <Show when={updateCardMounted()}>

@@ -378,6 +378,13 @@
   }
 }
 
+.paneScrollFrame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .paneScroll {
   composes: body from "./styles/scroll.module.css";
   composes: onVibrancy from "./styles/material.module.css";
@@ -387,7 +394,7 @@
   touch-action: pan-y;
 }
 
-.leftSidebar.isDrawer > .paneScroll {
+.leftSidebar.isDrawer > .paneScrollFrame {
   margin-top: max(0px, calc(var(--global-notice-clear, 0px) - var(--stage-bar-h)));
 }
 

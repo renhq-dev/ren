@@ -4,7 +4,7 @@ Check these at the [browser floor](../ARCHITECTURE.md#browser-support). Track [e
 
 - **First tap.** On iOS, hiding a hover action with `opacity: 0` can turn the first tap into hover. Use transparent ink and disable pointer events while hidden. Keep actions visible in touch layouts. An iPad trackpad can hover even while the primary pointer stays coarse.
 - **Glass.** Blurring the composer card itself traps its popovers. Use the [native transparency signal](../UPSTREAM_WORKAROUNDS.md#reduced-transparency-from-the-native-shell) on Mac.
-- **Scrolling.** Avoid masking the scroller owned by `bindBottomAnchor`. Pin only the body. Leave the boot splash free of safe-area padding.
+- **Scrolling.** Mask a wrapper, not `bindBottomAnchor` or hover-list scrollers. Pin only the body. Keep the boot splash free of safe-area padding.
 - **Sheets.** Include `--sheet-overshoot` in height, maximum height and bottom padding overrides. Hold inline `transition: none` after releasing a drag until the spring finishes.
 - **Flicker.** A CSS opacity transition under a Web Animation can flash through when the animation ends. Give opacity one owner.
 - **Clipboard.** Pass a pending `ClipboardItem` during the tap with `copyPendingText`. Separate copy and download taps. Try the native iOS clipboard first to avoid the paste bubble.

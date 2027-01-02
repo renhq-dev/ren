@@ -93,6 +93,15 @@ Update the entry with the code. Start **Symptom** with the package name for [rep
 - **Guard:** `src/components/shared/Markdown.test.tsx` and `src/components/timeline/TimelineBlocks.test.tsx` cover the DOM. Paint requires a physical iPad.
 - **Removable when:** On every supported iPadOS version, masked icons below a visual stay visible throughout repeated Retry transitions.
 
+### Scroll-fade mask wrapper for the left sidebar
+
+- **Symptom:** On iPadOS Safari and PWA with a trackpad, mutating `-webkit-mask-image` / `mask-image` directly on the `overflow-y: auto` left sidebar scroller can leave WebKit's composited scroll layer (`WKChildScrollView`) visually offset while WebCore's DOM `scrollTop` and hit-testing remain at `0`, shifting hover pills and `:hover` targets downward by the scroll offset.
+- **Upstream:** none linked
+- **Workaround:** `attachScrollFade` accepts an optional `maskEl` target, and `LeftSidebar` wraps `.paneScroll` in a non-scrolling `.paneScrollFrame` flex container that receives the mask styles and `data-scroll-fade`, keeping `.paneScroll` unmasked while preserving alpha-to-transparent fades over macOS vibrancy.
+- **Files:** `src/lib/motion/scrollFade.ts`, `src/components/sidebar/LeftSidebar.tsx`, `src/App.module.css`
+- **Guard:** `src/lib/motion/scrollFade.test.ts` and `src/components/sidebar/LeftSidebar.test.tsx` cover separate mask target application and cleanup; the composited hit-test desync requires physical iPad validation.
+- **Removable when:** On every supported iPadOS WebKit release, scrolling an `overflow-y: auto` list with dynamic `mask-image` updates keeps painted scroll position, DOM `scrollTop`, and pointer hit-testing aligned.
+
 ### Timeline scroller isolation
 
 - **Symptom:** On iPadOS, touching the trackpad stops a coasting timeline over text, but not over a wide table or visual. WebKit puts a nested scroller inside a stacking context, such as a row's `contain: layout`, beside the timeline's native scroll view instead of inside it, so the timeline never gets the touch.

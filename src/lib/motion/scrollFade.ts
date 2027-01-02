@@ -25,6 +25,7 @@ interface ScrollFadeOptions {
   axis?: ScrollFadeAxis | undefined;
   size?: number | undefined;
   contentEl?: HTMLElement | null | undefined;
+  maskEl?: HTMLElement | null | undefined;
   observeMutations?: boolean | undefined;
   readMetrics?: (() => ScrollFadeMetrics | null) | undefined;
   focusLabel?: FocusLabel | undefined;
@@ -174,10 +175,14 @@ function hasFollowingDialogFooter(el: HTMLElement, boundary: HTMLElement): boole
   return false;
 }
 
-function hasScrollableSheetAncestor(el: HTMLElement, boundary: HTMLElement): boolean {
+function hasScrollableSheetAncestor(
+  el: HTMLElement,
+  boundary: HTMLElement,
+  ownMaskEl?: HTMLElement | null,
+): boolean {
   let ancestor = el.parentElement;
   while (ancestor && ancestor !== boundary) {
-    if (ancestor.hasAttribute("data-scroll-fade")) return true;
+    if (ancestor !== ownMaskEl && ancestor.hasAttribute("data-scroll-fade")) return true;
     if (typeof getComputedStyle === "function") {
       const overflowY = getComputedStyle(ancestor).overflowY;
       if (overflowY === "auto" || overflowY === "scroll") return true;
@@ -187,11 +192,15 @@ function hasScrollableSheetAncestor(el: HTMLElement, boundary: HTMLElement): boo
   return false;
 }
 
-export function readSheetSafeBottom(el: HTMLElement, sheetBody = resolveSheetBody(el)): number {
+export function readSheetSafeBottom(
+  el: HTMLElement,
+  sheetBody = resolveSheetBody(el),
+  ownMaskEl?: HTMLElement | null,
+): number {
   if (typeof getComputedStyle !== "function") return 0;
   if (!sheetBody) return 0;
   if (hasFollowingDialogFooter(el, sheetBody)) return 0;
-  if (hasScrollableSheetAncestor(el, sheetBody)) return 0;
+  if (hasScrollableSheetAncestor(el, sheetBody, ownMaskEl)) return 0;
   if (
     typeof sheetBody.getBoundingClientRect === "function" &&
     typeof el.getBoundingClientRect === "function"
@@ -333,6 +342,7 @@ export function attachScrollFade(
 ): ScrollFadeHandle {
   const axis: ScrollFadeAxis = options.axis ?? "y";
   const maxFadePx = options.size ?? SCROLL_FADE_MD;
+  const maskTarget = options.maskEl ?? el;
   const { readMetrics, focusLabel, framedFocus = false } = options;
   const overflowFocus = createOverflowFocusSync(el, focusLabel);
   let last: ScrollFadeState | null = null;
@@ -383,10 +393,10 @@ export function attachScrollFade(
 
   const applyMask = () => {
     if (!last || !last.active || maskSuspended) {
-      clearScrollFadeStyles(el);
+      clearScrollFadeStyles(maskTarget);
       return;
     }
-    applyScrollFadeStyles(el, axis, last);
+    applyScrollFadeStyles(maskTarget, axis, last);
   };
 
   const syncFocusMask = () => {
@@ -416,7 +426,7 @@ export function attachScrollFade(
       if (refresh || safeBottomPx === undefined) {
         const sheetBody = axis === "y" ? resolveSheetBody(el) : null;
         ensureSafeBottomWatch(sheetBody);
-        safeBottomPx = sheetBody ? readSheetSafeBottom(el, sheetBody) : 0;
+        safeBottomPx = sheetBody ? readSheetSafeBottom(el, sheetBody, maskTarget) : 0;
       }
       const next = computeScrollFade(metrics, maxFadePx, safeBottomPx);
       if (
@@ -440,7 +450,7 @@ export function attachScrollFade(
         el.removeEventListener("keydown", onKeyDown);
         el.removeEventListener("pointerdown", onFocusChange);
       }
-      clearScrollFadeStyles(el);
+      clearScrollFadeStyles(maskTarget);
       overflowFocus?.clear();
     },
   });

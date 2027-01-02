@@ -706,4 +706,110 @@ describe("scrollFade math & attachments", () => {
     expect(framed.listeners.get("keydown")?.size ?? 0).toBe(0);
     framedHandle.stop();
   });
+
+  it("targets a separate maskEl for mask styles while keeping observers, focus suspension, region attributes, and sheet safe-bottom on the scroller", () => {
+    const { flush } = stubFrames();
+    let focusVisible = false;
+    vi.stubGlobal("getComputedStyle", () => ({
+      overflowY: "visible",
+      getPropertyValue: (prop: string) => (prop === "--sheet-safe-bottom" ? "34px" : ""),
+    }));
+
+    const rect: DOMRect = {
+      top: 244,
+      bottom: 844,
+      left: 0,
+      right: 390,
+      width: 390,
+      height: 600,
+      x: 0,
+      y: 244,
+      toJSON: () => ({}),
+    };
+
+    type FakeNode = ReturnType<typeof createFakeEl>["el"] & {
+      parentElement: FakeNode | null;
+      nextElementSibling: FakeNode | null;
+      closest: (sel: string) => FakeNode | null;
+      getBoundingClientRect: () => DOMRect;
+      matches: (sel: string) => boolean;
+    };
+
+    const makeNode = (initial: Parameters<typeof createFakeEl>[0] = {}) => {
+      const fake = createFakeEl(initial);
+      const node: FakeNode = Object.assign(fake.el, {
+        parentElement: null as FakeNode | null,
+        nextElementSibling: null as FakeNode | null,
+        closest: (sel: string): FakeNode | null => {
+          const attr = sel === "[data-sheet-body]" ? "data-sheet-body" : null;
+          let cur: FakeNode | null = node;
+          while (cur) {
+            if (attr && cur.hasAttribute(attr)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        getBoundingClientRect: () => rect,
+        matches: (sel: string) => sel === ":focus-visible" && focusVisible,
+      });
+      return { ...fake, node };
+    };
+
+    const sheetBody = makeNode();
+    sheetBody.node.setAttribute("data-sheet-body", "");
+
+    const wrapper = makeNode();
+    wrapper.node.parentElement = sheetBody.node;
+
+    const scroller = makeNode({ scrollTop: 0, scrollHeight: 800, clientHeight: 200 });
+    scroller.node.parentElement = wrapper.node;
+
+    const handle = attachScrollFade(scroller.node as unknown as HTMLElement, {
+      maskEl: wrapper.node as unknown as HTMLElement,
+      observeMutations: false,
+      focusLabel: "Threads",
+    });
+    flush();
+
+    expect(scroller.attrs.has("data-scroll-fade")).toBe(false);
+    expect(scroller.styleProps.size).toBe(0);
+    expect(scroller.attrs.get("tabindex")).toBe("0");
+    expect(scroller.attrs.get("role")).toBe("region");
+    expect(scroller.attrs.get("aria-label")).toBe("Threads");
+
+    expect(wrapper.attrs.get("data-scroll-fade")).toBe("y");
+    expect(wrapper.attrs.has("tabindex")).toBe(false);
+    const initialMask = wrapper.styleProps.get("mask-image");
+    expect(initialMask).toBe(wrapper.styleProps.get("-webkit-mask-image"));
+    expect(initialMask).toContain("#000 calc(100% - 34px)");
+    expect(initialMask).toContain("transparent calc(100% - 10px), transparent 100%");
+
+    handle.refresh();
+    expect(wrapper.styleProps.get("mask-image")).toContain("#000 calc(100% - 34px)");
+    expect(scroller.attrs.has("data-scroll-fade")).toBe(false);
+
+    scroller.node.scrollTop = 60;
+    scroller.node.dispatch("scroll");
+    flush();
+    expect(wrapper.styleProps.get("mask-image")).toContain("transparent 0");
+    expect(wrapper.styleProps.get("mask-image")).toContain("#000 24px");
+    expect(scroller.styleProps.size).toBe(0);
+
+    focusVisible = true;
+    scroller.node.dispatch("focus");
+    expect(wrapper.attrs.has("data-scroll-fade")).toBe(false);
+    expect(wrapper.styleProps.size).toBe(0);
+    expect(scroller.styleProps.size).toBe(0);
+
+    focusVisible = false;
+    scroller.node.dispatch("blur");
+    expect(wrapper.attrs.get("data-scroll-fade")).toBe("y");
+    expect(wrapper.styleProps.has("mask-image")).toBe(true);
+
+    handle.stop();
+    expect(wrapper.attrs.size).toBe(0);
+    expect(wrapper.styleProps.size).toBe(0);
+    expect(scroller.attrs.size).toBe(0);
+    expect(scroller.styleProps.size).toBe(0);
+  });
 });
