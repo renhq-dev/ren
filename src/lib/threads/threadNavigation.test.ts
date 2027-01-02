@@ -306,12 +306,9 @@ describe("createThreadNavigation contract", () => {
     expect(top.nav.reconcileSelectedId("a")).toBeNull();
     top.setSelectedId(null);
     flush();
-    expect([top.selectedId(), top.newThreadOpen(), top.opened(), top.nav.canCloseDraft()]).toEqual([
-      null,
-      true,
-      [],
-      false,
-    ]);
+    top.nav.closeDraft();
+    flush();
+    expect([top.selectedId(), top.newThreadOpen(), top.opened()]).toEqual([null, true, []]);
     expect(top.openDraft).toHaveBeenLastCalledWith("", undefined, { focus: false });
     expect(top.closeMobileLeftSidebar).not.toHaveBeenCalled();
     top.dispose();
@@ -511,7 +508,53 @@ describe("createThreadNavigation contract", () => {
     flush();
     expect(ctx.selectLocation).toHaveBeenCalledWith({ kind: "workspace", workspaceId: "w1" });
     expect(ctx.opened()).toEqual([]);
-    expect(ctx.nav.canCloseDraft()).toBe(true);
+    ctx.dispose();
+  });
+
+  it("closes a draft by stepping to its origin so native Back reaches the earlier thread", () => {
+    const ctx = setup([{ url: "/?thread=a" }]);
+    ctx.settle();
+    ctx.nav.selectThread("b");
+    flush();
+    ctx.nav.openNewThread();
+    flush();
+    ctx.win.writes();
+    ctx.nav.closeDraft();
+    flush();
+    expect(ctx.nav.routeThreadId()).toBe("b");
+    expect(ctx.win.current()?.url).toBe("/?thread=b");
+    expect(ctx.win.writes()).toEqual([]);
+    expect(ctx.nav.forwardTarget()).toEqual({ kind: "draft" });
+    ctx.win.go(-1);
+    flush();
+    expect(ctx.nav.routeThreadId()).toBe("a");
+    ctx.dispose();
+  });
+
+  it("keeps the current selection when native Back reopens a draft from a different thread", () => {
+    const ctx = setup([{ url: "/?thread=a" }]);
+    ctx.settle();
+    ctx.nav.openNewThread();
+    flush();
+    ctx.nav.selectThread("b");
+    flush();
+    ctx.win.go(-1);
+    flush();
+    expect(ctx.nav.routeThreadId()).toBeNull();
+    ctx.nav.closeDraft();
+    flush();
+    expect(ctx.nav.routeThreadId()).toBe("b");
+    ctx.dispose();
+  });
+
+  it("returns to the saved selection in place when reloading a draft without local history", () => {
+    const ctx = setup([{ url: "/", state: { renView: "draft" } }], { savedId: "b" });
+    ctx.settle();
+    ctx.win.writes();
+    ctx.nav.closeDraft();
+    flush();
+    expect(ctx.nav.routeThreadId()).toBe("b");
+    expect(ctx.win.writes()).toEqual(["replace /?thread=b"]);
     ctx.dispose();
   });
 

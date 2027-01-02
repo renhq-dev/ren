@@ -69,6 +69,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   const [rightSidebarWidth, setRightSidebarWidth] = createSignal(initial.rightSidebarWidth);
   const [draggingPane, setDraggingPane] = createSignal<ShellSidebar | null>(null);
   const [dragLeftWidth, setDragLeftWidth] = createSignal<number | null>(null);
+  const [dragRightWidth, setDragRightWidth] = createSignal<number | null>(null);
   const [leftSidebarGliding, setLeftSidebarGliding] = createSignal(false);
   const [rightSidebarGliding, setRightSidebarGliding] = createSignal(false);
 
@@ -120,6 +121,11 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   );
   const rightSidebarSlot = createMemo(
     () => rightSidebarDockable() && rightSidebarOpen() && hasRightSidebarSurface(),
+  );
+  const stageWidth = createMemo(
+    () =>
+      widthBesideLeftSidebar() -
+      (rightSidebarSlot() ? (dragRightWidth() ?? effectiveRightSidebarWidth()) : 0),
   );
   const rightSidebarPresent = createMemo(() => rightSidebarSlot() || rightSidebarGliding());
   const rightSidebarResizer = createMemo(() => rightSidebarSlot() && !rightSidebarGliding());
@@ -584,6 +590,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
         applyRight(clampedRight, clampedRight);
       } else {
         activeDragRightWidth = next;
+        setDragRightWidth(next);
         applyRight(next, next);
       }
       target.setAttribute("aria-valuenow", String(next));
@@ -616,6 +623,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       activeDragLeftWidth = null;
       activeDragRightWidth = null;
       setDragLeftWidth(null);
+      setDragRightWidth(null);
       setDraggingPane(null);
       if (commit && currentWidth !== startWidth) {
         if (pane === "left") setLeftSidebarWidth(currentWidth);
@@ -686,7 +694,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     leftSidebarGliding,
     rightSidebarGliding,
     mainGliding,
-    widthBesideLeftSidebar,
+    stageWidth,
     rightSidebarDockable,
     maxRightSidebarWidth,
     effectiveRightSidebarWidth,

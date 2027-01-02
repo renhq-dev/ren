@@ -14,7 +14,12 @@ import {
 import { isImeComposing } from "../lib/interaction/inputGuards";
 import { findLinkPreviewTarget } from "../lib/interaction/linkPreview";
 import { nameRequest } from "../lib/interaction/namePrompt";
-import { hasAbsorbingPopover, popoverOpener, topModalPanel } from "../lib/interaction/overlay";
+import {
+  attachOverlay,
+  hasAbsorbingPopover,
+  popoverOpener,
+  topModalPanel,
+} from "../lib/interaction/overlay";
 import { bindObserver } from "../lib/interaction/reactive";
 import { Keyed } from "../lib/keyed";
 import { ownedRef } from "../lib/ownedRef";
@@ -53,20 +58,26 @@ function QuickSwitcherLoading(props: {
   let hostEl: HTMLDivElement | undefined;
   let panelEl: HTMLDivElement | undefined;
   let inputEl: HTMLInputElement | undefined;
-  let clearEl: HTMLButtonElement | undefined;
-  let opener: HTMLElement | null = null;
 
   onSettled(() => {
     const active = document.activeElement;
     const raw = active instanceof HTMLElement && active !== document.body ? active : null;
-    opener = (raw ? popoverOpener(raw) : undefined) ?? raw;
+    const opener = (raw ? popoverOpener(raw) : undefined) ?? raw;
     props.onMounted(opener);
+    const removeOverlay = attachOverlay({
+      modal: true,
+      host: () => hostEl,
+      panel: () => panelEl,
+      backdrop: { sheet: () => props.isMobile, motion: () => "none", progress: () => 1 },
+      onClose: () => props.onClose(),
+    });
     if (props.isMobile && isCoarsePointer() && !props.byKeyboard) {
       panelEl?.focus({ preventScroll: true });
     } else {
       inputEl?.focus({ preventScroll: true });
     }
     return () => {
+      removeOverlay();
       if (!props.shouldRestoreFocus()) return;
       const current = document.activeElement;
       if (current && current !== document.body && !hostEl?.contains(current)) return;
@@ -78,27 +89,9 @@ function QuickSwitcherLoading(props: {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (isImeComposing(e)) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      props.onClose();
-      return;
-    }
     if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
-      return;
-    }
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const stops = [inputEl, clearEl].filter((el): el is HTMLInputElement | HTMLButtonElement =>
-        Boolean(el?.isConnected),
-      );
-      if (!stops.length) return;
-      const index = stops.findIndex((el) => el === document.activeElement);
-      const next =
-        index === -1 ? (e.shiftKey ? -1 : 0) : (index + (e.shiftKey ? -1 : 1)) % stops.length;
-      stops.at(next)?.focus({ preventScroll: true });
       return;
     }
     if (
@@ -119,9 +112,6 @@ function QuickSwitcherLoading(props: {
         }}
         class={`${styles.quickSwitcherLoadingHost} ${props.isMobile ? styles.quickSwitcherLoadingSheet : ""}`}
         data-quick-switcher-loading=""
-        onClick={(e) => {
-          if (e.target === e.currentTarget) props.onClose();
-        }}
       >
         <div
           ref={(el) => {
@@ -138,9 +128,6 @@ function QuickSwitcherLoading(props: {
             variant="strip"
             inputRef={(el) => {
               inputEl = el;
-            }}
-            clearRef={(el) => {
-              clearEl = el;
             }}
             query={props.query}
             onQuery={props.onQuery}

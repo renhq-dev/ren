@@ -102,6 +102,23 @@ export interface TopBar {
   end: boolean;
 }
 
+export function noticeNeedsOwnRow(
+  bar: TopBar | null,
+  stageWidth: number,
+  rightSidebarAvailable: boolean,
+): boolean {
+  if (!bar) return false;
+  if (bar.title) return true;
+  const noticeWidth = 520;
+  const gap = 8;
+  const tool = 36 + gap;
+  const history = 2 * 32 + 2;
+  const start = (bar.start ? 2 * tool : 0) + (bar.history ? history + gap : 0);
+  const end = bar.end ? (rightSidebarAvailable ? 2 : 1) * tool : 0;
+  const side = Math.max(start, end);
+  return side > 0 && stageWidth < noticeWidth + 2 * (side + gap);
+}
+
 export function resolveTopBar(input: TopBarInput): TopBar | null {
   const start = !input.leftSidebarVisible;
   const history = !input.isMobile;

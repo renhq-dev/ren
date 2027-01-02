@@ -5,6 +5,12 @@ import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { actionFailure } from "../lib/actionFailure";
 import { createSkills } from "../lib/composer/skills";
 import { initI18n } from "../lib/i18n/runtime";
+import {
+  attachOverlay,
+  dialogLayers,
+  hasAbsorbingPopover,
+  isModalOpen,
+} from "../lib/interaction/overlay";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import type { ReleaseMetadata } from "../lib/platform/changelog";
 import { createAppNotices } from "../lib/shell/appNotices";
@@ -13,9 +19,11 @@ import { createAppShortcuts } from "../lib/shell/appShortcuts";
 import { ShellContext, type ShellRuntime } from "../lib/shell/shellContext";
 import { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import { stubMatchMedia } from "../test/domStubs";
+import { makeThread } from "../test/builders";
 import { fakeDaemon } from "../test/fakeDaemon";
 import { ComposerInput } from "./composer/ComposerInput";
 import { AppOverlays } from "./AppOverlays";
+import { DialogBackdrop } from "./ui/DialogBackdrop";
 
 const dialogsGate = vi.hoisted(() => {
   let release = () => {};
@@ -308,6 +316,7 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
     flush();
 
     const onSubmit = vi.fn();
+    const findInThread = vi.fn();
     const onOpenWhatsNew = vi.fn((returnFocusEl?: HTMLElement | null, byKeyboard = false) => {
       overlays.openWhatsNew(returnFocusEl ?? null, byKeyboard);
     });
@@ -334,12 +343,11 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
           newThread: {
             newThreadOpen: () => false,
             hasContent: () => true,
-            closeDraft: () => {},
             selectedPending: () => null,
             focusComposer: () => {},
           },
           navigation: {
-            canCloseDraft: () => false,
+            closeDraft: () => {},
             routeThreadId: () => "thread-1",
             sidebarNodeMap: () => new Map(),
             adjacentThreadId: () => null,
@@ -366,7 +374,7 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
             dismissFailed: () => {},
             powerState: () => null,
           },
-          readyThread: () => null,
+          readyThread: () => makeThread("thread-1"),
           threadScope: { connected: () => true },
           stopThread: () => {},
           toggleDictation: () => {},
@@ -395,7 +403,7 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
             openTerminal: () => {},
             closeTerminal: () => {},
           },
-          findInThread: () => {},
+          findInThread,
         },
       }),
     );
@@ -412,6 +420,7 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
       return (
         <ShellContext value={runtime}>
           <main
+            id="root"
             ref={(el) => {
               mainEl = el;
             }}
@@ -448,6 +457,7 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
               {null}
             </ComposerInput>
           </main>
+          <DialogBackdrop />
           <AppOverlays />
         </ShellContext>
       );
@@ -470,13 +480,45 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
       flush();
     };
 
+    const popover = document.createElement("button");
+    document.body.append(popover);
+    const removePopover = attachOverlay({
+      modal: false,
+      absorbs: true,
+      contains: (target) => target === popover,
+      opener: () => composer,
+      onClose: () => {
+        removePopover();
+        popover.remove();
+      },
+    });
+    rootDisposers.push(removePopover);
+    popover.focus();
+    flush();
+    expect(hasAbsorbingPopover()).toBe(true);
     openShortcut();
+    expect(popover.isConnected).toBe(false);
+    expect(hasAbsorbingPopover()).toBe(false);
+    expect(isModalOpen()).toBe(true);
+    expect(dialogLayers()).toHaveLength(1);
+    expect(mainEl?.getAttribute("aria-hidden")).toBe("true");
     expect(overlays.quickSwitcherOpen()).toBe(true);
     const firstLoadingInput = document.querySelector<HTMLInputElement>(
       '[data-quick-switcher-loading] input[role="combobox"]',
     )!;
     expect(firstLoadingInput).not.toBeNull();
     expect(document.activeElement).toBe(firstLoadingInput);
+    firstLoadingInput.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "f",
+        code: "KeyF",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    flush();
+    expect(findInThread).not.toHaveBeenCalled();
 
     typeIntoActive("aborted");
     flush();
@@ -489,6 +531,8 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
     );
     flush();
     expect(overlays.quickSwitcherOpen()).toBe(false);
+    expect(isModalOpen()).toBe(false);
+    expect(mainEl?.hasAttribute("aria-hidden")).toBe(false);
     expect(document.activeElement).toBe(composer);
 
     openShortcut();
@@ -516,6 +560,8 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
     expect(overlays.quickSwitcherOpen()).toBe(true);
     expect(loadingInput.value).toBe("changelog");
 
+    const scrim = document.querySelector('[data-dialog-backdrop][data-state="open"]');
+    expect(scrim).not.toBeNull();
     dialogsGate.release();
     await import("./AppDialogs");
     await vi.waitFor(() => {
@@ -530,6 +576,9 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
     expect(realInput.selectionStart).toBe("changelog".length);
     expect(realInput.selectionEnd).toBe("changelog".length);
     expect(document.activeElement).toBe(realInput);
+    expect(dialogLayers()).toHaveLength(1);
+    expect(document.querySelector('[data-dialog-backdrop][data-state="open"]')).toBe(scrim);
+    expect(mainEl?.getAttribute("aria-hidden")).toBe("true");
     expect(untrack(draft)).toBe("keep this draft");
     expect(composer.value).toBe("keep this draft");
     expect(onSubmit).not.toHaveBeenCalled();

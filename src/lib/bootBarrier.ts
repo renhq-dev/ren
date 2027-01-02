@@ -14,6 +14,10 @@ export interface BootBarrier {
   readonly register: (id: string, ready: Accessor<boolean>) => () => void;
 }
 
+export function hasDraftStage(barrier: BootBarrier, harnessBlocked: boolean): boolean {
+  return barrier.has("new-thread-stage") && (harnessBlocked || barrier.has("composer"));
+}
+
 export function createBootBarrier(
   active: Accessor<boolean> = () => true,
   initialGates: readonly BootGate[] = [],

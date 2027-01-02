@@ -37,7 +37,15 @@
 
 .outer::after {
   height: calc(var(--space-4) + var(--radius-composer) + 16px);
-  background: var(--edge-fade-bottom-bg);
+  background: var(
+    --edge-fade-bottom-bg,
+    linear-gradient(
+      to top,
+      var(--bg-canvas) 0%,
+      var(--bg-canvas) max(26%, var(--safe-bottom)),
+      var(--edge-fade-stops)
+    )
+  );
   transition: opacity var(--dur-press) var(--ease-out);
 }
 

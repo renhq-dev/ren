@@ -1053,6 +1053,7 @@
 }
 
 .quickSwitcherLoadingHost {
+  pointer-events: none;
   position: fixed;
   top: var(--vv-top, 0px);
   left: 0;
@@ -1071,6 +1072,7 @@
 }
 
 .quickSwitcherLoadingPanel {
+  pointer-events: auto;
   --switcher-max-h: 560px;
   --switcher-top: max(
     var(--safe-top),

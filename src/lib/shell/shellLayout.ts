@@ -256,7 +256,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     rightSidebarResizer: panes.rightSidebarResizer,
     rightSidebarDockable: panes.rightSidebarDockable,
     rightSidebarAvailable: panes.rightSidebarAvailable,
-    widthBesideLeftSidebar: panes.widthBesideLeftSidebar,
+    stageWidth: panes.stageWidth,
     maxRightSidebarWidth: panes.maxRightSidebarWidth,
     effectiveRightSidebarWidth: panes.effectiveRightSidebarWidth,
     rightSidebarSlot: panes.rightSidebarSlot,

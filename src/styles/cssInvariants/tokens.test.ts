@@ -3,10 +3,12 @@ import { VISUAL_THEME_VAR_NAMES } from "../../lib/visuals/visualTheme";
 import { isNode, parseTsModule, unwrapExpr, walk } from "../../test/ast";
 import {
   HIGH_CONTRAST,
+  label,
   NON_TEST_SOURCES,
   parseRules,
   REDUCED_TRANSPARENCY,
   RULES,
+  splitSelectorList,
   splitTopLevel,
   TOKENS,
   type Rule,
@@ -602,6 +604,32 @@ function findLadderFailures(
 }
 
 describe("static token contrast, ladder, polarity, and workbench sync contracts", () => {
+  it("resolves keyboard-dependent custom properties below the document root", () => {
+    const scoped = new Set(
+      RULES.filter(
+        (rule) => rule.file === "src/styles/base.css" && rule.selector.includes("keyboard"),
+      )
+        .flatMap((rule) => [...rule.decls.keys()])
+        .filter((name) => name.startsWith("--")),
+    );
+    expect(scoped.has("--safe-bottom")).toBe(true);
+    const offenders = RULES.filter(
+      (rule) =>
+        rule.selector.includes(":root") &&
+        splitSelectorList(rule.selector).some((selector) =>
+          /^:root(?:\[[^\]]+\])*$/.test(selector),
+        ),
+    ).flatMap((rule) =>
+      rule.entries.flatMap(([name, value]) =>
+        name.startsWith("--") &&
+        [...value.matchAll(/var\(\s*(--[\w-]+)/g)].some(([, ref]) => ref && scoped.has(ref))
+          ? [`${label(rule)} ${name}`]
+          : [],
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
+
   it("clears WCAG AA (>= 4.5:1) for canonical opaque text-on-surface pairs across all surface and preference modes", () => {
     expect(findContrastFailures(TOKEN_RULES, ALL_MODES, TEXT_SURFACE_PAIRS, 4.5)).toEqual([]);
 

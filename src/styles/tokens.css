@@ -290,21 +290,14 @@
     #000 calc(100% - 18px),
     transparent 100%
   );
+  --edge-fade-stops:
+    rgba(22, 26, 32, 0.88) calc(100% - 22px), rgba(22, 26, 32, 0.52) calc(100% - 11px),
+    rgba(22, 26, 32, 0) 100%;
   --edge-fade-top-bg: linear-gradient(
     to bottom,
     var(--bg-canvas) 0%,
     var(--bg-canvas) var(--safe-top),
-    rgba(22, 26, 32, 0.88) calc(100% - 22px),
-    rgba(22, 26, 32, 0.52) calc(100% - 11px),
-    rgba(22, 26, 32, 0) 100%
-  );
-  --edge-fade-bottom-bg: linear-gradient(
-    to top,
-    var(--bg-canvas) 0%,
-    var(--bg-canvas) max(26%, var(--safe-bottom)),
-    rgba(22, 26, 32, 0.88) calc(100% - 22px),
-    rgba(22, 26, 32, 0.52) calc(100% - 11px),
-    rgba(22, 26, 32, 0) 100%
+    var(--edge-fade-stops)
   );
 
   --on-glass-surface: rgba(205, 228, 255, 0.045);
@@ -528,21 +521,14 @@
   --on-glass-border-control: var(--border-control);
   --on-glass-text-placeholder: rgba(248, 250, 255, 0.5);
 
+  --edge-fade-stops:
+    rgba(0, 0, 0, 0.88) calc(100% - 22px), rgba(0, 0, 0, 0.52) calc(100% - 11px),
+    rgba(0, 0, 0, 0) 100%;
   --edge-fade-top-bg: linear-gradient(
     to bottom,
     var(--bg-canvas) 0%,
     var(--bg-canvas) var(--safe-top),
-    rgba(0, 0, 0, 0.88) calc(100% - 22px),
-    rgba(0, 0, 0, 0.52) calc(100% - 11px),
-    rgba(0, 0, 0, 0) 100%
-  );
-  --edge-fade-bottom-bg: linear-gradient(
-    to top,
-    var(--bg-canvas) 0%,
-    var(--bg-canvas) max(26%, var(--safe-bottom)),
-    rgba(0, 0, 0, 0.88) calc(100% - 22px),
-    rgba(0, 0, 0, 0.52) calc(100% - 11px),
-    rgba(0, 0, 0, 0) 100%
+    var(--edge-fade-stops)
   );
 
   --window-edge: var(--bg-raised);

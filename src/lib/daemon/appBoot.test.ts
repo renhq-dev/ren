@@ -2,7 +2,7 @@ import { flush, createRenderEffect, createRoot, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAppBoot, SLOW_BOOT_MS, STAGE_BOOT_TIMEOUT_MS } from "../boot";
-import { createBootBarrier } from "../bootBarrier";
+import { createBootBarrier, hasDraftStage } from "../bootBarrier";
 import type { DaemonConnState } from "./daemon";
 
 let dispose = () => {};
@@ -155,43 +155,53 @@ describe("createAppBoot", () => {
     expect(ctx.boot.hasBooted()).toBe(true);
   });
 
-  it("integrates with createBootBarrier driven by splashMounted without reactive cycles", () => {
-    const ctx = createRoot((d) => {
-      dispose = d;
-      const [splashMounted, setSplashMounted] = createSignal(true);
-      const [catalogReady, setCatalogReady] = createSignal(false);
-      const barrier = createBootBarrier(splashMounted, [{ id: "catalog", ready: catalogReady }]);
-      const boot = createAppBoot({
-        daemon: {
-          connState: () => "connected",
-          clientEpoch: () => 0,
-          error: () => null,
-          initialLoaded: () => true,
-          selectedId: () => null,
-          threads: () => [],
-        },
-        readyTimelineThreadId: () => null,
-        splashMounted,
-        sidebarSettled: () => true,
-        inDraft: () => true,
-        stageSettled: barrier.settled,
+  it.each([true, false])(
+    "reveals a draft without the timeout when its stage settles (harnessBlocked=%s)",
+    (blocked) => {
+      const ctx = createRoot((d) => {
+        dispose = d;
+        const [splashMounted, setSplashMounted] = createSignal(true);
+        const [stageReady, setStageReady] = createSignal(false);
+        const barrier = createBootBarrier(splashMounted, [
+          { id: "draft-stage", ready: () => hasDraftStage(barrier, blocked) },
+        ]);
+        const boot = createAppBoot({
+          daemon: {
+            connState: () => "connected",
+            clientEpoch: () => 0,
+            error: () => null,
+            initialLoaded: () => true,
+            selectedId: () => null,
+            threads: () => [],
+          },
+          readyTimelineThreadId: () => null,
+          splashMounted,
+          sidebarSettled: () => true,
+          inDraft: () => true,
+          stageSettled: barrier.settled,
+        });
+        return { boot, barrier, stageReady, setStageReady, setSplashMounted };
       });
-      return { boot, barrier, setCatalogReady, setSplashMounted };
-    });
-    flush();
+      flush();
 
-    expect(ctx.boot.phase()).toBe("booting");
-    expect(ctx.barrier.pending()).toEqual(["catalog"]);
+      expect(ctx.boot.phase()).toBe("booting");
+      expect(ctx.barrier.pending()).toEqual(["draft-stage"]);
 
-    ctx.setCatalogReady(true);
-    flush();
-    expect(ctx.boot.phase()).toBe("ready");
-    expect(ctx.boot.hasBooted()).toBe(true);
+      ctx.barrier.register("new-thread-stage", () => true);
+      if (blocked) ctx.barrier.register("harness-setup", ctx.stageReady);
+      flush();
+      expect(ctx.barrier.pending()).toEqual([blocked ? "harness-setup" : "draft-stage"]);
+      if (!blocked) ctx.barrier.register("composer", ctx.stageReady);
+      ctx.setStageReady(true);
+      flush();
+      expect(ctx.boot.phase()).toBe("ready");
+      expect(ctx.boot.hasBooted()).toBe(true);
 
-    ctx.setSplashMounted(false);
-    ctx.setCatalogReady(false);
-    flush();
-    expect(ctx.barrier.settled()).toBe(true);
-    expect(ctx.boot.hasBooted()).toBe(true);
-  });
+      ctx.setSplashMounted(false);
+      ctx.setStageReady(false);
+      flush();
+      expect(ctx.barrier.settled()).toBe(true);
+      expect(ctx.boot.hasBooted()).toBe(true);
+    },
+  );
 });

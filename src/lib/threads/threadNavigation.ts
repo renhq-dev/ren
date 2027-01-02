@@ -268,9 +268,12 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     );
   };
 
-  const canCloseDraft = () => {
+  const closeDraft = () => {
     const id = daemon.selectedId();
-    return Boolean(id && canSelect(id));
+    if (!id || !canSelect(id)) return;
+    const back = router.backTarget();
+    if (back?.kind === "thread" && back.threadId === id && router.goBack()) return;
+    newThread.closeDraft();
   };
 
   let latestFork = 0;
@@ -355,7 +358,7 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     selectedParentThread,
     selectThread,
     openNewThread,
-    canCloseDraft,
+    closeDraft,
     forkThread,
     openLocation,
     nextAttentionThreadId,

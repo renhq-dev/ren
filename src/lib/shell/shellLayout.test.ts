@@ -730,6 +730,7 @@ describe("createShellLayout", () => {
     frames.flush();
     flush();
     expect([right.el.style.width, rightToolsVars.get("--right-w")]).toEqual(["380px", "380px"]);
+    expect(layout.stageWidth()).toBe(780);
 
     const noticeVars = new Map<string, string>();
     const noticeWrites: Array<[string, string]> = [];
@@ -1355,6 +1356,7 @@ describe("createShellLayout", () => {
     setHasEmptyDraft(true);
     flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
+    expect(layout.stageWidth()).toBe(900);
 
     setHasDraft(true);
     flush();
@@ -1366,6 +1368,7 @@ describe("createShellLayout", () => {
     setHasEmptyDraft(false);
     flush();
     expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([false, false]);
+    expect(layout.stageWidth()).toBe(1180);
     layout.toggleRightSidebar("shortcut");
     flush();
     expect(saved).toEqual([]);

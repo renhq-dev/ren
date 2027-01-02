@@ -28,12 +28,11 @@ interface AppShortcutsWorkspace {
   newThread: {
     newThreadOpen: () => boolean;
     hasContent: () => boolean;
-    closeDraft: () => void;
     selectedPending: () => { phase: string; threadId: string } | null;
     focusComposer: () => void;
   };
   navigation: {
-    canCloseDraft: () => boolean;
+    closeDraft: () => void;
     openNewThread: () => void;
     nextAttentionThreadId: () => string | null;
     adjacentThreadId: (direction: "next" | "previous") => string | null;
@@ -277,12 +276,8 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     escape() {
       if (layout.isMobile() && layout.mobileLeftSidebarOpen()) {
         layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
-      } else if (
-        newThread.newThreadOpen() &&
-        !newThread.hasContent() &&
-        navigation.canCloseDraft()
-      ) {
-        newThread.closeDraft();
+      } else if (newThread.newThreadOpen() && !newThread.hasContent()) {
+        navigation.closeDraft();
       }
     },
     stopTurn(e) {

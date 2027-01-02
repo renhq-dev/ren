@@ -11,6 +11,7 @@ import {
   loadLayoutPrefs,
   MACOS_LEFT_MIN,
   maxRightSidebarWidthForViewport,
+  noticeNeedsOwnRow,
   resolveTopBar,
   saveLayoutPrefs,
   type TopBarInput,
@@ -122,6 +123,18 @@ describe("resolveTopBar", () => {
     history,
     title,
     end,
+  });
+
+  it("reserves space for the wider draft control group on both sides of centered notices", () => {
+    const draft = { ...docked, hasThread: false, leftSidebarVisible: false };
+    expect(noticeNeedsOwnRow(resolveTopBar(draft), 682, true)).toBe(true);
+    const undocked = resolveTopBar({ ...draft, rightSidebarSlot: false });
+    expect(noticeNeedsOwnRow(undocked, 843, true)).toBe(true);
+    expect(noticeNeedsOwnRow(undocked, 860, true)).toBe(false);
+    expect(noticeNeedsOwnRow(bar(false, true, false, false), 700, true)).toBe(false);
+    expect(noticeNeedsOwnRow(bar(false, true, false, true), 700, false)).toBe(false);
+    expect(noticeNeedsOwnRow(bar(false, true, false, true), 700, true)).toBe(true);
+    expect(noticeNeedsOwnRow(resolveTopBar(docked), 1200, true)).toBe(true);
   });
 
   it.each<[string, Partial<TopBarInput>, ReturnType<typeof resolveTopBar>]>([

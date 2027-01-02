@@ -7,8 +7,8 @@ import { announcePolite } from "../interaction/liveAnnouncement";
 import { copyText } from "../platform/clipboard";
 import { bindThreadLinks, setThreadLinkHandler } from "../threads/threadLinks";
 import { createAppBoot } from "../boot";
-import { createBootBarrier, type BootGate } from "../bootBarrier";
-import { resolveTopBar } from "./layout";
+import { createBootBarrier, hasDraftStage, type BootGate } from "../bootBarrier";
+import { noticeNeedsOwnRow, resolveTopBar } from "./layout";
 import { resolveDraftSidebarInfo } from "../locations/newThreadSidebar";
 import { primaryHostConfigStore } from "../daemon/hostConfigStore";
 import { createAppUpdateLifecycle } from "./appUpdateLifecycle";
@@ -157,9 +157,7 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
       id: "draft-stage",
       ready: () =>
         !newThread.newThreadOpen() ||
-        (newThread.defaultProjectSettled() &&
-          bootBarrier.has("composer") &&
-          bootBarrier.has("new-thread-stage")),
+        (newThread.defaultProjectSettled() && hasDraftStage(bootBarrier, harnessBlocked())),
     },
     {
       id: "right-sidebar",
@@ -312,13 +310,9 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
     connection: notices.connection.value,
     offline: notices.offline.value,
   });
-  const noticeBelowBar = createMemo(() => {
-    const bar = topBar();
-    if (!bar) return false;
-    return (
-      bar.title || ((bar.start || bar.history || bar.end) && layout.widthBesideLeftSidebar() < 820)
-    );
-  });
+  const noticeBelowBar = createMemo(() =>
+    noticeNeedsOwnRow(topBar(), layout.stageWidth(), layout.rightSidebarAvailable()),
+  );
   const stageHasStatusNotice = createMemo(
     () =>
       notices.connection.value() !== null ||

@@ -129,7 +129,6 @@ describe("createAppShortcuts", () => {
       const [switcherOpen, setSwitcherOpen] = createSignal(false);
       const [newThreadOpen, setDraftOpen] = createSignal(false);
       const [draftHasContent, setDraftHasContent] = createSignal(false);
-      const [canCloseDraft, setCanCloseDraft] = createSignal(true);
       const [ready, setReady] = createSignal<Thread | null>(null);
       const [failedPendingId, setFailedPendingId] = createSignal<string | null>(null);
       const [connected, setConnected] = createSignal(true);
@@ -192,7 +191,6 @@ describe("createAppShortcuts", () => {
           newThread: {
             newThreadOpen,
             hasContent: draftHasContent,
-            closeDraft: spies.closeDraft,
             selectedPending: () => {
               const id = failedPendingId();
               return id ? { phase: "failed", threadId: id } : null;
@@ -200,7 +198,7 @@ describe("createAppShortcuts", () => {
             focusComposer: spies.focusDraftComposer,
           },
           navigation: {
-            canCloseDraft,
+            closeDraft: spies.closeDraft,
             openNewThread: spies.newThread,
             nextAttentionThreadId: () => null,
             adjacentThreadId: () => null,
@@ -287,7 +285,6 @@ describe("createAppShortcuts", () => {
         newThreadOpen,
         setDraftOpen: wrap(setDraftOpen),
         setDraftHasContent: wrap(setDraftHasContent),
-        setCanCloseDraft: wrap(setCanCloseDraft),
         setReady: wrap(setReady),
         setFailedPendingId: wrap(setFailedPendingId),
         setConnected: wrap(setConnected),
@@ -321,10 +318,6 @@ describe("createAppShortcuts", () => {
     press(ESCAPE);
     expect(ctx.closeDraft).not.toHaveBeenCalled();
     ctx.setDraftHasContent(false);
-    ctx.setCanCloseDraft(false);
-    press(ESCAPE);
-    expect(ctx.closeDraft).not.toHaveBeenCalled();
-    ctx.setCanCloseDraft(true);
     press(ESCAPE);
     expect(ctx.closeDraft).toHaveBeenCalledTimes(1);
 
