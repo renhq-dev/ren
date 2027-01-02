@@ -600,6 +600,7 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
             hostId,
             baseRef,
             enabled: () => true,
+            includeBodies: () => true,
           });
           return { setCwd, setHostId, setBaseRef, dispose: d };
         });

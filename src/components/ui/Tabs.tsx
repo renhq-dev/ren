@@ -8,11 +8,12 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { canHandlePlainKey } from "../../lib/interaction/inputGuards";
 import { observeSize } from "../../lib/motion/observeSize";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
 import {
   createTabIndicator,
@@ -164,20 +165,29 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     };
   };
 
+  const resizeFrames = createAnimationFrames();
+  const isActive = createKeyMatcher(() => props.value);
+
   const place = (animate: boolean, show = false) => {
+    resizeFrames.cancel();
     controller.place(measure(show), animate);
   };
 
   let sizes: ReturnType<typeof observeSize> | undefined;
   onSettled(() => {
     if (!list) return undefined;
-    sizes = observeSize([list, ...buttons.values()], () => {
+    const syncResize = () => {
       controller.resize(measure(!list?.hasAttribute("data-ready")));
+    };
+    sizes = observeSize([list, ...buttons.values()], (entries) => {
+      if (entries) resizeFrames.replace(syncResize);
+      else syncResize();
     });
     const fade = untrack(() => props.scrollable)
       ? attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM })
       : null;
     return () => {
+      resizeFrames.cancel();
       fade?.stop();
       sizes?.();
       controller.stop();
@@ -301,7 +311,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       />
       <Keyed each={props.items} by={(item) => item.id}>
         {(item, index) => {
-          const active = () => item().id === props.value;
+          const active = () => isActive(item().id);
           const buttonRef = ownedRef<HTMLButtonElement>((el) => {
             const id = untrack(item).id;
             buttons.set(id, el);

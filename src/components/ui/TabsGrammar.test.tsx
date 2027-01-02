@@ -3,6 +3,7 @@ import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as tabs from "../../lib/interaction/tabs";
 import { must } from "../../test/assert";
+import { stubFrames } from "../../test/domStubs";
 import { Tabs } from "./Tabs";
 
 const ITEMS = [
@@ -81,7 +82,8 @@ describe("Tabs control grammar", () => {
     expect(disconnect).toHaveBeenCalledOnce();
   });
 
-  it("measures the rail on settle and reads all tabs before writing ink on resize", () => {
+  it("measures the rail on settle, coalesces resizes per animation frame, and reads all tabs before writing ink", () => {
+    const frames = stubFrames();
     let resize!: () => void;
     vi.stubGlobal(
       "ResizeObserver",
@@ -121,6 +123,10 @@ describe("Tabs control grammar", () => {
       return readRect.call(this);
     });
     resize();
+    resize();
+    expect(measure).not.toHaveBeenCalled();
+    expect(frames.pending()).toBe(1);
+    frames.flush();
     writes.disconnect();
     expect(measure).toHaveBeenCalledTimes(2);
     expect(rail.hasAttribute("data-ready")).toBe(true);

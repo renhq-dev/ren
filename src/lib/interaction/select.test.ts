@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   filterSelectOptions,
   initialSelectActive,
@@ -37,6 +37,25 @@ describe("filterSelectOptions", () => {
       "haiku",
     ]);
     expect(filterSelectOptions(options, "FLASH").map((o) => o.value)).toEqual(["gemini"]);
+  });
+
+  it("reuses WeakMap normalized indexes across repeated filterSelectOptions queries", () => {
+    const corpus: SelectOption[] = Array.from({ length: 30 }, (_, i) => ({
+      value: `val-${i}`,
+      label: `Option ${i}`,
+      group: i % 2 === 0 ? "claude" : "codex",
+      keywords: `kw-${i}`,
+    }));
+    expect(filterSelectOptions(corpus, "kw-5", groups)).toHaveLength(1);
+    const spy = vi.spyOn(String.prototype, "normalize");
+    try {
+      expect(filterSelectOptions(corpus, "claude kw-20", groups).map((o) => o.value)).toEqual([
+        "val-20",
+      ]);
+      expect(spy.mock.calls.length).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

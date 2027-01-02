@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import {
   buildAcpAddPatch,
@@ -146,6 +146,22 @@ describe("filterHarnesses", () => {
   it("needs every term to match and ignores case", () => {
     expect(filterHarnesses(catalog, "QWEN code").map((item) => item.id)).toEqual(["qwen-code"]);
     expect(filterHarnesses(catalog, "qwen kilo")).toEqual([]);
+  });
+
+  it("reuses WeakMap normalized indexes across repeated filterHarnesses and buildAddHarnessRows queries", () => {
+    const corpus = Array.from({ length: 30 }, (_, i) => entry(`agent-${i}`, `Agent ${i}`));
+    expect(filterHarnesses(corpus, "agent 15")).toHaveLength(1);
+    expect(buildAddHarnessRows(corpus, new Set(), [], "agent 15")).toHaveLength(1);
+    const spy = vi.spyOn(String.prototype, "normalize");
+    try {
+      expect(filterHarnesses(corpus, "agent 18").map((item) => item.id)).toEqual(["agent-18"]);
+      expect(buildAddHarnessRows(corpus, new Set(), [], "agent 24").map((r) => r.id)).toEqual([
+        "agent-24",
+      ]);
+      expect(spy.mock.calls.length).toBe(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

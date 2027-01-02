@@ -626,4 +626,60 @@ describe("Select keyboard", () => {
     const secondSearch = document.querySelector<HTMLInputElement>('input[aria-label="Search"]')!;
     expect(secondSearch.value).toBe("s");
   });
+
+  it("notifies only affected rows in O(1) when active or selected option changes", () => {
+    const valueReads = new Map<string, number>();
+    const options = Array.from({ length: 20 }, (_, i) => {
+      const id = `opt-${i}`;
+      return {
+        label: `Option ${i}`,
+        get value() {
+          valueReads.set(id, (valueReads.get(id) ?? 0) + 1);
+          return id;
+        },
+      };
+    });
+    const [selected, setSelected] = createSignal("opt-0");
+    let propValueReads = 0;
+    const readSelected = () => {
+      propValueReads++;
+      return selected();
+    };
+    dispose = render(
+      () => (
+        <Select
+          aria-label="Large"
+          value={readSelected()}
+          options={options}
+          onChange={setSelected}
+        />
+      ),
+      document.body,
+    );
+    const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    trigger.click();
+    flush();
+
+    valueReads.clear();
+    propValueReads = 0;
+    const rows = document.querySelectorAll<HTMLElement>('[role="option"]');
+    expect(rows).toHaveLength(20);
+    rows[1]!.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    flush();
+    expect(rows[1]!.getAttribute("data-active")).toBe("true");
+    expect(rows[0]!.getAttribute("data-active")).toBeNull();
+    expect([...valueReads.keys()].filter((k) => k !== "opt-0" && k !== "opt-1")).toEqual([]);
+
+    valueReads.clear();
+    propValueReads = 0;
+    setSelected("opt-10");
+    flush();
+    expect(rows[10]!.getAttribute("aria-selected")).toBe("true");
+    expect(rows[0]!.getAttribute("aria-selected")).toBe("false");
+    expect(propValueReads).toBeLessThanOrEqual(4);
+    const unaffectedTouched = [...valueReads.keys()].filter(
+      (k) => k !== "opt-0" && k !== "opt-10" && valueReads.get(k)! > 1,
+    );
+    expect(unaffectedTouched).toEqual([]);
+  });
 });

@@ -25,6 +25,7 @@ export function createSwarmGit(
     clientEpoch: () => daemon.epochForHost(hostId),
     connState,
     enabled: () => view() !== null,
+    includeBodies: () => view()?.tab === "changes",
     baseRef: () => run().baseCommit,
   });
   const history = createGitHistoryStore({

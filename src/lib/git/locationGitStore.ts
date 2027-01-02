@@ -418,10 +418,11 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     },
   );
   const baseKnown = () => gitBase().known;
+  const changesTabOpen = createMemo(() => changesView()?.tab === "changes");
   const comparisons = createLocationDiffStore({
     ...checkoutOptions,
     client: threadClient,
-    includeBodies: changesOpen,
+    includeBodies: changesTabOpen,
     isClean: diffKnownClean,
     baseRef: gitBaseRef,
     baseResolved: () => !diffEnabled() || hostConnState() !== "connected" || baseKnown(),

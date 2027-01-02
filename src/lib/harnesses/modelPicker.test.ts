@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   filterModelOptions,
   includeCurrentModel,
@@ -88,5 +88,22 @@ describe("modelPicker helpers", () => {
     const synthesized = includeCurrentModel(null, "codex", "gpt-6");
     expect(synthesized.harnessId).toBe("codex");
     expect(synthesized.models.map((m) => m.id)).toEqual(["gpt-6"]);
+  });
+
+  it("reuses WeakMap normalized indexes across repeated filterModelOptions queries", () => {
+    const corpus: ModelOption[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `model-${i}`,
+      label: `Model ${i}`,
+      description: `Description ${i}`,
+      reasoningOptions: [],
+    }));
+    expect(filterModelOptions(corpus, "model 15")).toHaveLength(1);
+    const spy = vi.spyOn(String.prototype, "normalize");
+    try {
+      expect(filterModelOptions(corpus, "model 19").map((m) => m.id)).toEqual(["model-19"]);
+      expect(spy.mock.calls.length).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

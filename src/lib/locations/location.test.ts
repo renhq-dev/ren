@@ -1,5 +1,5 @@
 import type { Thread, Project, Location } from "../daemon/domain";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildProjectList,
   buildWorktreeList,
@@ -379,5 +379,20 @@ describe("location lists, pills, and Details rows", () => {
       await setLocale("en", "en");
     }
     expect(formatLocationKindLabel("main")).toBe("Main checkout");
+  });
+
+  it("reuses WeakMap search indexes across repeated queries without re-lowercasing the corpus", () => {
+    const projects = Array.from({ length: 30 }, (_, i) => project(`Project-${i}`));
+    const worktrees = projects.map((p, i) => ws(`wt-${i}`, p.projectId));
+    const bigCatalog = buildNewThreadCatalog(projects, worktrees, []);
+    expect(buildProjectList(bigCatalog, "project-15").active).toHaveLength(1);
+    const spy = vi.spyOn(String.prototype, "toLowerCase");
+    try {
+      const result = buildProjectList(bigCatalog, "project-22");
+      expect(result.active.map((p) => p.projectId)).toEqual(["Project-22"]);
+      expect(spy.mock.calls.length).toBeLessThan(10);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

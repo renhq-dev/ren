@@ -24,6 +24,49 @@ const PAGE_STEP = 10;
 
 const normalize = (text: string) => text.toLocaleLowerCase().normalize("NFKD");
 
+interface IndexedSelectOption {
+  labelRaw: string;
+  valueRaw: string;
+  keywordsRaw: string | undefined;
+  base: string;
+}
+
+interface IndexedSelectGroup {
+  labelRaw: string;
+  label: string;
+}
+
+const indexedOptionCache = new WeakMap<SelectOption, IndexedSelectOption>();
+const indexedGroupCache = new WeakMap<SelectGroup, IndexedSelectGroup>();
+
+function getIndexedOption(option: SelectOption): IndexedSelectOption {
+  const cached = indexedOptionCache.get(option);
+  if (
+    cached &&
+    cached.labelRaw === option.label &&
+    cached.valueRaw === option.value &&
+    cached.keywordsRaw === option.keywords
+  ) {
+    return cached;
+  }
+  const indexed: IndexedSelectOption = {
+    labelRaw: option.label,
+    valueRaw: option.value,
+    keywordsRaw: option.keywords,
+    base: normalize([option.label, option.value, option.keywords].join(" ")),
+  };
+  indexedOptionCache.set(option, indexed);
+  return indexed;
+}
+
+function getIndexedGroupLabel(group: SelectGroup): string {
+  const cached = indexedGroupCache.get(group);
+  if (cached && cached.labelRaw === group.label) return cached.label;
+  const label = normalize(group.label);
+  indexedGroupCache.set(group, { labelRaw: group.label, label });
+  return label;
+}
+
 export function filterSelectOptions<O extends SelectOption>(
   options: readonly O[],
   query: string,
@@ -31,12 +74,14 @@ export function filterSelectOptions<O extends SelectOption>(
 ): readonly O[] {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return options;
-  const groupLabels = new Map(groups.map((group) => [group.id, group.label]));
+  const groupLabels =
+    groups.length > 0
+      ? new Map(groups.map((group) => [group.id, getIndexedGroupLabel(group)]))
+      : null;
   return options.filter((option) => {
-    const haystack = normalize(
-      [option.label, option.value, option.keywords, groupLabels.get(option.group ?? "")].join(" "),
-    );
-    return terms.every((term) => haystack.includes(term));
+    const { base } = getIndexedOption(option);
+    const groupLabel = option.group && groupLabels ? groupLabels.get(option.group) : undefined;
+    return terms.every((term) => base.includes(term) || Boolean(groupLabel?.includes(term)));
   });
 }
 

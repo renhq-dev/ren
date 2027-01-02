@@ -53,11 +53,40 @@ export function modelPickerCatalog(
 
 const normalize = (text: string) => text.toLocaleLowerCase().normalize("NFKD");
 
+interface IndexedModelOption {
+  labelRaw: string;
+  idRaw: string;
+  descRaw: string | null | undefined;
+  haystack: string;
+}
+
+const indexedModelCache = new WeakMap<ModelOption, IndexedModelOption>();
+
+function getIndexedModel(model: ModelOption): IndexedModelOption {
+  const cached = indexedModelCache.get(model);
+  if (
+    cached &&
+    cached.labelRaw === model.label &&
+    cached.idRaw === model.id &&
+    cached.descRaw === model.description
+  ) {
+    return cached;
+  }
+  const indexed: IndexedModelOption = {
+    labelRaw: model.label,
+    idRaw: model.id,
+    descRaw: model.description,
+    haystack: normalize(`${model.label} ${model.id} ${model.description ?? ""}`),
+  };
+  indexedModelCache.set(model, indexed);
+  return indexed;
+}
+
 export function filterModelOptions(models: readonly ModelOption[], query: string): ModelOption[] {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return [...models];
   return models.filter((model) => {
-    const haystack = normalize([model.label, model.id, model.description ?? ""].join(" "));
+    const { haystack } = getIndexedModel(model);
     return terms.every((term) => haystack.includes(term));
   });
 }

@@ -336,6 +336,7 @@ describe("createLocationDiffStore & byte cache", () => {
         cwd: () => "/repo",
         baseRef: () => "main",
         enabled: () => true,
+        includeBodies: () => true,
       });
       return { store, listing: createDiffListing(() => store), dispose };
     });
@@ -393,6 +394,7 @@ describe("createLocationDiffStore & byte cache", () => {
           connState: conn,
           cwd,
           enabled,
+          includeBodies: () => true,
           baseRef,
         }),
         setEnabled,
@@ -413,17 +415,25 @@ describe("createLocationDiffStore & byte cache", () => {
       must(observers[1]).snapshot(ready([makeFile({ path: "branch.ts" })]));
       flushSync();
       expect(store.files().map((f) => f.path)).toEqual(["dirty.ts"]);
+      expect(observeDiff.mock.calls[0]?.[0]).not.toHaveProperty("includeBodies");
+      expect(observeDiff.mock.calls[1]?.[0]).toMatchObject({ includeBodies: false });
       store.setMode("branch");
+      flushSync();
+      expect(observeDiff.mock.calls[2]?.[0]).toMatchObject({ includeBodies: false });
+      expect(observeDiff.mock.calls[3]?.[0]).not.toHaveProperty("includeBodies");
+      must(observers[3]).snapshot(ready([makeFile({ path: "branch.ts" })]));
       flushSync();
       expect(store.files().map((f) => f.path)).toEqual(["branch.ts"]);
       setBaseRef(null);
+      flushSync();
+      must(observers.at(-1)).snapshot(ready([makeFile({ path: "dirty.ts" })]));
       flushSync();
       expect([store.mode(), store.files().map((f) => f.path)]).toEqual([
         "uncommitted",
         ["dirty.ts"],
       ]);
 
-      const stale = observers[0];
+      const stale = observers.at(-1);
       setCwd("/repo/b");
       flushSync();
       must(stale).snapshot(ready([makeFile({ path: "stale.ts" })]));
@@ -461,6 +471,7 @@ describe("createLocationDiffStore & byte cache", () => {
           connState: conn,
           cwd,
           enabled: () => true,
+          includeBodies: () => true,
         }),
         setConn,
         setCwd,
@@ -522,6 +533,7 @@ describe("createLocationDiffStore & byte cache", () => {
           connState: () => "connected",
           cwd,
           enabled: () => true,
+          includeBodies: () => true,
           isClean,
         }),
         setCwd,
@@ -577,6 +589,7 @@ describe("createLocationDiffStore & byte cache", () => {
           connState: () => "connected",
           cwd,
           enabled: () => true,
+          includeBodies: () => true,
         }),
         setCwd,
         dispose: d,
@@ -838,6 +851,56 @@ describe("createLocationDiffStore & byte cache", () => {
       expect(keyedDiffLines(must(listing().files[0])).map((l) => l.line)).toEqual([
         { kind: "add", text: "const added = 2;" },
       ]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("gates includeBodies strictly to the active diff mode", () => {
+    const { observeDiff } = makeObserve();
+    const { store, setIncludeBodies, dispose } = createRoot((d) => {
+      const [includeBodies, setIncludeBodies] = createSignal(true);
+      return {
+        store: createLocationDiffStore({
+          client: () => ({ observeDiff }),
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          cwd: () => "/repo/mode-gate",
+          baseRef: () => "main",
+          enabled: () => true,
+          includeBodies,
+        }),
+        setIncludeBodies,
+        dispose: d,
+      };
+    });
+    flushSync();
+    try {
+      expect(observeDiff).toHaveBeenCalledTimes(2);
+      expect(observeDiff.mock.calls[0]?.[0]).toMatchObject({ base: { rev: "HEAD" } });
+      expect(observeDiff.mock.calls[0]?.[0]).not.toHaveProperty("includeBodies");
+      expect(observeDiff.mock.calls[1]?.[0]).toMatchObject({
+        base: { rev: "main" },
+        includeBodies: false,
+      });
+
+      store.setMode("branch");
+      flushSync();
+      expect(observeDiff).toHaveBeenCalledTimes(4);
+      expect(observeDiff.mock.calls[2]?.[0]).toMatchObject({
+        base: { rev: "HEAD" },
+        includeBodies: false,
+      });
+      expect(observeDiff.mock.calls[3]?.[0]).toMatchObject({ base: { rev: "main" } });
+      expect(observeDiff.mock.calls[3]?.[0]).not.toHaveProperty("includeBodies");
+
+      setIncludeBodies(false);
+      flushSync();
+      expect(observeDiff).toHaveBeenCalledTimes(5);
+      expect(observeDiff.mock.calls[4]?.[0]).toMatchObject({
+        base: { rev: "main" },
+        includeBodies: false,
+      });
     } finally {
       dispose();
     }

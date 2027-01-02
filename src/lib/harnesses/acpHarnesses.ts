@@ -78,6 +78,7 @@ export function buildAcpRemovePatch(
 }
 
 const normalize = (text: string) => text.toLocaleLowerCase().normalize("NFKD");
+const TITLE_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
 
 interface SearchableHarness {
   id: string;
@@ -85,16 +86,72 @@ interface SearchableHarness {
   description: string;
 }
 
-const rankMatch = (entry: SearchableHarness, first: string) => {
-  const title = normalize(entry.title);
-  if (title.startsWith(first)) return 0;
-  if (title.split(/[\s-]+/).some((word) => word.startsWith(first))) return 1;
-  if (normalize(entry.id).startsWith(first)) return 2;
+interface IndexedHarness {
+  idRaw: string;
+  titleRaw: string;
+  descRaw: string;
+  id: string;
+  title: string;
+  titleWords: readonly string[];
+  haystack: string;
+}
+
+const indexedHarnessCache = new WeakMap<SearchableHarness, IndexedHarness>();
+const indexedHostHarnessCache = new WeakMap<HostAddHarness, IndexedHarness>();
+
+function buildIndexedHarness(idRaw: string, titleRaw: string, descRaw: string): IndexedHarness {
+  const title = normalize(titleRaw);
+  const id = normalize(idRaw);
+  return {
+    idRaw,
+    titleRaw,
+    descRaw,
+    id,
+    title,
+    titleWords: title.split(/[\s-]+/),
+    haystack: `${title} ${id} ${normalize(descRaw)}`,
+  };
+}
+
+function getIndexedHarness(entry: SearchableHarness): IndexedHarness {
+  const cached = indexedHarnessCache.get(entry);
+  if (
+    cached &&
+    cached.idRaw === entry.id &&
+    cached.titleRaw === entry.title &&
+    cached.descRaw === entry.description
+  ) {
+    return cached;
+  }
+  const indexed = buildIndexedHarness(entry.id, entry.title, entry.description);
+  indexedHarnessCache.set(entry, indexed);
+  return indexed;
+}
+
+function getIndexedHostHarness(harness: HostAddHarness, description: string): IndexedHarness {
+  const cached = indexedHostHarnessCache.get(harness);
+  if (
+    cached &&
+    cached.idRaw === harness.harnessId &&
+    cached.titleRaw === harness.label &&
+    cached.descRaw === description
+  ) {
+    return cached;
+  }
+  const indexed = buildIndexedHarness(harness.harnessId, harness.label, description);
+  indexedHostHarnessCache.set(harness, indexed);
+  return indexed;
+}
+
+const rankMatch = (indexed: IndexedHarness, first: string) => {
+  if (indexed.title.startsWith(first)) return 0;
+  if (indexed.titleWords.some((word) => word.startsWith(first))) return 1;
+  if (indexed.id.startsWith(first)) return 2;
   return 3;
 };
 
 const byTitle = (a: SearchableHarness, b: SearchableHarness) =>
-  a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id);
+  TITLE_COLLATOR.compare(a.title, b.title) || a.id.localeCompare(b.id);
 
 export function filterHarnesses<T extends SearchableHarness>(
   entries: readonly T[],
@@ -102,13 +159,16 @@ export function filterHarnesses<T extends SearchableHarness>(
 ): readonly T[] {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return entries.toSorted(byTitle);
-  const first = terms[0];
-  return entries
-    .filter((entry) => {
-      const haystack = normalize(`${entry.title} ${entry.id} ${entry.description}`);
-      return terms.every((term) => haystack.includes(term));
-    })
-    .sort((a, b) => rankMatch(a, first ?? "") - rankMatch(b, first ?? "") || byTitle(a, b));
+  const first = terms[0] ?? "";
+  const ranked: { entry: T; rank: number }[] = [];
+  for (const entry of entries) {
+    const indexed = getIndexedHarness(entry);
+    if (terms.every((term) => indexed.haystack.includes(term))) {
+      ranked.push({ entry, rank: rankMatch(indexed, first) });
+    }
+  }
+  ranked.sort((a, b) => a.rank - b.rank || byTitle(a.entry, b.entry));
+  return ranked.map((item) => item.entry);
 }
 
 export function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -166,25 +226,32 @@ export function buildAddHarnessRows(
   const rows: AddHarnessRow[] = [
     ...catalog
       .filter((entry) => !hostIds.has(cleanId(entry.id)))
-      .map((entry) => ({
-        kind: "catalog" as const,
-        id: entry.id,
-        title: entry.title,
-        description: entry.description,
-        ...(entry.iconSvg !== undefined ? { iconSvg: entry.iconSvg } : {}),
-        entry,
-      })),
+      .map((entry) => {
+        const row: AddHarnessRow = {
+          kind: "catalog",
+          id: entry.id,
+          title: entry.title,
+          description: entry.description,
+          ...(entry.iconSvg !== undefined ? { iconSvg: entry.iconSvg } : {}),
+          entry,
+        };
+        indexedHarnessCache.set(row, getIndexedHarness(entry));
+        return row;
+      }),
     ...hosted.map((harness) => {
       const entry = byId.get(cleanId(harness.harnessId));
-      return {
-        kind: "host" as const,
+      const description = harness.description ?? entry?.description ?? "";
+      const row: AddHarnessRow = {
+        kind: "host",
         id: harness.harnessId,
         title: harness.label,
-        description: harness.description ?? entry?.description ?? "",
+        description,
         ...(harness.iconSvg !== undefined ? { iconSvg: harness.iconSvg } : {}),
         placement: harness.placement,
         installUrl: harness.placement === "not_installed" ? safeHttpUrl(harness.installUrl) : null,
       };
+      indexedHarnessCache.set(row, getIndexedHostHarness(harness, description));
+      return row;
     }),
   ];
   const matches = filterHarnesses(rows, query);

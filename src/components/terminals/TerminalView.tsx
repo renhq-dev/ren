@@ -24,7 +24,7 @@ import {
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { createAnchoredPlacer, placeClippedMenu } from "../../lib/interaction/placement";
 import { selectionSnapRef } from "../../lib/interaction/reactive";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
@@ -470,6 +470,10 @@ export default function TerminalView(props: TerminalViewProps) {
       : t("terminals.switcher.singleAria", { title });
   });
 
+  const isActiveTerminal = createKeyMatcher(store.activeId);
+  const isTabbableTerminal = createKeyMatcher(ctrl.tabbableTerminalId);
+  const isActivePooled = createKeyMatcher(() => (ctrl.showPool() ? store.activeId() : null));
+
   const renderItem = (variant: "rail" | "switcher", t: () => TerminalInfo) => {
     const inMenu = variant === "switcher";
     return (
@@ -477,8 +481,8 @@ export default function TerminalView(props: TerminalViewProps) {
         variant={variant}
         terminal={t()}
         hostLabel={store.keyHostLabelFor(t().id)}
-        selected={t().id === store.activeId()}
-        tabbable={t().id === ctrl.tabbableTerminalId()}
+        selected={isActiveTerminal(t().id)}
+        tabbable={isTabbableTerminal(t().id)}
         armed={ctrl.actions.rowStopConfirm.isArmed(t().id)}
         stopping={store.isStopping(t().id)}
         connected={store.isTerminalOnline(t().id)}
@@ -505,7 +509,7 @@ export default function TerminalView(props: TerminalViewProps) {
           >
             <Keyed each={ctrl.pooledIds()} by={(id) => id}>
               {(itemId) => {
-                const isActive = createMemo(() => ctrl.showPool() && store.activeId() === itemId());
+                const isActive = createMemo(() => isActivePooled(itemId()));
                 const terminal = createMemo(() => ctrl.terminalById(itemId()));
                 const client = createMemo(() => store.clientForTerminal(itemId()));
                 const label = createMemo(() => {

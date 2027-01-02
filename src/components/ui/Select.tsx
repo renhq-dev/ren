@@ -11,7 +11,7 @@ import {
   isPlainKey,
 } from "../../lib/interaction/inputGuards";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { ownedRef } from "../../lib/ownedRef";
 import { haptic } from "../../lib/platform/platform";
 import {
@@ -120,7 +120,10 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     props.searchable ? filterSelectOptions(ordered(), query(), props.groups) : ordered(),
   );
   const sections = createMemo(() => selectSections(visible(), props.groups));
-  const selected = createMemo(() => props.options.find((o) => o.value === props.value) ?? null);
+  const selected = createMemo(() => {
+    const current = props.value;
+    return props.options.find((o) => o.value === current) ?? null;
+  });
   const [active, setActive] = createSignal<{ query: string; value: string | null } | null>(
     (prev) => {
       if (!open()) return null;
@@ -363,6 +366,8 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         onClose={() => setOpen(false)}
       >
         {() => {
+          const isSelectedOption = createKeyMatcher(() => props.value);
+          const isActiveOption = createKeyMatcher(() => active()?.value);
           const clearMountRef = ownedRef<HTMLButtonElement>((el) => {
             clearEl = el;
             return () => {
@@ -448,7 +453,8 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                     const items = (
                       <Keyed each={section().items} by={(item) => item.option.value}>
                         {(item) => {
-                          const isSelected = () => item().option.value === props.value;
+                          const isSelected = () => isSelectedOption(item().option.value);
+                          const isActive = () => isActiveOption(item().option.value);
                           const icon = createMemo(() =>
                             props.icon ? props.icon(item().option, "menu") : null,
                           );
@@ -459,9 +465,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                               aria-selected={isSelected() ? "true" : "false"}
                               aria-disabled={item().option.disabled ? "true" : undefined}
                               class={pickerOptionClass(isSelected(), styles.option)}
-                              data-active={
-                                active()?.value === item().option.value ? "true" : undefined
-                              }
+                              data-active={isActive() ? "true" : undefined}
                               onPointerMove={() => {
                                 if (!item().option.disabled) setActiveValue(item().option.value);
                               }}

@@ -243,6 +243,7 @@ describe("locationGitStore & detailsView contract", () => {
         connState: () => "connected",
         cwd: () => "/dirty",
         enabled,
+        includeBodies: () => false,
         isClean,
       });
       const view = createRightSidebarView({
@@ -695,7 +696,10 @@ describe("locationGitStore & detailsView contract", () => {
     git.openGit("changes", null);
     flushSync();
     expect(listCheckoutCommits).toHaveBeenCalledOnce();
-    expect(diffs.slice(-2).every((d) => d.includeBodies === undefined)).toBe(true);
+    expect(diffs).toHaveLength(3);
+    expect(diffs.at(-1)).toMatchObject({ ref: "HEAD", includeBodies: undefined });
+    expect(git.locationDiff.uncommitted.includeBodies?.()).toBe(true);
+    expect(git.locationDiff.branch.includeBodies?.()).toBe(false);
     expect(view.changes()).toEqual({ kind: "files", files: 1, additions: 4, deletions: 2 });
 
     vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS + 100);
@@ -711,8 +715,22 @@ describe("locationGitStore & detailsView contract", () => {
     flushSync();
     git.setChangesView({ tab: "changes", path: "c.ts", sha: null });
     flushSync();
+    expect(diffs).toHaveLength(countAfterOpen);
+
     git.setChangesView({ tab: "commits", path: null, sha: null });
     flushSync();
-    expect(diffs).toHaveLength(countAfterOpen);
+    expect(diffs).toHaveLength(countAfterOpen + 1);
+    expect(diffs.at(-1)).toMatchObject({ ref: "HEAD", includeBodies: false });
+    expect(git.locationDiff.uncommitted.includeBodies?.()).toBe(false);
+    expect(git.locationDiff.branch.includeBodies?.()).toBe(false);
+
+    git.closeChanges();
+    flushSync();
+    const countBeforeCommitsOpen = diffs.length;
+    git.openGit("commits", null);
+    flushSync();
+    expect(diffs).toHaveLength(countBeforeCommitsOpen);
+    expect(git.locationDiff.uncommitted.includeBodies?.()).toBe(false);
+    expect(git.locationDiff.branch.includeBodies?.()).toBe(false);
   });
 });

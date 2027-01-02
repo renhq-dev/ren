@@ -2,7 +2,6 @@ import type { Thread, Location } from "../daemon/domain";
 import {
   existingNewThreadLocation,
   projectLocations,
-  rootEntries,
   formatLocationLabel,
   getLocationProjectId,
   locationHostId,
@@ -307,23 +306,125 @@ function checkoutBranch(entry: CatalogLocation | undefined): string {
   return (entry?.location.gitRuntime?.currentBranch || entry?.location.branch || "").trim();
 }
 
-function textMatcher(query: string) {
-  const q = query.trim().toLowerCase();
-  const matches = (...texts: (string | null | undefined)[]) =>
-    !q || texts.some((text) => (text ? text.toLowerCase().includes(q) : false));
-  const matchesPath = (rawPath: string, isWorktree = false) => {
-    if (!rawPath) return false;
-    if (q.includes("/")) return matches(rawPath, shortDisplayPath(rawPath));
-    return matches(isWorktree ? pathBasename(rawPath) : shortDisplayPath(rawPath));
-  };
-  return { matches, matchesPath };
+interface IndexedProject {
+  labelRaw: string;
+  rootPathRaw: string;
+  labelLower: string;
+  rootPathLower: string;
+  shortPath: string;
+  shortPathLower: string;
 }
 
-function locationMatcher(query: string) {
-  const { matches, matchesPath } = textMatcher(query);
-  return (w: CatalogLocation) =>
-    matches(w.label, w.location.branch, w.location.worktreeSlug, w.latestTitle) ||
-    matchesPath(w.location.workspaceDirectory || w.location.projectRootPath || "", w.isWorktree);
+const indexedProjectCache = new WeakMap<CatalogProject, IndexedProject>();
+
+function getIndexedProject(project: CatalogProject): IndexedProject {
+  const cached = indexedProjectCache.get(project);
+  if (cached && cached.labelRaw === project.label && cached.rootPathRaw === project.rootPath) {
+    return cached;
+  }
+  const shortPath = project.rootPath ? shortDisplayPath(project.rootPath) : "";
+  const indexed: IndexedProject = {
+    labelRaw: project.label,
+    rootPathRaw: project.rootPath,
+    labelLower: project.label.toLowerCase(),
+    rootPathLower: project.rootPath.toLowerCase(),
+    shortPath,
+    shortPathLower: shortPath.toLowerCase(),
+  };
+  indexedProjectCache.set(project, indexed);
+  return indexed;
+}
+
+interface IndexedLocation {
+  labelRaw: string;
+  branchRaw: string | null | undefined;
+  slugRaw: string | null | undefined;
+  latestTitleRaw: string;
+  workspaceDirRaw: string | null | undefined;
+  projectRootRaw: string | null | undefined;
+  isWorktree: boolean;
+  labelLower: string;
+  branchLower: string;
+  slugLower: string;
+  latestTitleLower: string;
+  rawPathLower: string;
+  shortPathLower: string;
+  basenameLower: string;
+  normalizedWorkspaceDir: string;
+}
+
+const indexedLocationCache = new WeakMap<CatalogLocation, IndexedLocation>();
+
+function getIndexedLocation(entry: CatalogLocation): IndexedLocation {
+  const { workspaceDirectory, projectRootPath, branch, worktreeSlug } = entry.location;
+  const cached = indexedLocationCache.get(entry);
+  if (
+    cached &&
+    cached.labelRaw === entry.label &&
+    cached.branchRaw === branch &&
+    cached.slugRaw === worktreeSlug &&
+    cached.latestTitleRaw === entry.latestTitle &&
+    cached.workspaceDirRaw === workspaceDirectory &&
+    cached.projectRootRaw === projectRootPath &&
+    cached.isWorktree === entry.isWorktree
+  ) {
+    return cached;
+  }
+  const rawPath = workspaceDirectory || projectRootPath || "";
+  const shortPath = rawPath ? shortDisplayPath(rawPath) : "";
+  const indexed: IndexedLocation = {
+    labelRaw: entry.label,
+    branchRaw: branch,
+    slugRaw: worktreeSlug,
+    latestTitleRaw: entry.latestTitle,
+    workspaceDirRaw: workspaceDirectory,
+    projectRootRaw: projectRootPath,
+    isWorktree: entry.isWorktree,
+    labelLower: entry.label.toLowerCase(),
+    branchLower: branch ? branch.toLowerCase() : "",
+    slugLower: worktreeSlug ? worktreeSlug.toLowerCase() : "",
+    latestTitleLower: entry.latestTitle.toLowerCase(),
+    rawPathLower: rawPath.toLowerCase(),
+    shortPathLower: shortPath.toLowerCase(),
+    basenameLower: entry.isWorktree && rawPath ? pathBasename(rawPath).toLowerCase() : "",
+    normalizedWorkspaceDir: normalizeFsPath(workspaceDirectory),
+  };
+  indexedLocationCache.set(entry, indexed);
+  return indexed;
+}
+
+function indexedRootEntries(
+  project: CatalogProject,
+  locations: readonly CatalogLocation[],
+): CatalogLocation[] {
+  return locations.filter(
+    (w) => !w.isWorktree && getIndexedLocation(w).normalizedWorkspaceDir === project.rootPath,
+  );
+}
+
+function matchesProjectQuery(project: CatalogProject, q: string, hasSlash: boolean): boolean {
+  if (!q) return true;
+  const indexed = getIndexedProject(project);
+  if (indexed.labelLower.includes(q)) return true;
+  if (!indexed.rootPathRaw) return false;
+  if (hasSlash) return indexed.rootPathLower.includes(q) || indexed.shortPathLower.includes(q);
+  return indexed.shortPathLower.includes(q);
+}
+
+function matchesLocationQuery(entry: CatalogLocation, q: string, hasSlash: boolean): boolean {
+  if (!q) return true;
+  const indexed = getIndexedLocation(entry);
+  if (
+    indexed.labelLower.includes(q) ||
+    indexed.branchLower.includes(q) ||
+    indexed.slugLower.includes(q) ||
+    indexed.latestTitleLower.includes(q)
+  ) {
+    return true;
+  }
+  if (!indexed.rawPathLower) return false;
+  if (hasSlash) return indexed.rawPathLower.includes(q) || indexed.shortPathLower.includes(q);
+  return (indexed.isWorktree ? indexed.basenameLower : indexed.shortPathLower).includes(q);
 }
 
 export function projectMatchesQuery(
@@ -333,8 +434,8 @@ export function projectMatchesQuery(
 ): boolean {
   const project = catalog.projectById.get(projectId);
   if (!project) return false;
-  const { matches, matchesPath } = textMatcher(query);
-  return matches(project.label) || matchesPath(project.rootPath);
+  const q = query.trim().toLowerCase();
+  return matchesProjectQuery(project, q, q.includes("/"));
 }
 
 export function sameProject(a: ProjectRef | null, b: ProjectRef | null): boolean {
@@ -360,8 +461,8 @@ export function buildProjectList(
   query: string,
   defaults?: Record<string, ProjectLocationMode>,
 ): ProjectList {
-  const { matches, matchesPath } = textMatcher(query);
-  const matchesLocation = locationMatcher(query);
+  const q = query.trim().toLowerCase();
+  const hasSlash = q.includes("/");
   const all = [
     ...catalog.activeGroups.flatMap((g) => {
       const project = catalog.projectById.get(g.projectId);
@@ -371,29 +472,29 @@ export function buildProjectList(
   ];
   const labelCount = new Map<string, number>();
   for (const project of all) {
-    const key = project.label.toLowerCase();
+    const key = getIndexedProject(project).labelLower;
     labelCount.set(key, (labelCount.get(key) ?? 0) + 1);
   }
   const choose = (
     project: CatalogProject,
     locations: readonly CatalogLocation[],
   ): ProjectChoice | null => {
-    const roots = rootEntries(project, locations);
+    const roots = indexedRootEntries(project, locations);
     const hit =
-      matches(project.label) ||
-      matchesPath(project.rootPath) ||
-      (!project.isGit && matches(...roots.map((w) => w.label))) ||
-      (project.isGit && locations.some(matchesLocation));
+      matchesProjectQuery(project, q, hasSlash) ||
+      (!project.isGit && roots.some((w) => getIndexedLocation(w).labelLower.includes(q))) ||
+      (project.isGit && locations.some((w) => matchesLocationQuery(w, q, hasSlash)));
     if (!hit) return null;
     const { projectId, label, rootPath, isGit } = project;
-    const duplicate = (labelCount.get(label.toLowerCase()) ?? 0) > 1;
+    const indexed = getIndexedProject(project);
+    const duplicate = (labelCount.get(indexed.labelLower) ?? 0) > 1;
     return {
       hostId: catalog.hostId ?? null,
       projectId,
       label,
       isGit,
       kind: projectLocationKind(isGit),
-      aside: !isGit || duplicate ? shortDisplayPath(rootPath) : "",
+      aside: !isGit || duplicate ? indexed.shortPath : "",
       path: rootPath,
       location:
         !isGit && roots[0]
@@ -424,20 +525,23 @@ export function buildWorktreeList(
 ): WorktreeList | null {
   const project = catalog.projectById.get(projectId);
   if (!project?.isGit) return null;
-  const matchesLocation = locationMatcher(query);
+  const q = query.trim().toLowerCase();
+  const hasSlash = q.includes("/");
   const { rootPath } = project;
   const locations = projectLocations(catalog, projectId);
-  const roots = rootEntries(project, locations);
+  const roots = indexedRootEntries(project, locations);
   const root = roots.at(0);
   const rootIds = roots.map((w) => w.location.id);
   const others = locations.filter((w) => !rootIds.includes(w.location.id));
-  const existing = others.filter(matchesLocation).map((w) => ({
-    kind: resolveLocationKind(w.location),
-    title: w.isWorktree ? worktreeName(w) : w.label,
-    aside: w.isWorktree ? w.latestTitle : "",
-    location: existingNewThreadLocation(w),
-    canEditBase: Boolean(w.isWorktree && w.location.worktreeSlug),
-  }));
+  const existing = others
+    .filter((w) => matchesLocationQuery(w, q, hasSlash))
+    .map((w) => ({
+      kind: resolveLocationKind(w.location),
+      title: w.isWorktree ? worktreeName(w) : w.label,
+      aside: w.isWorktree ? w.latestTitle : "",
+      location: existingNewThreadLocation(w),
+      canEditBase: Boolean(w.isWorktree && w.location.worktreeSlug),
+    }));
   return {
     newWorktree: {
       title: translator.t("locations.worktree.new"),
@@ -459,9 +563,8 @@ export function buildWorktreeList(
 
 function locationPath(location: NewThreadLocation | null, catalog: NewThreadCatalog): string {
   if (location?.kind === "workspace") {
-    return normalizeFsPath(
-      catalog.locationById.get(location.workspaceId)?.location.workspaceDirectory,
-    );
+    const entry = catalog.locationById.get(location.workspaceId);
+    return entry ? getIndexedLocation(entry).normalizedWorkspaceDir : "";
   }
   return location?.kind === "directory" ? normalizeFsPath(location.directoryPath) : "";
 }
@@ -557,7 +660,7 @@ export function describeWorktreePill(
     const entry = catalog.locationById.get(location.workspaceId);
     const kind = resolveLocationKind(entry?.location);
     const project = entry ? catalog.projectById.get(entry.projectId) : undefined;
-    const path = normalizeFsPath(entry?.location.workspaceDirectory);
+    const path = entry ? getIndexedLocation(entry).normalizedWorkspaceDir : "";
     const tooltip = path ? formatHomePath(path) : "";
     if (entry && !entry.isWorktree && path === project?.rootPath) {
       return { kind: "main", label: formatLocationKindLabel("main", translator), tooltip };

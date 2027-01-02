@@ -2,7 +2,7 @@ import { createSuggestionNavigation } from "../../lib/composer/suggestionList";
 import type { JSX } from "@solidjs/web";
 import { observeSize } from "../../lib/motion/observeSize";
 import { createMemo, createUniqueId, Show, untrack, type Accessor } from "solid-js";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer, type Place } from "../../lib/interaction/placement";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -78,7 +78,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
 
   return (
     <Popover
-      when={props.open && { items: props.items, selectedIndex: props.selectedIndex }}
+      when={props.open}
       anchor={props.anchor}
       place={placeMentions}
       backdrop="none"
@@ -87,62 +87,65 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
       class={styles.popover}
       data-suggestion-popover="true"
     >
-      {(shown) => (
-        <>
-          <div class={list.headingRow}>
-            <span class={list.heading}>{props.heading}</span>
-            <Show when={shown().items.length > 0}>
-              <ShortcutHint variant="plain" aria-hidden="true">
-                ↑↓ ↵
-              </ShortcutHint>
-            </Show>
-          </div>
-          <div
-            ref={[
-              ownedRef(navigation.bindList),
-              ownedRef<HTMLDivElement>((el) => {
-                const fade = attachScrollFade(el);
-                const glide = attachMenuGlide(el, {
-                  cursor: '[aria-selected="true"]',
-                  isSelected: () => false,
-                });
-                const stopDismiss = dismissWhenHidden(el);
-                return () => {
-                  stopDismiss();
-                  glide.stop();
-                  fade.stop();
-                };
-              }),
-            ]}
-            class={`${list.scroll} ${styles.scroll}`}
-          >
-            <div id={listId()} role="listbox" aria-label={props.label} class={styles.list}>
-              <Keyed each={shown().items} by={props.by}>
-                {(item, index) => {
-                  const selected = () => index() === shown().selectedIndex;
-                  return (
-                    <BaseButton
-                      tabindex={-1}
-                      role="option"
-                      aria-selected={selected() ? "true" : "false"}
-                      data-index={index()}
-                      class={`${rows.row} ${selected() ? styles.rowCursor : ""}`}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onPointerMove={(e) => navigation.onPointerMove(e, index())}
-                      onClick={() => props.onSelect(item())}
-                    >
-                      {props.children(item)}
-                    </BaseButton>
-                  );
-                }}
-              </Keyed>
+      {() => {
+        const isSelected = createKeyMatcher(() => String(props.selectedIndex));
+        return (
+          <>
+            <div class={list.headingRow}>
+              <span class={list.heading}>{props.heading}</span>
+              <Show when={props.items.length > 0}>
+                <ShortcutHint variant="plain" aria-hidden="true">
+                  ↑↓ ↵
+                </ShortcutHint>
+              </Show>
             </div>
-            <Show when={shown().items.length === 0}>
-              <InlineEmpty class={styles.empty}>{props.empty}</InlineEmpty>
-            </Show>
-          </div>
-        </>
-      )}
+            <div
+              ref={[
+                ownedRef(navigation.bindList),
+                ownedRef<HTMLDivElement>((el) => {
+                  const fade = attachScrollFade(el);
+                  const glide = attachMenuGlide(el, {
+                    cursor: '[aria-selected="true"]',
+                    isSelected: () => false,
+                  });
+                  const stopDismiss = dismissWhenHidden(el);
+                  return () => {
+                    stopDismiss();
+                    glide.stop();
+                    fade.stop();
+                  };
+                }),
+              ]}
+              class={`${list.scroll} ${styles.scroll}`}
+            >
+              <div id={listId()} role="listbox" aria-label={props.label} class={styles.list}>
+                <Keyed each={props.items} by={props.by}>
+                  {(item, index) => {
+                    const selected = () => isSelected(String(index()));
+                    return (
+                      <BaseButton
+                        tabindex={-1}
+                        role="option"
+                        aria-selected={selected() ? "true" : "false"}
+                        data-index={index()}
+                        class={`${rows.row} ${selected() ? styles.rowCursor : ""}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onPointerMove={(e) => navigation.onPointerMove(e, index())}
+                        onClick={() => props.onSelect(item())}
+                      >
+                        {props.children(item)}
+                      </BaseButton>
+                    );
+                  }}
+                </Keyed>
+              </div>
+              <Show when={props.items.length === 0}>
+                <InlineEmpty class={styles.empty}>{props.empty}</InlineEmpty>
+              </Show>
+            </div>
+          </>
+        );
+      }}
     </Popover>
   );
 }

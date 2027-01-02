@@ -329,7 +329,7 @@ export function existingNewThreadLocation(
   };
 }
 
-export function rootEntries(
+function rootEntries(
   project: CatalogProject,
   locations: readonly CatalogLocation[],
 ): CatalogLocation[] {

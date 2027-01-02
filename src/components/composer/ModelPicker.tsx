@@ -3,7 +3,7 @@ import { canOpenModelPicker, modelPickerCatalog } from "../../lib/harnesses/mode
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { observeSize } from "../../lib/motion/observeSize";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import {
@@ -161,6 +161,8 @@ export function ModelPicker(props: ModelPickerProps) {
 
   const project = createMemo(() => props.projectDefault);
   const defaultProfileId = createMemo(() => project()?.value?.profileId);
+  const isMatchedProfile = createKeyMatcher(() => props.matchedProfileId);
+  const isDefaultProfile = createKeyMatcher(defaultProfileId);
   const defaultAction = createMemo(() => {
     const target = project();
     if (!target || activeView() !== "profiles") return null;
@@ -385,8 +387,9 @@ export function ModelPicker(props: ModelPickerProps) {
                       : settings;
                   });
                   const defaultTag = createMemo(() => {
+                    if (!isDefaultProfile(p().id)) return null;
                     const target = project();
-                    return target && defaultProfileId() === p().id
+                    return target
                       ? t("composer.defaults.forProject", { project: target.label })
                       : null;
                   });
@@ -394,7 +397,7 @@ export function ModelPicker(props: ModelPickerProps) {
                   return (
                     <PickerOption
                       class={list.optionTop}
-                      selected={props.matchedProfileId === p().id}
+                      selected={isMatchedProfile(p().id)}
                       disabled={removed()}
                       onPick={() => {
                         if (removed()) return;

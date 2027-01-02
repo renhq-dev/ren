@@ -27,19 +27,22 @@ import {
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import {
   formatAheadBehind,
   isMainCheckoutSelected,
   isProjectChoiceSelected,
   formatLocationKindLabel,
-  sameProject,
   type LocationKind,
   type ProjectChoice,
   type ProjectList,
   type WorktreeList,
 } from "../../lib/locations/location";
-import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
+import {
+  getLocationProjectId,
+  locationHostId,
+  type NewThreadCatalog,
+} from "../../lib/locations/locationCatalog";
 import type { LocationSurface } from "../../lib/locations/locationSurface";
 import {
   describeWorktreeChoice,
@@ -276,23 +279,36 @@ interface LocationProjectsColumnProps {
   onCleanupRef: (el: HTMLDivElement) => void;
 }
 
+const projectRowKey = (hostId: string | null, projectId: string) => `${hostId ?? ""}\0${projectId}`;
+
 export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
   const isSearching = createMemo(() => props.query.trim().length > 0);
   const collapsible = createMemo(() => shouldCollapseList(props.dormantCount));
   const hasActive = createMemo(() => props.projects.some((group) => group.active.length > 0));
-  const projectRows = (group: () => HostProjects, list: () => readonly ProjectChoice[]) => (
+  const isBrowsedProject = createKeyMatcher(() =>
+    props.mode === "popover" && props.browseChoice
+      ? projectRowKey(props.browseChoice.hostId, props.browseChoice.projectId)
+      : null,
+  );
+  const projectRows = (
+    group: () => HostProjects,
+    list: () => readonly ProjectChoice[],
+    isSelectedProject: (projectId: string) => boolean,
+    isPinnedProject: (projectId: string) => boolean,
+  ) => (
     <Keyed each={list()} by={(choice) => choice.projectId}>
       {(choice) => {
-        const selected = createMemo(() =>
-          isProjectChoiceSelected(choice(), props.location, group().catalog()),
+        const selected = createMemo(
+          () =>
+            isSelectedProject(choice().projectId) &&
+            (choice().isGit ||
+              isProjectChoiceSelected(choice(), props.location, group().catalog())),
         );
         const browsed = createMemo(
           () =>
-            props.mode === "popover" && choice().isGit && sameProject(props.browseChoice, choice()),
+            choice().isGit && isBrowsedProject(projectRowKey(choice().hostId, choice().projectId)),
         );
-        const pinned = createMemo(
-          () => group().defaults()?.defaultProjectId === choice().projectId,
-        );
+        const pinned = () => isPinnedProject(choice().projectId);
         const pinLabel = createMemo(() =>
           pinned()
             ? t("composer.location.unpin", { project: choice().label })
@@ -361,6 +377,12 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
   const sections = (dormant: boolean) => (
     <Keyed each={props.projects} by={(group) => group.hostId ?? ""}>
       {(group) => {
+        const isSelectedProject = createKeyMatcher(() => {
+          const current = props.location;
+          if (locationHostId(current) !== (group().hostId ?? null)) return null;
+          return getLocationProjectId(current, group().catalog());
+        });
+        const isPinnedProject = createKeyMatcher(() => group().defaults()?.defaultProjectId);
         const list = createMemo(() => {
           if (
             dormant ||
@@ -411,7 +433,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                   />
                 )}
               </Show>
-              {projectRows(group, list)}
+              {projectRows(group, list, isSelectedProject, isPinnedProject)}
               <Show
                 when={
                   props.grouped &&
@@ -566,12 +588,13 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
   const isSearching = createMemo(() => props.query.trim().length > 0);
   const browseId = createMemo(() => props.browseId);
   const browseLabel = createMemo(() => props.browseLabel);
+  const isSelectedWorkspace = createKeyMatcher(() => {
+    const current = props.location;
+    return current?.kind === "workspace" ? current.workspaceId : null;
+  });
 
   const existingRow = (choice: () => WorktreeList["existing"][number]) => {
-    const selected = createMemo(() => {
-      const current = props.location;
-      return current?.kind === "workspace" && current.workspaceId === choice().location.workspaceId;
-    });
+    const selected = () => isSelectedWorkspace(choice().location.workspaceId);
     return (
       <div class={styles.rowWrap}>
         <PickRow

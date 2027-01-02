@@ -219,4 +219,64 @@ describe("Picker", () => {
     expect(untrack(suggestOpen)).toBe(false);
     expect(outsideClicks).toHaveBeenCalledTimes(1);
   });
+
+  it("decouples SuggestionPopover open state from selectedIndex and updates only affected rows in O(1)", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const items = Array.from({ length: 20 }, (_, i) => ({ id: `item-${i}`, label: `Item ${i}` }));
+    const [selectedIndex, setSelectedIndex] = createSignal(0);
+    let selectedReads = 0;
+    const readSelectedIndex = () => {
+      selectedReads++;
+      return selectedIndex();
+    };
+    const bySpy = vi.fn((item: { id: string }) => item.id);
+    let textarea: HTMLTextAreaElement | undefined;
+    dispose = render(
+      () => (
+        <>
+          <textarea ref={(el) => (textarea = el)} />
+          <SuggestionPopover
+            open
+            anchor={() =>
+              textarea
+                ? {
+                    element: textarea,
+                    rect: () => ({ left: 0, top: 200, width: 300, height: 40 }),
+                  }
+                : undefined
+            }
+            onClose={() => {}}
+            items={items}
+            query=""
+            selectedIndex={readSelectedIndex()}
+            selectionSource="keyboard"
+            onHoverIndex={setSelectedIndex}
+            onSelect={() => {}}
+            label="Files"
+            heading="Files"
+            by={bySpy}
+          >
+            {(item) => <span>{item().label}</span>}
+          </SuggestionPopover>
+        </>
+      ),
+      host,
+    );
+    flush();
+
+    const options = document.querySelectorAll<HTMLElement>('[role="option"]');
+    expect(options).toHaveLength(20);
+    expect(options[0]!.getAttribute("aria-selected")).toBe("true");
+
+    bySpy.mockClear();
+    selectedReads = 0;
+    setSelectedIndex(7);
+    flush();
+
+    expect(bySpy).not.toHaveBeenCalled();
+    expect(selectedReads).toBeLessThanOrEqual(3);
+    expect(options[0]!.getAttribute("aria-selected")).toBe("false");
+    expect(options[7]!.getAttribute("aria-selected")).toBe("true");
+  });
 });

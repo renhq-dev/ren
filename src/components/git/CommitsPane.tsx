@@ -23,7 +23,7 @@ import {
   stepCommitFile,
   type GitCommit,
 } from "../../lib/git/gitHistory";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import {
   bindDeferredFocus,
   bindObserver,
@@ -415,15 +415,18 @@ export function CommitsRail(props: CommitsPaneProps) {
     const { own, base } = props.state.groups();
     return (own.at(0) ?? base.at(0))?.sha ?? null;
   });
+  const isSelectedSha = createKeyMatcher(() =>
+    props.isMobile ? null : (props.state.commit()?.sha ?? null),
+  );
+  const isTabbableSha = createKeyMatcher(tabbableSha);
 
   const renderCommit = (entry: Accessor<GitCommit>) => {
     const subject = createMemo(() => entry().subject || t("git.commits.noMessage"));
-    const selected = () => !props.isMobile && entry().sha === props.state.commit()?.sha;
     return (
       <RailRow
         itemKey={entry().sha}
-        selected={selected()}
-        tabbable={entry().sha === tabbableSha()}
+        selected={isSelectedSha(entry().sha)}
+        tabbable={isTabbableSha(entry().sha)}
         drill={props.isMobile}
         tooltip={entry().isOnRemote ? subject() : t("git.commits.notPushed")}
         tooltipOverflow={entry().isOnRemote}

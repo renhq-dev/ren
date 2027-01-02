@@ -675,4 +675,58 @@ describe("TimelineBlocks", () => {
     flushSync();
     expect(open).toHaveBeenCalledWith("sub-1", openBtn, true, "srv_gpu:remote-1");
   });
+
+  it("notifies only affected rows in O(1) when streamingKey, footerHeldKey, or footerReservedKey changes", () => {
+    const blocks = groupTimelineBlocks(
+      Array.from({ length: 20 }, (_, i) =>
+        toTimelineItem({ type: "assistant_message", text: `Reply ${i}` }, `msg-${i}`),
+      ),
+    );
+    const [streamingKey, setStreamingKey] = createSignal<string | null>("msg-0");
+    const [footerHeldKey, setFooterHeldKey] = createSignal<string | null>("msg-0");
+    const [footerReservedKey, setFooterReservedKey] = createSignal<string | null>("msg-0");
+    let streamingReads = 0;
+    let heldReads = 0;
+    let reservedReads = 0;
+    dispose = render(
+      () => (
+        <TimelineBlocks
+          {...baseProps}
+          blocks={blocks}
+          renderedId="t"
+          clientThreadId="t"
+          working
+          streamingKey={(() => {
+            streamingReads++;
+            return streamingKey();
+          })()}
+          footerHeldKey={(() => {
+            heldReads++;
+            return footerHeldKey();
+          })()}
+          footerReservedKey={(() => {
+            reservedReads++;
+            return footerReservedKey();
+          })()}
+        />
+      ),
+      document.body,
+    );
+    flushSync();
+
+    streamingReads = 0;
+    setStreamingKey("msg-12");
+    flushSync();
+    expect(streamingReads).toBe(1);
+
+    heldReads = 0;
+    setFooterHeldKey("msg-15");
+    flushSync();
+    expect(heldReads).toBe(1);
+
+    reservedReads = 0;
+    setFooterReservedKey("msg-18");
+    flushSync();
+    expect(reservedReads).toBe(1);
+  });
 });

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, omit, onSettled } from "solid-js";
+import { createEffect, createMemo, omit, onSettled, untrack } from "solid-js";
 import { observeSize } from "../../lib/motion/observeSize";
 import styles from "./MiddleTruncate.module.css";
 
@@ -111,6 +111,92 @@ export function fitMiddleText(
   return { start: parts.start.slice(0, ends[low]).trimEnd(), end: tail.trimStart() };
 }
 
+type TruncateLabel = { start: string; end: string };
+
+interface TruncateEntry {
+  read: () => TruncateLabel | null;
+  write: (label: TruncateLabel | null) => void;
+}
+
+const elementToEntry = new Map<Element, TruncateEntry>();
+const activeEntries = new Set<TruncateEntry>();
+const pendingEntries = new Set<TruncateEntry>();
+let sharedSizes: ReturnType<typeof observeSize> | null = null;
+let flushFrame = 0;
+
+function flushTruncateBatch() {
+  flushFrame = 0;
+  if (pendingEntries.size === 0) return;
+  const batch = Array.from(pendingEntries);
+  pendingEntries.clear();
+  const results: Array<{ entry: TruncateEntry; label: TruncateLabel | null }> = [];
+  for (const entry of batch) {
+    if (!activeEntries.has(entry)) continue;
+    results.push({ entry, label: entry.read() });
+  }
+  for (const { entry, label } of results) {
+    if (!activeEntries.has(entry)) continue;
+    entry.write(label);
+  }
+}
+
+function scheduleTruncateFlush() {
+  if (flushFrame) return;
+  if (typeof requestAnimationFrame !== "function") {
+    flushTruncateBatch();
+    return;
+  }
+  flushFrame = requestAnimationFrame(flushTruncateBatch);
+}
+
+function enqueueTruncate(entry: TruncateEntry) {
+  if (!activeEntries.has(entry)) return;
+  pendingEntries.add(entry);
+  scheduleTruncateFlush();
+}
+
+function registerTruncate(elements: readonly Element[], entry: TruncateEntry): () => void {
+  activeEntries.add(entry);
+  if (!sharedSizes) {
+    sharedSizes = observeSize(
+      [],
+      (entries = []) => {
+        let queued = false;
+        for (const item of entries) {
+          const matched = elementToEntry.get(item.target);
+          if (matched) {
+            pendingEntries.add(matched);
+            queued = true;
+          }
+        }
+        if (queued) scheduleTruncateFlush();
+      },
+      { immediate: false },
+    );
+  }
+  for (const el of elements) {
+    elementToEntry.set(el, entry);
+    sharedSizes.observe(el);
+  }
+  enqueueTruncate(entry);
+  return () => {
+    pendingEntries.delete(entry);
+    activeEntries.delete(entry);
+    for (const el of elements) {
+      elementToEntry.delete(el);
+      sharedSizes?.unobserve(el);
+    }
+    if (activeEntries.size === 0) {
+      sharedSizes?.();
+      sharedSizes = null;
+      if (flushFrame) {
+        cancelAnimationFrame(flushFrame);
+        flushFrame = 0;
+      }
+    }
+  };
+}
+
 export interface MiddleTruncateProps extends Omit<
   JSX.HTMLAttributes<HTMLSpanElement>,
   "children" | "title"
@@ -130,36 +216,41 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
   let end: HTMLSpanElement | undefined;
   let display: HTMLSpanElement | undefined;
 
-  const measure = (value: ReturnType<typeof splitMiddleText>) => {
-    if (!root || !full || !start || !display) return;
-    if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) {
-      delete display.dataset.start;
-      delete display.dataset.end;
-      return;
-    }
-    const fullEl = full;
-    const range = document.createRange();
-    const budget =
-      root.getBoundingClientRect().right -
-      start.getBoundingClientRect().left -
-      display.getBoundingClientRect().width;
-    const label = fitMiddleText(value, budget, (part, from, to) => {
-      if (from === to) return 0;
-      const node = fullEl.firstChild;
-      if (!node) return 0;
-      const offset = part === "end" ? value.start.length : 0;
-      range.setStart(node, offset + from);
-      range.setEnd(node, offset + to);
-      return range.getBoundingClientRect().width;
-    });
-    display.dataset.start = label.start;
-    display.dataset.end = label.end;
+  const entry: TruncateEntry = {
+    read: () => {
+      if (!root || !full || !start || !display || !root.isConnected) return null;
+      if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) return null;
+      const value = untrack(parts);
+      const fullEl = full;
+      const range = document.createRange();
+      const budget =
+        root.getBoundingClientRect().right -
+        start.getBoundingClientRect().left -
+        display.getBoundingClientRect().width;
+      return fitMiddleText(value, budget, (part, from, to) => {
+        if (from === to) return 0;
+        const node = fullEl.firstChild;
+        if (!node) return 0;
+        const offset = part === "end" ? value.start.length : 0;
+        range.setStart(node, offset + from);
+        range.setEnd(node, offset + to);
+        return range.getBoundingClientRect().width;
+      });
+    },
+    write: (label) => {
+      if (!display) return;
+      if (!label) {
+        if ("start" in display.dataset) delete display.dataset.start;
+        if ("end" in display.dataset) delete display.dataset.end;
+        return;
+      }
+      if (display.dataset.start !== label.start) display.dataset.start = label.start;
+      if (display.dataset.end !== label.end) display.dataset.end = label.end;
+    },
   };
 
-  createEffect(parts, measure, { defer: true });
-  onSettled(() =>
-    root && start && end ? observeSize([root, start, end], () => measure(parts())) : undefined,
-  );
+  createEffect(parts, () => enqueueTruncate(entry), { defer: true });
+  onSettled(() => (root && start && end ? registerTruncate([root, start, end], entry) : undefined));
 
   return (
     <span

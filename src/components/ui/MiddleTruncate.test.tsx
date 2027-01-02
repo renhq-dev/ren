@@ -1,6 +1,7 @@
-import { createSignal, flush, For } from "solid-js";
+import { createSignal, flush, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubFrames } from "../../test/domStubs";
 import { fitMiddleText, MiddleTruncate, splitMiddleText } from "./MiddleTruncate";
 
 let dispose: (() => void) | null = null;
@@ -10,6 +11,7 @@ afterEach(() => {
   dispose = null;
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("splitMiddleText", () => {
@@ -83,6 +85,7 @@ describe("splitMiddleText", () => {
 
 describe("MiddleTruncate", () => {
   it("remeasures live text without waiting for a resize or replacing the observer", () => {
+    const frames = stubFrames();
     const width = vi.spyOn(Element.prototype, "clientWidth", "get");
     const observe = vi.spyOn(ResizeObserver.prototype, "observe");
     const disconnect = vi.spyOn(ResizeObserver.prototype, "disconnect");
@@ -91,6 +94,7 @@ describe("MiddleTruncate", () => {
     const root = document.body.firstElementChild!;
     expect(observe).toHaveBeenCalledWith(root);
     observe.mockClear();
+    frames.flush();
     expect(width.mock.contexts).toContain(root);
 
     for (const text of ["src/components/ui/other.ts", "a.ts"]) {
@@ -98,10 +102,109 @@ describe("MiddleTruncate", () => {
       setValue(text);
       flush();
       expect(root.textContent).toBe(text);
+      frames.flush();
       expect(width.mock.contexts).toContain(root);
     }
     expect(observe).not.toHaveBeenCalled();
     expect(disconnect).not.toHaveBeenCalled();
+    dispose();
+    dispose = null;
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("shares one ResizeObserver across mounted instances and batches all reads before writes in one frame", () => {
+    const frames = stubFrames();
+    const callbacks: Array<(entries: Pick<ResizeObserverEntry, "target">[]) => void> = [];
+    const observed = new Set<Element>();
+    const unobserved: Element[] = [];
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: (entries: Pick<ResizeObserverEntry, "target">[]) => void) {
+          callbacks.push(callback);
+        }
+        observe(el: Element) {
+          observed.add(el);
+        }
+        unobserve(el: Element) {
+          observed.delete(el);
+          unobserved.push(el);
+        }
+        disconnect = disconnect;
+      },
+    );
+
+    const [showSecond, setShowSecond] = createSignal(true);
+    dispose = render(
+      () => (
+        <div>
+          <MiddleTruncate text="src/components/ui/first-very-long-file.tsx" />
+          <Show when={showSecond()}>
+            <MiddleTruncate text="src/components/ui/second-very-long-file.tsx" />
+          </Show>
+        </div>
+      ),
+      document.body,
+    );
+    expect(callbacks).toHaveLength(1);
+    const roots = Array.from(document.body.firstElementChild!.children) as HTMLElement[];
+    expect(roots).toHaveLength(2);
+    expect(observed.has(roots[0]!)).toBe(true);
+    expect(observed.has(roots[1]!)).toBe(true);
+
+    frames.flush();
+
+    const ops: string[] = [];
+    const origRange = document.createRange.bind(document);
+    vi.spyOn(document, "createRange").mockImplementation(() => {
+      const range = origRange();
+      range.getBoundingClientRect = () =>
+        new DOMRect(0, 0, (range.endOffset - range.startOffset) * 8, 16);
+      return range;
+    });
+
+    for (const [idx, root] of roots.entries()) {
+      const [startEl, , , displayEl] = Array.from(root.children) as HTMLElement[];
+      Object.defineProperty(root, "clientWidth", {
+        configurable: true,
+        get: () => {
+          ops.push(`read:${idx}`);
+          return 120;
+        },
+      });
+      Object.defineProperty(startEl!, "clientWidth", { configurable: true, get: () => 80 });
+      Object.defineProperty(startEl!, "scrollWidth", { configurable: true, get: () => 240 });
+      vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 120, 16));
+      vi.spyOn(startEl!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 16));
+      vi.spyOn(displayEl!, "getBoundingClientRect").mockReturnValue(new DOMRect(110, 0, 10, 16));
+      const realDataset = displayEl!.dataset;
+      Object.defineProperty(displayEl!, "dataset", {
+        configurable: true,
+        get: () =>
+          new Proxy(realDataset, {
+            set(target, prop, value, receiver) {
+              if (prop === "start") ops.push(`write:${idx}`);
+              return Reflect.set(target, prop, value, receiver);
+            },
+          }),
+      });
+    }
+
+    callbacks[0]?.([{ target: roots[0]! }, { target: roots[1]! }]);
+    expect(ops).toEqual([]);
+    expect(frames.pending()).toBe(1);
+
+    frames.flush();
+    expect(ops).toEqual(["read:0", "read:1", "write:0", "write:1"]);
+    expect(roots[0]!.querySelector("[data-start]")).not.toBeNull();
+    expect(roots[1]!.querySelector("[data-start]")).not.toBeNull();
+
+    setShowSecond(false);
+    flush();
+    expect(unobserved).toContain(roots[1]!);
+    expect(disconnect).not.toHaveBeenCalled();
+
     dispose();
     dispose = null;
     expect(disconnect).toHaveBeenCalledOnce();

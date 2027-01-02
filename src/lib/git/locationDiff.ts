@@ -542,7 +542,7 @@ interface DiffStoreOptions {
   cwd: Accessor<string | null>;
   hostId?: Accessor<string | null>;
   enabled: Accessor<boolean>;
-  includeBodies?: Accessor<boolean>;
+  includeBodies: Accessor<boolean>;
   isClean?: Accessor<boolean>;
   baseRef?: Accessor<string | null>;
   baseResolved?: Accessor<boolean>;
@@ -557,7 +557,8 @@ export function createDiffComparison(
     | { phase: "error"; error: string };
   const [attempt, setAttempt] = createSignal(0);
   const unavailable = createMemo(() => options.connState() === "error");
-  const includeBodies = createMemo(() => options.includeBodies?.() ?? true);
+  const enabled = createMemo(() => options.enabled());
+  const includeBodies = createMemo(() => options.includeBodies());
   const source = createMemo(() => ({
     hostId: options.hostId?.() ?? null,
     cwd: options.cwd()?.trim() || null,
@@ -579,7 +580,7 @@ export function createDiffComparison(
       client: options.client(),
       epoch: options.clientEpoch(),
       attempt: attempt(),
-      enabled: options.enabled(),
+      enabled: enabled(),
       includeBodies: includeBodies(),
       offline: unavailable(),
       hostId,
@@ -747,10 +748,15 @@ export function createLocationDiffStore(options: DiffStoreOptions) {
   const [requestedMode, setMode]: [Accessor<DiffMode>, (mode: DiffMode) => void] =
     createSignal<DiffMode>("uncommitted");
   const mode = () => (requestedMode() === "branch" && baseRef() ? "branch" : "uncommitted");
-  const uncommitted = createDiffComparison({ ...options, compareRef: () => null });
+  const uncommitted = createDiffComparison({
+    ...options,
+    includeBodies: () => options.includeBodies() && mode() === "uncommitted",
+    compareRef: () => null,
+  });
   const branch = createDiffComparison({
     ...options,
     cwd: () => (baseRef() ? options.cwd() : null),
+    includeBodies: () => options.includeBodies() && mode() === "branch",
     compareRef: baseRef,
   });
   const comparisons = { branch, uncommitted };

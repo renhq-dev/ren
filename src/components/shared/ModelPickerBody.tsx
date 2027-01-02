@@ -1,7 +1,7 @@
 import { partitionCollapsibleList, shouldCollapseList } from "../../lib/collapsibleList";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
-import { Keyed } from "../../lib/keyed";
+import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
 import {
   filterModelOptions,
@@ -273,6 +273,9 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   };
 
   const modelKey = (model: ModelOption) => `${browsedHarness() ?? ""}/${model.id}`;
+  const isSelectedModel = createKeyMatcher(() =>
+    browsedHarness() === props.activeHarnessId ? props.activeModelId : null,
+  );
 
   const renderSpecialRow = (special: ModelPickerSpecialOption, standalone: boolean) => (
     <PickerOption
@@ -299,9 +302,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     return (
       <PickerOption
         class={disabled() ? styles.optionDisabled : ""}
-        selected={
-          getModel().id === props.activeModelId && browsedHarness() === props.activeHarnessId
-        }
+        selected={isSelectedModel(getModel().id)}
         disabled={disabled()}
         onPick={() => {
           const harness = browsedHarness();

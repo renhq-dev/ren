@@ -9,7 +9,7 @@ import { t } from "../../lib/i18n/runtime";
 import { sameValue } from "../../lib/sameValue";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { Keyed, ofKind } from "../../lib/keyed";
+import { createKeyMatcher, Keyed, ofKind } from "../../lib/keyed";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
@@ -148,6 +148,9 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
   const statusStartMs = createMemo(() =>
     waitingBackground() ? (props.waitingActivity?.startedAtMs ?? null) : props.turnStartMs,
   );
+  const isStreamingKey = createKeyMatcher(() => (props.working ? props.streamingKey : null));
+  const isFooterHeldKey = createKeyMatcher(() => props.footerHeldKey);
+  const isFooterReservedKey = createKeyMatcher(() => props.footerReservedKey);
 
   return (
     <>
@@ -156,15 +159,16 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
           const key = createMemo(() => blockKey(block()));
           const message = () => ofKind(block(), "item");
           const steps = () => ofKind(block(), "steps");
-          const streaming = createMemo(
-            () => props.working && message()?.item.key === props.streamingKey,
-          );
-          const footerHeld = createMemo(() => props.footerHeldKey === block().key);
-          const footerReserved = createMemo(() => props.footerReservedKey === block().key);
+          const streaming = createMemo(() => {
+            const itemKey = message()?.item.key;
+            return itemKey !== undefined && isStreamingKey(itemKey);
+          });
+          const footerHeld = createMemo(() => isFooterHeldKey(block().key));
+          const footerReserved = createMemo(() => isFooterReservedKey(block().key));
           const diff = createMemo(() => diffs().replies.get(block().key), { equals: sameValue });
           const hideDiff = createMemo(() => {
             const reply = diffs().steps.get(block().key);
-            return Boolean(reply && reply !== props.footerHeldKey);
+            return Boolean(reply && !isFooterHeldKey(reply));
           });
           const holdPosition = (apply: () => void) =>
             props.holdToggle(apply, {
