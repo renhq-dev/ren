@@ -15,9 +15,14 @@ const at = (search: string, hash = "") => ({ pathname: "/", search, hash });
 
 function fakeWindow(
   entries: Array<{ url: string; state?: unknown }>,
-  options?: { media?: Record<string, boolean>; navigator?: { standalone?: boolean } },
+  options?: {
+    media?: Record<string, boolean>;
+    navigator?: { standalone?: boolean };
+    maxHistoryEntries?: number;
+  },
 ) {
   const stack = entries.map((e) => ({ url: e.url, state: e.state ?? null }));
+  const maxHistoryEntries = options?.maxHistoryEntries;
   let index = stack.length - 1;
   const listeners = new Set<() => void>();
   const writes: string[] = [];
@@ -39,11 +44,19 @@ function fakeWindow(
       },
     },
     history: {
+      get length() {
+        return stack.length;
+      },
       get state() {
         return must(stack[index]).state;
       },
       pushState(state: unknown, _t: string, url: string) {
         stack.splice(++index, stack.length, { url, state: state ?? null });
+        if (maxHistoryEntries !== undefined && stack.length > maxHistoryEntries) {
+          const overflow = stack.length - maxHistoryEntries;
+          stack.splice(0, overflow);
+          index -= overflow;
+        }
         writes.push(`push ${url}`);
       },
       replaceState(state: unknown, _t: string, url: string) {
@@ -95,7 +108,11 @@ describe("router contract", () => {
   function setup(
     entries: Array<{ url: string; state?: unknown }>,
     savedId: string | null = "a2",
-    winOptions?: { media?: Record<string, boolean>; navigator?: { standalone?: boolean } },
+    winOptions?: {
+      media?: Record<string, boolean>;
+      navigator?: { standalone?: boolean };
+      maxHistoryEntries?: number;
+    },
   ) {
     const win = fakeWindow(entries, winOptions);
     vi.stubGlobal("window", win);
@@ -913,5 +930,117 @@ describe("router contract", () => {
     expect(ctx.win.location.search).toBe("?thread=a3");
     expect(ctx.win.goDeltas()).toEqual([1]);
     ctx.dispose();
+  });
+
+  it("folds evicted desktop browser slots at the 50-entry cap so Back/Forward stays aligned with and without archived threads", () => {
+    const archived = setup([{ url: "/?thread=a1" }], "a1", {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+      maxHistoryEntries: 50,
+    });
+    archived.setAgents(["a1", "a2", "a3", "a4"]);
+    archived.boot();
+    flush();
+
+    for (let i = 0; i < 49; i += 1) {
+      archived.open(i % 2 === 0 ? "a2" : "a3");
+      flush();
+    }
+    archived.open("a4");
+    flush();
+    expect(archived.win.entries()).toHaveLength(50);
+
+    archived.setAgents(["a1", "a4"]);
+    flush();
+    expect(archived.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+
+    archived.win.goDeltas();
+    expect(archived.router.goBack()).toBe(true);
+    flush();
+    expect(archived.selectedId()).toBe("a1");
+    expect(archived.win.location.search).toBe("?thread=a1");
+    expect(archived.win.goDeltas()).toEqual([-49]);
+    expect(archived.router.canGoBack()).toBe(false);
+    expect(archived.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a4" });
+
+    expect(archived.router.goForward()).toBe(true);
+    flush();
+    expect(archived.selectedId()).toBe("a4");
+    expect(archived.win.location.search).toBe("?thread=a4");
+    expect(archived.win.goDeltas()).toEqual([49]);
+    expect(archived.router.canGoForward()).toBe(false);
+    archived.dispose();
+
+    const ids = Array.from({ length: 56 }, (_, i) => `t${i}`);
+    const full = setup([{ url: "/?thread=t0" }], "t0", {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+      maxHistoryEntries: 50,
+    });
+    full.setAgents(ids);
+    full.boot();
+    flush();
+
+    for (let i = 1; i < ids.length; i += 1) {
+      full.open(must(ids[i]));
+      flush();
+    }
+    expect(full.win.entries()).toHaveLength(50);
+
+    for (let i = ids.length - 2; i >= 0; i -= 1) {
+      const expected = must(ids[i]);
+      expect(full.router.backTarget()).toEqual({ kind: "thread", threadId: expected });
+      expect(full.router.goBack()).toBe(true);
+      flush();
+      expect(full.selectedId()).toBe(expected);
+      expect(full.win.location.search).toBe(`?thread=${expected}`);
+    }
+    expect(full.router.canGoBack()).toBe(false);
+
+    for (let i = 1; i < ids.length; i += 1) {
+      const expected = must(ids[i]);
+      expect(full.router.forwardTarget()).toEqual({ kind: "thread", threadId: expected });
+      expect(full.router.goForward()).toBe(true);
+      flush();
+      expect(full.selectedId()).toBe(expected);
+      expect(full.win.location.search).toBe(`?thread=${expected}`);
+    }
+    expect(full.router.canGoForward()).toBe(false);
+    full.dispose();
+
+    const standaloneIds = Array.from({ length: 61 }, (_, i) => `s${i}`);
+    const standalone = setup([{ url: "/?thread=s0" }], "s0", {
+      media: { [PHONE_MEDIA_QUERY]: false, "(display-mode: standalone)": true },
+      maxHistoryEntries: 50,
+    });
+    standalone.setAgents(standaloneIds);
+    standalone.boot();
+    flush();
+
+    for (let i = 1; i < standaloneIds.length; i += 1) {
+      standalone.open(must(standaloneIds[i]));
+      flush();
+    }
+    expect(standalone.win.entries()).toHaveLength(1);
+
+    for (let i = standaloneIds.length - 2; i >= 0; i -= 1) {
+      const expected = must(standaloneIds[i]);
+      expect(standalone.router.goBack()).toBe(true);
+      flush();
+      expect(standalone.selectedId()).toBe(expected);
+      expect(standalone.win.location.search).toBe(`?thread=${expected}`);
+    }
+    expect(standalone.router.canGoBack()).toBe(false);
+    expect(standalone.win.goDeltas()).toEqual([]);
+
+    for (let i = 1; i < standaloneIds.length; i += 1) {
+      const expected = must(standaloneIds[i]);
+      expect(standalone.router.goForward()).toBe(true);
+      flush();
+      expect(standalone.selectedId()).toBe(expected);
+      expect(standalone.win.location.search).toBe(`?thread=${expected}`);
+    }
+    expect(standalone.router.canGoForward()).toBe(false);
+    standalone.dispose();
   });
 });

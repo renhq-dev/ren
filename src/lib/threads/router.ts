@@ -33,6 +33,7 @@ interface RenHistoryState {
 
 const DRAFT_HISTORY_STATE = { renView: "draft" };
 const MAX_HISTORY_ENTRIES = 100;
+const MAX_BROWSER_HISTORY_SLOTS = 50;
 
 let nextRouterSession = 0;
 
@@ -396,6 +397,20 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     return true;
   };
 
+  const foldEvictedSlots = (
+    list: readonly HistoryEntry[],
+    nextSlot: number,
+  ): readonly HistoryEntry[] => {
+    const historyLength = window.history.length;
+    const retainedSlots =
+      typeof historyLength === "number" && historyLength > 0
+        ? Math.min(MAX_BROWSER_HISTORY_SLOTS, historyLength)
+        : MAX_BROWSER_HISTORY_SLOTS;
+    const minSlot = nextSlot - (retainedSlots - 1);
+    if (!list.some((entry) => entry.slot < minSlot)) return list;
+    return list.map((entry) => (entry.slot < minSlot ? { ...entry, slot: minSlot } : entry));
+  };
+
   const push = (threadId: string | null) => {
     pendingSlots = [];
     let list = latestEntries;
@@ -419,10 +434,11 @@ export function createThreadRouter(options: ThreadRouterOptions) {
       base.length >= MAX_HISTORY_ENTRIES ? base.slice(base.length - MAX_HISTORY_ENTRIES + 1) : base;
     const nextIndex = trimmed.length;
     const nextEntry = createEntry(threadId, nextSlot);
-    commitEntries([...trimmed, nextEntry]);
-    commitIndex(nextIndex);
     browserSlot = nextSlot;
     syncBrowser(threadId, canPush ? "push" : "replace", metaFor(nextEntry));
+    const rebased = canPush ? foldEvictedSlots(trimmed, nextSlot) : trimmed;
+    commitEntries([...rebased, nextEntry]);
+    commitIndex(nextIndex);
   };
 
   const applyMatchedEntry = (
