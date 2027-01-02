@@ -44,6 +44,13 @@ export function isDynamicTooltipTarget(el: Element): boolean {
   return el instanceof HTMLElement && dynamicResolvers.has(el);
 }
 
+export function tooltipRequiresMeasurement(el: Element): boolean {
+  if (isDynamicTooltipTarget(el)) return true;
+  const content = readTooltipContent(el);
+  if (!content) return true;
+  return content.overflowOnly || content.overflowText !== null || content.overflowDetail !== null;
+}
+
 export interface TooltipAnchor extends ClipBox {
   width: number;
   height: number;

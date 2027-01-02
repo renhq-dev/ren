@@ -125,11 +125,8 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
   let ghostY = 0;
   let ghostEl: HTMLElement | undefined;
   let longPressTimer: ReturnType<typeof setTimeout> | undefined;
-  let moveFrame = 0;
-  let scrollFrame = 0;
+  let dragFrame = 0;
   let lastScrollTime = 0;
-  let autoScrolling = false;
-  let autoScrolled = false;
   let phaseListeners: AbortController | undefined;
   let stopGhostClick: (() => void) | undefined;
 
@@ -149,10 +146,8 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     longPressTimer = undefined;
     phaseListeners?.abort();
     phaseListeners = undefined;
-    if (moveFrame) cancelAnimationFrame(moveFrame);
-    if (scrollFrame) cancelAnimationFrame(scrollFrame);
-    moveFrame = scrollFrame = lastScrollTime = 0;
-    autoScrolled = false;
+    if (dragFrame) cancelAnimationFrame(dragFrame);
+    dragFrame = lastScrollTime = 0;
   };
 
   const suppressClick = (untilRelease?: number) => {
@@ -212,61 +207,62 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     emitSnapshot(state);
   };
 
-  const syncAutoScroll = (now?: number) => {
-    if (now !== undefined) scrollFrame = 0;
-    if (state?.phase !== "dragging") return;
-    if (now !== undefined && autoScrolled) {
-      autoScrolled = false;
-      evaluateHover();
-    }
-    const scrollEl = options.getScrollEl?.();
-    if (!scrollEl) return;
-    const speed = computeAutoScrollVelocity(
-      pointerX,
-      pointerY,
-      scrollEl.getBoundingClientRect(),
-      scrollEl.scrollTop,
-      scrollEl.scrollHeight,
-      scrollEl.clientHeight,
-    );
-    if (speed === 0) {
-      if (scrollFrame) cancelAnimationFrame(scrollFrame);
-      scrollFrame = lastScrollTime = 0;
-      return;
-    }
-    if (now === undefined) {
-      if (!scrollFrame) {
-        lastScrollTime = 0;
-        scrollFrame = requestAnimationFrame(syncAutoScroll);
-      }
-      return;
-    }
-    const dt = lastScrollTime > 0 ? clamp((now - lastScrollTime) / 1000, 0, 0.05) : 1 / 60;
-    lastScrollTime = now;
-    const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
-    const nextTop = clamp(scrollEl.scrollTop + speed * dt, 0, maxScroll);
-    if (nextTop === scrollEl.scrollTop) {
-      lastScrollTime = 0;
-      return;
-    }
-    autoScrolling = true;
-    try {
-      scrollEl.scrollTop = nextTop;
-    } finally {
-      autoScrolling = false;
-    }
-    autoScrolled = true;
-    scrollFrame = requestAnimationFrame(syncAutoScroll);
+  const scheduleDragFrame = () => {
+    if (!dragFrame) dragFrame = requestAnimationFrame(runDragFrame);
   };
 
-  const flushMoveFrame = () => {
-    if (moveFrame) cancelAnimationFrame(moveFrame);
-    moveFrame = 0;
+  const runDragFrame = (now: number) => {
+    dragFrame = 0;
     if (state?.phase !== "dragging") return;
     ghostX = pointerX - state.offsetX;
     ghostY = pointerY - state.offsetY;
     evaluateHover();
-    syncAutoScroll();
+    const scrollEl = options.getScrollEl?.();
+    let nextTop: number | null = null;
+    if (scrollEl) {
+      const scrollTop = scrollEl.scrollTop;
+      const scrollHeight = scrollEl.scrollHeight;
+      const clientHeight = scrollEl.clientHeight;
+      const speed = computeAutoScrollVelocity(
+        pointerX,
+        pointerY,
+        scrollEl.getBoundingClientRect(),
+        scrollTop,
+        scrollHeight,
+        clientHeight,
+      );
+      if (speed !== 0) {
+        const dt = lastScrollTime > 0 ? clamp((now - lastScrollTime) / 1000, 0, 0.05) : 1 / 60;
+        const maxScroll = Math.max(0, scrollHeight - clientHeight);
+        const candidate = clamp(scrollTop + speed * dt, 0, maxScroll);
+        if (candidate !== scrollTop) {
+          lastScrollTime = now;
+          nextTop = candidate;
+        } else {
+          lastScrollTime = 0;
+        }
+      } else {
+        lastScrollTime = 0;
+      }
+    } else {
+      lastScrollTime = 0;
+    }
+    paintGhost();
+    if (nextTop !== null && scrollEl) {
+      scrollEl.scrollTop = nextTop;
+      scheduleDragFrame();
+    }
+  };
+
+  const flushMoveFrame = () => {
+    if (dragFrame) {
+      cancelAnimationFrame(dragFrame);
+      dragFrame = 0;
+    }
+    if (state?.phase !== "dragging") return;
+    ghostX = pointerX - state.offsetX;
+    ghostY = pointerY - state.offsetY;
+    evaluateHover();
     paintGhost();
   };
 
@@ -372,13 +368,10 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
       haptic("select");
       window.addEventListener("touchmove", (ev) => ev.preventDefault(), { passive: false, signal });
     }
-    options.getScrollEl?.()?.addEventListener(
-      "scroll",
-      () => {
-        if (!autoScrolling && !moveFrame) moveFrame = requestAnimationFrame(flushMoveFrame);
-      },
-      { passive: true, signal },
-    );
+    options.getScrollEl?.()?.addEventListener("scroll", scheduleDragFrame, {
+      passive: true,
+      signal,
+    });
 
     state = active;
     setDraggingAttributes(true);
@@ -391,9 +384,23 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     tracker.add(ghostX, ghostY);
     emitSnapshot(active);
     flush();
-    paintGhost();
     evaluateHover(true);
-    syncAutoScroll();
+    const scrollEl = options.getScrollEl?.();
+    const shouldAutoScroll =
+      scrollEl !== undefined &&
+      computeAutoScrollVelocity(
+        pointerX,
+        pointerY,
+        scrollEl.getBoundingClientRect(),
+        scrollEl.scrollTop,
+        scrollEl.scrollHeight,
+        scrollEl.clientHeight,
+      ) !== 0;
+    paintGhost();
+    if (shouldAutoScroll) {
+      lastScrollTime = 0;
+      scheduleDragFrame();
+    }
   };
 
   const onMouseDown = (e: MouseEvent) => {
@@ -440,7 +447,7 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     }
     if (state.phase !== "dragging") return;
     tracker.add(pointerX - state.offsetX, pointerY - state.offsetY);
-    if (!moveFrame) moveFrame = requestAnimationFrame(flushMoveFrame);
+    scheduleDragFrame();
   };
 
   const onPointerEnd = (e: PointerEvent) => {

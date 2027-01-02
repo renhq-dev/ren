@@ -854,4 +854,54 @@ describe("TooltipHost", () => {
     expect(bubbleRect).toHaveBeenCalledTimes(2);
     expect(anchorRect).toHaveBeenCalledTimes(2);
   });
+
+  it("defers overflow-text and overflow-detail measurement off warm pointerover transitions", () => {
+    const start = trigger("Copy", 100, 400);
+
+    const branchPill = document.createElement("button");
+    branchPill.dataset.tooltip = "Branch";
+    branchPill.dataset.tooltipOverflowText = "feature/very-long-branch-name";
+    branchPill.getBoundingClientRect = () => new DOMRect(150, 400, 80, 28);
+    const branchScroll = vi.fn(() => 180);
+    const branchClient = vi.fn(() => 80);
+    Object.defineProperty(branchPill, "scrollWidth", { get: branchScroll, configurable: true });
+    Object.defineProperty(branchPill, "clientWidth", { get: branchClient, configurable: true });
+    document.body.append(branchPill);
+
+    const reasoningPicker = document.createElement("button");
+    reasoningPicker.dataset.tooltip = "Reasoning";
+    reasoningPicker.dataset.tooltipOverflowDetail = "High effort";
+    reasoningPicker.getBoundingClientRect = () => new DOMRect(240, 400, 80, 28);
+    const reasoningScroll = vi.fn(() => 140);
+    const reasoningClient = vi.fn(() => 80);
+    Object.defineProperty(reasoningPicker, "scrollWidth", {
+      get: reasoningScroll,
+      configurable: true,
+    });
+    Object.defineProperty(reasoningPicker, "clientWidth", {
+      get: reasoningClient,
+      configurable: true,
+    });
+    document.body.append(reasoningPicker);
+
+    openCold(start);
+    expect(tip()?.textContent).toBe("Copy");
+
+    move(start, branchPill);
+    expect(branchScroll).not.toHaveBeenCalled();
+    expect(branchClient).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS + 40);
+    flush();
+    expect(tip()?.textContent).toContain("feature/very-long-branch-name");
+
+    move(branchPill, reasoningPicker);
+    expect(reasoningScroll).not.toHaveBeenCalled();
+    expect(reasoningClient).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS + 40);
+    flush();
+    expect(tip()?.textContent).toContain("Reasoning");
+    expect(tip()?.textContent).toContain("High effort");
+  });
 });

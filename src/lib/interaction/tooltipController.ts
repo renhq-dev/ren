@@ -13,13 +13,13 @@ import {
   createTooltipMorph,
   findFocusTooltipTarget,
   findTooltipTarget,
-  isDynamicTooltipTarget,
   isModifierKey,
   placeTooltip,
   resolveTooltipTarget,
   shouldGlideTooltip,
   TOOLTIP_EXIT_MS,
   TOOLTIP_INSET,
+  tooltipRequiresMeasurement,
   type TooltipAnchor,
   type TooltipContent,
 } from "./tooltip";
@@ -378,9 +378,7 @@ export function createTooltipController() {
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
     allowWarm: (target) =>
-      target.dataset.tooltipOverflow !== "true" &&
-      target.dataset.tooltipNoWarm !== "true" &&
-      !isDynamicTooltipTarget(target),
+      target.dataset.tooltipNoWarm !== "true" && !tooltipRequiresMeasurement(target),
   });
 
   createEffect(

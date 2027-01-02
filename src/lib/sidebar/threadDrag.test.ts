@@ -709,7 +709,7 @@ describe("createSidebarDragController state machine", () => {
     h.controller.dispose();
   });
 
-  it("reads layout before writing scrollTop during auto-scroll without same-frame thrashing", () => {
+  it("reads layout before writing scrollTop during auto-scroll even with intervening scroll and pointermove events", () => {
     const h = setupHarness();
     const order: string[] = [];
     let scrollTop = 0;
@@ -721,9 +721,14 @@ describe("createSidebarDragController state machine", () => {
       },
       configurable: true,
     });
+    const origScrollRect = h.scrollEl.getBoundingClientRect.bind(h.scrollEl);
+    h.scrollEl.getBoundingClientRect = () => {
+      order.push("read:scrollRect");
+      return origScrollRect();
+    };
     const origFolderRect = h.folderGroup.getBoundingClientRect.bind(h.folderGroup);
     h.folderGroup.getBoundingClientRect = () => {
-      order.push("read:rect");
+      order.push("read:hitRect");
       return origFolderRect();
     };
 
@@ -733,18 +738,23 @@ describe("createSidebarDragController state machine", () => {
     flushFrames();
     const writeIdx = order.indexOf("write:scrollTop");
     expect(writeIdx).toBeGreaterThan(-1);
-    expect(order.slice(writeIdx + 1)).not.toContain("read:rect");
+    expect(order.slice(writeIdx + 1)).toEqual([]);
+
+    h.scrollEl.dispatchEvent(new Event("scroll"));
+    dispatchPointer(win, "pointermove", 100, 392);
+    expect(frames).toHaveLength(1);
 
     order.length = 0;
     vi.advanceTimersByTime(16);
     flushFrames();
-    const nextRead = order.indexOf("read:rect");
+    const hitReads = order.filter((entry) => entry === "read:hitRect");
     const nextWrite = order.indexOf("write:scrollTop");
-    expect(nextRead).toBeGreaterThan(-1);
-    expect(nextWrite).toBeGreaterThan(nextRead);
-    expect(order.slice(nextWrite + 1)).not.toContain("read:rect");
+    expect(hitReads).toHaveLength(1);
+    expect(nextWrite).toBeGreaterThan(order.lastIndexOf("read:hitRect"));
+    expect(nextWrite).toBeGreaterThan(order.lastIndexOf("read:scrollRect"));
+    expect(order.slice(nextWrite + 1)).toEqual([]);
 
-    dispatchPointer(win, "pointerup", 100, 390);
+    dispatchPointer(win, "pointerup", 100, 392);
     h.controller.dispose();
   });
 });

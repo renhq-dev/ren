@@ -276,6 +276,9 @@ describe("CodeBlock accessibility", () => {
 
       scrollTop = 500 * 20;
       scroller.dispatchEvent(new Event("scroll"));
+      scroller.dispatchEvent(new Event("scroll"));
+      expect(rowEls[500]?.querySelectorAll("span:not([class*='eol'])").length).toBe(0);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
       expect(rowEls[500]?.querySelectorAll("span:not([class*='eol'])").length).toBeGreaterThan(0);
     } finally {
       vi.unstubAllGlobals();

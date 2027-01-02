@@ -579,9 +579,9 @@ describe("scrollAnchor", () => {
     expect(reads()).toEqual([1, 1, initial]);
     nested.scrollTop = 0;
     move(140);
-    expect(reads()).toEqual([2, 2, initial + 1]);
+    expect(reads()).toEqual([2, 2, initial]);
     move(160);
-    expect(reads()).toEqual([2, 2, initial + 1]);
+    expect(reads()).toEqual([2, 2, initial]);
     expect(h.anchor.mode()).toBe("follow");
 
     move(150);
@@ -2243,6 +2243,31 @@ describe("scrollAnchor", () => {
 
     reads.mockRestore();
     writes.mockRestore();
+    h.anchor.dispose();
+  });
+
+  it("uses cached observed dimensions across burst scroll events without forcing layout reads", () => {
+    const h = makeHarness({ scrollHeight: 2400, clientHeight: 500, scrollTop: 1900 });
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+
+    h.anchor.wheel(-40);
+    expect(h.anchor.mode()).toBe("reading");
+
+    const clientHeightReads = vi.spyOn(h.scrollEl, "clientHeight", "get");
+    const clientWidthReads = vi.spyOn(h.scrollEl, "clientWidth", "get");
+    const readsBefore = h.layoutReads();
+
+    for (const top of [1700, 1500, 1200, 900, 1400, 1899]) {
+      h.scrollEl.scrollTop = top;
+      h.scrollEl.emit("scroll");
+    }
+
+    expect(h.layoutReads()).toBe(readsBefore);
+    expect(clientHeightReads).not.toHaveBeenCalled();
+    expect(clientWidthReads).not.toHaveBeenCalled();
+    expect(h.anchor.mode()).toBe("follow");
+    expect(h.pendingRafs()).toBe(0);
     h.anchor.dispose();
   });
 });

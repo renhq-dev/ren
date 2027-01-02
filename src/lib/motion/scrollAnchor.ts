@@ -237,6 +237,13 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     width: scrollEl.clientWidth,
     height: scrollEl.clientHeight,
   };
+  const dims = {
+    scrollHeight: scrollEl.scrollHeight,
+    clientWidth: scrollEl.clientWidth,
+    clientHeight: scrollEl.clientHeight,
+    contentHeight: scrollEl.scrollHeight,
+    dirty: false,
+  };
   const resize = {
     frame: 0,
     queuedAt: 0,
@@ -281,14 +288,30 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const contentHeight =
       typeof contentEl.offsetHeight === "number" ? contentEl.offsetHeight : cur.scrollHeight;
     resize.contentToMaxOffset = cur.scrollHeight - cur.clientHeight - contentHeight;
+    dims.scrollHeight = cur.scrollHeight;
+    dims.clientHeight = cur.clientHeight;
+    dims.clientWidth = scrollEl.clientWidth;
+    dims.contentHeight =
+      interactiveObscured === null
+        ? cur.scrollHeight
+        : measureContentHeight(scrollEl, contentEl, cur);
+    dims.dirty = false;
     return cur;
   };
-  const effectiveDistance = (m: ScrollMetrics): number =>
+  const sampledMetrics = (): ScrollMetrics =>
+    dims.dirty
+      ? measure()
+      : {
+          scrollTop: scrollEl.scrollTop,
+          scrollHeight: dims.scrollHeight,
+          clientHeight: dims.clientHeight,
+        };
+  const effectiveDistance = (m: ScrollMetrics, useCachedContent = false): number =>
     interactiveObscured === null
       ? distanceFromBottom(m)
       : Math.max(
           0,
-          measureContentHeight(scrollEl, contentEl, m) -
+          (useCachedContent ? dims.contentHeight : measureContentHeight(scrollEl, contentEl, m)) -
             m.clientHeight +
             interactiveObscured -
             m.scrollTop,
@@ -492,16 +515,26 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const onScroll = () => {
     compensateReadingResize();
-    const cur = measure();
-    const distance = effectiveDistance(cur);
-    const deltaTop = viewport.top === null ? 0 : cur.scrollTop - viewport.top;
+    const scrollTop = scrollEl.scrollTop;
+    const deltaTop = viewport.top === null ? 0 : scrollTop - viewport.top;
     const scrolledUp = deltaTop < -1;
-    viewport.top = cur.scrollTop;
-    if (!isEnabled() || document.hidden || keepBottomOnResize()) return;
-    if (gesture.active && gesture.deferredFollow && Math.abs(deltaTop) <= 1) return;
-
+    viewport.top = scrollTop;
+    if (!isEnabled() || document.hidden) return;
     const now = performance.now();
     const hasIntent = gesture.active || now < intentUntil;
+    const noUpwardIntent = !gesture.movedUp && now >= intentUntil;
+    const shouldCheckResize = dims.dirty || (isFollowing() && noUpwardIntent && scrolledUp);
+    if (shouldCheckResize && keepBottomOnResize()) return;
+    if (gesture.active && gesture.deferredFollow && Math.abs(deltaTop) <= 1) return;
+
+    const cur = shouldCheckResize
+      ? measure()
+      : {
+          scrollTop,
+          scrollHeight: dims.scrollHeight,
+          clientHeight: dims.clientHeight,
+        };
+    const distance = effectiveDistance(cur, !shouldCheckResize);
 
     if (state.kind === "reveal") {
       handleRevealScroll(cur.scrollTop, distance);
@@ -603,13 +636,13 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (deltaY < 0) {
       chase.cancelChase();
       intentUntil = performance.now() + 800;
-      if (maxScrollTop(cur) > 0 && isFollowing()) exitToReading(effectiveDistance(cur));
+      if (maxScrollTop(cur) > 0 && isFollowing()) exitToReading(effectiveDistance(cur, true));
       return;
     }
     if (
       interactiveObscured === null &&
       state.kind === "reading" &&
-      effectiveDistance(cur) <= STICK_EPSILON_PX
+      effectiveDistance(cur, true) <= STICK_EPSILON_PX
     ) {
       enterFollow();
       report(0);
@@ -642,7 +675,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (nestedScrollerConsumes(e.target, scrollEl, -1, path)) return;
     gesture.movedUp = true;
     intentUntil = performance.now() + 800;
-    const dist = effectiveDistance(measure());
+    const dist = effectiveDistance(sampledMetrics(), !dims.dirty);
     if (dist > STICK_EPSILON_PX) exitToReading(dist);
   };
 
@@ -714,8 +747,27 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     return null;
   };
   const scheduleResize = (entries?: readonly ResizeObserverEntry[]) => {
+    dims.dirty = true;
+    if (entries) {
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const entry = entries[i];
+        if (!entry || entry.target !== scrollEl) continue;
+        const box = entry.borderBoxSize?.[0];
+        const width = box ? box.inlineSize : entry.contentRect.width;
+        const height = box ? box.blockSize : entry.contentRect.height;
+        if (Number.isFinite(width) && width > 0) dims.clientWidth = width;
+        if (Number.isFinite(height) && height > 0) dims.clientHeight = height;
+        break;
+      }
+    }
     const nextHeight = readObservedContentHeight(entries);
     if (nextHeight !== null) {
+      if (resize.contentToMaxOffset !== null) {
+        dims.scrollHeight = Math.max(
+          dims.clientHeight,
+          nextHeight + resize.contentToMaxOffset + dims.clientHeight,
+        );
+      }
       if (
         resize.observedHeight !== null &&
         resize.contentToMaxOffset !== null &&
@@ -778,6 +830,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       cancelTouch();
       return;
     }
+    dims.dirty = true;
     if (!isEnabled() || !isFollowing() || gesture.active) return;
     grace();
     snapBottom();
@@ -795,7 +848,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
           e.deltaY > 0 &&
           (isFollowing() ||
             interactiveObscured !== null ||
-            effectiveDistance(scrollEl) > STICK_EPSILON_PX)
+            effectiveDistance(sampledMetrics(), !dims.dirty) > STICK_EPSILON_PX)
         )
           return;
       }
@@ -831,6 +884,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     settleUntil = 0;
     interactiveObscured = null;
     viewport.top = null;
+    dims.dirty = true;
   };
 
   if (isEnabled()) {

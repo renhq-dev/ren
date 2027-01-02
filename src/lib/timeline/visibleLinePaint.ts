@@ -118,6 +118,7 @@ export function createVisibleLinePainter(
   const dirty = new Map<HTMLElement, () => void>();
   let disposed = false;
   let flushScheduled = false;
+  let visibilityFrame = 0;
   let scrollTarget: HTMLElement | null = null;
   let winTarget: Window | null = null;
   let observer: IntersectionObserver | null = null;
@@ -133,7 +134,14 @@ export function createVisibleLinePainter(
     }
   };
 
+  const cancelVisibilityFrame = () => {
+    if (!visibilityFrame) return;
+    cancelAnimationFrame(visibilityFrame);
+    visibilityFrame = 0;
+  };
+
   const detachListeners = () => {
+    cancelVisibilityFrame();
     if (scrollTarget) {
       scrollTarget.removeEventListener("scroll", onVisibilityChange);
       scrollTarget = null;
@@ -215,6 +223,7 @@ export function createVisibleLinePainter(
   };
 
   function flushVisible(): void {
+    cancelVisibilityFrame();
     if (disposed || dirty.size === 0) {
       detachListeners();
       return;
@@ -242,7 +251,11 @@ export function createVisibleLinePainter(
   }
 
   function onVisibilityChange(): void {
-    flushVisible();
+    if (visibilityFrame || disposed) return;
+    visibilityFrame = requestAnimationFrame(() => {
+      visibilityFrame = 0;
+      flushVisible();
+    });
   }
 
   function scheduleFlush(): void {

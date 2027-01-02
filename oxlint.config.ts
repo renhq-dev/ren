@@ -389,7 +389,6 @@ export default defineConfig({
         "src/lib/motion/hoverGlide.ts",
         "src/lib/motion/pointerDrag.ts",
         "src/lib/motion/scrollAnchor.ts",
-        "src/lib/timeline/visibleLinePaint.ts",
       ],
       rules: { "ren/no-hot-handler-layout-read": ["error", "owner"] },
     },
