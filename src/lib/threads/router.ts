@@ -33,7 +33,7 @@ interface RenHistoryState {
 
 const DRAFT_HISTORY_STATE = { renView: "draft" };
 const MAX_HISTORY_ENTRIES = 100;
-const MAX_BROWSER_HISTORY_SLOTS = 50;
+const FALLBACK_BROWSER_HISTORY_SLOTS = 50;
 
 let nextRouterSession = 0;
 
@@ -404,8 +404,8 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     const historyLength = window.history.length;
     const retainedSlots =
       typeof historyLength === "number" && historyLength > 0
-        ? Math.min(MAX_BROWSER_HISTORY_SLOTS, historyLength)
-        : MAX_BROWSER_HISTORY_SLOTS;
+        ? historyLength
+        : FALLBACK_BROWSER_HISTORY_SLOTS;
     const minSlot = nextSlot - (retainedSlots - 1);
     if (!list.some((entry) => entry.slot < minSlot)) return list;
     return list.map((entry) => (entry.slot < minSlot ? { ...entry, slot: minSlot } : entry));
@@ -450,7 +450,9 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     const matched = list[matchedIdx];
     if (!matched) return;
     const updated =
-      matched.threadId !== resolvedId ? { ...matched, threadId: resolvedId } : matched;
+      matched.threadId !== resolvedId || matched.slot !== browserSlot
+        ? { ...matched, threadId: resolvedId, slot: browserSlot }
+        : matched;
     if (updated !== matched) {
       const next = list.slice();
       next[matchedIdx] = updated;

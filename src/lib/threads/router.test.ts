@@ -1043,4 +1043,106 @@ describe("router contract", () => {
     expect(standalone.router.canGoForward()).toBe(false);
     standalone.dispose();
   });
+
+  it("retains native slots up to WebKit's 100-entry capacity after 52 pushes, native Back to A, and branching to X", () => {
+    for (const singleJump of [true, false]) {
+      const ids = new Set(["a0", ...Array.from({ length: 52 }, (_, i) => `t${i + 1}`), "x"]);
+      const win = fakeWindow([{ url: "/?thread=a0" }], {
+        media: { [PHONE_MEDIA_QUERY]: false },
+        navigator: { standalone: false },
+        maxHistoryEntries: 100,
+      });
+      vi.stubGlobal("window", win);
+
+      const mountSession = (savedId: string | null) =>
+        createRoot((dispose) => {
+          const [selectedId, setSelectedId] = createSignal(savedId);
+          const [newThreadOpen, setDraftOpen] = createSignal(false);
+          const showThread = vi.fn((id: string) => {
+            setDraftOpen(false);
+            setSelectedId(id);
+          });
+          const showDraft = vi.fn((opts?: { clearSelection?: boolean }) => {
+            if (opts?.clearSelection) setSelectedId(null);
+            setDraftOpen(true);
+          });
+          const router = createThreadRouter({
+            ready: () => true,
+            currentThreadId: () => (newThreadOpen() ? null : selectedId()),
+            isSelectable: (id) => ids.has(id),
+            fallbackId: () => selectedId(),
+            showThread,
+            showDraft,
+          });
+          return {
+            router,
+            selectedId,
+            open: (id: string) => {
+              router.push(id);
+              showThread(id);
+            },
+            dispose,
+          };
+        });
+
+      const session = mountSession("a0");
+      flush();
+
+      for (let i = 1; i <= 52; i += 1) {
+        session.open(`t${i}`);
+        flush();
+      }
+      expect(win.entries()).toHaveLength(54);
+
+      if (singleJump) {
+        win.go(-52);
+        flush();
+      } else {
+        for (let i = 0; i < 52; i += 1) {
+          win.go(-1);
+          flush();
+        }
+      }
+      expect(session.selectedId()).toBe("a0");
+      expect(win.location.search).toBe("?thread=a0");
+
+      session.open("x");
+      flush();
+      expect(session.selectedId()).toBe("x");
+      expect(win.location.search).toBe("?thread=x");
+
+      win.goDeltas();
+      expect(session.router.goBack()).toBe(true);
+      flush();
+      expect(session.selectedId()).toBe("a0");
+      expect(win.location.search).toBe("?thread=a0");
+      expect(win.goDeltas()).toEqual([-1]);
+      expect(session.router.canGoBack()).toBe(false);
+      expect(session.router.forwardTarget()).toEqual({ kind: "thread", threadId: "x" });
+
+      expect(session.router.goForward()).toBe(true);
+      flush();
+      expect(session.selectedId()).toBe("x");
+      expect(win.location.search).toBe("?thread=x");
+      expect(win.goDeltas()).toEqual([1]);
+      expect(session.router.canGoForward()).toBe(false);
+      session.dispose();
+
+      const reloaded = mountSession("x");
+      flush();
+      expect(reloaded.selectedId()).toBe("x");
+      expect(win.location.search).toBe("?thread=x");
+
+      win.go(-1);
+      flush();
+      expect(reloaded.selectedId()).toBe("a0");
+      expect(win.location.search).toBe("?thread=a0");
+
+      expect(reloaded.router.goForward()).toBe(true);
+      flush();
+      expect(reloaded.selectedId()).toBe("x");
+      expect(win.location.search).toBe("?thread=x");
+      reloaded.dispose();
+    }
+  });
 });
