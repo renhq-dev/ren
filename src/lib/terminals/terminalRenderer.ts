@@ -242,10 +242,10 @@ export function bindTerminalOptions(input: {
   hintEl: () => HTMLElement | undefined;
   label: () => string;
   escapeCloses: () => boolean;
-  acceptsInput: () => boolean;
+  acceptsStreamData: () => boolean;
   active?: () => boolean;
 }) {
-  const { renderer, hintEl, escapeCloses, acceptsInput, active } = input;
+  const { renderer, hintEl, escapeCloses, acceptsStreamData, active } = input;
   createEffect(
     () => ({
       textarea: renderer()?.term.textarea,
@@ -263,7 +263,7 @@ export function bindTerminalOptions(input: {
   );
 
   createEffect(
-    () => ({ term: renderer()?.term, disabled: !acceptsInput() }),
+    () => ({ term: renderer()?.term, disabled: !acceptsStreamData() }),
     ({ term, disabled }) => {
       if (term) term.options.disableStdin = disabled;
     },
@@ -282,7 +282,7 @@ export function createTerminalFitController(options: {
   getRenderer: () => TerminalRenderer | undefined;
   isActive: () => boolean;
   isRailGliding: () => boolean;
-  onLayout: (size: { rows: number; cols: number }) => void;
+  onLayout: (size: { rows: number; cols: number }, layoutOptions?: { claim?: boolean }) => void;
 }) {
   const fitFrames = createAnimationFrames();
   const fitTimer = createTimeouts();
@@ -291,8 +291,11 @@ export function createTerminalFitController(options: {
   let needsFitOnReveal = false;
   let fitPending = false;
   let immediateFitQueued = false;
+  let pendingClaim = false;
 
   const runFit = () => {
+    const claim = pendingClaim;
+    pendingClaim = false;
     fitPending = false;
     immediateFitQueued = false;
     const created = untrack(options.getRenderer);
@@ -301,11 +304,19 @@ export function createTerminalFitController(options: {
     const width = host.clientWidth;
     const height = host.clientHeight;
     if (width === 0 || height === 0) return;
-    if (width === lastWidth && height === lastHeight) return;
+    if (width === lastWidth && height === lastHeight) {
+      if (claim) {
+        options.onLayout({ rows: created.term.rows, cols: created.term.cols }, { claim: true });
+      }
+      return;
+    }
     lastWidth = width;
     lastHeight = height;
     created.fit.fit();
-    options.onLayout({ rows: created.term.rows, cols: created.term.cols });
+    options.onLayout(
+      { rows: created.term.rows, cols: created.term.cols },
+      claim ? { claim: true } : undefined,
+    );
   };
 
   const scheduleImmediate = () => {
@@ -362,11 +373,40 @@ export function createTerminalFitController(options: {
       if (untrack(options.isActive)) scheduleImmediate();
       else needsFitOnReveal = true;
     },
-    onReveal: () => {
+    onReveal: (revealOptions?: { reclaim?: boolean }): boolean => {
+      const reclaim = Boolean(revealOptions?.reclaim);
       if (needsFitOnReveal || lastWidth === 0 || lastHeight === 0) {
         needsFitOnReveal = false;
+        if (reclaim) pendingClaim = true;
         if (!untrack(options.isRailGliding)) scheduleImmediate();
+        return true;
       }
+      if (pendingClaim && !untrack(options.isRailGliding)) {
+        scheduleImmediate();
+        return true;
+      }
+      return false;
+    },
+    syncBeforeClaim: (): boolean => {
+      const created = untrack(options.getRenderer);
+      const host = options.getHost();
+      if (!created || !host || !untrack(options.isActive) || untrack(options.isRailGliding)) {
+        return false;
+      }
+      const width = host.clientWidth;
+      const height = host.clientHeight;
+      if (width === 0 || height === 0) return false;
+      if (width === lastWidth && height === lastHeight) return false;
+      fitTimer.cancel();
+      fitFrames.cancel();
+      fitPending = false;
+      immediateFitQueued = false;
+      pendingClaim = false;
+      lastWidth = width;
+      lastHeight = height;
+      created.fit.fit();
+      options.onLayout({ rows: created.term.rows, cols: created.term.cols }, { claim: true });
+      return true;
     },
     onHide: () => {
       fitTimer.cancel();
@@ -382,6 +422,7 @@ export function createTerminalFitController(options: {
       fitFrames.cancel();
       fitPending = false;
       immediateFitQueued = false;
+      pendingClaim = false;
     },
   };
 }

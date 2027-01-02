@@ -1,6 +1,12 @@
+import { createRoot, createSignal, flush as flushSync } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
-import { createTerminalShadow, watchQueryReplies } from "./terminalRenderer";
+import {
+  bindTerminalOptions,
+  createTerminalShadow,
+  watchQueryReplies,
+  type TerminalRenderer,
+} from "./terminalRenderer";
 import { must } from "../../test/assert";
 
 afterEach(() => {
@@ -67,5 +73,58 @@ describe("watchQueryReplies", () => {
       ["a", false],
     ]);
     term.dispose();
+  });
+
+  it("keeps real xterm query replies active while hidden and disables stdin only when the stream is not ready", async () => {
+    const term = new Terminal({ allowProposedApi: true });
+    const isQueryReply = watchQueryReplies(term);
+    const sent: Array<[data: string, isReply: boolean]> = [];
+    term.onData((data) => sent.push([data, isQueryReply()]));
+    const write = (data: string) => new Promise<void>((resolve) => term.write(data, resolve));
+
+    const [active, setActive] = createSignal(true);
+    const [streamReady, setStreamReady] = createSignal(true);
+    const renderer = {
+      term,
+      fit: { fit() {} },
+      isQueryReply,
+      dispose() {},
+    } as unknown as TerminalRenderer;
+
+    const dispose = createRoot((stop) => {
+      bindTerminalOptions({
+        renderer: () => renderer,
+        hintEl: () => undefined,
+        label: () => "dev",
+        escapeCloses: () => false,
+        acceptsStreamData: streamReady,
+        active,
+      });
+      return stop;
+    });
+    try {
+      flushSync();
+      setActive(false);
+      flushSync();
+
+      expect(term.options.disableStdin).toBe(false);
+      expect(term.options.cursorBlink).toBe(false);
+
+      await write("\x1b[c\x1b[6n");
+      term.input("typed-while-hidden");
+
+      expect(sent).toEqual([
+        ["\x1b[?1;2c", true],
+        ["\x1b[1;1R", true],
+        ["typed-while-hidden", false],
+      ]);
+
+      setStreamReady(false);
+      flushSync();
+      expect(term.options.disableStdin).toBe(true);
+    } finally {
+      dispose();
+      term.dispose();
+    }
   });
 });

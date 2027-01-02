@@ -17,12 +17,14 @@ import { stubFrames } from "../../test/domStubs";
 const fitMock = vi.fn();
 const layoutMock = vi.fn();
 const focusMock = vi.fn();
+const ownershipFocusMock = vi.fn();
 const attachMock = vi.fn();
 const paletteMock = vi.fn();
 const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
 let typeData: (data: string) => void;
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 let lastTextarea: HTMLTextAreaElement | null = null;
+let lastTerm: { rows: number; cols: number } | null = null;
 let lastTermOptions: { disableStdin: boolean; cursorBlink?: boolean } | null = null;
 let queryReplyMode = false;
 let mountHostSize: { w: number; h: number } | null = null;
@@ -56,26 +58,31 @@ vi.mock(import("../../lib/terminals/terminalRenderer"), async (original) => ({
     lastTextarea = textarea;
     const options = { disableStdin: false, cursorBlink: true };
     lastTermOptions = options;
-    return {
-      term: {
-        rows: 24,
-        cols: 80,
-        options,
-        modes: { applicationCursorKeysMode: false },
-        textarea,
-        attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean) {
-          keyHandler = fn;
-        },
-        onData(fn: (data: string) => void) {
-          typeData = fn;
-        },
-        write(_data: string, cb?: () => void) {
-          cb?.();
-        },
-        focus: focusMock,
-        input() {},
-        paste() {},
+    const term = {
+      rows: 24,
+      cols: 80,
+      options,
+      modes: { applicationCursorKeysMode: false },
+      textarea,
+      attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean) {
+        keyHandler = fn;
       },
+      onData(fn: (data: string) => void) {
+        typeData = fn;
+      },
+      write(_data: string, cb?: () => void) {
+        cb?.();
+      },
+      focus() {
+        focusMock();
+        textarea.dispatchEvent(new FocusEvent("focus"));
+      },
+      input() {},
+      paste() {},
+    };
+    lastTerm = term;
+    return {
+      term,
       isQueryReply: () => queryReplyMode,
       fit: {
         fit: fitMock,
@@ -95,7 +102,7 @@ vi.mock("../../lib/terminals/terminalProtocol", async (importOriginal) => {
     createTerminalOwnership: () => ({
       attach: attachMock,
       input() {},
-      focus() {},
+      focus: ownershipFocusMock,
       palette: paletteMock,
       layout: layoutMock,
     }),
@@ -136,10 +143,12 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     fitMock.mockClear();
     layoutMock.mockClear();
     focusMock.mockClear();
+    ownershipFocusMock.mockClear();
     attachMock.mockClear();
     paletteMock.mockClear();
     keyHandler = null;
     lastTextarea = null;
+    lastTerm = null;
     lastTermOptions = null;
     queryReplyMode = false;
     mountHostSize = null;
@@ -672,7 +681,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       expect(slot.hasAttribute("inert")).toBe(true);
       expect(xtermHost.hasAttribute("data-shadow-focus")).toBe(false);
       expect(xtermHost.hasAttribute("data-terminal-keys")).toBe(false);
-      expect(lastTermOptions?.disableStdin).toBe(true);
+      expect(lastTermOptions?.disableStdin).toBe(false);
       expect(lastTermOptions?.cursorBlink).toBe(false);
 
       expect(keyHandler!(new KeyboardEvent("keydown", { key: "F6", cancelable: true }))).toBe(
@@ -704,6 +713,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       const countBeforeHiddenExit = published.length;
       setMockStatus({ kind: "exited" });
       flushSync();
+      expect(lastTermOptions?.disableStdin).toBe(true);
       expect(published.length).toBe(countBeforeHiddenExit);
 
       focusMock.mockClear();
@@ -730,5 +740,141 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     } finally {
       unbindSurface();
     }
+  });
+
+  it("keeps local pooled reveals silent after a >5s dwell and folds post-fit resizes without a stale pre-fit claim", async () => {
+    vi.useFakeTimers();
+    frames = stubFrames();
+    try {
+      const { default: TerminalCanvas } = await (
+        await import("./TerminalCanvas")
+      ).loadTerminalCanvas();
+      const fakeClient = { sendTerminalInput: vi.fn() } as unknown as RenDaemonClient;
+      const [active, setActive] = createSignal(true);
+      const onFocusChange = vi.fn();
+      mountHostSize = { w: 700, h: 400 };
+
+      dispose = render(
+        () => (
+          <TerminalCanvas
+            open
+            active={active()}
+            client={fakeClient}
+            terminalId="t1"
+            label="dev"
+            keybar={false}
+            autofocus
+            onFocusChange={onFocusChange}
+          />
+        ),
+        host,
+      );
+
+      frames.flush();
+      expect(ownershipFocusMock).toHaveBeenCalledTimes(1);
+      ownershipFocusMock.mockClear();
+      layoutMock.mockClear();
+      fitMock.mockClear();
+      focusMock.mockClear();
+      onFocusChange.mockClear();
+
+      setActive(false);
+      flushSync();
+      vi.advanceTimersByTime(10_000);
+
+      setActive(true);
+      flushSync();
+      frames.flush();
+      expect(focusMock).toHaveBeenCalledTimes(1);
+      expect(onFocusChange).toHaveBeenCalledWith(true);
+      expect(ownershipFocusMock).not.toHaveBeenCalled();
+      expect(layoutMock).not.toHaveBeenCalled();
+      expect(fitMock).not.toHaveBeenCalled();
+
+      setActive(false);
+      flushSync();
+      size = { w: 500, h: 400 };
+      fitMock.mockImplementationOnce(() => {
+        if (lastTerm) lastTerm.cols = 62;
+      });
+      observers[0]?.callback([], {} as ResizeObserver);
+      vi.advanceTimersByTime(10_000);
+
+      setActive(true);
+      flushSync();
+      expect(ownershipFocusMock).not.toHaveBeenCalled();
+      expect(layoutMock).not.toHaveBeenCalled();
+
+      frames.flush();
+      expect(fitMock).toHaveBeenCalledTimes(1);
+      expect(ownershipFocusMock).not.toHaveBeenCalled();
+      expect(layoutMock).toHaveBeenCalledExactlyOnceWith({ rows: 24, cols: 62 }, undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reclaims immediately on genuine viewer refocus or post-blur reveal using the current fitted size", async () => {
+    const { default: TerminalCanvas } = await (
+      await import("./TerminalCanvas")
+    ).loadTerminalCanvas();
+    const fakeClient = { sendTerminalInput: vi.fn() } as unknown as RenDaemonClient;
+    const [active, setActive] = createSignal(true);
+    mountHostSize = { w: 700, h: 400 };
+
+    dispose = render(
+      () => (
+        <TerminalCanvas
+          open
+          active={active()}
+          client={fakeClient}
+          terminalId="t1"
+          label="dev"
+          keybar={false}
+          autofocus
+        />
+      ),
+      host,
+    );
+
+    frames.flush();
+    ownershipFocusMock.mockClear();
+    layoutMock.mockClear();
+    fitMock.mockClear();
+
+    window.dispatchEvent(new Event("blur"));
+    lastTextarea?.dispatchEvent(new FocusEvent("blur"));
+    lastTextarea?.dispatchEvent(new FocusEvent("focus"));
+    expect(ownershipFocusMock).toHaveBeenCalledTimes(1);
+
+    ownershipFocusMock.mockClear();
+    setActive(false);
+    flushSync();
+    window.dispatchEvent(new Event("blur"));
+    setActive(true);
+    flushSync();
+    expect(ownershipFocusMock).toHaveBeenCalledTimes(1);
+
+    ownershipFocusMock.mockClear();
+    layoutMock.mockClear();
+    fitMock.mockClear();
+    setActive(false);
+    flushSync();
+    window.dispatchEvent(new Event("blur"));
+    size = { w: 500, h: 400 };
+    fitMock.mockImplementationOnce(() => {
+      if (lastTerm) lastTerm.cols = 62;
+    });
+    observers[0]?.callback([], {} as ResizeObserver);
+
+    setActive(true);
+    flushSync();
+    expect(ownershipFocusMock).not.toHaveBeenCalled();
+    expect(layoutMock).not.toHaveBeenCalled();
+
+    frames.flush();
+    expect(fitMock).toHaveBeenCalledTimes(1);
+    expect(ownershipFocusMock).not.toHaveBeenCalled();
+    expect(layoutMock).toHaveBeenCalledExactlyOnceWith({ rows: 24, cols: 62 }, { claim: true });
   });
 });

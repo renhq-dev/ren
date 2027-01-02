@@ -226,33 +226,42 @@ describe("terminalProtocol", () => {
     ]);
   });
 
-  it("coalesces rapid focus ownership claims within the reclaim window and reclaims after expiry or reattach", () => {
+  it("reclaims immediately on viewer focus even within the input throttle window and folds post-fit claims into one resize", () => {
     let time = 1000;
-    const sent: unknown[] = [];
-    const own = createTerminalOwnership(
-      (m) => sent.push(m),
+    const sentA: unknown[] = [];
+    const sentB: unknown[] = [];
+    const viewerA = createTerminalOwnership(
+      (m) => sentA.push(m),
+      () => time,
+    );
+    const viewerB = createTerminalOwnership(
+      (m) => sentB.push(m),
       () => time,
     );
 
-    own.attach({ rows: 24, cols: 80 }, { foreground: true });
-    sent.length = 0;
+    viewerA.attach({ rows: 24, cols: 95 }, { foreground: true });
+    viewerA.focus();
+    sentA.length = 0;
 
-    own.focus();
-    expect(sent).toHaveLength(2);
-    sent.length = 0;
+    time += 400;
+    viewerB.attach({ rows: 40, cols: 150 }, { foreground: true });
+    viewerB.focus();
+    expect(sentB.some((m) => (m as { cols?: number }).cols === 150)).toBe(true);
 
-    time += 100;
-    own.focus();
-    expect(sent).toEqual([]);
+    time += 300;
+    viewerA.focus();
+    expect(sentA.splice(0)).toEqual([
+      { type: "resize", rows: 24, cols: 95, intent: "claim" },
+      { type: "palette", defaultColors: ARCTIC_INK_TERMINAL_COLORS, intent: "claim" },
+    ]);
 
-    time += 4900;
-    own.focus();
-    expect(sent).toHaveLength(2);
-    sent.length = 0;
+    viewerA.layout({ rows: 30, cols: 62 }, { claim: true });
+    expect(sentA.splice(0)).toEqual([
+      { type: "resize", rows: 30, cols: 62, intent: "claim" },
+      { type: "palette", defaultColors: ARCTIC_INK_TERMINAL_COLORS, intent: "claim" },
+    ]);
 
-    own.attach({ rows: 24, cols: 80 }, { foreground: true });
-    sent.length = 0;
-    own.focus();
-    expect(sent).toHaveLength(2);
+    viewerA.layout({ rows: 30, cols: 62 });
+    expect(sentA).toEqual([]);
   });
 });

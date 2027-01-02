@@ -201,9 +201,6 @@ export function createTerminalOwnership(
     sendSize("claim");
     sendPalette("claim");
   };
-  const claimIfStale = () => {
-    if (claimedAt === null || now() - claimedAt >= RECLAIM_INTERVAL_MS) claim();
-  };
 
   return {
     attach(next: TerminalSize, { foreground }: { foreground: boolean }) {
@@ -219,15 +216,21 @@ export function createTerminalOwnership(
       sendSize("claim");
       sendPalette("update");
     },
-    layout(next: TerminalSize) {
+    layout(next: TerminalSize, options?: { claim?: boolean }) {
       size = next;
+      if (options?.claim) {
+        claim();
+        return;
+      }
       if (sent?.rows !== next.rows || sent.cols !== next.cols) sendSize("update");
     },
     palette() {
       if (attached) sendPalette("update");
     },
-    focus: claimIfStale,
-    input: claimIfStale,
+    focus: claim,
+    input() {
+      if (claimedAt === null || now() - claimedAt >= RECLAIM_INTERVAL_MS) claim();
+    },
   };
 }
 

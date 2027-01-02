@@ -3,7 +3,7 @@ import { observeSize } from "../../lib/motion/observeSize";
 import { createMemo, createSignal, createUniqueId, onSettled, Show, untrack } from "solid-js";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
-import { bindObserver } from "../../lib/interaction/reactive";
+import { bindEvent, bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -98,6 +98,9 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   };
   const ownership = createTerminalOwnership(send);
   let paletteDirty = false;
+  let needsViewerReclaim = false;
+  let suppressNextFocusClaim = false;
+  let textareaFocused = false;
   const connection = createMemo(() => {
     const host = client();
     return host ? { host, id: terminalId() } : null;
@@ -109,6 +112,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     attempt,
     attach: ({ host, id }, term, onStatus) => {
       paletteDirty = false;
+      needsViewerReclaim = false;
       ownership.attach(
         { rows: term.rows, cols: term.cols },
         { foreground: untrack(active) && document.hasFocus() },
@@ -141,7 +145,8 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   });
   const status = stream.status;
   const isLive = stream.live;
-  const acceptsInput = () => active() && (isLive() || inputQueue() !== null);
+  const streamReady = () => isLive() || inputQueue() !== null;
+  const acceptsInput = () => active() && streamReady();
   bindObserver(status, (current) => {
     if (startup()?.kind !== "attaching" || current.kind === "attaching") return;
     if (isLive()) {
@@ -180,10 +185,16 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     getRenderer: renderer,
     isActive: active,
     isRailGliding: () => Boolean(props.railGliding),
-    onLayout: (size) => ownership.layout(size),
+    onLayout: (size, layoutOptions) => ownership.layout(size, layoutOptions),
   });
 
-  const focusTerminal = (): boolean => {
+  const claimActiveOwnership = () => {
+    needsViewerReclaim = false;
+    paletteDirty = false;
+    if (!fitController.syncBeforeClaim()) ownership.focus();
+  };
+
+  const focusTerminal = (options?: { localReveal?: boolean }): boolean => {
     if (!untrack(active) || !untrack(autofocus)) return true;
     const host = hostEl;
     const term = untrack(renderer)?.term;
@@ -198,7 +209,16 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       host.contains(current) ||
       (origin !== null && current === origin);
     if (!canSteal) return false;
-    term.focus();
+    if (options?.localReveal) {
+      suppressNextFocusClaim = true;
+      try {
+        term.focus();
+      } finally {
+        suppressNextFocusClaim = false;
+      }
+    } else {
+      term.focus();
+    }
     return true;
   };
 
@@ -246,15 +266,18 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
         inputQueue()?.push(data);
         return;
       }
-      ownership.input();
+      if (needsViewerReclaim) claimActiveOwnership();
+      else ownership.input();
       send({ type: "input", data });
     });
     const onTermFocus = () => {
       if (!untrack(active)) return;
-      ownership.focus();
+      textareaFocused = true;
+      if (!suppressNextFocusClaim) claimActiveOwnership();
       onFocusChange()?.(true);
     };
     const onTermBlur = () => {
+      textareaFocused = false;
       if (!untrack(active)) return;
       onFocusChange()?.(false);
     };
@@ -298,21 +321,48 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     };
   });
 
+  bindEvent(
+    () => (typeof window !== "undefined" ? window : null),
+    "blur",
+    () => {
+      needsViewerReclaim = true;
+    },
+  );
+
+  bindEvent(
+    () => (typeof window !== "undefined" ? window : null),
+    "focus",
+    () => {
+      if (!needsViewerReclaim || !untrack(active) || !textareaFocused) return;
+      const host = hostEl;
+      if (!host || document.activeElement !== host) return;
+      claimActiveOwnership();
+    },
+  );
+
   let activatedOnce = false;
   bindObserver(active, () => {
     if (activatedOnce) {
-      if (paletteDirty) {
+      const reclaim = needsViewerReclaim;
+      const fitScheduled = fitController.onReveal({ reclaim });
+      if (fitScheduled && reclaim) {
+        needsViewerReclaim = false;
+        paletteDirty = false;
+      } else if (paletteDirty && !reclaim) {
         paletteDirty = false;
         ownership.palette();
       }
-      fitController.onReveal();
-      if (!focusTerminal()) focusFrames.replace(() => void focusTerminal());
+      const localReveal = !reclaim || fitScheduled;
+      if (!focusTerminal({ localReveal })) {
+        focusFrames.replace(() => void focusTerminal({ localReveal }));
+      }
     }
     activatedOnce = true;
     return () => {
       focusFrames.cancel();
       fitController.onHide();
       keys.disarmCtrl();
+      textareaFocused = false;
       const host = hostEl;
       const term = untrack(renderer)?.term;
       if (host && document.activeElement === host) term?.textarea?.blur();
@@ -326,7 +376,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     hintEl,
     label: () => props.label,
     escapeCloses,
-    acceptsInput,
+    acceptsStreamData: streamReady,
     active,
   });
   const reveal = () => {
