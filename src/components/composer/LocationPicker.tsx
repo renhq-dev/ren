@@ -1,6 +1,6 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createRenderEffect, createSignal, onSettled, Show } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, lazy, onSettled, Show } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -63,9 +63,10 @@ import {
   LocationProjectsColumn,
   LocationSearchField,
 } from "./LocationPickerViews";
-import LocationFormView from "../shared/LocationFormView";
 import styles from "./NewThreadLocationBar.module.css";
 import type { NewThreadLocationBarProps } from "./NewThreadLocationBar";
+
+const LocationFormView = lazy(() => import("../shared/LocationFormView"));
 
 const placeTargetPicker = createAnchoredPlacer({ kind: "main", maxHeight: 344, minRoom: 180 });
 

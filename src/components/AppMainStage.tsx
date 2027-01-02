@@ -21,6 +21,7 @@ import { suppressStageMouseFocus } from "../lib/threads/mainFocus";
 import { parentReturnTarget } from "../lib/threads/returnTarget";
 import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { useShell } from "../lib/shell/shellContext";
+import { areTimelineRowsWarm } from "../lib/shell/timelinePreload";
 import { AppNewThreadStage } from "./AppNewThreadStage";
 import { Composer } from "./composer/Composer";
 import type { WaitingActions } from "./timeline/StatusRow";
@@ -34,6 +35,7 @@ export function AppMainStage() {
   const { core, workspace, searchOpen, searchMotion } = shell;
   const { apiKeys, daemon } = core;
   const { composer, setComposer, timeline, setTimeline } = core.controls;
+  core.controls.setTimelineWarm(areTimelineRowsWarm);
   const outOfQuotaTail = createOutOfQuotaTail({
     threads: daemon.primaryThreads,
     store: apiKeys.antigravity,

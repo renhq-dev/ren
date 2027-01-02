@@ -32,7 +32,6 @@ import { createThreadNavigation, type ThreadNavigation } from "../threads/thread
 import { createThreadAttention } from "../threads/threadAttention";
 import { createLocationGitStore } from "../git/locationGitStore";
 import { createThreadActionHandlers } from "../threads/threadActionHandlers";
-import { areTimelineRowsWarm } from "./timelinePreload";
 import type { CoreRuntime } from "./coreRuntime";
 import type { ShellLayout } from "./shellLayout";
 
@@ -266,7 +265,7 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
       turnActive: () => isTurnActive(selectedThread()?.status),
       settled: rightSidebarState.settled,
       isCachedReady: (threadId, page) =>
-        areTimelineRowsWarm(cachedPage(page).visible, threadId, {
+        controls.isTimelineWarm(cachedPage(page).visible, threadId, {
           swarmPending: swarms.pending,
           workflowPending: workflows.pending,
           prWatchPending: (hostId) => prWatch().pending(hostId),

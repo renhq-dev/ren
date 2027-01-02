@@ -74,10 +74,6 @@ export type {
 
 const SettingsBody = lazy(() => import("./SettingsNav"));
 
-export function preloadSettings() {
-  void SettingsBody.preload().catch(() => {});
-}
-
 type ActiveSettingsPage =
   | { readonly hostKey: null; readonly page: AppSettingsPage }
   | { readonly hostKey: string; readonly page: HostSettingsPage };

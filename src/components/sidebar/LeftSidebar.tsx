@@ -17,7 +17,6 @@ import {
 import { SidebarUpdateCard } from "./SidebarUpdateCard";
 import { ThreadList } from "./ThreadList";
 import { UsageMenu } from "./UsageMenu";
-import { preloadSettings } from "../settings/SettingsDialog";
 import {
   LeftSidebarToggleButton,
   NewThreadButton,
@@ -29,6 +28,10 @@ import { StatusDot } from "../ui/StatusDot";
 import styles from "../../App.module.css";
 
 const BRAND_NAME = "ren";
+
+function preloadSettings() {
+  void import("../settings/SettingsNav").catch(() => {});
+}
 
 export function LeftSidebar() {
   const shell = useShell();

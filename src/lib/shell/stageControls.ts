@@ -2,7 +2,15 @@ import { createSignal, type Accessor } from "solid-js";
 import type { SentMessage } from "../composer/draftStore";
 import type { ReadSentPrompts } from "../composer/promptRecall";
 import type { LatestReply } from "../settings/promptPredictions";
+import type { TimelineItem } from "../timeline/timeline";
+import type { TimelinePluginGate } from "./timelinePreload";
 import { t } from "../i18n/runtime";
+
+export type TimelineWarmCheck = (
+  items: readonly TimelineItem[],
+  threadKey: string | null,
+  plugins?: TimelinePluginGate,
+) => boolean;
 
 export interface ComposerHandle {
   toggleDictation: () => void;
@@ -32,6 +40,7 @@ export function createStageControls() {
   const [draftMounted, setDraftMounted] = createSignal(false);
   const [readyTimelineThreadId, onReadyTimelineChange] = createSignal<string | null>(null);
   let exitCanvas: (() => void) | null = null;
+  let timelineWarm: TimelineWarmCheck | null = null;
 
   return {
     composer,
@@ -41,6 +50,14 @@ export function createStageControls() {
     draftMounted,
     readyTimelineThreadId,
     onReadyTimelineChange,
+    setTimelineWarm: (check: TimelineWarmCheck) => {
+      timelineWarm = check;
+    },
+    isTimelineWarm: (
+      items: readonly TimelineItem[],
+      threadKey: string | null,
+      plugins?: TimelinePluginGate,
+    ) => (timelineWarm ? timelineWarm(items, threadKey, plugins) : false),
     mountDraft: () => {
       setDraftMounted(true);
       return () => setDraftMounted(false);
