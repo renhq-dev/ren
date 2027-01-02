@@ -556,5 +556,22 @@
       "many": "{count} en espera",
       "other": "{count} en espera"
     }
+  },
+  "timeline.turnDiff.close": "Cerrar cambios del turno",
+  "timeline.turnDiff.editStep": "Edición {current} de {total}",
+  "timeline.turnDiff.fullWrite": "Escritura completa del archivo",
+  "timeline.turnDiff.noChanges": "No hay un diff registrado para este archivo",
+  "timeline.turnDiff.openFile": "Archivo",
+  "timeline.turnDiff.openGit": "Abrir Git",
+  "timeline.turnDiff.title": "Cambios del turno",
+  "timeline.turnDiff.truncatedNote": "El resto del diff se truncó en el historial.",
+  "timeline.turnDiff.truncatedTag": "Truncado",
+  "timeline.turnDiff.writeStep": "Escritura {current} de {total}",
+  "timeline.turnDiff.omittedFiles": {
+    "plural": {
+      "one": "{count} archivo más omitido en el historial",
+      "other": "{count} archivos más omitidos en el historial",
+      "many": "{count} archivos más omitidos en el historial"
+    }
   }
 }

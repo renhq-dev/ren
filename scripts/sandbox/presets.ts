@@ -422,14 +422,6 @@ export function buildPresetHostPlans(
           user(
             "Profile the token stream coalescer on feat/stream-cache and bring p99 frame commit inside the 120 Hz budget.",
           ),
-          tool("d-c1", "Read", { type: "read", filePath: "src/stream/coalescer.ts" }),
-          tool("d-c2", "Edit", { type: "write", filePath: "src/stream/coalescer.ts" }),
-          tool("d-c3", "Bash", {
-            type: "shell",
-            command: "pnpm vitest run src/stream/coalescer.test.ts",
-            exitCode: 0,
-            output: "2 passed (2)",
-          }),
           {
             type: "tool_call",
             callId: "d-c4",
@@ -439,6 +431,33 @@ export function buildPresetHostPlans(
             error: null,
             agentMessage: { event: "message", sender: { id: tSub1 }, text: "Checks passed." },
           },
+          tool("d-c1", "Read", { type: "read", filePath: "src/stream/coalescer.ts" }),
+          tool("d-c2", "Edit", {
+            type: "edit",
+            filePath: "src/stream/coalescer.ts",
+            oldString:
+              'export function flushChunks(chunks: string[]) {\n  return [...chunks].join("");\n}',
+            newString:
+              'export function flushChunks(buckets: Map<string, string[]>, id: string) {\n  const list = buckets.get(id);\n  buckets.delete(id);\n  return list ? list.join("") : "";\n}',
+          }),
+          tool("d-c2b", "Edit", {
+            type: "edit",
+            filePath: "src/stream/coalescer.ts",
+            oldString: "const FRAME_BUDGET_MS = 16;",
+            newString: "const FRAME_BUDGET_MS = 8;",
+          }),
+          tool("d-c2c", "Write", {
+            type: "write",
+            filePath: "src/cache/lru.ts",
+            content:
+              "export interface CacheStats {\n  hits: number;\n  misses: number;\n}\n\nexport function hitRate(stats: CacheStats): number {\n  const total = stats.hits + stats.misses;\n  return total === 0 ? 0 : stats.hits / total;\n}\n",
+          }),
+          tool("d-c3", "Bash", {
+            type: "shell",
+            command: "pnpm vitest run src/stream/coalescer.test.ts",
+            exitCode: 0,
+            output: "2 passed (2)",
+          }),
           say(
             [
               "Replaced the per-token array copy in `StreamCoalescer` with per-message chunk buckets flushed once per frame:",

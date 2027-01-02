@@ -656,16 +656,31 @@ describe("labels, headers, and time formatting", () => {
       ]);
       const { replies } = turnDiffs(blocks, "/repo");
       expect([...replies.keys()]).toEqual(["done", "written"]);
-      expect(replies.get("done")).toEqual({
+      const done = replies.get("done")!;
+      expect({
+        key: done.key,
+        added: done.added,
+        removed: done.removed,
+        files: done.files.map(({ path, absolutePath, added, removed, items }) => ({
+          path,
+          absolutePath,
+          added,
+          removed,
+          itemCount: items.length,
+        })),
+      }).toEqual({
+        key: "done",
         added: 6,
         removed: 3,
         files: [
-          { path: "src/a.ts", added: 4, removed: 2 },
-          { path: "new.ts", added: 2, removed: 0 },
-          { path: "gone.ts", added: 0, removed: 1 },
+          { path: "src/a.ts", absolutePath: "/repo/src/a.ts", added: 4, removed: 2, itemCount: 2 },
+          { path: "new.ts", absolutePath: "/repo/new.ts", added: 2, removed: 0, itemCount: 1 },
+          { path: "gone.ts", absolutePath: "/repo/gone.ts", added: 0, removed: 1, itemCount: 1 },
         ],
       });
-      expect(replies.get("written")?.files).toEqual([{ path: "empty.txt", added: 0, removed: 0 }]);
+      expect(
+        replies.get("written")?.files.map(({ path, added, removed }) => ({ path, added, removed })),
+      ).toEqual([{ path: "empty.txt", added: 0, removed: 0 }]);
     });
 
     it("names a single edited file with its diff counts", () => {

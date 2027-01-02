@@ -19,6 +19,7 @@ import {
 import type { SkillCache } from "../../lib/composer/skills";
 import { PromptCard } from "../composer/PromptCard";
 import { Timeline, type TimelineHandle } from "../timeline/Timeline";
+import type { ReviewTurn } from "../timeline/TurnDiffStrip";
 import { ReadingTranscript } from "../ui/ReadingDialog";
 import { BusyLabel, LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { ErrorBanner } from "../ui/Notice";
@@ -57,6 +58,7 @@ export interface ThreadPeekViewProps {
   restoring: boolean;
   restoreError: string | null;
   onRestore: (thread: Thread) => Promise<void>;
+  onReview?: ReviewTurn | undefined;
   onOfflinePaneChange?: ((open: boolean) => void) | undefined;
 }
 
@@ -182,6 +184,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
                     onTurnStatusChange={(status) =>
                       props.onTurnStatusChange(props.threadId, status)
                     }
+                    onReview={props.onReview}
                     isMobile={props.isMobile}
                     refresh={null}
                     historyDiverged={false}

@@ -520,5 +520,20 @@
     "plural": {
       "other": "{count} 个等待中"
     }
+  },
+  "timeline.turnDiff.close": "关闭本轮更改",
+  "timeline.turnDiff.editStep": "第 {current} / {total} 次编辑",
+  "timeline.turnDiff.fullWrite": "完整文件写入",
+  "timeline.turnDiff.noChanges": "此文件没有已记录的差异",
+  "timeline.turnDiff.openFile": "文件",
+  "timeline.turnDiff.openGit": "打开 Git",
+  "timeline.turnDiff.title": "本轮更改",
+  "timeline.turnDiff.truncatedNote": "其余差异已在时间线历史记录中被截断。",
+  "timeline.turnDiff.truncatedTag": "已截断",
+  "timeline.turnDiff.writeStep": "第 {current} / {total} 次写入",
+  "timeline.turnDiff.omittedFiles": {
+    "plural": {
+      "other": "时间线中还省略了 {count} 个文件"
+    }
   }
 }

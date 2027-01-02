@@ -520,5 +520,20 @@
     "plural": {
       "other": "{count} 件待機中"
     }
+  },
+  "timeline.turnDiff.close": "ターンの変更を閉じる",
+  "timeline.turnDiff.editStep": "編集 {current} / {total}",
+  "timeline.turnDiff.fullWrite": "ファイル全体の書き込み",
+  "timeline.turnDiff.noChanges": "このファイルの記録済み差分はありません",
+  "timeline.turnDiff.openFile": "ファイル",
+  "timeline.turnDiff.openGit": "Git を開く",
+  "timeline.turnDiff.title": "ターンの変更",
+  "timeline.turnDiff.truncatedNote": "残りの差分はタイムライン履歴で省略されました。",
+  "timeline.turnDiff.truncatedTag": "省略",
+  "timeline.turnDiff.writeStep": "書き込み {current} / {total}",
+  "timeline.turnDiff.omittedFiles": {
+    "plural": {
+      "other": "他 {count} 件のファイルが履歴で省略されました"
+    }
   }
 }

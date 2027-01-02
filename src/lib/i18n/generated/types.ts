@@ -2526,6 +2526,17 @@ export interface PlainMessageArgs {
   "timeline.tool.verb.watch.running": never;
   "timeline.tool.verb.write.done": never;
   "timeline.tool.verb.write.running": never;
+  "timeline.turnDiff.close": never;
+  "timeline.turnDiff.editStep": { readonly current: number; readonly total: number };
+  "timeline.turnDiff.fullWrite": never;
+  "timeline.turnDiff.noChanges": never;
+  "timeline.turnDiff.omittedFiles": { readonly count: number };
+  "timeline.turnDiff.openFile": never;
+  "timeline.turnDiff.openGit": never;
+  "timeline.turnDiff.title": never;
+  "timeline.turnDiff.truncatedNote": never;
+  "timeline.turnDiff.truncatedTag": never;
+  "timeline.turnDiff.writeStep": { readonly current: number; readonly total: number };
   "timeline.visual.close": never;
   "timeline.visual.interactivePrototype": never;
   "timeline.visual.loadErrorDetail": never;

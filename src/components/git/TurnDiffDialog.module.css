@@ -1,0 +1,69 @@
+.railHeaderEnd {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.omittedNote {
+  flex-shrink: 0;
+  padding: var(--space-1) calc(var(--space-2) + var(--pad-row-x)) var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.openGitRow {
+  justify-content: space-between;
+  color: var(--text-muted);
+}
+
+.openGitRow > svg {
+  color: var(--text-muted);
+}
+
+.openGitMobile {
+  flex-shrink: 0;
+  padding: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+  padding-bottom: calc(var(--space-2) + var(--sheet-safe-bottom, 0px));
+}
+
+.openFileBtn {
+  gap: var(--space-1);
+  color: var(--text-secondary);
+}
+
+.headEnd {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.sectionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--diff-meta-h, 24px);
+  margin-inline-start: calc(-1 * var(--gap-inline));
+  padding: var(--space-1) var(--pad-compact-x) var(--space-1)
+    calc(var(--pad-compact-x) + var(--gap-inline));
+  background: var(--code-card-header-bg);
+  border-block: 1px solid var(--border-subtle);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.sectionBar:first-child {
+  margin-top: calc(-1 * var(--space-2));
+  border-top: 0;
+}

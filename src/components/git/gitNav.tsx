@@ -69,6 +69,7 @@ function ViewOption(props: {
 
 function DiffViewPicker(props: {
   multiple: boolean;
+  showWhitespace: boolean;
   onToggleWhitespace: () => void;
   onSelectLayout: (mode: DiffLayoutMode) => void;
   onSelectOrder: (mode: DiffOrderMode) => void;
@@ -110,20 +111,25 @@ function DiffViewPicker(props: {
             )}
           </For>
         </div>
-        <div class={rows.divider} role="separator" />
+        <Show when={props.showWhitespace}>
+          <div class={rows.divider} role="separator" />
+        </Show>
       </Show>
-      <ViewOption
-        checkbox
-        label={t("git.viewMenu.hideWhitespace")}
-        selected={ignoreWhitespace()}
-        onPick={props.onToggleWhitespace}
-      />
+      <Show when={props.showWhitespace}>
+        <ViewOption
+          checkbox
+          label={t("git.viewMenu.hideWhitespace")}
+          selected={ignoreWhitespace()}
+          onPick={props.onToggleWhitespace}
+        />
+      </Show>
     </>
   );
 }
 
 export function DiffViewButton(props: {
   multiple?: boolean;
+  showWhitespace?: boolean;
   variant: "section" | "header";
   class?: string | undefined;
   resetKey?: unknown;
@@ -152,8 +158,9 @@ export function DiffViewButton(props: {
 
   const isSection = createMemo(() => props.variant === "section");
   const multiple = createMemo(() => props.multiple === true);
+  const showWhitespace = createMemo(() => props.showWhitespace !== false);
   const detail = createMemo(() => {
-    const hidden = ignoreWhitespace();
+    const hidden = showWhitespace() && ignoreWhitespace();
     if (!multiple())
       return hidden ? t("git.viewMenu.whitespaceHidden") : t("git.viewMenu.whitespaceShown");
     return t(hidden ? "git.viewMenu.summaryHidden" : "git.viewMenu.summary", {
@@ -285,6 +292,7 @@ export function DiffViewButton(props: {
         {() => (
           <DiffViewPicker
             multiple={multiple()}
+            showWhitespace={showWhitespace()}
             onSelectLayout={(mode) => {
               closePicker();
               setDiffLayoutMode(mode);

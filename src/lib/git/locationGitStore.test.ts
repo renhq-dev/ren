@@ -654,29 +654,6 @@ describe("locationGitStore & detailsView contract", () => {
     },
   );
 
-  it("routes a turn file to the connected peer and finds it in late branch changes", () => {
-    clearLocationDiffCache();
-    const { git, open, setPeerOpen, diffs } = createRoot((d) => {
-      dispose = d;
-      return setupGit({ baseBranch: MAIN });
-    });
-    open("srv_gpu:a", "/repo", "feature");
-    const trigger = {} as HTMLElement;
-    git.reviewChanges("branch.ts", trigger, true);
-    flushSync();
-    expect(git.changesView()).toBeNull();
-    setPeerOpen(true);
-    flushSync();
-    git.reviewChanges("branch.ts", trigger, true);
-    flushSync();
-    expect(git.locationDiff.source().hostId).toBe("srv_gpu");
-    for (const diff of diffs) diff.settle([file(diff.ref === MAIN ? "branch.ts" : "other.ts")]);
-    flushSync();
-    expect(git.changesView()).toMatchObject({ path: "branch.ts", tab: "changes" });
-    expect(git.locationDiff.mode()).toBe("branch");
-    expect(git.changesReturnFocus()).toBe(trigger);
-  });
-
   it("tracks zero-motion Git opens from keyboard and preserves pointer motion on pointer opens", () => {
     clearLocationDiffCache();
     const { git } = createRoot((d) => {

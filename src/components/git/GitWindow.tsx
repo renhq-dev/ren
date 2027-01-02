@@ -63,7 +63,6 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
   bindObserver(
     () =>
       props.view.tab === "changes" &&
-      !props.view.fromTurn &&
       Boolean(props.view.path) &&
       !props.diff.loading() &&
       props.diff.settled() &&

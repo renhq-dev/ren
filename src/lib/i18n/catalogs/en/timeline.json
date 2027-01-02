@@ -1099,5 +1099,48 @@
       "other": "{count} waiting"
     },
     "description": "Number of waiting swarm peers"
+  },
+  "timeline.turnDiff.close": "Close turn changes",
+  "timeline.turnDiff.editStep": {
+    "message": "Edit {current} of {total}",
+    "description": "Sub-header label for one edit step when a file was edited multiple times in a turn",
+    "placeholders": {
+      "current": {
+        "type": "number",
+        "description": "1-based index of the edit"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of edits to this file in the turn"
+      }
+    }
+  },
+  "timeline.turnDiff.fullWrite": "Full file write",
+  "timeline.turnDiff.noChanges": "No recorded diff for this file",
+  "timeline.turnDiff.openFile": "File",
+  "timeline.turnDiff.openGit": "Open Git",
+  "timeline.turnDiff.title": "Turn changes",
+  "timeline.turnDiff.truncatedNote": "Remaining diff was truncated in timeline history.",
+  "timeline.turnDiff.truncatedTag": "Truncated",
+  "timeline.turnDiff.writeStep": {
+    "message": "Write {current} of {total}",
+    "description": "Sub-header label for one file write step when a file was touched multiple times in a turn",
+    "placeholders": {
+      "current": {
+        "type": "number",
+        "description": "1-based index of the step"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of edits to this file in the turn"
+      }
+    }
+  },
+  "timeline.turnDiff.omittedFiles": {
+    "plural": {
+      "one": "{count} more file omitted in timeline",
+      "other": "{count} more files omitted in timeline"
+    },
+    "description": "Muted footer note in Turn changes when a large multi-file patch omitted additional files"
   }
 }

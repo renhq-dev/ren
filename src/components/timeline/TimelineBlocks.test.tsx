@@ -69,94 +69,100 @@ describe("TimelineBlocks", () => {
     expect(unavailable!.dataset.tooltip).toBeUndefined();
   });
 
-  it.each([true, false])("keeps turn review and preview on the owning host (Git %s)", (git) => {
-    const review = vi.fn();
-    const preview = vi.fn();
-    const [connected, setConnected] = createSignal(true);
-    const [held, setHeld] = createSignal(true);
-    const blocks = groupTimelineBlocks([
-      makeToolItem("e", {
-        name: "Edit",
-        detail: { type: "edit", filePath: "/repo/src/a.ts", oldString: "old", newString: "new" },
-      }),
-      makeToolItem("t", { name: "Bash", detail: { type: "shell", command: "pnpm test" } }),
-      toTimelineItem({ type: "assistant_message", text: "Done" }, "reply"),
-    ]);
-    const click = createContentClickHandler({
-      stageHostId: () => null,
-      openFilePreview: preview,
-      openMediaViewer: vi.fn(),
-    });
-    dispose = render(
-      () => (
-        <div onClick={click}>
-          <TimelineBlocks
-            {...baseProps}
-            blocks={blocks}
-            cwd="/repo"
-            renderedId="gpu:t"
-            clientThreadId="gpu:t"
-            footerHeldKey={held() ? "reply" : null}
-            connected={connected()}
-            onReview={git ? review : undefined}
-          />
-        </div>
-      ),
-      document.body,
-    );
-    const group = document.querySelector("[data-steps-group]")!;
-    expect(group.textContent).toContain("+1");
-    setHeld(false);
-    flushSync();
-    expect(group.textContent).not.toContain("+1");
-    expect(group.textContent).toContain("tests");
-    const summary = document.querySelector<HTMLButtonElement>(
-      '[data-host-id="gpu"] [aria-expanded]',
-    )!;
-    expect(summary.textContent).toContain("+1");
-    const repeat = new KeyboardEvent("keydown", {
-      key: "Enter",
-      repeat: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    summary.dispatchEvent(repeat);
-    expect(repeat.defaultPrevented).toBe(true);
-    const headerAction = summary.nextElementSibling as HTMLButtonElement | null;
-    expect(Boolean(headerAction)).toBe(git);
-    headerAction?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-    summary.click();
-    flushSync();
-    expect(summary.getAttribute("aria-expanded")).toBe("true");
-    const row = document.querySelector<HTMLButtonElement>('button[data-file-kind="code"]')!;
-    expect(row.dataset.tooltipOverflow).toBe("true");
-    row.click();
-    flushSync();
-    expect(review.mock.calls).toEqual(
-      git
-        ? [
-            [null, headerAction, false],
-            ["src/a.ts", row, true],
-          ]
-        : [],
-    );
-    expect(preview.mock.calls.map(([target]) => target)).toMatchObject(
-      git ? [] : [{ path: "/repo/src/a.ts", origin: { kind: "remote", hostId: "gpu" } }],
-    );
-    setConnected(false);
-    flushSync();
-    expect(row.dataset.tooltipOverflow).toBeUndefined();
-    expect(row.dataset.tooltip).toBe(row.getAttribute("aria-description"));
-    row.focus();
-    expect(document.activeElement).toBe(row);
-    headerAction?.click();
-    row.click();
-    expect(review).toHaveBeenCalledTimes(git ? 2 : 0);
-    expect(preview).toHaveBeenCalledTimes(git ? 0 : 1);
-    summary.click();
-    flushSync();
-    expect(summary.getAttribute("aria-expanded")).toBe("false");
-  });
+  it.each([true, false])(
+    "routes TurnDiffStrip Review and file rows to recorded turn review even offline (review %s)",
+    (withReview) => {
+      const review = vi.fn();
+      const preview = vi.fn();
+      const [connected, setConnected] = createSignal(true);
+      const [held, setHeld] = createSignal(true);
+      const blocks = groupTimelineBlocks([
+        makeToolItem("e", {
+          name: "Edit",
+          detail: { type: "edit", filePath: "/repo/src/a.ts", oldString: "old", newString: "new" },
+        }),
+        makeToolItem("t", { name: "Bash", detail: { type: "shell", command: "pnpm test" } }),
+        toTimelineItem({ type: "assistant_message", text: "Done" }, "reply"),
+      ]);
+      const click = createContentClickHandler({
+        stageHostId: () => null,
+        openFilePreview: preview,
+        openMediaViewer: vi.fn(),
+      });
+      dispose = render(
+        () => (
+          <div onClick={click}>
+            <TimelineBlocks
+              {...baseProps}
+              blocks={blocks}
+              cwd="/repo"
+              renderedId="gpu:t"
+              clientThreadId="gpu:t"
+              footerHeldKey={held() ? "reply" : null}
+              connected={connected()}
+              onReview={withReview ? review : undefined}
+            />
+          </div>
+        ),
+        document.body,
+      );
+      const group = document.querySelector("[data-steps-group]")!;
+      expect(group.textContent).toContain("+1");
+      setHeld(false);
+      flushSync();
+      expect(group.textContent).not.toContain("+1");
+      expect(group.textContent).toContain("tests");
+      const summary = document.querySelector<HTMLButtonElement>(
+        '[data-host-id="gpu"] [aria-expanded]',
+      )!;
+      expect(summary.textContent).toContain("+1");
+      const repeat = new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      summary.dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).toBe(true);
+      const headerAction = summary.nextElementSibling as HTMLButtonElement | null;
+      expect(Boolean(headerAction)).toBe(withReview);
+      headerAction?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      summary.click();
+      flushSync();
+      expect(summary.getAttribute("aria-expanded")).toBe("true");
+      const row = document.querySelector<HTMLButtonElement>('button[data-file-kind="code"]')!;
+      expect(row.dataset.tooltipOverflow).toBe("true");
+      row.click();
+      flushSync();
+      const expectedDiff = expect.objectContaining({ key: "reply", added: 1, removed: 1 });
+      expect(review.mock.calls).toEqual(
+        withReview
+          ? [
+              [expectedDiff, null, headerAction, false, { hostId: "gpu", cwd: "/repo" }],
+              [expectedDiff, "src/a.ts", row, true, { hostId: "gpu", cwd: "/repo" }],
+            ]
+          : [],
+      );
+      expect(preview.mock.calls.map(([target]) => target)).toMatchObject(
+        withReview ? [] : [{ path: "/repo/src/a.ts", origin: { kind: "remote", hostId: "gpu" } }],
+      );
+      setConnected(false);
+      flushSync();
+      row.focus();
+      expect(document.activeElement).toBe(row);
+      headerAction?.click();
+      row.click();
+      expect(row.dataset.tooltipOverflow).toBe(withReview ? "true" : undefined);
+      expect(row.dataset.tooltip).toBe(
+        withReview ? "src/a.ts" : row.getAttribute("aria-description"),
+      );
+      expect(review).toHaveBeenCalledTimes(withReview ? 4 : 0);
+      expect(preview).toHaveBeenCalledTimes(withReview ? 0 : 1);
+      summary.click();
+      flushSync();
+      expect(summary.getAttribute("aria-expanded")).toBe("false");
+    },
+  );
 
   it("explains the source location on message forks and replaces the detail during an outage", () => {
     const thread = makeThread("gpu:t");

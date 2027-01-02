@@ -556,5 +556,22 @@
       "many": "{count} en attente",
       "other": "{count} en attente"
     }
+  },
+  "timeline.turnDiff.close": "Fermer les modifications du tour",
+  "timeline.turnDiff.editStep": "Modification {current} sur {total}",
+  "timeline.turnDiff.fullWrite": "Écriture complète du fichier",
+  "timeline.turnDiff.noChanges": "Aucun diff enregistré pour ce fichier",
+  "timeline.turnDiff.openFile": "Fichier",
+  "timeline.turnDiff.openGit": "Ouvrir Git",
+  "timeline.turnDiff.title": "Modifications du tour",
+  "timeline.turnDiff.truncatedNote": "Le reste du diff a été tronqué dans l'historique.",
+  "timeline.turnDiff.truncatedTag": "Tronqué",
+  "timeline.turnDiff.writeStep": "Écriture {current} sur {total}",
+  "timeline.turnDiff.omittedFiles": {
+    "plural": {
+      "one": "{count} autre fichier omis dans l'historique",
+      "other": "{count} autres fichiers omis dans l'historique",
+      "many": "{count} autres fichiers omis dans l'historique"
+    }
   }
 }

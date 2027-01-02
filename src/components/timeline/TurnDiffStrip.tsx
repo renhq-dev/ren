@@ -1,4 +1,5 @@
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { asHostId } from "../../lib/daemon/hostRef";
@@ -21,7 +22,13 @@ import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import styles from "./TurnDiffStrip.module.css";
 
-export type ReviewTurn = (path: string | null, trigger: HTMLElement, byKeyboard: boolean) => void;
+export type ReviewTurn = (
+  diff: TurnDiff,
+  path: string | null,
+  trigger: HTMLElement,
+  byKeyboard: boolean,
+  context: { hostId: string | null; cwd: string | null },
+) => void;
 
 export function TurnDiffStrip(props: {
   diff: TurnDiff;
@@ -78,10 +85,12 @@ export function TurnDiffStrip(props: {
               size="sm"
               variant="secondary"
               class={styles.review}
-              disabled={Boolean(blocked())}
-              data-tooltip={blocked()}
-              aria-description={blocked()}
-              onClick={(event) => action()(null, event.currentTarget, isKeyboardActivation(event))}
+              onClick={(event) =>
+                action()(props.diff, null, event.currentTarget, isKeyboardActivation(event), {
+                  hostId: props.hostId ?? null,
+                  cwd: props.cwd ?? null,
+                })
+              }
             >
               {t("timeline.diff.review")}
             </Button>
@@ -97,24 +106,40 @@ export function TurnDiffStrip(props: {
               const directory = createMemo(() =>
                 displayPath().includes("/") ? fileDirName(displayPath()) : "",
               );
-              const git = createMemo(() => (path().startsWith("/") ? undefined : review()));
+              const openDiff = createMemo(() => review());
               const preview = createMemo(() => {
-                if (git() || blocked()) return undefined;
+                if (openDiff() || blocked()) return undefined;
+                if (file().absolutePath) return file().absolutePath ?? undefined;
                 if (path().startsWith("/")) return path();
                 return props.cwd ? resolvePosixPath(props.cwd, path()) : undefined;
               });
+              const rowBlocked = createMemo(() => (openDiff() ? undefined : blocked()));
+              const truncatedOnly = createMemo(
+                () => file().added === 0 && file().removed === 0 && Boolean(file().truncated),
+              );
               return (
                 <BaseButton
                   class={styles.file}
                   data-file-kind={classifyFileLinkKind(path())}
                   data-file-path={preview()}
                   translate="no"
-                  disabled={Boolean(blocked()) || (!git() && !preview())}
-                  data-tooltip={blocked() ?? (git() || preview() ? displayPath() : undefined)}
-                  data-tooltip-overflow={blocked() ? undefined : "true"}
-                  aria-description={blocked()}
+                  disabled={Boolean(rowBlocked()) || (!openDiff() && !preview())}
+                  data-tooltip={
+                    rowBlocked() ?? (openDiff() || preview() ? displayPath() : undefined)
+                  }
+                  data-tooltip-overflow={rowBlocked() ? undefined : "true"}
+                  aria-description={rowBlocked()}
                   onClick={(event) =>
-                    git()?.(path(), event.currentTarget, isKeyboardActivation(event))
+                    openDiff()?.(
+                      props.diff,
+                      path(),
+                      event.currentTarget,
+                      isKeyboardActivation(event),
+                      {
+                        hostId: props.hostId ?? null,
+                        cwd: props.cwd ?? null,
+                      },
+                    )
                   }
                 >
                   <MiddleTruncate class={styles.name} text={fileBaseName(path())} tooltip={false} />
@@ -123,13 +148,24 @@ export function TurnDiffStrip(props: {
                       <MiddleTruncate class={styles.directory} text={dir()} tooltip={false} />
                     )}
                   </Show>
-                  <DiffCounts
-                    class={styles.counts}
-                    added={file().added}
-                    removed={file().removed}
-                    hideZero
-                    aligned
-                  />
+                  <span class={styles.trailing}>
+                    <Show
+                      when={!truncatedOnly()}
+                      fallback={
+                        <span class={styles.tag}>{t("timeline.turnDiff.truncatedTag")}</span>
+                      }
+                    >
+                      <DiffCounts added={file().added} removed={file().removed} hideZero aligned />
+                    </Show>
+                    <Show when={openDiff()}>
+                      <ChevronRight
+                        size={14}
+                        strokeWidth={1.85}
+                        class={styles.chevron ?? ""}
+                        aria-hidden="true"
+                      />
+                    </Show>
+                  </span>
                 </BaseButton>
               );
             }}

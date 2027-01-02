@@ -192,6 +192,42 @@ function countChanges(lines: DiffLine[]): LineDiff {
   };
 }
 
+export function countDiffLines(
+  oldText: string,
+  newText: string,
+): { added: number; removed: number } {
+  if (oldText === newText) return { added: 0, removed: 0 };
+  const before = splitLines(oldText);
+  const after = splitLines(newText);
+  const shortest = Math.min(before.length, after.length);
+  let head = 0;
+  while (head < shortest && before[head] === after[head]) head++;
+  let tail = 0;
+  while (tail < shortest - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+  const m = before.length - head - tail;
+  const n = after.length - head - tail;
+  if (m === 0 || n === 0) return { added: n, removed: m };
+  if (Math.abs(m - n) > MAX_EDITS) return { added: n, removed: m };
+
+  const limit = Math.min(m + n, MAX_EDITS);
+  const origin = limit + 1;
+  const furthest = new Int32Array(2 * limit + 3);
+  for (let edits = 0; edits <= limit; edits++) {
+    for (let k = -edits; k <= edits; k += 2) {
+      const down =
+        k === -edits ||
+        (k !== edits && (furthest[origin + k - 1] ?? 0) < (furthest[origin + k + 1] ?? 0));
+      let x = down ? (furthest[origin + k + 1] ?? 0) : (furthest[origin + k - 1] ?? 0) + 1;
+      while (x < m && x - k < n && before[head + x] === after[head + x - k]) x++;
+      furthest[origin + k] = x;
+      if (x >= m && x - k >= n) {
+        return { added: (edits + (n - m)) / 2, removed: (edits - (n - m)) / 2 };
+      }
+    }
+  }
+  return { added: n, removed: m };
+}
+
 export function diffLines(
   oldText: string,
   newText: string,

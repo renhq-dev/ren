@@ -176,6 +176,10 @@
     "src/lib/daemon/reachability.ts": {
       "literal": 2
     },
+    "src/lib/dictation/dictationConfig.ts": {
+      "prop:error:literal": 1,
+      "return:template": 1
+    },
     "src/lib/git/gitRailFocus.ts": {
       "literal": 2,
       "template": 1
@@ -352,9 +356,6 @@
     "src/lib/timeline/searchHighlight.ts": {
       "literal": 1
     },
-    "src/lib/timeline/stepsSummary.ts": {
-      "literal": 5
-    },
     "src/lib/timeline/threadArrival.ts": {
       "literal": 1
     },
@@ -412,10 +413,6 @@
     },
     "src/lib/visuals/visualShadowPolicy.ts": {
       "template": 1
-    },
-    "src/lib/dictation/dictationConfig.ts": {
-      "prop:error:literal": 1,
-      "return:template": 1
     }
   }
 }

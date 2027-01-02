@@ -1,27 +1,30 @@
-import { HUNK_HEADER } from "../git/lineDiff";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { readText } from "./toolMeta";
-import { fileBaseName, resolvePosixPath } from "../links";
+import { fileBaseName } from "../links";
 import { isTurnTriggerItem, type TimelineItem, type ToolItem } from "./timeline";
 import type { TimelineBlock } from "./turns";
-import { describeStep } from "./toolCalls";
 import { describeTool } from "./toolDescription";
+import {
+  normalizeTurnPath,
+  summarizeToolFileEdits,
+  type SummarizedFileEdit,
+  type TurnDiff,
+  type TurnDiffCounts,
+  type TurnDiffFile,
+} from "./turnDiff";
+
+export type { TurnDiff } from "./turnDiff";
 
 type StepsClause =
   | { kind: "edited" | "read"; count: number; fileName?: string }
   | { kind: "ran_commands" | "started_subagents" | "fetched_pages"; count: number }
   | { kind: "ran_tests" | "searched_web" | "searched_codebase" };
 
-interface StepsDiffCounts {
-  added: number;
-  removed: number;
-}
-
 export interface FinishedStepsSummary {
   primary: StepsClause;
   secondary?: StepsClause;
-  diff?: StepsDiffCounts;
+  diff?: TurnDiffCounts;
   omittedCount?: number;
 }
 
@@ -30,124 +33,68 @@ const TEST_COMMAND_BODY =
 const LEADING_TEST_COMMAND = new RegExp(`^${TEST_COMMAND_BODY.source}`);
 const ANY_TEST_COMMAND = new RegExp(`(?:^|&&|\\|\\||;)${TEST_COMMAND_BODY.source}`);
 
-function normalizeDiffPath(raw: string): string {
-  const trimmed = (raw.split("\t")[0] ?? "").trim();
-  if (!trimmed || trimmed === "/dev/null") return "";
-  return trimmed.replace(/^[ab]\//, "");
-}
-
-interface EditedFile extends StepsDiffCounts {
-  path: string;
-}
-
-export interface TurnDiff extends StepsDiffCounts {
-  files: EditedFile[];
-}
-
-function unifiedDiffFiles(unifiedDiff: string): EditedFile[] {
-  const files: EditedFile[] = [];
-  let added = 0;
-  let removed = 0;
-  let oldLeft = 0;
-  let newLeft = 0;
-  let bareHunk = false;
-  let pending: string | null = null;
-  let prevMinus = "";
-  const flush = () => {
-    if (pending) files.push({ path: pending, added, removed });
-    added = removed = 0;
-    pending = null;
-    prevMinus = "";
-  };
-  for (const line of unifiedDiff.replace(/\n$/, "").split("\n")) {
-    if (line.startsWith("diff --git ")) {
-      flush();
-      oldLeft = 0;
-      newLeft = 0;
-      bareHunk = false;
-      continue;
-    }
-    const hunk = HUNK_HEADER.exec(line);
-    if (hunk) {
-      oldLeft = Number(hunk.at(2) ?? 1);
-      newLeft = Number(hunk.at(4) ?? 1);
-      bareHunk = false;
-      continue;
-    }
-    if (line.startsWith("@@")) {
-      oldLeft = 0;
-      newLeft = 0;
-      bareHunk = true;
-      continue;
-    }
-    if (line.startsWith("\\ ")) continue;
-    if (oldLeft > 0 || newLeft > 0) {
-      const sign = line[0];
-      if (sign === "+") added++;
-      if (sign === "-") removed++;
-      if (sign !== "+") oldLeft--;
-      if (sign !== "-") newLeft--;
-      continue;
-    }
-    if (bareHunk) continue;
-    if (line.startsWith("rename to ")) {
-      pending = line.slice("rename to ".length).trim();
-    } else if (line.startsWith("rename from ") && !pending) {
-      pending = line.slice("rename from ".length).trim();
-    } else if (line.startsWith("--- ")) {
-      flush();
-      prevMinus = normalizeDiffPath(line.slice(4));
-    } else if (line.startsWith("+++ ")) {
-      const picked = normalizeDiffPath(line.slice(4)) || prevMinus;
-      if (picked) pending = picked;
-      prevMinus = "";
-    }
-  }
-  flush();
-  return files;
-}
-
-const editCache = new WeakMap<ToolItem, EditedFile[]>();
-
-function editedFiles(item: ToolItem): EditedFile[] {
-  const cached = editCache.get(item);
-  if (cached) return cached;
-  const { detail } = item;
-  const files =
-    detail.type === "edit" && detail.unifiedDiff ? unifiedDiffFiles(detail.unifiedDiff) : [];
-  if (!files.length) {
-    const path = "filePath" in detail ? readText(detail.filePath) : "";
-    const result = describeStep(item).result;
-    files[0] =
-      result?.kind === "diff"
-        ? { path, added: result.added, removed: result.removed }
-        : { path, added: 0, removed: 0 };
-  }
-  editCache.set(item, files);
-  return files;
-}
-
 export function turnDiffs(blocks: readonly TimelineBlock[], cwd: string | null) {
   const replies = new Map<string, TurnDiff>();
   const steps = new Map<string, string>();
-  const root = cwd ? resolvePosixPath("/", cwd) : null;
-  const prefix = root === "/" ? "/" : `${root}/`;
   let reply: string | null = null;
+  let omittedFiles = 0;
   const groups: string[] = [];
-  const files = new Map<string, EditedFile>();
+  const files = new Map<
+    string,
+    {
+      path: string;
+      absolutePath: string | null;
+      added: number;
+      removed: number;
+      oldPath?: string | undefined;
+      truncated?: boolean | undefined;
+      items: ToolItem[];
+    }
+  >();
   const finish = () => {
     if (reply && files.size) {
-      const diff = { files: [...files.values()], added: 0, removed: 0 };
-      for (const file of diff.files) {
-        diff.added += file.added;
-        diff.removed += file.removed;
+      const list: TurnDiffFile[] = [...files.values()];
+      let added = 0;
+      let removed = 0;
+      for (const file of list) {
+        added += file.added;
+        removed += file.removed;
       }
-      replies.set(reply, diff);
+      replies.set(reply, {
+        key: reply,
+        files: list,
+        added,
+        removed,
+        ...(omittedFiles > 0 ? { omittedFiles } : {}),
+      });
       for (const key of groups) steps.set(key, reply);
     }
     reply = null;
+    omittedFiles = 0;
     files.clear();
     groups.length = 0;
+  };
+  const recordFile = (item: ToolItem, file: SummarizedFileEdit) => {
+    if (!file.path) return;
+    const { path, absolutePath } = normalizeTurnPath(file.path, cwd);
+    const row = files.get(path);
+    if (!row) {
+      files.set(path, {
+        path,
+        absolutePath,
+        added: file.added,
+        removed: file.removed,
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+        ...(file.truncated ? { truncated: true } : {}),
+        items: [item],
+      });
+      return;
+    }
+    row.added += file.added;
+    row.removed += file.removed;
+    if (file.oldPath && !row.oldPath) row.oldPath = file.oldPath;
+    if (file.truncated) row.truncated = true;
+    if (row.items.at(-1) !== item) row.items.push(item);
   };
   for (const block of blocks) {
     if (block.kind === "item") {
@@ -159,16 +106,9 @@ export function turnDiffs(blocks: readonly TimelineBlock[], cwd: string | null) 
     for (const item of block.items) {
       if (item.type !== "tool_call" || item.status !== "completed") continue;
       if (item.detail.type !== "edit" && item.detail.type !== "write") continue;
-      for (const file of editedFiles(item)) {
-        if (!file.path) continue;
-        const absolute = root ? resolvePosixPath(root, file.path) : file.path;
-        const path = root && absolute.startsWith(prefix) ? absolute.slice(prefix.length) : absolute;
-        const row = files.get(path);
-        if (row) {
-          row.added += file.added;
-          row.removed += file.removed;
-        } else files.set(path, { ...file, path });
-      }
+      const summary = summarizeToolFileEdits(item);
+      omittedFiles += summary.omittedFiles;
+      for (const file of summary.files) recordFile(item, file);
     }
   }
   finish();
@@ -264,7 +204,7 @@ export function summarizeFinishedSteps(
       continue;
     }
     if (action === "edit") {
-      for (const file of editedFiles(item)) {
+      for (const file of summarizeToolFileEdits(item).files) {
         edited.add(file.path);
         added += file.added;
         removed += file.removed;

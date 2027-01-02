@@ -2,7 +2,7 @@ import { createMemo, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
 import type { ThreadPermissionResponse } from "../lib/daemon/domain";
 import { dismissActionFailure } from "../lib/actionFailure";
-import { hostIdFromKey } from "../lib/daemon/hostRef";
+import { asHostId, hostIdFromKey } from "../lib/daemon/hostRef";
 import { t } from "../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
@@ -15,7 +15,7 @@ import {
 } from "../lib/interaction/focusHandoff";
 import { topModalPanel } from "../lib/interaction/overlay";
 import { Keyed } from "../lib/keyed";
-import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
+import { fileReadHostId, LOCAL_FILE_ORIGIN, type FileOrigin } from "../lib/media/filePreview";
 import { createPresenceValue } from "../lib/motion/presence";
 import { createAnimationFrames } from "../lib/platform/clock";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
@@ -27,6 +27,7 @@ import type {
 } from "../lib/shell/quickSwitcher";
 import { useShell } from "../lib/shell/shellContext";
 import { GitDialog } from "./git/GitDialog";
+import { TurnDiffDialog } from "./git/TurnDiffDialog";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { QuickSwitcher } from "./sidebar/QuickSwitcher";
 import { SwarmOverlay } from "./swarm/SwarmOverlay";
@@ -99,6 +100,19 @@ export function AppOverlays() {
   );
   const primaryConnected = createMemo(() => daemon.connState() === "connected");
   const selectedCwd = createMemo(() => selectedThread()?.cwd ?? null);
+  const turnDiffConnected = createMemo(() => {
+    const target = overlays.turnDiff();
+    if (!target) return primaryConnected();
+    if (!target.hostId) return primaryConnected();
+    return primaryConnected() && daemon.getClientForHost(asHostId(target.hostId)) !== null;
+  });
+  const turnDiffMatchesGitLocation = createMemo(() => {
+    const target = overlays.turnDiff();
+    if (!target || !locationGit.hasGit()) return false;
+    const currentCwd = selectedCwd();
+    const currentHostId = locationGit.hostId();
+    return target.cwd === currentCwd && target.hostId === currentHostId;
+  });
   const reconnecting = createMemo(() => daemon.connState() === "reconnecting");
   const { connection, offline, failure } = notices;
   const inlineInBar = createMemo(() => !app.hasModal() && app.inlineNotice() !== null);
@@ -340,6 +354,37 @@ export function AppOverlays() {
         onIndexChange={overlays.showMediaViewerItem}
         onClose={overlays.closeMediaViewer}
       />
+      <TurnDiffDialog
+        target={overlays.turnDiff()}
+        isMobile={layout.isMobile()}
+        byKeyboard={overlays.turnDiffByKeyboard()}
+        hasGit={turnDiffMatchesGitLocation()}
+        connected={turnDiffConnected()}
+        getReturnFocusEl={overlays.turnDiffReturnFocus}
+        onSelectPath={overlays.selectTurnDiffPath}
+        onOpenFile={(path, hostId, trigger, byKeyboard) =>
+          overlays.openFilePreview(
+            {
+              path,
+              origin: hostId ? { kind: "remote", hostId: asHostId(hostId) } : LOCAL_FILE_ORIGIN,
+              line: null,
+              endLine: null,
+            },
+            trigger,
+            byKeyboard,
+          )
+        }
+        onOpenGit={
+          turnDiffMatchesGitLocation()
+            ? (_trigger, byKeyboard) => {
+                const origin = overlays.turnDiffReturnFocus();
+                overlays.closeTurnDiff();
+                locationGit.openGit("changes", origin, byKeyboard);
+              }
+            : undefined
+        }
+        onClose={overlays.closeTurnDiff}
+      />
       <FilePreviewDialog
         target={overlays.filePreview()}
         isMobile={layout.isMobile()}
@@ -474,6 +519,7 @@ export function AppOverlays() {
         }}
         onRespond={respondToPeekPermission}
         onRestore={restorePeekThread}
+        onReview={overlays.openTurnDiff}
         onClick={app.onContentClick}
       />
       <SettingsDialog

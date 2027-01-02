@@ -538,5 +538,21 @@
       "one": "{count} wartend",
       "other": "{count} wartend"
     }
+  },
+  "timeline.turnDiff.close": "Turn-Änderungen schließen",
+  "timeline.turnDiff.editStep": "Bearbeitung {current} von {total}",
+  "timeline.turnDiff.fullWrite": "Vollständiger Dateischreibvorgang",
+  "timeline.turnDiff.noChanges": "Kein aufgezeichneter Diff für diese Datei",
+  "timeline.turnDiff.openFile": "Datei",
+  "timeline.turnDiff.openGit": "Git öffnen",
+  "timeline.turnDiff.title": "Turn-Änderungen",
+  "timeline.turnDiff.truncatedNote": "Der restliche Diff wurde im Zeitachsenverlauf gekürzt.",
+  "timeline.turnDiff.truncatedTag": "Gekürzt",
+  "timeline.turnDiff.writeStep": "Schreibvorgang {current} von {total}",
+  "timeline.turnDiff.omittedFiles": {
+    "plural": {
+      "one": "{count} weitere Datei im Verlauf ausgelassen",
+      "other": "{count} weitere Dateien im Verlauf ausgelassen"
+    }
   }
 }

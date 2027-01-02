@@ -141,17 +141,6 @@ const menuOption = (label: string) =>
     el.textContent?.startsWith(label),
   )!;
 
-it.each([false, true])(
-  "keeps a reverted turn file distinct from unrelated changes (mobile %s)",
-  async (mobile) => {
-    const { view } = await open(mobile, {
-      start: { tab: "changes", path: "gone.ts", sha: null, fromTurn: true },
-    });
-    expect(view()?.path).toBe("gone.ts");
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("no longer");
-  },
-);
-
 describe("GitDialog on desktop", () => {
   it("can escape before Git loads and restores the opener on click and keyboard reopens", async () => {
     const opener = document.createElement("button");

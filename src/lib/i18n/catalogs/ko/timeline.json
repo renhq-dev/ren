@@ -520,5 +520,20 @@
     "plural": {
       "other": "{count}개 대기 중"
     }
+  },
+  "timeline.turnDiff.close": "턴 변경 사항 닫기",
+  "timeline.turnDiff.editStep": "편집 {current} / {total}",
+  "timeline.turnDiff.fullWrite": "전체 파일 쓰기",
+  "timeline.turnDiff.noChanges": "이 파일에 기록된 diff가 없습니다",
+  "timeline.turnDiff.openFile": "파일",
+  "timeline.turnDiff.openGit": "Git 열기",
+  "timeline.turnDiff.title": "턴 변경 사항",
+  "timeline.turnDiff.truncatedNote": "나머지 diff는 타임라인 기록에서 잘렸습니다.",
+  "timeline.turnDiff.truncatedTag": "잘림",
+  "timeline.turnDiff.writeStep": "쓰기 {current} / {total}",
+  "timeline.turnDiff.omittedFiles": {
+    "plural": {
+      "other": "기록에서 {count}개 파일이 더 생략되었습니다"
+    }
   }
 }

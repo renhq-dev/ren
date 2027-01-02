@@ -3,6 +3,7 @@ import { COPY_FEEDBACK_MS } from "../copyFeedback";
 import type { FilePreviewTarget } from "../media/filePreview";
 import type { MediaViewerGallery } from "../media/mediaViewerGallery";
 import type { HeartbeatTarget, OpenHeartbeat } from "../threads/heartbeatDialog";
+import type { TurnDiff, TurnDiffTarget } from "../timeline/turnDiff";
 import type { VisualDialogTarget } from "../visuals/visualInteract";
 import type { QuickSwitcherItem } from "./quickSwitcher";
 
@@ -30,6 +31,9 @@ export function createAppOverlayStore() {
   const [filePreview, setFilePreview] = createSignal<FilePreviewTarget | null>(null);
   const [filePreviewByKeyboard, setFilePreviewByKeyboard] = createSignal(false);
   let filePreviewReturnFocusEl: HTMLElement | null = null;
+  const [turnDiff, setTurnDiff] = createSignal<TurnDiffTarget | null>(null);
+  const [turnDiffByKeyboard, setTurnDiffByKeyboard] = createSignal(false);
+  let turnDiffReturnFocusEl: HTMLElement | null = null;
   const [visualDialog, setVisualDialog] = createSignal<VisualDialogTarget | null>(null);
   const [visualDialogRestoreFocus, setVisualDialogRestoreFocus] = createSignal(true);
   const [copiedNotice, setCopiedNotice] = createSignal<string | null>(null);
@@ -80,6 +84,23 @@ export function createAppOverlayStore() {
     },
     filePreviewReturnFocus: () => filePreviewReturnFocusEl,
     closeFilePreview: () => setFilePreview(null),
+    turnDiff,
+    turnDiffByKeyboard,
+    openTurnDiff: (
+      diff: TurnDiff,
+      path: string | null,
+      returnFocusEl: HTMLElement,
+      byKeyboard: boolean,
+      context: { hostId: string | null; cwd: string | null },
+    ) => {
+      turnDiffReturnFocusEl = returnFocusEl;
+      setTurnDiffByKeyboard(byKeyboard);
+      setTurnDiff({ diff, path, hostId: context.hostId, cwd: context.cwd });
+    },
+    selectTurnDiffPath: (path: string | null) =>
+      setTurnDiff((current) => (current ? { ...current, path } : null)),
+    turnDiffReturnFocus: () => turnDiffReturnFocusEl,
+    closeTurnDiff: () => setTurnDiff(null),
     visualDialog,
     visualDialogRestoreFocus,
     openVisualDialog: (target: VisualDialogTarget) => {

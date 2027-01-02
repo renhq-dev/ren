@@ -338,9 +338,8 @@ export function AppMainStage() {
                     onRewind={daemon.rewindThread}
                     onRewound={(threadId, message) => composer()?.restoreMessage(threadId, message)}
                     onReview={
-                      workspace.readyThreadId() === daemon.selectedId() &&
-                      workspace.locationGit.hasGit()
-                        ? workspace.locationGit.reviewChanges
+                      workspace.readyThreadId() === daemon.selectedId()
+                        ? shell.overlays.openTurnDiff
                         : undefined
                     }
                     onFork={workspace.navigation.forkThread}
