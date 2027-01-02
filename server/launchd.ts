@@ -191,7 +191,7 @@ export async function runLaunchdService(command: ServiceCommand, ctx: CliContext
       const listen = status.listen.split(",")[0];
       return `running${status.version ? ` ${status.version}` : ""}${status.build ? ` (build ${status.build})` : ""}${listen ? ` on ${listen}` : ""}`;
     }
-    return status.state || "unreachable";
+    return status.state;
   };
 
   const status = async () => {

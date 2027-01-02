@@ -203,15 +203,14 @@ function oneLinePreview(text: string, maxChars = 110): string {
   return `${flat.slice(0, Math.max(1, maxChars - 1))}…`;
 }
 
-function isRegularNonSymlinkFile(filePath: string): {
-  readonly ok: boolean;
-  readonly size: number;
-} {
+function isRegularNonSymlinkFile(
+  filePath: string,
+): { readonly ok: true; readonly size: number } | { readonly ok: false } {
   try {
     const stat = lstatSync(filePath);
-    return { ok: stat.isFile() && !stat.isSymbolicLink(), size: stat.size };
+    return stat.isFile() && !stat.isSymbolicLink() ? { ok: true, size: stat.size } : { ok: false };
   } catch {
-    return { ok: false, size: 0 };
+    return { ok: false };
   }
 }
 
@@ -392,7 +391,9 @@ function makePathWritableRecursive(targetPath: string): void {
     } else if (stat.isFile()) {
       chmodSync(targetPath, 0o600);
     }
-  } catch {}
+  } catch {
+    void targetPath;
+  }
 }
 
 function removeBundleDirSafe(dirPath: string, expectedParentReal?: string): boolean {
