@@ -47,3 +47,8 @@ export const DIRECT_ON_GLASS_ALLOWLIST = new Set([
   "src/components/topBar/ThreadTitleMenu.module.css",
   "src/components/topBar/ContextMeter.module.css",
 ]);
+
+export const STATEFUL_SUBTREE_SUBJECT_ALLOWLIST = new Set([
+  "src/lib/motion/HoverGlide.module.css :where([data-hover-glide]) > :where(:not([data-hover-glide-plane]))",
+  'src/styles/reset.css [data-pointer-open="true"] :focus-visible:not(input, textarea, select)',
+]);

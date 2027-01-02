@@ -291,7 +291,7 @@ function ServiceSection(props: AccessProps) {
   const hasCommand = createMemo(() => Boolean(props.status.serviceCommand));
 
   return (
-    <section>
+    <section class={styles.serviceSection}>
       <SectionHeader as="h3">{t("settings.remoteAccess.service.heading")}</SectionHeader>
       <div
         class={`${parts.listInset} ${styles.access}`}

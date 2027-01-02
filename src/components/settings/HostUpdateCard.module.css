@@ -81,7 +81,7 @@
   justify-self: center;
 }
 
-:global([data-self-host]) .content > :not(.header) {
+:global([data-self-host]) .content > :is(.error, .detail, .actions) {
   grid-column: 2;
 }
 

@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { must } from "../../test/assert";
 import {
   collectCssModuleDefaultImports,
   collectJsxTagNames,
+  hasStatefulFeature,
+  isFeaturelessCompound,
   label,
   parseRules,
   parseSelectors,
   parseSelectorTarget,
   readExportedNumberConstant,
   ruleKey,
+  selectorCompounds,
   splitSelectorList,
   stripCssComments,
   subjectClasses,
+  subjectCompound,
 } from "./parse";
 
 describe("cssInvariants PostCSS and AST parsers", () => {
@@ -134,5 +139,26 @@ describe("cssInvariants PostCSS and AST parsers", () => {
         "synthetic/consts.ts": "export const LIMIT = 768;\nexport const NEG = -12;",
       }),
     ).toBe(768);
+  });
+
+  it("classifies featureless and stateful compounds, including :global(...) wrappers", () => {
+    const subj = (sel: string) => subjectCompound(must(parseSelectors(sel)[0], sel));
+    const first = (sel: string) =>
+      must(selectorCompounds(must(parseSelectors(sel)[0], sel))[0], sel);
+
+    expect(isFeaturelessCompound(subj(".a > *"))).toBe(true);
+    expect(isFeaturelessCompound(subj(".a > :last-child"))).toBe(true);
+    expect(isFeaturelessCompound(subj(".a > :not(.header)"))).toBe(true);
+    expect(isFeaturelessCompound(subj(".a > :global(*)"))).toBe(true);
+    expect(isFeaturelessCompound(subj(".a > :is(.ok, *)"))).toBe(true);
+    expect(isFeaturelessCompound(subj(".a > :global(.ren-thread-link)"))).toBe(false);
+    expect(isFeaturelessCompound(subj(".a > :is(.x, [data-y])"))).toBe(false);
+    expect(isFeaturelessCompound(subj(".a > :where(button, .b)"))).toBe(false);
+
+    expect(hasStatefulFeature(first(".a[data-open] .b"))).toBe(true);
+    expect(hasStatefulFeature(first(".a:not([data-centered]) .b"))).toBe(true);
+    expect(hasStatefulFeature(first(":global([data-self-host]) .b"))).toBe(true);
+    expect(hasStatefulFeature(first(".a:has(:focus-visible) .b"))).toBe(true);
+    expect(hasStatefulFeature(first(".a.b .c"))).toBe(false);
   });
 });

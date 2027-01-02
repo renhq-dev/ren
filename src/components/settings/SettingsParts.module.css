@@ -217,8 +217,11 @@
     scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 
+  .view:not(:has(.view)) > .paneFrame:not(:has(> .scroll > [aria-busy="true"]:only-child)),
   .view:not(:has(.view))
-    > :not([aria-busy="true"]):not(:has(> .scroll > [aria-busy="true"]:only-child)) {
+    > :is(.banner, .search, [data-dialog-footer], [role="status"], [role="alert"]):not(
+      [aria-busy="true"]
+    ) {
     flex: none;
   }
 

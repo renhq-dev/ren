@@ -22,11 +22,19 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
+  --below-item-top: var(--space-6);
+  --below-item-bottom: 0px;
+  --below-last-bottom: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
 }
 
 .below > * {
   flex-shrink: 0;
-  margin-top: var(--space-6);
+  margin-top: var(--below-item-top);
+  margin-bottom: var(--below-item-bottom);
+}
+
+.below > :last-child {
+  margin-bottom: var(--below-last-bottom);
 }
 
 .canvas:not([data-centered]) .below:not(:has(> *)) {
@@ -37,11 +45,12 @@
   flex: 0 0 clamp(var(--space-6), 12svh, 96px);
 }
 
-.canvas:not([data-centered]) .below > :last-child {
-  margin-bottom: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
-}
-
 .canvas[data-centered] .below {
+  --below-item-top: calc(
+    var(--space-6) + max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px))
+  );
+  --below-item-bottom: var(--space-4);
+  --below-last-bottom: var(--space-4);
   min-height: max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -51,11 +60,6 @@
 
 .canvas[data-centered] .below:has(> *) {
   min-height: max(120px, calc(var(--canvas-bottom-inset, 108px) - 108px));
-}
-
-.canvas[data-centered] .below > * {
-  margin-top: calc(var(--space-6) + max(0px, calc(var(--canvas-bottom-inset, 108px) - 108px)));
-  margin-bottom: var(--space-4);
 }
 
 @media (max-height: 600px) {

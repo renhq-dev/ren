@@ -224,6 +224,50 @@ export function walkSelector(
   for (const part of selectorNode.nodes) walkSelectorPart(part, visit);
 }
 
+const STATEFUL_PSEUDOS = new Set([
+  ":hover",
+  ":focus",
+  ":focus-visible",
+  ":focus-within",
+  ":active",
+  ":checked",
+  ":has",
+]);
+
+export function isFeaturelessCompound(parts: readonly SelectorPartNode[]): boolean {
+  for (const part of parts) {
+    if (
+      part.type === "class" ||
+      part.type === "id" ||
+      part.type === "tag" ||
+      part.type === "attribute"
+    ) {
+      return false;
+    }
+    const pseudo = part.type === "pseudo" ? part.value?.toLowerCase() : undefined;
+    if (pseudo === ":is" || pseudo === ":where" || pseudo === ":global") {
+      const inner = part.nodes ?? [];
+      if (inner.length > 0 && inner.every((s) => !isFeaturelessCompound(subjectCompound(s)))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+export function hasStatefulFeature(parts: readonly SelectorPartNode[]): boolean {
+  for (const part of parts) {
+    if (part.type === "attribute") return true;
+    if (part.type === "pseudo") {
+      if (STATEFUL_PSEUDOS.has(part.value?.toLowerCase() ?? "")) return true;
+      for (const inner of part.nodes ?? []) {
+        if (selectorCompounds(inner).some(hasStatefulFeature)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function hasSelectorAttribute(
   selectorNode: SelectorNode,
   attribute: string,

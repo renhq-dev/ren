@@ -29,6 +29,7 @@ export function SectionHeader(props: SectionHeaderProps) {
     <Tag
       id={props.id}
       class={`${styles.header} ${props.class ?? ""}`}
+      data-section-header=""
       aria-hidden={
         props["aria-hidden"] === true || props["aria-hidden"] === "true"
           ? "true"

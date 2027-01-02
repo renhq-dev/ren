@@ -328,7 +328,9 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
               class={`${styles.tab} ${active() ? styles.active : ""}`}
               onClick={(e) => onClick(item().id, e.currentTarget, e)}
             >
-              <Show when={item().icon}>{(icon) => <>{icon()()}</>}</Show>
+              <Show when={item().icon}>
+                {(icon) => <span class={styles.icon}>{icon()()}</span>}
+              </Show>
               <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
                 {item().label}
               </span>
@@ -367,7 +369,9 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                       ref={inkTabRef}
                       class={`${styles.inkTab} ${!enabled(item()) ? styles.inkTabDisabled : ""}`}
                     >
-                      <Show when={item().icon}>{(icon) => <>{icon()()}</>}</Show>
+                      <Show when={item().icon}>
+                        {(icon) => <span class={styles.icon}>{icon()()}</span>}
+                      </Show>
                       <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
                         {item().label}
                       </span>

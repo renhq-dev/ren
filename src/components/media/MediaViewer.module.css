@@ -118,8 +118,12 @@
     pointer-events: none;
   }
 
-  .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .fileBar > *,
-  .overlay[data-state="open"]:not([data-swiping="true"]) .fileBar:has(:focus-visible) > * {
+  .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"])
+    .fileBar
+    > :is(.fileInfo, .saveError, .actionBtn),
+  .overlay[data-state="open"]:not([data-swiping="true"])
+    .fileBar:has(:focus-visible)
+    > :is(.fileInfo, .saveError, .actionBtn) {
     pointer-events: auto;
   }
 
@@ -196,8 +200,8 @@
     pointer-events: none;
   }
 
-  .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .nav > *,
-  .overlay[data-state="open"]:not([data-swiping="true"]) .nav:has(:focus-visible) > * {
+  .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .nav > .actionBtn,
+  .overlay[data-state="open"]:not([data-swiping="true"]) .nav:has(:focus-visible) > .actionBtn {
     pointer-events: auto;
   }
 
@@ -216,8 +220,10 @@
 
   .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"])
     .bottomControls
-    > *,
-  .overlay[data-state="open"]:not([data-swiping="true"]) .bottomControls:has(:focus-visible) > * {
+    > :is(.panBar, .zoomBar),
+  .overlay[data-state="open"]:not([data-swiping="true"])
+    .bottomControls:has(:focus-visible)
+    > :is(.panBar, .zoomBar) {
     pointer-events: auto;
   }
 
@@ -266,8 +272,8 @@
     transition: opacity var(--dur-popover) var(--ease-out);
   }
 
-  .overlay:not([data-state="open"]) .fileState * {
-    pointer-events: none;
+  .overlay:not([data-state="open"]) .fileState {
+    --overlay-pe: none;
   }
 
   .actionBtn {

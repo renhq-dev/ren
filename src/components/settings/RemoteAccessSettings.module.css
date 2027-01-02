@@ -8,7 +8,7 @@
   corner-shape: var(--corner-shape, round);
 }
 
-.access + * {
+.serviceSection {
   margin-top: var(--space-6);
 }
 

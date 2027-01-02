@@ -1025,7 +1025,7 @@ describe("design system ratchets", () => {
       rawButtons: 1,
       keyedRemounts: 38,
       staticTooltips: 1,
-      allowlistEntries: 43,
+      allowlistEntries: 45,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
         DIRECT_ON_GLASS_ALLOWLIST: 7,
@@ -1034,6 +1034,7 @@ describe("design system ratchets", () => {
         OUTLINE_NONE_SHELL_ALLOWLIST: 4,
         STATIC_DOT_ALLOWLIST: 3,
         INLINE_PROSE_RING_ALLOWLIST: 2,
+        STATEFUL_SUBTREE_SUBJECT_ALLOWLIST: 2,
       } as Readonly<Record<string, number>>,
     };
 
