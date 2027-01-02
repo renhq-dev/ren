@@ -399,13 +399,7 @@ export default defineConfig({
       rules: { "ren/no-test-raw": "error", "ren/no-test-scan": "error" },
     },
     {
-      files: [
-        "src/components/settings/settingsBoundary.test.ts",
-        "src/components/shell/TooltipHost.test.ts",
-        "src/components/timeline/VisualDialog.test.ts",
-        "src/test/contracts/**/*.test.ts",
-        "src/lib/platform/viewport.test.ts",
-      ],
+      files: ["src/test/contracts/**/*.test.ts", "src/lib/platform/viewport.test.ts"],
       rules: { "ren/no-test-scan": "off" },
     },
     {

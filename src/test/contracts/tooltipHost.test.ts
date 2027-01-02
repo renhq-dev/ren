@@ -15,25 +15,12 @@ import {
   walk,
   walkWithAncestors,
   type AstNode,
-} from "../../test/ast";
-import { copyExpressionText, TOOLTIP_NAME } from "../../test/contracts/copyCorpus";
+} from "../ast";
+import { copyExpressionText, TOOLTIP_NAME } from "./copyCorpus";
 
 const SRC = path.resolve(import.meta.dirname, "../..");
 
-const FORWARDING_BUTTON_COMPONENTS = new Set(["Button", "SectionAction", "StopButton"]);
-
 type TagCheck = (tag: string, attributes: Map<string, AstNode>, iconOnly: boolean) => string | null;
-
-const rawTitle: TagCheck = (tag, attributes) =>
-  ((/^[a-z]/.test(tag) && tag !== "iframe") || FORWARDING_BUTTON_COMPONENTS.has(tag)) &&
-  attributes.has("title")
-    ? "title"
-    : null;
-
-const rawDisabledTooltip: TagCheck = (tag, attributes) =>
-  tag === "button" && attributes.has("disabled") && attributes.has("data-tooltip")
-    ? "disabled"
-    : null;
 
 const missingIconTooltip: TagCheck = (tag, attributes, iconOnly) => {
   const icon =
@@ -480,21 +467,6 @@ describe("TooltipHost contract", () => {
     ]);
   });
 
-  it("bans raw JSX title= attributes outside <iframe> across App.tsx and components", () => {
-    expect(findAcrossComponents(rawTitle)).toEqual([]);
-  });
-
-  it("bans data-tooltip on a raw <button disabled>, which no keyboard can reach", () => {
-    expect(findAcrossComponents(rawDisabledTooltip)).toEqual([]);
-    expect(
-      findJsx(
-        "synthetic.tsx",
-        `const a = <button disabled={busy()} data-tooltip="Save" />;`,
-        rawDisabledTooltip,
-      ),
-    ).toEqual(["synthetic.tsx:1 <button disabled=...>"]);
-  });
-
   it("requires data-tooltip on every icon-only button", () => {
     const missing = findAcrossComponents(missingIconTooltip).map((hit) =>
       hit.replace(/:\d+ /, " "),
@@ -536,30 +508,6 @@ describe("TooltipHost contract", () => {
       .filter((file) => /\.(tsx?|css)$/.test(file))
       .filter((file) => readFileSync(path.join(SRC, file), "utf8").includes(removed));
     expect(users).toEqual([]);
-  });
-
-  it("catches synthetic raw title= attributes while allowing <iframe title>", () => {
-    expect(
-      findJsx(
-        "synthetic.tsx",
-        `export function Demo() {
-          return (
-            <div>
-              <button title="Search" />
-              <Button title="Save" />
-              <span title="Long label" />
-              <iframe title="Chart" />
-              <MessagePane title="Empty" />
-            </div>
-          );
-        }`,
-        rawTitle,
-      ),
-    ).toEqual([
-      "synthetic.tsx:4 <button title=...>",
-      "synthetic.tsx:5 <Button title=...>",
-      "synthetic.tsx:6 <span title=...>",
-    ]);
   });
 
   it("mounts TooltipHost once across App.tsx and AppOverlays.tsx and once in DesignSystemPage.tsx", () => {

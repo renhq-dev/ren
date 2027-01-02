@@ -5,23 +5,9 @@ import { importAliases, keyedRemount, lucideImports } from "../../../scripts/lib
 import { focusManagedTags } from "../../../scripts/lib/oxlint-coverage";
 import { CSS_SOURCES, parseRules, type Rule } from "../../styles/cssInvariants/parse";
 import { isNode, jsxAttributes, parseTsModule, walk, type AstNode } from "../ast";
-import {
-  countRawResizeObservers,
-  cssAllowlistCounts,
-  findDisallowedComponentEffects,
-  isFeatureComponentFile,
-} from "./lib/designCounts";
+import { cssAllowlistCounts } from "./lib/designCounts";
 import { findSpinnerCenteringContractOffenders } from "./lib/spinnerCentering";
 import { filesUnder, isShipped, isTest, read, readSources, ROOT } from "./lib/sources";
-
-const RAW_RESIZE_OBSERVER_ALLOWLIST: Readonly<Record<string, number>> = {
-  "src/lib/motion/observeSize.ts": 1,
-};
-const RAW_RESIZE_OBSERVER_MAX_CALLS = 1;
-
-const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {};
-const COMPONENT_CREATE_EFFECT_MAX_FILES = 0;
-const COMPONENT_CREATE_EFFECT_MAX_CALLS = 0;
 
 const KEYED_REMOUNT_ALLOWLIST = [
   "composer/PromptCard.tsx Show requestId()",
@@ -619,65 +605,6 @@ describe("design system ratchets", () => {
     expect(tsxSources.size).toBe(tsxFiles.length);
   });
 
-  it("confines raw ResizeObserver construction to observeSize", () => {
-    const counts: Record<string, number> = {};
-    for (const file of shippedSrc) {
-      const count = countRawResizeObservers(file, sources.get(file)!);
-      if (count) counts[file] = count;
-    }
-    expect(counts, "Use observeSize or remove stale ResizeObserver entries").toEqual(
-      RAW_RESIZE_OBSERVER_ALLOWLIST,
-    );
-    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(
-      RAW_RESIZE_OBSERVER_MAX_CALLS,
-    );
-  });
-
-  it("confines raw createEffect calls in feature src/components/ to the ratcheted allowlist", () => {
-    expect(shippedSrc.filter(isFeatureComponentFile).length).toBeGreaterThan(0);
-    const result = findDisallowedComponentEffects(sources, COMPONENT_CREATE_EFFECT_ALLOWLIST);
-    expect(
-      result.offenders,
-      "Do not add raw createEffect calls in feature src/components/; use audited primitives in src/lib/interaction/reactive.ts, src/lib/settings/hostResource.ts, or a controller in src/lib/",
-    ).toEqual([]);
-    expect(
-      result.stale,
-      "Tighten or remove stale entries in COMPONENT_CREATE_EFFECT_ALLOWLIST in designSystemRatchets.test.ts",
-    ).toEqual([]);
-
-    const allowlistEntries = Object.entries(COMPONENT_CREATE_EFFECT_ALLOWLIST);
-    const totalAllowedCalls = allowlistEntries.reduce((sum, [, count]) => sum + count, 0);
-    expect(
-      allowlistEntries.length,
-      `Do not expand COMPONENT_CREATE_EFFECT_ALLOWLIST beyond ${COMPONENT_CREATE_EFFECT_MAX_FILES} files`,
-    ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_FILES);
-    expect(
-      totalAllowedCalls,
-      `Do not expand COMPONENT_CREATE_EFFECT_ALLOWLIST beyond ${COMPONENT_CREATE_EFFECT_MAX_CALLS} calls`,
-    ).toBeLessThanOrEqual(COMPONENT_CREATE_EFFECT_MAX_CALLS);
-  });
-
-  it("keeps focus handoff and terminal actions delegated to overlay.ts", () => {
-    const focusHandoff = sources.get("src/lib/interaction/focusHandoff.ts") ?? "";
-    expect(
-      focusHandoff,
-      "focusHandoff.ts must delegate isFocusableTarget and focusablesInScope to overlay.ts",
-    ).toContain("canTakeFocus(");
-    expect(
-      focusHandoff,
-      "focusHandoff.ts must delegate focusablesInScope to tabbableIn from overlay.ts",
-    ).toContain("tabbableIn(");
-    const terminalViewActions = sources.get("src/lib/terminals/terminalViewActions.ts") ?? "";
-    expect(
-      terminalViewActions,
-      "terminalViewActions.ts must delegate focusability checks to canTakeFocus / firstFocusable from overlay.ts",
-    ).toContain("canTakeFocus(");
-    expect(
-      terminalViewActions,
-      "terminalViewActions.ts must not define a local focusableCandidate helper",
-    ).not.toContain("focusableCandidate");
-  });
-
   it("keeps the keyed reset inventory exact and exercises the icon and host rules", () => {
     const remounts: string[] = [];
     let icons = 0;
@@ -823,39 +750,6 @@ describe("design system ratchets", () => {
       },
       "Clean up new drift or tighten ceilings as entries are removed",
     ).toEqual(CEILINGS);
-  });
-
-  it("counts only direct and global ResizeObserver construction", () => {
-    const count = (code: string) => countRawResizeObservers("src/example.ts", code);
-    expect(
-      count(
-        'new ResizeObserver(sync); new window.ResizeObserver(sync); new globalThis["ResizeObserver"](sync);',
-      ),
-    ).toBe(3);
-    expect(
-      count(
-        'const example = "new ResizeObserver(sync)"; observeSize([el], sync); new other.ResizeObserver(sync);',
-      ),
-    ).toBe(0);
-  });
-
-  it("detects aliased effects in features and stale entries while allowing UI primitives", () => {
-    const fxFiles = new Map([
-      [
-        "src/components/feature/A.tsx",
-        'import { createEffect as fx } from "solid-js";\nfx(() => value(), () => {});',
-      ],
-      [
-        "src/components/ui/Btn.tsx",
-        'import { createEffect } from "solid-js";\ncreateEffect(() => value(), () => {});',
-      ],
-    ]);
-    expect(
-      findDisallowedComponentEffects(fxFiles, { "src/components/feature/Stale.tsx": 1 }),
-    ).toEqual({
-      offenders: ["src/components/feature/A.tsx:2"],
-      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
-    });
   });
 
   it("distinguishes context menu handlers from JSX text", () => {

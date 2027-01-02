@@ -38,9 +38,10 @@
     "src/test/contracts/moduleGraph.test.ts",
     "src/test/contracts/nativeBridge.test.ts",
     "src/test/contracts/layoutStability.test.ts",
+    "src/test/contracts/securityBoundaries.test.ts",
+    "src/test/contracts/settingsBoundary.test.ts",
+    "src/test/contracts/tooltipHost.test.ts",
     "src/styles/cssInvariants.test.ts",
-    "src/styles/cssInvariants/**/*.ts",
-    "src/components/settings/settingsBoundary.test.ts",
-    "src/components/shell/TooltipHost.test.ts"
+    "src/styles/cssInvariants/**/*.ts"
   ]
 }

@@ -85,12 +85,12 @@ describe("scripts/run-parallel.mjs", () => {
     expect(GROUPS.verify.prereqs).toEqual(["build:daemon"]);
     for (const plan of [GROUPS.typecheck, GROUPS.static, GROUPS.verify]) {
       expect(plan.parallel).toEqual(
-        expect.arrayContaining(["tsc:app", "tsc:node", "tsc:daemon-ren"]),
+        expect.arrayContaining(["tsc:app", "tsc:node", "tsc:daemon-ren", "tsc:daemon-plugins"]),
       );
       expect(new Set(plan.parallel).size).toBe(plan.parallel.length);
     }
     expect(GROUPS.verify.parallel).toEqual(
-      expect.arrayContaining(["vite:build", "oxlint", "knip", "tooltips"]),
+      expect.arrayContaining(["vite:build", "oxlint", "knip", "contracts"]),
     );
     expect(GROUPS["fmt:check"].parallel).toEqual(["oxfmt"]);
   });
@@ -103,8 +103,10 @@ describe("scripts/run-parallel.mjs", () => {
     ] as const;
     for (const plan of [GROUPS.static, GROUPS.verify]) {
       for (const [name] of contracts) expect(plan.parallel).toContain(name);
-      expect(plan.parallel).toContain("iosPlist");
     }
+    expect(GROUPS.static.parallel).toContain("iosPlist");
+    expect(GROUPS.verify.parallel).toContain("contracts");
+    expect(GROUPS.verify.parallel).not.toContain("iosPlist");
     for (const [name, ...flags] of contracts) {
       const [, script = "", ...args] = pkg.scripts[name].split(/\s+/);
       expect(TASKS[name]).toEqual([
@@ -113,6 +115,24 @@ describe("scripts/run-parallel.mjs", () => {
     }
     expect(TASKS.iosPlist).toEqual([
       [bin("vitest"), ["run", "scripts/iosPlist.test.ts", "--no-cache"]],
+    ]);
+    expect(TASKS.contracts).toEqual([
+      [
+        bin("vitest"),
+        [
+          "run",
+          "--project",
+          "node",
+          "--project",
+          "scripts",
+          "--no-cache",
+          "src/test/contracts/",
+          "src/styles/cssInvariants.test.ts",
+          "src/styles/cssInvariants/",
+          "scripts/oxlint-ren.test.ts",
+          "scripts/iosPlist.test.ts",
+        ],
+      ],
     ]);
   });
 

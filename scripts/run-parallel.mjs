@@ -23,16 +23,16 @@ function pkgBin(name, extraArgs = []) {
   return [bin(cmd), [...extraArgs, ...args]];
 }
 
-const contracts = {
+const staticContracts = {
   "i18n:check": [node("scripts/i18n/cli.mjs", "check")],
   "i18n:whats-new:check": [node("scripts/i18n/whats-new.mjs", "check")],
   paseo: [node("scripts/paseo.mjs", "check", "--offline")],
-  iosPlist: [[bin("vitest"), ["run", "scripts/iosPlist.test.ts", "--no-cache"]]],
 };
 
 export const TASKS = {
-  ...contracts,
-  tooltips: [
+  ...staticContracts,
+  iosPlist: [[bin("vitest"), ["run", "scripts/iosPlist.test.ts", "--no-cache"]]],
+  contracts: [
     [
       bin("vitest"),
       [
@@ -42,14 +42,11 @@ export const TASKS = {
         "--project",
         "scripts",
         "--no-cache",
-        "--maxWorkers",
-        "1",
+        "src/test/contracts/",
+        "src/styles/cssInvariants.test.ts",
+        "src/styles/cssInvariants/",
         "scripts/oxlint-ren.test.ts",
-        "src/components/shell/TooltipHost.test.ts",
-        "src/test/contracts/designSystemRatchets.test.ts",
-        "src/test/contracts/i18n.test.ts",
-        "src/test/contracts/terminology.test.ts",
-        "src/styles/cssInvariants/designSystem.test.ts",
+        "scripts/iosPlist.test.ts",
       ],
     ],
   ],
@@ -57,6 +54,7 @@ export const TASKS = {
   "tsc:app": [[bin("tsc"), ["--noEmit"]]],
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
   "tsc:daemon-ren": [node("scripts/check-daemon-ren-types.mjs")],
+  "tsc:daemon-plugins": [[bin("tsc"), ["--noEmit", "-p", "packages/daemon/plugins/tsconfig.json"]]],
   oxfmt: [pkgBin("fmt", ["--check"])],
   oxlint: [pkgBin("lint:oxlint")],
   stylelint: [pkgBin("lint:css")],
@@ -65,17 +63,17 @@ export const TASKS = {
   "vite:build": [[bin("vite"), ["build"]], node("scripts/check-bundle.mjs")],
 };
 
-const typecheck = ["tsc:app", "tsc:node", "tsc:daemon-ren"];
+const typecheck = ["tsc:app", "tsc:node", "tsc:daemon-ren", "tsc:daemon-plugins"];
 const lint = ["oxfmt", "oxlint", "stylelint", "css-modules", "knip"];
-const checks = [...typecheck, ...lint, ...Object.keys(contracts)];
+const baseChecks = [...typecheck, ...lint, ...Object.keys(staticContracts)];
 
 export const GROUPS = {
   "fmt:check": { prereqs: [], parallel: ["oxfmt"] },
   typecheck: { prereqs: [], parallel: typecheck },
   lint: { prereqs: [], parallel: lint },
-  static: { prereqs: [], parallel: checks },
+  static: { prereqs: [], parallel: [...baseChecks, "iosPlist"] },
   build: { prereqs: ["build:daemon"], parallel: ["tsc:app", "vite:build"] },
-  verify: { prereqs: ["build:daemon"], parallel: [...checks, "tooltips", "vite:build"] },
+  verify: { prereqs: ["build:daemon"], parallel: [...baseChecks, "contracts", "vite:build"] },
 };
 
 function runCommand(cmd, args, commands) {

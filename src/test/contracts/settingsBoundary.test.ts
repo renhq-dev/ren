@@ -1,59 +1,31 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { SETTINGS_PAGE_IDS } from "../../lib/settings/settingsTabs";
-import { isNode, parseTsModule, propertyKeyName, walk } from "../../test/ast";
+import { isNode, parseTsModule, propertyKeyName, walk } from "../ast";
+import { collectModuleSpecifiers, resolveViteOrWorkspace } from "./lib/importGraph";
+import { read } from "./lib/sources";
 
-const ROOT = path.resolve(import.meta.dirname, "../../..");
 const ENTRY = "src/index.tsx";
 const REGISTRY_FILE = "src/components/settings/settingsTabs.tsx";
 
-function parse(file: string) {
-  const code = readFileSync(path.join(ROOT, file), "utf8");
-  return { code, ...parseTsModule(file, code) };
-}
-
-function resolve(from: string, request: string): string | null {
-  if (!request.startsWith(".")) return null;
-  const base = path.join(path.dirname(from), request.split("?")[0] ?? "");
-  for (const candidate of [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    `${base}/index.ts`,
-    `${base}/index.tsx`,
-  ]) {
-    const full = path.join(ROOT, candidate);
-    if (existsSync(full) && statSync(full).isFile()) return candidate;
-  }
-  throw new Error(`${from} imports ${request}, which does not resolve`);
-}
-
-function runtimeImports(module: ReturnType<typeof parse>["module"]): string[] {
-  return [
-    ...module.staticImports
-      .filter((item) => item.entries.length === 0 || item.entries.some((entry) => !entry.isType))
-      .map((item) => item.moduleRequest.value),
-    ...module.staticExports.flatMap((item) =>
-      item.entries
-        .filter((entry) => entry.moduleRequest && !entry.isType)
-        .map((entry) => entry.moduleRequest!.value),
-    ),
-  ];
+function resolveLocal(from: string, spec: string): string | null {
+  if (!spec.startsWith(".")) return null;
+  const resolved = resolveViteOrWorkspace(from, spec);
+  if (!resolved) throw new Error(`${from} imports ${spec}, which does not resolve`);
+  return resolved;
 }
 
 function edges(file: string) {
   if (!/\.tsx?$/.test(file)) return { static: [], dynamic: [] };
-  const { code, module } = parse(file);
-  const request = (span: { start: number; end: number }) =>
-    code.slice(span.start + 1, span.end - 1);
+  const info = collectModuleSpecifiers(file, read(file));
+  const staticSet = new Set(info.staticRuntimeImports);
+  const dynamicSpecs = info.runtimeImports.filter((spec) => !staticSet.has(spec));
   return {
-    static: runtimeImports(module)
-      .map((spec) => resolve(file, spec))
-      .filter((dep): dep is string => !!dep),
-    dynamic: module.dynamicImports
-      .map((item) => resolve(file, request(item.moduleRequest)))
-      .filter((dep): dep is string => !!dep),
+    static: info.staticRuntimeImports
+      .map((spec) => resolveLocal(file, spec))
+      .filter((dep): dep is string => Boolean(dep)),
+    dynamic: dynamicSpecs
+      .map((spec) => resolveLocal(file, spec))
+      .filter((dep): dep is string => Boolean(dep)),
   };
 }
 
@@ -74,10 +46,10 @@ function entryClosure(entry = ENTRY) {
 }
 
 function registeredPages() {
-  const { module, program } = parse(REGISTRY_FILE);
+  const { module, program } = parseTsModule(REGISTRY_FILE, read(REGISTRY_FILE));
   const components = new Map<string, string>();
   for (const item of module.staticImports) {
-    const file = resolve(REGISTRY_FILE, item.moduleRequest.value);
+    const file = resolveLocal(REGISTRY_FILE, item.moduleRequest.value);
     if (!file) continue;
     for (const entry of item.entries)
       if (!entry.isType && entry.importName.kind === "Default")
@@ -150,7 +122,9 @@ describe("Settings entry boundary", () => {
       [...files].filter(
         (file) =>
           /\.tsx?$/.test(file) &&
-          runtimeImports(parse(file).module).includes("@ren/protocol/acp-catalog"),
+          collectModuleSpecifiers(file, read(file)).staticRuntimeImports.includes(
+            "@ren/protocol/acp-catalog",
+          ),
       );
     expect(importers([list])).toEqual([list]);
     expect(importers([...startup, ...harnesses.closure])).toEqual([]);

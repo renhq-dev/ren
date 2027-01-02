@@ -261,7 +261,7 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
     "src/components/ui/Protocol.test.ts": 'import type { Item } from "@ren/protocol";',
     "src/components/ui/Primitive.tsx":
       'import { t } from "../../lib/i18n/runtime"; import { ownedRef } from "../../lib/ownedRef";',
-    "src/components/shell/TooltipHost.test.ts": 'readFileSync("x");',
+    "src/test/contracts/tooltipHost.test.ts": 'readFileSync("x");',
     "src/lib/unit.test.ts": 'import raw from "./x?raw"; readFileSync(raw);',
     "src/components/BadDialog.tsx":
       '<div data-selectable="true"><time data-tooltip="Date" /></div>',
