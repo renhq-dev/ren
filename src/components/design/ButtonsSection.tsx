@@ -1,9 +1,16 @@
 import { MIN_COLLAPSIBLE_LIST_ITEMS } from "../../lib/collapsibleList";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import Activity from "@lucide/solid/icons/activity";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Ellipsis from "@lucide/solid/icons/ellipsis";
+import Folder from "@lucide/solid/icons/folder";
 import Pin from "@lucide/solid/icons/pin";
 import Plus from "@lucide/solid/icons/plus";
+import Server from "@lucide/solid/icons/server";
 import ShieldQuestionMark from "@lucide/solid/icons/shield-question-mark";
 import SlidersHorizontal from "@lucide/solid/icons/sliders-horizontal";
+import Star from "@lucide/solid/icons/star";
+import TerminalIcon from "@lucide/solid/icons/terminal";
 import X from "@lucide/solid/icons/x";
 import { copyAnnouncement, createCopyFeedback } from "../../lib/copyFeedback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -43,7 +50,7 @@ import { StatusRow } from "../timeline/StatusRow";
 import { StopButton } from "../ui/StopButton";
 import { Switch } from "../ui/Switch";
 import { Tabs } from "../ui/Tabs";
-import { Caption, Section, Specimen, useCopy } from "./Specimen";
+import { Caption, Section, Specimen, useCopy, WidthFrame } from "./Specimen";
 import s from "./Specimen.module.css";
 import styles from "./ButtonsSection.module.css";
 
@@ -295,6 +302,164 @@ function ArmedDemo() {
         />
       </div>
     </div>
+  );
+}
+
+function HoverRevealDemo() {
+  const copy = useCopy();
+  const [pinned, setPinned] = createSignal(false);
+  const [stoppingTerm, setStoppingTerm] = createSignal(false);
+  const [stoppingCard, setStoppingCard] = createSignal(false);
+  let termTimer: ReturnType<typeof setTimeout> | undefined;
+  let cardTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => {
+    clearTimeout(termTimer);
+    clearTimeout(cardTimer);
+  });
+  const confirm = createArmConfirm({
+    onConfirm: (key) => {
+      if (key === "specimen-term") {
+        setStoppingTerm(true);
+        termTimer = setTimeout(() => setStoppingTerm(false), 1800);
+      } else if (key === "specimen-card") {
+        setStoppingCard(true);
+        cardTimer = setTimeout(() => setStoppingCard(false), 1800);
+      }
+    },
+  });
+  const termArmed = () => confirm.isArmed("specimen-term");
+  const termConfirming = () => termArmed() || stoppingTerm();
+  const cardArmed = () => confirm.isArmed("specimen-card");
+  const cardConfirming = () => cardArmed() || stoppingCard();
+
+  return (
+    <WidthFrame>
+      <div class={styles.hoverGrid} data-hover-reveal-specimen="">
+        <div class={styles.hoverGroup}>
+          <Caption>Single-line hover overlay (no resting gutter)</Caption>
+          <div class={styles.hoverSingleWrap}>
+            <button type="button" class={styles.hoverSingleMain}>
+              <span class={styles.hoverSingleTitle}>
+                {copy(
+                  "Workflow coordinator cleanup",
+                  "Workflow coordinator cleanup across primary and remote hosts",
+                )}
+              </span>
+            </button>
+            <Button
+              icon
+              size="xs"
+              variant="ghost"
+              class={styles.hoverSingleAction}
+              aria-label="Thread actions"
+              data-tooltip="More actions"
+            >
+              <Ellipsis size={14} strokeWidth={1.85} aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+
+        <div class={styles.hoverGroup}>
+          <Caption>Two-line quiet ink (metadata stays visible while armed)</Caption>
+          <div class={styles.hoverTwoLineWrap}>
+            <button type="button" class={styles.hoverTwoLineMain}>
+              <TerminalIcon size={14} strokeWidth={1.85} aria-hidden="true" />
+              <span class={styles.hoverTwoLineName} translate="no">
+                {copy("pnpm run dev", "pnpm run dev --filter @ren/web-hover-reveal")}
+              </span>
+            </button>
+            <StopButton
+              class={`${styles.hoverTwoLineClose} ${termConfirming() ? styles.hoverTwoLineCloseArmed : ""}`}
+              data-arm="specimen-term"
+              armed={termArmed()}
+              stopping={stoppingTerm()}
+              confirmLabel="Confirm stop"
+              aria-label={termArmed() ? "Confirm stop terminal" : "Stop terminal"}
+              data-tooltip={termConfirming() ? undefined : "Stop"}
+              onClick={() => confirm.press("specimen-term")}
+              onBlur={() => confirm.blur()}
+            />
+            <span class={styles.hoverTwoLineMeta}>
+              <span class={styles.hoverTwoLineHost}>
+                <Server size={11} strokeWidth={2} aria-hidden="true" />
+                <MiddleTruncate text={copy("mini", "mac-mini-buildbox-eu-west")} />
+              </span>
+              <span class={styles.hoverTwoLineAlias} translate="no">
+                {copy("~/Dev/ren", "~/Developer/workspace/hover-reveal-trailing-slots")}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        <div class={styles.hoverGroup}>
+          <Caption>In-slot passive clue swap (LocationPicker)</Caption>
+          <div class={styles.hoverSwapWrap}>
+            <button type="button" class={styles.hoverSwapMain}>
+              <span class={styles.hoverSwapLeft}>
+                <Folder size={14} strokeWidth={1.85} aria-hidden="true" />
+                <span class={styles.hoverSwapTitle}>
+                  {copy("notes", "architecture-notes-and-specs")}
+                </span>
+                <span class={styles.hoverSwapAside} translate="no">
+                  {copy("~/docs", "~/Documents/architecture/notes")}
+                </span>
+              </span>
+            </button>
+            <Button
+              icon
+              size="xs"
+              variant="ghost"
+              class={styles.hoverSwapPin}
+              aria-label={pinned() ? "Unpin notes" : "Pin notes"}
+              aria-pressed={pinned() ? "true" : "false"}
+              data-tooltip={pinned() ? "Clear default" : "Set default"}
+              onClick={() => setPinned((v) => !v)}
+            >
+              <Star
+                size={14}
+                strokeWidth={1.85}
+                fill={pinned() ? "currentColor" : "none"}
+                aria-hidden="true"
+              />
+            </Button>
+          </div>
+        </div>
+
+        <div class={styles.hoverGroup}>
+          <Caption>Quiet visible nav cue (ordered after Stop)</Caption>
+          <div class={styles.hoverCard}>
+            <button type="button" class={styles.hoverCardLink} aria-label="Open CI monitor" />
+            <span class={styles.hoverCardIcon} aria-hidden="true">
+              <Activity size={14} strokeWidth={1.85} />
+            </span>
+            <div class={styles.hoverCardTop}>
+              <span class={styles.hoverCardTitle}>
+                {copy("CI monitor", "CI monitor for main branch and release workflows")}
+              </span>
+              <span class={styles.hoverCardAge}>in 5m</span>
+              <StopButton
+                class={`${styles.hoverCardStop} ${cardConfirming() ? styles.hoverCardStopArmed : ""}`}
+                data-arm="specimen-card"
+                armed={cardArmed()}
+                stopping={stoppingCard()}
+                aria-label={cardArmed() ? "Confirm stop CI monitor" : "Stop CI monitor"}
+                data-tooltip={cardConfirming() ? undefined : "Stop"}
+                onClick={() => confirm.press("specimen-card")}
+                onBlur={() => confirm.blur()}
+              />
+              <Show when={!cardConfirming()}>
+                <ChevronRight
+                  size={13}
+                  strokeWidth={1.85}
+                  class={styles.hoverCardCue ?? ""}
+                  aria-hidden="true"
+                />
+              </Show>
+            </div>
+          </div>
+        </div>
+      </div>
+    </WidthFrame>
   );
 }
 
@@ -727,6 +892,15 @@ export function ButtonsSection() {
           </Button>
           <Caption>{copied() ? "Copied path" : "Copy path"}</Caption>
         </div>
+      </Specimen>
+
+      <Specimen
+        title="Hover-reveal trailing slots"
+        source="ThreadList TerminalDialog NewThreadLocationBar RightSidebar"
+        note="Give each trailing slot one owner and never reserve empty resting width beside visible badges, metrics, or labels. Pre-mount a no-op mask-image for zero-layout hover fades, keep hover-hidden actions transparent with pointer-events: none on hover-capable desktop widths, keep them in flow on touch/phone widths, and render nav cues quietly visible instead of opacity: 0."
+        wide
+      >
+        <HoverRevealDemo />
       </Specimen>
 
       <Specimen

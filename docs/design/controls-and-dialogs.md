@@ -31,7 +31,7 @@ Promote creation on empty screens using `PaneAction` inside `MessagePane`. Keep 
 
 - A quiet clickable row acts as one button. Add a trailing arrow for navigation. Keep sibling actions independent and move secondary ones into overflow on phones. Extend the hit area halfway across a stacked gap and layer adjacent actions above it.
 - Preserve selectable values and permanent utilities on static rows. Keep copy buttons quiet but in flow. Use a monospace copy target for a branch or commit ID. Reserve pills for passive tags and counts.
-- Align diff counts with the primary label. Indent secondary metrics below it and collapse to one line when clean. [Hover actions](typography-and-layout.md#spacing-and-layout) share the trailing slot. Return armed pills to flow.
+- Align diff counts with the primary label, indent secondary metrics below and collapse to one line when clean. [Hover actions](typography-and-layout.md#spacing-and-layout) own the trailing slot without ghost gutters; return armed pills to flow.
 - Keep reference keycaps on touch but hide interactive shortcut hints without hover. Use plain sans hints for suggestions. Keep file open and remove actions independently reachable.
 
 ## Settings
@@ -55,7 +55,7 @@ Promote creation on empty screens using `PaneAction` inside `MessagePane`. Keep 
 - Attention jumps open the child needing input; ordinary clicks select the row. Keep Back in `ThreadTitleMenu`; a docked right sidebar has Started by, while one-shot link and peek returns stay available.
 - Show model, harness and account in Settings, following `shouldShowHarnessPrefix` on compact triggers and showing Default only with multiple enabled accounts.
 - Hide host tags in single-host sessions except orphaned remote targets. Prefer custom label, daemon hostname, then `formatHostTargetLabel`, keeping raw targets in tooltips and Settings › Hosts.
-- Use neutral `HostTag` for remote anchors, mixed lists and cross-host exceptions; skip it when a visible picker, rail or header identifies the host. Keep tags hoverable beside row actions (`MiddleTruncate`, 56px min); keep live status on `HostGlyph` and status surfaces.
+- Use neutral `HostTag` (`MiddleTruncate`, 56px min) on Right Sidebar, Cmd+K Active, dialog headers, mentions and Usage; omit it on TopBar and hover-action lists, and keep Terminals rail host on line 2. Keep status on `HostGlyph` and status surfaces.
 - Chain nested step and tool scrollers to the timeline; contain sidebars, dialogs and popovers. Restrict `wheelPassthroughRef` to macOS drag bands and the frosted header sibling (it breaks momentum on scrollers).
 
 ## Collapsed lists

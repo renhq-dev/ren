@@ -1,4 +1,4 @@
-import { createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
+import { createMemo, createSignal, createUniqueId, onCleanup, Show, untrack } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
@@ -14,6 +14,7 @@ import {
   formatHomePath,
   resolvePosixPath,
 } from "../../lib/links";
+import { isPhoneViewport, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../../lib/platform/media";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
 import { DiffCounts, diffRemovalColWidth, FileName } from "../shared/EntityTags";
 import { fileLinkIcon } from "../shared/fileLinkIcons";
@@ -43,6 +44,8 @@ export function TurnDiffStrip(props: {
   initialOpen?: boolean;
 }) {
   const [open, setOpen] = createSignal(untrack(() => Boolean(props.initialOpen)));
+  const [mobile, setMobile] = createSignal(isPhoneViewport());
+  onCleanup(subscribeMediaQuery(PHONE_MEDIA_QUERY, setMobile));
   const id = createUniqueId();
   const review = createMemo(() => props.onReview);
   const hold = createMemo(() => props.holdPosition);
@@ -167,7 +170,7 @@ export function TurnDiffStrip(props: {
                     >
                       <DiffCounts added={file().added} removed={file().removed} hideZero aligned />
                     </Show>
-                    <Show when={openDiff()}>
+                    <Show when={openDiff() && mobile()}>
                       <ChevronRight
                         size={14}
                         strokeWidth={1.85}

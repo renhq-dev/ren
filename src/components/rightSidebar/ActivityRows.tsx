@@ -468,14 +468,6 @@ function RunWaitingRow(props: {
         >
           {title()}
         </span>
-        <Show when={live() && !confirming()}>
-          <ArrowUpRight
-            size={13}
-            strokeWidth={1.85}
-            class={`${styles.navArrow} ${styles.runJump}`}
-            aria-hidden="true"
-          />
-        </Show>
         <Show when={live() && props.item.canStop}>
           <StopButton
             class={`${styles.bgStop} ${styles.bgPrStop} ${confirming() ? styles.bgStopArmed : ""}`}
@@ -496,6 +488,14 @@ function RunWaitingRow(props: {
             }
             onClick={() => confirm().press(key())}
             onBlur={() => confirm().blur()}
+          />
+        </Show>
+        <Show when={live() && !confirming()}>
+          <ArrowUpRight
+            size={13}
+            strokeWidth={1.85}
+            class={`${styles.navArrow} ${styles.bgPrArrow}`}
+            aria-hidden="true"
           />
         </Show>
       </div>
@@ -691,14 +691,6 @@ function BackgroundRow(props: BackgroundRowProps) {
           {label()}
         </span>
         <Show when={!detail()}>{age()}</Show>
-        <Show when={clickable() && !confirming()}>
-          <ChevronRight
-            size={13}
-            strokeWidth={1.85}
-            class={`${styles.navArrow} ${styles.bgPrArrow}`}
-            aria-hidden="true"
-          />
-        </Show>
         <Show when={it().canStop && !ended()}>
           <StopButton
             confirmLabel={heartbeat() ? t("thread.heartbeat.confirmDelete") : undefined}
@@ -719,6 +711,14 @@ function BackgroundRow(props: BackgroundRowProps) {
             }
             onClick={() => confirm().press(stopConfirmKey(it()))}
             onBlur={() => confirm().blur()}
+          />
+        </Show>
+        <Show when={clickable() && !confirming()}>
+          <ChevronRight
+            size={13}
+            strokeWidth={1.85}
+            class={`${styles.navArrow} ${styles.bgPrArrow}`}
+            aria-hidden="true"
           />
         </Show>
       </div>

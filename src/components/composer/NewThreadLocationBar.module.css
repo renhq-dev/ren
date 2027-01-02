@@ -349,6 +349,15 @@
 }
 
 @media (any-hover: hover) and (min-width: 768px) {
+  .rowWrap .rowLeft {
+    -webkit-mask-image: linear-gradient(to left, #000, #000);
+    mask-image: linear-gradient(to left, #000, #000);
+  }
+
+  .rowWrap :is(.rowAside, .drill, .check) {
+    isolation: isolate;
+  }
+
   .rowWrap .rowActionQuiet {
     position: absolute;
     top: 0;
@@ -370,18 +379,22 @@
     pointer-events: var(--overlay-pe, auto);
   }
 
-  .rowWrap:has(.rowActionQuiet[aria-pressed]):not(:has(.check, .drill)) > .row {
+  .rowWrap:has(.rowActionQuiet[aria-pressed="true"]):not(:has(.check, .drill)) > .row {
     padding-right: calc(var(--pad-row-x) + var(--space-6));
   }
 
   .rowWrap:has(.rowActionQuiet[aria-pressed="true"]) :is(.drill, .check),
   .rowWrap:has(.rowActionQuiet):is(:hover, :focus-within) :is(.drill, .check),
-  .rowWrap:has(.rowActionQuiet:not([aria-pressed])):is(:hover, :focus-within) .rowAside {
+  .rowWrap:has(.rowActionQuiet:not([aria-pressed="true"])):not(:has(.check, .drill)):is(
+      :hover,
+      :focus-within
+    )
+    .rowAside {
     opacity: 0;
     pointer-events: none;
   }
 
-  .rowWrap:has(.rowActionQuiet:not([aria-pressed])):not(:has(.check, .drill)):is(
+  .rowWrap:has(.rowActionQuiet:not([aria-pressed="true"])):not(:has(.check, .drill)):is(
       :hover,
       :focus-within
     )

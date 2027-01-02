@@ -13,6 +13,7 @@ import * as mentions from "../../lib/composer/mentionWire";
 import { makeThread, makeToolCall, makeToolItem } from "../../test/builders";
 import { groupTimelineBlocks, type TimelineBlock } from "../../lib/timeline/turns";
 import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
+import { PHONE_MEDIA_QUERY } from "../../lib/platform/media";
 import { TimelineBlocks } from "./TimelineBlocks";
 
 let dispose: (() => void) | null = null;
@@ -72,6 +73,67 @@ describe("TimelineBlocks", () => {
     expect(preview!.dataset.tooltipOverflow).toBe("true");
     expect(unavailable!.disabled).toBe(true);
     expect(unavailable!.dataset.tooltip).toBeUndefined();
+  });
+
+  it("renders TurnDiffStrip trailing drill-in chevron only on phone viewports", async () => {
+    const blocks = groupTimelineBlocks([
+      makeToolItem("e", {
+        name: "Edit",
+        detail: { type: "edit", filePath: "/repo/src/a.ts", oldString: "old", newString: "new" },
+      }),
+      toTimelineItem({ type: "assistant_message", text: "Done" }, "reply"),
+    ]);
+    let phone = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      get matches() {
+        return media === PHONE_MEDIA_QUERY && phone;
+      },
+      media,
+      addEventListener(_type: string, fn: () => void) {
+        listeners.add(fn);
+      },
+      removeEventListener(_type: string, fn: () => void) {
+        listeners.delete(fn);
+      },
+    }));
+    const setPhone = (next: boolean) => {
+      phone = next;
+      for (const fn of listeners) fn();
+    };
+    dispose = render(
+      () => (
+        <TimelineBlocks
+          {...baseProps}
+          blocks={blocks}
+          cwd="/repo"
+          renderedId="t"
+          clientThreadId="t"
+          onReview={() => {}}
+        />
+      ),
+      document.body,
+    );
+    const summary = await vi.waitFor(() => {
+      const btn = document.querySelector<HTMLButtonElement>(
+        "[data-host-id] button[data-disclosure]",
+      );
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    summary.click();
+    flushSync();
+    const row = document.querySelector<HTMLButtonElement>('button[data-file-kind="code"]')!;
+    const trailingChevron = () => row.querySelector(":scope > :last-child > svg");
+    expect(trailingChevron()).toBeNull();
+
+    setPhone(true);
+    flushSync();
+    expect(trailingChevron()).not.toBeNull();
+
+    setPhone(false);
+    flushSync();
+    expect(trailingChevron()).toBeNull();
   });
 
   it.each([true, false])(

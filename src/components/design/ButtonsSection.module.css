@@ -340,3 +340,383 @@
 .announceEmpty {
   color: var(--text-secondary);
 }
+
+.hoverGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-3);
+}
+
+.hoverGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.hoverSingleWrap,
+.hoverSwapWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+}
+
+.hoverSingleMain,
+.hoverSwapMain {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px var(--pad-row-x);
+  border-radius: inherit;
+  corner-shape: inherit;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  color: var(--text-primary);
+  transition: background-color var(--dur-press) var(--ease-out);
+}
+
+.hoverSingleTitle,
+.hoverTwoLineName,
+.hoverTwoLineAlias,
+.hoverSwapTitle,
+.hoverSwapAside,
+.hoverCardTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hoverSingleAction,
+.hoverSwapPin {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  margin-right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
+  color: var(--text-muted);
+}
+
+.hoverTwoLineWrap {
+  position: relative;
+  isolation: isolate;
+  height: 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 26px minmax(0, 1fr);
+  align-items: center;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-active);
+}
+
+.hoverTwoLineMain {
+  position: static;
+  grid-column: 1;
+  grid-row: 1;
+  height: 100%;
+  min-width: 0;
+  padding: 3px var(--pad-row-x) 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap-row);
+  border-radius: inherit;
+  corner-shape: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  font-weight: 500;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.hoverTwoLineMain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.hoverTwoLineClose {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  grid-column: 2;
+  grid-row: 1;
+  margin-top: 2px;
+  margin-right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
+}
+
+.hoverTwoLineCloseArmed {
+  margin-right: 4px;
+}
+
+.hoverTwoLineMeta {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  padding: 1px var(--pad-row-x) 0 calc(var(--pad-row-x) + 14px + var(--gap-row));
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.hoverTwoLineHost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 0 0 auto;
+  max-width: 55%;
+}
+
+.hoverTwoLineHost > svg {
+  flex-shrink: 0;
+}
+
+.hoverTwoLineAlias {
+  flex: 1 1 auto;
+}
+
+.hoverSwapLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-row);
+  flex: 1;
+  min-width: 0;
+}
+
+.hoverSwapLeft > svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.hoverSwapTitle {
+  flex: 0 1 auto;
+}
+
+.hoverSwapAside {
+  flex: 0 100 auto;
+  margin-left: auto;
+  padding-left: var(--space-2);
+  font-weight: 400;
+  color: var(--text-muted);
+  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.hoverCard {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sidebar-icon-slot) minmax(0, 1fr);
+  gap: var(--gap-list) var(--gap-row);
+  padding: var(--space-2) calc(var(--pad-row-x) - 1px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-card-soft);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    border-color var(--dur-press) var(--ease-out);
+}
+
+.hoverCardLink {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+
+.hoverCardIcon,
+.hoverCardTop {
+  pointer-events: none;
+}
+
+.hoverCardIcon {
+  grid-column: 1;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sidebar-icon-slot);
+  min-height: 20px;
+  color: var(--text-muted);
+}
+
+.hoverCardTop {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 20px;
+  min-width: 0;
+}
+
+.hoverCardTitle {
+  flex: 1;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.hoverCardAge {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hoverCardStop {
+  position: relative;
+  z-index: 1;
+  pointer-events: var(--overlay-pe, auto);
+  margin: -2px 0;
+}
+
+.hoverCardStopArmed {
+  margin-right: 0;
+}
+
+.hoverCardCue {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color var(--dur-press) var(--ease-out);
+}
+
+.hoverCard:has(.hoverCardLink:focus-visible) .hoverCardCue,
+.hoverCard:has(.hoverCardLink:active) .hoverCardCue {
+  color: var(--text-primary);
+}
+
+.hoverCard:has(.hoverCardLink:active) {
+  background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
+}
+
+@media (any-hover: hover) and (min-width: 768px) {
+  .hoverSingleTitle,
+  .hoverTwoLineName,
+  .hoverSwapLeft {
+    -webkit-mask-image: linear-gradient(to left, #000, #000);
+    mask-image: linear-gradient(to left, #000, #000);
+  }
+
+  .hoverSwapAside {
+    isolation: isolate;
+  }
+
+  .hoverSingleWrap:hover .hoverSingleMain,
+  .hoverSwapWrap:hover .hoverSwapMain {
+    background: var(--bg-hover);
+    transition-duration: 0ms;
+  }
+
+  .hoverSingleAction,
+  .hoverSwapPin,
+  .hoverTwoLineClose:not(.hoverTwoLineCloseArmed) {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
+    margin-right: 0;
+    transform: translateY(-50%);
+    color: transparent;
+    pointer-events: none;
+  }
+
+  .hoverTwoLineClose:not(.hoverTwoLineCloseArmed) {
+    top: 14px;
+    margin-top: 0;
+    background: transparent;
+  }
+
+  .hoverTwoLineClose:not(.hoverTwoLineCloseArmed):hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-surface-3);
+    color: var(--text-primary);
+  }
+
+  .hoverSingleWrap:is(:hover, :focus-within) .hoverSingleAction,
+  .hoverSwapWrap:is(:hover, :focus-within) .hoverSwapPin,
+  .hoverSwapPin[aria-pressed="true"],
+  .hoverTwoLineWrap:is(:hover, :focus-within) .hoverTwoLineClose:not(.hoverTwoLineCloseArmed) {
+    color: var(--text-muted);
+    pointer-events: var(--overlay-pe, auto);
+  }
+
+  .hoverSingleWrap:is(:hover, :focus-within) .hoverSingleTitle,
+  .hoverTwoLineWrap:is(:hover, :focus-within):has(.hoverTwoLineClose:not(.hoverTwoLineCloseArmed))
+    .hoverTwoLineName {
+    -webkit-mask-image: linear-gradient(to left, transparent 24px, #000 52px);
+    mask-image: linear-gradient(to left, transparent 24px, #000 52px);
+  }
+
+  .hoverSwapWrap:has(.hoverSwapPin[aria-pressed="true"]) > .hoverSwapMain {
+    padding-right: calc(var(--pad-row-x) + var(--space-6));
+  }
+
+  .hoverSwapWrap:has(.hoverSwapPin:not([aria-pressed="true"])):is(:hover, :focus-within)
+    .hoverSwapAside {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .hoverSwapWrap:has(.hoverSwapPin:not([aria-pressed="true"])):is(:hover, :focus-within)
+    .hoverSwapLeft {
+    -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px);
+    mask-image: linear-gradient(to left, transparent 22px, #000 50px);
+  }
+
+  .hoverCard:has(.hoverCardLink:hover) {
+    background: var(--bg-hover);
+    border-color: var(--border-default);
+    transition-duration: 0ms;
+  }
+
+  .hoverCard:has(.hoverCardLink:hover) .hoverCardCue {
+    color: var(--text-primary);
+    transition-duration: 0ms;
+  }
+}
+
+@media (max-width: 767px) {
+  .hoverSingleMain,
+  .hoverSwapMain {
+    min-height: 44px;
+  }
+
+  .hoverTwoLineClose {
+    grid-row: 1 / -1;
+    margin-top: 0;
+    align-self: center;
+  }
+
+  .hoverTwoLineMain,
+  .hoverTwoLineMeta {
+    grid-column: 1;
+    padding-right: var(--space-3);
+  }
+
+  .hoverTwoLineWrap:has(.hoverTwoLineCloseArmed) > .hoverTwoLineMain,
+  .hoverTwoLineWrap:has(.hoverTwoLineCloseArmed) > .hoverTwoLineMeta {
+    padding-right: var(--space-2);
+  }
+}

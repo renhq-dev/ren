@@ -28,7 +28,7 @@ Center leading sidebar icons in `--sidebar-icon-slot`. Align icons and status do
 
 **Touch.** Width determines sizing. Below 768px use 44px targets and 56px Settings rows. Expanded steps use contiguous 36px rows. Turn footer targets are 40px wide with 8px before the timestamp. Use input capability for hover and keyboard behavior.
 
-**Hover.** Reveal only secondary actions on clickable rows. Fade text under the trailing slot without obscuring status. Leave static utilities and copy actions in flow. See [first-tap behavior](webkit-traps.md) before hiding anything on touch.
+**Hover.** Give each trailing slot one owner and never reserve empty resting width beside visible badges, metrics or labels. On rows with hover actions, omit redundant provenance, move essential metadata to line 2 or swap in-slot only for passive clues. Never hide nav arrows in-flow at `opacity: 0`: keep them quiet in `--text-muted` or mobile-only drill-in. Pre-mount a no-op `mask-image` at rest, disable `pointer-events` on hidden transparent actions and keep static utilities, copy buttons and touch actions in flow ([first-tap behavior](webkit-traps.md)).
 
 **Disclosures.** Keep the summary stationary. Preserve line count, padding and trailing controls. Rotate the chevron in place and give the expanding body its own top spacing.
 

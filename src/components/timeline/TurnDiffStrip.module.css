@@ -114,7 +114,6 @@
 .chevron {
   flex: none;
   color: var(--text-muted);
-  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {
@@ -126,23 +125,6 @@
 
   .file:hover:not(:disabled, [aria-disabled="true"]) > .fileIcon {
     color: var(--accent);
-  }
-}
-
-@media (any-hover: hover) and (min-width: 768px) {
-  .chevron {
-    opacity: 0;
-  }
-
-  .file:hover:not(:disabled, [aria-disabled="true"]) .chevron,
-  .file:focus-visible .chevron {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chevron {
-    transition: none;
   }
 }
 

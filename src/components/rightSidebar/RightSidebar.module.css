@@ -440,19 +440,7 @@
   inset: calc(var(--gap-list) / -2) 0;
 }
 
-.runJump {
-  opacity: 0;
-}
-
-.bgPrLink:focus-visible ~ .bgTop .runJump {
-  opacity: 1;
-}
-
 @media (any-hover: hover) {
-  .bgPrLink:hover ~ .bgTop .runJump {
-    opacity: 1;
-  }
-
   :where([data-waiting-menu])
     .bgCard:where(:has(:enabled, a[href])):hover:where(:not(:has(.bgPrLink:active))) {
     background: var(--row-hover-bg, var(--bg-hover));
@@ -470,10 +458,15 @@
 }
 
 .bgStop {
-  margin: -2px calc(-1 * var(--icon-btn-outset-xs)) -2px 0;
+  margin: -2px 0;
 }
 
-.bgStopArmed {
+.bgStop:last-child {
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
+}
+
+.bgStopArmed,
+.bgStopArmed:last-child {
   margin-right: 0;
 }
 
@@ -938,22 +931,20 @@
 
 .bgPrArrow {
   align-self: center;
-  margin-inline-start: auto;
   flex-shrink: 0;
-  opacity: 0;
   pointer-events: none;
-  transition:
-    opacity var(--dur-press) var(--ease-out),
-    color var(--dur-press) var(--ease-out);
+}
+
+.bgMeta .bgPrArrow {
+  margin-inline-start: auto;
 }
 
 .bgDetailDanger {
   color: var(--danger-text);
 }
 
-.bgPrCard:focus-within .bgPrArrow,
+.bgPrCard:has(.bgPrLink:focus-visible) .bgPrArrow,
 .bgPrCard:has(.bgPrLink:active) .bgPrArrow {
-  opacity: 1;
   color: var(--text-primary);
 }
 
@@ -969,7 +960,6 @@
   }
 
   .bgPrCard:has(.bgPrLink:hover) .bgPrArrow {
-    opacity: 1;
     color: var(--text-primary);
     transition-duration: 0ms;
   }

@@ -505,6 +505,7 @@ describe("RightSidebar", () => {
     const [cardBtn, stopBtn] = buttons();
     const card = must(cardBtn, "heartbeat card button");
     const stop = must(stopBtn, "stop button");
+    expect(stop.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
     expect(background.textContent).toContain("Heartbeat42m");
     card.focus();
     expect(card.dataset.tooltipNoWarm).toBe("true");

@@ -3,6 +3,7 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindSurface, setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
+import { ButtonsSection } from "./ButtonsSection";
 import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
 import { ReadingSpecimens } from "./ReadingSpecimens";
@@ -376,5 +377,26 @@ describe("design workbench sections and URL state", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("renders the hover-reveal trailing slots specimen with interactive pin and armed stop states", () => {
+    dispose = render(() => <ButtonsSection />, host);
+    const specimen = host.querySelector<HTMLElement>(
+      '[data-specimen="hover-reveal-trailing-slots"]',
+    );
+    expect(specimen).toBeTruthy();
+
+    const pinBtn = specimen!.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!;
+    expect(pinBtn).toBeTruthy();
+    pinBtn.click();
+    flushSync();
+    expect(pinBtn.getAttribute("aria-pressed")).toBe("true");
+
+    const termStop = specimen!.querySelector<HTMLButtonElement>('[data-arm="specimen-term"]')!;
+    termStop.click();
+    flushSync();
+    expect(termStop.textContent).toBe("Confirm stop");
+    expect(specimen!.textContent).toContain("mini");
+    expect(specimen!.textContent).toContain("~/Dev/ren");
   });
 });
