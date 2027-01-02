@@ -13,49 +13,63 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
   const [ready, setReady] = createSignal<HarnessCatalogEntry[]>([]);
   let active = true;
   let waiting = false;
+  let initialLoadPending = false;
   const retry = createCatalogRetry(() => load());
-  const load = () => {
+  const applyResult = (result: Awaited<ReturnType<typeof cache.load>>) => {
+    if (!result || !active) return;
+    const { entries, settled, loading } = result;
+    setCatalog(entries);
+    if (!settled) {
+      if (!primary) retry.schedule();
+      return;
+    }
+    retry.reset();
+    setLoaded(true);
+    if (primary)
+      setReady((known) =>
+        entries.filter(
+          ({ harnessId }) =>
+            !loading.includes(harnessId) || known.some((entry) => entry.harnessId === harnessId),
+        ),
+      );
+  };
+  const load = (initial = false) => {
     if (!active) return;
+    if (initial) initialLoadPending = true;
     void cache
       .load(client, () => active)
-      .then((result) => {
-        if (!result || !active) return;
-        const { entries, settled, loading } = result;
-        setCatalog(entries);
-        if (!settled) {
-          if (!primary) retry.schedule();
-          return;
-        }
-        retry.reset();
-        setLoaded(true);
-        if (primary)
-          setReady((known) =>
-            entries.filter(
-              ({ harnessId }) =>
-                !loading.includes(harnessId) ||
-                known.some((entry) => entry.harnessId === harnessId),
-            ),
-          );
+      .then(applyResult)
+      .finally(() => {
+        if (initial) initialLoadPending = false;
       });
   };
-  const refresh = () => {
+  const refresh = (initial = false) => {
     retry.reset();
-    load();
+    load(initial);
   };
-  const restore = () => {
+  const applyPush = (snap?: Parameters<typeof cache.applySnapshot>[0]) => {
+    if (!active) return;
+    if (snap && Array.isArray(snap.entries)) {
+      retry.reset();
+      applyResult(cache.applySnapshot(snap));
+      return;
+    }
     refresh();
+  };
+  const restore = (fromRestored = false, initial = false) => {
+    if (!(fromRestored && initialLoadPending)) refresh(initial);
     if (!primary || waiting || untrack(loaded)) return;
     waiting = true;
     void client.harnesses
       .waitForReady()
-      .then(refresh)
+      .then((snap) => applyPush(snap))
       .catch(() => {})
       .finally(() => {
         waiting = false;
       });
   };
-  const unsubscribe = client.harnesses.subscribe(refresh, { onRestored: restore });
-  restore();
+  const unsubscribe = client.harnesses.subscribe(applyPush, { onRestored: () => restore(true) });
+  restore(false, true);
   const close = () => {
     active = false;
     retry.reset();

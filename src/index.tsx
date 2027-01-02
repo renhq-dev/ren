@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Errored, Show, type Component } from "solid-js";
 import { render } from "@solidjs/web";
 import "./styles/global.css";
-import App from "./App";
+import App, { preloadAppShell } from "./App";
 import { DialogBackdrop } from "./components/ui/Dialog";
 import {
   i18n,
@@ -255,6 +255,7 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
   };
 
   const runAttempt = async () => {
+    if (options.screen === "app" && !options.design && !options.loadApp) preloadAppShell();
     const localeReady = initLocale();
     const screen = loadScreen();
     const result = await withBootDeadline(screen, options.timeoutMs).then(
@@ -341,5 +342,6 @@ if (root) {
   const design =
     screen === "app" && designEnabled && new URLSearchParams(location.search).has("design");
 
+  if (screen === "app" && !design) preloadAppShell();
   bootClient({ root, screen, design });
 }

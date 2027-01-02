@@ -12,6 +12,10 @@ import { createWorkspaceRuntime } from "./lib/shell/workspaceRuntime";
 
 const AppShell = lazy(() => withBootDeadline(import("./components/AppShell")));
 
+export function preloadAppShell() {
+  void AppShell.preload().catch(() => {});
+}
+
 export default function App() {
   const core = createCoreRuntime();
   const workspace = createWorkspaceRuntime(core);

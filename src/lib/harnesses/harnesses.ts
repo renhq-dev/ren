@@ -142,6 +142,11 @@ export function compareHarnesses(a: HarnessSortKey, b: HarnessSortKey): number {
   );
 }
 
+type HarnessSnapshotInput = Pick<
+  Awaited<ReturnType<RenDaemonClient["harnesses"]["snapshot"]>>,
+  "entries"
+>;
+
 interface HarnessCatalogLoad {
   entries: HarnessCatalogEntry[];
   settled: boolean;
@@ -172,6 +177,45 @@ function createCatalogCache(persistence?: CatalogPersistence) {
     persist();
   };
 
+  const resolveSnapshot = (snap: HarnessSnapshotInput): HarnessCatalogLoad => {
+    const available = snap.entries.filter(
+      (entry) => entry.enabled && (entry.status === "ready" || entry.status === "loading"),
+    );
+    const resolved = available.map((entry): HarnessCatalogEntry => {
+      const cached = known.get(entry.provider);
+      const parents = new Map(entry.extends ? [[entry.provider, entry.extends]] : []);
+      const next: HarnessCatalogEntry = {
+        harnessId: entry.provider,
+        label: formatHarnessLabel(entry.provider, entry.label, parents),
+        ...(entry.extends
+          ? {
+              parentHarnessId: entry.extends,
+              accountLabel: formatAccountLabel(entry.provider, entry.label, entry.extends),
+            }
+          : {}),
+        defaultPermissionId: entry.defaultModeId ?? cached?.defaultPermissionId ?? null,
+        models: entry.models?.length ? entry.models.map(toModelOption) : (cached?.models ?? []),
+        permissions: entry.modes?.length
+          ? entry.modes.map(toPermissionOption)
+          : (cached?.permissions ?? []),
+      };
+      return cached && sameValue(cached, next) ? cached : next;
+    });
+    for (const entry of resolved) known.set(entry.harnessId, entry);
+
+    const nonEmpty = resolved.filter((entry) => entry.models.length > 0).sort(compareHarnesses);
+
+    const loading = available
+      .filter((entry) => entry.status === "loading")
+      .map((entry) => entry.provider);
+    if (nonEmpty.length > 0 || loading.length === 0) {
+      commit(nonEmpty);
+      return { entries: nonEmpty, settled: true, loading };
+    }
+    commit(null);
+    return { entries, settled: false, loading: [] };
+  };
+
   const readInto = async (
     client: Pick<RenDaemonClient, "harnesses">,
     isCurrent: () => boolean,
@@ -181,46 +225,10 @@ function createCatalogCache(persistence?: CatalogPersistence) {
     try {
       const snap = await client.harnesses.snapshot();
       if (!live()) return null;
-      const available = snap.entries.filter(
-        (entry) => entry.enabled && (entry.status === "ready" || entry.status === "loading"),
-      );
-      const resolved = available.map((entry): HarnessCatalogEntry => {
-        const cached = known.get(entry.provider);
-        const parents = new Map(entry.extends ? [[entry.provider, entry.extends]] : []);
-        const next: HarnessCatalogEntry = {
-          harnessId: entry.provider,
-          label: formatHarnessLabel(entry.provider, entry.label, parents),
-          ...(entry.extends
-            ? {
-                parentHarnessId: entry.extends,
-                accountLabel: formatAccountLabel(entry.provider, entry.label, entry.extends),
-              }
-            : {}),
-          defaultPermissionId: entry.defaultModeId ?? cached?.defaultPermissionId ?? null,
-          models: entry.models?.length ? entry.models.map(toModelOption) : (cached?.models ?? []),
-          permissions: entry.modes?.length
-            ? entry.modes.map(toPermissionOption)
-            : (cached?.permissions ?? []),
-        };
-        return cached && sameValue(cached, next) ? cached : next;
-      });
-      for (const entry of resolved) known.set(entry.harnessId, entry);
-
-      const nonEmpty = resolved.filter((entry) => entry.models.length > 0).sort(compareHarnesses);
-
-      const loading = available
-        .filter((entry) => entry.status === "loading")
-        .map((entry) => entry.provider);
-      if (nonEmpty.length > 0 || loading.length === 0) {
-        commit(nonEmpty);
-        return { entries: nonEmpty, settled: true, loading };
-      }
-      commit(null);
+      return resolveSnapshot(snap);
     } catch {
       return live() ? { entries, settled: false, loading: [] } : null;
     }
-
-    return { entries, settled: false, loading: [] };
   };
 
   return {
@@ -236,6 +244,12 @@ function createCatalogCache(persistence?: CatalogPersistence) {
       known.set(harnessId, entry);
       persist();
       return entry;
+    },
+    applySnapshot: (snap: HarnessSnapshotInput): HarnessCatalogLoad => {
+      generation += 1;
+      const result = resolveSnapshot(snap);
+      latest = Promise.resolve(result);
+      return result;
     },
     load: (
       client: Pick<RenDaemonClient, "harnesses">,

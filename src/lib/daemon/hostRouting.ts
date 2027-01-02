@@ -88,7 +88,7 @@ export function createHostRouting({
     return serverId ? asHostId(serverId) : null;
   };
 
-  const remoteHostId = (id: HostIdInput | null) => relativeHost(id, primaryHostId());
+  const remoteHostId = (id: HostIdInput | null) => (id ? relativeHost(id, primaryHostId()) : null);
   const callablePeer = (id: HostId) => hostPool.peerSnapshot(id, connected()).route;
 
   const resolveHostKey = (

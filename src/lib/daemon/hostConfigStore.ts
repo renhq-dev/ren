@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, untrack } from "solid-js";
 import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { errorText } from "../errorText";
@@ -225,30 +225,31 @@ export function createConnectionConfigSync(options: {
   reloadInstructions: () => Promise<void>;
 }): void {
   const { daemon, reloadInstructions } = options;
-  createEffect(
+  const target = createMemo(
     () => ({
       client: daemon.getClientForHost(null),
       connState: daemon.connState(),
     }),
-    ({ client, connState }) => {
-      if (client && connState === "reconnecting") {
-        const store = getHostConfigStore(client);
-        store.cancelPending();
-        if (untrack(primaryHostConfigStore) !== store) setPrimaryHostConfigStore(store);
-        return undefined;
-      }
-      if (!client || connState !== "connected") {
-        untrack(primaryHostConfigStore)?.clear();
-        setPrimaryHostConfigStore(null);
-        return undefined;
-      }
-      const store = getHostConfigStore(client);
-      setPrimaryHostConfigStore(store);
-      void untrack(reloadInstructions);
-      void store.refresh().catch(() => {});
-      return () => {
-        store.cancelPending();
-      };
-    },
+    { equals: (a, b) => a.client === b.client && a.connState === b.connState },
   );
+  createEffect(target, ({ client, connState }) => {
+    if (client && connState === "reconnecting") {
+      const store = getHostConfigStore(client);
+      store.cancelPending();
+      if (untrack(primaryHostConfigStore) !== store) setPrimaryHostConfigStore(store);
+      return undefined;
+    }
+    if (!client || connState !== "connected") {
+      untrack(primaryHostConfigStore)?.clear();
+      setPrimaryHostConfigStore(null);
+      return undefined;
+    }
+    const store = getHostConfigStore(client);
+    setPrimaryHostConfigStore(store);
+    void untrack(reloadInstructions);
+    void store.refresh().catch(() => {});
+    return () => {
+      store.cancelPending();
+    };
+  });
 }
