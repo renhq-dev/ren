@@ -1093,7 +1093,15 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     return true;
   };
 
+  let removeOverlay: (() => void) | undefined;
+  const detachOverlay = () => {
+    const remove = removeOverlay;
+    removeOverlay = undefined;
+    remove?.();
+  };
+
   const resetClosed = () => {
+    detachOverlay();
     cachedPaint = null;
     clearPaneHighlights(owner);
     setOpen(false);
@@ -1445,7 +1453,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     const remove = attachOverlay({
       modal: false,
       persistent: true,
-      contains: () => true,
+      contains: (target) => !target.closest("[data-dialog-backdrop]"),
       opener: () => {
         const modal = topModalPanel();
         if (previousFocus && (!modal || modal.contains(previousFocus))) return previousFocus;
@@ -1453,7 +1461,9 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       },
       onClose: close,
     });
+    removeOverlay = remove;
     return () => {
+      if (removeOverlay === remove) removeOverlay = undefined;
       remove();
     };
   });

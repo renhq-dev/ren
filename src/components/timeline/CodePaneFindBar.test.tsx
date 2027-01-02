@@ -3,6 +3,8 @@ import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodePaneFindBar } from "./CodePaneFindBar";
 import { stubMatchMedia } from "../../test/domStubs";
+import { attachOverlay, bindDialogScrim } from "../../lib/interaction/overlay";
+import { ownedRef } from "../../lib/ownedRef";
 import {
   clearPaneHighlights,
   collectRowMatchRanges,
@@ -747,6 +749,129 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
       } else {
         Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
       }
+    }
+  });
+
+  it("keeps in-pane clicks working with Find open and dismisses Find then modal on consecutive backdrop clicks", async () => {
+    stubCssHighlights();
+    const lines = ["const alpha = 1;", "const beta = 2;"];
+    const onModalClose = vi.fn();
+    const onPaneClick = vi.fn();
+    let modalHost: HTMLDivElement | undefined;
+    let scrollerEl: HTMLDivElement | undefined;
+    let rowsContainer: HTMLDivElement | undefined;
+    let scrimEl: HTMLDivElement | undefined;
+    let paneBtn: HTMLButtonElement | undefined;
+    let findOpen: (() => boolean) | undefined;
+    let detachModal: (() => void) | undefined;
+
+    try {
+      dispose = render(() => {
+        const scrimRef = ownedRef<HTMLDivElement>(bindDialogScrim());
+        const find = createCodePaneFind({
+          resetKey: () => "backdrop-test",
+          lines: () => lines,
+          scrollerEl: () => scrollerEl,
+          virtualized: () => false,
+          virtualWindow: () => null,
+          rowOffset: (i) => ({ top: i * LINE_HEIGHT_PX, height: LINE_HEIGHT_PX }),
+          scrollTo: (top) => {
+            if (scrollerEl) scrollerEl.scrollTop = top;
+          },
+          rowElementAt: (i) => rowsContainer?.children[i] ?? null,
+          rowContentFirstChild: (rowEl) => rowEl.firstChild,
+        });
+        findOpen = find.open;
+
+        return (
+          <>
+            <div
+              ref={(el) => {
+                scrimEl = el;
+                scrimRef(el);
+              }}
+              data-dialog-backdrop=""
+            />
+            <div
+              ref={(el) => {
+                modalHost = el;
+              }}
+              role="dialog"
+              aria-label="Preview dialog"
+            >
+              <button
+                type="button"
+                ref={(el) => {
+                  paneBtn = el;
+                }}
+                onClick={onPaneClick}
+              >
+                Toggle wrap
+              </button>
+              <CodePaneFindBar
+                find={find}
+                regionLabel="Search this file"
+                inputLabel="Find in file"
+                placeholder="Find in file…"
+              />
+              <div
+                ref={(el) => {
+                  scrollerEl = el;
+                }}
+                tabindex={0}
+              >
+                <div
+                  ref={(el) => {
+                    rowsContainer = el;
+                  }}
+                >
+                  <For each={lines}>{(line) => <div>{line}</div>}</For>
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      }, host);
+      flushSync();
+
+      detachModal = attachOverlay({
+        modal: true,
+        host: () => modalHost,
+        panel: () => modalHost,
+        backdrop: { sheet: () => false, motion: () => "none", progress: () => 1 },
+        onClose: onModalClose,
+      });
+      flushSync();
+
+      dispatchFindShortcut();
+      flushSync();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+      expect(findOpen?.()).toBe(true);
+      expect(host.querySelector('input[aria-label="Find in file"]')).not.toBeNull();
+      if (!paneBtn || !scrimEl) throw new Error("missing pane button or scrim");
+
+      paneBtn.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      paneBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      flushSync();
+      expect(onPaneClick).toHaveBeenCalledTimes(1);
+      expect(findOpen?.()).toBe(true);
+      expect(onModalClose).not.toHaveBeenCalled();
+
+      scrimEl.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      scrimEl.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      flushSync();
+      expect(findOpen?.()).toBe(false);
+      expect(host.querySelector('input[aria-label="Find in file"]')).toBeNull();
+      expect(onModalClose).not.toHaveBeenCalled();
+
+      scrimEl.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      scrimEl.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      flushSync();
+      expect(onModalClose).toHaveBeenCalledTimes(1);
+      expect(onModalClose).toHaveBeenCalledWith("dismiss");
+    } finally {
+      detachModal?.();
     }
   });
 });
