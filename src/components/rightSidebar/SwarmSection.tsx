@@ -6,7 +6,8 @@ import Network from "@lucide/solid/icons/network";
 import { createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
 import { toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
-import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
+import { useActivityFreeze, useBlockedAction } from "../../lib/daemon/hostConnectivity";
+import { formatBgWorkAge } from "../../lib/threads/activeWork";
 import { createRowTooltip } from "../../lib/threads/rightSidebarView";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
@@ -17,7 +18,7 @@ import { Keyed } from "../../lib/keyed";
 import { createInterval } from "../../lib/platform/clock";
 import { peerState } from "../../lib/swarm/board";
 import { swarmPeerFor, swarmSummary } from "../../lib/swarm/swarm";
-import { formatElapsedSeconds } from "../../lib/timeFormat";
+import { formatFullTimestamp } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { StopButton } from "../ui/StopButton";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -40,15 +41,19 @@ function Run(props: SectionProps & { run: HostedSwarm }) {
   const peer = createMemo(() => swarmPeerFor(props.run, thread()));
   const online = createMemo(() => store?.available(host()));
   const blocked = useBlockedAction(host, online);
+  const offline = useActivityFreeze(host, () => !online());
+  const active = createMemo(() => run().status === "active");
+  const live = createMemo(() => !peer() && active() && !offline());
   const [now, setNow] = createSignal(Date.now());
   createInterval(() => setNow(Date.now()), 1000, {
-    when: () => !peer() && run().status === "active" && Boolean(online()),
+    when: live,
+    immediate: true,
   });
-  const elapsed = createMemo(() => {
+  const started = createMemo(() => formatFullTimestamp(run().startedAt));
+  const age = createMemo(() => {
     const { startedAt, finishedAt } = run();
-    return formatElapsedSeconds(
-      (finishedAt ? Date.parse(finishedAt) : now()) - Date.parse(startedAt),
-    );
+    const endMs = finishedAt ? Date.parse(finishedAt) : Number.NaN;
+    return formatBgWorkAge(startedAt, Number.isFinite(endMs) ? endMs : now());
   });
   const rows = createMemo(() =>
     run().peers.map((item) => ({
@@ -58,14 +63,13 @@ function Run(props: SectionProps & { run: HostedSwarm }) {
   );
   const summary = createMemo(() => swarmSummary(rows().map((item) => item.state)));
   const detail = createMemo(() => {
-    if (!online()) return t("timeline.workflow.offline");
+    if (offline()) return t("timeline.workflow.offline");
     if (run().status === "stopped") return t("timeline.swarm.statusSentence.stopped");
     if (run().status === "finished") return t("threads.statusSentence.finished");
     return summary().text;
   });
   const [stopping, setStopping] = createSignal(false);
   const [error, setError] = createSignal("");
-  const active = createMemo(() => run().status === "active");
   const confirm = createArmConfirm({
     targetKey: () => (active() && !blocked() && !stopping() ? run().id : null),
     onConfirm: async (id) => {
@@ -93,10 +97,16 @@ function Run(props: SectionProps & { run: HostedSwarm }) {
   let detailEl: HTMLSpanElement | undefined;
   const tooltip = createRowTooltip(
     () => [titleEl, detailEl],
-    (clipped) => ({
-      text: clipped ? run().name : t("timeline.swarm.open"),
-      detail: clipped ? detail() : undefined,
-    }),
+    (clipped) => {
+      const time = started();
+      const startedLine = time ? [t("rightSidebar.activity.started"), time].join(" ") : undefined;
+      return {
+        text: clipped ? run().name : t("timeline.swarm.open"),
+        detail: clipped
+          ? [detail(), startedLine].filter(Boolean).join("\n") || undefined
+          : startedLine,
+      };
+    },
   );
   return (
     <Show
@@ -115,7 +125,7 @@ function Run(props: SectionProps & { run: HostedSwarm }) {
             class={[sidebar.bgCard, card.run]}
             data-swarm-id={run().id}
             data-host-id={host() ?? ""}
-            data-offline={!online() || undefined}
+            data-offline={offline() || undefined}
           >
             <div class={card.summary}>
               <BaseButton
@@ -129,7 +139,7 @@ function Run(props: SectionProps & { run: HostedSwarm }) {
                 onClick={open}
               />
               <span class={card.summaryIcon} aria-hidden="true">
-                <GlyphSlot kind={online() && active() ? summary().kind : "idle"}>
+                <GlyphSlot kind={!offline() && active() ? summary().kind : "idle"}>
                   <Network size={15} strokeWidth={1.85} aria-hidden="true" />
                 </GlyphSlot>
               </span>
@@ -143,7 +153,6 @@ function Run(props: SectionProps & { run: HostedSwarm }) {
                 >
                   <bdi>{run().name}</bdi>
                 </span>
-                <span class={card.age}>{elapsed()}</span>
                 <Show when={active()}>
                   <span class={card.summaryAction}>
                     <StopButton
@@ -179,21 +188,24 @@ function Run(props: SectionProps & { run: HostedSwarm }) {
                     detailEl = el;
                   }}
                   class={card.summaryStage}
-                  data-tone={online() ? summary().kind : undefined}
+                  data-tone={!offline() ? summary().kind : undefined}
                 >
                   <span class={card.summaryCurrent}>{detail()}</span>
                 </span>
+                <Show when={age()}>{(text) => <span class={card.age}>{text()}</span>}</Show>
+              </div>
+              <Show when={rows().length > 0}>
                 <span class={card.segments} aria-hidden="true">
                   <Keyed each={rows()} by={(item) => item.id}>
                     {(item) => (
                       <span
                         class={[card.segment, styles.segment]}
-                        data-tone={online() ? item().state : undefined}
+                        data-tone={!offline() ? item().state : undefined}
                       />
                     )}
                   </Keyed>
                 </span>
-              </div>
+              </Show>
             </div>
             <Show when={error()}>
               {(message) => (

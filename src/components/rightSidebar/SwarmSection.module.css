@@ -88,6 +88,15 @@ button.line:active:not(:disabled, [aria-disabled="true"]) {
   }
 }
 @media (forced-colors: active) {
+  .segment[data-tone="working"],
+  .segment[data-tone="needs_input"],
+  .segment[data-tone="stalled"],
+  .segment[data-tone="signed_off"],
+  .segment[data-tone="waiting"] {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
   .link {
     border-color: CanvasText;
   }

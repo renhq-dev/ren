@@ -238,7 +238,7 @@ export function PrWatchSpecimens() {
       <Specimen
         title="PR wakes in the thread"
         source="PrWatchRows.tsx MessageCard.tsx StepsGroup.tsx"
-        note="The watch call is an ordinary step whose detail says in plain words what wakes the thread and how the watch ends. Each wake is one card per PR, built like a thread message card, sorted by attention with one timestamp in the first card header. Only failure verbs carry the danger ink."
+        note="The watch call is an ordinary step whose detail says in plain words what wakes the thread and how the watch ends. Each wake is one card per PR, built like a thread message card, sorted by attention with one right-aligned timestamp below the card stack. Only failure verbs carry the danger ink."
         wide
       >
         <WakeThread />

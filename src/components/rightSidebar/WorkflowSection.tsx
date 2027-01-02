@@ -18,7 +18,8 @@ import { createRowTooltip } from "../../lib/threads/rightSidebarView";
 import { Keyed } from "../../lib/keyed";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { createInterval } from "../../lib/platform/clock";
-import { formatElapsedSeconds } from "../../lib/timeFormat";
+import { formatBgWorkAge } from "../../lib/threads/activeWork";
+import { formatFullTimestamp } from "../../lib/timeFormat";
 import {
   activeWorkflows,
   createWorkflowActionState,
@@ -117,12 +118,13 @@ function Run(
   const stageCountText = createMemo(() => workflowStageProgress(run()));
   const preview = createMemo(() => workflowPreview(run()));
   const resumeActionState = createWorkflowActionState();
-  const elapsed = createMemo(() => {
+  const started = createMemo(() => formatFullTimestamp(run().startedAt));
+  const age = createMemo(() => {
     const current = run();
     const end = current.finishedAt;
-    return (end ? Date.parse(end) : now()) - Date.parse(current.startedAt);
+    const endMs = end ? Date.parse(end) : Number.NaN;
+    return formatBgWorkAge(current.startedAt, Number.isFinite(endMs) ? endMs : now());
   });
-  const hasElapsed = createMemo(() => Number.isFinite(elapsed()));
   const verdict = createMemo(() => run().display?.verdict);
   const statusLabel = createMemo(() => workflowVerdict(verdict()?.label, run().status));
   const tone = createMemo(() => verdict()?.tone ?? run().status);
@@ -136,10 +138,20 @@ function Run(
 
   const tooltip = createRowTooltip(
     () => [titleEl, stageEl],
-    (clipped) => ({
-      text: clipped ? primaryTitle() : undefined,
-      detail: clipped ? stageText() || undefined : undefined,
-    }),
+    (clipped) => {
+      const time = running() ? started() : undefined;
+      const startedLine = time ? [t("rightSidebar.activity.started"), time].join(" ") : undefined;
+      if (clipped) {
+        return {
+          text: primaryTitle(),
+          detail: [stageText(), startedLine].filter(Boolean).join("\n") || undefined,
+        };
+      }
+      return {
+        text: time ? t("rightSidebar.activity.started") : undefined,
+        detail: time,
+      };
+    },
   );
 
   onCleanup(() => {
@@ -219,9 +231,6 @@ function Run(
               </span>
             }
           >
-            <Show when={hasElapsed()}>
-              <span class={styles.age}>{formatElapsedSeconds(elapsed())}</span>
-            </Show>
             <span class={styles.summaryAction}>
               <WorkflowAction
                 {...props}
@@ -260,20 +269,9 @@ function Run(
           <Show
             when={showParallelCount()}
             fallback={
-              <Show
-                when={showSegments()}
-                fallback={
-                  <Show when={showStageCount()}>
-                    <span class={styles.stageCount} translate="no">
-                      {stageCountText()}
-                    </span>
-                  </Show>
-                }
-              >
-                <span class={styles.segments} aria-hidden="true">
-                  <For keyed={false} each={run().phases}>
-                    {(phase) => <span class={styles.segment} data-tone={phase().status} />}
-                  </For>
+              <Show when={showStageCount()}>
+                <span class={styles.stageCount} translate="no">
+                  {stageCountText()}
                 </span>
               </Show>
             }
@@ -282,7 +280,33 @@ function Run(
               {t("timeline.workflow.workingCount", { count: parallelRunning() })}
             </span>
           </Show>
+          <Show when={running() && age()}>
+            {(text) => (
+              <Show
+                when={!expandable() && started()}
+                fallback={<span class={styles.age}>{text()}</span>}
+              >
+                {(time) => (
+                  <span
+                    class={styles.age}
+                    tabindex={0}
+                    data-tooltip={t("rightSidebar.activity.started")}
+                    data-tooltip-detail={time()}
+                  >
+                    {text()}
+                  </span>
+                )}
+              </Show>
+            )}
+          </Show>
         </div>
+        <Show when={showSegments()}>
+          <span class={styles.segments} aria-hidden="true">
+            <For keyed={false} each={run().phases}>
+              {(phase) => <span class={styles.segment} data-tone={phase().status} />}
+            </For>
+          </span>
+        </Show>
       </div>
       <Show when={stopError()}>
         <div class={styles.stopError} role="status">

@@ -3,16 +3,21 @@ import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { t } from "../../lib/i18n/runtime";
+import { PEER_RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { attachOverlay } from "../../lib/interaction/overlay";
 import { createSwarmStore } from "../../lib/swarm/swarmStore";
+import { formatBgWorkAge } from "../../lib/threads/activeWork";
+import { formatFullTimestamp } from "../../lib/timeFormat";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubMatchMedia } from "../../test/domStubs";
+import cardStyles from "./Workflow.module.css";
 import SwarmSection from "./SwarmSection";
 
 let dispose: () => void;
 afterEach(() => {
   dispose?.();
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -71,7 +76,7 @@ it("keeps the board opener focused through remote activity updates and opens the
   setFrozen(true);
   flush();
   expect(action.dataset.tooltip).toBe(t("timeline.swarm.open"));
-  expect(action.dataset.tooltipDetail).toBeUndefined();
+  expect(action.dataset.tooltipDetail).toContain(t("rightSidebar.activity.started"));
   const label = action.getAttribute("aria-label");
   push("active", "needs_input");
   expect(document.activeElement).toBe(action);
@@ -251,4 +256,72 @@ it("opens the execution host board from the coordinator on primary", () => {
   peer.close();
   flush();
   expect(document.querySelector("[data-arm]")?.getAttribute("aria-disabled")).toBe("true");
+});
+
+it("places calm single-unit age on Row 2, keeps peer segments on Row 3, and freezes offline", () => {
+  vi.useFakeTimers();
+  const now = new Date("2026-12-25T12:00:00.000Z");
+  vi.setSystemTime(now);
+  const startedAt = new Date(now.getTime() - (8 * 60 + 14) * 1000).toISOString();
+  const { peer } = mount();
+  peer.push({
+    type: "upsert",
+    run: {
+      id: "r",
+      originAgentId: "owner",
+      name: "check",
+      startedAt,
+      status: "active",
+      claims: [],
+      signedOffCount: 0,
+      peers: [
+        {
+          agentId: "a",
+          name: "a",
+          provider: "codex",
+          model: "gpt-5.4",
+          status: "active",
+          activity: "working",
+          unreadCount: 0,
+        },
+        {
+          agentId: "b",
+          name: "b",
+          provider: "codex",
+          model: "gpt-5.4",
+          status: "signed_off",
+          activity: "idle",
+          unreadCount: 0,
+        },
+      ],
+    },
+  });
+  flush();
+
+  const card = document.querySelector<HTMLElement>('[data-swarm-id="r"]')!;
+  expect(card.querySelector(`.${cardStyles.summaryTop} .${cardStyles.age}`)).toBeNull();
+  const ageEl = card.querySelector<HTMLElement>(`.${cardStyles.summaryMeta} .${cardStyles.age}`)!;
+  expect(ageEl.textContent).toBe(formatBgWorkAge(startedAt, now.getTime()));
+  expect(ageEl.textContent).not.toContain("14s");
+  expect(card.querySelector(`.${cardStyles.summaryMeta} .${cardStyles.segments}`)).toBeNull();
+  expect(
+    card.querySelectorAll(
+      `.${cardStyles.summary} > .${cardStyles.segments} .${cardStyles.segment}`,
+    ),
+  ).toHaveLength(2);
+  const opener = card.querySelector<HTMLButtonElement>("button")!;
+  expect(opener.dataset.tooltip).toBe(t("timeline.swarm.open"));
+  expect(opener.dataset.tooltipDetail).toBe(
+    [t("rightSidebar.activity.started"), formatFullTimestamp(startedAt)].join(" "),
+  );
+
+  peer.close();
+  flush();
+  vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS);
+  flush();
+  expect(card.hasAttribute("data-offline")).toBe(true);
+  const frozenAge = ageEl.textContent;
+  vi.advanceTimersByTime(120_000);
+  flush();
+  expect(ageEl.textContent).toBe(frozenAge);
 });

@@ -523,6 +523,7 @@
   min-width: 3ch;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 @media (any-hover: hover) {

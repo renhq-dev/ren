@@ -272,8 +272,8 @@ describe("design workbench sections and URL state", () => {
     expect(host.querySelector('[data-specimen="file-preview-directory-view"]')).toBeTruthy();
 
     const prSpecimen = host.querySelector<HTMLElement>('[data-specimen="pr-wakes-in-the-thread"]');
-    expect(prSpecimen?.textContent).toContain("first card header");
-    expect(prSpecimen?.textContent).not.toContain("under the last card");
+    expect(prSpecimen?.textContent).toContain("below the card stack");
+    expect(prSpecimen?.textContent).not.toContain("first card header");
 
     const notices = host.querySelector<HTMLElement>('[data-specimen="notices"]');
     expect(notices?.textContent).toContain("EditorialCompactCard");

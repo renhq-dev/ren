@@ -18,6 +18,7 @@ import { createWorkflowOpenState } from "../../lib/workflows/workflow";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { copyText } from "../../lib/platform/clipboard";
 import { t } from "../../lib/i18n/runtime";
+import { formatBgWorkAge } from "../../lib/threads/activeWork";
 import { formatElapsedSeconds, formatFullTimestamp } from "../../lib/timeFormat";
 import {
   PEER_RECONNECT_NOTICE_DELAY_MS,
@@ -26,6 +27,7 @@ import {
   SLOW_LOADING_DELAY_MS,
 } from "../../lib/pending";
 import { fakePluginClient } from "../../test/fakePluginClient";
+import workflowStyles from "../rightSidebar/Workflow.module.css";
 import WorkflowSection from "../rightSidebar/WorkflowSection";
 import { TimelineRow } from "./TimelineRow";
 import { QueuedWorkflow } from "./WorkflowRow";
@@ -736,6 +738,22 @@ it("expands a collapsed workflow on timeline reveal and omits disclosure control
 
   const verifyCard = document.querySelector<HTMLElement>('[data-workflow-id="verify"]')!;
   expect(verifyCard.textContent).toContain("2 working");
+  expect(
+    verifyCard.querySelector(`.${workflowStyles.summaryTop} .${workflowStyles.age}`),
+  ).toBeNull();
+  expect(
+    verifyCard.querySelector(`.${workflowStyles.summaryMeta} .${workflowStyles.age}`),
+  ).not.toBeNull();
+  expect(
+    verifyCard.querySelector(`.${workflowStyles.summaryMeta} .${workflowStyles.segments}`),
+  ).toBeNull();
+  expect(
+    verifyCard.querySelectorAll(
+      `.${workflowStyles.summary} > .${workflowStyles.segments} .${workflowStyles.segment}`,
+    ),
+  ).toHaveLength(2);
+  const soloCard = document.querySelector<HTMLElement>('[data-workflow-id="r"]')!;
+  expect(soloCard.querySelector(`.${workflowStyles.segments}`)).toBeNull();
   expect(verifyCard.querySelector("[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   verifyCard.scrollIntoView = vi.fn();
   jump("verify");
@@ -829,6 +847,115 @@ it("switches long stage lists to a compact fraction and keeps static summary too
   expect(title.getAttribute("data-tooltip")).toBe("audit-very-long-package-graph-cycles");
   expect(title.dataset.tooltipDetail).toBeUndefined();
   expect(staticCard.querySelector("[data-arm]")).toBeTruthy();
+  const staticAge = staticCard.querySelector<HTMLElement>(
+    `.${workflowStyles.summaryMeta} .${workflowStyles.age}`,
+  )!;
+  expect(staticAge.getAttribute("tabindex")).toBe("0");
+  expect(staticAge.dataset.tooltip).toBe(t("rightSidebar.activity.started"));
+  expect(staticAge.dataset.tooltipDetail).toBe(formatFullTimestamp(base.startedAt));
+});
+
+it("places calm single-unit running time on Row 2 with Started tooltips and keeps Row 3 rails for multi-stage runs", () => {
+  vi.useFakeTimers();
+  const now = new Date("2026-12-25T12:00:00.000Z");
+  vi.setSystemTime(now);
+  const started42s = new Date(now.getTime() - 42_000).toISOString();
+  const started12m56s = new Date(now.getTime() - (12 * 60 + 56) * 1000).toISOString();
+  const started2h14m = new Date(now.getTime() - (2 * 3600 + 14 * 60) * 1000).toISOString();
+  const { peer } = mount("sidebar", {
+    startedAt: started12m56s,
+    title: "Multi-stage",
+    phases: [
+      { title: "Implement", status: "succeeded" },
+      { title: "Review", status: "running" },
+      { title: "Verify", status: "pending" },
+    ],
+  });
+  peer.push({
+    runs: [
+      {
+        ...base,
+        id: "r",
+        startedAt: started12m56s,
+        title: "Multi-stage",
+        phases: [
+          { title: "Implement", status: "succeeded" },
+          { title: "Review", status: "running" },
+          { title: "Verify", status: "pending" },
+        ],
+      },
+      {
+        ...base,
+        id: "short",
+        startedAt: started42s,
+        name: "audit-imports",
+        title: undefined,
+        phases: [{ title: "Audit", status: "running" }],
+        calls: [],
+      },
+      {
+        ...base,
+        id: "long",
+        startedAt: started2h14m,
+        title: "Long run",
+        phases: [
+          { title: "Plan", status: "succeeded" },
+          { title: "Build", status: "running" },
+        ],
+      },
+      {
+        ...base,
+        id: "paused",
+        startedAt: started12m56s,
+        status: "interrupted",
+        title: "Paused run",
+        phases: [
+          { title: "Plan", status: "succeeded" },
+          { title: "Build", status: "interrupted" },
+        ],
+        calls: [],
+      },
+    ],
+  });
+  flushSync();
+
+  const multiCard = document.querySelector<HTMLElement>('[data-workflow-id="r"]')!;
+  expect(
+    multiCard.querySelector(`.${workflowStyles.summaryTop} .${workflowStyles.age}`),
+  ).toBeNull();
+  const multiAge = multiCard.querySelector(`.${workflowStyles.summaryMeta} .${workflowStyles.age}`);
+  expect(multiAge?.textContent).toBe(formatBgWorkAge(started12m56s, now.getTime()));
+  expect(multiAge?.textContent).not.toContain("56s");
+  expect(
+    multiCard.querySelectorAll(
+      `.${workflowStyles.summary} > .${workflowStyles.segments} .${workflowStyles.segment}`,
+    ),
+  ).toHaveLength(3);
+  const toggle = multiCard.querySelector<HTMLButtonElement>("[aria-expanded]")!;
+  expect(toggle.dataset.tooltip).toBe(t("rightSidebar.activity.started"));
+  expect(toggle.dataset.tooltipDetail).toBe(formatFullTimestamp(started12m56s));
+
+  const shortCard = document.querySelector<HTMLElement>('[data-workflow-id="short"]')!;
+  expect(
+    shortCard.querySelector(`.${workflowStyles.summaryMeta} .${workflowStyles.age}`)?.textContent,
+  ).toBe(formatBgWorkAge(started42s, now.getTime()));
+  expect(shortCard.querySelector(`.${workflowStyles.segments}`)).toBeNull();
+
+  const longCard = document.querySelector<HTMLElement>('[data-workflow-id="long"]')!;
+  expect(
+    longCard.querySelector(`.${workflowStyles.summaryMeta} .${workflowStyles.age}`)?.textContent,
+  ).toBe(formatBgWorkAge(started2h14m, now.getTime()));
+
+  const pausedCard = document.querySelector<HTMLElement>('[data-workflow-id="paused"]')!;
+  expect(pausedCard.querySelector(`.${workflowStyles.age}`)).toBeNull();
+  expect(
+    pausedCard.querySelectorAll(
+      `.${workflowStyles.summary} > .${workflowStyles.segments} .${workflowStyles.segment}`,
+    ),
+  ).toHaveLength(2);
+  expect(
+    pausedCard.querySelector(`.${workflowStyles.segment}[data-tone="interrupted"]`),
+  ).not.toBeNull();
 });
 
 it("hides unreached pending stages on succeeded runs and omits empty disclosures", async () => {

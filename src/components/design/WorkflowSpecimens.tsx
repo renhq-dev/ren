@@ -5,6 +5,7 @@ import { createMemo, createSignal, For } from "solid-js";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import type { SwarmStore } from "../../lib/swarm/swarmStore";
+import SwarmSection from "../rightSidebar/SwarmSection";
 import WorkflowSection from "../rightSidebar/WorkflowSection";
 import SwarmRow from "../timeline/SwarmRow";
 import { TimelineRow } from "../timeline/TimelineRow";
@@ -422,6 +423,44 @@ export function SwarmSpecimens() {
         commitCount: 1,
       },
     ];
+    const livePeers: SwarmRun["peers"] = [
+      {
+        agentId: "peer-live-1",
+        name: "neon",
+        provider: "antigravity",
+        model: "gemini-3-pro",
+        status: "active",
+        activity: "working",
+        lastReadId: 3,
+        lastReadAt: finish,
+        unreadCount: 0,
+        commitCount: 1,
+      },
+      {
+        agentId: "peer-live-2",
+        name: "astra",
+        provider: "codex",
+        model: "gpt-5",
+        status: "active",
+        activity: "working",
+        lastReadId: 3,
+        lastReadAt: finish,
+        unreadCount: 0,
+        commitCount: 1,
+      },
+      {
+        agentId: "peer-live-3",
+        name: "opus",
+        provider: "claude",
+        model: "claude-opus-4-6",
+        status: "signed_off",
+        activity: "idle",
+        lastReadId: 4,
+        lastReadAt: finish,
+        unreadCount: 0,
+        commitCount: 1,
+      },
+    ];
     return [
       {
         id: "swarm-live",
@@ -433,8 +472,8 @@ export function SwarmSpecimens() {
         baseCommit: "f97968c6150274acc066b90390e33f55284b4c6c",
         status: "active",
         startedAt: start,
-        peers,
-        signedOffCount: 0,
+        peers: livePeers,
+        signedOffCount: 1,
         claims: [],
         messageCount: 3,
         commitCount: 0,
@@ -582,6 +621,11 @@ export function SwarmSpecimens() {
             <SwarmRow thread={thread} id="swarm-missing" itemKey="design-swarm-unavailable" />
           </div>
         </WidthFrame>
+      </Specimen>
+      <Specimen title="Swarm in the right sidebar" source="SwarmSection.tsx">
+        <div class={styles.pane} data-host-id={hostIdFromKey(thread) ?? ""}>
+          <SwarmSection thread={thread} frozen={false} resetKey={thread} />
+        </div>
       </Specimen>
     </PluginFeaturesContext>
   );
