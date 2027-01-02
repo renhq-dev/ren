@@ -37,13 +37,13 @@ Run `pnpm run regen` after editing translations or resolving conflicts in their 
 
 ## Checks before opening a pull request
 
-Run the full suite from the repository root:
+Run `pnpm run verify` for fast static, contract, and bundle checks, or the full suite from the repository root before opening a pull request:
 
 ```sh
 pnpm run check && pnpm run build
 ```
 
-`check` runs typecheck, lint (oxfmt, oxlint, stylelint, CSS Module checks, and knip), unit tests, and accessibility checks. Use `pnpm run fmt` for the app, server, scripts, packaging, and ren-owned daemon code. `build` produces the production bundle and enforces the bundle size budget.
+`check` runs static checks (app, Node, ren-owned daemon, and builtin plugin typechecks, oxfmt, oxlint, stylelint, CSS Module checks, knip, i18n, Paseo, and iOS plist checks), unit tests, and accessibility checks. Use `pnpm run fmt` for the app, server, scripts, packaging, and ren-owned daemon code. `build` produces the production bundle and enforces the bundle size budget.
 
 - **Daemon changes** (`packages/daemon/`): run `pnpm run paseo check` and the [relevant daemon suites](docs/TESTING.md#continuous-integration). Use `pnpm run test:daemon --all` for upstream syncs and releases.
 - **Native changes** (`src-tauri/`): also run the [native checks](src-tauri/AGENTS.md#verification).

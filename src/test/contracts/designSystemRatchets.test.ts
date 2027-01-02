@@ -1,4 +1,5 @@
 import { globSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { managedTooltipTags, staticTooltips } from "../../../oxlint.config.ts";
 import { importAliases, keyedRemount, lucideImports } from "../../../scripts/lib/oxlint-jsx.mjs";
@@ -50,6 +51,41 @@ const KEYED_REMOUNT_ALLOWLIST = [
   "ui/Dialog.tsx Show session.id()",
   "ui/Popover.tsx Show session.id()",
 ];
+
+const INTERNAL_UI_PRIMITIVE_HELPERS = new Set([
+  "BaseButton",
+  "DisclosureChevron",
+  "Localized",
+  "Popover",
+]);
+
+function findUiPrimitiveGalleryProblems(
+  uiPrimitives: readonly string[],
+  designUiImports: ReadonlySet<string>,
+  internalHelpers: ReadonlySet<string>,
+): string[] {
+  const uiSet = new Set(uiPrimitives);
+  const missing = uiPrimitives
+    .filter((name) => !designUiImports.has(name) && !internalHelpers.has(name))
+    .map((name) => `missing in design gallery: src/components/ui/${name}.tsx`);
+  const stale = [...internalHelpers]
+    .filter((name) => !uiSet.has(name) || designUiImports.has(name))
+    .sort()
+    .map((name) => `stale internal helper: ${name}`);
+  return [...missing, ...stale];
+}
+
+function collectDesignUiImports(sources: ReadonlyMap<string, string>): Set<string> {
+  const imported = new Set<string>();
+  for (const [file, code] of sources) {
+    if (!file.startsWith("src/components/design/") || !file.endsWith(".tsx")) continue;
+    for (const item of parseTsModule(file, code).module.staticImports) {
+      const match = /^\.\.\/ui\/([^/.]+)(?:\.tsx?)?$/.exec(item.moduleRequest.value);
+      if (match?.[1]) imported.add(match[1]);
+    }
+  }
+  return imported;
+}
 
 function forEachOpening(program: AstNode, visit: (node: AstNode) => void) {
   walk(program, (node) => {
@@ -980,6 +1016,31 @@ describe("design system ratchets", () => {
       "src/components/f/a.tsx:4 <InlineLoading> class left overrides justify-content: flex-start",
       "src/components/f/a.tsx:5 <LoadingPane> absolute class abs missing min-height: 0",
       "src/components/f/a.tsx:6 <span> wrapping <DelayedSpinner> must use flex/grid centering (display=missing, align-items=missing)",
+    ]);
+  });
+
+  it("showcases every public src/components/ui primitive in the design gallery", () => {
+    const uiPrimitives = filesUnder("src/components/ui")
+      .filter((file) => file.endsWith(".tsx") && isShipped(file))
+      .map((file) => path.basename(file, ".tsx"))
+      .sort();
+    const designSources = readSources(filesUnder("src/components/design").filter(isShipped));
+    const designUiImports = collectDesignUiImports(designSources);
+    expect(uiPrimitives.length).toBeGreaterThan(0);
+    expect(designUiImports.size).toBeGreaterThan(0);
+    expect(
+      findUiPrimitiveGalleryProblems(uiPrimitives, designUiImports, INTERNAL_UI_PRIMITIVE_HELPERS),
+    ).toEqual([]);
+    expect(
+      findUiPrimitiveGalleryProblems(
+        ["Button", "NewWidget", "Helper"],
+        new Set(["Button", "Helper"]),
+        new Set(["Helper", "Removed"]),
+      ),
+    ).toEqual([
+      "missing in design gallery: src/components/ui/NewWidget.tsx",
+      "stale internal helper: Helper",
+      "stale internal helper: Removed",
     ]);
   });
 });

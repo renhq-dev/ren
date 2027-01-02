@@ -7,7 +7,7 @@ After `pnpm install` build the daemon as shown below. Iterate with `pnpm vitest 
 | Change | Checks |
 | --- | --- |
 | Guides and documentation | `pnpm vitest run src/test/contracts/docsBudget.test.ts src/test/contracts/terminology.test.ts src/test/contracts/copy.test.ts` |
-| Logic, state, protocol or server | `pnpm run verify`, `pnpm vitest related --run <changed files>` and `pnpm vitest run src/test/contracts/` |
+| Logic, state, protocol or server | `pnpm run verify` and `pnpm vitest related --run <changed files>` |
 | UI, CSS, layout, scroll or motion | Logic checks plus [WebKit](#headless-webkit) with the matching scenario. Inspect the PNGs. |
 | Tokens, `src/styles/`, `src/components/ui/` or `src/components/design/` | UI checks plus `pnpm run a11y -- --built` |
 | `src/lib/i18n/` | `pnpm run regen`, `pnpm run i18n:check`, `pnpm run i18n:whats-new:check` and `pnpm vitest run src/test/contracts/i18n.test.ts` |
@@ -18,14 +18,14 @@ After `pnpm install` build the daemon as shown below. Iterate with `pnpm vitest 
 
 ## Continuous integration
 
-`pnpm run verify` builds the daemon, runs static checks and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, Node, DOM and accessibility tests. Neither runs the full scripts or daemon suites. Check [Vitest project selection](../vitest.config.ts) before filtering. Most script tests, including `qaWebkit.test.ts`, belong to Node.
+`pnpm run verify` builds the daemon, runs static checks (including app, Node, ren-owned daemon, and builtin plugin typechecks), runs the full contract and CSS invariant suites, and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, Node, DOM and accessibility tests. Neither runs the full scripts or daemon suites. Check [Vitest project selection](../vitest.config.ts) before filtering. Most script tests, including `qaWebkit.test.ts`, belong to Node.
 
 See [Check](../.github/workflows/check.yml), [Rust](../.github/workflows/rust.yml) and [Fuzz UI](../.github/workflows/fuzz-ui.yml) for triggers. To reproduce individual jobs locally use the verified build.
 
 - `pnpm run check:stability -- --built` exercises delayed startup and thread-to-draft switches in Chrome. Append `--browser webkit` to compare.
 - `pnpm run fuzz:ui -- --preset default --built` runs exploratory Bombadil UI fuzzing against the sandbox (`scripts/fuzz/ren.spec.ts`); omit `--built` for Vite dev Solid diagnostics.
 - `pnpm run a11y -- --built --concurrency 2` uses installed Chrome or `CHROME_PATH`.
-- CI splits `server providers` and `e2e` into three shards each. Select one with `pnpm run test:daemon e2e --shard 1/3`. The default local run covers protocol, client, plugin, server and CLI.
+- CI splits `server providers` and `e2e` into three shards each. Select one with `pnpm run test:daemon e2e --shard 1/3`. The default local run covers protocol, client, plugin, plugins, server and CLI.
 
 ## Server Isolation & Daily-Driver Guardrails
 
