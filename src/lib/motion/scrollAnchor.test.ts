@@ -1863,4 +1863,357 @@ describe("scrollAnchor", () => {
 
     anchor.dispose();
   });
+
+  it("shifts reading scrollTop without double-compensating on subsequent resize and ignores flight translate in reading anchors", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.anchor.dispose();
+    const contentStyle = { translate: "" };
+    const rowTop = () => 1350 - h.scrollEl.scrollTop + (contentStyle.translate ? -100 : 0);
+    const row = {
+      tagName: "DIV",
+      isConnected: true,
+      children: [],
+      firstElementChild: null,
+      hasAttribute: () => false,
+      getAttribute: () => "row-1",
+      getBoundingClientRect: () => ({ top: rowTop(), bottom: rowTop() + 200, height: 200 }),
+    };
+    (
+      h.scrollEl as unknown as { getBoundingClientRect: () => { top: number } }
+    ).getBoundingClientRect = () => ({ top: 0 });
+    const contentEl = { children: [row], style: contentStyle } as unknown as HTMLElement;
+    const anchor = bindBottomAnchor({
+      scrollEl: h.scrollEl as unknown as HTMLElement,
+      contentEl,
+      isEnabled: () => true,
+      onChange: () => {},
+    });
+
+    anchor.wheel(-100);
+    h.scrollEl.scrollTop = 1400;
+    h.scrollEl.emit("scroll");
+
+    h.setClientHeight(700);
+    anchor.shiftTop(0);
+    contentStyle.translate = "0 -100px";
+    h.triggerResize();
+    expect(h.scrollEl.scrollTop).toBe(1300);
+
+    contentStyle.translate = "";
+    h.setClientHeight(500);
+    anchor.shiftTop(100);
+    h.triggerResize();
+    expect(h.scrollEl.scrollTop).toBe(1400);
+
+    anchor.dispose();
+  });
+
+  it("keeps reading mode and jump pill across expansion clamp, touch reversal, clamp scroll event, and cancel resize", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.flushFrame(16);
+
+    h.anchor.wheel(-180);
+    h.scrollEl.scrollTop = 1320;
+    h.scrollEl.emit("scroll");
+    expect([h.anchor.mode(), h.lastChange()?.distance, h.lastChange()?.pill]).toEqual([
+      "reading",
+      180,
+      true,
+    ]);
+
+    h.scrollEl.emit("touchstart", {
+      touches: [{ identifier: 1, clientY: 300 }],
+      changedTouches: [{ identifier: 1, clientY: 300 }],
+    });
+    h.scrollEl.emit("touchmove", {
+      touches: [{ identifier: 1, clientY: 360 }],
+      changedTouches: [{ identifier: 1, clientY: 360 }],
+    });
+    h.setClientHeight(800);
+    h.anchor.shiftTop(0, 180);
+    expect([
+      h.scrollEl.scrollTop,
+      h.anchor.mode(),
+      h.lastChange()?.distance,
+      h.lastChange()?.pill,
+    ]).toEqual([1200, "reading", 180, true]);
+
+    h.scrollEl.emit("scroll");
+    expect([h.anchor.mode(), h.lastChange()?.distance, h.lastChange()?.pill]).toEqual([
+      "reading",
+      180,
+      true,
+    ]);
+
+    h.scrollEl.emit("touchmove", {
+      touches: [{ identifier: 1, clientY: 350 }],
+      changedTouches: [{ identifier: 1, clientY: 350 }],
+    });
+    h.scrollEl.emit("touchend", {
+      touches: [],
+      changedTouches: [{ identifier: 1, clientY: 350 }],
+    });
+    expect(h.anchor.mode()).toBe("reading");
+
+    h.scrollEl.emit("scroll");
+    expect(h.anchor.mode()).toBe("reading");
+
+    h.anchor.shiftTop(0, 0);
+    h.scrollEl.emit("touchstart", {
+      touches: [{ identifier: 2, clientY: 360 }],
+      changedTouches: [{ identifier: 2, clientY: 360 }],
+    });
+    h.scrollEl.emit("touchmove", {
+      touches: [{ identifier: 2, clientY: 350 }],
+      changedTouches: [{ identifier: 2, clientY: 350 }],
+    });
+    h.scrollEl.emit("touchend", {
+      touches: [],
+      changedTouches: [{ identifier: 2, clientY: 350 }],
+    });
+    h.scrollEl.emit("scroll");
+    expect(h.anchor.mode()).toBe("reading");
+
+    h.setClientHeight(500);
+    h.anchor.shiftTop(120, null);
+    h.triggerResize();
+    h.flushFrame(16);
+    expect([
+      h.scrollEl.scrollTop,
+      h.anchor.mode(),
+      h.lastChange()?.distance,
+      h.lastChange()?.pill,
+    ]).toEqual([1320, "reading", 180, true]);
+
+    h.scrollEl.scrollTop = 1500;
+    h.scrollEl.emit("scroll");
+    expect([h.anchor.mode(), h.lastChange()?.pill]).toEqual(["follow", false]);
+    h.anchor.dispose();
+  });
+
+  it("accounts for obscured keyboard height in reading distance and streaming growth during a stationary hold", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.flushFrame(16);
+
+    h.anchor.wheel(-350);
+    h.scrollEl.scrollTop = 1150;
+    h.scrollEl.emit("scroll");
+    expect([h.lastChange()?.distance, h.lastChange()?.pill]).toEqual([350, true]);
+
+    h.setClientHeight(800);
+    h.anchor.shiftTop(0, 250);
+    expect([h.lastChange()?.distance, h.lastChange()?.pill]).toEqual([300, true]);
+
+    h.anchor.shiftTop(0, 80);
+    expect([h.lastChange()?.distance, h.lastChange()?.pill]).toEqual([130, false]);
+
+    h.setScrollHeight(2130);
+    h.triggerResize();
+    h.flushFrame(16);
+    expect([h.lastChange()?.distance, h.lastChange()?.pill]).toEqual([260, true]);
+
+    h.anchor.shiftTop(0, null);
+    expect([h.lastChange()?.distance, h.lastChange()?.pill]).toEqual([180, true]);
+    h.anchor.dispose();
+  });
+
+  it("subtracts unused expanded viewport space on short timelines so follow stays intact and no spurious jump button appears", () => {
+    let clientHeight = 500;
+    let columnHeight = 292;
+    const clearanceHeight = 108;
+    let clearanceMarginBottom = 0;
+    let scrollTop = 0;
+    let resizeCb: ((entries?: ResizeObserverEntry[]) => void) | null = null;
+    const changes: Array<{ stuck: boolean; distance: number; pill: boolean }> = [];
+    const win = createFakeTarget();
+    const doc = Object.assign(createFakeTarget(), { hidden: false });
+    const scrollTarget = createFakeTarget();
+    const frames = stubFrames();
+    vi.stubGlobal("window", {
+      addEventListener: win.addEventListener,
+      removeEventListener: win.removeEventListener,
+      matchMedia: () => ({
+        matches: false,
+        media: "",
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: (entries?: ResizeObserverEntry[]) => void) {
+          resizeCb = cb;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {
+          resizeCb = null;
+        }
+      },
+    );
+    const triggerResize = () => resizeCb?.();
+
+    const contentHeight = () => columnHeight + clearanceHeight + clearanceMarginBottom;
+    const scrollHeight = () => Math.max(clientHeight, contentHeight());
+    const contentEl: Record<string, unknown> = {
+      offsetTop: 0,
+      get offsetHeight() {
+        return columnHeight;
+      },
+    };
+    const clearanceEl: Record<string, unknown> = {
+      get offsetTop() {
+        return columnHeight;
+      },
+      get offsetHeight() {
+        return clearanceHeight;
+      },
+    };
+    const scrollEl = {
+      clientWidth: 390,
+      clientTop: 0,
+      offsetTop: 0,
+      offsetParent: null,
+      get clientHeight() {
+        return clientHeight;
+      },
+      get scrollHeight() {
+        return scrollHeight();
+      },
+      get scrollTop() {
+        return scrollTop;
+      },
+      set scrollTop(next: number) {
+        scrollTop = Math.max(0, Math.min(next, Math.max(0, scrollHeight() - clientHeight)));
+      },
+      lastElementChild: clearanceEl,
+      addEventListener: scrollTarget.addEventListener,
+      removeEventListener: scrollTarget.removeEventListener,
+      emit: scrollTarget.emit,
+    };
+    contentEl.offsetParent = scrollEl;
+    clearanceEl.offsetParent = scrollEl;
+    vi.stubGlobal("getComputedStyle", (el: unknown) => ({
+      marginBottom: el === clearanceEl ? `${clearanceMarginBottom}px` : "0px",
+      paddingBottom: "0px",
+      getPropertyValue: () => "",
+    }));
+
+    const anchor = bindBottomAnchor({
+      scrollEl: scrollEl as unknown as HTMLElement,
+      contentEl: contentEl as unknown as HTMLElement,
+      isEnabled: () => true,
+      onChange: (stuck, distance, pill) => changes.push({ stuck, distance, pill }),
+    });
+    frames.flush();
+    vi.advanceTimersByTime(600);
+
+    scrollEl.emit("touchstart", {
+      touches: [{ identifier: 1, clientY: 300 }],
+      changedTouches: [{ identifier: 1, clientY: 300 }],
+    });
+    clientHeight = 800;
+    scrollEl.scrollTop = scrollTop;
+    anchor.shiftTop(0, 250);
+    scrollEl.emit("touchmove", {
+      touches: [{ identifier: 1, clientY: 360 }],
+      changedTouches: [{ identifier: 1, clientY: 360 }],
+    });
+    scrollEl.emit("touchend", {
+      touches: [],
+      changedTouches: [{ identifier: 1, clientY: 360 }],
+    });
+    expect([anchor.mode(), changes.at(-1)?.distance, changes.at(-1)?.pill]).toEqual([
+      "follow",
+      0,
+      false,
+    ]);
+
+    clientHeight = 500;
+    anchor.shiftTop(0, null);
+    expect([anchor.mode(), scrollEl.scrollTop]).toEqual(["follow", 0]);
+
+    columnHeight = 692;
+    triggerResize();
+    for (let i = 0; i < 40; i++) {
+      vi.advanceTimersByTime(16);
+      frames.flush();
+    }
+    expect([anchor.mode(), scrollEl.scrollTop]).toEqual(["follow", 300]);
+
+    columnHeight = 452;
+    clearanceMarginBottom = 40;
+    scrollEl.scrollTop = 0;
+    anchor.wheel(-100);
+    scrollEl.scrollTop = 0;
+    scrollEl.emit("scroll");
+    expect([anchor.mode(), changes.at(-1)?.distance, changes.at(-1)?.pill]).toEqual([
+      "reading",
+      100,
+      false,
+    ]);
+
+    clientHeight = 800;
+    scrollEl.scrollTop = scrollTop;
+    anchor.shiftTop(0, 180);
+    expect([changes.at(-1)?.distance, changes.at(-1)?.pill]).toEqual([0, false]);
+
+    anchor.shiftTop(0, 250);
+    expect([changes.at(-1)?.distance, changes.at(-1)?.pill]).toEqual([50, false]);
+
+    clearanceMarginBottom = 0;
+    columnHeight = 492;
+    anchor.stick();
+    clientHeight = 500;
+    anchor.shiftTop(0, null);
+    anchor.stick();
+    expect(scrollEl.scrollTop).toBe(100);
+
+    scrollEl.emit("touchstart", {
+      touches: [{ identifier: 2, clientY: 300 }],
+      changedTouches: [{ identifier: 2, clientY: 300 }],
+    });
+    clientHeight = 800;
+    scrollEl.scrollTop = scrollTop;
+    anchor.shiftTop(0, 200);
+    scrollEl.emit("touchmove", {
+      touches: [{ identifier: 2, clientY: 350 }],
+      changedTouches: [{ identifier: 2, clientY: 350 }],
+    });
+    scrollEl.emit("touchend", {
+      touches: [],
+      changedTouches: [{ identifier: 2, clientY: 350 }],
+    });
+    expect([anchor.mode(), changes.at(-1)?.distance, changes.at(-1)?.pill]).toEqual([
+      "follow",
+      0,
+      false,
+    ]);
+
+    clientHeight = 500;
+    anchor.shiftTop(100, null);
+    expect([anchor.mode(), scrollEl.scrollTop]).toEqual(["follow", 100]);
+
+    columnHeight = 892;
+    triggerResize();
+    for (let i = 0; i < 40; i++) {
+      vi.advanceTimersByTime(16);
+      frames.flush();
+    }
+    expect([anchor.mode(), scrollEl.scrollTop]).toEqual(["follow", 500]);
+
+    columnHeight = 292;
+    anchor.stick();
+    clientHeight = 800;
+    scrollEl.scrollTop = scrollTop;
+    anchor.shiftTop(0, 250);
+    columnHeight = 592;
+    clientHeight = 500;
+    anchor.shiftTop(0, null);
+    expect([anchor.mode(), scrollEl.scrollTop]).toEqual(["follow", 200]);
+
+    anchor.dispose();
+  });
 });

@@ -319,8 +319,12 @@ export function Timeline(props: TimelineProps) {
           icon
           variant="secondary"
           ref={ownedRef((el) => {
-            refs.jump = el;
-            return glassSheen(el);
+            const stopSheen = glassSheen(el);
+            const stopFlight = bindings.bindJump(el);
+            return () => {
+              stopFlight();
+              stopSheen();
+            };
           })}
           class={styles.jumpBtn}
           data-timeline-jump=""

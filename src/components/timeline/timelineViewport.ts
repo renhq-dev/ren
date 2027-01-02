@@ -98,6 +98,8 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       },
       settle: () => anchor()?.settle(),
       begin: (ms) => anchor()?.grace(flightGraceMs(ms)),
+      onInteractiveDrag: (obscured) => anchor()?.shiftTop(0, obscured),
+      onInteractiveCollapse: (shift) => anchor()?.shiftTop(shift, null),
     });
   });
 

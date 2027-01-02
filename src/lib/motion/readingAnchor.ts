@@ -1,3 +1,5 @@
+import { readTranslateY } from "../platform/keyboardFlight";
+
 interface ReadingAnchor {
   el: Element;
   key: string | null;
@@ -14,7 +16,7 @@ const LI_ANCHOR_CHILD_TAGS = new Set(["UL", "OL", "BLOCKQUOTE", "P", "DIV", "PRE
 const MAX_ANCHOR_DEPTH = 12;
 
 function findReadingAnchor(
-  contentEl: Element,
+  contentEl: Pick<Element, "children">,
   viewTop: number,
   inset: number,
 ): ReadingAnchor | null {
@@ -79,8 +81,12 @@ function nextAnchorChild(el: Element, viewTop: number, inset: number): ReadingAn
   return container ? findReadingAnchor(container, viewTop, inset) : null;
 }
 
+type ReadingContentElement = Pick<HTMLElement, "children"> & {
+  style?: Pick<CSSStyleDeclaration, "translate">;
+};
+
 function resolveReadingAnchorElement(
-  contentEl: HTMLElement,
+  contentEl: ReadingContentElement,
   anchor: ReadingAnchor,
 ): Element | null {
   if (anchor.el.isConnected) return anchor.el;
@@ -100,7 +106,7 @@ function resolveReadingAnchorElement(
 
 interface ReadingAnchorOptions {
   scrollEl: HTMLElement;
-  contentEl: HTMLElement;
+  contentEl: ReadingContentElement;
   isEnabled: () => boolean;
   adjustBy: (delta: number) => void;
 }
@@ -115,9 +121,12 @@ export function createReadingAnchor({
   const needsFallback = () => scrollStyle?.getPropertyValue("overflow-anchor") !== "auto";
   let saved: ReadingPosition | null = null;
 
+  const anchorViewTop = () =>
+    scrollEl.getBoundingClientRect().top + readTranslateY(contentEl.style?.translate);
+
   const captureReadingAnchor = (): ReadingPosition | null => {
     if (typeof scrollEl.getBoundingClientRect !== "function") return null;
-    const top = scrollEl.getBoundingClientRect().top;
+    const top = anchorViewTop();
     const inset = Number.parseFloat(scrollStyle?.scrollPaddingTop ?? "") || 0;
     const row = findReadingAnchor(contentEl, top, inset);
     if (!row) return null;
@@ -133,7 +142,7 @@ export function createReadingAnchor({
   };
 
   const restoreReadingAnchor = (position: ReadingPosition, movement = 0) => {
-    const viewTop = scrollEl.getBoundingClientRect().top;
+    const viewTop = anchorViewTop();
     for (let i = position.anchors.length - 1; i >= 0; i--) {
       const anchor = position.anchors[i];
       if (!anchor) continue;

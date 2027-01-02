@@ -543,11 +543,27 @@ describe("bindVisualViewport & keyboard.js", () => {
     unbind();
   });
 
-  it("samples shell springs above the safe area and keeps live drag offsets out of layout", () => {
+  it("samples shell springs above the safe area, expands root during live drag, and flushes composer caret outside IME", () => {
     const h = createViewportHarness({ innerHeight: 874, vvHeight: 874 });
     Object.assign(window, {
       matchMedia: (query: string) => ({ matches: !query.includes("reduced-motion") }),
     });
+    class FakeTextArea {
+      readOnly = false;
+      disabled = false;
+      scrollTop = 24;
+      selectionStart = 3;
+      selectionEnd = 3;
+      selectionDirection: "forward" | "backward" | "none" = "none";
+      matches = (sel: string) => sel === "[data-composer-input]";
+      setSelectionRange = vi.fn(() => {
+        this.scrollTop = 0;
+      });
+    }
+    vi.stubGlobal("HTMLTextAreaElement", FakeTextArea);
+    const textarea = new FakeTextArea();
+    h.state.activeElement = textarea as unknown as Element;
+
     const unbind = bindVisualViewport();
     const animate = vi.fn(
       (_frames: { translate: string }[], _timing: KeyframeAnimationOptions) => ({
@@ -556,23 +572,42 @@ describe("bindVisualViewport & keyboard.js", () => {
       }),
     );
     const el = { isConnected: true, style: { translate: "" }, animate } as unknown as HTMLElement;
+    const insetFromRoot = () =>
+      h.rootProps.get("--root-height") === "100dvh"
+        ? 0
+        : Number(/- (\d+)px/.exec(h.rootProps.get("--vv-height") ?? "")?.[1] ?? 0);
     const remove = addFlightPart({
       el: () => el,
-      y: () => 0,
+      y: () => 874 - insetFromRoot(),
       dockDrop: (from, to) => (to > from ? 34 : -34),
     });
     const spring = { mass: 1, stiffness: 400, damping: 40, settlingDuration: 0.4 };
     runShellKeyboard(328, 383, spring);
+    expect(textarea.setSelectionRange).not.toHaveBeenCalled();
     const [frames, timing] = must(animate.mock.calls[0]);
     expect(timing.easing).toBe("linear");
     expect(frames).toHaveLength(49);
     expect(readTranslateY(must(frames[1]).translate)).toBe(0);
     expect(readTranslateY(must(frames[6]).translate)).toBeCloseTo(34 - 328 * (1 - 2 / Math.E));
+
     runShellKeyboard(301, 0, spring);
+    h.docTarget.dispatchEvent(new Event("compositionstart"));
     nativeKeyboard(h.winTarget, { liveInset: 200 });
-    expect(el.style.translate).toBe("0 101px");
+    expect(h.rootProps.get("--root-height")).toBe("100dvh");
+    expect(h.rootProps.get("--vv-height")).toBe("max(120px, calc(100dvh - 301px))");
+    expect(el.style.translate).toBe("0 -200px");
     expect(getVisualViewportBounds().height).toBe(573);
+    expect(textarea.setSelectionRange).not.toHaveBeenCalled();
+
+    nativeKeyboard(h.winTarget, { liveInset: 301 });
+    expect(h.rootProps.has("--root-height")).toBe(false);
+    h.docTarget.dispatchEvent(new Event("compositionend"));
+    nativeKeyboard(h.winTarget, { liveInset: 200 });
+    expect(textarea.setSelectionRange).toHaveBeenCalledWith(3, 3, "none");
+    expect(textarea.scrollTop).toBe(24);
+
     runShellKeyboard(0, 0);
+    expect(h.rootProps.has("--root-height")).toBe(false);
     expect(el.style.translate).toBe("");
     expect(getVisualViewportBounds().height).toBe(874);
     expect(
@@ -588,23 +623,39 @@ describe("bindVisualViewport & keyboard.js", () => {
       matchMedia: (query: string) => ({ matches: !query.includes("reduced-motion") }),
     });
     const unbind = bindVisualViewport();
-    const animate = vi.fn((_frames: { translate: string }[]) => ({
-      finished: Promise.resolve(),
-      cancel: vi.fn(),
-    }));
+    let animatedOffset = 0;
+    const animate = vi.fn((frames: { translate: string }[]) => {
+      animatedOffset = readTranslateY(must(frames.at(-1)).translate);
+      return {
+        finished: Promise.resolve(),
+        cancel: vi.fn(() => {
+          animatedOffset = 0;
+        }),
+      };
+    });
     const el = { isConnected: true, style: { translate: "" }, animate } as unknown as HTMLElement;
-    const remove = addFlightPart({ el: () => el, y: () => 0 });
+    const insetFromRoot = () =>
+      h.rootProps.get("--root-height") === "100dvh"
+        ? 0
+        : Number(/- (\d+)px/.exec(h.rootProps.get("--vv-height") ?? "")?.[1] ?? 0);
+    const remove = addFlightPart({
+      el: () => el,
+      y: () => 793 - insetFromRoot() + (readTranslateY(el.style.translate) || animatedOffset),
+    });
     runShellKeyboard(328, 0);
     nativeKeyboard(h.winTarget, { liveInset: 100 });
     expect(h.rootDataset.keyboardFlying).toBe("true");
+    expect(h.rootProps.get("--root-height")).toBe("100dvh");
     runShellKeyboard(328, 383);
     expect(animate).toHaveBeenCalledOnce();
     expect(must(animate.mock.calls[0])[0]).toEqual([
-      { translate: "0 228px" },
-      { translate: "0 0px" },
+      { translate: "0 -100px" },
+      { translate: "0 -328px" },
     ]);
     await Promise.resolve();
+    await Promise.resolve();
     expect(el.style.translate).toBe("");
+    expect(h.rootProps.has("--root-height")).toBe(false);
     expect(h.rootDataset.keyboardFlying).toBeUndefined();
     expect(h.rootDataset.keyboardOpen).toBe("true");
     remove();

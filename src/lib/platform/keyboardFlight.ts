@@ -16,13 +16,16 @@ export interface FlightPart {
   begin?: (ms: number) => void;
   order?: number;
   maxOffset?: () => number;
+  onInteractiveDrag?: (obscured: number) => void;
+  onInteractiveCollapse?: (shift: number) => void;
 }
 
 interface KeyboardFlightOptions {
   write: (inset: number) => void;
   afterCommit?: (() => void) | undefined;
   instant?: (() => boolean) | undefined;
-  onFlyingChange?: ((flying: boolean) => void) | undefined;
+  onFlyingChange?: ((flying: boolean, interactive: boolean) => void) | undefined;
+  onInteractiveExpand?: ((expanded: boolean) => void) | undefined;
 }
 
 interface KeyboardFlight {
@@ -51,9 +54,11 @@ const animations = new WeakMap<
 >();
 const interactive = new Map<FlightPart, HTMLElement>();
 const retargets = new Set<(glide: boolean) => void>();
+const interactiveSyncs = new Set<(part: FlightPart) => void>();
 
 export function addFlightPart(part: FlightPart): () => void {
   registry.add(part);
+  for (const sync of interactiveSyncs) sync(part);
   return () => {
     registry.delete(part);
     stopPart(part);
@@ -165,6 +170,8 @@ function glidePart(
   })();
 }
 
+type InteractiveMode = { kind: "drag"; moved: number } | { kind: "return"; inset: number };
+
 export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFlight {
   let committed = 0;
   let target = 0;
@@ -173,13 +180,77 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
   let flightUntil = 0;
   let flightEasing = FALLBACK_EASE;
   let flying = false;
+  let interactiveMode: InteractiveMode | null = null;
   let pendingCommit: "settle" | "notify" | null = null;
+  const interactiveShifts = new Map<FlightPart, number>();
+
+  const interactiveShift = (part: FlightPart) =>
+    interactiveShifts.get(part) ??
+    (part.onInteractiveCollapse ? 0 : Math.abs(part.travel?.(-committed) ?? committed));
+
+  const interactiveDragOffset = (part: FlightPart, moved: number, shift: number) => {
+    if (shift <= MIN_OFFSET_PX) return 0;
+    if (part.onInteractiveCollapse) return Math.min(0, moved - shift);
+    const remaining = committed - moved;
+    return shift === committed ? -remaining : (-shift * remaining) / committed;
+  };
+
+  const applyInteractiveOffset = (part: FlightPart, offset: number) => {
+    const el = part.el();
+    if (!el || Math.abs(offset) <= MIN_OFFSET_PX) {
+      clearInteractive(part);
+      return;
+    }
+    if (interactive.get(part) !== el) {
+      stopPart(part);
+      interactive.set(part, el);
+      el.style.willChange = "translate";
+    }
+    Object.assign(el.style, { translate: `0 ${offset}px` });
+  };
+
+  const syncInteractivePart = (part: FlightPart) => {
+    if (!interactiveMode || committed <= 0) return;
+    const shift = interactiveShift(part);
+    if (interactiveMode.kind === "drag") {
+      const offset = interactiveDragOffset(part, interactiveMode.moved, shift);
+      applyInteractiveOffset(part, offset);
+      part.onInteractiveDrag?.(Math.max(0, committed - interactiveMode.moved + offset));
+      return;
+    }
+    const delta = interactiveMode.inset - committed;
+    const extra = part.onInteractiveCollapse ? 0 : (part.travel?.(delta) ?? delta);
+    applyInteractiveOffset(part, -shift - extra);
+    part.onInteractiveDrag?.(Math.max(0, interactiveMode.inset - shift));
+  };
+
+  const collapseInteractive = (restoreScroll: boolean) => {
+    if (!interactiveMode) return;
+    const shifts = new Map(interactiveShifts);
+    interactiveMode = null;
+    interactiveShifts.clear();
+    options.onInteractiveExpand?.(false);
+    for (const part of registry) {
+      if (!part.onInteractiveCollapse) continue;
+      part.onInteractiveCollapse(restoreScroll ? (shifts.get(part) ?? 0) : 0);
+    }
+    if (restoreScroll) {
+      const canvas = mounted().find((part) => part.centeredTravel);
+      canvas?.settle?.();
+    }
+  };
+
+  const stopAll = (restoreScroll = false) => {
+    for (const part of registry) stopPart(part);
+    collapseInteractive(restoreScroll);
+  };
 
   const syncFlying = () => {
-    const next = interactive.size > 0 || [...registry].some((part) => animations.has(part));
+    const isInteractive = interactiveMode !== null || interactive.size > 0;
+    const next = isInteractive || [...registry].some((part) => animations.has(part));
     if (next !== flying) {
       flying = next;
-      options.onFlyingChange?.(next);
+      options.onFlyingChange?.(next, isInteractive);
     }
     if (!next && pendingCommit) {
       const settle = pendingCommit === "settle";
@@ -187,10 +258,6 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
       if (settle) for (const part of mounted()) part.settle?.();
       options.afterCommit?.();
     }
-  };
-
-  const stopAll = () => {
-    for (const part of registry) stopPart(part);
   };
 
   const mounted = () =>
@@ -224,7 +291,7 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
     cancelLand();
     const list = mounted();
     const before = list.map((part) => part.y());
-    stopAll();
+    stopAll(target > 0);
     commit(target, list);
     settleFrom(list, before, RESIDUAL_MS, RESIDUAL_EASE);
     syncFlying();
@@ -263,31 +330,55 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
   };
 
   const flight: KeyboardFlight = {
-    isInteractive: () => interactive.size > 0,
+    isInteractive: () => interactiveMode !== null || interactive.size > 0,
     trackInteractive(liveInset) {
       if (!Number.isFinite(liveInset) || committed <= 0) return;
       for (const [part, el] of interactive) {
         if (part.el() !== el || !el.isConnected) clearInteractive(part);
       }
       const list = mounted().filter((part) => part.el()?.isConnected);
+      if (list.length === 0) {
+        if (interactiveMode) {
+          cancelLand();
+          collapseInteractive(false);
+          syncFlying();
+        }
+        return;
+      }
       const drop = Math.abs(list.find((part) => part.dockDrop)?.dockDrop?.(committed, 0) ?? 0);
-      const delta = -Math.max(0, Math.min(committed - liveInset, committed - drop));
+      const span = Math.max(0, committed - drop);
+      const moved = Math.max(0, Math.min(committed - liveInset, span));
+      if (moved <= MIN_OFFSET_PX) {
+        if (!interactiveMode && interactive.size === 0) return;
+        cancelLand();
+        for (const part of interactive.keys()) clearInteractive(part);
+        collapseInteractive(true);
+        syncFlying();
+        return;
+      }
+      cancelLand();
       const canvas = list.find((part) => part.centeredTravel);
-      const distance = canvas?.centeredTravel?.(delta) ?? delta;
+      if (!interactiveMode) {
+        const before = list.map((part) => part.y());
+        interactiveMode = { kind: "drag", moved };
+        options.onInteractiveExpand?.(true);
+        canvas?.settle?.();
+        flush();
+        list.forEach((part, i) => {
+          const prev = before[i] ?? null;
+          const after = part.y();
+          const shift = prev !== null && after !== null ? Math.max(0, after - prev) : 0;
+          interactiveShifts.set(part, shift);
+        });
+      } else {
+        interactiveMode = { kind: "drag", moved };
+      }
+      const remaining = committed - moved;
       for (const part of list) {
-        const el = part.el();
-        const travel = -(part.travel?.(distance) ?? distance);
-        const offset = Math.max(0, Math.min(travel, -delta, part.maxOffset?.() ?? Infinity));
-        if (!el || offset <= MIN_OFFSET_PX) {
-          clearInteractive(part);
-          continue;
-        }
-        if (interactive.get(part) !== el) {
-          stopPart(part);
-          interactive.set(part, el);
-          el.style.willChange = "translate";
-        }
-        Object.assign(el.style, { translate: `0 ${offset}px` });
+        const shift = interactiveShift(part);
+        const offset = interactiveDragOffset(part, moved, shift);
+        applyInteractiveOffset(part, offset);
+        part.onInteractiveDrag?.(Math.max(0, remaining + offset));
       }
       syncFlying();
     },
@@ -305,10 +396,47 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
       flightEasing = easing;
       const list = mounted();
       if (ms === 0 || list.length === 0 || options.instant?.()) {
-        stopAll();
+        stopAll(inset > 0);
         commit(inset, list);
         syncFlying();
         return true;
+      }
+      if (interactiveMode) {
+        for (const part of list) part.begin?.(ms);
+        if (inset === 0) {
+          const before = list.map((part) => part.y());
+          stopAll(false);
+          commit(0, list);
+          settleFrom(list, before, ms, easing, spring);
+          syncFlying();
+          return true;
+        }
+        for (const part of list) {
+          part.onInteractiveDrag?.(Math.max(0, inset - interactiveShift(part)));
+        }
+        flush();
+        const activeList = mounted();
+        const delta = inset - committed;
+        const glides = activeList.map((part) => {
+          const shift = interactiveShift(part);
+          const start = currentOffset(part);
+          const extra = part.onInteractiveCollapse ? 0 : (part.travel?.(delta) ?? delta);
+          return { part, from: start, to: -shift - extra };
+        });
+        if (!glides.some(({ from, to }) => Math.abs(from - to) > MIN_OFFSET_PX)) {
+          stopAll(true);
+          commit(inset, activeList);
+          syncFlying();
+          return true;
+        }
+        interactiveMode = { kind: "return", inset };
+        for (const part of registry) stopPart(part);
+        for (const { part, from, to } of glides) {
+          glidePart(part, from, to, ms, easing, syncFlying, spring);
+        }
+        landAfter(activeList, ms);
+        syncFlying();
+        return false;
       }
       const plan = planFlight(committed, inset);
       for (const part of list) part.begin?.(ms);
@@ -366,18 +494,20 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
       flightUntil = 0;
       target = inset;
       const list = mounted();
-      stopAll();
+      stopAll(inset > 0);
       commit(inset, list);
       syncFlying();
     },
     dispose() {
       cancelLand();
       retargets.delete(retarget);
+      interactiveSyncs.delete(syncInteractivePart);
       pendingCommit = null;
       stopAll();
       syncFlying();
     },
   };
   retargets.add(retarget);
+  interactiveSyncs.add(syncInteractivePart);
   return flight;
 }

@@ -322,6 +322,14 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     return true;
   };
 
+  let composing = false;
+  const onCompositionStart = () => {
+    composing = true;
+  };
+  const onCompositionEnd = () => {
+    composing = false;
+  };
+
   const flight = createKeyboardFlight({
     write: writeAppRoot,
     afterCommit: () => {
@@ -337,10 +345,30 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
       notifyViewportResize();
     },
     instant: () => prefersReducedMotion() || Boolean(options.instantKeyboard?.()),
-    onFlyingChange: (flying) => {
+    onInteractiveExpand: (expanded) => {
       if (!appRoot) return;
-      if (flying) appRoot.dataset.keyboardFlying = "true";
-      else delete appRoot.dataset.keyboardFlying;
+      if (expanded) appRoot.style.setProperty("--root-height", "100dvh");
+      else appRoot.style.removeProperty("--root-height");
+    },
+    onFlyingChange: (flying, interactive) => {
+      if (!appRoot) return;
+      if (flying) {
+        appRoot.dataset.keyboardFlying = "true";
+        const active = interactive && !composing ? document.activeElement : null;
+        if (
+          typeof HTMLTextAreaElement !== "undefined" &&
+          active instanceof HTMLTextAreaElement &&
+          active.matches("[data-composer-input]") &&
+          !active.readOnly &&
+          !active.disabled
+        ) {
+          const { scrollTop, selectionStart, selectionEnd, selectionDirection } = active;
+          active.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+          active.scrollTop = scrollTop;
+        }
+      } else {
+        delete appRoot.dataset.keyboardFlying;
+      }
     },
   });
 
@@ -586,6 +614,11 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     else flight.to(next.inset, next.duration, easing, next.spring);
   };
 
+  const onFocusOut = () => {
+    composing = false;
+    onTransitionEvent();
+  };
+
   activeStateReader = readState;
 
   apply();
@@ -597,7 +630,9 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   window.addEventListener("orientationchange", onTransitionEvent);
   window.addEventListener(NATIVE_KEYBOARD_EVENT, onNativeKeyboard);
   document.addEventListener("focusin", onTransitionEvent);
-  document.addEventListener("focusout", onTransitionEvent);
+  document.addEventListener("focusout", onFocusOut);
+  document.addEventListener("compositionstart", onCompositionStart);
+  document.addEventListener("compositionend", onCompositionEnd);
 
   return () => {
     if (frameRaf) {
@@ -617,11 +652,14 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     window.removeEventListener("orientationchange", onTransitionEvent);
     window.removeEventListener(NATIVE_KEYBOARD_EVENT, onNativeKeyboard);
     document.removeEventListener("focusin", onTransitionEvent);
-    document.removeEventListener("focusout", onTransitionEvent);
+    document.removeEventListener("focusout", onFocusOut);
+    document.removeEventListener("compositionstart", onCompositionStart);
+    document.removeEventListener("compositionend", onCompositionEnd);
     root.style.removeProperty("--vv-height");
     root.style.removeProperty("--vv-top");
     delete root.dataset.keyboardOpen;
     mirrorAppRoot(false);
+    appRoot?.style.removeProperty("--root-height");
     delete appRoot?.dataset.keyboardFlying;
     setTouchKeyboardOpen(false);
   };

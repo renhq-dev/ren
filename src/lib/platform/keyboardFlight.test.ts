@@ -73,15 +73,16 @@ function mountPart(part: FlightPart) {
 }
 
 function setup(options: { instant?: () => boolean } = {}) {
-  const state = { inset: 0 };
+  const state = { inset: 0, expanded: false };
   const writes: number[] = [];
+  const expansions: boolean[] = [];
   const composerTranslate = { value: "" };
   const composerEl = fakeElement(composerTranslate);
   const settled = vi.fn();
   const began = vi.fn();
   const composer: FlightPart = {
     el: () => composerEl as unknown as HTMLElement,
-    y: () => 800 - state.inset + readTranslateY(composerTranslate.value),
+    y: () => 800 - (state.expanded ? 0 : state.inset) + readTranslateY(composerTranslate.value),
     settle: settled,
     begin: began,
   };
@@ -95,6 +96,10 @@ function setup(options: { instant?: () => boolean } = {}) {
     },
     afterCommit,
     instant: options.instant,
+    onInteractiveExpand: (expanded) => {
+      expansions.push(expanded);
+      state.expanded = expanded;
+    },
     onFlyingChange: (flying) => flips.push(flying),
   });
   cleanups.push(flight.dispose);
@@ -105,6 +110,7 @@ function setup(options: { instant?: () => boolean } = {}) {
   return {
     state,
     writes,
+    expansions,
     composerEl,
     composerTranslate,
     composer,
@@ -202,75 +208,187 @@ describe("createKeyboardFlight", () => {
     expect(t.last().cancelled).toBe(true);
   });
 
-  it("tracks the thumb until the dock rests, respects stuck content and clears on cancel or commit", () => {
+  it("expands the root on interactive drag, tracks upward unclipped, reports obscured height, restores clamped timeline scroll on cancel, and clears on commit", () => {
     const t = setup();
-    const stuck = fakeElement({ value: "" });
-    mountPart({ el: () => stuck as unknown as HTMLElement, y: () => 0, maxOffset: () => 0 });
+    const timelineEl = fakeElement({ value: "" });
+    const obscuredHistory: number[] = [];
+    const collapsedShifts: number[] = [];
+    mountPart({
+      el: () => timelineEl as unknown as HTMLElement,
+      y: () => (t.state.expanded ? 120 : 0),
+      maxOffset: () => 0,
+      onInteractiveDrag: (obscured) => obscuredHistory.push(obscured),
+      onInteractiveCollapse: (shift) => collapsedShifts.push(shift),
+    });
     t.composer.dockDrop = () => -34;
     t.flight.set(328);
     t.flight.trackInteractive(268);
-    expect(t.composerEl.style.translate).toBe("0 60px");
-    expect(stuck.style.translate).toBe("");
+    expect(t.state.expanded).toBe(true);
+    expect(obscuredHistory).toEqual([208]);
+    expect(t.composerEl.style.translate).toBe("0 -268px");
+    expect(timelineEl.style.translate).toBe("0 -60px");
+    t.flight.trackInteractive(120);
+    expect(obscuredHistory).toEqual([208, 120]);
+    expect(t.composerEl.style.translate).toBe("0 -120px");
+    expect(timelineEl.style.translate).toBe("");
     t.flight.trackInteractive(327.5);
+    expect(t.state.expanded).toBe(false);
+    expect(collapsedShifts).toEqual([120]);
     expect(t.composerEl.style).toEqual({ translate: "", willChange: "" });
     t.flight.trackInteractive(0);
-    expect(t.composerEl.style.translate).toBe("0 294px");
+    expect(t.state.expanded).toBe(true);
+    expect(t.composerEl.style.translate).toBe("0 -34px");
+    expect(obscuredHistory).toEqual([208, 120, 34]);
     expect(t.writes).toEqual([328]);
     t.flight.set(0);
+    expect(t.state.expanded).toBe(false);
+    expect(collapsedShifts).toEqual([120, 0]);
     expect(t.composerEl.style).toEqual({ translate: "", willChange: "" });
     expect(t.flips).toEqual([true, false, true, false]);
   });
 
-  it("drops missing and disconnected jump elements before cancelling a drag", () => {
+  it("positions a part registered during a stationary interactive hold or return glide without another sample", async () => {
+    const t = setup();
+    const obscuredHistory: number[] = [];
+    const collapsedShifts: number[] = [];
+    const timelineEl = fakeElement({ value: "" });
+    mountPart({
+      el: () => timelineEl as unknown as HTMLElement,
+      y: () => 0,
+      maxOffset: () => 0,
+      onInteractiveDrag: (obscured) => obscuredHistory.push(obscured),
+      onInteractiveCollapse: (shift) => collapsedShifts.push(shift),
+    });
+    t.flight.set(300);
+    t.flight.trackInteractive(250);
+    expect(obscuredHistory).toEqual([250]);
+
+    const lateJump = fakeElement({ value: "" });
+    lateJump.isConnected = false;
+    const unmountLateJump = mountPart({
+      el: () => lateJump as unknown as HTMLElement,
+      y: () =>
+        lateJump.isConnected
+          ? 740 -
+            (t.state.expanded ? 0 : t.state.inset) +
+            readTranslateY(lateJump.style.translate || lateJump.translate.value)
+          : null,
+    });
+    expect(lateJump.style).toEqual({ translate: "0 -250px", willChange: "translate" });
+    lateJump.isConnected = true;
+
+    t.flight.to(300, 383, EASE);
+    expect(obscuredHistory).toEqual([250, 300]);
+    expect(lateJump.animations.at(-1)).toMatchObject({ from: -250, to: -300 });
+
+    const midReturnJump = fakeElement({ value: "" });
+    mountPart({
+      el: () => midReturnJump as unknown as HTMLElement,
+      y: () =>
+        740 -
+        (t.state.expanded ? 0 : t.state.inset) +
+        readTranslateY(midReturnJump.style.translate || midReturnJump.translate.value),
+    });
+    expect(midReturnJump.style).toEqual({ translate: "0 -300px", willChange: "translate" });
+
+    t.last().finish();
+    must(lateJump.animations.at(-1)).finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.state.expanded).toBe(false);
+    expect(collapsedShifts).toEqual([0]);
+    expect(lateJump.style).toEqual({ translate: "", willChange: "" });
+    expect(midReturnJump.style).toEqual({ translate: "", willChange: "" });
+    unmountLateJump();
+  });
+
+  it("notifies interactive collapse on dispose while expanded", () => {
+    const t = setup();
+    const collapsedShifts: number[] = [];
+    const timelineEl = fakeElement({ value: "" });
+    mountPart({
+      el: () => timelineEl as unknown as HTMLElement,
+      y: () => (t.state.expanded ? 120 : 0),
+      maxOffset: () => 0,
+      onInteractiveDrag: () => {},
+      onInteractiveCollapse: (shift) => collapsedShifts.push(shift),
+    });
+    t.flight.set(300);
+    t.flight.trackInteractive(250);
+    t.flight.dispose();
+    expect(t.state.expanded).toBe(false);
+    expect(collapsedShifts).toEqual([0]);
+  });
+
+  it("drops missing and disconnected jump elements and positions mid-drag mounts before cancelling", () => {
     const t = setup();
     const jump = fakeElement({ value: "" });
-    let mounted = true;
-    mountPart({ el: () => (mounted ? (jump as unknown as HTMLElement) : null), y: () => 0 });
+    let mounted = false;
+    mountPart({
+      el: () => (mounted ? (jump as unknown as HTMLElement) : null),
+      y: () => 740 - (t.state.expanded ? 0 : t.state.inset),
+    });
     t.flight.set(328);
     t.flight.trackInteractive(210);
-    expect(jump.style.translate).toBe("0 118px");
-    jump.isConnected = false;
+    mounted = true;
     t.flight.trackInteractive(200);
+    expect(jump.style.translate).toBe("0 -200px");
+    jump.isConnected = false;
+    t.flight.trackInteractive(180);
     expect(jump.style.translate).toBe("");
     jump.isConnected = true;
     t.flight.trackInteractive(150);
+    expect(jump.style.translate).toBe("0 -150px");
     mounted = false;
     t.flight.trackInteractive(328);
     expect(jump.style).toEqual({ translate: "", willChange: "" });
     expect(t.flight.isInteractive()).toBe(false);
+    expect(t.state.expanded).toBe(false);
     expect(t.flips).toEqual([true, false]);
   });
 
-  it("uses closing travel for the centered canvas and its scaled parts", () => {
+  it("scales centered canvas parts from measured expansion shifts during interactive drag", () => {
     const t = setup();
     const header = fakeElement({ value: "" });
-    const center = vi.fn((distance: number) => distance / 2);
+    const settleCanvas = vi.fn();
+    t.composer.y = () => (t.state.expanded ? 664 : 500);
     mountPart({
       el: () => header as unknown as HTMLElement,
-      y: () => 0,
-      centeredTravel: center,
+      y: () => (t.state.expanded ? 454 : 300),
+      centeredTravel: (distance) => distance / 2,
       travel: (distance) => distance * 0.47,
+      settle: settleCanvas,
     });
     t.flight.set(328);
-    t.flight.trackInteractive(228);
-    expect(center).toHaveBeenCalledWith(-100);
-    expect(t.composerEl.style.translate).toBe("0 50px");
-    expect(header.style.translate).toBe("0 23.5px");
+    settleCanvas.mockClear();
+    t.flight.trackInteractive(164);
+    expect(settleCanvas).toHaveBeenCalledTimes(1);
+    expect(t.composerEl.style.translate).toBe("0 -82px");
+    expect(header.style.translate).toBe("0 -77px");
     t.flight.trackInteractive(328);
+    expect(settleCanvas).toHaveBeenCalledTimes(2);
     expect(header.style.translate).toBe("");
+    expect(t.state.expanded).toBe(false);
   });
 
-  it("glides from the current interactive offset even on a second immediate reopen", async () => {
+  it("stays interactive when drop is zero at liveInset zero and keeps root expanded through reopen glides", async () => {
     const t = setup();
     t.flight.set(328);
+    t.flight.trackInteractive(0);
+    expect(t.state.expanded).toBe(true);
+    expect(t.composerEl.style.translate).toBe("");
+    expect(t.flight.isInteractive()).toBe(true);
+    expect(t.flips).toEqual([true]);
+
     for (const live of [100, 200]) {
       t.flight.trackInteractive(live);
       t.flight.to(328, 383, EASE, spring);
-      expect(t.last()).toMatchObject({ from: 328 - live, to: 0 });
+      expect(t.state.expanded).toBe(true);
+      expect(t.last()).toMatchObject({ from: -live, to: -328 });
       expect(t.composerEl.style.translate).toBe("");
     }
     t.last().finish();
     await vi.advanceTimersByTimeAsync(0);
+    expect(t.state.expanded).toBe(false);
     expect(t.flips).toEqual([true, false]);
     expect(t.state.inset).toBe(328);
   });

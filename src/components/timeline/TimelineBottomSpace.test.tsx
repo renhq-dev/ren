@@ -21,6 +21,7 @@ import {
   resolveTimelineJumpTarget,
 } from "../../lib/timeline/timelineEffects";
 import { showsJumpPill } from "../../lib/motion/scrollAnchor";
+import { createKeyboardFlight, readTranslateY } from "../../lib/platform/keyboardFlight";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 let host: HTMLDivElement;
@@ -715,5 +716,101 @@ describe("Timeline bottom space and node stability", () => {
     jumpBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     flush();
     expect(document.activeElement).toBe(scroll);
+  });
+
+  it("keeps the jump button visible and translated during interactive drag and translates a button mounted during a stationary hold", async () => {
+    vi.useFakeTimers();
+    const callbacks = new Set<ResizeObserverCallback>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+        }
+        observe() {
+          callbacks.add(this.callback);
+        }
+        disconnect() {
+          callbacks.delete(this.callback);
+        }
+      },
+    );
+    const client = makeClient(() => [
+      { type: "user_message", text: "First", messageId: "u1" },
+      { type: "user_message", text: "Second", messageId: "u2" },
+    ]);
+    const onReadyChange = vi.fn();
+    mount({ client, threadId: "t-interactive-jump", onReadyChange });
+    await vi.waitFor(() => expect(onReadyChange).toHaveBeenCalledWith("t-interactive-jump"));
+
+    const scroll = host.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+    let scrollHeight = 2000;
+    let expanded = false;
+    let top = 1500;
+    const clientHeight = () => (expanded ? 800 : 500);
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, get: () => scrollHeight });
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, get: clientHeight });
+    Object.defineProperty(scroll, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = Math.max(0, Math.min(value, Math.max(0, scrollHeight - clientHeight())));
+      },
+    });
+
+    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -350, bubbles: true }));
+    scroll.scrollTop = 1150;
+    scroll.dispatchEvent(new Event("scroll"));
+    flush();
+    await vi.advanceTimersByTimeAsync(50);
+    flush();
+    const jump = () => host.querySelector<HTMLButtonElement>("[data-timeline-jump]");
+    const initialJump = jump();
+    expect(initialJump?.dataset.state).toBe("open");
+    if (initialJump) {
+      initialJump.getBoundingClientRect = () => {
+        const bottom = expanded ? 740 : 440;
+        return new DOMRect(0, bottom - 36, 36, 36);
+      };
+    }
+
+    const flight = createKeyboardFlight({
+      write: () => {},
+      onInteractiveExpand: (next) => {
+        expanded = next;
+        top = Math.min(top, Math.max(0, scrollHeight - clientHeight()));
+      },
+    });
+    try {
+      flight.set(300);
+      flight.trackInteractive(250);
+      flush();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(jump()?.dataset.state).toBe("open");
+      expect(readTranslateY(jump()?.style.translate)).toBe(-250);
+
+      flight.trackInteractive(50);
+      flush();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(jump()).toBeNull();
+
+      scrollHeight = 2130;
+      for (const callback of callbacks) callback([], {} as ResizeObserver);
+      await vi.advanceTimersByTimeAsync(20);
+      flush();
+      const remounted = jump();
+      expect(remounted).not.toBeNull();
+      expect(readTranslateY(remounted?.style.translate)).toBe(-50);
+      expect(remounted?.style.willChange).toBe("translate");
+
+      flight.trackInteractive(300);
+      flush();
+      expect(expanded).toBe(false);
+      expect(remounted?.style.translate).toBe("");
+      expect(remounted?.style.willChange).toBe("");
+    } finally {
+      flight.dispose();
+    }
   });
 });

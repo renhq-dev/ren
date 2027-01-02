@@ -2,7 +2,7 @@ import type { TimelineHandle } from "../../lib/shell/stageControls";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
-import { createMemo, onCleanup, onSettled, untrack, useContext } from "solid-js";
+import { createMemo, onSettled, untrack, useContext } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import {
   API_KEY_SPANS_LABEL,
@@ -84,19 +84,16 @@ export function createTimelineBindings(props: TimelineProps) {
     scroll?: HTMLDivElement;
     column?: HTMLDivElement;
     clearance?: HTMLDivElement;
-    jump?: HTMLButtonElement;
     focusSearch?: () => void;
   } = {};
-  const liveJumpEl = () => (refs.jump?.isConnected ? refs.jump : null);
   const embedded = untrack(() => Boolean(props.embedded));
-  if (!embedded) {
-    onCleanup(
-      addFlightPart({
-        el: liveJumpEl,
-        y: () => liveJumpEl()?.getBoundingClientRect().bottom ?? null,
-      }),
-    );
-  }
+  const bindJump = (el: HTMLButtonElement) =>
+    embedded
+      ? () => {}
+      : addFlightPart({
+          el: () => el,
+          y: () => (el.isConnected ? el.getBoundingClientRect().bottom : null),
+        });
 
   const promptStatus = () => promptStatusLabel(props.thread?.pendingPermissions);
 
@@ -309,6 +306,7 @@ export function createTimelineBindings(props: TimelineProps) {
   return {
     controller,
     refs,
+    bindJump,
     embedded,
     viewport,
     observeSearch,

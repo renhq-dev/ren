@@ -65,7 +65,7 @@ body {
   top: var(--vv-top, 0px);
   left: 0;
   right: 0;
-  height: var(--vv-height, 100dvh);
+  height: var(--root-height, var(--vv-height, 100dvh));
   width: 100%;
   overflow: hidden;
 }
