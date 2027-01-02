@@ -19,6 +19,7 @@ import {
   takePendingContextMenu,
 } from "../lib/interaction/contextMenu";
 import { clearNameRequest, requestName } from "../lib/interaction/namePrompt";
+import { attachOverlay } from "../lib/interaction/overlay";
 import { createAppOverlayStore } from "../lib/shell/appOverlays";
 import { RECONNECT_NOTICE_DELAY_MS } from "../lib/pending";
 import * as quickSwitcher from "../lib/shell/quickSwitcher";
@@ -799,6 +800,83 @@ describe("AppOverlays", () => {
       );
     } finally {
       unbindMenus();
+    }
+  });
+
+  it("marks global notices pointer-passthrough while an absorbing popover is open inside a modal and restores interaction on close", () => {
+    const [connState, setConnState] = createSignal<"connected" | "error">("error");
+    const notices = createOwned(() =>
+      createAppNotices({
+        hasBooted: () => true,
+        connState,
+        error: () => "Socket closed",
+        connect: vi.fn(),
+        reload: vi.fn(),
+        offlineNotice: () => null,
+        timelineNotice: () => false,
+        actionFailure,
+      }),
+    );
+    const context = createTestContext({ notices });
+    dispose = render(
+      () => (
+        <ShellContext value={context}>
+          <AppOverlays />
+        </ShellContext>
+      ),
+      document.body,
+    );
+
+    const host = document.querySelector<HTMLElement>("[data-global-notices]")!;
+    expect(host).not.toBeNull();
+    expect(host.hasAttribute("data-popover-absorbed")).toBe(false);
+
+    const modalPanel = document.createElement("div");
+    const opener = document.createElement("button");
+    modalPanel.append(opener);
+    document.body.append(modalPanel);
+    const removeModal = attachOverlay({
+      modal: true,
+      panel: () => modalPanel,
+      onClose: () => {},
+    });
+    let removeSelect: (() => void) | undefined;
+    let removePass: (() => void) | undefined;
+    try {
+      flush();
+      expect(host.hasAttribute("data-popover-absorbed")).toBe(false);
+
+      removeSelect = attachOverlay({
+        modal: false,
+        absorbs: true,
+        contains: () => false,
+        opener: () => opener,
+        onClose: () => {},
+      });
+      flush();
+      expect(host.hasAttribute("data-popover-absorbed")).toBe(true);
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Socket closed");
+
+      removeSelect();
+      removeSelect = undefined;
+      flush();
+      expect(host.hasAttribute("data-popover-absorbed")).toBe(false);
+
+      removePass = attachOverlay({
+        modal: false,
+        absorbs: false,
+        contains: () => false,
+        opener: () => opener,
+        onClose: () => {},
+      });
+      flush();
+      expect(host.hasAttribute("data-popover-absorbed")).toBe(false);
+    } finally {
+      removePass?.();
+      removeSelect?.();
+      removeModal();
+      modalPanel.remove();
+      setConnState("connected");
     }
   });
 });

@@ -14,7 +14,7 @@ import {
 import { isImeComposing } from "../lib/interaction/inputGuards";
 import { findLinkPreviewTarget } from "../lib/interaction/linkPreview";
 import { nameRequest } from "../lib/interaction/namePrompt";
-import { popoverOpener, topModalPanel } from "../lib/interaction/overlay";
+import { hasAbsorbingPopover, popoverOpener, topModalPanel } from "../lib/interaction/overlay";
 import { bindObserver } from "../lib/interaction/reactive";
 import { Keyed } from "../lib/keyed";
 import { ownedRef } from "../lib/ownedRef";
@@ -339,6 +339,7 @@ export function AppOverlays() {
             })}
             class={styles.globalNoticeOverlay}
             data-global-notices=""
+            data-popover-absorbed={hasAbsorbingPopover() ? "" : undefined}
             data-left-open={!layout.isMobile() && layout.leftSidebarOpen() ? "" : undefined}
             data-right-open={!layout.isMobile() && layout.rightSidebarSlot() ? "" : undefined}
             data-top-bar={app.topBar() ? "" : undefined}

@@ -266,18 +266,23 @@ describe("createOverlayRegistry", () => {
         hostTarget.removeEventListener(type, fn),
     }));
     const localClosed: string[] = [];
+    expect(localRegistry.hasAbsorbingPopover()).toBe(false);
     const rmAbsorb = localRegistry.add({
       modal: false,
       absorbs: true,
       contains: () => false,
       onClose: (r) => localClosed.push(`absorb:${r}`),
     });
+    flush();
+    expect(localRegistry.hasAbsorbingPopover()).toBe(true);
     hostTarget.dispatchEvent(pressAttr("data-popover-backdrop").event);
     hostTarget.dispatchEvent(pressAttr("data-dialog-backdrop").event);
     expect(localClosed).toEqual([]);
     hostTarget.dispatchEvent(pressAttr().event);
     expect(localClosed).toEqual(["absorb:dismiss"]);
     rmAbsorb();
+    flush();
+    expect(localRegistry.hasAbsorbingPopover()).toBe(false);
 
     const rmPass = localRegistry.add({
       modal: false,
@@ -285,6 +290,8 @@ describe("createOverlayRegistry", () => {
       contains: () => false,
       onClose: (r) => localClosed.push(`pass:${r}`),
     });
+    flush();
+    expect(localRegistry.hasAbsorbingPopover()).toBe(false);
     hostTarget.dispatchEvent(pressAttr("data-popover-backdrop").event);
     expect(localClosed).toEqual(["absorb:dismiss", "pass:dismiss"]);
     rmPass();

@@ -251,6 +251,7 @@ export function createOverlayRegistry(
   const layers: OverlayLayer[] = [];
   const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([]);
   const [modals, setModals] = createSignal<readonly PortaledLayer[]>([]);
+  const [absorbingPopover, setAbsorbingPopover] = createSignal(false);
   const modalsClosed = new Set<() => void>();
   let hiddenRoot: OverlayRoot | null = null;
   let inertRoot: OverlayRoot | null = null;
@@ -299,6 +300,7 @@ export function createOverlayRegistry(
       setModals(portaled);
       if (changed.backdrop) setDialogs(portaled.filter((layer) => layer.backdrop));
     }
+    setAbsorbingPopover(Boolean(topPopover()?.absorbs));
     syncRoot(portaled);
     const top = portaled.at(-1);
     for (const layer of portaled) {
@@ -410,6 +412,7 @@ export function createOverlayRegistry(
     },
     dialogs,
     modals,
+    hasAbsorbingPopover: absorbingPopover,
     hasModal: () => Boolean(topModal()),
     hasOpen: () => layers.length > 0,
     hasPopover: () => Boolean(topPopover()),
@@ -450,6 +453,7 @@ export function escapeStepsBack(reason: OverlayCloseReason, step: (() => boolean
 
 export const dialogLayers = registry.dialogs;
 export const modalLayers = registry.modals;
+export const hasAbsorbingPopover = registry.hasAbsorbingPopover;
 export const isModalOpen = registry.hasModal;
 export const isOverlayOpen = registry.hasOpen;
 export const hasPopover = registry.hasPopover;
