@@ -83,6 +83,7 @@ export function fixtureDiff(input: {
     loading: () => false,
     error: () => null,
     source: () => ({ hostId: null, cwd: "/repo", baseRef: input.baseRef }),
+    includeBodies: () => true,
     retry: () => {},
   };
   return {

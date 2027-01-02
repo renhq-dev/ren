@@ -759,4 +759,87 @@ describe("createLocationDiffStore & byte cache", () => {
       dispose();
     }
   });
+
+  it("retains full hunks in createDiffListing during summary downgrade and waits for fresh bodies on reopen", () => {
+    const { observers, release, observeDiff } = makeObserve();
+    const { store, listing, setView, dispose } = createRoot((d) => {
+      const [view, setView] = createSignal<{ tab: string } | null>({ tab: "changes" });
+      const store = createLocationDiffStore({
+        client: () => ({ observeDiff }),
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        cwd: () => "/repo/exit",
+        enabled: () => true,
+        includeBodies: () => view() !== null,
+      });
+      return {
+        store,
+        listing: createDiffListing(
+          () => store,
+          () => false,
+        ),
+        setView,
+        dispose: d,
+      };
+    });
+    const firstHunks = [
+      {
+        oldStart: 0,
+        oldCount: 0,
+        newStart: 1,
+        newCount: 1,
+        lines: [{ type: "add" as const, content: "const added = 1;" }],
+      },
+    ];
+    const secondHunks = [
+      {
+        oldStart: 0,
+        oldCount: 0,
+        newStart: 1,
+        newCount: 1,
+        lines: [{ type: "add" as const, content: "const added = 2;" }],
+      },
+    ];
+    flushSync();
+    try {
+      must(observers[0]).snapshot(
+        ready([makeFile({ path: "a.ts", additions: 1, deletions: 0, hunks: firstHunks })]),
+      );
+      flushSync();
+      expect(keyedDiffLines(must(listing().files[0])).map((l) => l.line)).toEqual([
+        { kind: "add", text: "const added = 1;" },
+      ]);
+
+      setView(null);
+      flushSync();
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(observeDiff.mock.calls[1]?.[0]).toMatchObject({ includeBodies: false });
+      expect(keyedDiffLines(must(listing().files[0])).map((l) => l.line)).toEqual([
+        { kind: "add", text: "const added = 1;" },
+      ]);
+
+      must(observers[1]).snapshot(
+        ready([makeFile({ path: "a.ts", additions: 1, deletions: 0, hunks: [] })]),
+      );
+      flushSync();
+      expect(keyedDiffLines(must(listing().files[0])).map((l) => l.line)).toEqual([
+        { kind: "add", text: "const added = 1;" },
+      ]);
+
+      setView({ tab: "changes" });
+      flushSync();
+      expect(store.loading()).toBe(true);
+      expect(listing().files).toEqual([]);
+
+      must(observers[2]).snapshot(
+        ready([makeFile({ path: "a.ts", additions: 1, deletions: 0, hunks: secondHunks })]),
+      );
+      flushSync();
+      expect(keyedDiffLines(must(listing().files[0])).map((l) => l.line)).toEqual([
+        { kind: "add", text: "const added = 2;" },
+      ]);
+    } finally {
+      dispose();
+    }
+  });
 });

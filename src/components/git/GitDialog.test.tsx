@@ -1,6 +1,6 @@
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
-import { flush as flushSync, createSignal } from "solid-js";
+import { flush as flushSync, createMemo, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -16,7 +16,14 @@ import {
   setDiffLayoutMode,
   syncDiffLayoutMode,
 } from "../../lib/git/fileTree";
-import type { ChangesView } from "../../lib/git/locationDiff";
+import {
+  clearLocationDiffCache,
+  createLocationDiffStore,
+  type ChangesView,
+  type LocationDiffFile,
+} from "../../lib/git/locationDiff";
+import type { DiffState } from "../../lib/daemon/domain";
+import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import {
   fixtureCommit,
   fixtureDiff,
@@ -926,5 +933,142 @@ describe("GitDialog across the phone breakpoint", () => {
 
     unmount();
     expect(offlinePane()).toBe(false);
+  });
+
+  it("keeps the rendered patch intact during animated close even when summary arrives mid-exit, and waits for fresh bodies on reopen", async () => {
+    clearLocationDiffCache();
+    vi.useFakeTimers();
+    const frames = stubFrames();
+    const observers: Array<{ snapshot: (s: DiffState & { subscriptionId: string }) => void }> = [];
+    const release = vi.fn().mockResolvedValue(undefined);
+    const observeDiff = vi.fn<RenDaemonClient["observeDiff"]>(() => ({
+      subscriptionId: "sub",
+      ready: new Promise<never>(() => {}),
+      closed: new Promise<never>(() => {}),
+      subscribe: (obs) => {
+        observers.push(obs);
+        return () => {};
+      },
+      release,
+    }));
+    const readyState = (files: LocationDiffFile[]) => ({
+      subscriptionId: "sub",
+      phase: "ready" as const,
+      revision: 1,
+      resolved: { baseSha: "abc", headSha: "", mergeBaseSha: "" },
+      diffTooLarge: false,
+      files,
+    });
+    const makePatched = (line: string): LocationDiffFile => ({
+      path: "src/a.ts",
+      isNew: false,
+      isDeleted: false,
+      additions: 1,
+      deletions: 0,
+      status: "ok",
+      hunks: [
+        {
+          oldStart: 1,
+          oldCount: 0,
+          newStart: 1,
+          newCount: 1,
+          lines: [{ type: "add", content: line }],
+        },
+      ],
+    });
+    const [view, setView] = createSignal<ChangesView | null>({
+      tab: "changes",
+      path: null,
+      sha: null,
+    });
+    const history = fixtureHistory([]);
+    let diff!: ReturnType<typeof createLocationDiffStore>;
+    try {
+      dispose = render(() => {
+        const changesOpen = createMemo(() => view() !== null);
+        diff = createLocationDiffStore({
+          client: () => ({ observeDiff }),
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          cwd: () => "/repo/animated-close",
+          enabled: () => true,
+          includeBodies: changesOpen,
+        });
+        return (
+          <GitDialog
+            view={view()}
+            diff={diff}
+            history={history}
+            branch="main"
+            ahead={0}
+            behind={0}
+            isMobile={false}
+            onViewChange={setView}
+            onClose={() => setView(null)}
+          />
+        );
+      }, host);
+      flushSync();
+      frames.flush();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[role="dialog"] [data-git-pane]')).not.toBeNull(),
+      );
+      must(observers[0]).snapshot(readyState([makePatched("const addedLine = 42;")]));
+      flushSync();
+      frames.flush();
+      expect(control('[role="region"]').textContent).toContain("const addedLine = 42;");
+
+      setView(null);
+      flushSync();
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(observeDiff.mock.calls[1]?.[0]).toMatchObject({ includeBodies: false });
+      expect(document.querySelector('[role="dialog"][data-exiting="true"]')).not.toBeNull();
+      expect(control('[role="region"]').textContent).toContain("const addedLine = 42;");
+      expect(control('[role="region"]').textContent).not.toContain(
+        t("format.git.note.noLineChanges"),
+      );
+
+      must(observers[1]).snapshot(
+        readyState([
+          {
+            path: "src/a.ts",
+            isNew: false,
+            isDeleted: false,
+            additions: 1,
+            deletions: 0,
+            status: "ok",
+            hunks: [],
+          },
+        ]),
+      );
+      flushSync();
+      expect(document.querySelector('[role="dialog"][data-exiting="true"]')).not.toBeNull();
+      expect(control('[role="region"]').textContent).toContain("const addedLine = 42;");
+      expect(control('[role="region"]').textContent).not.toContain(
+        t("format.git.note.noLineChanges"),
+      );
+
+      vi.advanceTimersByTime(5000);
+      flushSync();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+      setView({ tab: "changes", path: null, sha: null });
+      flushSync();
+      frames.flush();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[role="dialog"] [data-git-pane]')).not.toBeNull(),
+      );
+      expect(diff.loading()).toBe(true);
+      expect(control('[role="region"]').textContent).not.toContain("const addedLine = 42;");
+
+      must(observers[2]).snapshot(readyState([makePatched("const addedLine = 99;")]));
+      flushSync();
+      expect(control('[role="region"]').textContent).toContain("const addedLine = 99;");
+    } finally {
+      dispose?.();
+      dispose = null;
+      vi.useRealTimers();
+      clearLocationDiffCache();
+    }
   });
 });

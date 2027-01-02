@@ -79,17 +79,29 @@ export interface DiffSnapshot extends DiffListing {
 
 export type DiffComparison = {
   [K in keyof DiffSnapshot]: Accessor<DiffSnapshot[K]>;
-} & { retry: () => void; summary?: Accessor<DiffSnapshot> };
+} & {
+  retry: () => void;
+  includeBodies?: Accessor<boolean>;
+  summary?: Accessor<DiffSnapshot>;
+};
 
 export function createDiffListing(
   comparison: Accessor<DiffComparison>,
   loadSlow?: Accessor<boolean>,
 ) {
+  let suspended = false;
   return createMemo<DiffListing>(
     (prev = { source: { hostId: null, cwd: null, baseRef: null }, files: [] }) => {
       const diff = comparison();
+      if (diff.includeBodies?.() === false) {
+        suspended = true;
+        return prev;
+      }
+      const resumed = suspended;
+      suspended = false;
       const source = diff.source();
       const same =
+        !resumed &&
         prev.source.hostId === source.hostId &&
         prev.source.cwd === source.cwd &&
         prev.source.baseRef === source.baseRef;
@@ -672,6 +684,7 @@ export function createDiffComparison(
       offline: isOffline,
       cacheKey,
     }) => {
+      if (cacheKey && !needsBodies) diffCache.delete(cacheKey);
       if (!cacheKey || !cwd || !enabled || !client || isOffline) return undefined;
 
       let active = true;
@@ -723,6 +736,7 @@ export function createDiffComparison(
     loading,
     settled,
     source,
+    includeBodies,
     summary,
     retry: () => setAttempt((value) => value + 1),
   };
@@ -749,6 +763,7 @@ export function createLocationDiffStore(options: DiffStoreOptions) {
     loading: () => active().loading(),
     settled: () => active().settled(),
     source: () => active().source(),
+    includeBodies: () => active().includeBodies?.() ?? true,
     retry: () => active().retry(),
     mode,
     setMode,
