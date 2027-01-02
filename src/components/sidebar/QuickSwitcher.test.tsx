@@ -12,6 +12,9 @@ import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../../lib/shell
 import { buildSidebarSections } from "../../lib/sidebar/sidebar";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
+import { createHarnessSubagentStore } from "../../lib/threads/harnessSubagents";
+import { fakeRoutedClient } from "../../test/fakeDaemon";
+import type { HarnessSubagentInfo, HarnessSubagentUpdate } from "../../lib/daemon/daemon";
 
 let dispose: (() => void) | null = null;
 
@@ -1697,6 +1700,106 @@ describe("QuickSwitcher search", () => {
       expect(document.activeElement).toBe(input);
     } finally {
       globalHost.remove();
+    }
+  });
+
+  it("incorporates delayed subagent batch matches for an already-typed query without unpinning ordinary live updates", async () => {
+    let applyUpdate!: (event: HarnessSubagentUpdate) => void;
+    let resolveBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
+    const subagent = (
+      id: string,
+      title: string,
+      status: HarnessSubagentInfo["status"],
+    ): HarnessSubagentInfo => ({
+      id,
+      harnessId: "claude",
+      model: null,
+      title,
+      subtitle: null,
+      status,
+      cwd: null,
+      createdAt: "2026-12-14T06:00:00.000Z",
+    });
+    const threads = [
+      makeThread("a", { title: "Primary work" }),
+      makeThread("b", { title: "Backend work" }),
+      makeThread("c", { title: "Docs work" }),
+    ];
+    const client = fakeRoutedClient({
+      listHarnessSubagents: async () => [],
+      listRunningHarnessSubagents: async () => new Map(),
+      listHarnessSubagentsBatch: () =>
+        new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
+          resolveBatch = resolve;
+        }),
+      subscribeHarnessSubagents: (apply: (event: HarnessSubagentUpdate) => void) => {
+        applyUpdate = apply;
+        return { ready: Promise.resolve(), release: vi.fn() };
+      },
+    });
+
+    const { store, disposeStore } = createRoot((disposeStore) => ({
+      disposeStore,
+      store: createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => threads,
+        activeThreadId: () => "a",
+        reconnect: vi.fn(),
+      }),
+    }));
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      store.setAllThreadsRequired(true);
+      const sections = buildSidebarSections(threads, [], DEFAULT_SIDEBAR_STATE);
+      const catalog = buildNewThreadCatalog([], [], threads);
+      const { type } = await mountSwitcher({
+        get items() {
+          return {
+            sections,
+            threadFolders: {},
+            catalog,
+            terminals: [],
+            hasRightSidebarContent: false,
+            hasGit: false,
+            currentThreadId: "a",
+            harnessSubagentsFor: store.forThread,
+          };
+        },
+        get snapshotVersion() {
+          return store.switcherHydrationVersion();
+        },
+      });
+
+      type("oauth");
+      flushSync();
+      expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
+
+      resolveBatch(new Map([["b", [subagent("s-oauth", "OAuth token audit", "completed")]]]));
+      await vi.waitFor(() => {
+        const texts = [...document.querySelectorAll('[role="option"]')].map(
+          (el) => el.textContent ?? "",
+        );
+        expect(texts.some((text) => text.includes("OAuth token audit"))).toBe(true);
+      });
+
+      const versionAfterHydration = store.switcherHydrationVersion();
+      applyUpdate({
+        kind: "upsert",
+        parentThreadId: "a",
+        subagent: subagent("s-live", "OAuth live follow-up", "running"),
+      });
+      flushSync();
+      expect(store.switcherHydrationVersion()).toBe(versionAfterHydration);
+      const pinnedTexts = [...document.querySelectorAll('[role="option"]')].map(
+        (el) => el.textContent ?? "",
+      );
+      expect(pinnedTexts.some((text) => text.includes("OAuth token audit"))).toBe(true);
+      expect(pinnedTexts.some((text) => text.includes("OAuth live follow-up"))).toBe(false);
+    } finally {
+      disposeStore();
     }
   });
 });

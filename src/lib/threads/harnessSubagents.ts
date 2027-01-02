@@ -376,6 +376,7 @@ export function createHarnessSubagentStore(options: {
   const [attempt, setAttempt] = createSignal(0);
   const [restoredHosts, setRestoredHosts] = createSignal<ReadonlySet<string | null> | null>(null);
   const [allThreadsRequired, setAllThreadsRequired] = createSignal(false);
+  const [switcherHydrationVersion, setSwitcherHydrationVersion] = createSignal(0);
   const connected = createMemo(() => options.connState() === "connected");
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
   const perHostMode = Boolean(options.peerChannels);
@@ -476,6 +477,30 @@ export function createHarnessSubagentStore(options: {
     });
   };
 
+  const commitLoadedSubagents = (
+    entries: readonly { threadId: string; merged: readonly HarnessSubagentInfo[] }[],
+  ) => {
+    const state = { changed: false };
+    setByThread((prev) => {
+      let next = prev;
+      for (const { threadId, merged } of entries) {
+        next = replaceThreadSubagents(next, threadId, merged);
+      }
+      if (next !== prev) state.changed = true;
+      return next;
+    });
+    setRunningByThread((prev) => {
+      let next = prev;
+      for (const { threadId, merged } of entries) {
+        next = replaceRunningForThread(next, threadId, runningIdsFromSubagents(merged));
+      }
+      return next;
+    });
+    if (state.changed && untrack(allThreadsRequired)) {
+      setSwitcherHydrationVersion((n) => n + 1);
+    }
+  };
+
   const loadThread = async (threadId: string, controller: HostController) => {
     const deltas: HarnessSubagentUpdate[] = [];
     pendingThreadDeltas.set(threadId, deltas);
@@ -485,10 +510,7 @@ export function createHarnessSubagentStore(options: {
       const snapshot = await controller.binding.listThread(threadId);
       if (isLatest()) {
         const merged = deltas.reduce(applyHarnessSubagentDelta, snapshot);
-        setByThread((prev) => replaceThreadSubagents(prev, threadId, merged));
-        setRunningByThread((prev) =>
-          replaceRunningForThread(prev, threadId, runningIdsFromSubagents(merged)),
-        );
+        commitLoadedSubagents([{ threadId, merged }]);
       }
     } catch {
       if (isLatest()) requested.delete(threadId);
@@ -535,20 +557,7 @@ export function createHarnessSubagentStore(options: {
         resolved.push({ threadId, merged: deltas.reduce(applyHarnessSubagentDelta, snapshot) });
       }
       if (resolved.length > 0) {
-        setByThread((prev) => {
-          let next = prev;
-          for (const { threadId, merged } of resolved) {
-            next = replaceThreadSubagents(next, threadId, merged);
-          }
-          return next;
-        });
-        setRunningByThread((prev) => {
-          let next = prev;
-          for (const { threadId, merged } of resolved) {
-            next = replaceRunningForThread(next, threadId, runningIdsFromSubagents(merged));
-          }
-          return next;
-        });
+        commitLoadedSubagents(resolved);
       }
     } catch (err) {
       if (isUnsupportedDaemonRequest(err)) {
@@ -608,15 +617,12 @@ export function createHarnessSubagentStore(options: {
     const scopeTimeline = (event: HarnessSubagentTimelineEvent): HarnessSubagentTimelineEvent =>
       hostId === null ? event : { ...event, parentThreadId: scopeId(event.parentThreadId) };
 
-    const loadRunningSummary = async (restoreOptions?: {
-      restoredHostId: HostId | null;
-      keepFocused: ReadonlySet<string>;
-    }) => {
+    const loadRunningSummary = async (restoreOptions?: { restoredHostId: HostId | null }) => {
       const applyLegacyFallback = () => {
         setHostMode(hostId, "legacy");
         if (!restoreOptions) return;
         const remaining = trackedThreadIdsForHost(restoreOptions.restoredHostId).filter(
-          (id) => !restoreOptions.keepFocused.has(id),
+          (id) => !requested.has(id),
         );
         resyncThreads(remaining, controller);
       };
@@ -640,9 +646,6 @@ export function createHarnessSubagentStore(options: {
           if (subIds.size > 0) scopedSummary.set(scopeId(rawParentId), subIds);
         }
         setHostMode(hostId, "summary");
-        if (restoreOptions) {
-          clearHostThreadCache(restoreOptions.restoredHostId, restoreOptions.keepFocused);
-        }
         setRunningByThread((prev) => replaceRunningForHost(prev, hostId, scopedSummary, deltas));
       } catch (err) {
         if (!isLatest()) return;
@@ -716,9 +719,9 @@ export function createHarnessSubagentStore(options: {
             resyncThreads(trackedThreadIdsForHost(restoredHostId), controller);
           } else {
             const focused = requiredThreadIdsForHost(restoredHostId);
-            const keepFocused = new Set(focused);
+            clearHostThreadCache(restoredHostId, new Set(focused));
             resyncThreads(focused, controller);
-            void loadRunningSummary({ restoredHostId, keepFocused });
+            void loadRunningSummary({ restoredHostId });
           }
           markRestored(restoredHostId);
           if (clearFailed(restoredHostId) && restoredHostId === hostId) setHostReady(hostId, true);
@@ -991,6 +994,7 @@ export function createHarnessSubagentStore(options: {
     runningThreadIds,
     subscription,
     setAllThreadsRequired,
+    switcherHydrationVersion,
     recover: () => {
       if (options.connState() === "error") options.reconnect();
       else setAttempt((n) => n + 1);

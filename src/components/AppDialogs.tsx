@@ -348,6 +348,7 @@ export default function AppDialogs(props: AppDialogsProps = {}) {
         byKeyboard={overlays.quickSwitcherByKeyboard()}
         isMobile={layout.isMobile()}
         items={quickSwitcherItems()}
+        snapshotVersion={harnessSubagents.switcherHydrationVersion()}
         currentThreadId={navigation.routeThreadId()}
         history={historyBinding}
         initialQuery={props.quickSwitcherInitialQuery}

@@ -206,6 +206,8 @@ function createTestContext(
       harnessSubagents: {
         forThread: () => [],
         subscription: () => null,
+        switcherHydrationVersion: () => 0,
+        setAllThreadsRequired: () => {},
         recover: () => {},
         onTimeline: () => {},
       } as never,

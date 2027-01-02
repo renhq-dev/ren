@@ -111,6 +111,7 @@ export interface QuickSwitcherProps {
   byKeyboard?: boolean;
   isMobile: boolean;
   items: readonly QuickSwitcherItem[] | QuickSwitcherInput;
+  snapshotVersion?: number | undefined;
   currentThreadId: string | null;
   history: SwitcherHistoryActions;
   initialQuery?: string | undefined;
@@ -491,6 +492,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             <LazyBoundary title={t("switcher.loadError")} label={t("switcher.search.searching")}>
               <SwitcherResults
                 items={props.items}
+                snapshotVersion={props.snapshotVersion}
                 currentThreadId={props.currentThreadId}
                 isMobile={props.isMobile}
                 open={props.open}

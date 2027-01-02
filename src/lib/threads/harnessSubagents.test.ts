@@ -841,6 +841,109 @@ describe("createHarnessSubagentStore", () => {
     });
   });
 
+  it("preserves new selection, peek, and switcher demand issued while a restore running summary is pending", async () => {
+    let lifecycle!: Lifecycle;
+    let resolveSummary!: (value: ReadonlyMap<string, ReadonlySet<string>> | null) => void;
+    let resolveB!: (value: HarnessSubagentInfo[]) => void;
+    let resolveC!: (value: HarnessSubagentInfo[]) => void;
+    let deferRestore = false;
+    const list = vi.fn((id: string) => {
+      if (deferRestore && id === "b") {
+        return new Promise<HarnessSubagentInfo[]>((resolve) => {
+          resolveB = resolve;
+        });
+      }
+      if (deferRestore && id === "c") {
+        return new Promise<HarnessSubagentInfo[]>((resolve) => {
+          resolveC = resolve;
+        });
+      }
+      return Promise.resolve([sub(`${id}-s`, "completed")]);
+    });
+    const listBatch = vi.fn(
+      async (ids: readonly string[]) =>
+        new Map(ids.map((id) => [id, [sub(`${id}-batch`, "completed")]])),
+    );
+    const listRunning = vi.fn(() => {
+      if (!deferRestore)
+        return Promise.resolve<ReadonlyMap<string, ReadonlySet<string>> | null>(new Map());
+      return new Promise<ReadonlyMap<string, ReadonlySet<string>> | null>((resolve) => {
+        resolveSummary = resolve;
+      });
+    });
+    const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      listHarnessSubagentsBatch: listBatch,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+        lifecycle = events;
+        return { ready: Promise.resolve(), release: vi.fn() };
+      },
+    });
+
+    await createRoot(async (dispose) => {
+      const [activeId, setActiveId] = createSignal<string | null>("a");
+      const [extraId, setExtraId] = createSignal<string | null>(null);
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const store = createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState,
+        threads: () => [makeThread("a"), makeThread("b"), makeThread("c"), makeThread("d")],
+        activeThreadId: activeId,
+        extraThreadId: extraId,
+        reconnect: vi.fn(),
+      });
+      await flush();
+      expect(list.mock.calls).toEqual([["a"]]);
+
+      deferRestore = true;
+      list.mockClear();
+      listBatch.mockClear();
+      setConnState("reconnecting");
+      await flush();
+      setConnState("connected");
+      lifecycle.onRestored(null);
+      await flush();
+      expect(list.mock.calls).toEqual([["a"]]);
+
+      setActiveId("b");
+      await flush();
+      setExtraId("c");
+      await flush();
+      expect(list.mock.calls).toEqual([["a"], ["b"], ["c"]]);
+
+      resolveSummary(new Map([["b", new Set(["b-fresh"])]]));
+      await flush();
+
+      resolveB([sub("b-fresh", "running")]);
+      resolveC([sub("c-fresh", "completed")]);
+      await flush();
+      expect(store.forThread("b").map((s) => s.id)).toEqual(["b-fresh"]);
+      expect(store.forThread("c").map((s) => s.id)).toEqual(["c-fresh"]);
+
+      list.mockClear();
+      listBatch.mockClear();
+      setActiveId("a");
+      setExtraId(null);
+      await flush();
+      setConnState("reconnecting");
+      await flush();
+      setConnState("connected");
+      lifecycle.onRestored(null);
+      await flush();
+
+      store.setAllThreadsRequired(true);
+      await flush();
+      expect(listBatch.mock.calls).toEqual([[["b", "c", "d"]]]);
+      resolveSummary(null);
+      await flush();
+      expect(list.mock.calls).toEqual([["a"]]);
+      expect(store.forThread("d").map((s) => s.id)).toEqual(["d-batch"]);
+      dispose();
+    });
+  });
+
   it("matches native Antigravity subsessions by child session, then tool call, and nothing else", () => {
     const native = (detail: Record<string, unknown>, callId: string) =>
       ({

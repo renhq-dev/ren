@@ -81,7 +81,7 @@ function resolveGroupLabel(
 
 interface SwitcherResultsProps extends Pick<
   QuickSwitcherProps,
-  "items" | "currentThreadId" | "isMobile" | "open" | "onSelect"
+  "items" | "snapshotVersion" | "currentThreadId" | "isMobile" | "open" | "onSelect"
 > {
   pending: boolean;
   tab: "active" | HistoryTab;
@@ -114,7 +114,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
   const pinnedGroups = createOpenSnapshot<QuickSwitcherGroup[]>(
     () => searchQuickSwitcherGroups(liveItems(), query(), props.currentThreadId, i18n()),
     () => props.open,
-    () => [props.tab, query()].join("\0"),
+    () => [props.tab, query(), props.snapshotVersion ?? 0].join("\0"),
   );
   const groups = createMemo<QuickSwitcherGroup[]>((prev = []) => {
     if (!props.open || props.pending) return prev;
