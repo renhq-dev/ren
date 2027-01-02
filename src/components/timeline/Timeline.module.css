@@ -91,6 +91,10 @@
   margin-top: var(--timeline-notice-gap);
   --timeline-pad-top: 0px;
   --timeline-clearance: 0px;
+  --timeline-focus-top: 0px;
+  --timeline-focus-top-resolved: 0px;
+  --timeline-focus-bottom: 0px;
+  --timeline-notice-limit: 0px;
   --notice-top: 0px;
   --notice-shift: 0px;
 }
@@ -103,11 +107,11 @@
   composes: columnReady from "./TranscriptColumn.module.css";
 }
 
-.column > :has(+ .workingSlot) {
+.column > :nth-last-child(2) {
   margin-bottom: 0;
 }
 
-.column > [data-user-message]:has(+ .workingSlot:not([data-slot="idle"])) {
+.column:not([data-working-slot="idle"]) > [data-user-message]:nth-last-child(2) {
   margin-bottom: calc(var(--space-4) - var(--turn-attach-gap));
 }
 

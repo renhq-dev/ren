@@ -1,5 +1,7 @@
 import {
+  countDiffLines,
   diffLines,
+  HUNK_HEADER,
   parseUnifiedDiff,
   splitLines,
   type DiffLine,
@@ -180,6 +182,42 @@ function readEdit({ unifiedDiff, oldString, newString }: Detail): LineDiff {
   return diffLines(formatRaw(oldString), formatRaw(newString));
 }
 
+function countUnifiedDiffLines(diff: string): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  let oldLeft = 0;
+  let newLeft = 0;
+  const trimmedEnd = diff.endsWith("\n") ? diff.length - 1 : diff.length;
+  let start = 0;
+  while (start <= trimmedEnd) {
+    let end = diff.indexOf("\n", start);
+    if (end === -1 || end > trimmedEnd) end = trimmedEnd;
+    const line = diff.slice(start, end);
+    const hunk = line.startsWith("@@ ") ? HUNK_HEADER.exec(line) : null;
+    if (hunk) {
+      oldLeft = Number(hunk.at(2) ?? 1);
+      newLeft = Number(hunk.at(4) ?? 1);
+    } else if (!line.startsWith("\\ ") && (oldLeft > 0 || newLeft > 0)) {
+      const sign = line[0];
+      if (sign !== "+") oldLeft--;
+      if (sign !== "-") newLeft--;
+      if (sign === "+") added++;
+      else if (sign === "-") removed++;
+    }
+    if (end >= trimmedEnd) break;
+    start = end + 1;
+  }
+  return { added, removed };
+}
+
+function countEdit({ unifiedDiff, oldString, newString }: Detail): {
+  added: number;
+  removed: number;
+} {
+  if (typeof unifiedDiff === "string" && unifiedDiff) return countUnifiedDiffLines(unifiedDiff);
+  return countDiffLines(formatRaw(oldString), formatRaw(newString));
+}
+
 function describeRange({ offset, limit }: Detail): string | null {
   const validOffset = typeof offset === "number" && Number.isFinite(offset) ? offset : null;
   const validLimit =
@@ -272,7 +310,7 @@ function describeChange(action: StepAction | undefined, detail: Detail): ToolSte
   if (detail.type === "write") {
     return note(typeof detail.content === "string" ? countLines(detail.content) : null);
   }
-  const { added, removed } = readEdit(detail);
+  const { added, removed } = countEdit(detail);
   return added || removed ? { kind: "diff", added, removed } : null;
 }
 

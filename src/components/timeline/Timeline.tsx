@@ -208,6 +208,7 @@ export function Timeline(props: TimelineProps) {
           }}
           class={`${styles.column} ${columnClass()}`}
           data-handoff={timeline.handoff() ? "" : undefined}
+          data-working-slot={timeline.workingSlotState()}
           inert={switching()}
         >
           <Show when={session.hasOlder() && ready()}>

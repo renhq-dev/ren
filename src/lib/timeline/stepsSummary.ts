@@ -1,5 +1,6 @@
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
+import { sameValue } from "../sameValue";
 import { readText } from "./toolMeta";
 import { fileBaseName } from "../links";
 import { isTurnTriggerItem, type TimelineItem, type ToolItem } from "./timeline";
@@ -113,6 +114,22 @@ export function turnDiffs(blocks: readonly TimelineBlock[], cwd: string | null) 
   }
   finish();
   return { replies, steps };
+}
+
+export function sameTurnDiffs(
+  a: ReturnType<typeof turnDiffs>,
+  b: ReturnType<typeof turnDiffs>,
+): boolean {
+  if (a === b) return true;
+  if (a.replies.size !== b.replies.size || a.steps.size !== b.steps.size) return false;
+  for (const [key, reply] of a.steps) {
+    if (b.steps.get(key) !== reply) return false;
+  }
+  for (const [key, diffA] of a.replies) {
+    const diffB = b.replies.get(key);
+    if (!diffB || !sameValue(diffA, diffB)) return false;
+  }
+  return true;
 }
 
 function singleFileName(paths: ReadonlySet<string>): string | undefined {

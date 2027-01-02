@@ -22,7 +22,7 @@ import {
   matchInvokedSubagent,
 } from "../../lib/threads/harnessSubagents";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
-import { turnDiffs } from "../../lib/timeline/stepsSummary";
+import { sameTurnDiffs, turnDiffs } from "../../lib/timeline/stepsSummary";
 import { forkBlockedReason, forkDetail } from "../../lib/threads/threadActions";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
@@ -139,7 +139,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
     const source = thread();
     return forkDetail("turn", source && location(source));
   });
-  const diffs = createMemo(() => turnDiffs(props.blocks, props.cwd));
+  const diffs = createMemo(() => turnDiffs(props.blocks, props.cwd), { equals: sameTurnDiffs });
   const rowHarnessIds = createMemo(() => resolveBlockHarnessIds(props.blocks, provider()), {
     equals: sameThreadNames,
   });
@@ -154,7 +154,6 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
       <Keyed each={props.blocks} by={blockKey}>
         {(block, index) => {
           const key = createMemo(() => blockKey(block()));
-          const isLast = createMemo(() => index() === props.blocks.length - 1);
           const message = () => ofKind(block(), "item");
           const steps = () => ofKind(block(), "steps");
           const streaming = createMemo(
@@ -168,7 +167,9 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
             return Boolean(reply && reply !== props.footerHeldKey);
           });
           const holdPosition = (apply: () => void) =>
-            props.holdToggle(apply, { isLast: isLast() && !props.showWorking && !diff() });
+            props.holdToggle(apply, {
+              isLast: index() === props.blocks.length - 1 && !props.showWorking && !diff(),
+            });
           const arrival = untrack(() => props.arrivalFor?.(block()) ?? null);
           const toggle = () => {
             const currentKey = key();
