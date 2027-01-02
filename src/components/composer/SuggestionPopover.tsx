@@ -31,7 +31,7 @@ export const placeMentions: Place = (metrics) => {
   if ((aboveStack.maxHeight ?? 0) >= MIN_STACK_ROOM) {
     return {
       bottom: Math.round(metrics.bounds.height - metrics.anchor.top + STACK_GAP),
-      maxHeight: aboveStack.maxHeight,
+      ...(aboveStack.maxHeight !== undefined ? { maxHeight: aboveStack.maxHeight } : {}),
     };
   }
   return basePlaceMentions({
