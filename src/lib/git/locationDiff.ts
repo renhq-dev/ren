@@ -79,7 +79,7 @@ export interface DiffSnapshot extends DiffListing {
 
 export type DiffComparison = {
   [K in keyof DiffSnapshot]: Accessor<DiffSnapshot[K]>;
-} & { retry: () => void };
+} & { retry: () => void; summary?: Accessor<DiffSnapshot> };
 
 export function createDiffListing(
   comparison: Accessor<DiffComparison>,
@@ -140,28 +140,6 @@ function stripDiffBodies(files: readonly LocationDiffFile[]): readonly LocationD
   }
   if (!hasHunks) return files;
   return files.map((file) => (file.hunks.length > 0 ? { ...file, hunks: [] } : file));
-}
-
-function sameDiffSummary(a: readonly LocationDiffFile[], b: readonly LocationDiffFile[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const fa = a[i];
-    const fb = b[i];
-    if (
-      !fa ||
-      !fb ||
-      fa.path !== fb.path ||
-      fa.oldPath !== fb.oldPath ||
-      fa.isNew !== fb.isNew ||
-      fa.isDeleted !== fb.isDeleted ||
-      fa.additions !== fb.additions ||
-      fa.deletions !== fb.deletions ||
-      (fa.status === "binary") !== (fb.status === "binary")
-    ) {
-      return false;
-    }
-  }
-  return true;
 }
 
 export function splitFilePath(filePath: string): { dir: string; name: string } {
@@ -567,12 +545,22 @@ export function createDiffComparison(
     | { phase: "error"; error: string };
   const [attempt, setAttempt] = createSignal(0);
   const unavailable = createMemo(() => options.connState() === "error");
+  const includeBodies = createMemo(() => options.includeBodies?.() ?? true);
   const source = createMemo(() => ({
     hostId: options.hostId?.() ?? null,
     cwd: options.cwd()?.trim() || null,
     baseRef: options.compareRef(),
     ignoreWhitespace: ignoreWhitespace(),
   }));
+  const summaryKey = createMemo(() => {
+    const { hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace } = source();
+    return {
+      epoch: options.clientEpoch(),
+      attempt: attempt(),
+      ref,
+      cacheKey: cwd ? diffCacheKey(hostId, cwd, ref, hideWhitespace) : null,
+    };
+  });
   const request = createMemo(() => {
     const { hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace } = source();
     return {
@@ -580,7 +568,7 @@ export function createDiffComparison(
       epoch: options.clientEpoch(),
       attempt: attempt(),
       enabled: options.enabled(),
-      includeBodies: options.includeBodies?.() ?? true,
+      includeBodies: includeBodies(),
       offline: unavailable(),
       hostId,
       cwd,
@@ -589,10 +577,17 @@ export function createDiffComparison(
       cacheKey: cwd ? diffCacheKey(hostId, cwd, ref, hideWhitespace) : null,
     };
   });
+  const [summaryFiles, setSummaryFiles] = createSignal<readonly LocationDiffFile[] | null>(() => {
+    const { cacheKey, ref } = summaryKey();
+    if (!cacheKey) return null;
+    const cached = summaryCache.get(cacheKey) ?? diffCache.get(cacheKey);
+    const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
+    return cached && (!knownClean || cached.length === 0) ? cached : null;
+  });
   const [result, setResult] = createSignal((): Result => {
-    const { cacheKey, ref, enabled, includeBodies, offline } = request();
+    const { cacheKey, ref, enabled, includeBodies: needsBodies, offline } = request();
     if (!cacheKey) return { phase: "idle" };
-    const cached = includeBodies
+    const cached = needsBodies
       ? diffCache.get(cacheKey)
       : (summaryCache.get(cacheKey) ?? diffCache.get(cacheKey));
     const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
@@ -610,41 +605,96 @@ export function createDiffComparison(
     return current.phase === "error" ? current.error : null;
   });
   const loading = () => result().phase === "loading" || (!baseResolved() && error() === null);
-  const fail = (err: unknown) =>
+  const offline = () => result().phase === "offline";
+  const settled = () => baseResolved() && result().phase === "ready";
+  const summary = createMemo<DiffSnapshot>(() => {
+    const currentSource = source();
+    const current = result();
+    const resolved = baseResolved();
+    if (current.phase === "error") {
+      return {
+        source: currentSource,
+        files: [],
+        offline: false,
+        error: current.error,
+        loading: false,
+        settled: false,
+      };
+    }
+    if (current.phase === "ready") {
+      return {
+        source: currentSource,
+        files: resolved ? current.files : [],
+        offline: false,
+        error: null,
+        loading: !resolved,
+        settled: resolved,
+      };
+    }
+    const latestSummary = summaryFiles();
+    if (latestSummary !== null) {
+      return {
+        source: currentSource,
+        files: resolved ? latestSummary : [],
+        offline: false,
+        error: null,
+        loading: !resolved,
+        settled: resolved,
+      };
+    }
+    return {
+      source: currentSource,
+      files: [],
+      offline: current.phase === "offline",
+      error: null,
+      loading: loading(),
+      settled: false,
+    };
+  });
+  const fail = (err: unknown) => {
+    setSummaryFiles(null);
     setResult({
       phase: "error",
       error: errorText(err, { fallback: i18n().t("format.git.loadError") }),
     });
+  };
 
   createEffect(
     request,
-    ({ client, cwd, hostId, enabled, includeBodies, ref, hideWhitespace, offline, cacheKey }) => {
-      if (!cacheKey || !cwd || !enabled || !client || offline) return undefined;
+    ({
+      client,
+      cwd,
+      hostId,
+      enabled,
+      includeBodies: needsBodies,
+      ref,
+      hideWhitespace,
+      offline: isOffline,
+      cacheKey,
+    }) => {
+      if (!cacheKey || !cwd || !enabled || !client || isOffline) return undefined;
 
       let active = true;
       let obs: ReturnType<RenDaemonClient["observeDiff"]> | null = null;
       let unsub: (() => void) | null = null;
 
       try {
-        obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace, includeBodies));
+        obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace, needsBodies));
         unsub = obs.subscribe({
           snapshot: (state) => {
             if (!active || state.phase === "loading") return;
             if (state.phase === "ready") {
               const oppositeKey = diffCacheKey(hostId, cwd, ref, !hideWhitespace);
-              if (includeBodies) {
+              const stripped = stripDiffBodies(state.files);
+              summaryCache.delete(oppositeKey);
+              summaryCache.set(cacheKey, stripped);
+              if (needsBodies) {
                 diffCache.delete(oppositeKey);
                 diffCache.set(cacheKey, state.files);
-                summaryCache.delete(oppositeKey);
-                summaryCache.delete(cacheKey);
               } else {
-                summaryCache.delete(oppositeKey);
-                summaryCache.set(cacheKey, stripDiffBodies(state.files));
-                const cachedFull = diffCache.peek(cacheKey);
-                if (cachedFull && !sameDiffSummary(cachedFull, state.files)) {
-                  diffCache.delete(cacheKey);
-                }
+                diffCache.delete(cacheKey);
               }
+              setSummaryFiles(stripped);
               setResult({ phase: "ready", files: state.files });
               return;
             }
@@ -669,10 +719,11 @@ export function createDiffComparison(
   return {
     files,
     error,
-    offline: () => result().phase === "offline",
+    offline,
     loading,
-    settled: () => baseResolved() && result().phase === "ready",
+    settled,
     source,
+    summary,
     retry: () => setAttempt((value) => value + 1),
   };
 }

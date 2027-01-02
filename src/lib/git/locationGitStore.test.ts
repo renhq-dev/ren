@@ -697,5 +697,22 @@ describe("locationGitStore & detailsView contract", () => {
     expect(listCheckoutCommits).toHaveBeenCalledOnce();
     expect(diffs.slice(-2).every((d) => d.includeBodies === undefined)).toBe(true);
     expect(view.changes()).toEqual({ kind: "files", files: 1, additions: 4, deletions: 2 });
+
+    vi.advanceTimersByTime(AMBIENT_LOADING_DELAY_MS + 100);
+    flushSync();
+    expect(git.locationDiff.loading()).toBe(true);
+    expect(git.locationDiff.files()).toEqual([]);
+    expect(view.changes()).toEqual({ kind: "files", files: 1, additions: 4, deletions: 2 });
+
+    const countAfterOpen = diffs.length;
+    git.setChangesView({ tab: "changes", path: "a.ts", sha: null });
+    flushSync();
+    git.setChangesView({ tab: "changes", path: "b.ts", sha: null });
+    flushSync();
+    git.setChangesView({ tab: "changes", path: "c.ts", sha: null });
+    flushSync();
+    git.setChangesView({ tab: "commits", path: null, sha: null });
+    flushSync();
+    expect(diffs).toHaveLength(countAfterOpen);
   });
 });

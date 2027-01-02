@@ -1621,3 +1621,59 @@ test("summary-only subscriptions omit bodies, share targets with full listeners,
     await fixture.close();
   }
 }, 30_000);
+
+test("releasing the last full listener at Begin skips patch reads, completes summary End, and serves a full revision to later full subscribers", async () => {
+  const fixture = await createObservedWorktreeDiff("diff-full-release-begin-");
+  const summaryFrames: DiffFrame[] = [];
+  const laterFullFrames: DiffFrame[] = [];
+  try {
+    const summarySub = await fixture.subscriptions.subscribe(
+      { ...fixture.compare, includeBodies: false },
+      async (frame) => {
+        summaryFrames.push(frame);
+      },
+    );
+    await summarySub.start();
+    summaryFrames.length = 0;
+
+    startGitCommandMetrics();
+    let fullSub: Awaited<ReturnType<typeof fixture.subscriptions.subscribe>> | null = null;
+    fullSub = await fixture.subscriptions.subscribe(fixture.compare, async (frame) => {
+      if (frame.opcode === DiffOpcode.Begin && fullSub) {
+        await fullSub.release();
+      }
+    });
+    await fullSub.start();
+
+    expect(summaryFrames.some((frame) => frame.opcode === DiffOpcode.Begin)).toBe(true);
+    expect(summaryFrames.some((frame) => frame.opcode === DiffOpcode.Bodies)).toBe(false);
+    expect(summaryFrames.at(-1)).toMatchObject({ opcode: DiffOpcode.End, error: null });
+    expect(
+      getGitCommandMetrics().submissions.filter(({ args }) => args.includes("--patch")),
+    ).toEqual([]);
+    stopGitCommandMetrics();
+
+    const laterFullSub = await fixture.subscriptions.subscribe(fixture.compare, async (frame) => {
+      laterFullFrames.push(frame);
+    });
+    await laterFullSub.start();
+
+    const laterBegin = laterFullFrames.find((frame) => frame.opcode === DiffOpcode.Begin);
+    if (!laterBegin || laterBegin.opcode !== DiffOpcode.Begin)
+      throw new Error("Missing later full begin");
+    expect(laterBegin.baseRevision).toBe(0);
+    expect(laterBegin.entries.every((entry) => entry.body === true)).toBe(true);
+    const laterBodies = laterFullFrames
+      .filter((frame) => frame.opcode === DiffOpcode.Bodies)
+      .flatMap((frame) => frame.files);
+    expect(laterBodies).toHaveLength(10);
+    expect(laterBodies.every((file) => file.hunks.length > 0)).toBe(true);
+    expect(laterFullFrames.at(-1)).toMatchObject({ opcode: DiffOpcode.End, error: null });
+
+    await laterFullSub.release();
+    await summarySub.release();
+  } finally {
+    stopGitCommandMetrics();
+    await fixture.close();
+  }
+}, 30_000);

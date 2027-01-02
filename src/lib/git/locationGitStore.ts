@@ -46,25 +46,28 @@ const checkoutKey = (hostId: string | null, cwd: string | null) =>
 const sourceKey = (source: DiffSource) => checkoutKey(source.hostId, source.cwd);
 
 function createGitSummary(diff: DiffComparison, checkout: Accessor<string | null>) {
-  const loadSlow = createDelayedPending(diff.loading, AMBIENT_LOADING_DELAY_MS);
+  const snapshot = () =>
+    diff.summary
+      ? diff.summary()
+      : {
+          source: diff.source(),
+          loading: diff.loading(),
+          offline: diff.offline(),
+          settled: diff.settled(),
+          files: diff.files(),
+          error: diff.error(),
+        };
+  const loadSlow = createDelayedPending(() => snapshot().loading, AMBIENT_LOADING_DELAY_MS);
   const changes = createMemo<DiffSnapshot>((shown) => {
-    const source = diff.source();
-    const loading = diff.loading();
+    const current = snapshot();
     const holdable =
       shown &&
       shown.settled &&
       !shown.error &&
-      sourceKey(shown.source) === sourceKey(source) &&
-      shown.source.baseRef === source.baseRef;
-    if (holdable && loading && !loadSlow()) return shown;
-    return {
-      source,
-      loading,
-      offline: diff.offline(),
-      settled: diff.settled(),
-      files: diff.files(),
-      error: diff.error(),
-    };
+      sourceKey(shown.source) === sourceKey(current.source) &&
+      shown.source.baseRef === current.source.baseRef;
+    if (holdable && current.loading && !loadSlow()) return shown;
+    return current;
   });
   return createMemo((): GitSummary => {
     const shown = changes();
@@ -314,8 +317,9 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     const loc = selectedLocation();
     return loc?.isGit ? loc.rawCwd.trim() || null : null;
   });
+  const changesOpen = createMemo(() => changesView() !== null);
   const diffEnabled = createMemo(
-    () => selectedLocation() !== null && (rightSidebarShown() || changesView() !== null),
+    () => selectedLocation() !== null && (rightSidebarShown() || changesOpen()),
   );
   const diffKnownClean = createMemo(
     () => selectedLocation()?.isDirty === false && !selectedLocation()?.diffStat,
@@ -402,7 +406,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   createEffect(
     () => {
       return (
-        changesView() !== null &&
+        changesOpen() &&
         diffCwd() &&
         gitHistory.commits() === null &&
         gitHistory.error() === null &&
@@ -417,7 +421,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   const comparisons = createLocationDiffStore({
     ...checkoutOptions,
     client: threadClient,
-    includeBodies: () => changesView() !== null,
+    includeBodies: changesOpen,
     isClean: diffKnownClean,
     baseRef: gitBaseRef,
     baseResolved: () => !diffEnabled() || hostConnState() !== "connected" || baseKnown(),

@@ -383,7 +383,8 @@ export class DiffSubscriptions {
           ...file.entry,
           body: false,
         }));
-        const bodyEntries = includeBodies
+        const wantsBodies = includeBodies && activeNeedsBodies(target);
+        const bodyEntries = wantsBodies
           ? comparison.files.map((file) => ({
               ...file.entry,
               body: tooManyFiles
@@ -416,15 +417,21 @@ export class DiffSubscriptions {
         began = true;
         const cache = new Map<string, RecordCache>();
         const omitted: string[] = [];
-        if (includeBodies && bodyEntries) {
-          const state = { cache, omitted, total: 0 };
+        let completedBodies = false;
+        if (wantsBodies && bodyEntries && activeNeedsBodies(target)) {
+          const state = { cache, omitted, total: 0, aborted: false };
           const records = this.readBodies(target, comparison, bodyEntries, state);
           for await (const files of packBodies(records, revision)) {
             if (isInterrupted(target)) break;
+            if (!activeNeedsBodies(target)) {
+              state.aborted = true;
+              break;
+            }
             const frame: DiffFrame = { opcode: DiffOpcode.Bodies, slot: 0, revision, files };
             await this.emitEach(target, (listener) => (listener.needsBodies ? frame : null));
           }
           if (isInterrupted(target)) continue;
+          completedBodies = !state.aborted && activeNeedsBodies(target);
         } else if (isInterrupted(target)) {
           continue;
         }
@@ -445,10 +452,10 @@ export class DiffSubscriptions {
           error: null,
         };
         await this.emitEach(target, (listener) => (listener.needsBodies ? fullEnd : summaryEnd));
-        const keepBodies = includeBodies && hasBodyListener(target);
+        const keepBodies = completedBodies && hasBodyListener(target);
         target.committed = revision;
         target.resolved = resolved;
-        target.entries = bodyEntries ?? summaryEntries;
+        target.entries = keepBodies && bodyEntries ? bodyEntries : summaryEntries;
         target.hasBodies = keepBodies;
         target.cache = keepBodies ? cache : new Map();
         target.omitted = keepBodies ? omitted : [];
@@ -492,8 +499,13 @@ export class DiffSubscriptions {
     target: Target,
     comparison: Comparison,
     entries: DiffEntry[],
-    state: { cache: Map<string, RecordCache>; omitted: string[]; total: number },
+    state: { cache: Map<string, RecordCache>; omitted: string[]; total: number; aborted: boolean },
   ): AsyncGenerator<DiffBody> {
+    if (isInterrupted(target)) return;
+    if (!activeNeedsBodies(target)) {
+      state.aborted = true;
+      return;
+    }
     if (entries.length > 10000) {
       for (const entry of entries) if (entry.content === "text") state.omitted.push(entry.path);
       return;
@@ -503,6 +515,10 @@ export class DiffSubscriptions {
     );
     for (let index = 0; index < comparison.files.length; index++) {
       if (isInterrupted(target)) return;
+      if (!activeNeedsBodies(target)) {
+        state.aborted = true;
+        return;
+      }
       const file = comparison.files[index];
       const entry = entries[index];
       if (entry.content === "binary") continue;
@@ -511,6 +527,11 @@ export class DiffSubscriptions {
         const read = await comparison.read(file, {
           remainingBytes: TOTAL_DIFF_MAX_BYTES - state.total,
         });
+        if (isInterrupted(target)) return;
+        if (!activeNeedsBodies(target)) {
+          state.aborted = true;
+          return;
+        }
         if (read.kind === "too_large") {
           state.omitted.push(entry.path);
           continue;

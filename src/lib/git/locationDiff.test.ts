@@ -668,18 +668,20 @@ describe("createLocationDiffStore & byte cache", () => {
 
   it("isolates summary-only cache from full diffCache across false -> true -> false upgrades", () => {
     const { observers, observeDiff } = makeObserve();
-    const { store, setIncludeBodies, dispose } = createRoot((d) => {
-      const [includeBodies, setIncludeBodies] = createSignal(false);
+    const { store, setView, setConn, dispose } = createRoot((d) => {
+      const [view, setView] = createSignal<{ tab: string; path: string | null } | null>(null);
+      const [conn, setConn] = createSignal<DaemonConnState>("connected");
       return {
         store: createLocationDiffStore({
           client: () => ({ observeDiff }),
           clientEpoch: () => 1,
-          connState: () => "connected",
+          connState: conn,
           cwd: () => "/repo/summary",
           enabled: () => true,
-          includeBodies,
+          includeBodies: () => view() !== null,
         }),
-        setIncludeBodies,
+        setView,
+        setConn,
         dispose: d,
       };
     });
@@ -701,11 +703,22 @@ describe("createLocationDiffStore & byte cache", () => {
       expect(store.files()[0]?.additions).toBe(5);
       expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });
 
-      setIncludeBodies(true);
+      setView({ tab: "changes", path: null });
       flushSync();
       expect(observeDiff.mock.calls[1]?.[0]).not.toHaveProperty("includeBodies");
       expect(store.loading()).toBe(true);
       expect(store.files()).toEqual([]);
+      expect(store.uncommitted.summary?.()).toMatchObject({
+        loading: false,
+        settled: true,
+        files: [{ path: "a.ts", additions: 5, deletions: 2 }],
+      });
+
+      setView({ tab: "changes", path: "a.ts" });
+      flushSync();
+      setView({ tab: "commits", path: null });
+      flushSync();
+      expect(observeDiff).toHaveBeenCalledTimes(2);
 
       must(observers[1]).snapshot(
         ready([makeFile({ path: "a.ts", additions: 5, deletions: 2, hunks: fullHunks })]),
@@ -715,17 +728,30 @@ describe("createLocationDiffStore & byte cache", () => {
       expect(store.files()[0]?.hunks).toEqual(fullHunks);
       expect(locationDiffCacheStats().entries).toBe(1);
 
-      setIncludeBodies(false);
+      setView(null);
       flushSync();
       expect(store.loading()).toBe(false);
       expect(store.files()[0]?.additions).toBe(5);
 
-      must(observers[2]).snapshot(ready([makeFile({ path: "a.ts", additions: 9, deletions: 2 })]));
+      must(observers[2]).snapshot(ready([makeFile({ path: "a.ts", additions: 5, deletions: 2 })]));
       flushSync();
-      expect(store.files()[0]?.additions).toBe(9);
+      expect(store.files()[0]?.additions).toBe(5);
       expect(locationDiffCacheStats().entries).toBe(0);
 
-      setIncludeBodies(true);
+      setConn("error");
+      flushSync();
+      setView({ tab: "changes", path: null });
+      flushSync();
+      expect(store.settled()).toBe(false);
+      expect(store.offline()).toBe(true);
+      expect(store.files()).toEqual([]);
+      expect(store.uncommitted.summary?.()).toMatchObject({
+        settled: true,
+        offline: false,
+        files: [{ path: "a.ts", additions: 5, deletions: 2 }],
+      });
+
+      setConn("connected");
       flushSync();
       expect(store.loading()).toBe(true);
       expect(store.files()).toEqual([]);
