@@ -1,7 +1,8 @@
 import { createEffect, untrack } from "solid-js";
 import { t } from "../i18n/runtime";
 import type { FitAddon } from "@xterm/addon-fit";
-import type { ITheme, Terminal } from "@xterm/xterm";
+import type { WebglAddon } from "@xterm/addon-webgl";
+import type { IDisposable, ITheme, Terminal } from "@xterm/xterm";
 import { openExternalUrl } from "../links";
 import { createAnimationFrames, createTimeouts } from "../platform/clock";
 import { prefersReducedMotion } from "../platform/media";
@@ -49,7 +50,155 @@ export interface TerminalRenderer {
   term: Terminal;
   fit: FitAddon;
   isQueryReply: () => boolean;
+  setWebglActive: (active: boolean) => void;
   dispose: () => void;
+}
+
+export interface TerminalRendererOptions {
+  active?: boolean;
+}
+
+export interface WebglAddonHandle {
+  onContextLoss: (listener: () => void) => IDisposable;
+  dispose: () => void;
+}
+
+type WebglControllerState<TAddon extends WebglAddonHandle> =
+  | { kind: "idle" }
+  | {
+      kind: "attached";
+      addon: TAddon;
+      offContextLoss: IDisposable;
+      canvas: HTMLCanvasElement | null;
+    }
+  | { kind: "fallback" }
+  | { kind: "disposed" };
+
+function disposeSafely(disposable: { dispose: () => void }): void {
+  try {
+    disposable.dispose();
+  } catch {
+    return;
+  }
+}
+
+function findWebglCanvas(
+  mount: HTMLElement,
+  existing: ReadonlySet<HTMLCanvasElement>,
+): HTMLCanvasElement | null {
+  for (const canvas of mount.querySelectorAll(".xterm-screen > canvas")) {
+    if (
+      !(canvas instanceof HTMLCanvasElement) ||
+      existing.has(canvas) ||
+      canvas.classList.contains("xterm-link-layer")
+    ) {
+      continue;
+    }
+    return canvas;
+  }
+  return null;
+}
+
+function loseWebglContext(canvas: HTMLCanvasElement): void {
+  try {
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+    return;
+  }
+}
+
+function releaseWebglCanvas(canvas: HTMLCanvasElement | null): void {
+  if (!canvas) return;
+  loseWebglContext(canvas);
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+export function createWebglController<TAddon extends WebglAddonHandle>(options: {
+  mount: HTMLElement;
+  createAddon: () => TAddon;
+  loadAddon: (addon: TAddon) => void;
+}) {
+  let state: WebglControllerState<TAddon> = { kind: "idle" };
+
+  const teardown = (attached: Extract<WebglControllerState<TAddon>, { kind: "attached" }>) => {
+    disposeSafely(attached.offContextLoss);
+    disposeSafely(attached.addon);
+    releaseWebglCanvas(attached.canvas);
+  };
+
+  const attach = () => {
+    const existing = new Set<HTMLCanvasElement>();
+    for (const el of options.mount.querySelectorAll(".xterm-screen > canvas")) {
+      if (el instanceof HTMLCanvasElement) existing.add(el);
+    }
+    let addon: TAddon | null = null;
+    try {
+      addon = options.createAddon();
+      options.loadAddon(addon);
+    } catch {
+      if (addon) disposeSafely(addon);
+      state = { kind: "fallback" };
+      return;
+    }
+    const current = addon;
+    const canvas = findWebglCanvas(options.mount, existing);
+    const offContextLoss = current.onContextLoss(() => {
+      if (state.kind !== "attached" || state.addon !== current) return;
+      const attached = state;
+      state = { kind: "fallback" };
+      teardown(attached);
+    });
+    state = { kind: "attached", addon: current, offContextLoss, canvas };
+  };
+
+  return {
+    setActive: (active: boolean) => {
+      if (active) {
+        switch (state.kind) {
+          case "attached":
+          case "fallback":
+          case "disposed":
+            return;
+          case "idle":
+            attach();
+            return;
+        }
+      }
+      switch (state.kind) {
+        case "idle":
+        case "fallback":
+        case "disposed":
+          return;
+        case "attached": {
+          const attached = state;
+          state = { kind: "idle" };
+          teardown(attached);
+          return;
+        }
+      }
+    },
+    dispose: (disposeTerminal?: () => void) => {
+      switch (state.kind) {
+        case "idle":
+        case "fallback":
+          state = { kind: "disposed" };
+          disposeTerminal?.();
+          return;
+        case "disposed":
+          return;
+        case "attached": {
+          const attached = state;
+          state = { kind: "disposed" };
+          disposeSafely(attached.offContextLoss);
+          if (disposeTerminal) disposeTerminal();
+          else disposeSafely(attached.addon);
+          releaseWebglCanvas(attached.canvas);
+          return;
+        }
+      }
+    },
+  };
 }
 
 const TERMINAL_SHADOW_OVERRIDES = `
@@ -114,14 +263,16 @@ export function createTerminalShadow(
 }
 
 export async function loadTerminalRenderer() {
-  const [{ Terminal }, { FitAddon }, { WebLinksAddon }, xtermCss] = await Promise.all([
-    import("@xterm/xterm"),
-    import("@xterm/addon-fit"),
-    import("@xterm/addon-web-links"),
-    import("@xterm/xterm/css/xterm.css?inline"),
-  ]);
+  const [{ Terminal }, { FitAddon }, { WebLinksAddon }, { WebglAddon }, xtermCss] =
+    await Promise.all([
+      import("@xterm/xterm"),
+      import("@xterm/addon-fit"),
+      import("@xterm/addon-web-links"),
+      import("@xterm/addon-webgl"),
+      import("@xterm/xterm/css/xterm.css?inline"),
+    ]);
 
-  return (host: HTMLElement): TerminalRenderer => {
+  return (host: HTMLElement, options?: TerminalRendererOptions): TerminalRenderer => {
     const { fontFamily, fontSize } = getComputedStyle(host);
     const { mount } = createTerminalShadow(host, xtermCss.default);
     const openLink = (_event: MouseEvent, url: string) => {
@@ -140,6 +291,12 @@ export async function loadTerminalRenderer() {
     term.loadAddon(new WebLinksAddon(openLink));
     const isQueryReply = watchQueryReplies(term);
     term.open(mount);
+    const webgl = createWebglController<WebglAddon>({
+      mount,
+      createAddon: () => new WebglAddon(),
+      loadAddon: (addon) => term.loadAddon(addon),
+    });
+    if (options?.active ?? true) webgl.setActive(true);
     if (host.clientWidth > 0 && host.clientHeight > 0) fit.fit();
     const offSurface = onSurfaceChange(() => {
       term.options.theme = terminalTheme();
@@ -148,9 +305,10 @@ export async function loadTerminalRenderer() {
       term,
       fit,
       isQueryReply,
+      setWebglActive: webgl.setActive,
       dispose: () => {
         offSurface();
-        term.dispose();
+        webgl.dispose(() => term.dispose());
         mount.remove();
       },
     };
@@ -273,6 +431,13 @@ export function bindTerminalOptions(input: {
     () => ({ term: renderer()?.term, blink: (active?.() ?? true) && !prefersReducedMotion() }),
     ({ term, blink }) => {
       if (term) term.options.cursorBlink = blink;
+    },
+  );
+
+  createEffect(
+    () => ({ current: renderer(), isActive: active?.() ?? true }),
+    ({ current, isActive }) => {
+      current?.setWebglActive(isActive);
     },
   );
 }

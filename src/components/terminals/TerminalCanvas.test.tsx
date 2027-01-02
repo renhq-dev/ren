@@ -15,6 +15,8 @@ import type { TerminalRenderer } from "../../lib/terminals/terminalRenderer";
 import { stubFrames } from "../../test/domStubs";
 
 const fitMock = vi.fn();
+const webglActiveMock = vi.fn();
+const createRendererOptsMock = vi.fn();
 const layoutMock = vi.fn();
 const focusMock = vi.fn();
 const ownershipFocusMock = vi.fn();
@@ -42,7 +44,8 @@ const [mockStatus, setMockStatus] = createRoot(() =>
 vi.mock(import("../../lib/terminals/terminalRenderer"), async (original) => ({
   ...(await original()),
   bindTouchScroll: () => () => {},
-  loadTerminalRenderer: async () => (el: HTMLElement) => {
+  loadTerminalRenderer: async () => (el: HTMLElement, opts?: { active?: boolean }) => {
+    createRendererOptsMock(opts);
     if (mountHostSize) {
       Object.defineProperty(el, "clientWidth", { configurable: true, get: () => mountHostSize!.w });
       Object.defineProperty(el, "clientHeight", {
@@ -84,6 +87,7 @@ vi.mock(import("../../lib/terminals/terminalRenderer"), async (original) => ({
     return {
       term,
       isQueryReply: () => queryReplyMode,
+      setWebglActive: webglActiveMock,
       fit: {
         fit: fitMock,
       },
@@ -141,6 +145,8 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
 
   beforeEach(() => {
     fitMock.mockClear();
+    webglActiveMock.mockClear();
+    createRendererOptsMock.mockClear();
     layoutMock.mockClear();
     focusMock.mockClear();
     ownershipFocusMock.mockClear();
@@ -674,6 +680,8 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       expect(xtermHost.hasAttribute("data-terminal-keys")).toBe(true);
       expect(lastTermOptions?.disableStdin).toBe(false);
       expect(lastTermOptions?.cursorBlink).toBe(true);
+      expect(createRendererOptsMock).toHaveBeenLastCalledWith({ active: true });
+      expect(webglActiveMock).toHaveBeenLastCalledWith(true);
 
       setActive(false);
       flushSync();
@@ -683,6 +691,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       expect(xtermHost.hasAttribute("data-terminal-keys")).toBe(false);
       expect(lastTermOptions?.disableStdin).toBe(false);
       expect(lastTermOptions?.cursorBlink).toBe(false);
+      expect(webglActiveMock).toHaveBeenLastCalledWith(false);
 
       expect(keyHandler!(new KeyboardEvent("keydown", { key: "F6", cancelable: true }))).toBe(
         false,
@@ -725,6 +734,7 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
       expect(paletteMock).toHaveBeenCalledTimes(1);
       expect(published.at(-1)?.kind).toBe("exited");
       expect(focusMock).toHaveBeenCalledTimes(1);
+      expect(webglActiveMock).toHaveBeenLastCalledWith(true);
 
       frames.flush();
       expect(fitMock).toHaveBeenCalledTimes(1);

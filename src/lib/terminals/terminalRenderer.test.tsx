@@ -4,8 +4,10 @@ import { Terminal } from "@xterm/xterm";
 import {
   bindTerminalOptions,
   createTerminalShadow,
+  createWebglController,
   watchQueryReplies,
   type TerminalRenderer,
+  type WebglAddonHandle,
 } from "./terminalRenderer";
 import { must } from "../../test/assert";
 
@@ -84,10 +86,12 @@ describe("watchQueryReplies", () => {
 
     const [active, setActive] = createSignal(true);
     const [streamReady, setStreamReady] = createSignal(true);
+    const setWebglActive = vi.fn();
     const renderer = {
       term,
       fit: { fit() {} },
       isQueryReply,
+      setWebglActive,
       dispose() {},
     } as unknown as TerminalRenderer;
 
@@ -104,11 +108,13 @@ describe("watchQueryReplies", () => {
     });
     try {
       flushSync();
+      expect(setWebglActive).toHaveBeenLastCalledWith(true);
       setActive(false);
       flushSync();
 
       expect(term.options.disableStdin).toBe(false);
       expect(term.options.cursorBlink).toBe(false);
+      expect(setWebglActive).toHaveBeenLastCalledWith(false);
 
       await write("\x1b[c\x1b[6n");
       term.input("typed-while-hidden");
@@ -126,5 +132,158 @@ describe("watchQueryReplies", () => {
       dispose();
       term.dispose();
     }
+  });
+});
+
+describe("createWebglController", () => {
+  function setupFakeWebgl(mount: HTMLElement) {
+    const screen = document.createElement("div");
+    screen.className = "xterm-screen";
+    mount.append(screen);
+    const loseContext = vi.fn();
+    const instances: Array<{
+      addon: WebglAddonHandle;
+      dispose: ReturnType<typeof vi.fn<() => void>>;
+      offContextLoss: ReturnType<typeof vi.fn<() => void>>;
+      triggerContextLoss: () => void;
+      canvas: HTMLCanvasElement;
+    }> = [];
+
+    const createAddon = vi.fn(() => {
+      let onLoss: (() => void) | null = null;
+      const dispose = vi.fn<() => void>();
+      const offContextLoss = vi.fn<() => void>();
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 480;
+      vi.spyOn(canvas, "getContext").mockImplementation(((id: string) =>
+        id === "webgl2"
+          ? {
+              getExtension: (name: string) =>
+                name === "WEBGL_lose_context" ? { loseContext } : null,
+            }
+          : null) as unknown as typeof canvas.getContext);
+      const addon: WebglAddonHandle = {
+        onContextLoss: (listener) => {
+          onLoss = listener;
+          return { dispose: offContextLoss };
+        },
+        dispose,
+      };
+      const entry = {
+        addon,
+        dispose,
+        offContextLoss,
+        triggerContextLoss: () => onLoss?.(),
+        canvas,
+      };
+      instances.push(entry);
+      return addon;
+    });
+
+    const loadAddon = vi.fn((addon: WebglAddonHandle) => {
+      const entry = instances.find((item) => item.addon === addon);
+      if (entry) {
+        const linkLayer = document.createElement("canvas");
+        linkLayer.className = "xterm-link-layer";
+        const unrelated = document.createElement("canvas");
+        mount.append(unrelated);
+        screen.append(linkLayer, entry.canvas);
+      }
+    });
+
+    return { createAddon, loadAddon, instances, loseContext };
+  }
+
+  it("attaches once while active, detaches and releases the WebGL context when hidden, and reattaches cleanly on reveal", () => {
+    const mount = document.createElement("div");
+    const preExisting = document.createElement("canvas");
+    mount.append(preExisting);
+    const fake = setupFakeWebgl(mount);
+
+    const controller = createWebglController({
+      mount,
+      createAddon: fake.createAddon,
+      loadAddon: fake.loadAddon,
+    });
+
+    controller.setActive(false);
+    expect(fake.createAddon).not.toHaveBeenCalled();
+
+    controller.setActive(true);
+    controller.setActive(true);
+    expect(fake.createAddon).toHaveBeenCalledTimes(1);
+    expect(fake.loadAddon).toHaveBeenCalledTimes(1);
+
+    controller.setActive(false);
+    controller.setActive(false);
+    const first = must(fake.instances[0]);
+    expect(first.offContextLoss).toHaveBeenCalledTimes(1);
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+    expect(fake.loseContext).toHaveBeenCalledTimes(1);
+    expect(first.canvas.width).toBe(0);
+    expect(first.canvas.height).toBe(0);
+
+    first.triggerContextLoss();
+
+    controller.setActive(true);
+    expect(fake.createAddon).toHaveBeenCalledTimes(2);
+    expect(fake.loadAddon).toHaveBeenCalledTimes(2);
+
+    const second = must(fake.instances[1]);
+    const disposeTerminal = vi.fn(() => second.dispose());
+    controller.dispose(disposeTerminal);
+    expect(second.offContextLoss).toHaveBeenCalledTimes(1);
+    expect(disposeTerminal).toHaveBeenCalledTimes(1);
+    expect(second.dispose).toHaveBeenCalledTimes(1);
+    expect(fake.loseContext).toHaveBeenCalledTimes(2);
+    expect(second.canvas.width).toBe(0);
+    expect(second.canvas.height).toBe(0);
+
+    controller.setActive(true);
+    expect(fake.createAddon).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back to DOM cleanly when loadAddon throws and does not retry", () => {
+    const mount = document.createElement("div");
+    const dispose = vi.fn();
+    const createAddon = vi.fn<() => WebglAddonHandle>(() => ({
+      onContextLoss: () => ({ dispose: vi.fn() }),
+      dispose,
+    }));
+    const loadAddon = vi.fn(() => {
+      throw new Error("WebGL2 not supported");
+    });
+
+    const controller = createWebglController({ mount, createAddon, loadAddon });
+    expect(() => controller.setActive(true)).not.toThrow();
+    expect(dispose).toHaveBeenCalledTimes(1);
+
+    controller.setActive(false);
+    controller.setActive(true);
+    expect(createAddon).toHaveBeenCalledTimes(1);
+  });
+
+  it("disposes and falls back permanently on context loss without affecting future calls", () => {
+    const mount = document.createElement("div");
+    const fake = setupFakeWebgl(mount);
+
+    const controller = createWebglController({
+      mount,
+      createAddon: fake.createAddon,
+      loadAddon: fake.loadAddon,
+    });
+
+    controller.setActive(true);
+    const first = must(fake.instances[0]);
+    first.triggerContextLoss();
+
+    expect(first.offContextLoss).toHaveBeenCalledTimes(1);
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+    expect(fake.loseContext).toHaveBeenCalledTimes(1);
+
+    controller.setActive(false);
+    controller.setActive(true);
+    expect(fake.createAddon).toHaveBeenCalledTimes(1);
   });
 });

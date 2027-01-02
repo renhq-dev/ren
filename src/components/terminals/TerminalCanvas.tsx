@@ -228,7 +228,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   onSettled(() => {
     const host = hostEl;
     if (!host) return undefined;
-    const created = props.createRenderer(host);
+    const created = props.createRenderer(host, { active: untrack(active) });
     const { term } = created;
     fitController.seed(host);
     setRenderer(created);
