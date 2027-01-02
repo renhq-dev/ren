@@ -12,6 +12,7 @@ import {
   type WorktreeSetupStore,
 } from "../../lib/locations/worktreeSetup";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
+import type { HistoryNavTarget } from "../../lib/threads/threadNavigation";
 import { resolveTopBar } from "../../lib/shell/layout";
 import { RightSidebarButton } from "./RightSidebarButton";
 import { TopBar } from "./TopBar";
@@ -35,6 +36,8 @@ const calls = {
   toggleLeftSidebar: vi.fn(),
   openNewThread: vi.fn(),
   selectThread: vi.fn(),
+  goBack: vi.fn(() => true),
+  goForward: vi.fn(() => true),
   openTerminals: vi.fn(),
   setBarPopoverOpen: vi.fn(),
 };
@@ -66,6 +69,8 @@ function mount(scene: {
   harnessBlocked?: boolean;
   parent?: { id: string; title: string } | null;
   returnTarget?: ReturnTarget | null;
+  backTarget?: HistoryNavTarget | null;
+  forwardTarget?: HistoryNavTarget | null;
   onWheelForward?: ((e: WheelEvent) => void) | null;
   hasTerminals?: boolean;
   updateDot?: "accent" | "warn" | null;
@@ -94,6 +99,12 @@ function mount(scene: {
   );
   const [selected, setSelected] = createSignal(scene.thread ?? null);
   const [pending, setPending] = createSignal(scene.pendingThread ?? null);
+  const [backTarget, setBackTarget] = createSignal<HistoryNavTarget | null>(
+    scene.backTarget ?? null,
+  );
+  const [forwardTarget, setForwardTarget] = createSignal<HistoryNavTarget | null>(
+    scene.forwardTarget ?? null,
+  );
   const shell = {
     topBar() {
       return resolveTopBar({
@@ -123,7 +134,14 @@ function mount(scene: {
         : calls.setBarPopoverOpen,
     },
     workspace: {
-      navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+      navigation: {
+        openNewThread: calls.openNewThread,
+        selectThread: calls.selectThread,
+        backTarget,
+        forwardTarget,
+        goBack: calls.goBack,
+        goForward: calls.goForward,
+      },
       rightSidebar: {
         host: () => null,
         remote: () => false,
@@ -169,6 +187,8 @@ function mount(scene: {
   );
   return {
     setReturnTarget,
+    setBackTarget,
+    setForwardTarget,
     setSelected,
     setPending,
     setDraftOpen,
@@ -192,30 +212,48 @@ it("hands off when the focused thread title disappears", async () => {
   await vi.waitFor(() => expect(document.activeElement).toBe(main));
 });
 
-it("keeps subagent Back mounted as an inert exit layer while the right sidebar glides open, then unmounts on settle", () => {
-  const { setRightSidebarSlot, setRightSidebarGliding } = mount({
+it("keeps desktop history buttons mounted across threads and drafts without rendering the legacy desktop Back button", () => {
+  const scene = mount({
     isMobile: false,
     leftSidebarVisible: true,
-    thread,
-    parent: { id: "parent-1", title: "Parent thread" },
-    rightSidebarSlot: false,
+    rightSidebarSlot: true,
     rightSidebarDockable: true,
+    thread: null,
+    newThreadOpen: true,
+    backTarget: { kind: "thread", id: "prev-1", title: "Auth refactor" },
+    forwardTarget: null,
   });
   flushSync();
-  const back = () => host.querySelector<HTMLButtonElement>("[data-top-bar-back]");
-  expect(back()?.getAttribute("data-top-bar-back")).toBe("in");
-  expect(back()?.hasAttribute("inert")).toBe(false);
+  const backBtn = () => host.querySelector<HTMLButtonElement>('[data-history-nav="back"]')!;
+  const fwdBtn = () => host.querySelector<HTMLButtonElement>('[data-history-nav="forward"]')!;
+  expect(host.querySelector("[data-top-bar-back]")).toBeNull();
+  expect(backBtn().disabled).toBe(false);
+  expect(backBtn().getAttribute("aria-label")).toBe("Back to Auth refactor");
+  expect([backBtn().dataset.tooltip, backBtn().dataset.tooltipDetail]).toEqual([
+    "Back",
+    "Auth refactor",
+  ]);
+  expect(fwdBtn().disabled).toBe(true);
+  expect(fwdBtn().dataset.tooltip).toBeUndefined();
 
-  setRightSidebarSlot(true);
-  setRightSidebarGliding(true);
-  flushSync();
-  expect(back()?.getAttribute("data-top-bar-back")).toBe("exit");
-  expect(back()?.hasAttribute("inert")).toBe(true);
-  expect(back()?.getAttribute("aria-hidden")).toBe("true");
+  backBtn().click();
+  expect(calls.goBack).toHaveBeenCalledTimes(1);
 
-  setRightSidebarGliding(false);
+  scene.setBackTarget(null);
+  scene.setForwardTarget({ kind: "draft" });
+  scene.setDraftOpen(false);
+  scene.setSelected(thread);
   flushSync();
-  expect(back()).toBeNull();
+  expect(backBtn().disabled).toBe(true);
+  expect(fwdBtn().disabled).toBe(false);
+  expect(fwdBtn().getAttribute("aria-label")).toBe("Forward to New thread");
+  expect([fwdBtn().dataset.tooltip, fwdBtn().dataset.tooltipDetail]).toEqual([
+    "Forward",
+    "New thread",
+  ]);
+
+  fwdBtn().click();
+  expect(calls.goForward).toHaveBeenCalledTimes(1);
 });
 
 it("un-frosts phone corner pill capsules on titled threads and keeps them frosted on drafts", () => {
@@ -461,7 +499,7 @@ describe("TopBar & TopChrome", () => {
     expect(buttons(0)).toEqual(["Open left sidebar", "New thread"]);
   });
 
-  it("hides parent back on docked desktop subagents, reveals it when undocked, and always shows origin returns", () => {
+  it("replaces desktop returnTarget back chevrons with permanent history buttons and a clickable inline subagent parent link", () => {
     const scene = mount({
       isMobile: false,
       leftSidebarVisible: true,
@@ -469,29 +507,26 @@ describe("TopBar & TopChrome", () => {
       thread,
       parent: { id: "parent", title: "Plan" },
     });
-    expect(
-      host.querySelector('button[aria-label="Actions for Ship the release in Plan"]'),
-    ).not.toBeNull();
-    expect(host.querySelector('button[aria-label="Back to Plan"]')).toBeNull();
+    expect(host.querySelectorAll("[data-history-nav]")).toHaveLength(2);
+    expect(host.querySelector("[data-top-bar-back]")).toBeNull();
+    expect(host.querySelector('button[aria-label="Actions for Ship the release"]')).not.toBeNull();
+    const parentLink = host.querySelector<HTMLButtonElement>("button[data-parent-link]")!;
+    expect(parentLink).not.toBeNull();
+    expect(parentLink.textContent).toBe("in Plan");
+
+    parentLink.click();
+    flushSync();
+    expect(calls.selectThread).toHaveBeenCalledWith("parent");
 
     scene.setRightSidebarSlot(false);
     flushSync();
-    const parentBack = host.querySelector<HTMLButtonElement>('button[aria-label="Back to Plan"]')!;
-    expect(parentBack).not.toBeNull();
-    expect(parentBack.closest("header > div:nth-child(2)")).not.toBeNull();
-    expect(cluster(2).querySelector('button[aria-label^="Back to "]')).toBeNull();
-
-    scene.setRightSidebarSlot(true);
-    flushSync();
-    expect(host.querySelector('button[aria-label="Back to Plan"]')).toBeNull();
+    expect(host.querySelector("[data-top-bar-back]")).toBeNull();
+    expect(host.querySelector("button[data-parent-link]")).not.toBeNull();
 
     scene.setReturnTarget({ id: "origin", title: "Captain", source: "origin" });
     flushSync();
-    const originBack = host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Back to Captain"]',
-    )!;
-    expect(originBack).not.toBeNull();
-    expect(originBack.closest("header > div:nth-child(2)")).not.toBeNull();
+    expect(host.querySelector("[data-top-bar-back]")).toBeNull();
+    expect(cluster(2).querySelector('button[aria-label^="Back to "]')).toBeNull();
   });
 
   it("renders no standalone return button inside TopChrome", () => {

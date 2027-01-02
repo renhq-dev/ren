@@ -162,6 +162,8 @@ describe("createAppShortcuts", () => {
         stepHarness: vi.fn(),
         closePeek: vi.fn(() => setPeekEntry(null)),
         selectThread: vi.fn(),
+        goBack: vi.fn(() => true),
+        goForward: vi.fn(() => true),
         focusDraftComposer: vi.fn(),
         beforeOpen: vi.fn(),
         mainFocus,
@@ -203,6 +205,8 @@ describe("createAppShortcuts", () => {
             nextAttentionThreadId: () => null,
             adjacentThreadId: () => null,
             selectThread: spies.selectThread,
+            goBack: spies.goBack,
+            goForward: spies.goForward,
             sidebarNodeMap: () => extra?.sidebarNodeMap ?? new Map(),
             routeThreadId: () => extra?.routeThreadId ?? null,
           },
@@ -488,11 +492,13 @@ describe("createAppShortcuts", () => {
     expect(press({ key: "ArrowLeft", code: "ArrowLeft", altKey: true }).defaultPrevented).toBe(
       true,
     );
-    expect(win.history.back).toHaveBeenCalledTimes(1);
+    expect(ctx.goBack).toHaveBeenCalledTimes(1);
+    expect(win.history.back).not.toHaveBeenCalled();
     expect(press({ key: "ArrowRight", code: "ArrowRight", altKey: true }).defaultPrevented).toBe(
       true,
     );
-    expect(win.history.forward).toHaveBeenCalledTimes(1);
+    expect(ctx.goForward).toHaveBeenCalledTimes(1);
+    expect(win.history.forward).not.toHaveBeenCalled();
     ctx.dispose();
   });
 
@@ -652,9 +658,11 @@ describe("createAppShortcuts", () => {
     expect(press(CMD_PERIOD).defaultPrevented).toBe(true);
     expect(ctx.stopThread).toHaveBeenCalledWith("a");
     expect(press(CMD_LB).defaultPrevented).toBe(true);
-    expect(win.history.back).toHaveBeenCalledTimes(1);
+    expect(ctx.goBack).toHaveBeenCalledTimes(1);
+    expect(win.history.back).not.toHaveBeenCalled();
     expect(press(CMD_RB).defaultPrevented).toBe(true);
-    expect(win.history.forward).toHaveBeenCalledTimes(1);
+    expect(ctx.goForward).toHaveBeenCalledTimes(1);
+    expect(win.history.forward).not.toHaveBeenCalled();
     expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(4);
 
     ctx.setSwitcherOpen(true);

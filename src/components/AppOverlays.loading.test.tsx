@@ -345,6 +345,8 @@ describe("AppOverlays Quick Switcher while AppDialogs is pending", () => {
             adjacentThreadId: () => null,
             nextAttentionThreadId: () => null,
             selectThread: () => {},
+            goBack: () => false,
+            goForward: () => false,
             openNewThread: () => {},
           },
           stage: {

@@ -61,6 +61,7 @@
   "chrome.threadTitle.actionsForInParent": "{mainThread} 내 {title} 작업",
   "chrome.threadTitle.back": "뒤로",
   "chrome.threadTitle.backTo": "{title}(으)로 돌아가기",
+  "chrome.threadTitle.inParent": "({mainThread})",
   "chrome.threadTitle.menuLabel": "스레드 메뉴",
   "chrome.threadTitle.subagentHeading": {
     "rich": true,
@@ -71,6 +72,8 @@
   "chrome.topBar.closeLeftSidebar": "왼쪽 사이드바 닫기",
   "chrome.topBar.closeRightSidebar": "오른쪽 사이드바 닫기",
   "chrome.topBar.draftInProgress": "작성 중인 임시 저장 있음",
+  "chrome.topBar.forward": "앞으로",
+  "chrome.topBar.forwardTo": "{title}(으)로 앞으로 가기",
   "chrome.topBar.newThread": "새 스레드",
   "chrome.topBar.newThreadWithDraft": "새 스레드, 작성 중인 임시 저장 있음",
   "chrome.topBar.openLeftSidebar": "왼쪽 사이드바 열기",

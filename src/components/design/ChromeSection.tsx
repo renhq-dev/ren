@@ -66,6 +66,7 @@ import { RightSidebarButton, type RightSidebarButtonProps } from "../topBar/Righ
 import chrome from "../topBar/TopChrome.module.css";
 import { ThreadTitleMenu } from "../topBar/ThreadTitleMenu";
 import {
+  HistoryNavButtons,
   LeftSidebarToggleButton,
   NewThreadButton,
   QuickSwitcherButton,
@@ -484,6 +485,7 @@ function ThreadHeaderSpecimen() {
       returnTarget: rawReturnTarget(),
       isSubagent: isSubagent(),
       rightSidebarSlot: !closed(),
+      isMobile: phone(),
     }),
   );
   const hasTerminals = () => badge() === "open";
@@ -574,13 +576,27 @@ function ThreadHeaderSpecimen() {
                   </div>
                 </Show>
                 <div class={styles.barTitle}>
+                  <Show when={!phone()}>
+                    <HistoryNavButtons
+                      backTarget={{ kind: "thread", id: "specimen-prev", title: "Auth refactor" }}
+                      forwardTarget={null}
+                      currentThreadId={thread().id}
+                      onBack={() => {}}
+                      onForward={() => {}}
+                      class={appStyles.barHistory}
+                      buttonClass={appStyles.barHistoryButton}
+                    />
+                  </Show>
                   <ThreadTitleMenu
                     thread={thread()}
                     projectLabel="ren"
                     isSubagent={isSubagent()}
+                    parentId={isSubagent() ? "specimen-parent" : null}
                     parentTitle={parentTitle()}
+                    isMobile={phone()}
                     returnTarget={backTarget()}
                     onReturn={() => setOpen(false)}
+                    onOpenParent={!phone() ? () => setOpen(false) : undefined}
                     sidebarState={sidebar()}
                     actions={actions}
                     onFindInThread={() => setOpen(false)}

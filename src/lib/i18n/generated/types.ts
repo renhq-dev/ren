@@ -61,12 +61,15 @@ export interface PlainMessageArgs {
   "chrome.threadTitle.actionsForInParent": { readonly mainThread: string; readonly title: string };
   "chrome.threadTitle.back": never;
   "chrome.threadTitle.backTo": { readonly title: string };
+  "chrome.threadTitle.inParent": { readonly mainThread: string };
   "chrome.threadTitle.menuLabel": never;
   "chrome.threadTitle.titleInParent": { readonly mainThread: string; readonly title: string };
   "chrome.topBar.activeSubagents": never;
   "chrome.topBar.closeLeftSidebar": never;
   "chrome.topBar.closeRightSidebar": never;
   "chrome.topBar.draftInProgress": never;
+  "chrome.topBar.forward": never;
+  "chrome.topBar.forwardTo": { readonly title: string };
   "chrome.topBar.newThread": never;
   "chrome.topBar.newThreadWithDraft": never;
   "chrome.topBar.openLeftSidebar": never;

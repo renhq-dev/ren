@@ -61,6 +61,7 @@
   "chrome.threadTitle.actionsForInParent": "{mainThread} 中 {title} 的操作",
   "chrome.threadTitle.back": "返回",
   "chrome.threadTitle.backTo": "返回 {title}",
+  "chrome.threadTitle.inParent": "位于 {mainThread}",
   "chrome.threadTitle.menuLabel": "线程菜单",
   "chrome.threadTitle.subagentHeading": {
     "rich": true,
@@ -71,6 +72,8 @@
   "chrome.topBar.closeLeftSidebar": "关闭左侧边栏",
   "chrome.topBar.closeRightSidebar": "关闭右侧边栏",
   "chrome.topBar.draftInProgress": "有未发送的草稿",
+  "chrome.topBar.forward": "前进",
+  "chrome.topBar.forwardTo": "前进至 {title}",
   "chrome.topBar.newThread": "新建线程",
   "chrome.topBar.newThreadWithDraft": "新建线程，有未发送的草稿",
   "chrome.topBar.openLeftSidebar": "打开左侧边栏",

@@ -357,6 +357,16 @@
       }
     }
   },
+  "chrome.threadTitle.inParent": {
+    "message": "in {mainThread}",
+    "description": "Clickable inline label after a desktop subagent title naming its parent thread",
+    "placeholders": {
+      "mainThread": {
+        "type": "string",
+        "description": "Parent thread display title"
+      }
+    }
+  },
   "chrome.threadTitle.menuLabel": {
     "message": "Thread menu",
     "description": "Accessible label for the thread title popover dialog"
@@ -405,6 +415,20 @@
   "chrome.topBar.draftInProgress": {
     "message": "Draft in progress",
     "description": "Tooltip detail on the new thread button when an unsent draft exists"
+  },
+  "chrome.topBar.forward": {
+    "message": "Forward",
+    "description": "Tooltip and accessible label for the history forward button in the stage top bar"
+  },
+  "chrome.topBar.forwardTo": {
+    "message": "Forward to {title}",
+    "description": "Accessible label for stepping forward to the next thread or draft in history",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Target thread or draft title"
+      }
+    }
   },
   "chrome.topBar.newThread": {
     "message": "New thread",

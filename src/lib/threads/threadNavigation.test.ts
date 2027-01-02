@@ -18,6 +18,10 @@ function fakeWindow(
   const listeners = new Set<() => void>();
   const writes: string[] = [];
   const media = mediaEntries ? new Map(Object.entries(mediaEntries)) : null;
+  const stepTo = (delta: number) => {
+    index += delta;
+    for (const fn of listeners) fn();
+  };
   return {
     location: {
       pathname: "/",
@@ -38,6 +42,7 @@ function fakeWindow(
         stack[index] = { url, state: state ?? null };
         writes.push(`replace ${url}`);
       },
+      go: stepTo,
     },
     ...(media
       ? {
@@ -52,10 +57,7 @@ function fakeWindow(
       : {}),
     addEventListener: (_t: string, fn: () => void) => listeners.add(fn),
     removeEventListener: (_t: string, fn: () => void) => listeners.delete(fn),
-    go(delta: number) {
-      index += delta;
-      for (const fn of listeners) fn();
-    },
+    go: stepTo,
     current: () => stack[index],
     entries: () => stack,
     writes: () => writes.splice(0),
@@ -545,6 +547,44 @@ describe("createThreadNavigation contract", () => {
     ]);
     expect(ctx.win.entries()).toHaveLength(1);
     expect(ctx.win.current()).toEqual({ url: "/", state: { renView: "draft" } });
+    ctx.dispose();
+  });
+
+  it("exposes reactive history targets with thread titles and draft labels, skips archived entries, and steps back/forward", () => {
+    const ctx = setup([{ url: "/?thread=a" }], { ids: [], booted: true });
+    ctx.setThreads([
+      makeThread("a", { title: "Auth refactor" }),
+      makeThread("b", { title: "Fix timeout" }),
+      makeThread("c", { title: "Ship release" }),
+    ]);
+    ctx.settle();
+    expect([ctx.nav.canGoBack(), ctx.nav.canGoForward()]).toEqual([false, false]);
+
+    ctx.nav.selectThread("b");
+    flush();
+    ctx.nav.openNewThread();
+    flush();
+    expect(ctx.nav.backTarget()).toEqual({ kind: "thread", id: "b", title: "Fix timeout" });
+    expect(ctx.nav.forwardTarget()).toBeNull();
+
+    expect(ctx.nav.goBack()).toBe(true);
+    flush();
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "b"]);
+    expect(ctx.nav.backTarget()).toEqual({ kind: "thread", id: "a", title: "Auth refactor" });
+    expect(ctx.nav.forwardTarget()).toEqual({ kind: "draft" });
+
+    ctx.nav.selectThread("c");
+    flush();
+    ctx.setThreads([
+      makeThread("a", { title: "Auth refactor" }),
+      makeThread("c", { title: "Ship release" }),
+    ]);
+    flush();
+    expect(ctx.nav.backTarget()).toEqual({ kind: "thread", id: "a", title: "Auth refactor" });
+    expect(ctx.nav.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a");
+    expect(ctx.nav.forwardTarget()).toEqual({ kind: "thread", id: "c", title: "Ship release" });
     ctx.dispose();
   });
 });

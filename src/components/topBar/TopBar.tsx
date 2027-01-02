@@ -12,6 +12,7 @@ import { ContextMeter } from "./ContextMeter";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
 import {
   useDesktopRightSidebarAvailability,
+  HistoryNavButtons,
   LeftSidebarToggleButton,
   NewThreadButton,
   TerminalsButton,
@@ -42,6 +43,7 @@ export function TopBar(props: TopBarProps) {
       returnTarget: workspace.presentedReturnTarget(),
       isSubagent: Boolean(workspace.presentedNode()?.parentId),
       rightSidebarSlot: false,
+      isMobile: layout.isMobile(),
     }),
   );
   const stageBackTarget = createMemo(() =>
@@ -49,6 +51,7 @@ export function TopBar(props: TopBarProps) {
       returnTarget: workspace.presentedReturnTarget(),
       isSubagent: Boolean(workspace.presentedNode()?.parentId),
       rightSidebarSlot: layout.rightSidebarSlot(),
+      isMobile: layout.isMobile(),
     }),
   );
   const exitingBackTarget = createMemo(() =>
@@ -63,6 +66,41 @@ export function TopBar(props: TopBarProps) {
     navigation.selectThread(target.id);
     if (handOff) workspace.stage.afterSwitch(focusOpenedThread);
   };
+  const handleOpenParent = (parentId: string, handOff: boolean) => {
+    navigation.selectThread(parentId);
+    if (handOff) workspace.stage.afterSwitch(focusOpenedThread);
+  };
+  const handleHistoryBack = (byKeyboard: boolean) => {
+    if (navigation.goBack() && byKeyboard) workspace.stage.afterSwitch(() => focusOpenedThread());
+  };
+  const handleHistoryForward = (byKeyboard: boolean) => {
+    if (navigation.goForward() && byKeyboard)
+      workspace.stage.afterSwitch(() => focusOpenedThread());
+  };
+  const renderTitleMenu = (thread: () => Thread, track: () => boolean) => (
+    <ThreadTitleMenu
+      thread={thread()}
+      projectLabel={workspace.presentedProjectLabel()}
+      isSubagent={Boolean(workspace.presentedNode()?.parentId)}
+      parentId={workspace.presentedNode()?.parentId ?? null}
+      parentTitle={props.parentTitle}
+      isMobile={layout.isMobile()}
+      returnTarget={visibleBackTarget()}
+      backExiting={backExiting()}
+      onReturn={handleReturn}
+      onOpenParent={!layout.isMobile() ? handleOpenParent : undefined}
+      sidebarState={workspace.newThread.effectiveSidebarState()}
+      actions={workspace.threadActions}
+      onFindInThread={shell.findInThread}
+      interactive={!titlePending()}
+      track={track()}
+      open={layout.barPopover() === "title"}
+      byKeyboard={layout.barPopoverByKeyboard()}
+      onOpenChange={(open, byKeyboard) =>
+        layout.setBarPopoverOpen("title", open, byKeyboard ? "none" : undefined, byKeyboard)
+      }
+    />
+  );
   const newThreadBtn = createPresence(() => !workspace.draftPresented(), PRESENCE_EXIT_MS);
   const newThreadBtnOpen = createEnterPhase({
     mounted: newThreadBtn.mounted,
@@ -81,6 +119,7 @@ export function TopBar(props: TopBarProps) {
           data-tauri-drag-region={chromeDrag}
           data-lead={!layout.isMobile() && layout.leftSidebarOpen() ? undefined : ""}
           data-start={bar().start ? "" : undefined}
+          data-history={bar().history ? "" : undefined}
           data-title={bar().title ? "" : undefined}
           data-end={bar().end ? "" : undefined}
         >
@@ -123,41 +162,44 @@ export function TopBar(props: TopBarProps) {
           </div>
           <div
             class={styles.barTitle}
-            data-top-bar-edge={bar().title ? "start" : undefined}
+            data-top-bar-edge={bar().title || bar().history ? "start" : undefined}
             inert={workspace.stage.holding() || titlePending()}
           >
             <Show
-              when={bar().title ? (workspace.presentedReadyThread() ?? props.pendingThread) : null}
-              fallback={props.notice}
-            >
-              {(thread) => (
-                <ThreadTitleMenu
-                  thread={thread()}
-                  projectLabel={workspace.presentedProjectLabel()}
-                  isSubagent={Boolean(workspace.presentedNode()?.parentId)}
-                  parentId={workspace.presentedNode()?.parentId ?? null}
-                  parentTitle={props.parentTitle}
-                  isMobile={layout.isMobile()}
-                  returnTarget={visibleBackTarget()}
-                  backExiting={backExiting()}
-                  onReturn={handleReturn}
-                  sidebarState={workspace.newThread.effectiveSidebarState()}
-                  actions={workspace.threadActions}
-                  onFindInThread={shell.findInThread}
-                  interactive={!titlePending()}
-                  track={bar().title}
-                  open={layout.barPopover() === "title"}
-                  byKeyboard={layout.barPopoverByKeyboard()}
-                  onOpenChange={(open, byKeyboard) =>
-                    layout.setBarPopoverOpen(
-                      "title",
-                      open,
-                      byKeyboard ? "none" : undefined,
-                      byKeyboard,
-                    )
+              when={bar().history}
+              fallback={
+                <Show
+                  when={
+                    bar().title ? (workspace.presentedReadyThread() ?? props.pendingThread) : null
                   }
+                  fallback={props.notice}
+                >
+                  {(thread) => renderTitleMenu(thread, () => bar().title)}
+                </Show>
+              }
+            >
+              <div class={styles.barTitleTrack} data-top-bar-edge-track="">
+                <HistoryNavButtons
+                  backTarget={navigation.backTarget()}
+                  forwardTarget={navigation.forwardTarget()}
+                  currentThreadId={
+                    workspace.draftPresented()
+                      ? null
+                      : ((workspace.presentedReadyThread() ?? props.pendingThread)?.id ?? null)
+                  }
+                  onBack={handleHistoryBack}
+                  onForward={handleHistoryForward}
+                  class={styles.barHistory}
+                  buttonClass={styles.barHistoryButton}
                 />
-              )}
+                <Show
+                  when={
+                    bar().title ? (workspace.presentedReadyThread() ?? props.pendingThread) : null
+                  }
+                >
+                  {(thread) => renderTitleMenu(thread, () => false)}
+                </Show>
+              </div>
             </Show>
           </div>
           <div class={styles.barEnd}>

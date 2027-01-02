@@ -21,7 +21,12 @@ function fakeWindow(
   let index = stack.length - 1;
   const listeners = new Set<() => void>();
   const writes: string[] = [];
+  const goDeltas: number[] = [];
   const media = options?.media ? new Map(Object.entries(options.media)) : null;
+  const stepTo = (delta: number) => {
+    index += delta;
+    for (const fn of listeners) fn();
+  };
   return {
     location: {
       pathname: "/",
@@ -42,6 +47,10 @@ function fakeWindow(
         stack[index] = { url, state: state ?? null };
         writes.push(`replace ${url}`);
       },
+      go(delta: number) {
+        goDeltas.push(delta);
+        stepTo(delta);
+      },
     },
     ...(media
       ? {
@@ -60,10 +69,8 @@ function fakeWindow(
     setMedia(query: string, matches: boolean) {
       media?.set(query, matches);
     },
-    go(delta: number) {
-      index += delta;
-      for (const fn of listeners) fn();
-    },
+    go: stepTo,
+    goDeltas: () => goDeltas.splice(0),
     entries: () => stack,
     listeners,
     writes: () => writes.splice(0),
@@ -381,6 +388,147 @@ describe("router contract", () => {
     ctx.win.go(2);
     flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a2"]);
+    ctx.dispose();
+  });
+
+  it("tracks in-app history bounds, never backs out at entry 0, skips dead entries, and keeps browser history in sync", () => {
+    const ctx = setup([{ url: "/?thread=a1" }], "a1", {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+    });
+    ctx.boot();
+    flush();
+    expect([
+      ctx.router.canGoBack(),
+      ctx.router.canGoForward(),
+      ctx.router.backTarget(),
+      ctx.router.forwardTarget(),
+    ]).toEqual([false, false, null, null]);
+    expect(ctx.router.goBack()).toBe(false);
+    expect(ctx.win.goDeltas()).toEqual([]);
+
+    ctx.open("a2");
+    flush();
+    ctx.open("a3");
+    flush();
+    ctx.open("a3");
+    flush();
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a2" });
+    expect(ctx.router.canGoForward()).toBe(false);
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a2");
+    expect(ctx.win.goDeltas()).toEqual([-1]);
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.win.goDeltas()).toEqual([-1]);
+    expect(ctx.router.canGoBack()).toBe(false);
+    expect(ctx.router.goBack()).toBe(false);
+    expect(ctx.win.goDeltas()).toEqual([]);
+
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a2");
+    expect(ctx.win.goDeltas()).toEqual([1]);
+
+    ctx.openDraft();
+    flush();
+    expect(ctx.newThreadOpen()).toBe(true);
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a2" });
+    expect(ctx.router.canGoForward()).toBe(false);
+
+    ctx.win.go(-1);
+    flush();
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a2"]);
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "draft" });
+
+    ctx.open("a3");
+    flush();
+    ctx.setAgents(["a1", "a3"]);
+    flush();
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.win.goDeltas()).toEqual([-2]);
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a3");
+    expect(ctx.win.goDeltas()).toEqual([2]);
+    ctx.dispose();
+  });
+
+  it("navigates the in-memory history stack in standalone PWAs using replaceState without growing browser history", () => {
+    const ctx = setup([{ url: "/?thread=a1" }], "a1", {
+      media: { [PHONE_MEDIA_QUERY]: false, "(display-mode: standalone)": true },
+    });
+    ctx.boot();
+    flush();
+    ctx.win.writes();
+
+    ctx.open("a2");
+    flush();
+    ctx.openDraft();
+    flush();
+    expect(ctx.win.entries()).toHaveLength(1);
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a2"]);
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "draft" });
+    expect(ctx.win.goDeltas()).toEqual([]);
+    expect(ctx.win.entries()).toEqual([{ url: "/?thread=a2", state: null }]);
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.router.canGoBack()).toBe(false);
+
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a2");
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.newThreadOpen()).toBe(true);
+    expect(ctx.win.entries()).toEqual([{ url: "/", state: DRAFT }]);
+    ctx.dispose();
+  });
+
+  it("replaces a draft entry when a new thread is sent and avoids self-loops after closing an empty draft", () => {
+    const ctx = setup([{ url: "/?thread=a1" }], "a1", {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+    });
+    ctx.boot();
+    flush();
+
+    ctx.openDraft();
+    flush();
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+
+    ctx.showThread("a3");
+    flush();
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+
+    ctx.openDraft();
+    flush();
+    ctx.showThread("a1");
+    flush();
+    expect(ctx.router.canGoBack()).toBe(false);
+    expect(ctx.router.backTarget()).toBeNull();
     ctx.dispose();
   });
 });

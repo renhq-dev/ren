@@ -61,6 +61,7 @@
   "chrome.threadTitle.actionsForInParent": "{mainThread} 内の {title} の操作",
   "chrome.threadTitle.back": "戻る",
   "chrome.threadTitle.backTo": "{title} に戻る",
+  "chrome.threadTitle.inParent": "（{mainThread}）",
   "chrome.threadTitle.menuLabel": "スレッドメニュー",
   "chrome.threadTitle.subagentHeading": {
     "rich": true,
@@ -71,6 +72,8 @@
   "chrome.topBar.closeLeftSidebar": "左サイドバーを閉じる",
   "chrome.topBar.closeRightSidebar": "右サイドバーを閉じる",
   "chrome.topBar.draftInProgress": "作成中の下書きあり",
+  "chrome.topBar.forward": "進む",
+  "chrome.topBar.forwardTo": "{title} に進む",
   "chrome.topBar.newThread": "新規スレッド",
   "chrome.topBar.newThreadWithDraft": "新規スレッド、作成中の下書きあり",
   "chrome.topBar.openLeftSidebar": "左サイドバーを開く",

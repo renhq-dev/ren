@@ -35,9 +35,11 @@ export function resolveStageBackTarget(input: {
   returnTarget: ReturnTarget | null;
   isSubagent: boolean;
   rightSidebarSlot: boolean;
+  isMobile?: boolean | undefined;
 }): ReturnTarget | null {
   const { returnTarget } = input;
   if (!returnTarget) return null;
+  if (input.isMobile === false) return null;
   if (input.isSubagent && input.rightSidebarSlot && returnTarget.source === "parent") return null;
   return returnTarget;
 }

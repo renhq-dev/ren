@@ -38,6 +38,8 @@ interface AppShortcutsWorkspace {
     nextAttentionThreadId: () => string | null;
     adjacentThreadId: (direction: "next" | "previous") => string | null;
     selectThread: (threadId: string) => void;
+    goBack: () => boolean;
+    goForward: () => boolean;
     sidebarNodeMap: () => ReadonlyMap<string, SidebarNode>;
     routeThreadId: () => string | null;
   };
@@ -363,11 +365,11 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     }),
     historyBack: afterSwitcher(() => {
       dismissTransientPopovers();
-      window.history.back();
+      if (navigation.goBack()) stage.afterSwitch(() => focusOpenedThread());
     }),
     historyForward: afterSwitcher(() => {
       dismissTransientPopovers();
-      window.history.forward();
+      if (navigation.goForward()) stage.afterSwitch(() => focusOpenedThread());
     }),
     nextSubagent: afterSwitcher(() => stepSubagent("next")),
     previousSubagent: afterSwitcher(() => stepSubagent("previous")),

@@ -8,6 +8,7 @@ import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
@@ -31,6 +32,7 @@ interface ThreadTitleMenuProps {
   returnTarget?: ReturnTarget | null;
   backExiting?: boolean | undefined;
   onReturn?: (target: ReturnTarget, handOff: boolean) => void;
+  onOpenParent?: ((parentId: string, handOff: boolean) => void) | undefined;
   sidebarState: SidebarState;
   actions: ThreadActionHandlers;
   onFindInThread: (byKeyboard?: boolean) => void;
@@ -98,14 +100,32 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     () => Boolean(props.isMobile) && !props.parentTitle && showOwnHost(),
   );
   const showProjectRow = createMemo(() => Boolean(projectLabel() || showMobileSubtitleHost()));
+  const inlineParentLink = createMemo(
+    () => !props.isMobile && Boolean(props.parentTitle && props.parentId && props.onOpenParent),
+  );
   const backTitle = createMemo(() => {
     const target = backTarget();
     if (!target) return "";
     const host = crossHostLabel(target.id, props.thread.id, runtime.hostLabel);
     return host ? t("threads.nameOnHost", { name: target.title, host }) : target.title;
   });
+  const parentInLabel = createMemo(() =>
+    props.parentTitle ? t("chrome.threadTitle.inParent", { mainThread: props.parentTitle }) : "",
+  );
+  const parentLinkAriaLabel = createMemo(() => {
+    const label = parentInLabel();
+    if (!label) return undefined;
+    const key = parentKey();
+    const host = key ? crossHostLabel(key, props.thread.id, runtime.hostLabel) : null;
+    return host ? t("threads.nameOnHost", { name: label, host }) : undefined;
+  });
   const triggerLabel = createMemo(() => {
     const threadTitle = title();
+    if (inlineParentLink()) {
+      const ownHost = isCrossHostChild() ? hostLabel()?.trim() : undefined;
+      const titleText = ownHost ? [threadTitle, ownHost].join(" ") : threadTitle;
+      return t("chrome.threadTitle.actionsFor", { title: titleText });
+    }
     const parent = props.parentTitle;
     if (parent) {
       const ownHost = (props.isMobile ? showOwnHost() : isCrossHostChild())
@@ -124,7 +144,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     return t("chrome.threadTitle.actionsFor", { title: threadTitle });
   });
   const triggerTooltip = createMemo(() =>
-    props.parentTitle
+    props.parentTitle && !inlineParentLink()
       ? t("chrome.threadTitle.titleInParent", { title: title(), mainThread: props.parentTitle })
       : title(),
   );
@@ -139,6 +159,13 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     if (!target) return;
     const handOff = e.currentTarget === document.activeElement;
     onReturn()?.(target, handOff);
+  };
+
+  const handleParentClick = (e: MouseEvent) => {
+    const id = props.parentId;
+    if (!id || !props.onOpenParent) return;
+    if (props.open) props.onOpenChange(false);
+    props.onOpenParent(id, isKeyboardActivation(e));
   };
 
   let escapeStep: (() => boolean) | null = null;
@@ -203,7 +230,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       groupRef={setGroupEl}
       triggerVariant="ghost"
       triggerSize="md"
-      triggerClass={`${styles.trigger} ${props.parentTitle ? styles.triggerStacked : ""}`}
+      triggerClass={`${styles.trigger} ${props.parentTitle && !inlineParentLink() ? styles.triggerStacked : ""} ${inlineParentLink() ? styles.triggerWithParent : ""}`}
       triggerFocusKey={STAGE_TITLE_FOCUS_KEY}
       escapeStep={() => escapeStep}
       initialFocus={initialFocus()}
@@ -254,16 +281,47 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
         </>
       }
       trailing={
-        <Show when={showDesktopTrailingHost()}>
-          <HostTag hostId={threadHostId()} class={styles.trailingHost} />
-          <Show when={showDesktopTrailingParentHost()}>
-            <HostTag hostId={parentHostId()} muted class={styles.trailingHost} />
+        <>
+          <Show when={inlineParentLink()}>
+            <span
+              class={`${styles.parentCluster} ${hasInlineCrossHostHeading() ? styles.parentClusterCrossHost : ""}`}
+            >
+              <Button
+                variant="ghost"
+                size="md"
+                class={styles.parentLink}
+                data-chrome-button=""
+                data-parent-link=""
+                onClick={handleParentClick}
+                aria-label={parentLinkAriaLabel()}
+                data-tooltip={parentLinkAriaLabel() ?? parentInLabel()}
+                data-tooltip-overflow="true"
+              >
+                <bdi class={styles.parentLinkText}>{parentInLabel()}</bdi>
+              </Button>
+              <Show when={hasInlineCrossHostHeading()}>
+                <HostTag hostId={parentHostId()} muted class={styles.inlineHost} />
+              </Show>
+            </span>
           </Show>
-        </Show>
+          <Show when={showDesktopTrailingHost()}>
+            <HostTag hostId={threadHostId()} class={styles.trailingHost} />
+            <Show when={showDesktopTrailingParentHost()}>
+              <HostTag hostId={parentHostId()} muted class={styles.trailingHost} />
+            </Show>
+          </Show>
+        </>
       }
       trigger={
         <>
-          <Show when={props.parentTitle} fallback={renderTitleSlot()}>
+          <Show
+            when={!inlineParentLink() ? props.parentTitle : null}
+            fallback={
+              <Show when={inlineParentLink()} fallback={renderTitleSlot()}>
+                {subagentSlots.title()}
+              </Show>
+            }
+          >
             {(parent) => (
               <Localized
                 id="chrome.threadTitle.subagentHeading"

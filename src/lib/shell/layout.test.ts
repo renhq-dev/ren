@@ -117,70 +117,79 @@ describe("resolveTopBar", () => {
   };
 
   const phone = { ...docked, isMobile: true, leftSidebarVisible: false, rightSidebarSlot: false };
-  const bar = (start: boolean, title: boolean, end: boolean) => ({ start, title, end });
+  const bar = (start: boolean, history: boolean, title: boolean, end: boolean) => ({
+    start,
+    history,
+    title,
+    end,
+  });
 
   it.each<[string, Partial<TopBarInput>, ReturnType<typeof resolveTopBar>]>([
-    ["titles a top-level thread even with both panes open", {}, bar(false, true, false)],
-    ["mounts nothing with both panes open on a draft", { hasThread: false }, null],
+    ["titles a top-level thread even with both panes open", {}, bar(false, true, true, false)],
+    [
+      "keeps the desktop bar mounted for history navigation on a draft with both panes open",
+      { hasThread: false },
+      bar(false, true, false, false),
+    ],
     [
       "shows the left cluster and the title once the sidebar closes",
       { leftSidebarVisible: false },
-      bar(true, true, false),
+      bar(true, true, true, false),
     ],
     [
-      "shows only the left cluster on a draft once the sidebar closes",
+      "shows the left cluster and history controls on a draft once the sidebar closes",
       { leftSidebarVisible: false, hasThread: false },
-      bar(true, false, false),
+      bar(true, true, false, false),
     ],
     [
       "shows the title and end cluster while the sidebar stays open and the right sidebar is closed",
       { rightSidebarSlot: false },
-      bar(false, true, true),
+      bar(false, true, true, true),
     ],
     [
-      "shows only the end cluster on a draft while the right sidebar is closed",
+      "shows history controls and the end cluster on a draft while the right sidebar is closed",
       { rightSidebarSlot: false, hasThread: false },
-      bar(false, false, true),
+      bar(false, true, false, true),
     ],
     [
       "keeps Terminals and Settings reachable on a desktop draft whenever the right sidebar is closed",
       { leftSidebarVisible: false, rightSidebarSlot: false, hasThread: false },
-      bar(true, false, true),
+      bar(true, true, false, true),
     ],
     [
       "keeps the title pill on a subagent with both panes open",
       { isSubagent: true, hasReturn: true },
-      bar(false, true, false),
+      bar(false, true, true, false),
     ],
     [
-      "titles a link-opened thread with its leading back segment when both panes are open",
+      "titles a link-opened thread with desktop history when both panes are open",
       { hasReturn: true },
-      bar(false, true, false),
+      bar(false, true, true, false),
     ],
     [
-      "mounts nothing when a return target exists without a thread",
+      "keeps desktop history mounted on a draft even when a return target exists without a thread",
       { hasThread: false, hasReturn: true },
-      null,
+      bar(false, true, false, false),
     ],
     [
-      "always titles a phone thread and offers Terminals and the right sidebar beside it",
+      "always titles a phone thread and offers Terminals and the right sidebar beside it without history buttons",
       phone,
-      bar(true, true, true),
+      bar(true, false, true, true),
     ],
     [
-      "titles a phone thread beside an open sidebar",
+      "titles a phone thread beside an open sidebar without history buttons",
       { ...phone, leftSidebarVisible: true },
-      bar(false, true, true),
+      bar(false, false, true, true),
     ],
     [
       "keeps the end cluster mounted on an empty phone screen",
       { ...phone, hasThread: false },
-      bar(true, false, true),
+      bar(true, false, false, true),
     ],
     [
       "keeps the end cluster mounted on a phone draft beside an open sidebar",
       { ...phone, hasThread: false, leftSidebarVisible: true },
-      bar(false, false, true),
+      bar(false, false, false, true),
     ],
   ])("%s", (_name, patch, expected) => {
     expect(resolveTopBar({ ...docked, ...patch })).toEqual(expected);

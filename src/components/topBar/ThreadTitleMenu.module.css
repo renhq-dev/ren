@@ -40,7 +40,7 @@
   flex: 0 0 auto;
   min-width: 0;
   max-width: 140px;
-  padding-left: var(--space-2);
+  padding-left: var(--space-1);
   color: var(--text-muted);
   font-size: var(--text-header);
   line-height: var(--text-header-leading);
@@ -117,6 +117,54 @@
   flex: 0 1000 auto;
   min-width: 0;
   max-width: 100%;
+}
+
+.parentCluster {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: 0 1000 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.parentLink {
+  --button-radius: var(--radius-sm);
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 240px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-header);
+  line-height: var(--text-header-leading);
+  letter-spacing: var(--text-header-tracking);
+  font-weight: 400;
+}
+
+@media (any-hover: hover) {
+  .parentLink:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+.parentLink:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+
+.parentLinkText {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .titleSlot {
@@ -223,6 +271,16 @@
     flex: 1 1 auto;
     min-width: 56px;
   }
+
+  .parentClusterCrossHost {
+    flex: 0 1 auto;
+    min-width: 120px;
+  }
+
+  .parentClusterCrossHost .parentLink {
+    flex: 1 1 auto;
+    min-width: 56px;
+  }
 }
 
 .titleIn {
@@ -239,8 +297,12 @@
 }
 
 @media (any-hover: hover) {
-  .trigger:not(:hover, :focus-visible, [aria-expanded="true"]) .chevron {
+  .trigger:not(.triggerWithParent):not(:hover, :focus-visible, [aria-expanded="true"]) .chevron {
     opacity: 0;
+  }
+
+  .triggerWithParent:not(:hover, :focus-visible, [aria-expanded="true"]) .chevron {
+    opacity: 0.65;
   }
 }
 
@@ -342,6 +404,7 @@
 
   @media (any-hover: hover) {
     .backButton:hover,
+    .parentLink:hover,
     .trigger:hover {
       border: 1px solid Highlight;
     }

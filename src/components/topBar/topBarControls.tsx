@@ -1,13 +1,17 @@
 import { useShell } from "../../lib/shell/shellContext";
-import { createMemo, Show } from "solid-js";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
+import { createMemo, Show, useContext } from "solid-js";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
 import PanelLeft from "@lucide/solid/icons/panel-left";
 import Search from "@lucide/solid/icons/search";
 import SquarePen from "@lucide/solid/icons/square-pen";
+import { crossHostLabel } from "../../lib/daemon/hostRef";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
-import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
+import type { HistoryNavTarget, ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { preloadTerminalCanvas } from "../terminals/terminalPaneLoader";
 import { TerminalGlyph } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
@@ -144,6 +148,69 @@ export function NewThreadButton(props: {
     >
       <NewThreadGlyph active={hasDraft()} />
     </Button>
+  );
+}
+
+export function HistoryNavButtons(props: {
+  backTarget: HistoryNavTarget | null;
+  forwardTarget: HistoryNavTarget | null;
+  currentThreadId: string | null;
+  onBack: (byKeyboard: boolean) => void;
+  onForward: (byKeyboard: boolean) => void;
+  class?: string | undefined;
+  buttonClass?: string | undefined;
+}) {
+  const runtime = useContext(HostRuntimeContext);
+  const formatTarget = (target: HistoryNavTarget | null): string | null => {
+    if (!target) return null;
+    if (target.kind === "draft") return t("chrome.topBar.newThread");
+    const host = crossHostLabel(target.id, props.currentThreadId, runtime.hostLabel);
+    return host ? t("threads.nameOnHost", { name: target.title, host }) : target.title;
+  };
+  const backLabel = createMemo(() => formatTarget(props.backTarget));
+  const forwardLabel = createMemo(() => formatTarget(props.forwardTarget));
+  const backAriaLabel = createMemo(() => {
+    const label = backLabel();
+    return label ? t("chrome.threadTitle.backTo", { title: label }) : t("chrome.threadTitle.back");
+  });
+  const forwardAriaLabel = createMemo(() => {
+    const label = forwardLabel();
+    return label ? t("chrome.topBar.forwardTo", { title: label }) : t("chrome.topBar.forward");
+  });
+
+  return (
+    <div class={props.class} data-history-nav-group="">
+      <Button
+        icon
+        size="md"
+        variant="ghost"
+        class={props.buttonClass}
+        data-chrome-button=""
+        data-history-nav="back"
+        disabled={!backLabel()}
+        onClick={(e) => props.onBack(isKeyboardActivation(e))}
+        aria-label={backAriaLabel()}
+        data-tooltip={backLabel() ? t("chrome.threadTitle.back") : undefined}
+        data-tooltip-detail={backLabel() ?? undefined}
+      >
+        <ChevronLeft size={16} strokeWidth={1.85} />
+      </Button>
+      <Button
+        icon
+        size="md"
+        variant="ghost"
+        class={props.buttonClass}
+        data-chrome-button=""
+        data-history-nav="forward"
+        disabled={!forwardLabel()}
+        onClick={(e) => props.onForward(isKeyboardActivation(e))}
+        aria-label={forwardAriaLabel()}
+        data-tooltip={forwardLabel() ? t("chrome.topBar.forward") : undefined}
+        data-tooltip-detail={forwardLabel() ?? undefined}
+      >
+        <ChevronRight size={16} strokeWidth={1.85} />
+      </Button>
+    </div>
   );
 }
 

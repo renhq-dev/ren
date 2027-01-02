@@ -243,7 +243,12 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
     {
       equals: (a, b) =>
         a === b ||
-        (a !== null && b !== null && a.start === b.start && a.title === b.title && a.end === b.end),
+        (a !== null &&
+          b !== null &&
+          a.start === b.start &&
+          a.history === b.history &&
+          a.title === b.title &&
+          a.end === b.end),
     },
   );
   const updates = createAppUpdateLifecycle({
@@ -310,7 +315,9 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
   const noticeBelowBar = createMemo(() => {
     const bar = topBar();
     if (!bar) return false;
-    return bar.title || ((bar.start || bar.end) && layout.widthBesideLeftSidebar() < 820);
+    return (
+      bar.title || ((bar.start || bar.history || bar.end) && layout.widthBesideLeftSidebar() < 820)
+    );
   });
   const stageHasStatusNotice = createMemo(
     () =>

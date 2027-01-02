@@ -462,4 +462,76 @@ describe("ThreadTitleMenu", () => {
     )!;
     expect(desktopDialog.style.top).toBe("40px");
   });
+
+  it("renders a clickable inline parent link on desktop subagents and preserves stacked trigger on phone", () => {
+    const [isMobile, setIsMobile] = createSignal(false);
+    const [open, setOpen] = createSignal(true);
+    const onOpenChange = vi.fn((next: boolean) => setOpen(next));
+    const onOpenParent = vi.fn();
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (hostId) => hostId ?? "MBP",
+          }}
+        >
+          <ThreadTitleMenu
+            thread={{ id: "worker", status: "idle", title: "audit auth" } as Thread}
+            isSubagent
+            parentId="mini:parent"
+            parentTitle="Plan"
+            isMobile={isMobile()}
+            onOpenParent={onOpenParent}
+            sidebarState={DEFAULT_SIDEBAR_STATE}
+            actions={actions}
+            onFindInThread={vi.fn()}
+            open={open()}
+            onOpenChange={onOpenChange}
+          />
+        </HostRuntimeContext>
+      ),
+      host,
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for audit auth MBP"]',
+    )!;
+    const parentLink = host.querySelector<HTMLButtonElement>(
+      'button[data-parent-link][aria-label="in Plan on mini"]',
+    )!;
+    expect(trigger).not.toBeNull();
+    expect(parentLink).not.toBeNull();
+    expect(parentLink.textContent).toBe("in Plan");
+    expect(parentLink.dataset.tooltip).toBe("in Plan on mini");
+    expect(parentLink.dataset.tooltipOverflow).toBe("true");
+    expect([...host.querySelectorAll("[data-host-tag]")].map((el) => el.textContent)).toEqual([
+      "MBP",
+      "mini",
+    ]);
+
+    parentLink.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    flushSync();
+    expect(onOpenParent).toHaveBeenLastCalledWith("mini:parent", false);
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+
+    parentLink.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    flushSync();
+    expect(onOpenParent).toHaveBeenLastCalledWith("mini:parent", true);
+
+    setIsMobile(true);
+    flushSync();
+    expect(host.querySelector("button[data-parent-link]")).toBeNull();
+    expect(
+      host.querySelector('button[aria-label="Actions for audit auth MBP in Plan"]'),
+    ).not.toBeNull();
+  });
 });

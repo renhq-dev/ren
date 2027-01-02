@@ -61,6 +61,7 @@
   "chrome.threadTitle.actionsForInParent": "Aktionen für {title} in {mainThread}",
   "chrome.threadTitle.back": "Zurück",
   "chrome.threadTitle.backTo": "Zurück zu {title}",
+  "chrome.threadTitle.inParent": "in {mainThread}",
   "chrome.threadTitle.menuLabel": "Thread-Menü",
   "chrome.threadTitle.subagentHeading": {
     "rich": true,
@@ -71,6 +72,8 @@
   "chrome.topBar.closeLeftSidebar": "Linke Seitenleiste schließen",
   "chrome.topBar.closeRightSidebar": "Rechte Seitenleiste schließen",
   "chrome.topBar.draftInProgress": "Entwurf in Arbeit",
+  "chrome.topBar.forward": "Vorwärts",
+  "chrome.topBar.forwardTo": "Vorwärts zu {title}",
   "chrome.topBar.newThread": "Neuer Thread",
   "chrome.topBar.newThreadWithDraft": "Neuer Thread, Entwurf in Arbeit",
   "chrome.topBar.openLeftSidebar": "Linke Seitenleiste öffnen",

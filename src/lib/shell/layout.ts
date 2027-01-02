@@ -97,13 +97,15 @@ export interface TopBarInput {
 
 export interface TopBar {
   start: boolean;
+  history: boolean;
   title: boolean;
   end: boolean;
 }
 
 export function resolveTopBar(input: TopBarInput): TopBar | null {
   const start = !input.leftSidebarVisible;
+  const history = !input.isMobile;
   const title = input.hasThread;
   const end = input.isMobile || !input.rightSidebarSlot;
-  return input.isMobile || start || title || end ? { start, title, end } : null;
+  return input.isMobile || start || history || title || end ? { start, history, title, end } : null;
 }

@@ -61,6 +61,7 @@
   "chrome.threadTitle.actionsForInParent": "Acciones para {title} en {mainThread}",
   "chrome.threadTitle.back": "Volver",
   "chrome.threadTitle.backTo": "Volver a {title}",
+  "chrome.threadTitle.inParent": "en {mainThread}",
   "chrome.threadTitle.menuLabel": "Menú del hilo",
   "chrome.threadTitle.subagentHeading": {
     "rich": true,
@@ -71,6 +72,8 @@
   "chrome.topBar.closeLeftSidebar": "Cerrar barra lateral izquierda",
   "chrome.topBar.closeRightSidebar": "Cerrar barra lateral derecha",
   "chrome.topBar.draftInProgress": "Borrador en curso",
+  "chrome.topBar.forward": "Adelante",
+  "chrome.topBar.forwardTo": "Adelante a {title}",
   "chrome.topBar.newThread": "Nuevo hilo",
   "chrome.topBar.newThreadWithDraft": "Nuevo hilo, borrador en curso",
   "chrome.topBar.openLeftSidebar": "Abrir barra lateral izquierda",

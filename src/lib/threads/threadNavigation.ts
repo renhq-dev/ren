@@ -4,7 +4,12 @@ import type { NewThreadStore } from "./newThreadStore";
 import type { DaemonStore } from "../daemon/daemon";
 import { hostIdFromKey } from "../daemon/hostRef";
 import { parentReturnTarget } from "./returnTarget";
-import { createThreadRouter, parseThreadIdFromSearch, readThreadRoute } from "./router";
+import {
+  createThreadRouter,
+  parseThreadIdFromSearch,
+  readThreadRoute,
+  type HistoryDestination,
+} from "./router";
 import { findAdjacentThreadId, findNextAttentionThreadId } from "../sidebar/sidebarNavigation";
 import { readParentThreadId, statusRank, threadDisplayName } from "../daemon/threads";
 import {
@@ -49,6 +54,14 @@ interface ThreadNavigationOptions {
   markThreadRead: (threadId: string) => void;
   closeMobileLeftSidebar: () => void;
   refreshCatalog: () => void;
+}
+
+export type HistoryNavTarget = { kind: "thread"; id: string; title: string } | { kind: "draft" };
+
+function sameHistoryNavTarget(a: HistoryNavTarget | null, b: HistoryNavTarget | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  return a.kind === "draft" || (b.kind === "thread" && a.id === b.id && a.title === b.title);
 }
 
 export type ThreadNavigation = StoreAccessors<ReturnType<typeof createThreadNavigation>>;
@@ -298,6 +311,38 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     newThread.selectLocation(location);
   };
 
+  const describeHistoryTarget = (dest: HistoryDestination | null): HistoryNavTarget | null => {
+    if (!dest) return null;
+    if (dest.kind === "draft") return { kind: "draft" };
+    const thread =
+      newThread.visibleThreads().find((a) => a.id === dest.threadId) ??
+      daemon.threads().find((a) => a.id === dest.threadId);
+    return {
+      kind: "thread",
+      id: dest.threadId,
+      title: thread ? threadDisplayName(thread) : dest.threadId,
+    };
+  };
+
+  const backTarget = createMemo(() => describeHistoryTarget(router.backTarget()), {
+    equals: sameHistoryNavTarget,
+  });
+  const forwardTarget = createMemo(() => describeHistoryTarget(router.forwardTarget()), {
+    equals: sameHistoryNavTarget,
+  });
+
+  const goBack = () => {
+    const moved = router.goBack();
+    if (moved) options.closeMobileLeftSidebar();
+    return moved;
+  };
+
+  const goForward = () => {
+    const moved = router.goForward();
+    if (moved) options.closeMobileLeftSidebar();
+    return moved;
+  };
+
   return {
     routerSettled: router.settled,
     isSelectable,
@@ -315,5 +360,11 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     openLocation,
     nextAttentionThreadId,
     adjacentThreadId,
+    canGoBack: router.canGoBack,
+    canGoForward: router.canGoForward,
+    backTarget,
+    forwardTarget,
+    goBack,
+    goForward,
   };
 }

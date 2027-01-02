@@ -5,8 +5,8 @@
   "catalogs": {
     "chrome": {
       "status": "draft",
-      "sourceDigest": "07821f559988c5e21ba12498fac327bf0e677e3dd1fbc1abef2778eb7229e745",
-      "translationDigest": "6f4d98b9587369ad4acc6e36072f9ac93daeb0bed9b4fbcb69dbf809b0c44788",
+      "sourceDigest": "0f1350e4880ceceb92348f457ce2102c6373fda7acbe79971ed00ba311e64263",
+      "translationDigest": "ab170b8854f5a477c91fb6d2ce0f94dd10c71b69596557d21746ab7f0be2f7f3",
       "glossaryRevision": "6987c038604e734396e2baadb4ad3ceb23e458315e2beed44edef66419e00cb7"
     },
     "common": {

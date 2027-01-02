@@ -93,24 +93,65 @@ describe("resolveReturnTarget", () => {
 });
 
 describe("resolveStageBackTarget", () => {
-  it("suppresses parent back only on docked subagents while keeping origin and undocked returns", () => {
+  it("suppresses desktop stage back targets and keeps mobile origin and undocked parent returns", () => {
     const parent = target("root", "parent");
     const origin = target("origin", "origin");
 
     expect(
-      resolveStageBackTarget({ returnTarget: parent, isSubagent: true, rightSidebarSlot: true }),
+      resolveStageBackTarget({
+        returnTarget: parent,
+        isSubagent: true,
+        rightSidebarSlot: false,
+        isMobile: false,
+      }),
     ).toBeNull();
     expect(
-      resolveStageBackTarget({ returnTarget: parent, isSubagent: true, rightSidebarSlot: false }),
+      resolveStageBackTarget({
+        returnTarget: origin,
+        isSubagent: false,
+        rightSidebarSlot: false,
+        isMobile: false,
+      }),
+    ).toBeNull();
+    expect(
+      resolveStageBackTarget({
+        returnTarget: parent,
+        isSubagent: true,
+        rightSidebarSlot: true,
+        isMobile: true,
+      }),
+    ).toBeNull();
+    expect(
+      resolveStageBackTarget({
+        returnTarget: parent,
+        isSubagent: true,
+        rightSidebarSlot: false,
+        isMobile: true,
+      }),
     ).toEqual(parent);
     expect(
-      resolveStageBackTarget({ returnTarget: origin, isSubagent: true, rightSidebarSlot: true }),
+      resolveStageBackTarget({
+        returnTarget: origin,
+        isSubagent: true,
+        rightSidebarSlot: true,
+        isMobile: true,
+      }),
     ).toEqual(origin);
     expect(
-      resolveStageBackTarget({ returnTarget: origin, isSubagent: false, rightSidebarSlot: true }),
+      resolveStageBackTarget({
+        returnTarget: origin,
+        isSubagent: false,
+        rightSidebarSlot: true,
+        isMobile: true,
+      }),
     ).toEqual(origin);
     expect(
-      resolveStageBackTarget({ returnTarget: null, isSubagent: true, rightSidebarSlot: false }),
+      resolveStageBackTarget({
+        returnTarget: null,
+        isSubagent: true,
+        rightSidebarSlot: false,
+        isMobile: true,
+      }),
     ).toBeNull();
   });
 });

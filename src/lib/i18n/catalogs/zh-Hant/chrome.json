@@ -61,6 +61,7 @@
   "chrome.threadTitle.actionsForInParent": "{mainThread} 中 {title} 的操作",
   "chrome.threadTitle.back": "返回",
   "chrome.threadTitle.backTo": "返回 {title}",
+  "chrome.threadTitle.inParent": "位於 {mainThread}",
   "chrome.threadTitle.menuLabel": "討論串選單",
   "chrome.threadTitle.subagentHeading": {
     "rich": true,
@@ -71,6 +72,8 @@
   "chrome.topBar.closeLeftSidebar": "關閉左側邊欄",
   "chrome.topBar.closeRightSidebar": "關閉右側邊欄",
   "chrome.topBar.draftInProgress": "草稿撰寫中",
+  "chrome.topBar.forward": "前進",
+  "chrome.topBar.forwardTo": "前進至 {title}",
   "chrome.topBar.newThread": "新討論串",
   "chrome.topBar.newThreadWithDraft": "新討論串，草稿撰寫中",
   "chrome.topBar.openLeftSidebar": "開啟左側邊欄",
