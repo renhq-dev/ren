@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { gzipSync } from "node:zlib";
+import { brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { parseModule } from "./lib/ast.mjs";
 import { postcss, createSelectorParser } from "./lib/postcss.mjs";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
@@ -172,6 +172,39 @@ function findLazyCssCollisions(outDir) {
   return collisions;
 }
 
+function verifyPrecompressedSidecars(outDir) {
+  const mismatches = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+        continue;
+      }
+      const isBr = entry.name.endsWith(".br");
+      const isGz = entry.name.endsWith(".gz");
+      if (!isBr && !isGz) continue;
+      const sourcePath = fullPath.slice(0, -3);
+      if (!fs.existsSync(sourcePath)) {
+        mismatches.push(`${path.relative(outDir, fullPath)} (missing source)`);
+        continue;
+      }
+      try {
+        const raw = fs.readFileSync(sourcePath);
+        const compressed = fs.readFileSync(fullPath);
+        const decoded = isBr ? brotliDecompressSync(compressed) : gunzipSync(compressed);
+        if (!raw.equals(decoded)) {
+          mismatches.push(path.relative(outDir, fullPath));
+        }
+      } catch {
+        mismatches.push(`${path.relative(outDir, fullPath)} (corrupt)`);
+      }
+    }
+  };
+  walk(outDir);
+  return mismatches;
+}
+
 const kb = (bytes) => `${(bytes / 1000).toFixed(1)} kB`;
 const over = (bytes) => (bytes < 1000 ? `${bytes} B` : kb(bytes));
 
@@ -209,6 +242,14 @@ function main() {
   if (collisions.length) {
     console.error(
       `check-bundle: unlayered lazy CSS overrides entry classes: ${collisions.join(", ")}. Wrap composed primitive self-rules in @layer primitives.`,
+    );
+    process.exit(1);
+  }
+
+  const sidecarMismatches = verifyPrecompressedSidecars(outDir);
+  if (sidecarMismatches.length) {
+    console.error(
+      `check-bundle: precompressed sidecars do not match source bytes: ${sidecarMismatches.join(", ")}`,
     );
     process.exit(1);
   }
