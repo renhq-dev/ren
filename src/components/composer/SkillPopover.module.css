@@ -45,7 +45,9 @@
   border-radius: var(--radius-2xs);
   background: var(--accent-soft);
   color: var(--accent-text);
+  font-family: var(--font-mono);
   font-size: var(--text-code-inline);
+  letter-spacing: 0;
 }
 
 .description {

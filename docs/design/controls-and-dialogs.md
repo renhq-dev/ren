@@ -27,7 +27,7 @@ Choose the least disruptive protection that fits the consequence.
 
 ## Buttons and rows
 
-Promote creation on empty screens. Keep retry secondary. If setup is blocked, name one action that fixes it. Disabled primaries turn neutral unless busy. Give secondary buttons an edge and keep ghost buttons borderless.
+Promote creation on empty screens using `PaneAction` inside `MessagePane`. Keep retry secondary. If setup is blocked, name one action that fixes it. Disabled primaries turn neutral unless busy. Give secondary buttons an edge and keep ghost buttons borderless. Use `ButtonLink` for link-styled buttons and `external` on external-URL buttons so destination marks stay consistent.
 
 - A quiet clickable row acts as one button. Add a trailing arrow for navigation. Keep sibling actions independent and move secondary ones into overflow on phones. Extend the hit area halfway across a stacked gap and layer adjacent actions above it.
 - Preserve selectable values and permanent utilities on static rows. Keep copy buttons quiet but in flow. Use a monospace copy target for a branch or commit ID. Reserve pills for passive tags and counts.

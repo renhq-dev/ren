@@ -262,6 +262,20 @@ function findSelectedRailRowOffenders(rules: readonly Rule[]): string[] {
     if (dimBg !== "var(--bg-hover)" || dimShadow !== "none") {
       offenders.push(`${file} ${dimSelector} missing inactive-window dimming`);
     }
+    const fcActive = fileRules.filter(
+      (r) =>
+        r.context.some((c) => c.includes("forced-colors: active")) &&
+        parseSelectors(r.selector).some((sel) => subjectClasses(sel).includes(active)),
+    );
+    const hasFcHighlight = fcActive.some(
+      (r) =>
+        r.decls.get("forced-color-adjust") === "none" &&
+        r.decls.get("background") === "Highlight" &&
+        r.decls.get("color") === "HighlightText",
+    );
+    if (!hasFcHighlight) {
+      offenders.push(`${file} ${active} missing forced-colors Highlight/HighlightText parity`);
+    }
   }
   for (const r of rules.filter(
     (rule) =>
@@ -1241,6 +1255,235 @@ function findFlowInflatingTouchLinkOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+function findFirstChildLineHeightOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    if (r.decls.get("height") !== "1lh") continue;
+    if (/>\s*:first-child\b/.test(r.selector)) {
+      offenders.push(`${label(r)} height: 1lh on > :first-child`);
+    }
+  }
+  return offenders;
+}
+
+const BORDER_REVEAL_PROPS = new Set([
+  "border",
+  "border-color",
+  "border-top",
+  "border-bottom",
+  "border-left",
+  "border-right",
+  "border-top-color",
+  "border-bottom-color",
+  "border-left-color",
+  "border-right-color",
+]);
+
+function findHighContrastBorderParityOffenders(rules: readonly Rule[]): string[] {
+  const fcClassesByFile = new Map<string, Set<string>>();
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    if (!r.context.some((c) => c.includes("forced-colors: active"))) continue;
+    const set = fcClassesByFile.get(r.file) ?? new Set<string>();
+    for (const sel of parseSelectors(r.selector)) {
+      for (const cls of subjectClasses(sel)) set.add(cls);
+    }
+    fcClassesByFile.set(r.file, set);
+  }
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    if (!r.context.some((c) => c.includes("prefers-contrast: more"))) continue;
+    if (!r.entries.some(([prop]) => BORDER_REVEAL_PROPS.has(prop))) continue;
+    const fcClasses = fcClassesByFile.get(r.file);
+    for (const sel of parseSelectors(r.selector)) {
+      const classes = subjectClasses(sel);
+      if (classes.length === 0) continue;
+      if (!fcClasses || !classes.some((cls) => fcClasses.has(cls))) {
+        offenders.push(`${label(r)} ${sel.toString().trim()} missing forced-colors: active parity`);
+      }
+    }
+  }
+  return offenders;
+}
+
+function findIconPressScaleOffenders(rules: readonly Rule[]): string[] {
+  const parsePx = (v: string | undefined): number | null => {
+    const m = v?.match(/^(\d+(?:\.\d+)?)px$/);
+    return m ? Number(m[1]) : null;
+  };
+  const iconTargets = new Map<string, Set<string>>();
+  for (const r of rules) {
+    if (
+      !r.file.endsWith(".module.css") ||
+      r.file.startsWith("src/components/design/") ||
+      r.file === "src/components/ui/Button.module.css" ||
+      r.file === "src/components/ui/Switch.module.css"
+    )
+      continue;
+    if (r.decls.get("border-radius") !== "var(--radius-full)") continue;
+    if (r.decls.has("--button-radius")) continue;
+    const w = parsePx(r.decls.get("width"));
+    const h = parsePx(r.decls.get("height"));
+    if (w === null || h === null || w < 20 || w > 36 || h < 20 || h > 36 || w !== h) continue;
+    const set = iconTargets.get(r.file) ?? new Set<string>();
+    for (const sel of parseSelectors(r.selector)) {
+      if (hasPseudoElement(subjectCompound(sel))) continue;
+      for (const cls of subjectClasses(sel)) set.add(cls);
+    }
+    if (set.size > 0) iconTargets.set(r.file, set);
+  }
+  const offenders: string[] = [];
+  for (const [file, classes] of iconTargets) {
+    const fileRules = rules.filter((r) => r.file === file);
+    for (const cls of classes) {
+      const activeRules = fileRules.filter((r) =>
+        parseSelectors(r.selector).some(
+          (sel) =>
+            !hasPseudoElement(subjectCompound(sel)) &&
+            subjectClasses(sel).includes(cls) &&
+            selectorHasPseudo(sel.toString(), ":active"),
+        ),
+      );
+      if (activeRules.length === 0) continue;
+      if (!activeRules.some((r) => r.decls.has("transform"))) {
+        offenders.push(`${file} ${cls}:active missing transform: var(--press-control)`);
+      }
+    }
+  }
+  return offenders;
+}
+
+function findUnusedModuleCustomPropertyOffenders(
+  rules: readonly Rule[],
+  sourcesByFile: Readonly<Record<string, string>>,
+): string[] {
+  const declared = new Map<string, Set<string>>();
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    for (const [prop] of r.entries) {
+      if (!prop.startsWith("--")) continue;
+      const files = declared.get(prop) ?? new Set<string>();
+      files.add(r.file);
+      declared.set(prop, files);
+    }
+  }
+  const referenced = new Set<string>();
+  for (const [file, raw] of Object.entries(sourcesByFile)) {
+    const content = file.endsWith(".css") ? stripCssComments(file, raw) : raw;
+    for (const match of content.matchAll(/var\(\s*(--[\w-]+)(?=[\s,)])|["'`](--[\w-]+)["'`]/g)) {
+      const token = match[1] ?? match[2];
+      if (token) referenced.add(token);
+    }
+  }
+  const offenders: string[] = [];
+  for (const [prop, files] of [...declared.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!referenced.has(prop)) {
+      offenders.push(`${prop} (${[...files].sort().join(", ")})`);
+    }
+  }
+  return offenders;
+}
+
+const DIRECT_ON_GLASS_ALLOWED_FILES = new Set([
+  "src/App.module.css",
+  "src/styles/tokens.css",
+  "src/styles/material.module.css",
+  "src/components/ui/SplitDialog.module.css",
+  "src/components/ui/GlassPillButton.module.css",
+  "src/components/topBar/TopChrome.module.css",
+  "src/components/topBar/ThreadTitleMenu.module.css",
+  "src/components/topBar/ContextMeter.module.css",
+]);
+
+function findDirectOnGlassTokenOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (
+      !r.file.endsWith(".module.css") ||
+      r.file.startsWith("src/components/design/") ||
+      DIRECT_ON_GLASS_ALLOWED_FILES.has(r.file)
+    )
+      continue;
+    for (const [prop, val] of r.entries) {
+      if (/var\(\s*--on-glass-/.test(val)) {
+        offenders.push(`${label(r)} ${prop}: ${val}`);
+      }
+    }
+  }
+  return offenders;
+}
+
+function findCornerShapeDriftOffenders(rules: readonly Rule[]): string[] {
+  const compensatedRe = /var\(--radius-(?:sm|md|lg|xl|bubble|composer)\b/;
+  const uncompensatedOnlyRe =
+    /^(?:var\(--radius-(?:xs|2xs)\)(?:\s+var\(--radius-(?:xs|2xs)\)|0)*)$/;
+  const classesWithCornerShapeByFile = new Map<string, Set<string>>();
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    if (!r.decls.has("corner-shape")) continue;
+    const set = classesWithCornerShapeByFile.get(r.file) ?? new Set<string>();
+    for (const sel of parseSelectors(r.selector)) {
+      for (const cls of subjectClasses(sel)) set.add(cls);
+    }
+    classesWithCornerShapeByFile.set(r.file, set);
+  }
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    const radius = r.decls.get("border-radius") ?? "";
+    const corner = r.decls.get("corner-shape");
+    if (corner && corner !== "round" && corner !== "inherit" && uncompensatedOnlyRe.test(radius)) {
+      offenders.push(`${label(r)} corner-shape on uncompensated ${radius}`);
+    }
+    if (!compensatedRe.test(radius) || corner !== undefined) continue;
+    const fileClasses = classesWithCornerShapeByFile.get(r.file);
+    const coveredBySameClass = parseSelectors(r.selector).every((sel) =>
+      subjectClasses(sel).some((cls) => fileClasses?.has(cls) ?? false),
+    );
+    const isModifierRule =
+      (fileClasses?.size ?? 0) > 0 &&
+      parseSelectors(r.selector).every((sel) => {
+        const cls = subjectClasses(sel);
+        return cls.length === 1 && /^\.(?:sm|md|lg|compact|well)$/.test(cls[0] ?? "");
+      });
+    if (!coveredBySameClass && !isModifierRule) {
+      offenders.push(`${label(r)} missing corner-shape for ${radius}`);
+    }
+  }
+  return offenders;
+}
+
+function findInlineCodeFontDriftOffenders(rules: readonly Rule[]): string[] {
+  const monoClassesByFile = new Map<string, Set<string>>();
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    if (r.decls.get("font-family") !== "var(--font-mono)") continue;
+    const set = monoClassesByFile.get(r.file) ?? new Set<string>();
+    for (const sel of parseSelectors(r.selector)) {
+      for (const cls of subjectClasses(sel)) set.add(cls);
+    }
+    monoClassesByFile.set(r.file, set);
+  }
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    if (r.decls.get("font-size") !== "var(--text-code-inline)") continue;
+    if (r.decls.get("font-family") === "var(--font-mono)") continue;
+    const monoClasses = monoClassesByFile.get(r.file);
+    const allMono = parseSelectors(r.selector).every((sel) => {
+      const text = sel.toString();
+      if (/\b(?:code|pre|kbd)\b/i.test(text)) return true;
+      return subjectClasses(sel).some((cls) => monoClasses?.has(cls) ?? false);
+    });
+    if (!allMono) {
+      offenders.push(`${label(r)} uses var(--text-code-inline) on non-monospace rule`);
+    }
+  }
+  return offenders;
+}
+
 describe("design system CSS guardrails", () => {
   it("caps tooltip text at three lines per field and 160px overall", () => {
     expect(findTooltipSizeOffenders(RULES)).toEqual([]);
@@ -1686,22 +1929,52 @@ describe("design system CSS guardrails", () => {
   });
 
   it("enforces forced-colors parity, media framing rings, superellipse corner-shape, hit targets, control sizing, prose measure, and tabular numerals", () => {
-    const hcFiles = new Set(
-      RULES.filter(
-        (r) =>
-          r.file.endsWith(".module.css") &&
-          !r.file.startsWith("src/components/design/") &&
-          r.context.some((c) => c.includes("prefers-contrast: more")),
-      ).map((r) => r.file),
-    );
-    const fcFiles = new Set(
-      RULES.filter((r) => r.context.some((c) => c.includes("forced-colors: active"))).map(
-        (r) => r.file,
-      ),
-    );
     expect(
-      [...hcFiles].filter((file) => !fcFiles.has(file)),
-      "Pair @media (prefers-contrast: more) border-reveal CSS modules with @media (forced-colors: active) fallbacks",
+      findHighContrastBorderParityOffenders(RULES),
+      "Pair every @media (prefers-contrast: more) border-reveal selector with a @media (forced-colors: active) fallback in the same module",
+    ).toEqual([]);
+
+    expect(
+      findFirstChildLineHeightOffenders(RULES),
+      "Wrap leading icons/StatusDots in a dedicated slot composing firstLineIcon instead of > :first-child { height: 1lh }",
+    ).toEqual([]);
+
+    expect(
+      findIconPressScaleOffenders(RULES),
+      "Apply transform: var(--press-control) on :active for circular icon-only buttons",
+    ).toEqual([]);
+
+    expect(
+      findUnusedModuleCustomPropertyOffenders(RULES, { ...CSS_SOURCES, ...NON_TEST_SOURCES }),
+      "Remove unused custom properties declared in *.module.css files",
+    ).toEqual([]);
+
+    expect(
+      findDirectOnGlassTokenOffenders(RULES),
+      "Read semantic --border-*/--text-*/--bg-* tokens inside .onGlass/.onVibrancy instead of direct var(--on-glass-*)",
+    ).toEqual([]);
+
+    expect(
+      findInlineCodeFontDriftOffenders(RULES),
+      "Reserve font-size: var(--text-code-inline) for monospace code rules",
+    ).toEqual([]);
+
+    const appLetterSpacingOffenders = RULES.filter(
+      (r) =>
+        r.file === "src/App.module.css" &&
+        r.entries.some(
+          ([prop, val]) =>
+            prop === "letter-spacing" &&
+            val !== "0" &&
+            val !== "normal" &&
+            val !== "inherit" &&
+            !val.startsWith("var("),
+        ) &&
+        !splitSelectorList(r.selector).every((sel) => sel === ".brand"),
+    ).map(label);
+    expect(
+      appLetterSpacingOffenders,
+      "Reserve raw letter-spacing in src/App.module.css exclusively for .brand",
     ).toEqual([]);
 
     for (const [file, requiredFills] of [
@@ -1756,22 +2029,96 @@ describe("design system CSS guardrails", () => {
       expect(hasRing, `Add var(--media-ring) framing to ${file} ${sel}`).toBe(true);
     }
 
-    const filesWithCornerShape = new Set(
-      RULES.filter((r) => r.decls.has("corner-shape")).map((r) => r.file),
-    );
-    const compensatedRe = /var\(--radius-(?:sm|md|lg|xl|bubble|composer)\b/;
-    const missingCornerShape = RULES.filter(
-      (r) =>
-        r.file.endsWith(".module.css") &&
-        !r.file.startsWith("src/components/design/") &&
-        compensatedRe.test(r.decls.get("border-radius") ?? "") &&
-        !r.decls.has("corner-shape") &&
-        !filesWithCornerShape.has(r.file),
-    ).map(label);
     expect(
-      missingCornerShape,
-      "Pair superellipse-compensated --radius-(sm|md|lg|xl|bubble|composer) with corner-shape: var(--corner-shape, round)",
+      findCornerShapeDriftOffenders(RULES),
+      "Pair superellipse-compensated --radius-(sm|md|lg|xl|bubble|composer) with corner-shape and omit corner-shape on uncompensated --radius-xs/--radius-2xs",
     ).toEqual([]);
+
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/DialogHeader.module.css" &&
+          splitSelectorList(r.selector).includes(".actions > button:not([data-dialog-close])") &&
+          r.decls.get("height") === "var(--dialog-close-size)",
+      ),
+      "Keep DialogHeader .actions buttons matched to var(--dialog-close-size)",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/DialogHeader.module.css" &&
+          splitSelectorList(r.selector).includes(".actions") &&
+          Boolean(r.decls.get("--tabs-h")?.includes("--dialog-close-size")),
+      ),
+      "Keep DialogHeader .actions rail tabs constrained to var(--dialog-close-size)",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/Notice.module.css" &&
+          splitSelectorList(r.selector).includes(".floatingSmoked") &&
+          Boolean(r.decls.get("--button-radius")?.includes("var(--radius-lg)")),
+      ),
+      "Keep FloatingNotice .floatingSmoked action button radius concentric",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/Notice.module.css" &&
+          r.selector.includes(".floating:not(.floatingInline):has(.noticeAction") &&
+          r.decls.get("align-items") === "center",
+      ),
+      "Keep FloatingNotice with controls vertically centered",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/SplitDialog.module.css" &&
+          r.context.includes("@media (max-width: 767px)") &&
+          splitSelectorList(r.selector).includes(".railRow") &&
+          r.decls.get("min-height") === "44px",
+      ),
+      "Keep SplitDialog .railRow/.railRowWrap at 44px minimum height on mobile",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/InlineLink.module.css" &&
+          r.context.includes("@media (max-width: 767px)") &&
+          splitSelectorList(r.selector).includes(".action::before") &&
+          Boolean(r.decls.get("top")?.includes("22px")) &&
+          Boolean(r.decls.get("bottom")?.includes("22px")),
+      ),
+      "Keep InlineLink .action::before mobile touch expansion centered to 44px",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/rightSidebar/RightSidebar.module.css" &&
+          splitSelectorList(r.selector).includes(".bgCard") &&
+          Boolean(r.decls.get("grid-template-columns")?.includes("var(--sidebar-icon-slot)")) &&
+          Boolean((r.decls.get("gap") ?? r.decls.get("column-gap"))?.includes("var(--gap-row)")),
+      ),
+      "Align RightSidebar .bgCard on var(--sidebar-icon-slot) and var(--gap-row)",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/FormControls.module.css" &&
+          splitSelectorList(r.selector).includes(".inputFrame") &&
+          r.decls.get("border-color") === "var(--border-control)",
+      ),
+      "Keep FormControls .inputFrame resting border aligned with --border-subtle instead of inverting on focus",
+    ).toBe(false);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/FormControls.module.css" &&
+          splitSelectorList(r.selector).includes('.inputFrame:has([aria-invalid="true"])') &&
+          r.decls.get("border-color") === "var(--danger)",
+      ),
+      "Keep FormControls .inputFrame [aria-invalid='true'] danger border parity",
+    ).toBe(true);
 
     expect(
       RULES.some(
@@ -2087,6 +2434,7 @@ describe("design system CSS detector non-vacuity", () => {
       "src/components/sidebar/ThreadList.module.css .rowWrapActive background=var(--bg-control)",
       "src/components/sidebar/ThreadList.module.css:1 .rowWrapActive background: var(--bg-control)",
       'src/components/sidebar/ThreadList.module.css :root[data-window-active="false"] .rowWrapActive missing inactive-window dimming',
+      "src/components/sidebar/ThreadList.module.css .rowWrapActive missing forced-colors Highlight/HighlightText parity",
     ]);
 
     expect(
@@ -2277,5 +2625,63 @@ describe("design system CSS detector non-vacuity", () => {
         ),
       ),
     ).toEqual([]);
+
+    expect(
+      findFirstChildLineHeightOffenders(
+        parseRules(f, ".status > :first-child { height: 1lh; } .slot { height: 1lh; }"),
+      ),
+    ).toEqual([`${f}:1 .status > :first-child height: 1lh on > :first-child`]);
+
+    expect(
+      findHighContrastBorderParityOffenders(
+        parseRules(
+          f,
+          "@media (prefers-contrast: more) { .a { border-color: var(--border-subtle); } .b { border-top: 1px solid var(--border-subtle); } } @media (forced-colors: active) { .a { border-color: CanvasText; } }",
+        ),
+      ),
+    ).toEqual([`${f}:1 .b .b missing forced-colors: active parity`]);
+
+    expect(
+      findIconPressScaleOffenders(
+        parseRules(
+          f,
+          ".bad { width: 26px; height: 26px; border-radius: var(--radius-full); } .bad:active { background: var(--bg-active); } .ok { width: 26px; height: 26px; border-radius: var(--radius-full); } .ok:active { transform: var(--press-control); }",
+        ),
+      ),
+    ).toEqual([`${f} .bad:active missing transform: var(--press-control)`]);
+
+    expect(
+      findUnusedModuleCustomPropertyOffenders(
+        parseRules(f, ".a { --used-mod: 1px; --dead-mod: 2px; }"),
+        { [f]: ".a { gap: var(--used-mod); }" },
+      ),
+    ).toEqual([`--dead-mod (${f})`]);
+
+    expect(
+      findDirectOnGlassTokenOffenders(
+        parseRules(f, ".a { border-top: 1px solid var(--on-glass-border-subtle); }"),
+      ),
+    ).toEqual([`${f}:1 .a border-top: 1px solid var(--on-glass-border-subtle)`]);
+
+    expect(
+      findCornerShapeDriftOffenders(
+        parseRules(
+          f,
+          ".hasCorner { border-radius: var(--radius-md); corner-shape: var(--corner-shape, round); } .missing { border-radius: var(--radius-lg); } .uncomp { border-radius: var(--radius-xs); corner-shape: var(--corner-shape, round); }",
+        ),
+      ),
+    ).toEqual([
+      `${f}:1 .missing missing corner-shape for var(--radius-lg)`,
+      `${f}:1 .uncomp corner-shape on uncompensated var(--radius-xs)`,
+    ]);
+
+    expect(
+      findInlineCodeFontDriftOffenders(
+        parseRules(
+          f,
+          ".bad { font-size: var(--text-code-inline); } .ok { font-family: var(--font-mono); font-size: var(--text-code-inline); }",
+        ),
+      ),
+    ).toEqual([`${f}:1 .bad uses var(--text-code-inline) on non-monospace rule`]);
   });
 });

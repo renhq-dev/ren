@@ -28,6 +28,8 @@ const product = {
   ],
   filter: ["/\\b(?:brightness|blur)\\(/i"],
   "font-size": ["/^(?!(?:inherit|var\\(\\s*--text-[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
+  "letter-spacing": ["/^(?!(?:0|normal|inherit|var\\(\\s*--[\\w-]+\\s*\\))$)[\\s\\S]*$/"],
+  "max-width": ["/(?:^|[\\s(,])(?:[5-9]\\d|\\d{3,})ch\\b/i"],
   "/^(?:(?:row|column)-)?gap$/": ["/(?:^|\\s)(?:2|3|5|6|7|9|10)px(?:\\s|$)/"],
   "border-radius": [
     "/^(?!(?:(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))(?:\\s+(?:0|inherit|var\\(\\s*--[\\w-]+(?:\\s*,\\s*(?:0|inherit|var\\(\\s*--[\\w-]+\\s*\\)))?\\s*\\)|calc\\((?:[^()]*var\\(\\s*--[\\w-]+(?:\\s*,\\s*[^()]+)?\\s*\\))+[^()]*\\))){0,3})$)[\\s\\S]*$/",
@@ -127,9 +129,10 @@ export default {
   overrides: [
     override(["src/styles/tokens.css"], { "function-disallowed-list": null, ...values(base) }),
     override(
-      ["src/App.module.css", "src/styles/material.module.css"],
-      values({ ...product, [ordinary]: glass }),
+      ["src/App.module.css"],
+      values({ ...product, [ordinary]: glass, "letter-spacing": [] }),
     ),
+    override(["src/styles/material.module.css"], values({ ...product, [ordinary]: glass })),
     override(["src/App.module.css", "src/components/ui/Overlay.module.css"], {
       "declaration-no-important": null,
     }),

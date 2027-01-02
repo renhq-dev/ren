@@ -23,11 +23,13 @@ const componentImports = [
 ];
 const noUiButtonCss = {
   group: ["**/ui/Button.module.css", "./Button.module.css"],
-  message: "Use Button or ButtonLink from src/components/ui/Button.tsx instead of Button.module.css.",
+  message:
+    "Use Button or ButtonLink from src/components/ui/Button.tsx instead of Button.module.css.",
 };
 const noUiDialogHeaderCss = {
   group: ["**/ui/DialogHeader.module.css", "./DialogHeader.module.css"],
-  message: "Use DialogHeader from src/components/ui/DialogHeader.tsx instead of DialogHeader.module.css.",
+  message:
+    "Use DialogHeader from src/components/ui/DialogHeader.tsx instead of DialogHeader.module.css.",
 };
 const primitiveImports = {
   group: [

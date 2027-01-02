@@ -24,7 +24,7 @@ Make Markdown gaps depend only on preceding content. Use collapsing margins acro
 
 **Alignment.** Try proximity, then whitespace, then a hairline. Give highlights breathing room beside dividers. Add padding to the inner radius for concentric outer corners. Align filled controls by their edges and outset borderless icons so the ink lines up.
 
-Center leading sidebar icons in `--sidebar-icon-slot`. Align icons with the first text line on wrapping status, callouts and expandable rows. In Settings center them vertically across the full row. Avoid per-glyph nudges.
+Center leading sidebar icons in `--sidebar-icon-slot`. Align icons and status dots with the first text line on wrapping status, callouts and expandable rows using an explicit `firstLineIcon` slot wrapper rather than `> :first-child { height: 1lh }`. In Settings center them vertically across the full row. Avoid per-glyph nudges.
 
 **Touch.** Width determines sizing. Below 768px use 44px targets and 56px Settings rows. Expanded steps use contiguous 36px rows. Turn footer targets are 40px wide with 8px before the timestamp. Use input capability for hover and keyboard behavior.
 

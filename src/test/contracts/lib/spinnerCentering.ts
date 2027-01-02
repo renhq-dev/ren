@@ -85,14 +85,35 @@ function baseClassDecls(
   rulesByFile: ReadonlyMap<string, readonly Rule[]>,
   cssFile: string,
   className: string,
+  seen: Set<string> = new Set(),
 ): Map<string, string> {
+  const visitKey = `${cssFile}#${className}`;
+  if (seen.has(visitKey)) return new Map();
+  seen.add(visitKey);
   const rules = rulesByFile.get(cssFile) ?? [];
   const target = `.${className}`;
   const decls = new Map<string, string>();
+  const dir = path.posix.dirname(cssFile);
   for (const r of rules) {
     if (r.context.some((c) => c.startsWith("@media"))) continue;
     if (!splitSelectorList(r.selector).includes(target)) continue;
-    for (const [prop, val] of r.entries) decls.set(prop, val);
+    for (const [prop, val] of r.entries) {
+      if (prop === "composes") {
+        const match = /^(.+?)(?:\s+from\s+["']([^"']+)["'])?$/.exec(val.trim());
+        if (!match?.[1]) continue;
+        const targetFile = match[2]
+          ? path.posix.normalize(path.posix.join(dir, match[2]))
+          : cssFile;
+        for (const name of match[1].trim().split(/\s+/)) {
+          if (!name) continue;
+          for (const [k, v] of baseClassDecls(rulesByFile, targetFile, name, seen)) {
+            if (!decls.has(k)) decls.set(k, v);
+          }
+        }
+        continue;
+      }
+      decls.set(prop, val);
+    }
   }
   return decls;
 }

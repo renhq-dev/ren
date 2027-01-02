@@ -224,7 +224,7 @@ export function VisualFrame(props: VisualFrameProps) {
           </span>
           <span class={styles.main}>
             <span class={styles.title} data-tooltip={titleLabel()} data-tooltip-overflow="true">
-              {titleLabel()}
+              <bdi>{titleLabel()}</bdi>
             </span>
             <span class={styles.subtitle}>{t("timeline.visual.interactivePrototype")}</span>
           </span>
@@ -251,7 +251,7 @@ export function VisualFrame(props: VisualFrameProps) {
             </span>
             <span class={styles.main}>
               <span class={styles.title} data-tooltip={titleLabel()} data-tooltip-overflow="true">
-                {titleLabel()}
+                <bdi>{titleLabel()}</bdi>
               </span>
               <span class={styles.subtitle}>{t("timeline.visual.loadErrorTitle")}</span>
             </span>

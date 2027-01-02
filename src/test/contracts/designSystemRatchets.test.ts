@@ -246,8 +246,13 @@ const BIDI_TITLE_SLOTS: Readonly<Record<string, readonly string[]>> = {
   "src/components/rightSidebar/ActivityRows.tsx": ["navLabel"],
   "src/components/rightSidebar/RightSidebarContent.tsx": ["metaVal"],
   "src/components/rightSidebar/SwarmSection.tsx": ["summaryTitle", "name"],
+  "src/components/rightSidebar/WorkflowParts.tsx": ["name"],
   "src/components/settings/schedules/SchedulesSettings.tsx": ["rowTitle"],
   "src/components/settings/ProfileList.tsx": ["name"],
+  "src/components/settings/SkillsSettings.tsx": ["title"],
+  "src/components/swarm/PeerLink.tsx": ["clip"],
+  "src/components/timeline/SwarmRow.tsx": ["clip"],
+  "src/components/timeline/VisualFrame.tsx": ["title"],
   "src/components/ui/DialogHeader.tsx": ["crumbLabel"],
   "src/components/ui/Select.tsx": ["value", "optionLabel"],
   "src/components/shared/EntityTags.tsx": ["text", "label"],
@@ -335,6 +340,101 @@ function findUnisolatedTitleOffenders(
   return offenders;
 }
 
+function findRawButtonInMessagePaneOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of sources) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    if (!code.includes("MessagePane") || !code.includes("Button")) continue;
+    walk(parseTsModule(file, code).program, (node) => {
+      if (
+        node.type !== "JSXElement" ||
+        !isNode(node.openingElement) ||
+        !isNode(node.openingElement.name) ||
+        node.openingElement.name.type !== "JSXIdentifier" ||
+        node.openingElement.name.name !== "MessagePane"
+      )
+        return;
+      forEachOpening(node, (inner) => {
+        if (
+          isNode(inner.name) &&
+          inner.name.type === "JSXIdentifier" &&
+          inner.name.name === "Button"
+        ) {
+          offenders.push(file);
+        }
+      });
+    });
+  }
+  return offenders;
+}
+
+function findRawSectionHeadingOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of sources) {
+    if (
+      !file.startsWith("src/components/") ||
+      file.startsWith("src/components/design/") ||
+      file.startsWith("src/components/ui/")
+    )
+      continue;
+    if (!code.includes("<h3")) continue;
+    forEachOpening(parseTsModule(file, code).program, (node) => {
+      if (!isNode(node.name) || node.name.type !== "JSXIdentifier" || node.name.name !== "h3")
+        return;
+      if (classRefsInAttr(jsxAttributes(node).get("class")).has("section")) {
+        offenders.push(file);
+      }
+    });
+  }
+  return offenders;
+}
+
+function findRawAlertBannerOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of sources) {
+    if (
+      !file.startsWith("src/components/") ||
+      file.startsWith("src/components/design/") ||
+      file.startsWith("src/components/ui/")
+    )
+      continue;
+    if (!code.includes("alert")) continue;
+    walk(parseTsModule(file, code).program, (node) => {
+      if (
+        node.type !== "JSXElement" ||
+        !isNode(node.openingElement) ||
+        !isNode(node.openingElement.name) ||
+        node.openingElement.name.type !== "JSXIdentifier" ||
+        node.openingElement.name.name !== "div"
+      )
+        return;
+      const attrs = jsxAttributes(node.openingElement);
+      const role = attrs.get("role");
+      if (
+        !isNode(role) ||
+        role.type !== "JSXAttribute" ||
+        !isNode(role.value) ||
+        role.value.type !== "Literal" ||
+        role.value.value !== "alert"
+      )
+        return;
+      if (attrs.has("class")) return;
+      let hasButton = false;
+      forEachOpening(node, (inner) => {
+        if (
+          isNode(inner.name) &&
+          inner.name.type === "JSXIdentifier" &&
+          (inner.name.name === "Button" || inner.name.name === "BaseButton")
+        ) {
+          hasButton = true;
+        }
+      });
+      if (hasButton) offenders.push(file);
+    });
+  }
+  return offenders;
+}
+
 describe("design system ratchets", () => {
   const srcFiles = filesUnder("src");
   const shippedSrc = srcFiles.filter(isShipped);
@@ -367,6 +467,21 @@ describe("design system ratchets", () => {
     expect(
       findUnisolatedTitleOffenders(tsxSources),
       "Wrap dynamic thread, folder, schedule, and profile titles in <bdi> so mixed RTL/CJK strings cannot reorder adjacent chrome",
+    ).toEqual([]);
+  });
+
+  it("routes MessagePane CTAs through PaneAction, section headings through SectionHeader, and actionable alerts through ErrorBanner/Callout", () => {
+    expect(
+      findRawButtonInMessagePaneOffenders(tsxSources),
+      "Use <PaneAction> instead of raw <Button> inside <MessagePane>",
+    ).toEqual([]);
+    expect(
+      findRawSectionHeadingOffenders(tsxSources),
+      "Use <SectionHeader as='h3'> instead of raw <h3 class={styles.section}>",
+    ).toEqual([]);
+    expect(
+      findRawAlertBannerOffenders(tsxSources),
+      "Use <ErrorBanner>, <Callout>, or <MessagePane error> instead of raw <div role='alert'> with buttons",
     ).toEqual([]);
   });
 
@@ -595,14 +710,14 @@ describe("design system ratchets", () => {
       rawButtons: 1,
       keyedRemounts: 39,
       staticTooltips: 1,
-      allowlistEntries: 38,
+      allowlistEntries: 37,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
         FADE_IN_ENTRANCE_ALLOWLIST: 11,
         RADIUS_FULL_BADGE_ALLOWLIST: 7,
         OUTLINE_NONE_SHELL_ALLOWLIST: 4,
         STATIC_DOT_ALLOWLIST: 4,
-        INLINE_PROSE_RING_ALLOWLIST: 3,
+        INLINE_PROSE_RING_ALLOWLIST: 2,
       } as Readonly<Record<string, number>>,
     };
 
@@ -773,6 +888,50 @@ describe("design system ratchets", () => {
       "src/components/sidebar/ThreadListRow.tsx unisolated .name",
       "src/components/settings/ProfileList.tsx unisolated .name",
     ]);
+    expect(
+      findRawButtonInMessagePaneOffenders(
+        new Map([
+          [
+            "src/components/a/Bad.tsx",
+            "export const A = () => <MessagePane title='x'><Button>Retry</Button></MessagePane>;",
+          ],
+          [
+            "src/components/a/Ok.tsx",
+            "export const B = () => <MessagePane title='x'><PaneAction>Retry</PaneAction></MessagePane>;",
+          ],
+        ]),
+      ),
+    ).toEqual(["src/components/a/Bad.tsx"]);
+
+    expect(
+      findRawSectionHeadingOffenders(
+        new Map([
+          [
+            "src/components/a/Bad.tsx",
+            "export const A = () => <h3 class={styles.section}>Peers</h3>;",
+          ],
+          [
+            "src/components/a/Ok.tsx",
+            "export const B = () => <SectionHeader as='h3' label='Peers' />;",
+          ],
+        ]),
+      ),
+    ).toEqual(["src/components/a/Bad.tsx"]);
+
+    expect(
+      findRawAlertBannerOffenders(
+        new Map([
+          [
+            "src/components/a/Bad.tsx",
+            "export const A = () => <div role='alert'>Err <Button>Retry</Button></div>;",
+          ],
+          [
+            "src/components/a/Ok.tsx",
+            "export const B = () => <div class={styles.srOnly} role='alert'>Err</div>;",
+          ],
+        ]),
+      ),
+    ).toEqual(["src/components/a/Bad.tsx"]);
   });
 
   it("catches misaligned loaders and accepts centered wrappers", () => {

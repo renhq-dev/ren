@@ -28,7 +28,6 @@ export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
 ]);
 
 export const INLINE_PROSE_RING_ALLOWLIST = new Set([
-  "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
   "src/components/ui/InlineLink.module.css .link:focus-visible",
   "src/components/shared/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible, .prose :global(.ren-file-link):focus-visible",
 ]);
