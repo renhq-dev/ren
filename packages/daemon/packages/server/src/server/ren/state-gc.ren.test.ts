@@ -1782,95 +1782,106 @@ describe("pruneUnreferencedArtifacts", () => {
     gc2.stop();
   });
 
-  it("protects aged provider images, visual PNGs, and finished swarm scratch files referenced only via encoded /local-image URLs", async () => {
-    const dir = await makeTempDir("ren-state-gc-local-image-");
-    const renHome = path.join(dir, "daemon");
-    const visualsDir = path.join(dir, "visuals");
-    const imgDir = providerImagesRoot(renHome);
-    mkdirSync(imgDir, { recursive: true });
-    mkdirSync(visualsDir, { recursive: true });
-
-    const db = openTestDb(path.join(renHome, "ren.db"));
-    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
-    await storage.initialize();
-    const timeline = new SqliteTimelineBackend(db);
-
+  it("protects aged provider images, visual PNGs, and finished swarm scratch files referenced only via encoded /local-image URLs including roots with parentheses and apostrophes", async () => {
+    const baseDir = await makeTempDir("ren-state-gc-local-image-");
     const oldMs = BASE_NOW - 20 * DAY_MS;
-    await storage.upsert(makeAgentRecord({ id: "active-encoded", archivedAt: null }));
-    await storage.upsert(
-      makeAgentRecord({ id: "aged-origin", archivedAt: new Date(oldMs).toISOString() }),
-    );
 
-    const imgProtectedPath = path.join(imgDir, `${"a".repeat(64)}.png`);
-    const imgControlPath = path.join(imgDir, `${"b".repeat(64)}.png`);
-    const visProtectedPath = path.join(visualsDir, "encoded-shot-0123456789abcdef.png");
-    const visControlPath = path.join(visualsDir, "encoded-orphan-0123456789abcdef.png");
-    for (const file of [imgProtectedPath, imgControlPath, visProtectedPath, visControlPath]) {
-      writeFileSync(file, "png");
-      setMtime(file, oldMs);
-    }
+    for (const rootName of ["standard", "Ren (QA)", "O'Neil"]) {
+      const dir = path.join(baseDir, rootName);
+      const renHome = path.join(dir, "daemon");
+      const visualsDir = path.join(dir, "visuals");
+      const imgDir = providerImagesRoot(renHome);
+      mkdirSync(imgDir, { recursive: true });
+      mkdirSync(visualsDir, { recursive: true });
 
-    const swarmStore = new SwarmStore(path.join(dir, "swarms"));
-    openStores.push(swarmStore);
-    const makeFinished = (id: string) => ({
-      id,
-      name: `swarm-${id}`,
-      originAgentId: "aged-origin",
-      workspaceId: "wks_1",
-      worktree: "/tmp/wt",
-      branch: "main",
-      baseCommit: "0".repeat(40),
-      startedAt: "2026-12-01T00:00:00.000Z",
-      finishedAt: "2026-12-01T00:10:00.000Z",
-      status: "finished" as const,
-      claims: [],
-      signedOffCount: 1,
-      messageCount: 0,
-      commitCount: 0,
-      recentCommits: [],
-      peers: [],
-    });
+      const db = openTestDb(path.join(renHome, "ren.db"));
+      const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, {
+        database: db,
+      });
+      await storage.initialize();
+      const timeline = new SqliteTimelineBackend(db);
 
-    swarmStore.create(makeFinished("run-encoded-keep"), "keep goal");
-    swarmStore.create(makeFinished("run-encoded-prune"), "prune goal");
-    const swarmProtectedPath = path.join(dir, "swarms", "run-encoded-keep", "scratch", "shot.png");
-    const swarmControlPath = path.join(dir, "swarms", "run-encoded-prune", "scratch", "shot.png");
-    writeFileSync(swarmProtectedPath, "png");
-    writeFileSync(swarmControlPath, "png");
+      await storage.upsert(makeAgentRecord({ id: "active-encoded", archivedAt: null }));
+      await storage.upsert(
+        makeAgentRecord({ id: "aged-origin", archivedAt: new Date(oldMs).toISOString() }),
+      );
 
-    timeline.create({ agentId: "active-encoded" }, { epoch: "e-enc" });
-    timeline.append({ agentId: "active-encoded" }, [
-      {
-        item: {
-          type: "assistant_message",
-          text: [
-            `![provider](/local-image?path=${encodeURIComponent(imgProtectedPath)})`,
-            `![visual](/local-image?path=${encodeURIComponent(visProtectedPath)}&_r=1)`,
-            `![swarm](/local-image?path=${encodeURIComponent(swarmProtectedPath)})`,
-          ].join("\n"),
+      const imgProtectedPath = path.join(imgDir, `${"a".repeat(64)}.png`);
+      const imgControlPath = path.join(imgDir, `${"b".repeat(64)}.png`);
+      const visProtectedPath = path.join(visualsDir, "encoded-shot-0123456789abcdef.png");
+      const visControlPath = path.join(visualsDir, "encoded-orphan-0123456789abcdef.png");
+      for (const file of [imgProtectedPath, imgControlPath, visProtectedPath, visControlPath]) {
+        writeFileSync(file, "png");
+        setMtime(file, oldMs);
+      }
+
+      const swarmStore = new SwarmStore(path.join(dir, "swarms"));
+      openStores.push(swarmStore);
+      const makeFinished = (id: string) => ({
+        id,
+        name: `swarm-${id}`,
+        originAgentId: "aged-origin",
+        workspaceId: "wks_1",
+        worktree: "/tmp/wt",
+        branch: "main",
+        baseCommit: "0".repeat(40),
+        startedAt: "2026-12-01T00:00:00.000Z",
+        finishedAt: "2026-12-01T00:10:00.000Z",
+        status: "finished" as const,
+        claims: [],
+        signedOffCount: 1,
+        messageCount: 0,
+        commitCount: 0,
+        recentCommits: [],
+        peers: [],
+      });
+
+      swarmStore.create(makeFinished("run-encoded-keep"), "keep goal");
+      swarmStore.create(makeFinished("run-encoded-prune"), "prune goal");
+      const swarmProtectedPath = path.join(
+        dir,
+        "swarms",
+        "run-encoded-keep",
+        "scratch",
+        "shot.png",
+      );
+      const swarmControlPath = path.join(dir, "swarms", "run-encoded-prune", "scratch", "shot.png");
+      writeFileSync(swarmProtectedPath, "png");
+      writeFileSync(swarmControlPath, "png");
+
+      timeline.create({ agentId: "active-encoded" }, { epoch: "e-enc" });
+      timeline.append({ agentId: "active-encoded" }, [
+        {
+          item: {
+            type: "assistant_message",
+            text:
+              `![provider](/local-image?path=${encodeURIComponent(imgProtectedPath)})` +
+              `![visual](/local-image?path=${encodeURIComponent(visProtectedPath)}&_r=1)\n` +
+              `![swarm](/local-image?path=${encodeURIComponent(swarmProtectedPath)})`,
+          },
         },
-      },
-    ]);
+      ]);
 
-    const pass = runStateGcPass({
-      database: db,
-      renHome,
-      visualsDir,
-      pruneSwarms: (canPrune, opts) => swarmStore.pruneArtifacts(canPrune, opts),
-      logger: silentLogger,
-      now: () => BASE_NOW,
-    });
+      const pass = runStateGcPass({
+        database: db,
+        renHome,
+        visualsDir,
+        pruneSwarms: (canPrune, opts) => swarmStore.pruneArtifacts(canPrune, opts),
+        logger: silentLogger,
+        now: () => BASE_NOW,
+      });
 
-    expect(pass.referenceScanComplete).toBe(true);
-    expect(pass.artifacts.removedProviderImages).toBe(1);
-    expect(pass.artifacts.removedVisuals).toBe(1);
-    expect(pass.swarms?.prunedRuns).toBe(1);
-    expect(existsSync(imgProtectedPath)).toBe(true);
-    expect(existsSync(imgControlPath)).toBe(false);
-    expect(existsSync(visProtectedPath)).toBe(true);
-    expect(existsSync(visControlPath)).toBe(false);
-    expect(existsSync(swarmProtectedPath)).toBe(true);
-    expect(existsSync(swarmControlPath)).toBe(false);
+      expect(pass.referenceScanComplete, rootName).toBe(true);
+      expect(pass.artifacts.removedProviderImages, rootName).toBe(1);
+      expect(pass.artifacts.removedVisuals, rootName).toBe(1);
+      expect(pass.swarms?.prunedRuns, rootName).toBe(1);
+      expect(existsSync(imgProtectedPath), rootName).toBe(true);
+      expect(existsSync(imgControlPath), rootName).toBe(false);
+      expect(existsSync(visProtectedPath), rootName).toBe(true);
+      expect(existsSync(visControlPath), rootName).toBe(false);
+      expect(existsSync(swarmProtectedPath), rootName).toBe(true);
+      expect(existsSync(swarmControlPath), rootName).toBe(false);
+    }
   });
 
   it("rescans a child timeline scope from the beginning when child removal and replacement reuse the scope id and next_seq with a new epoch", async () => {

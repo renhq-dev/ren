@@ -41,7 +41,7 @@ const PROVIDER_IMAGE_REF_RE = /(?<![0-9a-f])[0-9a-f]{64}\.[a-z0-9]{1,12}/gi;
 const UPLOAD_DIR_REF_RE = /upload_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 const VISUAL_EXT_RE = /\.(?:html|png)/gi;
 const SWARM_REF_RE = /swarms[/\\]([^/\\"'()\s?#]{1,128})[/\\](?:scratch|attachments)/gi;
-const LOCAL_MEDIA_QUERY_RE = /\/local-(?:image|video|visual)\?([^\s"'()<>\\#]+)/gi;
+const LOCAL_MEDIA_PREFIX_RE = /\/local-(?:image|video|visual)\?/gi;
 const MAX_VISUAL_NAME_BACKTRACK = 128;
 
 export interface TimelineCompactionCursor {
@@ -860,12 +860,45 @@ function scanRawTextForReferences(text: string, refs: ActiveArtifactReferences):
   scanVisualReferences(text, refs.visuals);
 }
 
+function extractLocalMediaQuery(
+  text: string,
+  queryStart: number,
+  stopAtSingleQuote: boolean,
+): string {
+  let end = queryStart;
+  let parenDepth = 0;
+  while (end < text.length) {
+    const code = text.charCodeAt(end);
+    if (
+      code <= 0x20 ||
+      code === 0x22 ||
+      code === 0x3c ||
+      code === 0x3e ||
+      code === 0x5c ||
+      code === 0x23 ||
+      (stopAtSingleQuote && code === 0x27)
+    ) {
+      break;
+    }
+    if (code === 0x28) {
+      parenDepth += 1;
+    } else if (code === 0x29) {
+      if (parenDepth === 0) break;
+      parenDepth -= 1;
+    }
+    end += 1;
+  }
+  return text.slice(queryStart, end);
+}
+
 function scanTextForReferences(text: string, refs: ActiveArtifactReferences): void {
   if (!text) return;
   scanRawTextForReferences(text, refs);
   if (!text.includes("?")) return;
-  for (const match of text.matchAll(LOCAL_MEDIA_QUERY_RE)) {
-    const query = match[1];
+  for (const match of text.matchAll(LOCAL_MEDIA_PREFIX_RE)) {
+    const queryStart = match.index + match[0].length;
+    const stopAtSingleQuote = match.index > 0 && text.charCodeAt(match.index - 1) === 0x27;
+    const query = extractLocalMediaQuery(text, queryStart, stopAtSingleQuote);
     if (!query) continue;
     for (const pair of query.split(/&(?:amp;)?/i)) {
       const eq = pair.indexOf("=");
