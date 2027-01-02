@@ -38,3 +38,13 @@ export const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
   "src/components/media/MediaViewer.module.css .overlay",
   "src/components/ui/Overlay.module.css .panel",
 ]);
+
+export const DIRECT_ON_GLASS_ALLOWLIST = new Set([
+  "src/App.module.css",
+  "src/styles/material.module.css",
+  "src/components/ui/SplitDialog.module.css",
+  "src/components/ui/GlassPillButton.module.css",
+  "src/components/topBar/TopChrome.module.css",
+  "src/components/topBar/ThreadTitleMenu.module.css",
+  "src/components/topBar/ContextMeter.module.css",
+]);

@@ -411,8 +411,14 @@ function findRawSectionHeadingOffenders(sources: ReadonlyMap<string, string>): s
   return offenders;
 }
 
-function findRawAlertBannerOffenders(sources: ReadonlyMap<string, string>): string[] {
+const RAW_ALERT_BANNER_ALLOWLIST = new Set(["src/components/whatsNew/ReleaseNotesContent.tsx"]);
+
+function findRawAlertBannerOffenders(
+  sources: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string> = RAW_ALERT_BANNER_ALLOWLIST,
+): { offenders: string[]; stale: string[] } {
   const offenders: string[] = [];
+  const used = new Set<string>();
   for (const [file, code] of sources) {
     if (
       !file.startsWith("src/components/") ||
@@ -421,6 +427,7 @@ function findRawAlertBannerOffenders(sources: ReadonlyMap<string, string>): stri
     )
       continue;
     if (!code.includes("alert")) continue;
+    let flagged = false;
     walk(parseTsModule(file, code).program, (node) => {
       if (
         node.type !== "JSXElement" ||
@@ -440,7 +447,6 @@ function findRawAlertBannerOffenders(sources: ReadonlyMap<string, string>): stri
         role.value.value !== "alert"
       )
         return;
-      if (attrs.has("class")) return;
       let hasButton = false;
       forEachOpening(node, (inner) => {
         if (
@@ -451,10 +457,14 @@ function findRawAlertBannerOffenders(sources: ReadonlyMap<string, string>): stri
           hasButton = true;
         }
       });
-      if (hasButton) offenders.push(file);
+      if (hasButton) flagged = true;
     });
+    if (!flagged) continue;
+    if (allowlist.has(file)) used.add(file);
+    else offenders.push(file);
   }
-  return offenders;
+  const stale = [...allowlist].filter((entry) => !used.has(entry)).sort();
+  return { offenders, stale };
 }
 
 const ROW_CONTAINERS = new Set([
@@ -588,8 +598,8 @@ describe("design system ratchets", () => {
     ).toEqual([]);
     expect(
       findRawAlertBannerOffenders(tsxSources),
-      "Use <ErrorBanner>, <Callout>, or <MessagePane error> instead of raw <div role='alert'> with buttons",
-    ).toEqual([]);
+      "Use <ErrorBanner>, <Callout>, or <MessagePane error> instead of raw <div role='alert'> with buttons, and prune stale entries from RAW_ALERT_BANNER_ALLOWLIST",
+    ).toEqual({ offenders: [], stale: [] });
   });
 
   it("keeps same-row Buttons matched when pairing text and xs icon controls", () => {
@@ -765,9 +775,10 @@ describe("design system ratchets", () => {
       rawButtons: 1,
       keyedRemounts: 39,
       staticTooltips: 1,
-      allowlistEntries: 37,
+      allowlistEntries: 44,
       allowlistCounts: {
         BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
+        DIRECT_ON_GLASS_ALLOWLIST: 7,
         FADE_IN_ENTRANCE_ALLOWLIST: 11,
         RADIUS_FULL_BADGE_ALLOWLIST: 7,
         OUTLINE_NONE_SHELL_ALLOWLIST: 4,
@@ -948,12 +959,24 @@ describe("design system ratchets", () => {
             "export const A = () => <div role='alert'>Err <Button>Retry</Button></div>;",
           ],
           [
+            "src/components/a/BadStyled.tsx",
+            "export const B = () => <div class={styles.banner} role='alert'>Err <Button>Retry</Button></div>;",
+          ],
+          [
+            "src/components/a/Allowed.tsx",
+            "export const C = () => <div class={styles.inlineError} role='alert'><Button>Retry</Button></div>;",
+          ],
+          [
             "src/components/a/Ok.tsx",
-            "export const B = () => <div class={styles.srOnly} role='alert'>Err</div>;",
+            "export const D = () => <div class={styles.srOnly} role='alert'>Err</div>;",
           ],
         ]),
+        new Set(["src/components/a/Allowed.tsx", "src/components/a/Stale.tsx"]),
       ),
-    ).toEqual(["src/components/a/Bad.tsx"]);
+    ).toEqual({
+      offenders: ["src/components/a/Bad.tsx", "src/components/a/BadStyled.tsx"],
+      stale: ["src/components/a/Stale.tsx"],
+    });
 
     expect(
       findSameRowButtonSizeMismatchOffenders(

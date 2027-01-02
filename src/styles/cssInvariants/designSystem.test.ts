@@ -2,6 +2,7 @@ import { posix as path } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BACKDROP_FILTER_OWNER_ALLOWLIST,
+  DIRECT_ON_GLASS_ALLOWLIST,
   INLINE_PROSE_RING_ALLOWLIST,
   RADIUS_FULL_BADGE_ALLOWLIST,
   STATIC_DOT_ALLOWLIST,
@@ -1415,33 +1416,25 @@ function findUnusedModuleCustomPropertyOffenders(
   return offenders;
 }
 
-const DIRECT_ON_GLASS_ALLOWED_FILES = new Set([
-  "src/App.module.css",
-  "src/styles/tokens.css",
-  "src/styles/material.module.css",
-  "src/components/ui/SplitDialog.module.css",
-  "src/components/ui/GlassPillButton.module.css",
-  "src/components/topBar/TopChrome.module.css",
-  "src/components/topBar/ThreadTitleMenu.module.css",
-  "src/components/topBar/ContextMeter.module.css",
-]);
-
-function findDirectOnGlassTokenOffenders(rules: readonly Rule[]): string[] {
+function findDirectOnGlassTokenOffenders(
+  rules: readonly Rule[],
+  allowlist: ReadonlySet<string> = DIRECT_ON_GLASS_ALLOWLIST,
+): { offenders: string[]; stale: string[] } {
   const offenders: string[] = [];
+  const used = new Set<string>();
   for (const r of rules) {
-    if (
-      !r.file.endsWith(".module.css") ||
-      r.file.startsWith("src/components/design/") ||
-      DIRECT_ON_GLASS_ALLOWED_FILES.has(r.file)
-    )
-      continue;
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
     for (const [prop, val] of r.entries) {
-      if (/var\(\s*--on-glass-/.test(val)) {
+      if (!/var\(\s*--on-glass-/.test(val)) continue;
+      if (allowlist.has(r.file)) {
+        used.add(r.file);
+      } else {
         offenders.push(`${label(r)} ${prop}: ${val}`);
       }
     }
   }
-  return offenders;
+  const stale = [...allowlist].filter((entry) => !used.has(entry)).sort();
+  return { offenders, stale };
 }
 
 function findCornerShapeDriftOffenders(rules: readonly Rule[]): string[] {
@@ -1980,8 +1973,8 @@ describe("design system CSS guardrails", () => {
 
     expect(
       findDirectOnGlassTokenOffenders(RULES),
-      "Read semantic --border-*/--text-*/--bg-* tokens inside .onGlass/.onVibrancy instead of direct var(--on-glass-*)",
-    ).toEqual([]);
+      "Read semantic --border-*/--text-*/--bg-* tokens inside .onGlass/.onVibrancy instead of direct var(--on-glass-*), and prune stale entries from DIRECT_ON_GLASS_ALLOWLIST",
+    ).toEqual({ offenders: [], stale: [] });
 
     expect(
       findInlineCodeFontDriftOffenders(RULES),
@@ -2667,8 +2660,12 @@ describe("design system CSS detector non-vacuity", () => {
     expect(
       findDirectOnGlassTokenOffenders(
         parseRules(f, ".a { border-top: 1px solid var(--on-glass-border-subtle); }"),
+        new Set(["src/components/stale/Unused.module.css"]),
       ),
-    ).toEqual([`${f}:1 .a border-top: 1px solid var(--on-glass-border-subtle)`]);
+    ).toEqual({
+      offenders: [`${f}:1 .a border-top: 1px solid var(--on-glass-border-subtle)`],
+      stale: ["src/components/stale/Unused.module.css"],
+    });
 
     expect(
       findCornerShapeDriftOffenders(

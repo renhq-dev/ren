@@ -8,6 +8,11 @@ const internalClient = {
   group: ["@ren/client/internal/**"],
   message: "Import client helpers and types through src/lib/daemon/.",
 };
+const noRotateCw = {
+  name: "@lucide/solid/icons/rotate-cw",
+  allowTypeImports: true,
+  message: "Use RefreshCw (@lucide/solid/icons/refresh-cw) for refresh and retry actions.",
+};
 const componentImports = [
   lucide,
   {
@@ -15,11 +20,7 @@ const componentImports = [
     allowTypeImports: true,
     message: "Use CopyIcon or CopyButton from src/components/ui/.",
   },
-  {
-    name: "@lucide/solid/icons/rotate-cw",
-    allowTypeImports: true,
-    message: "Use RefreshCw (@lucide/solid/icons/refresh-cw) for refresh and retry actions.",
-  },
+  noRotateCw,
 ];
 const noUiButtonCss = {
   group: ["**/ui/Button.module.css", "./Button.module.css"],
@@ -639,12 +640,27 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { paths: componentImports, patterns: [internalClient] },
+          {
+            paths: componentImports,
+            patterns: [internalClient, noUiButtonCss, noUiDialogHeaderCss],
+          },
         ],
       },
     },
     {
-      files: ["src/components/shell/ContextMenu.tsx", "src/components/design/**/*.{ts,tsx}"],
+      files: ["src/components/shell/ContextMenu.tsx"],
+      rules: {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            paths: [lucide, noRotateCw],
+            patterns: [internalClient, noUiButtonCss, noUiDialogHeaderCss],
+          },
+        ],
+      },
+    },
+    {
+      files: ["src/components/design/**/*.{ts,tsx}"],
       rules: {
         "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [internalClient] }],
       },
