@@ -1140,6 +1140,105 @@ function findTooltipSizeOffenders(rules: readonly Rule[]): string[] {
   ];
 }
 
+function findTopPinnedSettingsStateOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  const rowCentered = rules.some(
+    (rule) =>
+      rule.file === "src/components/ui/SettingsList.module.css" &&
+      parseSelectors(rule.selector).some((sel) => sel.toString().trim() === ".row") &&
+      rule.decls.get("display") === "flex" &&
+      rule.decls.get("align-items") === "center",
+  );
+  if (!rowCentered) {
+    offenders.push("src/components/ui/SettingsList.module.css .row missing flex center alignment");
+  }
+  for (const rule of rules) {
+    if (
+      rule.file !== "src/components/ui/SettingsList.module.css" &&
+      !rule.file.startsWith("src/components/settings/")
+    )
+      continue;
+    const targetsState = parseSelectors(rule.selector).some((sel) =>
+      subjectClasses(sel).includes(".state"),
+    );
+    if (!targetsState) continue;
+    const alignSelf = rule.decls.get("align-self");
+    if (alignSelf && /^(flex-start|start|baseline)$/.test(alignSelf)) {
+      offenders.push(`${label(rule)} top-pins .state via align-self: ${alignSelf}`);
+    }
+    const gridArea = rule.decls.get("grid-area");
+    const gridRow = rule.decls.get("grid-row");
+    if ((gridArea && /^1\b/.test(gridArea)) || (gridRow && /^1\b/.test(gridRow))) {
+      offenders.push(`${label(rule)} top-pins .state onto row 1`);
+    }
+  }
+  return offenders;
+}
+
+const SEAMLESS_LIST_ROW_BRIDGES: ReadonlyArray<{ file: string; needle: string }> = [
+  { file: "src/components/sidebar/ThreadList.module.css", needle: ".item::after" },
+  { file: "src/components/sidebar/ThreadList.module.css", needle: ".folderBtn::after" },
+  { file: "src/components/rightSidebar/RightSidebar.module.css", needle: ".navRow::after" },
+  { file: "src/components/sidebar/QuickSwitcher.module.css", needle: ".row::after" },
+  {
+    file: "src/components/ui/SettingsList.module.css",
+    needle: ".list > :is(button, a).row::after",
+  },
+];
+
+function hasGeneratedContent(decls: ReadonlyMap<string, string>): boolean {
+  const content = decls.get("content");
+  return content !== undefined && content !== "none" && content !== "normal";
+}
+
+function findSeamlessListHitGapOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const { file, needle } of SEAMLESS_LIST_ROW_BRIDGES) {
+    const hasBridge = rules.some(
+      (rule) =>
+        rule.file === file &&
+        rule.selector.includes(needle) &&
+        hasGeneratedContent(rule.decls) &&
+        rule.decls.get("position") === "absolute" &&
+        Boolean(rule.decls.get("inset")?.includes("/ -2")),
+    );
+    if (!hasBridge) offenders.push(`${file} missing negative-inset ${needle}`);
+  }
+  return offenders;
+}
+
+function findFlowInflatingTouchLinkOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  const file = "src/components/swarm/SwarmDialog.module.css";
+  let hasPhoneRelative = false;
+  let hasPhoneHitExpansion = false;
+  for (const rule of rules) {
+    if (rule.file !== file) continue;
+    if (rule.selector.includes(".peerLink") && !rule.selector.includes("::before")) {
+      if (rule.decls.get("min-height") === "44px") {
+        offenders.push(`${label(rule)} min-height: 44px on inline .peerLink`);
+      }
+      if (rule.selector.includes(".phone") && rule.decls.get("position") === "relative") {
+        hasPhoneRelative = true;
+      }
+    }
+    if (
+      rule.selector.includes(".phone") &&
+      rule.selector.includes(".peerLink::before") &&
+      hasGeneratedContent(rule.decls) &&
+      rule.decls.get("position") === "absolute" &&
+      (Boolean(rule.decls.get("inset")?.includes("22px")) ||
+        rule.decls.get("min-height") === "44px")
+    ) {
+      hasPhoneHitExpansion = true;
+    }
+  }
+  if (!hasPhoneRelative || !hasPhoneHitExpansion) {
+    offenders.push(`${file} missing .phone .peerLink::before 44px hit expansion`);
+  }
+  return offenders;
+}
+
 describe("design system CSS guardrails", () => {
   it("caps tooltip text at three lines per field and 160px overall", () => {
     expect(findTooltipSizeOffenders(RULES)).toEqual([]);
@@ -1563,9 +1662,90 @@ describe("design system CSS guardrails", () => {
     ).toEqual([]);
   });
 
+  it("keeps Settings trailing state vertically centered instead of top-pinned via .summaryBody", () => {
+    expect(
+      findTopPinnedSettingsStateOffenders(RULES),
+      "Render Settings trailing .state as a direct sibling of .body inside .row so it shares the chevron's vertical centerline",
+    ).toEqual([]);
+  });
+
+  it("keeps seamless ::after hit-target bridges on stacked interactive list rows", () => {
+    expect(
+      findSeamlessListHitGapOffenders(RULES),
+      "Bridge CSS list gaps with a negative-inset ::after pseudo-element so pointers never drop between rows",
+    ).toEqual([]);
+  });
+
+  it("expands touch targets on inline Swarm byline links via ::before instead of flow-inflating min-height", () => {
+    expect(
+      findFlowInflatingTouchLinkOffenders(RULES),
+      "Use ::before 44px hit expansion on .peerLink so mobile byline-to-body spacing stays compact",
+    ).toEqual([]);
+  });
+
   it("scans a non-empty set of CSS sources and parsed rules", () => {
     expect(Object.keys(CSS_SOURCES).length).toBeGreaterThan(0);
     expect(RULES.length).toBeGreaterThan(0);
+    expect(
+      findTopPinnedSettingsStateOffenders(
+        parseRules(
+          "src/components/ui/SettingsList.module.css",
+          ".row { display: flex; align-items: center; } .row > .state { align-self: flex-start; } .summaryBody > .state { grid-area: 1 / 2; }",
+        ),
+      ),
+    ).toEqual([
+      "src/components/ui/SettingsList.module.css:1 .row > .state top-pins .state via align-self: flex-start",
+      "src/components/ui/SettingsList.module.css:1 .summaryBody > .state top-pins .state onto row 1",
+    ]);
+    expect(
+      findTopPinnedSettingsStateOffenders(
+        parseRules(
+          "src/components/ui/SettingsList.module.css",
+          ".row { display: flex; align-items: center; } .summaryBody { display: flex; align-items: center; } .summaryBody > .state { align-self: center; }",
+        ),
+      ),
+    ).toEqual([]);
+
+    expect(
+      findSeamlessListHitGapOffenders(
+        parseRules(
+          "src/components/sidebar/QuickSwitcher.module.css",
+          ".row::after { position: absolute; inset: calc(var(--space-1) / -2) 0; }",
+        ),
+      ),
+    ).toContain(
+      "src/components/sidebar/QuickSwitcher.module.css missing negative-inset .row::after",
+    );
+
+    expect(
+      findFlowInflatingTouchLinkOffenders(
+        parseRules(
+          "src/components/swarm/SwarmDialog.module.css",
+          ".phone .peerLink { min-height: 44px; }",
+        ),
+      ),
+    ).toEqual([
+      "src/components/swarm/SwarmDialog.module.css:1 .phone .peerLink min-height: 44px on inline .peerLink",
+      "src/components/swarm/SwarmDialog.module.css missing .phone .peerLink::before 44px hit expansion",
+    ]);
+    expect(
+      findFlowInflatingTouchLinkOffenders(
+        parseRules(
+          "src/components/swarm/SwarmDialog.module.css",
+          ".phone .peerLink { position: relative; }",
+        ),
+      ),
+    ).toEqual([
+      "src/components/swarm/SwarmDialog.module.css missing .phone .peerLink::before 44px hit expansion",
+    ]);
+    expect(
+      findFlowInflatingTouchLinkOffenders(
+        parseRules(
+          "src/components/swarm/SwarmDialog.module.css",
+          '.phone .peerLink { position: relative; } .phone .peerLink::before { content: ""; position: absolute; inset: calc(50% - 22px) -4px; min-width: 44px; }',
+        ),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -1864,5 +2044,65 @@ describe("design system CSS detector non-vacuity", () => {
       "src/components/ui/EmptyPane.module.css .busyLabel place-items=missing",
       "src/components/settings/SettingsParts.module.css:1 .view:not(:has(.view)) > * flex: none overrides loading pane growth",
     ]);
+    expect(
+      findTopPinnedSettingsStateOffenders(
+        parseRules(
+          "src/components/ui/SettingsList.module.css",
+          ".row { display: flex; align-items: center; } .row > .state { align-self: flex-start; } .summaryBody > .state { grid-area: 1 / 2; }",
+        ),
+      ),
+    ).toEqual([
+      "src/components/ui/SettingsList.module.css:1 .row > .state top-pins .state via align-self: flex-start",
+      "src/components/ui/SettingsList.module.css:1 .summaryBody > .state top-pins .state onto row 1",
+    ]);
+    expect(
+      findTopPinnedSettingsStateOffenders(
+        parseRules(
+          "src/components/ui/SettingsList.module.css",
+          ".row { display: flex; align-items: center; } .summaryBody { display: flex; align-items: center; } .summaryBody > .state { align-self: center; }",
+        ),
+      ),
+    ).toEqual([]);
+
+    expect(
+      findSeamlessListHitGapOffenders(
+        parseRules(
+          "src/components/sidebar/QuickSwitcher.module.css",
+          ".row::after { position: absolute; inset: calc(var(--space-1) / -2) 0; }",
+        ),
+      ),
+    ).toContain(
+      "src/components/sidebar/QuickSwitcher.module.css missing negative-inset .row::after",
+    );
+
+    expect(
+      findFlowInflatingTouchLinkOffenders(
+        parseRules(
+          "src/components/swarm/SwarmDialog.module.css",
+          ".phone .peerLink { min-height: 44px; }",
+        ),
+      ),
+    ).toEqual([
+      "src/components/swarm/SwarmDialog.module.css:1 .phone .peerLink min-height: 44px on inline .peerLink",
+      "src/components/swarm/SwarmDialog.module.css missing .phone .peerLink::before 44px hit expansion",
+    ]);
+    expect(
+      findFlowInflatingTouchLinkOffenders(
+        parseRules(
+          "src/components/swarm/SwarmDialog.module.css",
+          ".phone .peerLink { position: relative; }",
+        ),
+      ),
+    ).toEqual([
+      "src/components/swarm/SwarmDialog.module.css missing .phone .peerLink::before 44px hit expansion",
+    ]);
+    expect(
+      findFlowInflatingTouchLinkOffenders(
+        parseRules(
+          "src/components/swarm/SwarmDialog.module.css",
+          '.phone .peerLink { position: relative; } .phone .peerLink::before { content: ""; position: absolute; inset: calc(50% - 22px) -4px; min-width: 44px; }',
+        ),
+      ),
+    ).toEqual([]);
   });
 });

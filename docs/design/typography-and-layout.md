@@ -9,10 +9,10 @@ Use base type for conversation and small type for chrome, including work and sta
 - Reserve the strongest weight for titles, headings and emphasis. Medium weight distinguishes actions, selections and fact values. Use `--surface-muted-ink` on changing fills. Keep placeholders visibly quieter than entered text.
 - Limit prose to `--column-max-w` and wide Settings descriptions to 60ch without narrowing controls. Balance headings and use pretty wrapping for UI prose. Leave message wrapping alone so lines don't reflow when a turn ends.
 - In Markdown give third-level headings primary ink to outrank bold lead-ins. Step deeper headings back to secondary. Use quiet list markers and a straight neutral rule beside quotes. Keep inline code and slash commands unboxed.
-- Use tabular numerals for times, metrics and tables. Preserve column alignment, bottom-align headers and align body cells on the baseline. Use `—` for unknown table values and omit absent optional facts.
+- Use tabular numerals for times, metrics and tables. Pass `aligned` with a shared `--diff-del-col` width to `DiffCounts` in multi-row file lists. Preserve column alignment, bottom-align headers and align body cells on the baseline. Use `—` for unknown table values and omit absent optional facts.
 - Prose links use accent even for code labels. Pair a wash and underline on hover or press. Underline at rest in high contrast. Ordinary links rely on ink and destination marks.
 - Keep marks with their labels. Lead files with a file-kind glyph, directories with `Folder` and thread mentions with one `@`. End web links with `ExternalLink`. Skip marks on linked images, anchors and email.
-- Shorten a value before its title. Preserve the current breadcrumb. [MiddleTruncate](../../src/components/ui/MiddleTruncate.tsx) keeps both ends of paths, branches and filenames, locks width during hover and preserves the full value for selection, copy, tooltips and screen readers. Protect technical identifiers and diagnostics from browser translation.
+- Shorten a value before its title. Preserve the current breadcrumb. [MiddleTruncate](../../src/components/ui/MiddleTruncate.tsx) keeps both ends of paths, branches and filenames, locks width during hover and preserves the full value for selection, copy, tooltips and screen readers. Protect technical identifiers and diagnostics from browser translation, and wrap dynamic user-named titles (threads, folders, schedules, profiles) in `<bdi>`.
 
 ## Spacing and layout
 

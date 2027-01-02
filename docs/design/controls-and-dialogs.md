@@ -36,8 +36,8 @@ Promote creation on empty screens. Keep retry secondary. If setup is blocked, na
 
 ## Settings
 
-- Keep introductions and cross-links outside cards. Let the card own insets, separators and hover fill. Give long paths a full row. Keep a single fact inline and a schedule prompt above its facts without a label.
-- Use `HeaderAddButton` for user-created objects. Keep it visible offline and icon-only on phones. Add catalog choices and subsection entries from the card's last row.
+- Keep introductions and cross-links outside cards (`EditorialSplitCard` `asideFooter` for split cards). Let the card own insets, separators and hover fill, and keep trailing `.state` values vertically centered beside chevrons as direct `.row` siblings. Give long paths a full row. Keep a single fact inline and a schedule prompt above its facts without a label.
+- Use `HeaderAddButton` for user-created objects. Keep it visible offline and a peer ghost `xs` icon button on phones. Add catalog choices and subsection entries from the card's last row.
 - Put labels above fields and help below, associated through `aria-describedby`. Only live previews belong beside a label. Side labels save height in the compact location picker.
 - Preserve correction for natural language. Disable correction, completion and spelling for technical values, credentials, secret replies and search. Match the return key to the action. The composer inserts a newline.
 - Switches and pickers apply immediately. Loose fields reveal Discard and Save only when dirty. Object editors keep a footer and guard unsaved edits on Cancel.

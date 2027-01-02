@@ -94,12 +94,268 @@ function rawButtonCount(file: string, code: string) {
   return count;
 }
 
+function findEmptyTurnFooterOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of sources) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    if (!code.includes("TurnFooter")) continue;
+    forEachOpening(parseTsModule(file, code).program, (node) => {
+      if (
+        !isNode(node.name) ||
+        node.name.type !== "JSXIdentifier" ||
+        node.name.name !== "TurnFooter"
+      )
+        return;
+      const textAttr = jsxAttributes(node).get("text");
+      if (
+        isNode(textAttr) &&
+        textAttr.type === "JSXAttribute" &&
+        isNode(textAttr.value) &&
+        textAttr.value.type === "Literal" &&
+        textAttr.value.value === ""
+      ) {
+        offenders.push(file);
+      }
+    });
+  }
+  return offenders;
+}
+
+function findEditorialListProseOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of sources) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    if (!code.includes("EditorialList")) continue;
+    walk(parseTsModule(file, code).program, (node) => {
+      if (node.type !== "JSXElement" || !isNode(node.openingElement)) return;
+      const name = node.openingElement.name;
+      if (!isNode(name) || name.type !== "JSXIdentifier" || name.name !== "EditorialList") return;
+      const children = Array.isArray(node.children) ? node.children : [];
+      for (const child of children) {
+        if (
+          isNode(child) &&
+          child.type === "JSXElement" &&
+          isNode(child.openingElement) &&
+          isNode(child.openingElement.name) &&
+          child.openingElement.name.type === "JSXIdentifier" &&
+          child.openingElement.name.name === "p"
+        ) {
+          offenders.push(file);
+        }
+      }
+    });
+  }
+  return offenders;
+}
+
+function isBooleanTrueAttr(attr: AstNode | undefined): boolean {
+  if (!isNode(attr) || attr.type !== "JSXAttribute") return false;
+  if (attr.value === null) return true;
+  return (
+    isNode(attr.value) &&
+    attr.value.type === "JSXExpressionContainer" &&
+    isNode(attr.value.expression) &&
+    attr.value.expression.type === "Literal" &&
+    attr.value.expression.value === true
+  );
+}
+
+const FILE_LIST_DIFF_COUNTS_SPECS: ReadonlyArray<{
+  file: string;
+  enclosingFn?: string;
+  requireDelCol?: boolean;
+}> = [
+  { file: "src/components/git/FileTree.tsx", requireDelCol: true },
+  { file: "src/components/git/gitNav.tsx", enclosingFn: "FileRow" },
+  { file: "src/components/git/DiffFileList.tsx", requireDelCol: true },
+  { file: "src/components/timeline/TurnDiffStrip.tsx", requireDelCol: true },
+];
+
+function findUnalignedFileListDiffCountsOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const spec of FILE_LIST_DIFF_COUNTS_SPECS) {
+    const code = sources.get(spec.file);
+    if (!code) {
+      offenders.push(`${spec.file} missing`);
+      continue;
+    }
+    const { program } = parseTsModule(spec.file, code);
+    if (spec.requireDelCol) {
+      if (!code.includes("--diff-del-col") || !code.includes("diffRemovalColWidth")) {
+        offenders.push(`${spec.file} missing shared --diff-del-col width`);
+      }
+      if (spec.file === "src/components/git/DiffFileList.tsx") continue;
+    }
+    let alignedFound = false;
+    const inspect = (root: AstNode, strictEveryCall: boolean) => {
+      forEachOpening(root, (node) => {
+        if (
+          !isNode(node.name) ||
+          node.name.type !== "JSXIdentifier" ||
+          node.name.name !== "DiffCounts"
+        )
+          return;
+        const aligned = isBooleanTrueAttr(jsxAttributes(node).get("aligned"));
+        if (aligned) alignedFound = true;
+        else if (strictEveryCall) offenders.push(`${spec.file} unaligned DiffCounts`);
+      });
+    };
+    if (spec.enclosingFn) {
+      let foundFn = false;
+      walk(program, (node) => {
+        if (
+          node.type === "FunctionDeclaration" &&
+          isNode(node.id) &&
+          node.id.name === spec.enclosingFn
+        ) {
+          foundFn = true;
+          inspect(node, true);
+        }
+      });
+      if (!foundFn) offenders.push(`${spec.file} missing ${spec.enclosingFn}`);
+    } else if (spec.file === "src/components/timeline/TurnDiffStrip.tsx") {
+      let foundDisclosure = false;
+      walk(program, (node) => {
+        if (
+          node.type === "JSXElement" &&
+          isNode(node.openingElement) &&
+          isNode(node.openingElement.name) &&
+          node.openingElement.name.type === "JSXIdentifier" &&
+          node.openingElement.name.name === "Disclosure"
+        ) {
+          foundDisclosure = true;
+          inspect(node, true);
+        }
+      });
+      if (!foundDisclosure) offenders.push(`${spec.file} missing Disclosure`);
+    } else {
+      inspect(program, true);
+    }
+    if (!alignedFound) offenders.push(`${spec.file} missing aligned DiffCounts`);
+  }
+  return offenders;
+}
+
+const BIDI_TITLE_SLOTS: Readonly<Record<string, readonly string[]>> = {
+  "src/components/topBar/ThreadTitleMenu.tsx": ["title", "titleOut"],
+  "src/components/sidebar/ThreadListRow.tsx": ["name", "nameOut"],
+  "src/components/sidebar/ThreadListFolder.tsx": ["folderName"],
+  "src/components/sidebar/ThreadListDragOverlay.tsx": ["dragGhostName", "folderName"],
+  "src/components/sidebar/SwitcherResults.tsx": ["title"],
+  "src/components/sidebar/SwitcherHistory.tsx": ["historyTitle"],
+  "src/components/rightSidebar/ActivityRows.tsx": ["navLabel"],
+  "src/components/settings/schedules/SchedulesSettings.tsx": ["rowTitle"],
+  "src/components/settings/ProfileList.tsx": ["name"],
+};
+
+function classRefsInAttr(attr: AstNode | undefined): Set<string> {
+  const refs = new Set<string>();
+  if (!isNode(attr) || attr.type !== "JSXAttribute" || !isNode(attr.value)) return refs;
+  walk(attr.value, (node) => {
+    if (
+      node.type === "MemberExpression" &&
+      !node.computed &&
+      isNode(node.property) &&
+      node.property.type === "Identifier" &&
+      typeof node.property.name === "string"
+    ) {
+      refs.add(node.property.name);
+    }
+  });
+  return refs;
+}
+
+function elementIsIsolated(el: AstNode): boolean {
+  const open = el.openingElement;
+  if (
+    isNode(open) &&
+    isNode(open.name) &&
+    open.name.type === "JSXIdentifier" &&
+    open.name.name === "bdi"
+  ) {
+    return true;
+  }
+  const children = Array.isArray(el.children) ? el.children : [];
+  let hasBdiChild = false;
+  for (const child of children) {
+    if (!isNode(child)) continue;
+    if (child.type === "JSXText" && typeof child.value === "string" && child.value.trim() === "")
+      continue;
+    if (
+      child.type === "JSXElement" &&
+      isNode(child.openingElement) &&
+      isNode(child.openingElement.name) &&
+      child.openingElement.name.type === "JSXIdentifier" &&
+      child.openingElement.name.name === "bdi"
+    ) {
+      hasBdiChild = true;
+      continue;
+    }
+    return false;
+  }
+  return hasBdiChild;
+}
+
+function findUnisolatedTitleOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, slots] of Object.entries(BIDI_TITLE_SLOTS)) {
+    const code = sources.get(file);
+    if (!code) {
+      offenders.push(`${file} missing`);
+      continue;
+    }
+    const seen = new Set<string>();
+    walk(parseTsModule(file, code).program, (node) => {
+      if (node.type !== "JSXElement" || !isNode(node.openingElement)) return;
+      const refs = classRefsInAttr(jsxAttributes(node.openingElement).get("class"));
+      const matched = slots.filter((slot) => refs.has(slot));
+      if (matched.length === 0) return;
+      for (const slot of matched) seen.add(slot);
+      if (!elementIsIsolated(node)) {
+        offenders.push(`${file} unisolated .${matched.join("/.")}`);
+      }
+    });
+    for (const slot of slots) {
+      if (!seen.has(slot)) offenders.push(`${file} missing .${slot}`);
+    }
+  }
+  return offenders;
+}
+
 describe("design system ratchets", () => {
   const srcFiles = filesUnder("src");
   const shippedSrc = srcFiles.filter(isShipped);
   const tsxFiles = srcFiles.filter((file) => file.endsWith(".tsx") && !isTest(file));
   const sources = readSources([...new Set([...shippedSrc, ...tsxFiles])]);
   const tsxSources = new Map(tsxFiles.map((file) => [file, sources.get(file)!]));
+
+  it("keeps empty-text TurnFooters out of wake cards", () => {
+    expect(
+      findEmptyTurnFooterOffenders(tsxSources),
+      'Pass timestamp directly to MessageCard instead of rendering an orphan <TurnFooter text="" />',
+    ).toEqual([]);
+  });
+
+  it("keeps prose notes outside EditorialList cards", () => {
+    expect(
+      findEditorialListProseOffenders(tsxSources),
+      "Render notes outside EditorialList via EditorialSplitCard asideFooter instead of <p> inside .groupCard",
+    ).toEqual([]);
+  });
+
+  it("aligns DiffCounts columns in multi-row file lists", () => {
+    expect(
+      findUnalignedFileListDiffCountsOffenders(tsxSources),
+      "Pass aligned to <DiffCounts> in multi-row file lists so additions and deletions keep separate tabular tracks",
+    ).toEqual([]);
+  });
+
+  it("isolates dynamic user titles with <bdi>", () => {
+    expect(
+      findUnisolatedTitleOffenders(tsxSources),
+      "Wrap dynamic thread, folder, schedule, and profile titles in <bdi> so mixed RTL/CJK strings cannot reorder adjacent chrome",
+    ).toEqual([]);
+  });
 
   it("scans a non-empty set of src TSX files", () => {
     expect(tsxFiles.length).toBeGreaterThan(0);
@@ -354,6 +610,108 @@ describe("design system ratchets", () => {
         ]),
       ),
     ).toEqual(["src/components/f/bad.tsx"]);
+  });
+
+  it("catches empty TurnFooters, prose inside EditorialList, unaligned file DiffCounts, and unisolated titles", () => {
+    expect(
+      findEmptyTurnFooterOffenders(
+        new Map([
+          ["src/components/a/Bad.tsx", 'export const A = () => <TurnFooter text="" />;'],
+          ["src/components/a/Ok.tsx", "export const B = () => <TurnFooter text={body()} />;"],
+        ]),
+      ),
+    ).toEqual(["src/components/a/Bad.tsx"]);
+
+    expect(
+      findEditorialListProseOffenders(
+        new Map([
+          [
+            "src/components/a/Bad.tsx",
+            "export const A = () => <EditorialList><p>Note</p></EditorialList>;",
+          ],
+          [
+            "src/components/a/Ok.tsx",
+            "export const B = () => <EditorialList><a href='/'>Go</a></EditorialList>;",
+          ],
+        ]),
+      ),
+    ).toEqual(["src/components/a/Bad.tsx"]);
+
+    expect(
+      findUnalignedFileListDiffCountsOffenders(
+        new Map([
+          [
+            "src/components/git/FileTree.tsx",
+            "export const A = () => <DiffCounts added={1} removed={0} hideZero aligned={false} />;",
+          ],
+          [
+            "src/components/git/gitNav.tsx",
+            "export function FileRow() { return <DiffCounts added={1} removed={0} hideZero />; } export function FileTitle() { return <DiffCounts added={1} removed={0} hideZero />; }",
+          ],
+          [
+            "src/components/git/DiffFileList.tsx",
+            'export const L = () => <div style={{ "--diff-del-col": diffRemovalColWidth([]) }} />;',
+          ],
+          [
+            "src/components/timeline/TurnDiffStrip.tsx",
+            'export const B = () => <><DiffCounts added={1} removed={0} /><Disclosure><div style={{ "--diff-del-col": diffRemovalColWidth([]) }}><DiffCounts added={1} removed={0} hideZero aligned /></div></Disclosure></>;',
+          ],
+        ]),
+      ),
+    ).toEqual([
+      "src/components/git/FileTree.tsx missing shared --diff-del-col width",
+      "src/components/git/FileTree.tsx unaligned DiffCounts",
+      "src/components/git/FileTree.tsx missing aligned DiffCounts",
+      "src/components/git/gitNav.tsx unaligned DiffCounts",
+      "src/components/git/gitNav.tsx missing aligned DiffCounts",
+    ]);
+
+    expect(
+      findUnisolatedTitleOffenders(
+        new Map([
+          [
+            "src/components/topBar/ThreadTitleMenu.tsx",
+            "export const A = () => <><bdi class={styles.title}>{t()}</bdi><span class={styles.titleOut}>{prev()}</span></>;",
+          ],
+          [
+            "src/components/sidebar/ThreadListRow.tsx",
+            "export const B = () => <><span class={styles.name}>{n()}</span><bdi class={styles.nameOut}>{prev()}</bdi></>;",
+          ],
+          [
+            "src/components/sidebar/ThreadListFolder.tsx",
+            "export const C = () => <bdi class={styles.folderName}>{name}</bdi>;",
+          ],
+          [
+            "src/components/sidebar/ThreadListDragOverlay.tsx",
+            "export const D = () => <><span class={styles.dragGhostName}><bdi>{a}</bdi></span><span class={styles.folderName}><bdi>{b}</bdi></span></>;",
+          ],
+          [
+            "src/components/sidebar/SwitcherResults.tsx",
+            "export const E = () => <bdi class={styles.title}>{title}</bdi>;",
+          ],
+          [
+            "src/components/sidebar/SwitcherHistory.tsx",
+            "export const F = () => <span class={styles.historyTitle}><bdi>{title}</bdi></span>;",
+          ],
+          [
+            "src/components/rightSidebar/ActivityRows.tsx",
+            "export const G = () => <bdi class={styles.navLabel}>{label}</bdi>;",
+          ],
+          [
+            "src/components/settings/schedules/SchedulesSettings.tsx",
+            "export const H = () => <span class={styles.rowTitle}><bdi>{title}</bdi></span>;",
+          ],
+          [
+            "src/components/settings/ProfileList.tsx",
+            "export const I = () => <><span class={styles.name}><bdi>{p().name}</bdi></span><span class={styles.name}>{ghost().name}</span></>;",
+          ],
+        ]),
+      ),
+    ).toEqual([
+      "src/components/topBar/ThreadTitleMenu.tsx unisolated .titleOut",
+      "src/components/sidebar/ThreadListRow.tsx unisolated .name",
+      "src/components/settings/ProfileList.tsx unisolated .name",
+    ]);
   });
 
   it("catches misaligned loaders and accepts centered wrappers", () => {
