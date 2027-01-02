@@ -317,7 +317,7 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
 
   rowsAfter(
     scope: TimelineScope,
-    options: { afterSeq?: number; limit: number },
+    options: { afterSeq?: number; limit: number; itemTypes?: readonly AgentTimelineItem["type"][] },
   ): ProjectedTimelineRow[] {
     return this.requireState(scope).projection.rowsAfter(options);
   }

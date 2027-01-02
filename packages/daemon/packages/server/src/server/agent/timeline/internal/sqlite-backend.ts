@@ -174,6 +174,10 @@ interface RowRecord {
   row: string;
 }
 
+interface RowWithTextRecord extends RowRecord {
+  text_json: string | null;
+}
+
 /** The columns turn and message boundaries are decided on, without the row's payload. */
 interface RowShape {
   seq_start: number;
@@ -198,19 +202,31 @@ const SCOPE_COLUMNS =
   "provider_switch, active_segment_start_seq, descriptor, child_retired";
 const SHAPE_COLUMNS = "seq_start, turn_id, turn_trigger, item_type";
 const ACTIVE = "scope_id = ? AND retired_by IS NULL";
+const ACTIVE_R = "r.scope_id = ? AND r.retired_by IS NULL";
+const ROW_WITH_TEXT_COLUMNS =
+  "r.seq_start, r.item_type, r.row, " +
+  "CASE WHEN r.item_type IN ('assistant_message', 'reasoning') " +
+  "THEN (SELECT group_concat(t.text_json, ',' ORDER BY t.seq) FROM timeline_text t " +
+  "WHERE t.scope_id = r.scope_id AND t.seq_start = r.seq_start) ELSE NULL END AS text_json";
 
 export const ROWS_BEFORE_UNBOUNDED_SQL =
-  `SELECT seq_start, item_type, row FROM timeline_rows WHERE ${ACTIVE} ` +
-  "ORDER BY seq_start DESC LIMIT ?";
+  `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE ${ACTIVE_R} ` +
+  "ORDER BY r.seq_start DESC LIMIT ?";
 export const ROWS_BEFORE_SQL =
-  `SELECT seq_start, item_type, row FROM timeline_rows WHERE ${ACTIVE} ` +
-  "AND seq_start < ? ORDER BY seq_start DESC LIMIT ?";
+  `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE ${ACTIVE_R} ` +
+  "AND r.seq_start < ? ORDER BY r.seq_start DESC LIMIT ?";
 export const ROWS_AFTER_UNBOUNDED_SQL =
-  `SELECT seq_start, item_type, row FROM timeline_rows WHERE ${ACTIVE} ` +
-  "ORDER BY seq_start ASC LIMIT ?";
+  `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE ${ACTIVE_R} ` +
+  "ORDER BY r.seq_start ASC LIMIT ?";
 export const ROWS_AFTER_SQL =
-  `SELECT seq_start, item_type, row FROM timeline_rows WHERE ${ACTIVE} ` +
-  "AND seq_start > ? ORDER BY seq_start ASC LIMIT ?";
+  `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE ${ACTIVE_R} ` +
+  "AND r.seq_start > ? ORDER BY r.seq_start ASC LIMIT ?";
+const ROWS_AFTER_TYPED_UNBOUNDED_SQL =
+  `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE ${ACTIVE_R} ` +
+  "AND r.item_type IN (SELECT value FROM json_each(?)) ORDER BY r.seq_start ASC LIMIT ?";
+const ROWS_AFTER_TYPED_SQL =
+  `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE ${ACTIVE_R} ` +
+  "AND r.item_type IN (SELECT value FROM json_each(?)) AND r.seq_start > ? ORDER BY r.seq_start ASC LIMIT ?";
 
 const TRUNCATED_TEXT_MARKER_SEQ = Number.MAX_SAFE_INTEGER;
 
@@ -634,25 +650,40 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
       if (limit === 0) return [];
       const records =
         options.beforeSeq === undefined
-          ? sql.all<RowRecord>(ROWS_BEFORE_UNBOUNDED_SQL, id, limit)
-          : sql.all<RowRecord>(ROWS_BEFORE_SQL, id, options.beforeSeq, limit);
-      return records.map((record) => withText(sql, id, parseRow(record)));
+          ? sql.all<RowWithTextRecord>(ROWS_BEFORE_UNBOUNDED_SQL, id, limit)
+          : sql.all<RowWithTextRecord>(ROWS_BEFORE_SQL, id, options.beforeSeq, limit);
+      return records.map(parseRowWithText);
     });
   }
 
   rowsAfter(
     scope: TimelineScope,
-    options: { afterSeq?: number; limit: number },
+    options: { afterSeq?: number; limit: number; itemTypes?: readonly AgentTimelineItem["type"][] },
   ): ProjectedTimelineRow[] {
     return this.database.read((sql) => {
       const { id } = requireScope(sql, scope);
       const limit = Math.max(0, Math.floor(options.limit));
       if (limit === 0) return [];
+      if (options.itemTypes) {
+        if (options.itemTypes.length === 0) return [];
+        const typesJson = JSON.stringify(options.itemTypes);
+        const records =
+          options.afterSeq === undefined
+            ? sql.all<RowWithTextRecord>(ROWS_AFTER_TYPED_UNBOUNDED_SQL, id, typesJson, limit)
+            : sql.all<RowWithTextRecord>(
+                ROWS_AFTER_TYPED_SQL,
+                id,
+                typesJson,
+                options.afterSeq,
+                limit,
+              );
+        return records.map(parseRowWithText);
+      }
       const records =
         options.afterSeq === undefined
-          ? sql.all<RowRecord>(ROWS_AFTER_UNBOUNDED_SQL, id, limit)
-          : sql.all<RowRecord>(ROWS_AFTER_SQL, id, options.afterSeq, limit);
-      return records.map((record) => withText(sql, id, parseRow(record)));
+          ? sql.all<RowWithTextRecord>(ROWS_AFTER_UNBOUNDED_SQL, id, limit)
+          : sql.all<RowWithTextRecord>(ROWS_AFTER_SQL, id, options.afterSeq, limit);
+      return records.map(parseRowWithText);
     });
   }
 
@@ -700,12 +731,12 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
     return this.database.read((sql) => {
       const { id } = requireScope(sql, scope);
       return sql
-        .all<RowRecord>(
-          "SELECT seq_start, item_type, row FROM timeline_rows " +
-            "WHERE scope_id = ? AND retired_by IS NOT NULL ORDER BY retired_by, seq_start",
+        .all<RowWithTextRecord>(
+          `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r ` +
+            "WHERE r.scope_id = ? AND r.retired_by IS NOT NULL ORDER BY r.retired_by, r.seq_start",
           id,
         )
-        .map((record) => withText(sql, id, parseRow(record)));
+        .map(parseRowWithText);
     });
   }
 }
@@ -1173,30 +1204,38 @@ function withText(sql: ReadSql, scopeId: number, row: ProjectedTimelineRow): Pro
   return { ...row, item: { ...row.item, text } };
 }
 
+function parseRowWithText(record: RowWithTextRecord): ProjectedTimelineRow {
+  const row = parseRow(record);
+  if (row.item.type !== "assistant_message" && row.item.type !== "reasoning") return row;
+  const text = record.text_json
+    ? (JSON.parse(`[${record.text_json}]`) as string[]).join("")
+    : "";
+  return { ...row, item: { ...row.item, text } };
+}
+
 function readRow(sql: ReadSql, scopeId: number, seqStart: number): ProjectedTimelineRow {
-  const record = sql.get<RowRecord>(
-    "SELECT seq_start, item_type, row FROM timeline_rows WHERE scope_id = ? AND seq_start = ?",
+  const record = sql.get<RowWithTextRecord>(
+    `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE r.scope_id = ? AND r.seq_start = ?`,
     scopeId,
     seqStart,
   )!;
-  return withText(sql, scopeId, parseRow(record));
+  return parseRowWithText(record);
 }
 
-/** Active rows anchored in `[fromSeq, beforeSeq)`, in display order. */
 function readActiveRows(
   sql: ReadSql,
   scopeId: number,
   range: { fromSeq?: number; beforeSeq?: number },
 ): ProjectedTimelineRow[] {
   return sql
-    .all<RowRecord>(
-      `SELECT seq_start, item_type, row FROM timeline_rows WHERE ${ACTIVE} ` +
-        "AND seq_start >= ? AND seq_start < ? ORDER BY seq_start",
+    .all<RowWithTextRecord>(
+      `SELECT ${ROW_WITH_TEXT_COLUMNS} FROM timeline_rows r WHERE ${ACTIVE_R} ` +
+        "AND r.seq_start >= ? AND r.seq_start < ? ORDER BY r.seq_start",
       scopeId,
       range.fromSeq ?? Number.MIN_SAFE_INTEGER,
       range.beforeSeq ?? Number.MAX_SAFE_INTEGER,
     )
-    .map((record) => withText(sql, scopeId, parseRow(record)));
+    .map(parseRowWithText);
 }
 
 /** The last active row when it is a streamed text row, without its text. */

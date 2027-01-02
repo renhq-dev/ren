@@ -577,6 +577,7 @@ export class AgentTimeline {
         afterSeq: options.cursor,
         batchSize: options.batchSize,
         expected: head,
+        itemTypes: ["user_message", "assistant_message"],
       })) {
         const match = matchTimelineSearchRow(entry, pattern);
         if (match) {
@@ -899,12 +900,14 @@ export class AgentTimeline {
       afterSeq?: number;
       batchSize?: number;
       expected?: Pick<TimelineHead, "epoch" | "retirementCount">;
+      itemTypes?: readonly AgentTimelineItem["type"][];
     } = {},
   ): AsyncGenerator<ProjectedTimelineRow, void, undefined> {
     return this.walk(scope, "forward", {
       cursorSeq: options.afterSeq,
       batchSize: options.batchSize,
       expected: options.expected,
+      itemTypes: options.itemTypes,
     });
   }
 
@@ -915,6 +918,7 @@ export class AgentTimeline {
       cursorSeq?: number;
       batchSize?: number;
       expected?: Pick<TimelineHead, "epoch" | "retirementCount">;
+      itemTypes?: readonly AgentTimelineItem["type"][];
     } = {},
   ): AsyncGenerator<ProjectedTimelineRow, void, undefined> {
     const batchSize = normalizeWalkBatchSize(options.batchSize);
@@ -933,7 +937,11 @@ export class AgentTimeline {
         const backend = this.backendFor(scope);
         return direction === "backward"
           ? await backend.rowsBefore(scope, { beforeSeq: cursorSeq, limit: batchSize })
-          : await backend.rowsAfter(scope, { afterSeq: cursorSeq, limit: batchSize });
+          : await backend.rowsAfter(scope, {
+              afterSeq: cursorSeq,
+              limit: batchSize,
+              ...(options.itemTypes !== undefined ? { itemTypes: options.itemTypes } : {}),
+            });
       });
       if (batch.length === 0) return;
       for (const row of batch) {

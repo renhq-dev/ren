@@ -253,7 +253,7 @@ export class DeferredTimelineBackend implements AgentTimelineBackend {
   }
   rowsAfter(
     scope: TimelineScope,
-    options: { afterSeq?: number; limit: number },
+    options: { afterSeq?: number; limit: number; itemTypes?: readonly AgentTimelineItem["type"][] },
   ): Promise<ProjectedTimelineRow[]> {
     return this.defer(() => this.inner.rowsAfter(scope, options));
   }

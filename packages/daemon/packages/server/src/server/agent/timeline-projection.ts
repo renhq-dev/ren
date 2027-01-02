@@ -579,7 +579,11 @@ export class TimelineProjection {
    * Active projected rows anchored strictly after `afterSeq` (or from the oldest row when omitted),
    * oldest first, without copying the full history.
    */
-  rowsAfter(options: { afterSeq?: number; limit: number }): ProjectedTimelineRow[] {
+  rowsAfter(options: {
+    afterSeq?: number;
+    limit: number;
+    itemTypes?: readonly AgentTimelineItem["type"][];
+  }): ProjectedTimelineRow[] {
     return sliceProjectedRowsAfter(this.rows, options);
   }
 
@@ -867,15 +871,26 @@ export function sliceProjectedRowsBefore(
  */
 export function sliceProjectedRowsAfter(
   rows: readonly ProjectedTimelineRow[],
-  options: { afterSeq?: number; limit: number },
+  options: { afterSeq?: number; limit: number; itemTypes?: readonly AgentTimelineItem["type"][] },
 ): ProjectedTimelineRow[] {
   const limit = Math.max(0, Math.floor(options.limit));
   if (limit === 0 || rows.length === 0) return [];
+  if (options.itemTypes && options.itemTypes.length === 0) return [];
   const start = options.afterSeq === undefined ? 0 : firstRowAnchoredAfter(rows, options.afterSeq);
-  const end = Math.min(rows.length, start + limit);
   const result: ProjectedTimelineRow[] = [];
-  for (let index = start; index < end; index += 1) {
-    result.push({ ...rows[index] });
+  if (!options.itemTypes) {
+    const end = Math.min(rows.length, start + limit);
+    for (let index = start; index < end; index += 1) {
+      result.push({ ...rows[index] });
+    }
+    return result;
+  }
+  const allowed = new Set(options.itemTypes);
+  for (let index = start; index < rows.length && result.length < limit; index += 1) {
+    const row = rows[index];
+    if (allowed.has(row.item.type)) {
+      result.push({ ...row });
+    }
   }
   return result;
 }

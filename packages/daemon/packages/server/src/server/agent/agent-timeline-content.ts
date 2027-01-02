@@ -349,16 +349,51 @@ function fitValue(value: unknown, budget: number, depth: number): unknown {
   return value;
 }
 
-/** Returns the item itself when it fits its serialized JSON UTF-8 byte budget; otherwise a copy
- * bounded strictly within that budget. */
+function upperBoundJsonBytesUpTo(value: unknown, limit: number, depth: number): number {
+  if (limit < 0 || depth > MAX_DEPTH) return limit + 1;
+  if (value === null || value === undefined) return 4;
+  if (typeof value === "string") return 2 + value.length * 6;
+  if (typeof value === "boolean") return value ? 4 : 5;
+  if (typeof value === "number") return 25;
+  if (typeof value !== "object") return 4;
+  if (Array.isArray(value)) {
+    let bytes = 2;
+    if (bytes > limit) return limit + 1;
+    for (let i = 0; i < value.length; i += 1) {
+      if (i > 0) bytes += 1;
+      if (bytes > limit) return limit + 1;
+      bytes += upperBoundJsonBytesUpTo(value[i], limit - bytes, depth + 1);
+      if (bytes > limit) return limit + 1;
+    }
+    return bytes;
+  }
+  const record = value as Record<string, unknown>;
+  let bytes = 2;
+  if (bytes > limit) return limit + 1;
+  let count = 0;
+  for (const key in record) {
+    if (!Object.hasOwn(record, key)) continue;
+    const child = record[key];
+    if (isOmittedObjectValue(child)) continue;
+    if (count > 0) bytes += 1;
+    bytes += 3 + key.length * 6;
+    if (bytes > limit) return limit + 1;
+    bytes += upperBoundJsonBytesUpTo(child, limit - bytes, depth + 1);
+    if (bytes > limit) return limit + 1;
+    count += 1;
+  }
+  return bytes;
+}
+
 export function limitAgentTimelineItemContent(item: AgentTimelineItem): AgentTimelineItem {
   const budget = item.type === "tool_call" ? TOOL_CALL_BUDGET : ITEM_BUDGET;
+  if (upperBoundJsonBytesUpTo(item, budget, 0) <= budget) return item;
   if (measureJsonBytesUpTo(item, budget, 0) <= budget) return item;
   return fitValue(item, budget, 0) as AgentTimelineItem;
 }
 
-/** Bounds standalone timeline text (such as `providerPromptText`) to the non-tool item byte budget. */
 export function limitAgentTimelineText(text: string): string {
+  if (2 + text.length * 6 <= ITEM_BUDGET) return text;
   return cutStringToBytes(text, ITEM_BUDGET);
 }
 

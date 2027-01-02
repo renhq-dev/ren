@@ -38,18 +38,101 @@ function searchableBlocks(text: string): string[] {
     .filter(Boolean);
 }
 
+interface AsciiPrefilter {
+  codes: Uint8Array;
+  uniqueChars: Array<{ lower: string; upper: string | null; extra: string | null }>;
+}
+
+const ENGLISH_LETTER_RANK = "zqxjkvbpygfwmucdrhsnioate";
+const asciiPrefilters = new WeakMap<RegExp, AsciiPrefilter>();
+
+function charRarity(code: number): number {
+  if (code < 97 || code > 122) return -1;
+  return ENGLISH_LETTER_RANK.indexOf(String.fromCharCode(code));
+}
+
+function buildAsciiPrefilter(query: string): AsciiPrefilter | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  const codes: number[] = [];
+  const uniqueCodeSet = new Set<number>();
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const code = trimmed.charCodeAt(i);
+    if (code > 0x7e) return null;
+    if (code <= 0x20) continue;
+    const lowered = code >= 65 && code <= 90 ? code + 32 : code;
+    codes.push(lowered);
+    uniqueCodeSet.add(lowered);
+  }
+  if (codes.length === 0) return null;
+  const uniqueChars = [...uniqueCodeSet]
+    .sort((a, b) => charRarity(a) - charRarity(b))
+    .map((code) => {
+      const lower = String.fromCharCode(code);
+      const upper = code >= 97 && code <= 122 ? String.fromCharCode(code - 32) : null;
+      const extra = code === 115 ? "\u017f" : code === 107 ? "\u212a" : null;
+      return { lower, upper, extra };
+    });
+  return { codes: Uint8Array.from(codes), uniqueChars };
+}
+
+function hasHtmlEntityPrefix(raw: string): boolean {
+  let pos = raw.indexOf("&");
+  while (pos !== -1) {
+    const next = raw.charCodeAt(pos + 1);
+    if (next === 35 || ((next | 32) >= 97 && (next | 32) <= 122)) return true;
+    pos = raw.indexOf("&", pos + 1);
+  }
+  return false;
+}
+
+function couldMatchMarkdown(raw: string, prefilter: AsciiPrefilter): boolean {
+  for (let i = 0; i < prefilter.uniqueChars.length; i += 1) {
+    const check = prefilter.uniqueChars[i]!;
+    if (
+      raw.indexOf(check.lower) === -1 &&
+      (check.upper === null || raw.indexOf(check.upper) === -1) &&
+      (check.extra === null || raw.indexOf(check.extra) === -1)
+    ) {
+      return hasHtmlEntityPrefix(raw);
+    }
+  }
+  if (hasHtmlEntityPrefix(raw)) return true;
+  const codes = prefilter.codes;
+  const qLen = codes.length;
+  const len = raw.length;
+  let q = 0;
+  let target = codes[0]!;
+  let isLetter = target >= 97 && target <= 122;
+  for (let i = 0; i < len; i += 1) {
+    const c = raw.charCodeAt(i);
+    if (c === 0x017f || c === 0x212a) return true;
+    if (isLetter ? (c | 32) === target : c === target) {
+      q += 1;
+      if (q === qLen) return true;
+      target = codes[q]!;
+      isLetter = target >= 97 && target <= 122;
+    }
+  }
+  return false;
+}
+
 export function createTimelineSearchPattern(query: string): RegExp {
   const source = query
     .trim()
     .split(/\s+/)
     .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("\\s+");
-  return new RegExp(source, "giu");
+  const pattern = new RegExp(source, "giu");
+  const prefilter = buildAsciiPrefilter(query);
+  if (prefilter) asciiPrefilters.set(pattern, prefilter);
+  return pattern;
 }
 
 function countMatches(text: string, pattern: RegExp): number {
   let count = 0;
-  for (const _ of text.matchAll(pattern)) count += 1;
+  pattern.lastIndex = 0;
+  while (pattern.exec(text) !== null) count += 1;
   return count;
 }
 
@@ -59,7 +142,11 @@ export function matchTimelineSearchRow(
 ): TimelineSearchLocation | null {
   const item = entry.item;
   if (item.type !== "user_message" && item.type !== "assistant_message") return null;
-  const raw = item.text.replace(/\r/g, "");
+  const raw = item.text.includes("\r") ? item.text.replace(/\r/g, "") : item.text;
+  if (item.type === "assistant_message") {
+    const prefilter = asciiPrefilters.get(pattern);
+    if (prefilter && !couldMatchMarkdown(raw, prefilter)) return null;
+  }
   const blocks = item.type === "assistant_message" ? searchableBlocks(raw) : [raw];
   const count = blocks.reduce((sum, block) => sum + countMatches(block, pattern), 0);
   if (!count) return null;

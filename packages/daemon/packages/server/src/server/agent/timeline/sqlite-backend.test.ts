@@ -1264,7 +1264,7 @@ describe("timeline write byte bounds", () => {
           if (typeof anchor === "number") hydratedRows.add(anchor);
           else unrecognizedQueries.push(query);
         }
-        if (Object.hasOwn(row, "text_json")) {
+        if (Object.hasOwn(row, "text_json") && (row as { text_json?: unknown }).text_json !== null) {
           const recordAnchor = (row as { seq_start?: unknown }).seq_start;
           let anchor: number | undefined;
           if (typeof recordAnchor === "number") {
