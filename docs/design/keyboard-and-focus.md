@@ -1,39 +1,32 @@
-# Keyboard and Focus
+# Keyboard and focus
 
-See [controls](controls-and-dialogs.md) for confirmation and tooltip behavior. Exercise `/?design&specimen=focus-rings` and `/?design&specimen=live-announcements`.
+Exercise `/?design&specimen=focus-rings` and `/?design&specimen=live-announcements`.
 
 ## Focus ownership
 
-- **Single physical actuation and held-Enter safety:** one physical `Enter` must never trigger two decisions across request replacements, row removals, armed confirmations, form submissions, or terminal focus returns. Latch held keys until `keyup` with `ignoreHeldKey` and `blockRepeatedEnter` rather than time-based click debounces, and move focus to a neutral heading or group with `tabIndex={-1}` when a replacement prompt takes over.
-- **Focus continuity and ownership:** track focus ownership across async pending, failure, row removal, and drill-back transitions (`focusHandoff.ts`, `createListFocusPreserve`, `createRailReturn`). Never let a native `disabled` toggle drop focus onto `document.body`: use `aria-disabled="true"` with an action guard (`BaseButton`) or restore focus to an owned neighbor or container, and remember `ArmedButton` clears `data-tooltip` while armed. Never steal focus if the user has already moved focus elsewhere.
+One physical Enter must never trigger two decisions. A repeat can land on a replacement prompt, the next row, a newly armed action or a terminal after focus returns. Latch with `ignoreHeldKey` or `blockRepeatedEnter` until keyup. A debounce can expire mid-press. Focus a neutral heading or group when replacing a prompt.
+
+Track ownership through pending work, failures, removal and drill-back. A native disabled toggle can drop focus onto the body. Keep blocked controls focusable with a guarded `aria-disabled` or hand focus to an owned neighbor via `createListFocusPreserve` or `createRailReturn`. Never reclaim focus once the user has moved elsewhere.
 
 ## Widget choice
 
-- Native `<textarea>` keeps its implicit textbox role — never add `role="combobox"`; announce suggestions politely instead.
-- Search landmarks use the native `<search>` element with an `aria-label` and no redundant `role="search"` (`TimelineSearchBar`), baseline under the Chrome/Edge 121+, Firefox 128+, and Safari 17+ browser floor.
-- Simple choice lists use `role="listbox"` wrapping only `option` and `group` descendants (never direct `role="alert"`, `ErrorBanner`, search chrome, or empty-state wrappers directly on `<Popover role="listbox">`).
-- Action menus use `role="menu"` with an explicit non-empty `aria-label` or `aria-labelledby`, single roving `tabIndex` via `attachRovingTabIndex`, and nearest-edge scroll reveal (`reveal: true`). Attach `attachRovingTabIndex` reactively when a container's role can change dynamically rather than inside a one-shot JSX `ref`.
-- Multi-part popovers containing tabs, search fields, or status chrome use `role="dialog"` with `aria-haspopup="dialog"` on the trigger.
-- Menus and context menus opened from inside a modal use `portal="dialog"` so focus trapping and Escape layering stay inside the active dialog.
-- Hierarchical file trees (`FileTree`) own each expanded branch `role="group"` from its folder `treeitem` via `aria-owns`.
+Use a listbox for simple choices, a menu for actions and a dialog for a popover mixing search, tabs or status with choices. Reflect that choice on the trigger. Enable nearest-edge reveal for roving focus. Portal menus opened inside a modal into that dialog so Tab and Escape stay in its scope. In a file tree the folder owns its expanded branch.
 
 ## Modality and announcements
 
-- Keep keyboard intent separate from pointer coarseness. A hardware keyboard on iPad needs instant overlays, focus entry and return. Touch shouldn't summon a software keyboard unnecessarily. Reset intent on pointer interaction and submit settlement.
-- Guard handlers and intent trackers with `isImeKeyEvent` or `isImeComposing`. WebKit can report key code 229 during composition. Consume Escape one layer at a time. Dismiss a tooltip before an armed confirmation, then the active popover. Give the top dialog's drill-in a chance to step back before closing it.
-- Use the pre-mounted polite region via `announcePolite`, copy feedback or `useArmAnnouncement`. Keep status and busy messages out of hidden subtrees. Never rely on a tooltip alone for critical information.
+- An iPad hardware keyboard needs instant transitions and reliable focus return even with a coarse pointer. Touch shouldn't summon the software keyboard unnecessarily. Reset intent on pointer input and submit settlement.
+- Match logical keys for Mod and physical codes for Option. Guard both shortcuts and intent tracking during IME composition. WebKit can report key code 229.
+- Let Escape dismiss one layer per press, starting with the tooltip, then armed confirmation, then popover. Give a dialog's drill-in a chance to step back before closing.
+- Announce suggestions and results through the mounted polite region. Keep critical information available without a tooltip.
 
 ## Focus rings
 
-Show focus instantly on `:focus-visible` or the containing composite. Preserve `--ring` contrast and a system Highlight fallback under forced colors.
+Show focus immediately. Use a 2px ring with 2px clearance in open space. Inset where a neighbor or clipped edge would collide. Keep tab indicators clear and preserve a system Highlight fallback in forced colors.
 
-- Give controls a 2px ring with 2px clearance in open space. Inset it where edges would collide or clip. Paint a single ring on a rounded wrapper when needed. Keep tab indicators clear and use a finer 1.5px ring for inline prose links.
-- Text fields and search shells get one concentric inner stroke without layout shift. The floating composer keeps its quiet focused border and bevel so the glass rim survives.
-- Frame a full-bleed `.focusPane` with a stationary `.focusFrame` above edge fades and inside rounded corners. Frame only the visible timeline between top bar and composer. Keep breathing room around bounded `.focusRegion` scrollers.
+Keep the floating composer's bevel visible during focus. Frame full-bleed reading panes above fades, inside rounded corners. On the timeline frame only the visible band between top bar and composer.
 
 ## Reading and non-drag alternatives
 
-- Scrollable reading and warning containers expose named keyboard-focusable regions (`focusFrame`/`focusPane`, `focusRegion`, or `attachScrollFade` `focusLabel`).
-- Floating chrome (`jumpBtn`, `FloatingNotice`, `TimelineSearchBar`) is accounted for in `--timeline-scroll-pad-top`, `--timeline-scroll-pad-bottom`, and `searchViewport()` so focused elements and search matches never scroll underneath overlays (WCAG 2.4.11).
-- Widgets that capture `Tab` or `Escape` (such as live terminals) visibly disclose their exit chord (`Ctrl+Shift+Esc` or `F6`) while focused on fine pointers or whenever entered or used from a keyboard, including coarse-pointer devices with hardware keyboards (WCAG 2.1.2).
-- Every drag gesture (list reorder, sidebar resize, sheet/notice dismiss, media viewer pan/zoom) pairs with both a keyboard path and a single-pointer alternative (WCAG 2.5.7).
+- Give reading and warning scrollers a named focusable region. Account for floating notices, search and jump controls in scroll padding and `searchViewport()` so matches and focus land fully in view.
+- While a terminal owns Tab or Escape, show the exit chord (`Ctrl+Shift+Esc` or `F6`) on fine pointers and whenever the keyboard is used.
+- Pair drag gestures with both a keyboard path and a single-pointer alternative, including reorder, resize, dismissal and media pan or zoom.

@@ -1,26 +1,20 @@
 # Releasing and Maintaining ren
 
-See [setup](SETUP.md), [shipping permissions](../AGENTS.md#shipping) and the [native ACL](../src-tauri/AGENTS.md#security). Only run `deploy:ios` when asked. Tags require approval.
+See [setup](SETUP.md), [shipping permissions](../AGENTS.md#shipping) and the [native ACL](../src-tauri/AGENTS.md#security).
 
 ## Native App Development
 
-```sh
-pnpm run tauri:dev    # macOS app against Vite dev server (:5174)
-pnpm run deploy:app   # unsigned ren.app -> /Applications (override with REN_APP_DEST)
-pnpm run deploy:ios   # signed IPA built on this Mac -> TestFlight
-```
+Start the [main checkout dev server](../AGENTS.md#live-services-and-host-isolation) before `pnpm run tauri:dev`. To install a Mac build use `pnpm run deploy:app`. Override `/Applications/ren.app` with `REN_APP_DEST` ending in `.app`. Updater signatures require `TAURI_SIGNING_PRIVATE_KEY`.
 
-Start `pnpm run dev` before `tauri:dev`. `deploy:app` builds without updater signatures unless `TAURI_SIGNING_PRIVATE_KEY` is set.
-
-For iOS, `src-tauri/gen/apple` holds the Xcode project (`dev.renhq.ren` and Apple Developer Team ID live in `src-tauri/tauri.conf.json` and `src-tauri/gen/apple/project.yml`). Forks signing under their own Apple account replace Team ID `93G3LD2DVJ` and the bundle ID in both files and set `APPLE_DEVELOPMENT_TEAM`. Run `pnpm exec tauri ios init` after changing `tauri.conf.json` iOS settings, and `pnpm exec tauri icon` from a `1024px` opaque source to regenerate icons.
+When signing a fork, change the team and bundle IDs in [Tauri](../src-tauri/tauri.conf.json) and the [Xcode project](../src-tauri/gen/apple/project.yml). Set `APPLE_DEVELOPMENT_TEAM` to match. Run `pnpm exec tauri ios init` after changing `tauri.conf.json` iOS settings, and `pnpm exec tauri icon` from a `1024px` opaque source to regenerate icons.
 
 ```sh
-pnpm exec tauri ios dev "iPhone 17 Pro"   # Simulator against :5174
+pnpm exec tauri ios dev "iPhone 17 Pro"
 pnpm exec tauri ios dev --open            # choose a device in Xcode
 pnpm exec tauri ios build                 # IPA in src-tauri/gen/apple/build
 ```
 
-In a worktree, share one [build cache](../src-tauri/AGENTS.md#verification) between Cargo, Clippy, and Tauri commands. Preview launch screens in Vite dev with `?ren-shell=ios` or `?ren-shell=macos`.
+In a worktree, share one [build cache](../src-tauri/AGENTS.md#verification) between Cargo, Clippy, and Tauri commands. Use [shell previews](TESTING.md#layout-and-interaction) for web changes.
 
 ## Deploy Web Updates
 
@@ -43,23 +37,11 @@ Run **Release** manually on the desired ref with `upload_testflight` enabled. Th
 
 ### Upload to TestFlight from This Mac
 
-`pnpm run deploy:ios` (`scripts/deploy-ios.sh`) builds and uploads locally:
+Only run [the local uploader](../scripts/deploy-ios.sh) with [explicit authorization](../AGENTS.md#shipping). Start with a clean `src-tauri/gen/apple/ren_iOS/Info.plist`. Pass a build number with `pnpm run deploy:ios 12` or omit it for the next App Store Connect number. Avoid collisions with `GITHUB_RUN_NUMBER`.
 
-- Reads `apple-dist.p12`, `apple-dist.pass`, and `AuthKey_<APPLE_API_KEY>.p8` from `~/.local/state/ren/signing` (`REN_SIGNING_DIR`, else `<stateDir>/signing`).
-- Imports the cert into a temporary keychain placed first in the search list, stages the API key in `~/.appstoreconnect/private_keys` only if absent, builds via `pnpm tauri ios build`, and uploads with `xcrun altool`.
-- On exit (success or failure), restores the keychain search list, deletes the temp keychain, removes any key it staged, and restores `src-tauri/gen/apple/ren_iOS/Info.plist` (refuses to start if that file has uncommitted changes).
-- Pass a build number (`pnpm run deploy:ios 12`) or omit it to pick `latest + 1` from App Store Connect (`scripts/asc-build.mjs`). Avoid collisions with `GITHUB_RUN_NUMBER`.
+Place `apple-dist.p12`, `apple-dist.pass` and `AuthKey_<APPLE_API_KEY>.p8` under `REN_SIGNING_DIR` (default `<stateDir>/signing`). Set `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_DEVELOPMENT_TEAM` and `REN_ASC_APP_ID` in the environment or `deploy.env` there. Environment wins. The script parses key-value lines without executing shell code.
 
-Required variables (set in the environment or `<signingDir>/deploy.env`; env wins):
-
-```sh
-APPLE_API_KEY=ABC123DEF4
-APPLE_API_ISSUER=00000000-0000-0000-0000-000000000000
-APPLE_DEVELOPMENT_TEAM=ABCDE12345
-REN_ASC_APP_ID=1234567890
-```
-
-`deploy.env` is parsed strictly as `KEY=VALUE` lines (never sourced): blank lines, `#` comments, optional `export `, and matching quotes are allowed; unknown keys are ignored.
+The uploader puts a temporary keychain first, stages a missing API key under `~/.appstoreconnect/private_keys`, builds and verifies the IPA and uploads with `xcrun altool`. On exit it restores the search list and plist and removes only its temporary keychain and staged key.
 
 ### GitHub Actions Secrets
 
@@ -67,40 +49,27 @@ See the [workflow](../.github/workflows/release.yml) for secret names and consum
 
 ### Release Checklist
 
-1. Run `pnpm run release:bump X.Y.Z`. Add `--dry-run` to preview the files and next steps. For host-only releases, add `--host-only` to update just `package.json`, which Tauri reads at build time.
-
-   A full bump also updates `src-tauri/Cargo.toml`, both bundle versions in `src-tauri/gen/apple/project.yml` and `src-tauri/gen/apple/ren_iOS/Info.plist`, and the cask in `packaging/homebrew/ren.rb`. Run `cargo test` in `src-tauri/` to sync `Cargo.lock`.
-
-2. **Update `CHANGELOG.md`** (Keep a Changelog format):
-   - Move items under `## [Unreleased]` into a new `## [X.Y.Z] - YYYY-MM-DD` section (group under `Added`, `Changed`, `Fixed`, `Removed` as needed) and leave `## [Unreleased]` empty above it.
-   - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
-   - Update localized release notes in `src/lib/i18n/whats-new/locales/`. Run `pnpm run i18n:whats-new:check` to verify versions, structure and digests, then `pnpm run i18n:review` to refresh review manifests.
-3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
-4. **Verify locally:** run `pnpm run build && pnpm run check`, `pnpm run test:scripts`, `pnpm run test:daemon --all` and the [native checks](../src-tauri/AGENTS.md#verification). Exercise both tarballs with `node scripts/pack.mjs --out /tmp/ren-pack && node scripts/smoke-pack.mjs --dir /tmp/ren-pack`.
+1. Preview `pnpm run release:bump X.Y.Z --dry-run`. Omit `--dry-run` to update the manifests and cask. Follow with `cargo test` in `src-tauri/` to sync Cargo.lock. For host-only releases use `--host-only` to update just package.json.
+2. Move Unreleased entries into a dated version section in [CHANGELOG.md](../CHANGELOG.md). Leave an empty Unreleased section above it. Update both comparison links. Refresh [localized notes](../src/lib/i18n/whats-new/locales/) and run the [i18n checks](TESTING.md#required-checks-by-change-type).
+3. If a [required native command](../src-tauri/AGENTS.md#adding-a-command) raises the compatibility floor, ship native apps before deploying the dependent web build.
+4. Run `pnpm run build && pnpm run check`, `pnpm run test:scripts`, `pnpm run test:daemon --all` and [native checks](../src-tauri/AGENTS.md#verification). Exercise both tarballs with `node scripts/pack.mjs --out /tmp/ren-pack && node scripts/smoke-pack.mjs --dir /tmp/ren-pack`.
 5. Push a conventional release commit to `main` and wait for [CI](TESTING.md#continuous-integration). Check `gh run list --branch main --workflow rust.yml --limit 3` separately because Check runs can fill the default list.
-6. **Tag and push** once [approved](../AGENTS.md#shipping):
-   ```sh
-   git tag -a vX.Y.Z -m "ren vX.Y.Z"
-   git push origin vX.Y.Z
-   ```
-7. **Post-release checks** once `.github/workflows/release.yml` finishes green:
-   - **Mac releases only** — confirm the release notes, `.dmg`, `.app.tar.gz`, and `latest.json` are attached.
-   - **npm:** confirm `npm view renhq version --prefer-online` and `npm view @renhq/daemon version --prefer-online` return `X.Y.Z` (bypasses stale local npm cache right after publish).
-   - **Homebrew on Mac releases** — confirm `renhq-dev/homebrew-tap` updated `Casks/ren.rb` to `X.Y.Z` with the matching DMG SHA256.
-   - **Website changelog:** update `renhq-dev/site` from `CHANGELOG.md` (following its own repo instructions) and confirm `https://renhq.dev/changelog#vX.Y.Z` is live.
+6. With [approval](../AGENTS.md#shipping), run `git tag -a vX.Y.Z -m "ren vX.Y.Z"` and `git push origin vX.Y.Z`.
+
+After the release workflow finishes, confirm both `npm view renhq version --prefer-online` and `npm view @renhq/daemon version --prefer-online` report the intended version. For Mac releases check the release notes, DMG, app archive and `latest.json`, then verify the tap's cask version and DMG checksum. Update `renhq-dev/site` from the changelog following its repository instructions and confirm the version at `https://renhq.dev/changelog#vX.Y.Z`.
 
 ## npm Packages and Homebrew
 
-`node scripts/pack.mjs [--out <dir>] [--dist <dir>]` (after `pnpm run build`) stages and packs two lockstep packages into `.release/`, both at the root `package.json` version and `engines.node >=22.18.0`:
+After `pnpm run build`, `node scripts/pack.mjs` stages both packages in `.release/` at the root package version. Use `--out` and `--dist` for custom paths.
 
 - **`@renhq/daemon`** bundles the daemon workspace, build ID and [patched dependencies](UPSTREAM_WORKAROUNDS.md). Preserve plugin ACP declarations, hoist runtime dependencies such as `node-pty` and keep conflicting leaf pins nested under their owners.
 - **`renhq`** (`ren`) ships the web `dist/` and `bin/ren.mjs`, `server/cli.ts` compiled by esbuild for `node22` (Node won't strip types inside `node_modules`), and pins `@renhq/daemon` exactly.
 
-npm 12 skips install scripts for global installs; neither package needs them (`node-pty` loads its prebuilt `spawn-helper`). `ren up` copies `dist/` into `<stateDir>/app` like `deploy`; the LaunchAgent runs `node <global>/renhq/bin/ren.mjs up`, which survives `npm i -g renhq@latest`.
+Global installs must work with scripts disabled. Keep the prebuilt `node-pty` helper and the stable `bin/ren.mjs` path used by the [LaunchAgent](SETUP.md#background-service).
 
-One-time npm and Homebrew bootstrap (for a fresh org or fork):
+### Bootstrapping a new org or fork
 
-1. Create the npm org, then publish the first version (or a `0.0.0-stage` placeholder) by hand from `.release/` (`npm publish <tgz> --access public`): npm can't attach a trusted publisher to a package that doesn't exist yet.
+1. Create the npm org, then publish the first version (or a `0.0.0-stage` placeholder) by hand from `.release/` (`npm publish <tgz> --access public`). npm can't attach a trusted publisher to a package that doesn't exist yet.
 2. On each package's npm settings, add the GitHub Actions trusted publisher (`renhq-dev/ren`, workflow `release.yml`, with `Allow npm publish` enabled), then require 2FA and disallow bypass-2FA tokens.
 3. Create the public `renhq-dev/homebrew-tap` repo and add the `HOMEBREW_TAP_TOKEN` secret. Users then run `brew install --cask renhq-dev/tap/ren`. The cask sets `auto_updates true` so routine Homebrew upgrades skip the app. Users can update in ren.
 
@@ -108,9 +77,9 @@ One-time npm and Homebrew bootstrap (for a fresh org or fork):
 
 1. Read Paseo's release notes for protocol, RPC, and feature-flag changes.
 2. Check every **Removable when** in [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) and every **Drop when** in the [delta ledger](../packages/daemon/UPSTREAM.md). Delete what no longer applies, with its guard and entry.
-3. Follow the [fork guide](../packages/daemon/UPSTREAM_GUIDE.md#porting-upstream-fixes) to port the release. `pnpm run paseo take <tag>` updates vendored versions and `@ren/*` pins together. Then run `pnpm install && pnpm run build:daemon && pnpm run test:daemon --all`.
+3. Follow the [fork guide](../packages/daemon/UPSTREAM_GUIDE.md#porting-upstream-fixes) to port the release. `pnpm run paseo take <tag>` updates vendored versions and `@ren/*` pins together. Run `pnpm install` and the [daemon sync checks](TESTING.md#required-checks-by-change-type).
 4. Port changes to the Paseo app's `ACP_PROVIDER_CATALOG` and `ACP_PROVIDER_ICON_SVGS` into `packages/daemon/packages/protocol/src/acp-catalog.ts` (`acp-catalog.test.ts` pins the count).
 5. Run `pnpm run check && pnpm run build`. If the [bundle check](ARCHITECTURE.md#bundle) fails, trace static imports and module preloads for eager catalogs, release notes, secondary UI or schemas.
-6. Grep `node_modules/@ren/client/dist/*.d.ts` for changed RPC types and update `src/lib/daemon/daemon.ts`.
+6. Compare the built client declarations with the [client adapter](../src/lib/daemon/client.ts) and [domain aliases](../src/lib/daemon/domain.ts) for changed RPC types.
 7. Smoke-test on a scratch daemon (`ren-daemon daemon run --home <dir>`).
-8. After deploy, an operator can upgrade the running daemon via `ren up` with terminal preservation. Respect [live service restrictions](../AGENTS.md#live-services-and-host-isolation).
+8. Follow [operator restart guidance](ARCHITECTURE.md#what-to-restart) after deploying.

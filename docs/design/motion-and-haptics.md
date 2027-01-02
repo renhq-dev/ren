@@ -1,38 +1,27 @@
-# Motion and Haptics
+# Motion and haptics
 
-Animation timing, springs, hover glide, press and state-swap feedback, reduced-motion overrides, and iPhone haptics. Back to [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md).
+Use `/?design&specimen=motion` to judge timing, including reversal midway.
 
 ## Motion
 
-Specimen: `/?design&specimen=motion`.
-
-- Animate pointer-opened rich panels, dialogs, sheets, panes, drill-ins, tooltips and arriving timeline items. Keep cached switches, drafts, tab content, filters, disclosure height, list edits and inline errors instant.
-- Menus and single-choice pickers open immediately with `instantOpen` so scanning can start on the first frame regardless of trigger. Close on selection with a short pointer fade. Keep command surfaces and keyboard actions instant, including overlay dismissal, pane toggles, drill-ins and media viewer navigation.
-- **Speed:** pointer overlays start fast with no slow onset, settle under 250ms on open, and exit shorter than they enter.
-- **Interruptible:** every animation can be reversed midway and keeps its velocity.
-- **Focus:** a closing popover returns focus right away, not after its exit animation.
-- **Entering:** `createEnterPhase` mounts closed and then opens. `@starting-style` is used only in `Disclosure.module.css`.
-- **Modal lock:** use `aria-hidden` on `#root`. `inert` on an exiting overlay or on the first frame of a drawer restyles the whole page. Set `inert` only once a drawer or drag has settled, or for `⌘A` and `⌘F`, which would otherwise reach the page behind a dialog.
-- **Springs** run in a `createSpringSlot`, which holds one animation at a time. `play()` stops the one before it, so read `stop()` first to keep its velocity. The slot also covers a zero-length spring, which calls `onRest` before `play()` returns. A direct `animateSpring` call has to handle that itself: declare the handle before the call, and check `isRunning()` afterwards. Keep `requestAnimationFrame` for scrolling, drags, and pointer tracking.
-- Sidebars, switcher rows, menus and warm tooltips share critically damped `SPRING_CONTROL` travel. Fall back to direct row feedback for reduced motion or touch. Standalone controls illuminate immediately on hover and ease out over `--dur-press`.
-- **Reordering and chip removal:** FLIP (`captureRects` / `playFlip`) runs only for a pin, move, reorder, or `ComposerAttachments` `FileChip` removal the user made, never for typing, sorting, collapsing, or syncing.
-- Large surfaces and text-only ghost buttons change fill on press. Solid, tonal, icon-only and unarmed confirmation buttons also scale. Keep control state swaps local to the control. Crossfade with `--swap-scale` and `--swap-blur`, dropping blur on glass and both effects under reduced motion. Status text updates immediately.
-- **Reduced motion** removes travel, scale, shimmer, and springs, keeping opacity fades and direct dragging; popovers and desktop dialogs exit immediately rather than fading out (phone sheets still fade briefly), regardless of Web Animations API support. **Reduced transparency** only makes materials opaque.
-- **Compositing:** no `will-change: opacity` above an element with `backdrop-filter`.
+- Animate pointer-opened rich panels, dialogs, sheets, panes, drill-ins, tooltips and timeline arrivals. Start fast, settle within 250ms and exit faster. Choices must be scannable on the first frame.
+- Keep keyboard actions instant, including dismissal and media navigation. Return focus as closing starts. Keep cached switches, drafts, filters, disclosures, list edits, tab content and inline errors immediate.
+- Mount closed before opening with `createEnterPhase`. Making a drawer inert on the first drag frame or an overlay inert during exit restyles the whole page. Use `aria-hidden` for the modal lock. Apply inert after settling or when Select All or Find could reach behind the dialog.
+- Preserve velocity on interruption. With `createSpringSlot`, read the velocity returned by `stop()` before the next `play()`. A zero-length spring can call `onRest` synchronously. With direct `animateSpring`, declare the handle first and check `isRunning()` afterwards.
+- Use critically damped `SPRING_CONTROL` travel for row hover and warm tips. Standalone controls light immediately and ease out. Touch and reduced motion get direct feedback.
+- Use FLIP only for an explicit pin, move, reorder or attachment removal. Typing, sorting, collapsing and sync shouldn't send neighbors flying.
+- Large surfaces and text-only ghost controls change fill on press. Solid, tonal, icon-only and unarmed confirmation buttons also scale. Keep swaps local to the control.
+- Reduced motion removes travel, scale, shimmer and springs. Retain direct dragging and quiet opacity fades. Popovers and desktop dialogs exit immediately. Phone sheets can fade briefly. Reduced transparency changes materials independently.
 
 ## Haptics
 
-Haptics play only in the iPhone app. Code names the moment with `haptic()` (`src/lib/platform/platform.ts`), which picks the strength:
+The iOS shell requests haptics. Design for iPhone feedback and assume it may be absent on iPad or disabled in system settings. Name the accepted gesture with [haptic](../../src/lib/platform/platform.ts). Play it on acceptance so network latency never separates the tap and response. Keep server outcomes, failures and unsolicited events silent. Always provide another cue.
 
-| Moment | Strength | When |
-| --- | --- | --- |
-| `select` | selection tick | a switch, toggle, rail, choice, or picker changes a value, a row moves one step, or an action arms |
-| `commit` | light | the user hands something over: a message sent or queued, `Send now`, an answer to a prompt, or a finished dictation |
-| `record` | medium | the microphone opens |
-| `confirm` | medium | work stops, a dictation is discarded, or an action takes effect after its [confirmation](controls-and-dialogs.md#confirmations) |
+- `select` gives a selection tick for a changed switch, rail, choice or picker, a single reorder step or arming an action.
+- `commit` gives light feedback when sending or queuing, using Send now, answering a prompt or finishing dictation.
+- `record` gives medium feedback when the microphone opens.
+- `confirm` gives medium feedback when stopping work, discarding dictation or completing a [confirmation](controls-and-dialogs.md#confirmations).
 
-- **On the press:** play it when the tap is accepted, not when the server answers. Results, failures, and anything the user didn't start stay silent, for the same reason `ren` has no notifications.
-- **Silent:** navigating, opening and closing, `Tabs underline`, scrolling, dragging, typing, terminal keys, accepting a text suggestion, copying, picking the current value again, and immediate actions that can be undone. The screen already answers those.
-- Let shared controls own feedback. Don't repeat it in their handlers. Every rail ticks, even in `ModelPickerBody`. If a server response arms an action, call the silent `arm()`.
-- **Never the only cue:** the iPad, the Mac, and the browser have none, and people can turn them off in iOS.
-- **Adding a moment:** reuse a strength the shell already accepts (`HapticStyle` in `src-tauri/src/native.rs`). A new one needs a native build, and older apps ignore it.
+Navigation, opening, closing, underlined tabs, scrolling, dragging, typing, terminal keys, accepting suggestions, copying, reselecting and immediately reversible actions already have visual feedback.
+
+Let shared controls play the cue once. Even the model picker rail ticks. Use silent `arm()` for a server-driven change. Reuse a native `HapticStyle` because a new strength needs a native build and older apps ignore it.

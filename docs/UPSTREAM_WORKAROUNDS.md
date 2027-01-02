@@ -1,19 +1,12 @@
-# Upstream Workarounds
+# Upstream workarounds
 
-Every workaround `ren` carries for software it doesn't own: browser engines, build tools, npm dependencies, and harnesses.
+## Where each note goes
 
-## Where Each Note Goes
+Track browser, tool, dependency and harness workarounds here, including patches, package extensions and repackaged dependencies. Fix defects in the [Paseo fork](../packages/daemon/UPSTREAM_GUIDE.md) directly and record differences in its [ledger](../packages/daemon/UPSTREAM.md). Keep authoring advice in [WebKit traps](design/webkit-traps.md) and limits without a workaround under [Known limits](#known-limits).
 
-Each note has one home, and other docs link to it instead of repeating it.
+## Entry format
 
-- **`ren` works around something it doesn't own:** an entry here. Dependency patches, `packageExtensions`, and repackaged dependencies count.
-- **`ren` changed its Paseo fork, or the fork has a limit of its own:** [packages/daemon/UPSTREAM.md](../packages/daemon/UPSTREAM.md). `ren` owns `packages/daemon/`, so fix defects there instead of working around them.
-- **Authoring rule for a supported engine or OS version:** [Platform & WebKit Visual Traps](design/webkit-traps.md).
-- **Limit nobody can work around from here:** one line under [Known Limits](#known-limits).
-
-## Entry Format
-
-`src/test/contracts/docsBudget.test.ts` checks that every entry has all six fields in order, that its files exist, and that every dependency in `patchedDependencies` or `packageExtensions` has an entry. `scripts/pack.test.ts` checks the ones `scripts/pack.mjs` repackages, so start their **Symptom** with the package name.
+Update the entry with the code. Start **Symptom** with the package name for [repackaged dependencies](../scripts/pack.mjs). On upgrade, check **Removable when** across the browser floor or supported versions. Remove the workaround, guard and entry together once the condition holds.
 
 ```md
 ### Short name
@@ -25,10 +18,6 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** the test that fails without the workaround, or `none`
 - **Removable when:** a condition someone can check
 ```
-
-- Add or update the entry in the same change as the code. State the facts here, never "see the commit" or a `ren` commit SHA, because the repo's history may not survive.
-- When upgrading the named software, check **Removable when**. Once it holds for every supported version, delete the code, its guard, and the entry together.
-- Never file an upstream issue without approval. Offer a draft instead.
 
 ## WebKit
 
@@ -97,7 +86,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 
 ### Timeline scroller isolation
 
-- **Symptom:** On iPadOS, touching the trackpad stops a coasting timeline over text, but not over a wide table or visual. WebKit puts a nested scroller inside a stacking context, such as a row's `contain: layout`, beside the timeline's native scroll view instead of inside it, so the timeline never gets the touch. Seen in the iPadOS 27.3 Simulator.
+- **Symptom:** On iPadOS, touching the trackpad stops a coasting timeline over text, but not over a wide table or visual. WebKit puts a nested scroller inside a stacking context, such as a row's `contain: layout`, beside the timeline's native scroll view instead of inside it, so the timeline never gets the touch.
 - **Upstream:** none linked
 - **Workaround:** `.scroll` sets `isolation: isolate`, so the timeline is a stacking context and WebKit nests those scrollers inside its scroll view.
 - **Files:** `src/components/timeline/Timeline.module.css`
@@ -106,7 +95,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 
 ### Trackpad pinch on iPadOS
 
-- **Symptom:** On iPadOS, WebKit sends the page no event for a trackpad pinch: no `gesturestart`, no `wheel` with `ctrlKey`, no touches. It leaves the pinch to native page zoom, which the app's WKWebView turns off for `user-scalable=no`, so a Magic Keyboard can't zoom the media viewer. Seen in the iPadOS 27.3 Simulator.
+- **Symptom:** On iPadOS, WebKit sends the page no event for a trackpad pinch: no `gesturestart`, no `wheel` with `ctrlKey`, no touches. It leaves the pinch to native page zoom, which the app's WKWebView turns off for `user-scalable=no`, so a Magic Keyboard can't zoom the media viewer.
 - **Upstream:** none linked. [WebKit 230545](https://bugs.webkit.org/show_bug.cgi?id=230545) is related, but asks for touchscreen pinches, so closing it may not fix this.
 - **Workaround:** `trackpad.rs` adds a `UIPinchGestureRecognizer` that accepts only trackpad pinches and replays them on the element under the pointer as `gesturestart`, `gesturechange`, and `gestureend`, the events the media viewer already handles for macOS. Safari has no such bridge and zooms the whole page instead.
 - **Files:** `src-tauri/src/trackpad.rs`, `src-tauri/src/trackpad.js`, `src-tauri/src/ios.rs`, `src/lib/media/mediaViewerController.ts`, `src/lib/media/mediaViewerGestures.ts`
@@ -117,7 +106,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 
 - **Symptom:** On macOS, `WKWebView`'s remote layer tree commits asynchronously while AppKit advances `NSWindow` and `NSVisualEffectView` synchronously during live resize. With `drawsBackground = false`, growing edges briefly expose raw unwashed `Sidebar` vibrancy where CSS `.shell` has not yet painted.
 - **Upstream:** [WebKit 323132](https://bugs.webkit.org/show_bug.cgi?id=323132)
-- **Workaround:** `vibrancy.rs` inserts a synchronous AppKit wash `NSView` (`rgba(14, 17, 22, 0.52)` when vibrant and windowed; opaque `#0e1116` in fullscreen or Reduce Transparency) between `NSVisualEffectView` and the web view, and keeps `NSWindow.isOpaque = true` with `#0e1116` backing. CSS clears the `.shell` background outside fullscreen only for `data-vibrancy-active="true"` on Slate.
+- **Workaround:** `vibrancy.rs` inserts a synchronous AppKit wash `NSView` (`rgba(14, 17, 22, 0.52)` when vibrant and windowed; opaque `#0e1116` in fullscreen or Reduce Transparency) between `NSVisualEffectView` and the web view, and keeps `NSWindow.isOpaque = true` with `#0e1116` backing. See [macOS vibrancy](design/materials-and-surfaces.md#macos-vibrancy) for the matching CSS.
 - **Files:** `src-tauri/src/vibrancy.rs`, `src-tauri/src/macos.rs`, `src-tauri/src/lib.rs`, `src-tauri/src/navigation.rs`, `src/lib/surface.ts`, `src/App.module.css`
 - **Guard:** the wash tests in `src-tauri/src/vibrancy.rs`, fullscreen sync tests in `src-tauri/src/macos.rs`, and vibrancy script tests in `src-tauri/src/navigation.rs`
 - **Removable when:** Every supported macOS WebKit release keeps `WKWebView` live-resize presentation synchronized with window bounds without exposing unrendered edge strips.
@@ -126,14 +115,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 
 - **Symptom:** WebKit on macOS never matches `prefers-reduced-transparency`, so CSS alone can't turn window vibrancy off.
 - **Upstream:** none linked
-- **Workaround:** The Tauri shell reads the system setting and sets `data-vibrancy="true"` on the root element only while vibrancy is on. The boot script and `surface.ts` set `data-vibrancy-active="true"` only when that signal is present on Slate. The shell and sidebars use this second attribute. On macOS, the absence of native vibrancy also turns off glass highlights.
+- **Workaround:** Tauri publishes the system setting through `data-vibrancy`. The boot script and `surface.ts` derive the [active surface signal](design/materials-and-surfaces.md#macos-vibrancy). Without native vibrancy, macOS also disables glass highlights.
 - **Files:** `src-tauri/src/vibrancy.rs`, `src-tauri/src/macos.rs`, `src-tauri/src/navigation.rs`, `index.html`, `src/lib/surface.ts`, `src/App.module.css`, `src/styles/base.css`, `src/styles/tokens.css`, `src/styles/material.module.css`, `src/lib/motion/glassSheen.ts`, `src/components/sidebar/SidebarUpdateCard.module.css`, `src/components/rightSidebar/RightSidebarPanel.module.css`, `src/components/rightSidebar/RightSidebar.module.css`, `src/components/ui/Overlay.module.css`, `src/components/ui/SplitDialog.module.css`
 - **Guard:** `src-tauri/src/navigation.rs`, `src/lib/surface.test.ts`, `src/lib/motion/glassSheen.test.ts`, `src/test/contracts/nativeBridge.test.ts`
 - **Removable when:** Every supported macOS WKWebView matches `prefers-reduced-transparency`.
 
 ### Separate media viewer URL for local images
 
-- **Symptom:** On iOS and iPadOS WebKit (seen on iPadOS 27.3, WebKit `8626.1.17.10.7`), a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `MediaViewer` to open tiny and pixelated when it reuses the same URL.
+- **Symptom:** On iOS and iPadOS WebKit, a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `MediaViewer` to open tiny and pixelated when it reuses the same URL.
 - **Upstream:** [WebKit 325301](https://bugs.webkit.org/show_bug.cgi?id=325301), fixed in Safari Technology Preview 254
 - **Workaround:** Only on iOS and iPadOS, `withMediaViewerImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `MediaViewerDialog` so WebKit keeps a separate full-size cache entry. If that request fails, the viewer retries the original URL. The stage and transitions prefer the slide’s own dimensions over the thumbnail’s and refresh them on load.
 - **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/mediaViewerStage.ts`, `src/lib/media/mediaViewerTransitions.ts`, `src/components/media/MediaViewerDialog.tsx`
@@ -142,7 +131,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 
 ### Static non-passive `touchmove` guard for mobile drawer drags
 
-- **Symptom:** On iOS WebKit (seen on iOS 27.3), a `{ passive: false }` `touchmove` listener attached inside `pointerdown` misses WebKit's touch-down `EventRegion` evaluation, so every `touchmove` arrives with `cancelable: false`. Native `UIScrollView` vertical (`touch-action: pan-y`) and horizontal scrollers then steal diagonal thumb arcs and `scrollLeft === 0` drags mid-flight, firing `pointercancel` and snapping the mobile drawer shut.
+- **Symptom:** On iOS WebKit, a `{ passive: false }` `touchmove` listener attached inside `pointerdown` misses WebKit's touch-down `EventRegion` evaluation, so every `touchmove` arrives with `cancelable: false`. Native `UIScrollView` vertical (`touch-action: pan-y`) and horizontal scrollers then steal diagonal thumb arcs and `scrollLeft === 0` drags mid-flight, firing `pointercancel` and snapping the mobile drawer shut.
 - **Upstream:** none linked
 - **Workaround:** While mobile drawer mode is active, `bindMobileDrawerDrag` passes `guardTouchMove: true` to `bindAxisDrag`, which registers a static `{ passive: false }` `touchmove` listener on `hostEl` (`.shell`) before any touch starts, and `createMobileDrawerController` unmounts the drag binding outside mobile mode so desktop and wide iPad carry no non-passive `touchmove` listener. The listener calls `preventDefault()` only for single-touch horizontal drags once committed or once movement reaches `6px` along the drawer axis without an owning scroller or active selection.
 - **Files:** `src/lib/motion/axisDrag.ts`, `src/lib/motion/gestures.ts`, `src/lib/shell/mobileDrawer.ts`

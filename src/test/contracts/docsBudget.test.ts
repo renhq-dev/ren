@@ -27,21 +27,24 @@ function withoutFences(text: string) {
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const DOC_BYTE_CEILINGS = {
-  "AGENTS.md": 4_000,
-  "src-tauri/AGENTS.md": 5_600,
-  "packages/daemon/AGENTS.md": 1_900,
-  "docs/DESIGN_SYSTEM.md": 5_900,
-  "docs/ARCHITECTURE.md": 18_800,
-  "docs/TESTING.md": 15_000,
-  "docs/RELEASING.md": 14_200,
-  "docs/design/controls-and-dialogs.md": 16_000,
-  "docs/design/keyboard-and-focus.md": 6_000,
-  "docs/design/materials-and-surfaces.md": 7_100,
-  "docs/design/motion-and-haptics.md": 5_600,
-  "docs/design/typography-and-layout.md": 12_400,
-  "docs/design/webkit-traps.md": 2_300,
+  "AGENTS.md": 2_950,
+  "src-tauri/AGENTS.md": 4_150,
+  "packages/daemon/AGENTS.md": 1_080,
+  "packages/daemon/UPSTREAM_GUIDE.md": 6_650,
+  "docs/DESIGN_SYSTEM.md": 4_150,
+  "docs/ARCHITECTURE.md": 12_450,
+  "docs/TERMINOLOGY.md": 13_100,
+  "docs/TESTING.md": 10_450,
+  "docs/SETUP.md": 8_750,
+  "docs/RELEASING.md": 11_350,
+  "docs/design/controls-and-dialogs.md": 9_800,
+  "docs/design/keyboard-and-focus.md": 3_200,
+  "docs/design/materials-and-surfaces.md": 4_050,
+  "docs/design/motion-and-haptics.md": 3_500,
+  "docs/design/typography-and-layout.md": 6_350,
+  "docs/design/webkit-traps.md": 1_700,
 } as const;
-const DESIGN_GUIDES_TOTAL_BYTES = 49_000;
+const DESIGN_GUIDES_TOTAL_BYTES = 28_600;
 
 const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
   .map((file) => file.replace(/\\/g, "/"))
@@ -52,6 +55,7 @@ const REQUIRED_DOC_PATHS = [
   "docs/TERMINOLOGY.md",
   "docs/ARCHITECTURE.md",
   "docs/UPSTREAM_WORKAROUNDS.md",
+  "docs/SETUP.md",
   "docs/TESTING.md",
   "docs/RELEASING.md",
   "src-tauri/AGENTS.md",
@@ -64,7 +68,6 @@ const LINKED_DOCS = [
   "AGENTS.md",
   ...REQUIRED_DOC_PATHS,
   ...DESIGN_SYSTEM_GUIDES,
-  "docs/SETUP.md",
   "README.md",
   "CONTRIBUTING.md",
   "scripts/sim/README.md",
