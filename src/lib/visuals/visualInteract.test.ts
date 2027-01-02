@@ -93,13 +93,30 @@ describe("visualInteract", () => {
     card.dispatchEvent(pe("pointerdown", { clientX: 10, clientY: 10 }));
     win.dispatchEvent(pe("pointermove", { clientX: 16, clientY: 10 }));
     card.dispatchEvent(ce(1));
+    expect(clock.timers.size).toBe(0);
+    clock.flushTimers();
+    expect(onOpen).toHaveBeenCalledTimes(3);
+
+    card.dispatchEvent(pe("pointerdown", { pointerType: "touch" }));
+    win.dispatchEvent(pe("pointercancel", { pointerType: "touch" }));
+    card.dispatchEvent(ce(1));
+    expect(onOpen).toHaveBeenCalledTimes(3);
+
     card.dispatchEvent(pe("pointerdown", { pointerType: "touch" }));
     card.dispatchEvent(ce(1, [summary]));
+    expect(onOpen).toHaveBeenCalledTimes(3);
+
     selecting = true;
     card.dispatchEvent(pe("pointerdown", { pointerType: "touch" }));
     card.dispatchEvent(ce(1));
+    expect(onOpen).toHaveBeenCalledTimes(3);
+
+    selecting = false;
     card.dispatchEvent(pe("pointerdown"));
+    card.dispatchEvent(ce(1));
+    expect(clock.timers.size).toBe(1);
     card.dispatchEvent(ce(2));
+    expect(clock.timers.size).toBe(0);
     clock.flushTimers();
     expect(onOpen).toHaveBeenCalledTimes(3);
 
