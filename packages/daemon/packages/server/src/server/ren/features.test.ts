@@ -375,7 +375,13 @@ describe("native ren features", () => {
       const child = calls.at(0)?.childThreadId;
       if (!child) throw new Error("Missing builder");
       expect(calls.map((c) => c.childThreadId)).toEqual([child, child]);
-      expect(manager.getAgent(child)?.workspaceId).toBe(workspaceId);
+      await expect.poll(() => manager.getAgent(child)).toBeNull();
+      const archivedChild = await daemon.daemon.agentStorage.get(child);
+      expect(archivedChild).toMatchObject({
+        workspaceId,
+        archivedAt: expect.any(String),
+        labels: expect.objectContaining({ [PARENT_AGENT_ID_LABEL]: origin.id }),
+      });
 
       const observer = await client.createAgent({ provider: "claude", cwd });
       const observe = (name: string, args: object) =>
@@ -461,6 +467,7 @@ describe("native ren features", () => {
       },
     });
     expect(worker.background).toBe(true);
+    expect(worker.labels[PARENT_AGENT_ID_LABEL]).toBe(thread.id);
     expect(worker.workspaceId).toBe(daemon.daemon.agentManager.getAgent(thread.id)?.workspaceId);
     expect((await callMcp(daemon, child, "tools/list")).tools).toEqual([
       expect.objectContaining({ name: "submit_workflow_result" }),

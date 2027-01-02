@@ -187,6 +187,7 @@ export function createWorkers() {
     followUp = false,
     sameSchema = false,
     updateTitle = false,
+    parent?: string,
   ) {
     signal.throwIfAborted();
     if (active.has(agentId)) throw new RunError("SESSION_BUSY", agentId);
@@ -228,6 +229,7 @@ export function createWorkers() {
       .join("\n");
     const request = {
       agentId,
+      ...(parent ? { parent } : {}),
       config,
       background: true,
       title: opts.label ?? "Workflow worker",

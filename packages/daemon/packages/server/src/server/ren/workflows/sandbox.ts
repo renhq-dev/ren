@@ -95,26 +95,57 @@ const program = `
     }
     return value;
   };
-  const parallel = thunks => Promise.all(thunks.map(async thunk => {
-    try { return await thunk(); } catch { return null; }
+  const fromAgent = Symbol("agentError");
+  const errorMessage = error => {
+    if (error && typeof error === "object" && typeof error.message === "string" && error.message) {
+      return error.message;
+    }
+    return String(error);
+  };
+  let parallelErrors = [];
+  const parallelSettled = thunks => Promise.all(thunks.map(async thunk => {
+    try { return { status: "fulfilled", value: await thunk() }; }
+    catch (error) { return { status: "rejected", reason: errorMessage(error) }; }
   }));
+  const parallel = thunks => {
+    parallelErrors = [];
+    return Promise.all(thunks.map(async thunk => {
+      try { return await thunk(); }
+      catch (error) {
+        if (!error || !error[fromAgent]) {
+          const msg = errorMessage(error);
+          if (msg && !parallelErrors.includes(msg)) parallelErrors.push(msg);
+        }
+        return null;
+      }
+    }));
+  };
+  parallel.settled = parallelSettled;
   const pipeline = (items, ...stages) => Promise.all(items.map(async (item,index) => {
     for (const stage of stages) item = await stage(item,index);
     return item;
   }));
-  const phase = title => { currentPhase=title; emit("phase", title); };
+  const phase = title => { parallelErrors = []; currentPhase=title; emit("phase", title); };
   const log = value => emit("log", typeof value === "string" ? value : stringify(value) ?? String(value));
   const meta = parse(${JSON.stringify(JSON.stringify(meta))});
   const args = parse(${JSON.stringify(JSON.stringify(args))});
-  run(args,agent,parallel,pipeline,phase,log,meta)
+  run(args,agent,parallel,pipeline,phase,log,meta,parallelSettled)
     .then(value => emit("result",value))
-    .catch(error => emit("error",String(error)));
+    .catch(error => {
+      const base = String(error);
+      const extra = parallelErrors.filter(msg => !base.includes(msg));
+      emit("error", extra.length ? base + " (" + extra.join("; ") + ")" : base);
+    });
   return response => {
     const {index,value,error} = parse(response);
-    if(error !== undefined) waiting[index].reject(new Error(error));
+    if(error !== undefined) {
+      const err = new Error(error);
+      err[fromAgent] = true;
+      waiting[index].reject(err);
+    }
     else waiting[index].resolve(value);
   };
-})(dispatch,JSON.stringify,JSON.parse,async (args,agent,parallel,pipeline,phase,log,meta) => {
+})(dispatch,JSON.stringify,JSON.parse,async (args,agent,parallel,pipeline,phase,log,meta,parallelSettled) => {
 ${body}
 })
 `;

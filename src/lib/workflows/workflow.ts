@@ -72,9 +72,13 @@ export function workflowStageProgress(run: WorkflowRun): string {
 }
 
 export function visibleWorkflowPhases(run: WorkflowRun) {
-  return run.status === "succeeded"
-    ? run.phases.filter((phase) => phase.status !== "pending")
-    : run.phases;
+  if (run.status !== "succeeded") return run.phases;
+  const succeeded = run.status;
+  const executed = new Set(run.calls.map((call) => call.phase).filter(Boolean));
+  return run.phases.flatMap((phase) => {
+    if (phase.status !== "pending") return [phase];
+    return executed.has(phase.title) ? [{ ...phase, status: succeeded }] : [];
+  });
 }
 
 export function workflowHasSidebarDetails(run: WorkflowRun) {

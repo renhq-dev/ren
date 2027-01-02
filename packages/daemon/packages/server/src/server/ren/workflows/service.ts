@@ -23,7 +23,7 @@ import { errorText, sliceSafeHead } from "../utils.js";
 import { executeScript, type Request } from "./runtime.js";
 import { type LaunchInput, parseScript, source, templates } from "./scripts.js";
 import { WorkflowStore, type Program } from "./store.js";
-import { badge, compact, display, finish } from "./view.js";
+import { badge, compact, display, finish, stripDisplay } from "./view.js";
 import { bounded, createWorkers, resolveWorker } from "./workers.js";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -53,17 +53,62 @@ export function createService(
 ) {
   const store = new WorkflowStore(directory);
   const workers = createWorkers();
-  const active = new Map<string, { run: WorkflowRun; controller: AbortController }>();
+  const active = new Map<
+    string,
+    {
+      run: WorkflowRun;
+      controller: AbortController;
+      resumableSessions: Set<string>;
+      archivedWorkers: Set<string>;
+    }
+  >();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
   let disposed = false;
   const isDisposed = () => disposed;
   const retries = createWakeRetry(isDisposed);
+
+  async function archiveThreads(ids: Iterable<string>) {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return;
+    await Promise.allSettled(
+      unique.map((id) =>
+        ren.agents
+          .ref(id)
+          .archive()
+          .catch(() => undefined),
+      ),
+    );
+  }
+
+  function collectWorkerIds(run: WorkflowRun, includeAncestors: boolean): string[] {
+    const ids = new Set<string>();
+    const visited = new Set<string>();
+    let currentRun: WorkflowRun = run;
+    while (!visited.has(currentRun.id)) {
+      visited.add(currentRun.id);
+      for (const call of currentRun.calls) {
+        if (call.childThreadId) ids.add(call.childThreadId);
+      }
+      if (!includeAncestors || !currentRun.resumeRunId) break;
+      try {
+        currentRun = store.get(currentRun.resumeRunId, currentRun.originAgentId);
+      } catch {
+        break;
+      }
+    }
+    return [...ids];
+  }
+
   function wake(run: WorkflowRun) {
     return retries.send(
       run.id,
       async () => {
-        if (!(await host.isThreadActive(run.originAgentId)) || disposed) return;
+        if (disposed) return;
+        if (!(await host.isThreadActive(run.originAgentId))) {
+          if (!isDisposed()) store.delivered(run.id);
+          return;
+        }
         const summary =
           run.display?.summary ??
           run.errorSummary ??
@@ -93,18 +138,39 @@ export function createService(
     store.save(run, run.result !== undefined ? { kind: "result", result: run.result } : undefined);
     host.removeBackgroundWork(key(run));
     notify();
-    if (!disposed) void wake(run);
+    if (!disposed) {
+      const toArchive =
+        status === "succeeded"
+          ? collectWorkerIds(run, true).filter((id) => !current.archivedWorkers.has(id))
+          : collectWorkerIds(run, false).filter(
+              (id) => !current.resumableSessions.has(id) && !current.archivedWorkers.has(id),
+            );
+      for (const id of toArchive) current.archivedWorkers.add(id);
+      if (toArchive.length) void archiveThreads(toArchive);
+      void wake(run);
+    }
   }
 
   function stop(id: string, agentId?: string) {
     const run = store.get(id, agentId);
-    const current = active.get(id);
+    const current = active.get(run.id);
     if (current) end(current.run, "stopped");
     return current?.run ?? run;
   }
 
   function stopFor(agentId: string) {
     for (const { run } of active.values()) if (run.originAgentId === agentId) end(run, "stopped");
+  }
+
+  async function archiveFor(agentId: string) {
+    stopFor(agentId);
+    const ids = new Set<string>();
+    for (const run of store.list(agentId)) {
+      for (const call of run.calls) {
+        if (call.childThreadId) ids.add(call.childThreadId);
+      }
+    }
+    await archiveThreads(ids);
   }
 
   async function validateScript(script: string, target: Origin) {
@@ -182,9 +248,11 @@ export function createService(
     let delivered = 0;
     const controller = new AbortController();
     const { signal } = controller;
+    const resumableSessions = new Set<string>();
+    const archivedWorkers = new Set<string>();
     admit?.();
     store.create(run, program);
-    active.set(run.id, { run, controller });
+    active.set(run.id, { run, controller, resumableSessions, archivedWorkers });
     host.setBackgroundWork({
       ...key(run),
       kind: "monitor",
@@ -217,6 +285,34 @@ export function createService(
         title: string;
       }
     >();
+    function finishCallSuccess(
+      call: WorkflowCall,
+      childThreadId: string,
+      session: string | undefined,
+      cached: ReturnType<WorkflowStore["cached"]>,
+      sessionState: { schemaKey: string | undefined },
+      schemaKey: string | undefined,
+      record: (result?: unknown) => void,
+      result: unknown,
+    ) {
+      if (session) {
+        if (!cached) sessionState.schemaKey = schemaKey;
+        resumableSessions.add(childThreadId);
+      }
+      if (cached) {
+        call.cached = true;
+        run.cachedCallCount++;
+      }
+      call.status = "succeeded";
+      call.finishedAt = cached?.finishedAt ?? now();
+      run.completedCalls++;
+      record(result);
+      if (!session && !cached && !disposed) {
+        archivedWorkers.add(childThreadId);
+        void archiveThreads([childThreadId]);
+      }
+    }
+
     async function agent({ index, prompt, options }: Request) {
       if (typeof prompt !== "string" || !prompt.trim()) throw new Error("Expected a worker prompt");
       const spec = await resolveWorker(host, target, options);
@@ -290,17 +386,19 @@ export function createService(
               !!prior,
               sameSchema,
               updateTitle,
+              run.originAgentId,
             );
         signal.throwIfAborted();
-        if (session && !cached) sessionState.schemaKey = schemaKey;
-        if (cached) {
-          call.cached = true;
-          run.cachedCallCount++;
-        }
-        call.status = "succeeded";
-        call.finishedAt = cached?.finishedAt ?? now();
-        run.completedCalls++;
-        record(result);
+        finishCallSuccess(
+          call,
+          childThreadId,
+          session,
+          cached,
+          sessionState,
+          schemaKey,
+          record,
+          result,
+        );
         return result;
       } catch (error) {
         if (!signal.aborted) {
@@ -353,8 +451,8 @@ export function createService(
       signal,
     )
       .then((result) => {
-        run.result = result;
         run.display = display(result);
+        run.result = run.display ? stripDisplay(result) : result;
         end(run, "succeeded");
       })
       .catch((error: unknown) => end(run, "failed", errorText(error)));
@@ -366,11 +464,14 @@ export function createService(
     launch,
     stop,
     stopFor,
+    archiveFor,
     workerTools: workers.tools,
-    resume: (id: string): Promise<WorkflowLaunch> =>
-      launch(store.get(id).originAgentId, { resumeRunId: id }).then((value) =>
+    resume: (id: string): Promise<WorkflowLaunch> => {
+      const run = store.get(id);
+      return launch(run.originAgentId, { resumeRunId: run.id }).then((value) =>
         WorkflowLaunchSchema.parse(value),
-      ),
+      );
+    },
     status: (id: string, agentId: string) => compact(store.get(id, agentId)),
     history: (
       input: {
@@ -397,8 +498,15 @@ export function createService(
     },
     delete(agentId: string) {
       stopFor(agentId);
+      const ids = new Set<string>();
+      for (const run of store.list(agentId)) {
+        for (const call of run.calls) {
+          if (call.childThreadId) ids.add(call.childThreadId);
+        }
+      }
       store.delete(agentId);
       notify();
+      if (!disposed) void archiveThreads(ids);
     },
     dispose() {
       disposed = true;

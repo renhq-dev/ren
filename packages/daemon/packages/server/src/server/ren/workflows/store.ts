@@ -10,15 +10,17 @@ import {
 import { finish } from "./view.js";
 import { RunError } from "../run-host.js";
 
-const ProgramSchema = z.object({
-  script: z.string(),
+const StoredProgramSchema = z.object({
+  script: z.string().optional(),
   hash: z.string(),
   args: z.unknown(),
   workspaceId: z.string().optional(),
 });
-export type Program = z.output<typeof ProgramSchema>;
+export type Program = Omit<z.output<typeof StoredProgramSchema>, "script"> & { script: string };
 
 export type CallEntry = Extract<WorkflowHistoryEntry, { kind: "call" }>;
+
+const MIN_PREFIX_LENGTH = 8;
 
 export class WorkflowStore {
   private readonly db;
@@ -26,6 +28,9 @@ export class WorkflowStore {
     this.db = openRunDb(
       directory,
       `
+      CREATE TABLE IF NOT EXISTS scripts (
+        hash TEXT PRIMARY KEY, script TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, origin TEXT NOT NULL, program TEXT NOT NULL,
         snapshot TEXT NOT NULL, wake INTEGER DEFAULT 0
@@ -43,9 +48,15 @@ export class WorkflowStore {
   }
 
   create(run: WorkflowRun, program: Program) {
-    this.db
-      .prepare("INSERT INTO runs (id,origin,program,snapshot) VALUES (?,?,?,?)")
-      .run(run.id, run.originAgentId, JSON.stringify(program), JSON.stringify(run));
+    const { script, ...meta } = program;
+    inTransaction(this.db, () => {
+      this.db
+        .prepare("INSERT OR IGNORE INTO scripts (hash,script) VALUES (?,?)")
+        .run(program.hash, script);
+      this.db
+        .prepare("INSERT INTO runs (id,origin,program,snapshot) VALUES (?,?,?,?)")
+        .run(run.id, run.originAgentId, JSON.stringify(meta), JSON.stringify(run));
+    });
   }
 
   list(agentId?: string, filter = "1"): WorkflowRun[] {
@@ -58,17 +69,40 @@ export class WorkflowStore {
   }
 
   get(id: string, agentId?: string): WorkflowRun {
-    const row = this.db
+    const exact = this.db
       .prepare("SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)")
       .get(id, agentId ?? null, agentId ?? null);
-    if (!row) throw new RunError("UNKNOWN_RUN", id);
-    return WorkflowRunSchema.parse(JSON.parse(String(row.snapshot)));
+    if (exact) return WorkflowRunSchema.parse(JSON.parse(String(exact.snapshot)));
+    if (id.length >= MIN_PREFIX_LENGTH) {
+      const matches = this.db
+        .prepare(
+          "SELECT snapshot FROM runs WHERE substr(id,1,length(?))=? AND (? IS NULL OR origin=?) LIMIT 2",
+        )
+        .all(id, id, agentId ?? null, agentId ?? null);
+      if (matches.length === 1) {
+        const match = matches.at(0);
+        if (match) return WorkflowRunSchema.parse(JSON.parse(String(match.snapshot)));
+      }
+      if (matches.length > 1) {
+        throw new RunError(
+          "AMBIGUOUS_RUN",
+          `${id} matches multiple runs. Call list_workflows to see full runIds.`,
+        );
+      }
+    }
+    throw new RunError("UNKNOWN_RUN", `${id}. Call list_workflows to see valid runIds.`);
   }
 
   program(id: string): Program {
-    return ProgramSchema.parse(
+    const stored = StoredProgramSchema.parse(
       JSON.parse(String(this.db.prepare("SELECT program FROM runs WHERE id=?").get(id)?.program)),
     );
+    if (stored.script !== undefined) return { ...stored, script: stored.script };
+    const scriptRow = this.db.prepare("SELECT script FROM scripts WHERE hash=?").get(stored.hash);
+    if (!scriptRow || typeof scriptRow.script !== "string") {
+      throw new Error(`Missing workflow script for hash ${stored.hash}`);
+    }
+    return { ...stored, script: scriptRow.script };
   }
 
   save(run: WorkflowRun, entry?: WorkflowHistoryEntry, key?: string) {
@@ -121,7 +155,14 @@ export class WorkflowStore {
   }
 
   delete(agentId: string) {
-    this.db.prepare("DELETE FROM runs WHERE origin=?").run(agentId);
+    inTransaction(this.db, () => {
+      this.db.prepare("DELETE FROM runs WHERE origin=?").run(agentId);
+      this.db
+        .prepare(
+          "DELETE FROM scripts WHERE NOT EXISTS (SELECT 1 FROM runs WHERE json_extract(runs.program,'$.hash')=scripts.hash)",
+        )
+        .run();
+    });
   }
 
   close() {

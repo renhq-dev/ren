@@ -847,6 +847,36 @@ it("hides unreached pending stages on succeeded runs and omits empty disclosures
   expect(button("[data-copied]").textContent).toContain("a2179d3");
 });
 
+it("keeps executed phases reset to pending visible on completed build cards", async () => {
+  await mountWake({
+    status: "succeeded",
+    calls: [
+      { ...base.calls[0]!, id: "c1", phase: "Implement", status: "succeeded" },
+      { ...base.calls[0]!, id: "c2", phase: "Review", status: "succeeded" },
+      { ...base.calls[0]!, id: "c3", phase: "Fix", status: "succeeded" },
+      { ...base.calls[0]!, id: "c4", phase: "Review", status: "succeeded" },
+    ],
+    phases: [
+      { title: "Implement", status: "succeeded" },
+      { title: "Review", status: "succeeded" },
+      { title: "Fix", status: "pending" },
+      { title: "Verify", status: "pending" },
+    ],
+    display: { summary: "1 batch reviewed" },
+  });
+  button("[aria-expanded]").click();
+  flushSync();
+  const looped = [...document.querySelectorAll<HTMLElement>("ol li")].map((el) => ({
+    title: el.textContent,
+    tone: el.dataset.tone,
+  }));
+  expect(looped).toEqual([
+    { title: "Implement", tone: "succeeded" },
+    { title: "Review", tone: "succeeded" },
+    { title: "Fix", tone: "succeeded" },
+  ]);
+});
+
 it("discloses extra raw result fields lazily without repeating display metadata", async () => {
   const { peer, update } = await mountWake({
     status: "succeeded",

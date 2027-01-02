@@ -57,8 +57,19 @@ export function display(result: unknown): WorkflowDisplay | undefined {
     : undefined;
 }
 
+export function stripDisplay(result: unknown): unknown {
+  if (!isRecord(result) || !("display" in result)) return result;
+  const { display: _display, ...rest } = result;
+  return Object.keys(rest).length ? rest : undefined;
+}
+
 export function compact(run: WorkflowRun) {
   const view = structuredClone(run);
+  if (view.display && view.result !== undefined) {
+    const stripped = stripDisplay(view.result);
+    if (stripped === undefined) delete view.result;
+    else view.result = stripped;
+  }
   const fits = () => Buffer.byteLength(JSON.stringify(view)) < 8192;
   if (fits()) return view;
   if (view.result !== undefined) {
@@ -79,6 +90,23 @@ export function compact(run: WorkflowRun) {
   return view;
 }
 
+function failedCallDetails(run: WorkflowRun, error: string): string[] {
+  const details: string[] = [];
+  const seen = new Set<string>();
+  for (const call of run.calls) {
+    if (call.status !== "failed" || !call.error) continue;
+    const firstLine = text(call.error.split("\n")[0]?.replace(/^Error:\s*/, ""), 200);
+    if (!firstLine) continue;
+    if (error.includes(firstLine)) return [];
+    const label = call.label || call.phase || call.profileId || call.model || call.provider;
+    const detail = label ? `${label}: ${firstLine}` : firstLine;
+    if (seen.has(detail)) continue;
+    seen.add(detail);
+    details.push(detail);
+  }
+  return details;
+}
+
 export function finish(
   run: WorkflowRun,
   status: Exclude<WorkflowRun["status"], "running">,
@@ -86,16 +114,36 @@ export function finish(
 ) {
   run.status = status;
   run.finishedAt = new Date().toISOString();
-  if (error) {
-    run.error = sliceSafeHead(error, 4096);
-    run.errorSummary = text(error.split("\n")[0]?.replace(/^Error:\s*/, ""), 240);
-  }
-  for (const phase of run.phases) if (phase.status === "running") phase.status = status;
   for (const call of run.calls)
     if (call.status === "running") {
       call.status = status === "succeeded" ? "stopped" : status;
       call.finishedAt = run.finishedAt;
     }
+  if (error) {
+    const causes = status === "failed" ? failedCallDetails(run, error) : [];
+    const baseSummary = text(error.split("\n")[0]?.replace(/^Error:\s*/, ""), 240);
+    run.error = sliceSafeHead(
+      causes.length
+        ? `${error}\nFailed workers:\n${causes.map((c) => `- ${c}`).join("\n")}`
+        : error,
+      4096,
+    );
+    run.errorSummary =
+      causes.length && baseSummary
+        ? text(`${baseSummary} (${causes.join("; ")})`, 240)
+        : baseSummary;
+  }
+  const executedPhases =
+    status === "succeeded"
+      ? new Set(
+          run.calls.map((call) => call.phase).filter((phase): phase is string => Boolean(phase)),
+        )
+      : undefined;
+  for (const phase of run.phases) {
+    if (phase.status === "running") phase.status = status;
+    else if (phase.status === "pending" && executedPhases?.has(phase.title))
+      phase.status = "succeeded";
+  }
   if (status === "interrupted" || status === "failed") {
     run.cachedCallCount = run.calls.filter((c) => c.status === "succeeded").length;
     run.resumeFromCallIndex =

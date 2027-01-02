@@ -26,7 +26,7 @@ export function createWorkflows(host: AgentRunHost, admit: () => void) {
     const runs = createService(host, server.ren, join(renStateDir(), "workflows"), admit);
     service = runs;
     const archive = server.addHook("agent.archive.after", async ({ agent }) =>
-      runs.stopFor(agent.id),
+      runs.archiveFor(agent.id),
     );
     const deleted = host.onThreadDeleted((id) => runs.delete(id));
     handleRenRpcs(server, WORKFLOWS_PLUGIN_ID, {
@@ -58,7 +58,7 @@ export function createWorkflows(host: AgentRunHost, admit: () => void) {
       title: "Run workflow",
       input: LaunchInput,
       description:
-        "Launch a saved workflow by name or scriptPath, an inline script, or resumeRunId. Set title to distinguish this run. Set workspaceId to target a local workspace for templates and workers. validateOnly checks without launching. Start with export const meta = {name,description,phases:[{title}]}; then use args, phase(title), log(message), await agent(prompt,{profileId or provider and model, schema, tools: 'deny', label, phase, summarize}). Override workspaceId per agent or reuse session: 'builder' for sequential turns on the same worker with matching settings. Use parallel(thunks), pipeline(items,...stages). Return JSON with optional display. A terminal message wakes this thread.",
+        "Launch a saved workflow by name or scriptPath, an inline script, or resumeRunId. Set title to distinguish this run. Set workspaceId to target a local workspace for templates and workers. validateOnly checks without launching. Start with export const meta = {name,description,phases:[{title}]}; then use args, phase(title), log(message), await agent(prompt,{profileId or provider and model, schema, tools: 'deny', label, phase, summarize}). Override workspaceId per agent or reuse session: 'builder' for sequential turns on the same worker with matching settings. Use parallel(thunks), parallelSettled(thunks), pipeline(items,...stages). Return JSON with optional display. A terminal message wakes this thread.",
       async execute(input, { agentId }) {
         return { structuredContent: await current().launch(agentId, input) };
       },

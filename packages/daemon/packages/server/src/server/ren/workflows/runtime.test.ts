@@ -105,3 +105,35 @@ it("logs absent values as text and rejects non-JSON results inside QuickJS", asy
   expect(log).toHaveBeenCalledWith("undefined");
   await expect(run("return Symbol()")).rejects.toThrow("Expected JSON for result");
 });
+
+it("exposes parallelSettled without masking rejection reasons and surfaces non-agent parallel errors on failure", async () => {
+  expect(
+    await run(`
+      const settled = await parallelSettled([
+        () => agent("ok"),
+        () => { throw new Error("bad seat"); },
+        async () => { throw "plain failure"; },
+      ]);
+      const alias = await parallel.settled([() => agent("two")]);
+      return { settled, alias };
+    `),
+  ).toEqual({
+    settled: [
+      { status: "fulfilled", value: "ok" },
+      { status: "rejected", reason: "bad seat" },
+      { status: "rejected", reason: "plain failure" },
+    ],
+    alias: [{ status: "fulfilled", value: "two" }],
+  });
+
+  await expect(
+    run(`
+      const replies = await parallel([
+        () => agent("ok"),
+        () => { throw new Error("missing reviewer profile"); },
+      ]);
+      if (replies.includes(null)) throw new Error("Review incomplete");
+      return replies;
+    `),
+  ).rejects.toThrow("Review incomplete (missing reviewer profile)");
+});

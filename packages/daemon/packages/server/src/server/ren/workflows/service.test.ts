@@ -217,7 +217,9 @@ it("recovers stale calls, sends a stable terminal wake and resumes only matching
   const create = vi.fn(async ({ prompt }: RenAgentCreateOptions) => ({
     waitForFinish: async () => ({ status: "idle", lastMessage: prompt }),
   }));
-  const ren = { agents: { create, ref: () => ({ send }) } } as unknown as RenApi;
+  const ren = {
+    agents: { create, ref: () => ({ send, archive: vi.fn(async () => undefined) }) },
+  } as unknown as RenApi;
   const deps = {
     ...host,
     isThreadActive: async () => true,
@@ -345,7 +347,9 @@ it("replays a successful branch before a blocked retry and records unique delive
       return { status: "idle", lastMessage: prompt };
     },
   }));
-  const ren = { agents: { create, ref: () => ({ send: vi.fn() }) } } as unknown as RenApi;
+  const ren = {
+    agents: { create, ref: () => ({ send: vi.fn(), archive: vi.fn(async () => undefined) }) },
+  } as unknown as RenApi;
   const service = createService(
     {
       ...host,
@@ -407,7 +411,9 @@ function fixture() {
   const client = {
     getLastServerInfoMessage: () => null,
     findWorkspace: async (id: string) => ({ id, workspaceDirectory: roots.get(id) }),
-    createAgent: vi.fn(async ({ agentId }: { agentId: string }) => ({ id: agentId })),
+    createAgent: vi.fn(async ({ agentId }: { agentId: string; initialPrompt?: string }) => ({
+      id: agentId,
+    })),
     updateAgent: vi.fn(async () => undefined),
     sendAgentMessage: vi.fn(async (_id: string, _message: string) => undefined),
     waitForFinish: vi.fn(async (_id: string) => ({ status: "idle", lastMessage: "done" })),
@@ -1024,7 +1030,7 @@ it("resets downstream phases when looping back to an earlier stage", async () =>
       { phase: "Review", statuses: ["succeeded", "running", "pending", "pending"] },
       { phase: "Implement", statuses: ["running", "pending", "pending", "pending"] },
       { phase: "Review", statuses: ["succeeded", "running", "pending", "pending"] },
-      { phase: "Review", statuses: ["succeeded", "succeeded", "pending", "pending"] },
+      { phase: "Review", statuses: ["succeeded", "succeeded", "succeeded", "pending"] },
     ]);
   } finally {
     off();
@@ -1118,4 +1124,331 @@ it("does not start a follow-up turn if stopped while updating a reused worker ti
   expect(stopped.status).toBe("stopped");
   const child = stopped.calls[0]?.childThreadId;
   expect(client.sendAgentMessage.mock.calls.filter(([target]) => target === child)).toEqual([]);
+});
+
+it("links worker parent, auto-archives succeeded and superseded workers, and archives resumable workers on origin archive", async () => {
+  const { service, client, start, finish } = fixture();
+  let failReview = true;
+  client.waitForFinish.mockImplementation(async (agentId) => {
+    const call = client.createAgent.mock.calls.find(([req]) => req.agentId === agentId)?.[0];
+    if (call?.initialPrompt === "review" && failReview) {
+      failReview = false;
+      throw new Error("review failed");
+    }
+    return { status: "idle", lastMessage: "ok" };
+  });
+  const script =
+    header +
+    `
+    await agent("build", { session: "builder", label: "builder" });
+    await agent("review", { label: "reviewer" });
+    return await agent("verify", { session: "builder", label: "builder" });
+  `;
+  const failed = await finish(await start({ script }));
+  expect(failed.status).toBe("failed");
+  const builderId = failed.calls[0]?.childThreadId;
+  const failedReviewId = failed.calls[1]?.childThreadId;
+  expect(builderId).toBeTruthy();
+  expect(failedReviewId).toBeTruthy();
+  expect(client.createAgent.mock.calls[0]?.[0]).toMatchObject({ callerAgentId: "caller" });
+  expect(client.createAgent.mock.calls[1]?.[0]).toMatchObject({ callerAgentId: "caller" });
+  expect(client.archiveAgent).toHaveBeenCalledWith(failedReviewId);
+  expect(client.archiveAgent).not.toHaveBeenCalledWith(builderId);
+
+  client.archiveAgent.mockClear();
+  const resumed = await finish((await service.resume(failed.id)).runId);
+  expect(resumed.status).toBe("succeeded");
+  const secondReviewId = resumed.calls[1]?.childThreadId;
+  expect(client.archiveAgent).toHaveBeenCalledWith(builderId);
+  expect(client.archiveAgent).toHaveBeenCalledWith(secondReviewId);
+
+  const originFixture = fixture();
+  originFixture.client.waitForFinish
+    .mockResolvedValueOnce({ status: "idle", lastMessage: "built" })
+    .mockRejectedValueOnce(new Error("boom"));
+  const stuck = await originFixture.finish(
+    await originFixture.start({
+      script:
+        header +
+        `
+      await agent("build", { session: "builder" });
+      await agent("fail", { session: "builder" });
+    `,
+    }),
+  );
+  const stuckBuilder = stuck.calls[0]?.childThreadId;
+  expect(originFixture.client.archiveAgent).not.toHaveBeenCalledWith(stuckBuilder);
+  await originFixture.service.archiveFor("caller");
+  expect(originFixture.client.archiveAgent).toHaveBeenCalledWith(stuckBuilder);
+});
+
+it("preserves Fix phase as succeeded after looping back to Review in a single-batch build", async () => {
+  const { start, finish } = fixture();
+  const run = await finish(
+    await start({
+      script: `export const meta={name:"build",description:"Single",phases:[{title:"Implement"},{title:"Review"},{title:"Fix"},{title:"Verify"}]};
+        phase("Implement"); await agent("b1");
+        phase("Review"); await agent("r1");
+        phase("Fix"); await agent("f1");
+        phase("Review"); await agent("r2");
+        return "ok";`,
+    }),
+  );
+  expect(run.status).toBe("succeeded");
+  expect(run.phases).toEqual([
+    { title: "Implement", status: "succeeded" },
+    { title: "Review", status: "succeeded" },
+    { title: "Fix", status: "succeeded" },
+    { title: "Verify", status: "pending" },
+  ]);
+});
+
+it("surfaces masked parallel worker errors in error and errorSummary without duplicating explicit errors", async () => {
+  const { client, start, finish } = fixture();
+  client.waitForFinish
+    .mockRejectedValueOnce(new Error("You've hit your usage limit"))
+    .mockResolvedValueOnce({ status: "idle", lastMessage: "ok" });
+  const masked = await finish(
+    await start({
+      script:
+        header +
+        `
+      const replies = await parallel([
+        () => agent("one", { label: "astra" }),
+        () => agent("two", { label: "neon" }),
+      ]);
+      if (replies.includes(null)) throw new Error("Mandatory review failed or git status unverified");
+      return replies;
+    `,
+    }),
+  );
+  expect(masked.status).toBe("failed");
+  expect(masked.error).toContain("astra: You've hit your usage limit");
+  expect(masked.errorSummary).toContain("Mandatory review failed or git status unverified");
+  expect(masked.errorSummary).toContain("astra: You've hit your usage limit");
+
+  client.waitForFinish.mockRejectedValueOnce(new Error("quota exceeded"));
+  const explicit = await finish(
+    await start({
+      script:
+        header +
+        `
+      const settled = await parallelSettled([() => agent("one", { label: "astra" })]);
+      if (settled[0].status === "rejected") throw new Error("Seat failed: " + settled[0].reason);
+      return settled;
+    `,
+    }),
+  );
+  expect(explicit.status).toBe("failed");
+  expect(explicit.error).toBe("Error: Seat failed: quota exceeded");
+  expect(explicit.errorSummary).toBe("Seat failed: quota exceeded");
+});
+
+it("clears wake=1 when origin thread is inactive so restarts do not retry wake delivery", async () => {
+  const dir = temp();
+  let originActive = true;
+  const send = vi.fn();
+  let releaseWorker!: () => void;
+  const workerGate = new Promise<void>((resolve) => {
+    releaseWorker = resolve;
+  });
+  const create = vi.fn(async () => ({
+    waitForFinish: async () => {
+      await workerGate;
+      return { status: "idle", lastMessage: "done" };
+    },
+  }));
+  const ren = {
+    agents: {
+      create,
+      ref: () => ({
+        send,
+        cancel: vi.fn(async () => undefined),
+        archive: vi.fn(async () => undefined),
+      }),
+    },
+  } as unknown as RenApi;
+  const deps = {
+    ...host,
+    isThreadActive: async () => originActive,
+    onThreadDeleted: () => vi.fn(),
+    setBackgroundWork: vi.fn(),
+    removeBackgroundWork: vi.fn(),
+  };
+  const service = createService(deps, ren, dir);
+  const launched = await service.launch("origin-1", {
+    script: header + 'return await agent("work");',
+  });
+  if (!("runId" in launched)) throw new Error("Expected launch");
+  originActive = false;
+  await service.archiveFor("origin-1");
+  releaseWorker();
+  await vi.waitFor(() => {
+    const check = new WorkflowStore(dir);
+    try {
+      expect(check.list(undefined, "wake=1")).toEqual([]);
+    } finally {
+      check.close();
+    }
+  });
+  expect(send).not.toHaveBeenCalled();
+  service.dispose();
+
+  originActive = true;
+  const restarted = createService(deps, ren, dir);
+  try {
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    restarted.dispose();
+  }
+});
+
+it("strips extracted display from run.result and compact snapshots, and deduplicates stored scripts", async () => {
+  const dir = temp();
+  const ren = {
+    agents: {
+      create: vi.fn(async () => ({
+        waitForFinish: async () => ({ status: "idle", lastMessage: "ok" }),
+      })),
+      ref: () => ({ send: vi.fn(), archive: vi.fn(async () => undefined) }),
+    },
+  } as unknown as RenApi;
+  const deps = {
+    ...host,
+    isThreadActive: async () => true,
+    onThreadDeleted: () => vi.fn(),
+    setBackgroundWork: vi.fn(),
+    removeBackgroundWork: vi.fn(),
+  };
+  const service = createService(deps, ren, dir);
+  services.push(service);
+  const pad = "x".repeat(2500);
+  const script =
+    header +
+    `
+    return {
+      verdict: "PASS",
+      notes: [${JSON.stringify(pad)}],
+      display: {
+        verdict: { label: "passed", tone: "ok" },
+        summary: "All good",
+        items: [
+          { title: "item-1", detail: ${JSON.stringify("y".repeat(1100))} },
+          { title: "item-2", detail: ${JSON.stringify("z".repeat(1100))} }
+        ]
+      }
+    };
+  `;
+  const first = await service.launch("caller", { script });
+  if (!("runId" in first)) throw new Error("Expected launch");
+  await vi.waitFor(() => expect(service.status(first.runId, "caller").status).toBe("succeeded"));
+  const status = service.status(first.runId, "caller");
+  expect(status.display).toMatchObject({
+    verdict: { label: "passed", tone: "ok" },
+    summary: "All good",
+  });
+  expect(status.result).toEqual({ verdict: "PASS", notes: [pad] });
+  expect(status.resultOmitted).toBeUndefined();
+
+  const displayOnly = await service.launch("caller", {
+    script: header + 'return { display: { summary: "Only summary" } };',
+  });
+  if (!("runId" in displayOnly)) throw new Error("Expected launch");
+  await vi.waitFor(() =>
+    expect(service.status(displayOnly.runId, "caller").status).toBe("succeeded"),
+  );
+  const onlyStatus = service.status(displayOnly.runId, "caller");
+  expect(onlyStatus.display).toEqual({ summary: "Only summary" });
+  expect(onlyStatus.result).toBeUndefined();
+
+  const legacyView = compact({
+    id: "legacy",
+    name: "review",
+    description: "desc",
+    originAgentId: "caller",
+    status: "succeeded",
+    startedAt: new Date().toISOString(),
+    completedCalls: 0,
+    totalCalls: 0,
+    cachedCallCount: 0,
+    phases: [],
+    calls: [],
+    display: {
+      summary: "done",
+      items: [
+        { title: "a", detail: "d".repeat(1100) },
+        { title: "b", detail: "e".repeat(1100) },
+      ],
+    },
+    result: {
+      verdict: "PASS",
+      notes: ["n".repeat(2500)],
+      display: {
+        summary: "done",
+        items: [
+          { title: "a", detail: "d".repeat(1100) },
+          { title: "b", detail: "e".repeat(1100) },
+        ],
+      },
+    },
+  });
+  expect(legacyView.result).toEqual({ verdict: "PASS", notes: ["n".repeat(2500)] });
+  expect(legacyView.resultOmitted).toBeUndefined();
+
+  const second = await service.launch("caller", { script });
+  if (!("runId" in second)) throw new Error("Expected launch");
+  await vi.waitFor(() => expect(service.status(second.runId, "caller").status).toBe("succeeded"));
+  const store = new WorkflowStore(dir);
+  try {
+    expect(store.program(first.runId).script).toBe(script);
+    expect(store.program(second.runId).script).toBe(script);
+  } finally {
+    store.close();
+  }
+});
+
+it("resolves unique 8+ char runId prefixes per origin, rejects ambiguous prefixes, and hints list_workflows", async () => {
+  const dir = temp();
+  const store = new WorkflowStore(dir);
+  const baseRun = (id: string, originAgentId: string): WorkflowRun => ({
+    id,
+    name: "check",
+    description: "goal",
+    originAgentId,
+    status: "succeeded",
+    startedAt: new Date().toISOString(),
+    completedCalls: 0,
+    totalCalls: 0,
+    cachedCallCount: 0,
+    phases: [],
+    calls: [],
+  });
+  const prog = { script: header + "return 1;", hash: "h1", args: {} };
+  store.create(baseRun("a4b7eb2a-1111-4000-8000-000000000001", "origin-a"), prog);
+  store.create(baseRun("a4b7eb2a-2222-4000-8000-000000000002", "origin-b"), prog);
+  store.create(baseRun("deadbeef-1111-4000-8000-000000000001", "origin-a"), prog);
+  store.create(baseRun("deadbeef-2222-4000-8000-000000000002", "origin-a"), prog);
+  try {
+    expect(store.get("a4b7eb2a", "origin-a").id).toBe("a4b7eb2a-1111-4000-8000-000000000001");
+    expect(store.get("a4b7eb2a", "origin-b").id).toBe("a4b7eb2a-2222-4000-8000-000000000002");
+    expect(() => store.get("a4b7eb2", "origin-a")).toThrow(/UNKNOWN_RUN.*list_workflows/);
+    expect(() => store.get("a4b7eb2%", "origin-a")).toThrow(/UNKNOWN_RUN.*list_workflows/);
+    expect(() => store.get("________", "origin-a")).toThrow(/UNKNOWN_RUN.*list_workflows/);
+    expect(() => store.get("deadbeef", "origin-a")).toThrow(/AMBIGUOUS_RUN.*list_workflows/);
+    expect(store.get("deadbeef-1", "origin-a").id).toBe("deadbeef-1111-4000-8000-000000000001");
+  } finally {
+    store.close();
+  }
+
+  const { service, client, start, finish } = fixture();
+  client.waitForFinish.mockImplementationOnce(() => new Promise(() => {}));
+  const id = await start({ script: header + 'return await agent("wait");' });
+  const prefix = id.slice(0, 8);
+  expect(service.status(prefix, "caller").id).toBe(id);
+  expect(service.history({ runId: prefix }, "caller").entries).toBeDefined();
+  const stopped = service.stop(prefix, "caller");
+  expect(stopped.id).toBe(id);
+  expect(stopped.status).toBe("stopped");
+  expect((await finish(id)).status).toBe("stopped");
 });
