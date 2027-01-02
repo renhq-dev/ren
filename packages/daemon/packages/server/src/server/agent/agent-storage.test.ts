@@ -1594,4 +1594,35 @@ describe("AgentStorage", () => {
       { type: "select", key: "model", label: "Model", choices: [] },
     ]);
   });
+
+  test("reinserts a startup-loaded agent and its sessions if deleted externally before the first write to another agent", async () => {
+    const database = openDatabase();
+    const initial = openStorage(database);
+    await initial.initialize();
+
+    const recordA: StoredAgentRecord = {
+      ...storedRecord("startup-a"),
+      workspaceId: "ws-1",
+      persistence: { provider: "codex", sessionId: "sess-a" },
+      previousSessions: [{ provider: "claude", sessionId: "prev-a" }],
+    };
+    await initial.upsert(recordA);
+
+    const reopened = openStorage(database);
+    await reopened.initialize();
+
+    database.write((sql) => sql.run("DELETE FROM agents WHERE id = ?", "startup-a"));
+    await reopened.upsert({ ...storedRecord("startup-b"), workspaceId: "ws-1" });
+    await reopened.upsert(recordA);
+
+    const freshRead = openStorage(database);
+    await expect(freshRead.get("startup-a")).resolves.toMatchObject({ id: "startup-a" });
+    await expect(freshRead.get("startup-b")).resolves.toMatchObject({ id: "startup-b" });
+    await expect(freshRead.listByProviderSession("codex", "sess-a")).resolves.toMatchObject([
+      { id: "startup-a" },
+    ]);
+    await expect(
+      freshRead.listByProviderSession("claude", "prev-a", { includePreviousSessions: true }),
+    ).resolves.toMatchObject([{ id: "startup-a" }]);
+  });
 });

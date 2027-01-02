@@ -1259,7 +1259,12 @@ export class AgentStorage {
     if (result.stale) this.invalidateWriteCache();
     this.lastFreshnessStamp = result.stamp;
     onStored?.();
-    if (!result.changed) return;
+    if (!result.changed) {
+      if (!next.archivedAt && result.stamp !== null) {
+        this.activeStoredJson.set(next.id, json);
+      }
+      return;
+    }
     this.cacheRecord(next, json, columns, hasNul, sessionsSignature, validated);
     this.emitRecordChange({ previous, next });
   }
@@ -1403,8 +1408,8 @@ export class AgentStorage {
         );
       }
     }
-    for (const { record, json } of table.readActiveEntries()) {
-      this.cacheLoadedRecord(record, json);
+    for (const record of table.readActive()) {
+      this.cacheLoadedRecord(record);
     }
     this.table = table;
     return table;
@@ -1427,11 +1432,10 @@ export class AgentStorage {
     return records.map((record) => this.active.get(record.id) ?? record);
   }
 
-  private cacheLoadedRecord(record: StoredAgentRecord, json: string): void {
+  private cacheLoadedRecord(record: StoredAgentRecord): void {
     this.evictRecord(record.id);
     if (record.archivedAt) return;
     this.active.set(record.id, record);
-    this.activeStoredJson.set(record.id, json);
     if (!record.workspaceId) return;
     const ids = this.activeIdsByWorkspace.get(record.workspaceId) ?? new Set<string>();
     ids.add(record.id);

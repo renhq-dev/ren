@@ -808,18 +808,6 @@ export class AgentStorageTable {
     return this.readRecords("SELECT id, record_json FROM agents WHERE archived_at IS NULL");
   }
 
-  readActiveEntries(): Array<{ record: StoredAgentRecord; json: string }> {
-    const rows = this.database.read((sql) =>
-      sql.all<RecordRow>("SELECT id, record_json FROM agents WHERE archived_at IS NULL"),
-    );
-    const entries: Array<{ record: StoredAgentRecord; json: string }> = [];
-    for (const row of rows) {
-      const record = this.decode(row.record_json, row.id);
-      if (record) entries.push({ record, json: row.record_json });
-    }
-    return entries;
-  }
-
   readByWorkspaces(workspaceIds: readonly string[]): StoredAgentRecord[] {
     return this.readRecords(
       "SELECT id, record_json FROM agents " +
@@ -1146,17 +1134,17 @@ const INSTALL_FRESHNESS_TRACKER_SQL =
   ");" +
   "INSERT OR IGNORE INTO temp._ren_agents_rev (id, rev) VALUES (1, 0);" +
   "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agents_rev_ai AFTER INSERT ON main.agents " +
-  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "BEGIN UPDATE _ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
   "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agents_rev_au AFTER UPDATE ON main.agents " +
-  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "BEGIN UPDATE _ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
   "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agents_rev_ad AFTER DELETE ON main.agents " +
-  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "BEGIN UPDATE _ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
   "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agent_sessions_rev_ai AFTER INSERT ON main.agent_provider_sessions " +
-  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "BEGIN UPDATE _ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
   "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agent_sessions_rev_au AFTER UPDATE ON main.agent_provider_sessions " +
-  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "BEGIN UPDATE _ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
   "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agent_sessions_rev_ad AFTER DELETE ON main.agent_provider_sessions " +
-  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;";
+  "BEGIN UPDATE _ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;";
 
 const READ_FRESHNESS_STAMP_SQL =
   "SELECT r.rev AS rev, d.data_version AS dv " +
