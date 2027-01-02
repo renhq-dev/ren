@@ -634,10 +634,33 @@ button.railRowMain::after {
 }
 
 @media (max-width: 767px) {
+  .railRowWrap.railRowTwoLine > .railClose {
+    grid-row: 1 / -1;
+    margin-top: 0;
+    align-self: center;
+  }
+
+  .railRowWrap.railRowTwoLine > .railRowMeta,
+  .railRowWrap.railRowTwoLine > button.railRowMain {
+    grid-column: 1;
+    padding-right: var(--space-3);
+  }
+
+  .railRowWrap.railRowTwoLine:has(.railCloseArmed) > .railRowMeta,
+  .railRowWrap.railRowTwoLine:has(.railCloseArmed) > button.railRowMain {
+    padding-right: var(--space-2);
+  }
+
   .switcher::before {
     content: "";
     position: absolute;
     inset: calc(50% - 22px) 0;
+  }
+}
+
+@media (max-width: 767px) and (any-hover: hover) {
+  .railRowWrap.railRowTwoLine .railClose:not(.railCloseArmed) {
+    top: 50%;
   }
 }
 
