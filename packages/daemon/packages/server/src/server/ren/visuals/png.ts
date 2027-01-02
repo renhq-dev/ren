@@ -74,8 +74,10 @@ type Pending = {
 class Cdp {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  private readonly socket: WebSocket;
 
-  private constructor(private readonly socket: WebSocket) {
+  private constructor(socket: WebSocket) {
+    this.socket = socket;
     socket.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return;
       if (event.data.length > MAX_CDP_MESSAGE_CHARS) {

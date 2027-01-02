@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { isRecord } from "@ren/protocol/ren/records";
 import { getQuickJS } from "quickjs-emscripten";
 
 import type { Request } from "./runtime.js";
@@ -9,15 +10,33 @@ export type SandboxEvent =
   | { kind: "phase" | "log"; value: string }
   | { kind: "result" | "error" | "waiting"; value?: unknown };
 
-const port = parentPort;
-if (!port) throw new Error("Missing workflow port");
-const { body, meta, args, cpuMs, maxAgentCalls } = workerData as {
+function parseSandboxWorkerData(raw: unknown): {
   body: string;
   meta: unknown;
   args: unknown;
   cpuMs: number;
   maxAgentCalls: number;
-};
+} {
+  if (
+    !isRecord(raw) ||
+    typeof raw.body !== "string" ||
+    typeof raw.cpuMs !== "number" ||
+    typeof raw.maxAgentCalls !== "number"
+  ) {
+    throw new Error("Invalid workflow worker data");
+  }
+  return {
+    body: raw.body,
+    meta: raw.meta,
+    args: raw.args,
+    cpuMs: raw.cpuMs,
+    maxAgentCalls: raw.maxAgentCalls,
+  };
+}
+
+const port = parentPort;
+if (!port) throw new Error("Missing workflow port");
+const { body, meta, args, cpuMs, maxAgentCalls } = parseSandboxWorkerData(workerData);
 const engine = await getQuickJS();
 const vm = engine.newContext();
 vm.runtime.setMemoryLimit(16 * 1024 * 1024);

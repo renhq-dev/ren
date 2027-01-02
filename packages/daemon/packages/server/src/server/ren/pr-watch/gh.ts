@@ -24,11 +24,11 @@ export type GhRunner = (args: string[], options?: GhRunOptions) => Promise<strin
 type GhErrorKind = "missing" | "auth" | "rate_limit" | "not_found" | "transient";
 
 export class GhError extends Error {
-  constructor(
-    readonly kind: GhErrorKind,
-    message: string,
-  ) {
+  readonly kind: GhErrorKind;
+
+  constructor(kind: GhErrorKind, message: string) {
     super(message);
+    this.kind = kind;
     this.name = "GhError";
   }
 }

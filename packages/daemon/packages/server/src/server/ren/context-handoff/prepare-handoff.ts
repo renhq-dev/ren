@@ -105,10 +105,13 @@ const DEFAULT_CACHE_MAX_ENTRIES = 64;
 export class HandoffDeliveryCache {
   private readonly entries = new Map<string, CacheEntry>();
 
-  constructor(
-    private readonly maxEntries = DEFAULT_CACHE_MAX_ENTRIES,
-    private readonly ttlMs = DEFAULT_CACHE_TTL_MS,
-  ) {}
+  private readonly maxEntries: number;
+  private readonly ttlMs: number;
+
+  constructor(maxEntries = DEFAULT_CACHE_MAX_ENTRIES, ttlMs = DEFAULT_CACHE_TTL_MS) {
+    this.maxEntries = maxEntries;
+    this.ttlMs = ttlMs;
+  }
 
   private serializeKey(input: HandoffCacheKeyInput): string {
     return JSON.stringify([

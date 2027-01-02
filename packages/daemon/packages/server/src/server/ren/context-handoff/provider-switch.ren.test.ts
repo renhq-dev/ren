@@ -47,15 +47,22 @@ class SwitchFakeSession implements AgentSession {
   private listeners = new Set<(event: AgentStreamEvent) => void>();
   private turnCount = 0;
 
-  constructor(
-    private readonly params: {
-      id: string;
-      provider: AgentProvider;
-      model?: string | null;
-      commands?: Array<{ name: string; description: string; argumentHint: string }>;
-      onListCommands?: () => Promise<void>;
-    },
-  ) {
+  private readonly params: {
+    id: string;
+    provider: AgentProvider;
+    model?: string | null;
+    commands?: Array<{ name: string; description: string; argumentHint: string }>;
+    onListCommands?: () => Promise<void>;
+  };
+
+  constructor(params: {
+    id: string;
+    provider: AgentProvider;
+    model?: string | null;
+    commands?: Array<{ name: string; description: string; argumentHint: string }>;
+    onListCommands?: () => Promise<void>;
+  }) {
+    this.params = params;
     this.id = params.id;
     this.provider = params.provider;
   }
@@ -152,20 +159,38 @@ class SwitchFakeClient implements AgentClient {
   }> = [];
   listCommandsCalls = 0;
 
+  readonly provider: AgentProvider;
+  private readonly factory: (
+    config: AgentSessionConfig,
+    options?: AgentCreateSessionOptions,
+    index?: number,
+  ) => SwitchFakeSession;
+  private readonly opts:
+    | {
+        readonly commands?: Array<{ name: string; description: string; argumentHint: string }>;
+        readonly capabilities?: Partial<AgentClient["capabilities"]>;
+        readonly defaultOptions?: Record<string, unknown>;
+        readonly onListCommands?: () => Promise<void>;
+      }
+    | undefined;
+
   constructor(
-    readonly provider: AgentProvider,
-    private readonly factory: (
+    provider: AgentProvider,
+    factory: (
       config: AgentSessionConfig,
       options?: AgentCreateSessionOptions,
       index?: number,
     ) => SwitchFakeSession,
-    private readonly opts?: {
+    opts?: {
       readonly commands?: Array<{ name: string; description: string; argumentHint: string }>;
       readonly capabilities?: Partial<AgentClient["capabilities"]>;
       readonly defaultOptions?: Record<string, unknown>;
       readonly onListCommands?: () => Promise<void>;
     },
   ) {
+    this.provider = provider;
+    this.factory = factory;
+    this.opts = opts;
     this.capabilities = { ...BASE_CAPABILITIES, ...opts?.capabilities };
   }
 

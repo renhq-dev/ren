@@ -42,7 +42,11 @@ export class ReverseHosts {
   >();
   private readonly links = new Map<object, Link>();
 
-  constructor(private readonly selfId: string) {}
+  private readonly selfId: string;
+
+  constructor(selfId: string) {
+    this.selfId = selfId;
+  }
 
   merge(explicit: ConnectedHosts): Pick<ConnectedHosts, "list" | "openRoute"> {
     return {

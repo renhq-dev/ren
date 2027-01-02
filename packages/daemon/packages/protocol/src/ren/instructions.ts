@@ -40,6 +40,10 @@ const SCOPE_TABLE: Record<InstructionsScope, keyof InstructionsFile> = {
   model: "models",
 };
 
+function isInstructionsScope(value: unknown): value is InstructionsScope {
+  return value === "harness" || value === "family" || value === "model";
+}
+
 export const emptyInstructions = (): InstructionsFile => ({
   harnesses: {},
   families: {},
@@ -73,10 +77,10 @@ export function applyInstructionsChange(
   now: string,
 ): InstructionsFile {
   const raw: unknown = change;
-  if (!isRecord(raw) || typeof raw.scope !== "string" || !Object.hasOwn(SCOPE_TABLE, raw.scope)) {
+  if (!isRecord(raw) || !isInstructionsScope(raw.scope)) {
     return file;
   }
-  const scope = raw.scope as InstructionsScope;
+  const scope = raw.scope;
   if (!isInstructionKey(raw.key)) return file;
   const tableName = SCOPE_TABLE[scope];
   const table: InstructionsTable = {};

@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { ForkSourceMetadata } from "@ren/protocol/messages";
+import { isRecord } from "@ren/protocol/ren/records";
 import type { AgentTimelineRow } from "../../agent/agent-timeline-store-types.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import type { HandoffBundleRef } from "./bundle-files.js";
@@ -12,6 +13,7 @@ import {
   formatHandoffEnvelope,
   formatTimelineRevision,
   headTailTruncateText,
+  isValidTimelineItem,
   normalizeProjectedTimelineRows,
   sliceSafeHead,
 } from "./curate-source.js";
@@ -172,11 +174,10 @@ function scrubStringValues(value: unknown, pattern: RegExp): unknown {
     }
     return changed ? next : value;
   }
-  if (value !== null && typeof value === "object") {
+  if (isRecord(value)) {
     let changed = false;
-    const record = value as Record<string, unknown>;
     const copy: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(record)) {
+    for (const [key, entry] of Object.entries(value)) {
       const scrubbedKey = scrubString(key, pattern);
       const scrubbedEntry = scrubStringValues(entry, pattern);
       if (scrubbedKey !== key || scrubbedEntry !== entry) changed = true;
@@ -198,8 +199,10 @@ function scrubRowsForPortable(rows: HandoffRows, pattern: RegExp | null): Handof
   return {
     async *[Symbol.asyncIterator]() {
       for await (const row of rows) {
-        const item = scrubStringValues(row.item, pattern) as ProjectedTimelineRow["item"];
-        yield item === row.item ? row : { ...row, item };
+        const scrubbed = scrubStringValues(row.item, pattern);
+        yield scrubbed === row.item || !isValidTimelineItem(scrubbed)
+          ? row
+          : { ...row, item: scrubbed };
       }
     },
   };

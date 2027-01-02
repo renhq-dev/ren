@@ -10,8 +10,10 @@ import {
 } from "@ren/protocol/ren/swarm";
 
 export class SwarmStore {
+  readonly directory: string;
   private readonly db;
-  constructor(readonly directory: string) {
+  constructor(directory: string) {
+    this.directory = directory;
     this.db = openRunDb(
       directory,
       `

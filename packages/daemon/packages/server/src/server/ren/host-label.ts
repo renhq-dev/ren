@@ -1,6 +1,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { HostLabelSchema } from "@ren/protocol/hosts";
+import { isRecord } from "@ren/protocol/ren/records";
 import { writeJsonAtomic } from "./json-file.js";
 
 export async function loadHostLabel(home: string): Promise<string | null> {
@@ -8,7 +9,7 @@ export async function loadHostLabel(home: string): Promise<string | null> {
     const data = await readFile(join(home, "host-label.json"), "utf8");
     return HostLabelSchema.parse(JSON.parse(data)) || null;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (isRecord(error) && error.code === "ENOENT") return null;
     throw error;
   }
 }

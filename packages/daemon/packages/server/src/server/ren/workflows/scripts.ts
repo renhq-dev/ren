@@ -1,7 +1,8 @@
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
-import { parse, type Expression, type Node } from "acorn";
+import { parse, type AnyNode, type Expression } from "acorn";
+import { isRecord } from "@ren/protocol/ren/records";
 import { WorkflowMetaSchema, type WorkflowTemplate } from "@ren/protocol/ren/workflows";
 import { z } from "zod";
 import { RunError } from "../run-host.js";
@@ -20,7 +21,12 @@ export const LaunchInput = z.object({
 function literal(node: Expression | null): unknown {
   if (node?.type === "Literal" && typeof node.value === "string") return node.value;
   if (node?.type === "ArrayExpression")
-    return node.elements.map((element) => literal(element as Expression));
+    return node.elements.map((element) => {
+      if (!element || element.type === "SpreadElement") {
+        throw new Error("Workflow meta must be a literal object");
+      }
+      return literal(element);
+    });
   if (node?.type === "ObjectExpression") {
     return Object.fromEntries(
       node.properties.map((property) => {
@@ -40,19 +46,27 @@ interface Selection {
   provider?: string;
 }
 
-function inspect(node: Node, selections: Selection[]) {
+function isAnyNode(value: unknown): value is AnyNode {
+  return (
+    isRecord(value) &&
+    typeof value.type === "string" &&
+    typeof value.start === "number" &&
+    typeof value.end === "number"
+  );
+}
+
+function inspect(node: AnyNode, selections: Selection[]) {
   if (node.type.startsWith("Import") || node.type.startsWith("Export")) {
     throw new Error("Workflow imports and additional exports are forbidden");
   }
-  const call = node as Expression;
   if (
-    call.type === "CallExpression" &&
-    call.callee.type === "Identifier" &&
-    call.callee.name === "agent" &&
-    call.arguments[1]?.type === "ObjectExpression"
+    node.type === "CallExpression" &&
+    node.callee.type === "Identifier" &&
+    node.callee.name === "agent" &&
+    node.arguments[1]?.type === "ObjectExpression"
   ) {
     const selection: Selection = {};
-    for (const field of call.arguments[1].properties) {
+    for (const field of node.arguments[1].properties) {
       if (field.type !== "Property" || field.computed) {
         selection.workspaceId = null;
         continue;
@@ -71,10 +85,10 @@ function inspect(node: Node, selections: Selection[]) {
     }
     selections.push(selection);
   }
-  for (const value of Object.values(node) as unknown[]) {
-    for (const child of (Array.isArray(value) ? value : [value]) as unknown[]) {
-      if (child && typeof child === "object" && "type" in child && typeof child.type === "string")
-        inspect(child as Node, selections);
+  for (const value of Object.values(node)) {
+    const children: unknown[] = Array.isArray(value) ? value : [value];
+    for (const child of children) {
+      if (isAnyNode(child)) inspect(child, selections);
     }
   }
 }

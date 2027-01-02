@@ -26,10 +26,16 @@ export class DraftProbes {
   });
   private readonly probes = new Map<string, Probe>();
 
+  private readonly track: (task: Promise<void>) => void;
+  private readonly close: (session: AgentSession) => Promise<void>;
+
   constructor(
-    private readonly track: (task: Promise<void>) => void,
-    private readonly close: (session: AgentSession) => Promise<void>,
-  ) {}
+    track: (task: Promise<void>) => void,
+    close: (session: AgentSession) => Promise<void>,
+  ) {
+    this.track = track;
+    this.close = close;
+  }
 
   cached(config: AgentSessionConfig) {
     const cached = this.cache.get(commandKey(config));
