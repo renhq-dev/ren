@@ -24,9 +24,19 @@ export type TimelineSearchView = Pick<
 >;
 
 export interface SearchHandoffState {
-  opener: HTMLElement | null;
   selectionStart: number | null;
   selectionEnd: number | null;
+}
+
+export interface ManagedSearchOverlay {
+  setBarEl: (el: HTMLElement) => void;
+  clearBarEl: (el: HTMLElement) => void;
+  setRestoreFocus: (
+    restore: ((opener: HTMLElement | null, bar: HTMLElement | undefined) => void) | null,
+  ) => void;
+  close: (reason: OverlayCloseReason) => void;
+  consumeFocusTransfer: () => SearchHandoffState | null;
+  consumePendingOpenFocus: () => boolean;
 }
 
 export interface TimelineSearchBarProps {
@@ -36,7 +46,7 @@ export interface TimelineSearchBarProps {
   onClose: () => void;
   barRef: (el: HTMLElement) => void;
   focusRef?: (focus: () => void) => void;
-  takeInitialOpener?: () => SearchHandoffState | null;
+  managedOverlay?: ManagedSearchOverlay;
   scrollEl?: () => HTMLElement | undefined;
   bottomInset?: () => number;
 }
@@ -152,41 +162,78 @@ export function createTimelineSearchBar(props: TimelineSearchBarProps) {
     barEl?.closest("[data-context-scope]")?.querySelector<HTMLElement>("[data-timeline-scroll]") ??
     undefined;
 
-  const close = (reason: OverlayCloseReason) => {
-    if (!props.open) return;
-    const restores = focusIsInside() || document.activeElement === document.body;
+  const restoreOpenerFocus = (opener: HTMLElement | null, bar: HTMLElement | undefined) => {
     const scroll = resolveScrollEl();
     const bottomInset = props.bottomInset?.() ?? 0;
-    const bar = barEl;
-    props.onClose();
-    if (reason !== "escape" || !restores) return;
     if (
-      previousFocus &&
-      canTakeFocus(previousFocus) &&
-      (!scroll || isVisibleInScrollport(previousFocus, scroll, bottomInset, bar))
+      opener &&
+      canTakeFocus(opener) &&
+      (!scroll || isVisibleInScrollport(opener, scroll, bottomInset, bar))
     ) {
-      previousFocus.focus({ preventScroll: true });
+      opener.focus({ preventScroll: true });
     } else if (scroll && canTakeFocus(scroll)) {
       scroll.focus({ preventScroll: true });
     }
   };
 
+  const close = (reason: OverlayCloseReason) => {
+    const managed = untrack(() => props.managedOverlay);
+    if (managed) {
+      managed.close(reason);
+      return;
+    }
+    if (!props.open) return;
+    const restores = focusIsInside() || document.activeElement === document.body;
+    const bar = barEl;
+    props.onClose();
+    if (reason !== "escape" || !restores) return;
+    restoreOpenerFocus(previousFocus, bar);
+  };
+
   createEffect(
     () => props.open,
     (open) => {
+      const managed = untrack(() => props.managedOverlay);
+      if (managed) {
+        if (!open) return undefined;
+        managed.setRestoreFocus(restoreOpenerFocus);
+        const handoff = managed.consumeFocusTransfer();
+        if (handoff) {
+          let active = true;
+          const applyFocus = () => {
+            if (!active || !inputEl) return;
+            inputEl.focus({ preventScroll: true });
+            const len = inputEl.value.length;
+            const start = handoff.selectionStart ?? len;
+            const end = handoff.selectionEnd ?? len;
+            inputEl.setSelectionRange(start, end);
+          };
+          if (inputEl) applyFocus();
+          else queueMicrotask(applyFocus);
+          return () => {
+            active = false;
+            managed.setRestoreFocus(null);
+          };
+        }
+        if (managed.consumePendingOpenFocus()) {
+          const frame = requestAnimationFrame(focusInput);
+          return () => {
+            cancelAnimationFrame(frame);
+            managed.setRestoreFocus(null);
+          };
+        }
+        return () => {
+          managed.setRestoreFocus(null);
+        };
+      }
       if (!open) {
         search.reset();
         return undefined;
       }
-      const handoff = untrack(() => props.takeInitialOpener?.() ?? null);
       if (!focusIsInside()) {
-        if (handoff) {
-          previousFocus = handoff.opener;
-        } else {
-          const active = document.activeElement;
-          const focused = active instanceof HTMLElement && active !== document.body ? active : null;
-          previousFocus = (focused && popoverOpener(focused)) ?? focused;
-        }
+        const active = document.activeElement;
+        const focused = active instanceof HTMLElement && active !== document.body ? active : null;
+        previousFocus = (focused && popoverOpener(focused)) ?? focused;
       }
       const remove = attachOverlay({
         modal: false,
@@ -195,23 +242,6 @@ export function createTimelineSearchBar(props: TimelineSearchBarProps) {
         opener: () => (focusIsInside() ? (previousFocus ?? undefined) : undefined),
         onClose: close,
       });
-      if (handoff) {
-        let active = true;
-        const applyFocus = () => {
-          if (!active || !inputEl) return;
-          inputEl.focus({ preventScroll: true });
-          const len = inputEl.value.length;
-          const start = handoff.selectionStart ?? len;
-          const end = handoff.selectionEnd ?? len;
-          inputEl.setSelectionRange(start, end);
-        };
-        if (inputEl) applyFocus();
-        else queueMicrotask(applyFocus);
-        return () => {
-          active = false;
-          remove();
-        };
-      }
       const frame = requestAnimationFrame(focusInput);
       return () => {
         cancelAnimationFrame(frame);
@@ -239,12 +269,14 @@ export function createTimelineSearchBar(props: TimelineSearchBarProps) {
   const onBar = createMemo(() => props.barRef);
   const bindBar = (el: HTMLElement) => {
     barEl = el;
+    props.managedOverlay?.setBarEl(el);
     onBar()(el);
     return () => {
       if (barEl === el) {
         barEl = undefined;
         inputEl = undefined;
         retryBtnEl = undefined;
+        props.managedOverlay?.clearBarEl(el);
       }
     };
   };

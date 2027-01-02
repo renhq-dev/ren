@@ -7,6 +7,7 @@ import { SplashScreen } from "./components/shell/SplashScreen";
 import { DialogBackdrop } from "./components/ui/DialogBackdrop";
 import { startupText, setLocale, t } from "./lib/i18n/runtime";
 import { attachOverlay } from "./lib/interaction/overlay";
+import { SHEET_EXIT_MS } from "./lib/motion/presence";
 import { clearCrashLog, readCrashLog } from "./lib/platform/crashLog";
 
 let host: HTMLDivElement;
@@ -378,7 +379,8 @@ describe("zero-flash boot and bootstrap recovery", () => {
     expect(splash.getAttribute("aria-label")).toBe(startupText("es", "startup.splash.ariaLabel"));
   });
 
-  it("renders a synchronous portaled scrim while DialogBackdrop is delayed, intercepts clicks and popovers, and hands off once loaded", async () => {
+  it("renders a synchronous portaled scrim while DialogBackdrop is delayed, intercepts clicks and popovers, hands off open without flashing, and animates later opens", async () => {
+    vi.useFakeTimers();
     host = document.createElement("div");
     document.body.append(host);
     const pendingBackdrop = Promise.withResolvers<() => JSX.Element>();
@@ -434,13 +436,36 @@ describe("zero-flash boot and bootstrap recovery", () => {
       expect(onDialogClose).toHaveBeenCalledWith("dismiss");
 
       pendingBackdrop.resolve(DialogBackdrop);
-      await vi.waitFor(() => {
-        const live = document.querySelector<HTMLDivElement>("[data-dialog-backdrop]");
-        expect(live).not.toBeNull();
-        expect(live?.dataset.state).toBeDefined();
-      });
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      flush();
+      const live = document.querySelector<HTMLDivElement>("[data-dialog-backdrop]");
+      expect(live).not.toBeNull();
+      expect(live?.dataset.state).toBe("open");
+
       detachModal();
       flush();
+      await vi.advanceTimersByTimeAsync(SHEET_EXIT_MS);
+      flush();
+      expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
+
+      const secondHost = document.createElement("div");
+      document.body.append(secondHost);
+      const detachSecond = attachOverlay({
+        modal: true,
+        host: () => secondHost,
+        panel: () => secondHost,
+        backdrop: { sheet: () => false, motion: () => undefined, progress: () => 1 },
+        onClose: vi.fn(),
+      });
+      try {
+        flush();
+        const secondScrim = document.querySelector<HTMLDivElement>("[data-dialog-backdrop]");
+        expect(secondScrim?.dataset.state).toBe("closed");
+      } finally {
+        detachSecond();
+        secondHost.remove();
+        flush();
+      }
     } finally {
       detachPopover();
       detachModal();

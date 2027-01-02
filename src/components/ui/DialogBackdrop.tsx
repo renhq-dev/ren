@@ -17,7 +17,7 @@ export function DialogBackdrop() {
   });
   const entered = createEnterPhase({
     ...presence,
-    immediate: () => instant() || prefersReducedMotion(),
+    immediate: () => instant() || !presence.animated() || prefersReducedMotion(),
   });
   const progress = createMemo<number>((prev = 1) => {
     if (!top()) return prev;
