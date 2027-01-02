@@ -453,7 +453,8 @@
     opacity: 1;
   }
 
-  [data-waiting-menu] .bgCard:has(:enabled, a[href]):hover {
+  :where([data-waiting-menu])
+    .bgCard:where(:has(:enabled, a[href])):hover:where(:not(:has(.bgPrLink:active))) {
     background: var(--row-hover-bg, var(--bg-hover));
   }
 }

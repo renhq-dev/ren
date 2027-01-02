@@ -30,6 +30,10 @@
   padding: var(--space-3) var(--space-2) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
 }
 
+:global(#root[data-keyboard-open="true"]) .scroll {
+  padding-bottom: var(--space-3);
+}
+
 .empty {
   flex: 1 1 auto;
   min-height: 0;

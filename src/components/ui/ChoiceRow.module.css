@@ -84,13 +84,14 @@
   }
 
   @media (any-hover: hover) {
-    .row:not(.card):hover:not(:has(:disabled, [aria-disabled="true"])) {
+    .row:where(:not(.card, :active)):hover:not(:has(:disabled, [aria-disabled="true"])) {
       background: var(--row-hover-bg, var(--bg-hover));
       transition-duration: var(--row-hover-dur, 0ms);
     }
 
     .row.card:hover:where(
         :not(
+          :active,
           :has(:disabled, [aria-disabled="true"]),
           :has(> .indicatorSlot > .indicator:checked),
           [data-selected]

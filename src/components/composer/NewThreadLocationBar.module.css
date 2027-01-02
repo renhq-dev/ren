@@ -359,7 +359,7 @@
     pointer-events: none;
   }
 
-  .rowWrap:hover > .row:not([aria-current="true"]) {
+  .rowWrap:hover > .row:not([aria-current="true"], [data-browsed="true"], :active) {
     background: var(--row-hover-bg, var(--bg-hover));
   }
 
