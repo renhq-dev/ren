@@ -285,7 +285,7 @@ describe("LeftSidebar", () => {
     expect(settings.hasAttribute("aria-description")).toBe(false);
   });
 
-  it("renders Settings in the footer on both desktop and mobile without a version button and shows the draft dot on mobile NewThreadButton only for background drafts", () => {
+  it("renders Settings in the footer on both desktop and mobile without a version button and shows the draft dot on mobile NewThreadButton only for background drafts", async () => {
     const [isMobile, setIsMobile] = createSignal(false);
     const [newThreadOpen, setNewThreadOpen] = createSignal(false);
     const [hasContent, setHasContent] = createSignal(false);
@@ -326,9 +326,13 @@ describe("LeftSidebar", () => {
     flushSync();
     expect(onOpenSettings).toHaveBeenCalledWith(null, desktopSettings, undefined, true);
 
-    const retryBtn = [...host.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "Retry",
-    ) as HTMLButtonElement;
+    const retryBtn = await vi.waitFor(() => {
+      const btn = [...host.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Retry",
+      );
+      expect(btn).toBeTruthy();
+      return btn!;
+    });
     retryBtn.click();
     flushSync();
     expect(onCheckForUpdates).toHaveBeenCalledTimes(1);

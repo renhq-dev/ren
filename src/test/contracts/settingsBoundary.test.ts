@@ -75,11 +75,15 @@ describe("Settings entry boundary", () => {
   const startup = new Set([...closure, ...shell.closure]);
 
   it("walks the real entry closure", () => {
+    const dialogs = entryClosure("src/components/AppDialogs.tsx");
     expect(closure).toContain("src/App.tsx");
     expect(dynamic).toContain("src/components/AppShell.tsx");
-    expect(closure).toContain("src/components/settings/SettingsDialog.tsx");
+    expect(dynamic).toContain("src/components/AppDialogs.tsx");
+    expect(startup).not.toContain("src/components/settings/SettingsDialog.tsx");
+    expect(dialogs.closure).toContain("src/components/settings/SettingsDialog.tsx");
     expect(startup).not.toContain("src/components/settings/SettingsNav.tsx");
-    expect(dynamic).toContain("src/components/settings/SettingsNav.tsx");
+    expect(dialogs.dynamic).toContain("src/components/settings/SettingsNav.tsx");
+    expect(shell.dynamic).toContain("src/components/settings/SettingsNav.tsx");
     expect(startup).not.toContain(REGISTRY_FILE);
     expect(closure).toContain("src/lib/daemon/hostPool.ts");
   });

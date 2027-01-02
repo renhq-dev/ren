@@ -89,6 +89,7 @@ const escape = () =>
 describe("TurnDiffDialog", () => {
   it("renders recorded multi-edit and write diffs on desktop, supports file switching, File open, Open Git, and restores focus", async () => {
     const opener = document.createElement("button");
+    Object.defineProperty(opener, "offsetParent", { get: () => document.body });
     host.append(opener);
     opener.focus();
 

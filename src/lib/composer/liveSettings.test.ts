@@ -59,7 +59,7 @@ vi.mock("@ren/client/internal/daemon-client", () => {
     },
   };
 });
-vi.mock("@ren/client", () => ({
+vi.mock("@ren/client/api", () => ({
   createRenApi: () => ({
     agents: { ref: () => ({}) },
     providers: {

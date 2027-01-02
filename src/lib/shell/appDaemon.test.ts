@@ -223,7 +223,7 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
     };
   },
 }));
-vi.mock("@ren/client", () => ({
+vi.mock("@ren/client/api", () => ({
   createRenApi: () => ({
     agents: { ref: () => ({}), list: () => mockState.listAgents() },
     ...(mockState.hosts ? { hosts: { observe: () => createFakeSub(mockState.hosts!) } } : {}),
