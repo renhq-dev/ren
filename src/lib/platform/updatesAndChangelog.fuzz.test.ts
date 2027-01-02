@@ -201,10 +201,6 @@ function assertValidBundleState(state: BundleChannelState, ctx: string): void {
         `invalid error bundle state`,
       );
       return;
-    default: {
-      const unexpected: never = state;
-      assertInvariant(false, ctx, `unknown bundle state ${String(unexpected)}`);
-    }
   }
 }
 
@@ -251,10 +247,6 @@ function assertValidNativeState(state: NativeChannelState, ctx: string): void {
         `invalid error native state`,
       );
       return;
-    default: {
-      const unexpected: never = state;
-      assertInvariant(false, ctx, `unknown native state ${String(unexpected)}`);
-    }
   }
 }
 

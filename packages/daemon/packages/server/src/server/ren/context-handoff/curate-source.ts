@@ -312,8 +312,6 @@ export function extractToolOutputText({ detail }: ToolCallTimelineItem): string 
     }
     case "unknown":
       return stringifyUnknown(detail.output);
-    default:
-      return "";
   }
 }
 

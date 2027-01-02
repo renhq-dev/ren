@@ -224,11 +224,10 @@ export function tokenizeCss(input: string): CssToken[] {
       continue;
     }
     if (c === "#") {
-      if (isName(at(1)) || validEscape(at(1), at(2))) {
-        i++;
+      i++;
+      if (isName(at(0)) || validEscape(at(0), at(1))) {
         tokens.push({ t: "hash", v: name() });
       } else {
-        i++;
         tokens.push({ t: "delim", v: c });
       }
       continue;
@@ -463,7 +462,6 @@ function serializeNode(node: CssNode): string {
     case ")":
     case "{":
     case "}":
-    default:
       return node.t;
   }
 }

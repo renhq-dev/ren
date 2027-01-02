@@ -68,8 +68,6 @@ export function describeAccess(status: RemoteAccessStatus): AccessCopy {
           : t("settings.remoteAccess.status.conflictPortDetailOther"),
       };
     }
-    default:
-      return status.state satisfies never;
   }
 }
 

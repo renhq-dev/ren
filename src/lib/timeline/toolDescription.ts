@@ -126,8 +126,7 @@ function describeDetail(item: ToolItem): ToolDescription {
       };
     case "plain_text":
       return named(firstLine(readText(detail.label) || readText(detail.text)));
-    case "unknown":
-    default: {
+    case "unknown": {
       const values = Object.values(asRecord(detail.input) ?? {});
       const argument = values.find((value) => typeof value === "string" && value.trim());
       return named(firstLine(readText(argument)));

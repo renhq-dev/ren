@@ -74,8 +74,6 @@ function describeEvent(event: WakeEvent): string {
     }
     case "watch_error":
       return `${pr}: ${event.message}`;
-    default:
-      return event satisfies never;
   }
 }
 

@@ -5,12 +5,19 @@ import { field, parseJson } from "./json.ts";
 import { CliError, parsePort, type CliContext, type Env, type Layout } from "./layout.ts";
 import { run, sleep } from "./process.ts";
 
+export type DaemonState = "running" | "stopped" | "not_ready" | "unreachable";
+
 export interface DaemonStatus {
-  state: string;
+  state: DaemonState;
   version: string;
   build: string;
   listen: string;
   stderr: string;
+}
+
+function parseDaemonState(raw: string): DaemonState {
+  if (raw === "running" || raw === "stopped" || raw === "not_ready") return raw;
+  return "unreachable";
 }
 
 export async function daemonStatus(
@@ -25,7 +32,7 @@ export async function daemonStatus(
   });
   const parsed = parseJson(result.stdout);
   return {
-    state: field(parsed, "localDaemon"),
+    state: parseDaemonState(field(parsed, "localDaemon")),
     version: field(parsed, "daemonVersion"),
     build: field(parsed, "renBuild"),
     listen: field(parsed, "listen"),

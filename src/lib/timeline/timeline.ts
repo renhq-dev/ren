@@ -473,7 +473,5 @@ export function toTimelineItem(
       return { ...item, type: raw.type, harnessSwitch: toHarnessSwitch(raw) };
     case "plugin":
       return { ...item, type: raw.type };
-    default:
-      return raw satisfies never;
   }
 }

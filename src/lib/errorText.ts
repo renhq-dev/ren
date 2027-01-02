@@ -423,8 +423,6 @@ function presentDictationLiveError(
     }
     case "voice.settings_read_failed":
       return translator.t("errors.dictation.settingsReadFailed");
-    default:
-      return reason satisfies never;
   }
 }
 
@@ -490,8 +488,6 @@ export function presentClassifiedError(
     case "localized":
     case "passthrough":
       return classified.text;
-    default:
-      return classified satisfies never;
   }
 }
 

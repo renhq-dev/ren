@@ -119,8 +119,6 @@ export function describeConfigError(error: ProjectConfigError): string {
       return t("settings.projects.configError.stale");
     case "write_failed":
       return t("settings.projects.configError.writeFailed");
-    default:
-      return error satisfies never;
   }
 }
 

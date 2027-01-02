@@ -67,7 +67,7 @@ export async function runRestart(args: readonly string[], ctx: CliContext): Prom
   );
   if (status.state !== "running" && status.state !== "stopped") {
     if (status.stderr.trim()) ctx.err(status.stderr.trimEnd());
-    const state = status.state === "not_ready" ? "still not ready" : status.state || "unreachable";
+    const state = status.state === "not_ready" ? "still not ready" : status.state;
     throw new CliError(
       `restart: ren in ${paths.daemonHome} is ${state} and can't be restarted safely; see ${paths.daemonHome}/daemon.log`,
     );

@@ -267,8 +267,6 @@ function formatCronPace(
     }
     case "times_per_day":
       return translator.t("schedules.cron.pace.timesPerDay", { count: time.count });
-    default:
-      return time satisfies never;
   }
 }
 
@@ -338,8 +336,6 @@ function describeCron(
           isRaw: false,
         };
       }
-      default:
-        return day satisfies never;
     }
   }
 
@@ -386,8 +382,6 @@ function describeCron(
         isRaw: false,
       };
     }
-    default:
-      return day satisfies never;
   }
 }
 
@@ -414,8 +408,6 @@ function describeInterval(everyMs: number, translator: Translator): string {
       return translator.t("schedules.interval.minutes", { count });
     case "second":
       return translator.t("schedules.interval.seconds", { count });
-    default:
-      return unit satisfies never;
   }
 }
 

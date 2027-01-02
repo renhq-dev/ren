@@ -186,8 +186,6 @@ export function reduceNativeChannel(
         noticeError: event.type === "install-notice" ? event.message : null,
       };
     }
-    default:
-      return prev;
   }
 }
 

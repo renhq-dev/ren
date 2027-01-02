@@ -47,8 +47,6 @@ function isPluginEvent<P extends keyof PluginEvents>(
         ((event.type === "snapshot" && isRecord(event.entries)) ||
           (event.type === "update" && isRecord(event.changes)))
       );
-    default:
-      return false;
   }
 }
 

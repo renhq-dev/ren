@@ -138,10 +138,10 @@ function describe(status: DaemonStatus): string {
       return "running but never reported its version";
     case "not_ready":
       return "still not ready";
-    case "":
+    case "stopped":
+      return "stopped";
+    case "unreachable":
       return "unreachable";
-    default:
-      return status.state;
   }
 }
 

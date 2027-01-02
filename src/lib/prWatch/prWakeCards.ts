@@ -64,8 +64,6 @@ function significance(event: WakeEvent): number {
       return 6;
     case "ready_to_merge":
       return 8;
-    default:
-      return event satisfies never;
   }
 }
 
@@ -148,8 +146,6 @@ function verbOf(event: WakeEvent, translator: Translator): { verb: string; dange
       return afterMergeVerb(event, translator);
     case "watch_error":
       return { verb: translator.t("rightSidebar.prWake.verb.stoppedWatching"), danger: true };
-    default:
-      return event satisfies never;
   }
 }
 
@@ -255,7 +251,6 @@ function topPreview(top: WakeEvent, events: readonly WakeEvent[], translator: Tr
     case "conflicts":
     case "merged_or_closed":
     case "ready_to_merge":
-    default:
       return "";
   }
 }
@@ -313,8 +308,6 @@ function foldedPhrase(
       return verbOf(event, translator).verb;
     case "watch_error":
       return event.message;
-    default:
-      return event satisfies never;
   }
 }
 

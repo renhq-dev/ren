@@ -182,8 +182,6 @@ export function formatWorkingStatus(
     case "todo":
     case "custom":
       return status.label;
-    default:
-      return status satisfies never;
   }
 }
 
@@ -293,8 +291,6 @@ export function formatStepsGroupHeader(
         label: translator.t("format.steps.thoughts", { count: header.thoughtCount }),
         runningCount: 0,
       };
-    default:
-      return header satisfies never;
   }
 }
 

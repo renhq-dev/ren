@@ -112,7 +112,6 @@ function describeToolCallLabel(item: ToolCallTimelineItem): {
     case "sub_agent":
     case "unknown":
     case "worktree_setup":
-    default:
       return {
         slug: sanitizeSlug(item.name, 36),
         summary: `[${item.name}]`,
@@ -164,7 +163,6 @@ export function describeHandoffItem(item: AgentTimelineItem) {
     case "notification":
     case "plugin":
     case "reasoning":
-    default:
       return null;
   }
 }
@@ -394,9 +392,7 @@ function makePathWritableRecursive(targetPath: string): void {
     } else if (stat.isFile()) {
       chmodSync(targetPath, 0o600);
     }
-  } catch {
-    return;
-  }
+  } catch {}
 }
 
 function removeBundleDirSafe(dirPath: string, expectedParentReal?: string): boolean {

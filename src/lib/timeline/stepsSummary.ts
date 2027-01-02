@@ -148,8 +148,6 @@ function formatStepsClause(
         : translator.t(`format.steps.${position}.readFiles`, { count: clause.count });
     case "searched_codebase":
       return translator.t(`format.steps.${position}.searchedCodebase`);
-    default:
-      return clause satisfies never;
   }
 }
 

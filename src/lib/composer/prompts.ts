@@ -172,7 +172,6 @@ export function readPromptOperation(request: PromptRequest): PromptOperation | n
     case "sub_agent":
     case "unknown":
     case "worktree_setup":
-    default:
       return null;
   }
 }

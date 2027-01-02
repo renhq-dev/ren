@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import { parseLocalImagePath, stripCwdPrefix } from "@ren/protocol/path-utils";
+import { asRecord } from "@ren/protocol/ren/records";
 import { isPathInsideRoot, normalizePathForIdentity } from "../../utils/path.js";
 import type { AgentTimelineItem, ToolCallTimelineItem } from "../agent/agent-sdk-types.js";
 import { sniffRasterMimeType, type SupportedRasterMimeType } from "../agent/image-dimensions.js";
@@ -31,11 +32,6 @@ function nonEmptyString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function toRecord(value: unknown): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return value as Record<string, unknown>;
-}
-
 function isRemoteOrInlineSource(value: string): boolean {
   return /^(?:https?:|blob:|data:)/i.test(value);
 }
@@ -52,8 +48,6 @@ function displayPathForImageView(rawPath: string, cwd: string | null | undefined
       return parsed.canonical;
     case "relative":
       return parsed.path;
-    default:
-      return rawPath;
   }
 }
 
@@ -70,7 +64,6 @@ function localFilesystemPath(rawPath: string, cwd: string | null | undefined): s
       return base ? path.resolve(base, parsed.path) : null;
     }
     case "unc":
-    default:
       return null;
   }
 }
@@ -263,7 +256,7 @@ export async function codexImageViewImagesToTimeline(
     renHome?: string | undefined;
   },
 ): Promise<AgentTimelineItem[]> {
-  const itemRecord = toRecord(item);
+  const itemRecord = asRecord(item);
   if (!itemRecord) return [];
   if (normalizeCodexThreadItemType(itemRecord.type) !== "imageView") return [];
   const itemId = nonEmptyString(itemRecord.id);

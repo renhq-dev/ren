@@ -140,7 +140,6 @@ function eventDedupKey(event: WakeEvent): string | null {
     case "conflicts":
     case "ready_to_merge":
     case "watch_error":
-    default:
       return null;
   }
 }
