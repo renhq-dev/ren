@@ -474,6 +474,7 @@
   "timeline.workflow.resumed": "再開",
   "timeline.workflow.offline": "ホストはオフラインです",
   "timeline.workflow.workingCount": "{count} 件実行中",
+  "timeline.workflow.workingCountCompact": "{count}×",
   "timeline.swarm.board": "ボード",
   "timeline.swarm.peers": "メンバー",
   "timeline.swarm.claims": "作業中のパス",

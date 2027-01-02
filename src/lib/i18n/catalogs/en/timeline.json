@@ -1032,6 +1032,16 @@
       }
     }
   },
+  "timeline.workflow.workingCountCompact": {
+    "message": "{count}×",
+    "description": "Compact count of active subagents shown in a narrow workflow summary row when multiple run in parallel",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of currently working subagents"
+      }
+    }
+  },
   "timeline.swarm.board": "Board",
   "timeline.swarm.peers": "Peers",
   "timeline.swarm.claims": "Active claims",

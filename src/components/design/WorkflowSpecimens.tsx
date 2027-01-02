@@ -1,8 +1,9 @@
+import { defaultHostRuntime, HostRuntimeContext } from "../../lib/hostRuntime";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { createMemo, createSignal, For } from "solid-js";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { asHostId, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import type { SwarmStore } from "../../lib/swarm/swarmStore";
 import SwarmSection from "../rightSidebar/SwarmSection";
@@ -248,24 +249,33 @@ export function WorkflowSpecimens() {
             completedCalls: 0,
           },
         ];
-      if (key === verify)
+      if (key === verify) {
+        const parallelRun = {
+          ...all[1]!,
+          completedCalls: 0,
+          calls: all[1]!.calls.map((call) => ({
+            ...call,
+            status: "running" as const,
+            summaryBadge: undefined,
+          })),
+          name: "build",
+          phase: "Verify",
+          phases: all[0]!.phases.map((phase, i) => ({
+            ...phase,
+            status: i === 3 ? ("running" as const) : ("succeeded" as const),
+          })),
+        };
         return [
+          parallelRun,
           {
-            ...all[1]!,
-            completedCalls: 0,
-            calls: all[1]!.calls.map((call) => ({
-              ...call,
-              status: "running" as const,
-              summaryBadge: undefined,
-            })),
-            name: "build",
-            phase: "Verify",
-            phases: all[0]!.phases.map((phase, i) => ({
-              ...phase,
-              status: i === 3 ? ("running" as const) : ("succeeded" as const),
-            })),
+            ...parallelRun,
+            id: "remote-verify",
+            hostId: asHostId("mbp"),
+            originServerId: "buildbox",
+            title: copy("Remote verification", long),
           },
         ];
+      }
       return all;
     },
     pending: () => false,
@@ -280,115 +290,122 @@ export function WorkflowSpecimens() {
     target,
     clear: () => setTarget(null),
   };
+  const hostRuntime = {
+    ...defaultHostRuntime,
+    hostLabel: (id: string | null | undefined) =>
+      id === "mbp" ? "mbp" : id === "buildbox" ? "Buildbox" : id === "mini" ? "Mini" : null,
+  };
   return (
-    <PluginFeaturesContext value={{ ...defaultPluginFeatures, workflows: context }}>
-      <Specimen title="Workflows" source="WorkflowRow.tsx MessageCard.tsx" wide>
-        <WidthFrame>
-          <div class={styles.thread} data-host-id={hostIdFromKey(thread) ?? ""}>
-            <TimelineRow
-              item={{
-                key: "workflow-user",
-                type: "user_message",
-                text: "Review cache invalidation and check reconnects.",
-              }}
-              isTurnStart
-            />
-            <WorkflowRow
-              thread={thread}
-              id="review"
-              itemKey="launch"
-              launch={{
-                runId: "review",
-                name: "review",
-                title: "Isolate the login shell",
-                description: "Review cache changes",
-                resumeRunId: "",
-              }}
-            />
-            <TimelineRow
-              item={{
-                key: "workflow-reply",
-                type: "assistant_message",
-                text: "I started the review. I’ll follow up when the checks finish.",
-                timestamp: start,
-              }}
-              isTurnEnd
-            />
-            <WorkflowRow thread={thread} id="review" itemKey="end" timestamp={finish} />
-            <Caption>Running</Caption>
-            <WorkflowRow
-              thread={thread}
-              id="build"
-              itemKey="live"
-              launch={{
-                runId: "build",
-                name: copy("build", long),
-                title: copy("Cache invalidation", "invalidation".repeat(10)),
-                description: "Verify cache invalidation",
-                resumeRunId: "",
-              }}
-            />
-            <WorkflowRow
-              thread={thread}
-              id="armed"
-              itemKey="live-review"
-              launch={{
-                runId: "armed",
-                name: "review",
-                title: copy("Reconnect handling", long),
-                description: copy("Check reconnects", long),
-                resumeRunId: "previous",
-              }}
-            />
-            <For each={[false, true]}>
-              {(open) => (
-                <>
-                  <Caption>{open ? "Expanded" : "Closed"}</Caption>
-                  <Keyed
-                    each={runs().filter((run) => run.status !== "running")}
-                    by={(run) => run.id}
-                  >
-                    {(run) => (
-                      <WorkflowRow
-                        thread={thread}
-                        id={run().id}
-                        itemKey={run().id + String(open)}
-                        initialOpen={open}
-                        timestamp={finish}
-                      />
-                    )}
-                  </Keyed>
-                </>
-              )}
-            </For>
+    <HostRuntimeContext value={hostRuntime}>
+      <PluginFeaturesContext value={{ ...defaultPluginFeatures, workflows: context }}>
+        <Specimen title="Workflows" source="WorkflowRow.tsx MessageCard.tsx" wide>
+          <WidthFrame>
+            <div class={styles.thread} data-host-id={hostIdFromKey(thread) ?? ""}>
+              <TimelineRow
+                item={{
+                  key: "workflow-user",
+                  type: "user_message",
+                  text: "Review cache invalidation and check reconnects.",
+                }}
+                isTurnStart
+              />
+              <WorkflowRow
+                thread={thread}
+                id="review"
+                itemKey="launch"
+                launch={{
+                  runId: "review",
+                  name: "review",
+                  title: "Isolate the login shell",
+                  description: "Review cache changes",
+                  resumeRunId: "",
+                }}
+              />
+              <TimelineRow
+                item={{
+                  key: "workflow-reply",
+                  type: "assistant_message",
+                  text: "I started the review. I’ll follow up when the checks finish.",
+                  timestamp: start,
+                }}
+                isTurnEnd
+              />
+              <WorkflowRow thread={thread} id="review" itemKey="end" timestamp={finish} />
+              <Caption>Running</Caption>
+              <WorkflowRow
+                thread={thread}
+                id="build"
+                itemKey="live"
+                launch={{
+                  runId: "build",
+                  name: copy("build", long),
+                  title: copy("Cache invalidation", "invalidation".repeat(10)),
+                  description: "Verify cache invalidation",
+                  resumeRunId: "",
+                }}
+              />
+              <WorkflowRow
+                thread={thread}
+                id="armed"
+                itemKey="live-review"
+                launch={{
+                  runId: "armed",
+                  name: "review",
+                  title: copy("Reconnect handling", long),
+                  description: copy("Check reconnects", long),
+                  resumeRunId: "previous",
+                }}
+              />
+              <For each={[false, true]}>
+                {(open) => (
+                  <>
+                    <Caption>{open ? "Expanded" : "Closed"}</Caption>
+                    <Keyed
+                      each={runs().filter((run) => run.status !== "running")}
+                      by={(run) => run.id}
+                    >
+                      {(run) => (
+                        <WorkflowRow
+                          thread={thread}
+                          id={run().id}
+                          itemKey={run().id + String(open)}
+                          initialOpen={open}
+                          timestamp={finish}
+                        />
+                      )}
+                    </Keyed>
+                  </>
+                )}
+              </For>
+            </div>
+          </WidthFrame>
+        </Specimen>
+        <Specimen title="Workflows in the right sidebar" source="WorkflowSection.tsx">
+          <div class={styles.pane} data-host-id={hostIdFromKey(thread) ?? ""}>
+            <WorkflowSection thread={thread} armedId="armed" />
           </div>
-        </WidthFrame>
-      </Specimen>
-      <Specimen title="Workflows in the right sidebar" source="WorkflowSection.tsx">
-        <div class={styles.pane} data-host-id={hostIdFromKey(thread) ?? ""}>
-          <WorkflowSection thread={thread} armedId="armed" />
-        </div>
-      </Specimen>
-      <Specimen title="First stage" source="WorkflowSection.tsx">
-        <div class={styles.pane} data-host-id={hostIdFromKey(implement) ?? ""}>
-          <WorkflowSection thread={implement} initialOpenIds={["build"]} />
-        </div>
-      </Specimen>
-      <Specimen title="Parallel verification" source="WorkflowSection.tsx">
-        <div class={styles.pane} data-host-id={hostIdFromKey(verify) ?? ""}>
-          <WorkflowSection thread={verify} initialOpenIds={["armed"]} />
-        </div>
-      </Specimen>
-      <Specimen
-        title="Workflows offline"
-        source="WorkflowSection.tsx"
-        note="Elapsed time and progress stay in place. Focus Stop or Resume for the reason."
-      >
-        <div class={styles.pane} data-host-id={hostIdFromKey(offline) ?? ""}>
-          <WorkflowSection thread={offline} initialOpenIds={["interrupted"]} offlineDelayMs={0} />
-        </div>
-      </Specimen>
-    </PluginFeaturesContext>
+        </Specimen>
+        <Specimen title="First stage" source="WorkflowSection.tsx">
+          <div class={styles.pane} data-host-id={hostIdFromKey(implement) ?? ""}>
+            <WorkflowSection thread={implement} initialOpenIds={["build"]} />
+          </div>
+        </Specimen>
+        <Specimen title="Parallel verification" source="WorkflowSection.tsx">
+          <div class={styles.pane} data-host-id={hostIdFromKey(verify) ?? ""}>
+            <WorkflowSection thread={verify} initialOpenIds={["armed"]} />
+          </div>
+        </Specimen>
+        <Specimen
+          title="Workflows offline"
+          source="WorkflowSection.tsx"
+          note="Elapsed time and progress stay in place. Focus Stop or Resume for the reason."
+        >
+          <div class={styles.pane} data-host-id={hostIdFromKey(offline) ?? ""}>
+            <WorkflowSection thread={offline} initialOpenIds={["interrupted"]} offlineDelayMs={0} />
+          </div>
+        </Specimen>
+      </PluginFeaturesContext>
+    </HostRuntimeContext>
   );
 }
 

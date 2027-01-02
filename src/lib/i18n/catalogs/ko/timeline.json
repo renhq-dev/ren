@@ -474,6 +474,7 @@
   "timeline.workflow.resumed": "재개됨",
   "timeline.workflow.offline": "호스트 오프라인",
   "timeline.workflow.workingCount": "{count}개 작업 중",
+  "timeline.workflow.workingCountCompact": "{count}×",
   "timeline.swarm.board": "보드",
   "timeline.swarm.peers": "동료",
   "timeline.swarm.claims": "작업 중인 경로",

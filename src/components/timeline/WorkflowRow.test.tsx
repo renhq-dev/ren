@@ -958,6 +958,100 @@ it("places calm single-unit running time on Row 2 with Started tooltips and keep
   ).not.toBeNull();
 });
 
+it("marks remote parallel workflow cards for compact worker counts while keeping full labels accessible", () => {
+  vi.useFakeTimers();
+  const now = new Date("2026-12-25T12:00:00.000Z");
+  vi.setSystemTime(now);
+  const startedAt = new Date(now.getTime() - 12 * 60_000).toISOString();
+  const home = fakePluginClient();
+  const peer = fakePluginClient();
+  cleanup.push(
+    render(() => {
+      const store = createWorkflowStore({
+        hosts: () => [
+          { serverId: "home", client: home.client },
+          { serverId: "mbp", client: peer.client },
+        ],
+        primaryHostId: () => "home",
+      });
+      return (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            primaryHostId: () => asHostId("home"),
+            hostLabel: (id) => (id === "mbp" ? "mbp" : "Home"),
+          }}
+        >
+          <PluginFeaturesContext
+            value={{
+              ...defaultPluginFeatures,
+              workflows: {
+                store: () => store,
+                reveal: vi.fn(),
+                target: () => null,
+                clear: () => {},
+              },
+            }}
+          >
+            <WorkflowSection thread="a" />
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
+      );
+    }, document.body),
+  );
+  flushSync();
+  home.push({ runs: [] });
+  peer.push({
+    runs: [
+      {
+        ...base,
+        id: "remote-parallel",
+        originAgentId: "a",
+        originServerId: "home",
+        name: "build",
+        title: "Reconnect handling",
+        startedAt,
+        phases: [
+          { title: "Implement", status: "succeeded" },
+          { title: "Review", status: "succeeded" },
+          { title: "Fix", status: "succeeded" },
+          { title: "Verify", status: "running" },
+        ],
+        calls: [
+          { ...base.calls[0]!, id: "c1", label: "neon" },
+          { ...base.calls[0]!, id: "c2", childThreadId: "w2", label: "opus" },
+        ],
+      },
+    ],
+  });
+  flushSync();
+
+  const card = document.querySelector<HTMLElement>('[data-workflow-id="remote-parallel"]')!;
+  const meta = card.querySelector<HTMLElement>(`.${workflowStyles.summaryMeta}`)!;
+  expect(meta.dataset.remote).toBe("true");
+  expect(meta.dataset.parallel).toBe("true");
+  expect(card.querySelector("[data-host-tag]")?.textContent).toBe("mbp");
+  expect(card.querySelector(`.${workflowStyles.summaryCurrent}`)?.textContent).toBe("Verify");
+  expect(card.querySelector(`.${workflowStyles.workingCountCompact}`)?.textContent).toBe(
+    t("timeline.workflow.workingCountCompact", { count: 2 }),
+  );
+  expect(card.querySelector(`.${workflowStyles.srOnly}`)?.textContent).toBe(
+    t("timeline.workflow.workingCount", { count: 2 }),
+  );
+  expect(
+    card.querySelectorAll(
+      `.${workflowStyles.summary} > .${workflowStyles.segments} .${workflowStyles.segment}`,
+    ),
+  ).toHaveLength(4);
+  const toggle = card.querySelector<HTMLButtonElement>("[aria-expanded]")!;
+  expect(toggle.getAttribute("aria-label")).toContain(
+    t("timeline.workflow.workingCount", { count: 2 }),
+  );
+  expect(toggle.dataset.tooltip).toBe(t("timeline.workflow.workingCount", { count: 2 }));
+  expect(toggle.dataset.tooltipDetail).toContain("Verify");
+  expect(toggle.dataset.tooltipDetail).toContain(formatFullTimestamp(startedAt));
+});
+
 it("hides unreached pending stages on succeeded runs and omits empty disclosures", async () => {
   const { update } = await mountWake({
     status: "succeeded",

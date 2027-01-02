@@ -203,8 +203,13 @@
   transition: border-color var(--dur-press) var(--ease-out);
 }
 
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
 .summary {
   position: relative;
+  container: workflow-summary / inline-size;
   display: grid;
   grid-template-columns: var(--sidebar-icon-slot) minmax(0, 1fr);
   gap: var(--gap-list) var(--gap-row);
@@ -322,23 +327,44 @@
 .summaryStage {
   flex: 0 1 auto;
   min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .summaryPrefix {
+  flex: 0 100 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  overflow: hidden;
   color: var(--text-muted);
   font-weight: 400;
 }
 
-.summaryPrefix + .summaryCurrent::before {
-  content: " › ";
+.summaryPrefixText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.summaryPrefix::after {
+  content: "›";
+  flex: none;
+  padding-inline: 3px;
   color: var(--text-muted);
   font-weight: 400;
 }
 
 .summaryCurrent {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--signal, var(--text-secondary));
   font-weight: 500;
 }
@@ -389,10 +415,61 @@
 }
 
 .workingCount {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--signal, var(--accent));
   font-variant-numeric: tabular-nums;
+}
+
+.workingCountCompact {
+  display: none;
+}
+
+.summaryMeta[data-remote="true"] {
+  gap: var(--gap-inline);
+}
+
+.summaryMeta[data-remote="true"] .summaryPrefix {
+  display: none;
+}
+
+@container workflow-summary (max-width: 280px) {
+  .summaryMeta[data-compact-count="true"] .workingCount {
+    flex: none;
+  }
+
+  .summaryMeta[data-compact-count="true"] .workingCountFull {
+    display: none;
+  }
+
+  .summaryMeta[data-compact-count="true"] .workingCountCompact {
+    display: inline;
+  }
+}
+
+@container workflow-summary (max-width: 224px) {
+  .summaryMeta {
+    gap: var(--gap-inline);
+  }
+
+  .summaryPrefix {
+    display: none;
+  }
+
+  .workingCount {
+    flex: none;
+  }
+
+  .workingCountFull {
+    display: none;
+  }
+
+  .workingCountCompact {
+    display: inline;
+  }
 }
 
 .stopError {

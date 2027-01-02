@@ -109,8 +109,23 @@ function Run(
         return current.fallback;
     }
   });
+  const isRemote = createMemo(() => host() !== hostIdFromKey(thread()));
   const parallelRunning = createMemo(() => workflowRunningWorkerCount(run()));
   const showParallelCount = createMemo(() => running() && parallelRunning() > 1);
+  const workingCountText = createMemo(() =>
+    showParallelCount()
+      ? t("timeline.workflow.workingCount", { count: parallelRunning() })
+      : undefined,
+  );
+  const workingCountCompact = createMemo(() =>
+    showParallelCount()
+      ? t("timeline.workflow.workingCountCompact", { count: parallelRunning() })
+      : undefined,
+  );
+  const preferCompactCount = createMemo(() => {
+    const working = workingCountText();
+    return Boolean(working && (isRemote() || working.length > 10));
+  });
   const showSegments = createMemo(
     () => run().phases.length > 1 && run().phases.length <= MAX_WORKFLOW_SEGMENTS,
   );
@@ -129,21 +144,40 @@ function Run(
   const statusLabel = createMemo(() => workflowVerdict(verdict()?.label, run().status));
   const tone = createMemo(() => verdict()?.tone ?? run().status);
   const toggleLabel = createMemo(() =>
-    [primaryTitle(), stageText() || (!running() ? statusLabel() : "")].filter(Boolean).join(" "),
+    [primaryTitle(), stageText() || (!running() ? statusLabel() : ""), workingCountText()]
+      .filter(Boolean)
+      .join(" "),
   );
   const [stopError, setStopError] = createSignal("");
   let root: HTMLDivElement;
   let titleEl: HTMLSpanElement | undefined;
   let stageEl: HTMLSpanElement | undefined;
+  let stagePrefixEl: HTMLSpanElement | undefined;
+  let stageCurrentEl: HTMLSpanElement | undefined;
+  let workingCountEl: HTMLSpanElement | undefined;
+  let workingCountCompactEl: HTMLSpanElement | undefined;
 
   const tooltip = createRowTooltip(
-    () => [titleEl, stageEl],
+    () => [titleEl, stageEl, stagePrefixEl, stageCurrentEl, workingCountEl],
     (clipped) => {
       const time = running() ? started() : undefined;
       const startedLine = time ? [t("rightSidebar.activity.started"), time].join(" ") : undefined;
+      const working = workingCountText();
+      const compactWorking = Boolean(
+        working &&
+        (preferCompactCount() ||
+          (workingCountCompactEl && workingCountCompactEl.getClientRects().length > 0)),
+      );
       if (clipped) {
+        const meta = [stageText(), working].filter(Boolean).join(", ");
         return {
           text: primaryTitle(),
+          detail: [meta, startedLine].filter(Boolean).join("\n") || undefined,
+        };
+      }
+      if (compactWorking) {
+        return {
+          text: working,
           detail: [stageText(), startedLine].filter(Boolean).join("\n") || undefined,
         };
       }
@@ -243,7 +277,12 @@ function Run(
             <DisclosureChevron down open={open()} class={styles.summaryChevron} />
           </Show>
         </div>
-        <div class={styles.summaryMeta}>
+        <div
+          class={styles.summaryMeta}
+          data-remote={isRemote() ? "true" : undefined}
+          data-parallel={showParallelCount() ? "true" : undefined}
+          data-compact-count={preferCompactCount() ? "true" : undefined}
+        >
           <RunHostTag hostId={host()} thread={thread()} />
           <span
             ref={(el) => {
@@ -256,14 +295,35 @@ function Run(
             data-tooltip={!expandable() && stageText() ? stageText() : undefined}
             data-tooltip-overflow={!expandable() && stageText() ? "true" : undefined}
           >
-            <Show when={stagePrefix()}>
-              {(prefix) => <span class={styles.summaryPrefix}>{prefix()}</span>}
+            <Show when={stagePrefix() && stageName()}>
+              <span class={styles.summaryPrefix}>
+                <span
+                  ref={(el) => {
+                    stagePrefixEl = el;
+                  }}
+                  class={styles.summaryPrefixText}
+                >
+                  {stagePrefix()}
+                </span>
+              </span>
+            </Show>
+            <Show when={stagePrefix() && !stageName()}>
+              {(prefix) => <span class={styles.summaryPrefixText}>{prefix()}</span>}
             </Show>
             <Show when={stageName()}>
-              {(stage) => <span class={styles.summaryCurrent}>{stage()}</span>}
+              {(stage) => (
+                <span
+                  ref={(el) => {
+                    stageCurrentEl = el;
+                  }}
+                  class={styles.summaryCurrent}
+                >
+                  {stage()}
+                </span>
+              )}
             </Show>
             <Show when={stageFallback()}>
-              {(fallback) => <span class={styles.summaryPrefix}>{fallback()}</span>}
+              {(fallback) => <span class={styles.summaryPrefixText}>{fallback()}</span>}
             </Show>
           </span>
           <Show
@@ -276,8 +336,26 @@ function Run(
               </Show>
             }
           >
-            <span class={styles.workingCount} data-tone="running">
-              {t("timeline.workflow.workingCount", { count: parallelRunning() })}
+            <span
+              ref={(el) => {
+                workingCountEl = el;
+              }}
+              class={styles.workingCount}
+              data-tone="running"
+            >
+              <span class={styles.srOnly}>{workingCountText()}</span>
+              <span class={styles.workingCountFull} aria-hidden="true">
+                {workingCountText()}
+              </span>
+              <span
+                ref={(el) => {
+                  workingCountCompactEl = el;
+                }}
+                class={styles.workingCountCompact}
+                aria-hidden="true"
+              >
+                {workingCountCompact()}
+              </span>
             </span>
           </Show>
           <Show when={running() && age()}>

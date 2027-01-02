@@ -498,6 +498,7 @@
   "timeline.workflow.resumed": "retomado",
   "timeline.workflow.offline": "Host offline",
   "timeline.workflow.workingCount": "{count} em andamento",
+  "timeline.workflow.workingCountCompact": "{count}×",
   "timeline.swarm.board": "Quadro",
   "timeline.swarm.peers": "Pares",
   "timeline.swarm.claims": "Reservas ativas",

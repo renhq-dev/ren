@@ -474,6 +474,7 @@
   "timeline.workflow.resumed": "已繼續",
   "timeline.workflow.offline": "主機離線",
   "timeline.workflow.workingCount": "{count} 項執行中",
+  "timeline.workflow.workingCountCompact": "{count}×",
   "timeline.swarm.board": "看板",
   "timeline.swarm.peers": "成員",
   "timeline.swarm.claims": "已認領的路徑",
