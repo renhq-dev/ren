@@ -188,6 +188,8 @@ function createRuntime(opts: {
       harnessSubagents: {
         forThread: () => [],
         subscription: () => null,
+        switcherHydratedSubagents: () => new Map(),
+        setAllThreadsRequired: () => {},
         recover: () => {},
         onTimeline: () => {},
       } as never,
