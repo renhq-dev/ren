@@ -193,12 +193,11 @@ export class WorkflowStore {
     if (limit > 0 && scanLimit > 0) {
       const rows = this.db
         .prepare(
-          "SELECT r.rowid AS row_id, r.id, r.origin FROM runs r " +
-            "WHERE r.rowid > ? AND json_extract(r.snapshot,'$.status')!='running' " +
-            "AND EXISTS (SELECT 1 FROM history h WHERE h.run=r.id) " +
-            "ORDER BY r.rowid ASC LIMIT ?",
+          "SELECT rowid AS row_id, id, origin, json_extract(snapshot,'$.status') AS status " +
+            "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
         )
         .all(afterRowId, scanLimit);
+      const hasHistoryStmt = this.db.prepare("SELECT 1 FROM history WHERE run=? LIMIT 1");
       let stoppedEarly = false;
       for (const row of rows) {
         if (ids.length >= limit) {
@@ -207,7 +206,10 @@ export class WorkflowStore {
         }
         scannedRuns += 1;
         nextAfterRowId = Number(row.row_id);
-        if (isOriginArchivedBefore(String(row.origin))) ids.push(String(row.id));
+        if (String(row.status) === "running") continue;
+        const id = String(row.id);
+        if (!hasHistoryStmt.get(id)) continue;
+        if (isOriginArchivedBefore(String(row.origin))) ids.push(id);
       }
       done = !stoppedEarly && rows.length < scanLimit;
     }

@@ -20,6 +20,8 @@ const DEFAULT_ARTIFACT_RETENTION_MS = 14 * DAY_MS;
 const DEFAULT_STATE_GC_INITIAL_DELAY_MS = 2_000;
 const DEFAULT_STATE_GC_INTERVAL_MS = 6 * 60 * 60 * 1_000;
 const DEFAULT_TIMELINE_BATCH_LIMIT = 500;
+const DEFAULT_TIMELINE_SCAN_LIMIT = 500;
+const TIMELINE_SCAN_PAGE_SIZE = 64;
 const DEFAULT_SWARM_RUN_LIMIT = 100;
 const DEFAULT_SWARM_SCAN_LIMIT = 400;
 const DEFAULT_SWARM_ENTRY_LIMIT = 500;
@@ -42,6 +44,8 @@ const UPLOAD_DIR_REF_RE = /upload_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi
 const VISUAL_EXT_RE = /\.(?:html|png)/gi;
 const SWARM_REF_RE = /swarms[/\\]([^/\\"'()\s?#]{1,128})[/\\](?:scratch|attachments)/gi;
 const LOCAL_MEDIA_PREFIX_RE = /\/local-(?:image|video|visual)\?/gi;
+const FILE_HREF_PREFIX_RE = /(?:file:\/\/(?:localhost)?(?=\/)|sandbox:(?=\/(?!\/)))/gi;
+const SANDBOX_LINE_SUFFIX_RE = /:(\d+)(?:-(\d+)|:\d+)?$/;
 const MAX_VISUAL_NAME_BACKTRACK = 128;
 
 export interface TimelineCompactionCursor {
@@ -172,6 +176,7 @@ export interface StateGcOptions {
   timelineRetentionMs?: number;
   timelineToolCallMaxBytes?: number;
   timelineBatchLimit?: number;
+  timelineScanLimit?: number;
   vacuumPages?: number;
   swarmRetentionMs?: number;
   swarmRunLimit?: number;
@@ -660,6 +665,7 @@ export function pruneArchivedTimelineToolCalls(
     retentionMs?: number;
     maxBytes?: number;
     limit?: number;
+    scanLimit?: number;
     vacuumPages?: number;
     after?: TimelineCompactionCursor | null;
   },
@@ -668,6 +674,10 @@ export function pruneArchivedTimelineToolCalls(
   const retentionMs = options?.retentionMs ?? DEFAULT_TIMELINE_RETENTION_MS;
   const maxBytes = options?.maxBytes ?? DEFAULT_TIMELINE_TOOL_CALL_MAX_BYTES;
   const limit = Math.max(0, Math.floor(options?.limit ?? DEFAULT_TIMELINE_BATCH_LIMIT));
+  const scanLimit = Math.max(
+    0,
+    Math.floor(options?.scanLimit ?? Math.max(limit * 4, DEFAULT_TIMELINE_SCAN_LIMIT)),
+  );
   const vacuumPages = Math.max(
     0,
     Math.floor(options?.vacuumPages ?? DEFAULT_INCREMENTAL_VACUUM_PAGES),
@@ -696,48 +706,152 @@ export function pruneArchivedTimelineToolCalls(
   let reclaimedBytes = 0;
   let nextCursor: TimelineCompactionCursor | null = null;
 
-  if (limit > 0) {
-    const candidates = database.read((sql) =>
-      after
-        ? sql.all<{ scope_id: number; seq_start: number; row: string }>(
-            "SELECT r.scope_id, r.seq_start, r.row " +
-              "FROM timeline_rows r " +
-              "JOIN timeline_scopes s ON s.id = r.scope_id " +
-              "JOIN agents a ON a.id = s.agent_id " +
-              "WHERE a.archived_at IS NOT NULL " +
-              "AND unixepoch(a.archived_at, 'subsec') <= unixepoch(?, 'subsec') " +
-              "AND r.item_type = 'tool_call' " +
-              "AND octet_length(r.row) > ? " +
-              "AND (r.scope_id > ? OR (r.scope_id = ? AND r.seq_start > ?)) " +
-              "ORDER BY r.scope_id ASC, r.seq_start ASC " +
-              "LIMIT ?",
+  if (limit > 0 && scanLimit > 0) {
+    const candidates: Array<{ scope_id: number; seq_start: number; row: string }> = [];
+    const scan: {
+      remainingBudget: number;
+      stoppedEarly: boolean;
+      lastCursor: TimelineCompactionCursor | null;
+    } = {
+      remainingBudget: scanLimit,
+      stoppedEarly: false,
+      lastCursor: null,
+    };
+
+    database.read((sql) => {
+      const archivedCache = new Map<string, boolean>();
+      const isAgentEligible = (agentId: string): boolean => {
+        const cached = archivedCache.get(agentId);
+        if (cached !== undefined) return cached;
+        const eligible =
+          sql.get(
+            "SELECT 1 FROM agents " +
+              "WHERE id = ? AND archived_at IS NOT NULL " +
+              "AND unixepoch(archived_at, 'subsec') <= unixepoch(?, 'subsec') LIMIT 1",
+            agentId,
             cutoffIso,
-            maxBytes,
-            after.scopeId,
-            after.scopeId,
-            after.seqStart,
-            limit,
-          )
-        : sql.all<{ scope_id: number; seq_start: number; row: string }>(
-            "SELECT r.scope_id, r.seq_start, r.row " +
-              "FROM timeline_rows r " +
-              "JOIN timeline_scopes s ON s.id = r.scope_id " +
-              "JOIN agents a ON a.id = s.agent_id " +
-              "WHERE a.archived_at IS NOT NULL " +
-              "AND unixepoch(a.archived_at, 'subsec') <= unixepoch(?, 'subsec') " +
-              "AND r.item_type = 'tool_call' " +
-              "AND octet_length(r.row) > ? " +
-              "ORDER BY r.scope_id ASC, r.seq_start ASC " +
-              "LIMIT ?",
-            cutoffIso,
-            maxBytes,
-            limit,
-          ),
-    );
-    scannedRows = candidates.length;
-    const last = candidates.at(-1);
-    if (last && candidates.length === limit) {
-      nextCursor = { scopeId: last.scope_id, seqStart: last.seq_start };
+          ) !== undefined;
+        archivedCache.set(agentId, eligible);
+        return eligible;
+      };
+
+      const scanEligibleScope = (scopeId: number, initialAfterSeq: number | null): void => {
+        let cursorSeq = initialAfterSeq;
+        let sawAnyRow = false;
+        while (!scan.stoppedEarly && scan.remainingBudget > 0) {
+          const pageSize = Math.min(scan.remainingBudget, TIMELINE_SCAN_PAGE_SIZE);
+          const rows =
+            cursorSeq === null
+              ? sql.all<{ seq_start: number; item_type: string; row_bytes: number }>(
+                  "SELECT seq_start, item_type, " +
+                    "CASE WHEN item_type = 'tool_call' THEN octet_length(row) ELSE 0 END AS row_bytes " +
+                    "FROM timeline_rows " +
+                    "WHERE scope_id = ? " +
+                    "ORDER BY seq_start ASC " +
+                    "LIMIT ?",
+                  scopeId,
+                  pageSize,
+                )
+              : sql.all<{ seq_start: number; item_type: string; row_bytes: number }>(
+                  "SELECT seq_start, item_type, " +
+                    "CASE WHEN item_type = 'tool_call' THEN octet_length(row) ELSE 0 END AS row_bytes " +
+                    "FROM timeline_rows " +
+                    "WHERE scope_id = ? AND seq_start > ? " +
+                    "ORDER BY seq_start ASC " +
+                    "LIMIT ?",
+                  scopeId,
+                  cursorSeq,
+                  pageSize,
+                );
+          if (rows.length === 0) {
+            if (!sawAnyRow && initialAfterSeq === null) {
+              scan.remainingBudget -= 1;
+            }
+            scan.lastCursor = { scopeId, seqStart: Number.MAX_SAFE_INTEGER };
+            if (scan.remainingBudget <= 0) scan.stoppedEarly = true;
+            return;
+          }
+          sawAnyRow = true;
+          for (const row of rows) {
+            scan.remainingBudget -= 1;
+            scannedRows += 1;
+            cursorSeq = row.seq_start;
+            scan.lastCursor = { scopeId, seqStart: row.seq_start };
+            if (row.item_type !== "tool_call" || row.row_bytes <= maxBytes) continue;
+            const full = sql.get<{ row: string }>(
+              "SELECT row FROM timeline_rows WHERE scope_id = ? AND seq_start = ?",
+              scopeId,
+              row.seq_start,
+            );
+            if (!full) continue;
+            candidates.push({ scope_id: scopeId, seq_start: row.seq_start, row: full.row });
+            if (candidates.length >= limit) {
+              scan.stoppedEarly = true;
+              return;
+            }
+          }
+          if (rows.length < pageSize) {
+            scan.lastCursor = { scopeId, seqStart: Number.MAX_SAFE_INTEGER };
+            if (scan.remainingBudget <= 0) scan.stoppedEarly = true;
+            return;
+          }
+          if (scan.remainingBudget <= 0) {
+            scan.stoppedEarly = true;
+            return;
+          }
+        }
+      };
+
+      let nextScopeAfter: number | null = after ? after.scopeId : null;
+      if (after && after.seqStart < Number.MAX_SAFE_INTEGER) {
+        const resumeScope = sql.get<{ id: number; agent_id: string }>(
+          "SELECT id, agent_id FROM timeline_scopes WHERE id = ?",
+          after.scopeId,
+        );
+        if (resumeScope) {
+          if (isAgentEligible(resumeScope.agent_id)) {
+            scanEligibleScope(resumeScope.id, after.seqStart);
+          } else {
+            scan.remainingBudget -= 1;
+            scan.lastCursor = { scopeId: resumeScope.id, seqStart: Number.MAX_SAFE_INTEGER };
+            if (scan.remainingBudget <= 0) scan.stoppedEarly = true;
+          }
+        }
+      }
+
+      while (!scan.stoppedEarly && scan.remainingBudget > 0) {
+        const scopeBatch = Math.min(scan.remainingBudget, TIMELINE_SCAN_PAGE_SIZE);
+        const scopes =
+          nextScopeAfter === null
+            ? sql.all<{ id: number; agent_id: string }>(
+                "SELECT id, agent_id FROM timeline_scopes ORDER BY id ASC LIMIT ?",
+                scopeBatch,
+              )
+            : sql.all<{ id: number; agent_id: string }>(
+                "SELECT id, agent_id FROM timeline_scopes WHERE id > ? ORDER BY id ASC LIMIT ?",
+                nextScopeAfter,
+                scopeBatch,
+              );
+        if (scopes.length === 0) break;
+        for (const scope of scopes) {
+          if (scan.stoppedEarly || scan.remainingBudget <= 0) {
+            scan.stoppedEarly = true;
+            break;
+          }
+          nextScopeAfter = scope.id;
+          if (!isAgentEligible(scope.agent_id)) {
+            scan.remainingBudget -= 1;
+            scan.lastCursor = { scopeId: scope.id, seqStart: Number.MAX_SAFE_INTEGER };
+            if (scan.remainingBudget <= 0) scan.stoppedEarly = true;
+            continue;
+          }
+          scanEligibleScope(scope.id, null);
+        }
+      }
+    });
+
+    if (scan.stoppedEarly && scan.lastCursor) {
+      nextCursor = scan.lastCursor;
     }
     const updates: Array<{ scopeId: number; seqStart: number; row: string; savedBytes: number }> =
       [];
@@ -860,12 +974,13 @@ function scanRawTextForReferences(text: string, refs: ActiveArtifactReferences):
   scanVisualReferences(text, refs.visuals);
 }
 
-function extractLocalMediaQuery(
+function extractUriSegment(
   text: string,
-  queryStart: number,
+  start: number,
   stopAtSingleQuote: boolean,
+  stopAtQuery: boolean,
 ): string {
-  let end = queryStart;
+  let end = start;
   let parenDepth = 0;
   while (end < text.length) {
     const code = text.charCodeAt(end);
@@ -876,6 +991,7 @@ function extractLocalMediaQuery(
       code === 0x3e ||
       code === 0x5c ||
       code === 0x23 ||
+      (stopAtQuery && code === 0x3f) ||
       (stopAtSingleQuote && code === 0x27)
     ) {
       break;
@@ -888,23 +1004,39 @@ function extractLocalMediaQuery(
     }
     end += 1;
   }
-  return text.slice(queryStart, end);
+  return text.slice(start, end);
 }
 
 function scanTextForReferences(text: string, refs: ActiveArtifactReferences): void {
   if (!text) return;
   scanRawTextForReferences(text, refs);
-  if (!text.includes("?")) return;
-  for (const match of text.matchAll(LOCAL_MEDIA_PREFIX_RE)) {
-    const queryStart = match.index + match[0].length;
-    const stopAtSingleQuote = match.index > 0 && text.charCodeAt(match.index - 1) === 0x27;
-    const query = extractLocalMediaQuery(text, queryStart, stopAtSingleQuote);
-    if (!query) continue;
-    for (const pair of query.split(/&(?:amp;)?/i)) {
-      const eq = pair.indexOf("=");
-      if (eq === -1) continue;
-      if (pair.slice(0, eq).toLowerCase() !== "path") continue;
-      const rawPath = pair.slice(eq + 1);
+  if (!text.includes("%")) return;
+  if (text.includes("?")) {
+    for (const match of text.matchAll(LOCAL_MEDIA_PREFIX_RE)) {
+      const queryStart = match.index + match[0].length;
+      const stopAtSingleQuote = match.index > 0 && text.charCodeAt(match.index - 1) === 0x27;
+      const query = extractUriSegment(text, queryStart, stopAtSingleQuote, false);
+      if (!query) continue;
+      for (const pair of query.split(/&(?:amp;)?/i)) {
+        const eq = pair.indexOf("=");
+        if (eq === -1) continue;
+        if (pair.slice(0, eq).toLowerCase() !== "path") continue;
+        const rawPath = pair.slice(eq + 1);
+        if (!rawPath.includes("%")) continue;
+        const decoded = tryDecodeUriComponent(rawPath);
+        if (decoded) scanRawTextForReferences(decoded, refs);
+      }
+    }
+  }
+  if (text.includes(":")) {
+    for (const match of text.matchAll(FILE_HREF_PREFIX_RE)) {
+      const pathStart = match.index + match[0].length;
+      const stopAtSingleQuote = match.index > 0 && text.charCodeAt(match.index - 1) === 0x27;
+      let rawPath = extractUriSegment(text, pathStart, stopAtSingleQuote, true);
+      if (!rawPath) continue;
+      if (match[0].toLowerCase() === "sandbox:") {
+        rawPath = rawPath.replace(SANDBOX_LINE_SUFFIX_RE, "");
+      }
       if (!rawPath.includes("%")) continue;
       const decoded = tryDecodeUriComponent(rawPath);
       if (decoded) scanRawTextForReferences(decoded, refs);
@@ -2050,6 +2182,7 @@ function runTimelineGcStep(
         ? { maxBytes: options.timelineToolCallMaxBytes }
         : {}),
       ...(options.timelineBatchLimit !== undefined ? { limit: options.timelineBatchLimit } : {}),
+      ...(options.timelineScanLimit !== undefined ? { scanLimit: options.timelineScanLimit } : {}),
       ...(options.vacuumPages !== undefined ? { vacuumPages: options.vacuumPages } : {}),
       ...(cursorState ? { after: cursorState.timelineCursor } : {}),
     });

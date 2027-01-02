@@ -581,6 +581,110 @@ describe("sandbox daemon integration", () => {
     }
   }, 30_000);
 
+  it.skipIf(process.platform === "win32")(
+    "routes maxLifetimeMs expiry through onMaxLifetime to abort and reap detached child groups before exiting 124",
+    async () => {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-on-max-lifetime-"));
+      const script = [
+        `import { spawn } from "node:child_process";`,
+        `import { once } from "node:events";`,
+        `import { startSandbox } from ${JSON.stringify(path.resolve(import.meta.dirname, "runner.ts"))};`,
+        `const controller = new AbortController();`,
+        `let detachedExit = null;`,
+        `const sb = await startSandbox({`,
+        `  preset: "empty",`,
+        `  webServer: false,`,
+        `  maxLifetimeMs: 2500,`,
+        `  onMaxLifetime: async () => {`,
+        `    controller.abort("TIMEOUT");`,
+        `    if (detachedExit) await detachedExit;`,
+        `  },`,
+        `}, controller.signal);`,
+        `const detached = spawn("/bin/sh", ["-c", "sleep 60 & echo $!; wait"], {`,
+        `  detached: true,`,
+        `  stdio: ["ignore", "pipe", "ignore"],`,
+        `});`,
+        `let grandBuf = "";`,
+        `const grandchildPid = await new Promise((resolve) => {`,
+        `  detached.stdout.on("data", (chunk) => {`,
+        `    grandBuf += chunk.toString("utf8");`,
+        `    const nl = grandBuf.indexOf("\\n");`,
+        `    if (nl !== -1) resolve(Number(grandBuf.slice(0, nl).trim()));`,
+        `  });`,
+        `});`,
+        `controller.signal.addEventListener("abort", () => {`,
+        `  try { process.kill(-detached.pid, "SIGTERM"); } catch {}`,
+        `}, { once: true });`,
+        `detachedExit = once(detached, "exit");`,
+        `console.log(JSON.stringify({ rootDir: sb.manifest.rootDir, childPid: detached.pid, grandchildPid }));`,
+        `await new Promise(() => {});`,
+      ].join("\n");
+      const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: tmp };
+      delete env.VITEST;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let rootDir = "";
+      let childPid = 0;
+      let grandchildPid = 0;
+      try {
+        child.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString("utf8");
+        });
+        const exited = await once(child, "exit");
+        expect(exited).toEqual([124, null]);
+        const line = stdout.trim().split("\n").pop() ?? "";
+        const parsed: unknown = JSON.parse(line);
+        if (
+          typeof parsed === "object" &&
+          parsed !== null &&
+          "rootDir" in parsed &&
+          typeof parsed.rootDir === "string" &&
+          "childPid" in parsed &&
+          typeof parsed.childPid === "number" &&
+          "grandchildPid" in parsed &&
+          typeof parsed.grandchildPid === "number"
+        ) {
+          rootDir = parsed.rootDir;
+          childPid = parsed.childPid;
+          grandchildPid = parsed.grandchildPid;
+        }
+        expect(rootDir).toBeTruthy();
+        expect(childPid).toBeGreaterThan(0);
+        expect(grandchildPid).toBeGreaterThan(0);
+        expect(fs.existsSync(rootDir)).toBe(false);
+        const isAlive = (pid: number) => {
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        await vi.waitFor(
+          () => {
+            expect(isAlive(childPid)).toBe(false);
+            expect(isAlive(grandchildPid)).toBe(false);
+          },
+          { timeout: 5_000, interval: 50 },
+        );
+      } finally {
+        if (childPid > 0) {
+          try {
+            process.kill(-childPid, "SIGKILL");
+          } catch {
+            childPid = 0;
+          }
+        }
+        child.kill("SIGKILL");
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
+
   it("reads work over the published owner socket on a password-protected daemon", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ren-owner-test-"));
     onTestFinished(() => {

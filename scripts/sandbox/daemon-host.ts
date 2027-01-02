@@ -262,7 +262,7 @@ async function runHost(input: DaemonHostInput): Promise<void> {
         () => {
           void shutdown();
         },
-        Math.floor(parsedLifetime) + 5_000,
+        Math.min(Math.floor(parsedLifetime) + 5_000, 2_147_483_647),
       );
       guardTimer.unref();
     }

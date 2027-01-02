@@ -6,12 +6,13 @@ import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
 import { runQaCli } from "./qa-cli.ts";
 import { cliArgs, parseChoice } from "./sandbox/args.ts";
-import { startSandbox } from "./sandbox/runner.ts";
+import { resolveSandboxMaxLifetimeMs, startSandbox } from "./sandbox/runner.ts";
 import {
   ONBOARDING_STATES,
   PRESET_NAMES,
   type OnboardingState,
   type PresetName,
+  type RunningSandbox,
 } from "./sandbox/types.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -47,6 +48,41 @@ const VIEWPORTS: Record<ViewportName, { width: number; height: number }> = {
 };
 
 const DURATION_PATTERN = /^\d+(?:ms|s|m|h|d)$/;
+export const FUZZ_SANDBOX_HEADROOM_MS = 3 * 60_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+export function parseDurationMs(raw: string): number {
+  const match = /^(\d+)(ms|s|m|h|d)$/.exec(raw.trim());
+  if (!match) {
+    throw new Error(`fuzz-ui: invalid duration "${raw}"`);
+  }
+  const amount = Number(match[1]);
+  const unit = match[2];
+  const multiplier =
+    unit === "ms"
+      ? 1
+      : unit === "s"
+        ? 1_000
+        : unit === "m"
+          ? 60_000
+          : unit === "h"
+            ? 3_600_000
+            : 86_400_000;
+  return amount * multiplier;
+}
+
+export function resolveFuzzSandboxMaxLifetimeMs(
+  duration: string,
+  env: NodeJS.ProcessEnv = process.env,
+): number | null {
+  const rawOverride = env.REN_SANDBOX_MAX_LIFETIME_MS?.trim();
+  if (rawOverride) {
+    return resolveSandboxMaxLifetimeMs(undefined, env);
+  }
+  const total = parseDurationMs(duration) + FUZZ_SANDBOX_HEADROOM_MS;
+  if (!Number.isFinite(total) || total > MAX_TIMEOUT_MS) return MAX_TIMEOUT_MS;
+  return total;
+}
 
 const HEADLESS_SHELL_CANDIDATES = [
   "chrome-headless-shell-mac-arm64/chrome-headless-shell",
@@ -324,49 +360,113 @@ function runBombadil(
   });
 }
 
-async function run(signal: AbortSignal): Promise<void> {
-  const opts = parseFuzzArgs(process.argv.slice(2));
+export interface FuzzUiRuntimeDeps {
+  env?: NodeJS.ProcessEnv;
+  startSandbox?: typeof startSandbox;
+  runBombadil?: typeof runBombadil;
+  resolveChromeBinary?: typeof resolveChromeBinary;
+  exit?: (code: number) => void;
+}
+
+export async function runFuzzUi(
+  signal: AbortSignal,
+  argv: readonly string[] = process.argv.slice(2),
+  deps: FuzzUiRuntimeDeps = {},
+): Promise<void> {
+  const opts = parseFuzzArgs(argv);
   if (!existsSync(opts.specPath)) {
     throw new Error(`fuzz-ui: spec file not found: ${opts.specPath}`);
   }
-  const chrome = resolveChromeBinary({ headed: opts.headed });
+  const env = deps.env ?? process.env;
+  const start = deps.startSandbox ?? startSandbox;
+  const runChild = deps.runBombadil ?? runBombadil;
+  const resolveChrome = deps.resolveChromeBinary ?? resolveChromeBinary;
+  const exit = deps.exit ?? ((code: number) => process.exit(code));
+  const chrome = resolveChrome({ headed: opts.headed, env });
   let tempTraceDir: string | null = null;
   const traceDir =
     opts.outDir ?? (tempTraceDir = mkdtempSync(path.join(os.tmpdir(), "ren-fuzz-ui-")));
   mkdirSync(traceDir, { recursive: true });
   const outputPath = path.join(traceDir, "trace.bin");
 
-  const sandbox = await startSandbox(
-    {
-      preset: opts.preset,
-      built: opts.built,
-      ...(opts.state ? { state: opts.state } : {}),
-    },
-    signal,
-  );
+  const runController = new AbortController();
+  const forwardAbort = () => {
+    if (!runController.signal.aborted) runController.abort(signal.reason);
+  };
+  if (signal.aborted) {
+    forwardAbort();
+  } else {
+    signal.addEventListener("abort", forwardAbort, { once: true });
+  }
 
+  let sandbox: RunningSandbox | null = null;
+  let activeRun: Promise<number> | null = null;
+  const expiryState: {
+    timedOut: boolean;
+    forceExitTimer: ReturnType<typeof setTimeout> | null;
+  } = {
+    timedOut: false,
+    forceExitTimer: null,
+  };
   let exitCode = 1;
   try {
-    signal.throwIfAborted();
+    sandbox = await start(
+      {
+        preset: opts.preset,
+        built: opts.built,
+        ...(opts.state ? { state: opts.state } : {}),
+        maxLifetimeMs: resolveFuzzSandboxMaxLifetimeMs(opts.duration, env),
+        exitOnMaxLifetime: false,
+        onMaxLifetime: async () => {
+          expiryState.timedOut = true;
+          if (!expiryState.forceExitTimer) {
+            expiryState.forceExitTimer = setTimeout(() => {
+              exit(124);
+            }, 10_000);
+            expiryState.forceExitTimer.unref();
+          }
+          if (!runController.signal.aborted) {
+            runController.abort("TIMEOUT");
+          }
+          if (activeRun) {
+            await activeRun.catch(() => undefined);
+          }
+        },
+      },
+      runController.signal,
+    );
+    runController.signal.throwIfAborted();
     const args = buildBombadilArgs(opts, sandbox.manifest.url, outputPath, chrome);
     console.error(
       `[fuzz-ui] preset=${opts.preset} built=${String(opts.built)} viewport=${opts.width}x${opts.height} chrome=${chrome.variant ?? "auto"} url=${sandbox.manifest.url}`,
     );
-    exitCode = await runBombadil(args, chrome.executablePath, signal);
+    activeRun = runChild(args, chrome.executablePath, runController.signal);
+    exitCode = await activeRun;
+  } catch (error) {
+    if (!expiryState.timedOut) throw error;
   } finally {
-    await sandbox.close();
+    signal.removeEventListener("abort", forwardAbort);
+    await sandbox?.close();
     if (tempTraceDir) {
-      if (exitCode === 0 || signal.aborted) {
+      if (exitCode === 0 || runController.signal.aborted) {
         rmSync(tempTraceDir, { recursive: true, force: true });
       } else {
         console.error(`[fuzz-ui] traces preserved at ${tempTraceDir}`);
       }
     }
+    if (expiryState.forceExitTimer) {
+      clearTimeout(expiryState.forceExitTimer);
+      expiryState.forceExitTimer = null;
+    }
+  }
+  if (expiryState.timedOut) {
+    exit(124);
+    return;
   }
   if (signal.aborted) return;
-  if (exitCode !== 0) process.exit(exitCode);
+  if (exitCode !== 0) exit(exitCode);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  await runQaCli(run);
+  await runQaCli((signal) => runFuzzUi(signal));
 }

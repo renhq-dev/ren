@@ -181,6 +181,7 @@ export interface StartSandboxOptions {
   port?: number;
   maxLifetimeMs?: number | null;
   exitOnMaxLifetime?: boolean;
+  onMaxLifetime?: () => void | Promise<void>;
 }
 
 export interface RunningSandbox {

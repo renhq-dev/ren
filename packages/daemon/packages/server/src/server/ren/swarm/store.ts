@@ -480,9 +480,8 @@ export class SwarmStore {
     if (baseReal && limit > 0 && scanLimit > 0 && entryLimit > 0) {
       const rows = this.db
         .prepare(
-          "SELECT rowid AS row_id, id, origin, snapshot FROM runs " +
-            "WHERE rowid > ? AND json_extract(snapshot,'$.status')!='active' " +
-            "ORDER BY rowid ASC LIMIT ?",
+          "SELECT rowid AS row_id, id, origin, snapshot, json_extract(snapshot,'$.status') AS status " +
+            "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
         )
         .all(afterRowId, scanLimit);
       const budget = { remaining: entryLimit };
@@ -495,6 +494,11 @@ export class SwarmStore {
         scannedRuns += 1;
         const rowId = Number(row.row_id);
         const id = String(row.id);
+        if (String(row.status) === "active") {
+          if (this.pruneResume?.runId === id) this.pruneResume = null;
+          nextAfterRowId = rowId;
+          continue;
+        }
         const origin = String(row.origin);
         const peerAgentIds = extractPeerAgentIds(String(row.snapshot));
         const runDir = join(this.directory, id);

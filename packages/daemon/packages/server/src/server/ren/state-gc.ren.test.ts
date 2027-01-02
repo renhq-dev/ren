@@ -47,6 +47,7 @@ import {
   resolveVisualsDirForHome,
   runStateGcPass,
   type StateGcCursorState,
+  type TimelineCompactionCursor,
 } from "./state-gc.js";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -457,6 +458,168 @@ describe("pruneArchivedTimelineToolCalls", () => {
         : null;
     expect(shellDetail?.output).toContain("…[truncated");
     gc.stop();
+  });
+
+  it("pages fixed source keys by indexed seek across long ineligible prefixes and empty sweeps", async () => {
+    const dir = await makeTempDir("ren-state-gc-timeline-bounded-");
+    const db = openTestDb(path.join(dir, "ren.db"));
+    const storage = new AgentStorage(path.join(dir, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    for (let i = 0; i < 40; i += 1) {
+      const id = `active-prefix-${i}`;
+      await storage.upsert(makeAgentRecord({ id, archivedAt: null }));
+      timeline.create({ agentId: id }, { epoch: `e-${id}` });
+      timeline.append({ agentId: id }, [
+        {
+          item: {
+            type: "tool_call",
+            callId: `c-active-${i}`,
+            name: "shell",
+            status: "completed",
+            error: null,
+            detail: { type: "shell", command: "echo hi", output: "ok", exitCode: 0 },
+          },
+        },
+      ]);
+    }
+
+    const agedId = "agent-aged-many-small";
+    await storage.upsert(
+      makeAgentRecord({
+        id: agedId,
+        archivedAt: new Date(BASE_NOW - 20 * DAY_MS).toISOString(),
+      }),
+    );
+    timeline.create({ agentId: agedId }, { epoch: "e-many" });
+    const smallItems: Array<{ item: ToolCallTimelineItem }> = [];
+    for (let i = 0; i < 200; i += 1) {
+      smallItems.push({
+        item: {
+          type: "tool_call",
+          callId: `small-${i}`,
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: { type: "shell", command: "true", output: "ok", exitCode: 0 },
+        },
+      });
+    }
+    smallItems.push({
+      item: {
+        type: "tool_call",
+        callId: "oversized-tail",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: { type: "shell", command: "cat log", output: "x".repeat(12_000), exitCode: 0 },
+      },
+    });
+    timeline.append({ agentId: agedId }, smallItems);
+
+    const plans = db.read((sql) => [
+      sql
+        .all<{ detail: string }>(
+          "EXPLAIN QUERY PLAN SELECT id, agent_id FROM timeline_scopes WHERE id > ? ORDER BY id ASC LIMIT ?",
+          1,
+          25,
+        )
+        .map((r) => r.detail)
+        .join("; "),
+      sql
+        .all<{ detail: string }>(
+          "EXPLAIN QUERY PLAN SELECT seq_start, item_type, CASE WHEN item_type = 'tool_call' THEN octet_length(row) ELSE 0 END AS row_bytes FROM timeline_rows WHERE scope_id = ? AND seq_start > ? ORDER BY seq_start ASC LIMIT ?",
+          41,
+          1,
+          25,
+        )
+        .map((r) => r.detail)
+        .join("; "),
+    ]);
+    expect(plans[0]).toMatch(/SEARCH timeline_scopes USING INTEGER PRIMARY KEY/i);
+    expect(plans[1]).toMatch(/SEARCH timeline_rows USING/i);
+    expect(plans[1]).not.toMatch(/SCAN timeline_rows/i);
+
+    let examinedTimelineRows = 0;
+    let examinedScopes = 0;
+    const checkpointWal = db.checkpointWal?.bind(db);
+    const incrementalVacuum = db.incrementalVacuum?.bind(db);
+    const countedDb: DaemonDatabase = {
+      write: (fn) => db.write(fn),
+      close: () => db.close(),
+      ...(checkpointWal ? { checkpointWal } : {}),
+      ...(incrementalVacuum ? { incrementalVacuum } : {}),
+      read: (fn) =>
+        db.read((sql) => {
+          const countedSql: ReadSql = {
+            get: sql.get,
+            iterate: sql.iterate,
+            all: new Proxy(sql.all, {
+              apply(target, thisArg, argArray: [string, ...SqlValue[]]) {
+                const rows: unknown = Reflect.apply(target, thisArg, argArray);
+                if (Array.isArray(rows)) {
+                  if (argArray[0].includes("FROM timeline_rows")) {
+                    examinedTimelineRows += rows.length;
+                  }
+                  if (argArray[0].includes("FROM timeline_scopes")) {
+                    examinedScopes += rows.length;
+                  }
+                }
+                return rows;
+              },
+            }),
+          };
+          return fn(countedSql);
+        }),
+    };
+
+    let cursor: TimelineCompactionCursor | null = null;
+    let passes = 0;
+    let compacted = 0;
+    let zeroMatchCursorAdvances = 0;
+    while (passes < 40) {
+      const beforeRows = examinedTimelineRows;
+      const beforeScopes = examinedScopes;
+      const res = pruneArchivedTimelineToolCalls(countedDb, {
+        nowMs: BASE_NOW,
+        limit: 1,
+        scanLimit: 25,
+        after: cursor,
+      });
+      passes += 1;
+      expect(examinedTimelineRows - beforeRows).toBeLessThanOrEqual(25);
+      expect(examinedScopes - beforeScopes).toBeLessThanOrEqual(25);
+      expect(res.scannedRows).toBeLessThanOrEqual(25);
+      if (res.compactedRows === 0 && res.nextCursor !== null) {
+        zeroMatchCursorAdvances += 1;
+      }
+      compacted += res.compactedRows;
+      cursor = res.nextCursor;
+      if (cursor === null) break;
+    }
+    expect(compacted).toBe(1);
+    expect(zeroMatchCursorAdvances).toBeGreaterThanOrEqual(8);
+    expect(cursor).toBeNull();
+
+    let emptySweepPasses = 0;
+    let emptySweepCursor: TimelineCompactionCursor | null = null;
+    while (emptySweepPasses < 40) {
+      const beforeRows = examinedTimelineRows;
+      const res = pruneArchivedTimelineToolCalls(countedDb, {
+        nowMs: BASE_NOW,
+        limit: 1,
+        scanLimit: 25,
+        after: emptySweepCursor,
+      });
+      emptySweepPasses += 1;
+      expect(res.compactedRows).toBe(0);
+      expect(examinedTimelineRows - beforeRows).toBeLessThanOrEqual(25);
+      emptySweepCursor = res.nextCursor;
+      if (emptySweepCursor === null) break;
+    }
+    expect(emptySweepPasses).toBeGreaterThanOrEqual(9);
+    expect(emptySweepCursor).toBeNull();
   });
 });
 
@@ -936,6 +1099,188 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     const second = store.pruneHistory((origin) => origin === "origin-aged");
     expect(second.prunedRuns).toBe(0);
     expect(second.removedHistoryRows).toBe(0);
+  });
+
+  it("bounds workflow and swarm row scans across long ineligible prefixes and empty sweeps", async () => {
+    const dir = await makeTempDir("ren-state-gc-store-bounded-");
+    const wfStore = new WorkflowStore(path.join(dir, "workflows"));
+    const swStore = new SwarmStore(path.join(dir, "swarms"));
+    openStores.push(wfStore, swStore);
+
+    const program = { script: "export const meta = {};", hash: "hb", args: {} };
+    for (let i = 0; i < 65; i += 1) {
+      const status = i < 15 ? ("running" as const) : ("succeeded" as const);
+      const run = {
+        id: `wf-prefix-${i}`,
+        originAgentId: "origin-aged",
+        name: "build",
+        description: "prefix",
+        status,
+        startedAt: "2026-12-01T00:00:00.000Z",
+        ...(status === "succeeded" ? { finishedAt: "2026-12-01T00:05:00.000Z" } : {}),
+        phases: [{ title: "Run", status: "succeeded" as const }],
+        completedCalls: 1,
+        totalCalls: 1,
+        cachedCallCount: 0,
+        calls: [],
+      };
+      wfStore.create(run, program);
+      if (status === "running") {
+        wfStore.save(run, { kind: "log", message: "running", at: "2026-12-01T00:01:00.000Z" });
+      }
+    }
+    const wfTail = {
+      id: "wf-tail-eligible",
+      originAgentId: "origin-aged",
+      name: "build",
+      description: "tail",
+      status: "succeeded" as const,
+      startedAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:05:00.000Z",
+      phases: [{ title: "Run", status: "succeeded" as const }],
+      completedCalls: 1,
+      totalCalls: 1,
+      cachedCallCount: 0,
+      calls: [],
+    };
+    wfStore.create(wfTail, program);
+    wfStore.save(wfTail, { kind: "log", message: "tail log", at: "2026-12-01T00:01:00.000Z" });
+
+    let wfPredicateCalls = 0;
+    let wfAfterRowId = 0;
+    let wfPasses = 0;
+    let wfZeroMatchPages = 0;
+    let wfCursorStalled = false;
+    let wfTotalPruned = 0;
+    while (wfPasses < 20) {
+      const res = wfStore.pruneHistory(
+        (origin) => {
+          wfPredicateCalls += 1;
+          return origin === "origin-aged";
+        },
+        { limit: 1, scanLimit: 20, afterRowId: wfAfterRowId },
+      );
+      wfPasses += 1;
+      expect(res.scannedRuns).toBeLessThanOrEqual(20);
+      if (res.prunedRuns === 0 && !res.done) {
+        if (res.nextAfterRowId <= wfAfterRowId) wfCursorStalled = true;
+        wfZeroMatchPages += 1;
+      }
+      wfTotalPruned += res.prunedRuns;
+      wfAfterRowId = res.nextAfterRowId;
+      if (res.done) break;
+    }
+    expect(wfTotalPruned).toBe(1);
+    expect(wfZeroMatchPages).toBe(3);
+    expect(wfCursorStalled).toBe(false);
+    expect(wfPredicateCalls).toBe(1);
+
+    let wfEmptyPasses = 0;
+    wfAfterRowId = 0;
+    while (wfEmptyPasses < 20) {
+      const res = wfStore.pruneHistory(() => true, {
+        limit: 1,
+        scanLimit: 20,
+        afterRowId: wfAfterRowId,
+      });
+      wfEmptyPasses += 1;
+      expect(res.prunedRuns).toBe(0);
+      expect(res.scannedRuns).toBeLessThanOrEqual(20);
+      wfAfterRowId = res.nextAfterRowId;
+      if (res.done) break;
+    }
+    expect(wfEmptyPasses).toBe(4);
+
+    for (let i = 0; i < 65; i += 1) {
+      swStore.create(
+        {
+          id: `sw-active-${i}`,
+          name: `sw-${i}`,
+          originAgentId: "origin-aged",
+          workspaceId: "wks_1",
+          worktree: "/tmp/wt",
+          branch: "main",
+          baseCommit: "0".repeat(40),
+          startedAt: "2026-12-01T00:00:00.000Z",
+          status: "active",
+          claims: [],
+          signedOffCount: 0,
+          messageCount: 0,
+          commitCount: 0,
+          recentCommits: [],
+          peers: [],
+        },
+        "active goal",
+      );
+    }
+    swStore.create(
+      {
+        id: "sw-tail-eligible",
+        name: "sw-tail",
+        originAgentId: "origin-aged",
+        workspaceId: "wks_1",
+        worktree: "/tmp/wt",
+        branch: "main",
+        baseCommit: "0".repeat(40),
+        startedAt: "2026-12-01T00:00:00.000Z",
+        finishedAt: "2026-12-01T00:05:00.000Z",
+        status: "finished",
+        claims: [],
+        signedOffCount: 1,
+        messageCount: 0,
+        commitCount: 0,
+        recentCommits: [],
+        peers: [],
+      },
+      "tail goal",
+    );
+    writeFileSync(path.join(dir, "swarms", "sw-tail-eligible", "scratch", "shot.png"), "png");
+
+    let swPredicateCalls = 0;
+    let swAfterRowId = 0;
+    let swPasses = 0;
+    let swZeroMatchPages = 0;
+    let swCursorStalled = false;
+    let swTotalPruned = 0;
+    while (swPasses < 20) {
+      const res = swStore.pruneArtifacts(
+        (run) => {
+          swPredicateCalls += 1;
+          return run.origin === "origin-aged";
+        },
+        { limit: 1, scanLimit: 20, afterRowId: swAfterRowId },
+      );
+      swPasses += 1;
+      expect(res.scannedRuns).toBeLessThanOrEqual(20);
+      if (res.prunedRuns === 0 && !res.done) {
+        if (res.nextAfterRowId <= swAfterRowId) swCursorStalled = true;
+        swZeroMatchPages += 1;
+      }
+      swTotalPruned += res.prunedRuns;
+      swAfterRowId = res.nextAfterRowId;
+      if (res.done) break;
+    }
+    expect(swTotalPruned).toBe(1);
+    expect(swZeroMatchPages).toBe(3);
+    expect(swCursorStalled).toBe(false);
+    expect(swPredicateCalls).toBe(1);
+    expect(existsSync(path.join(dir, "swarms", "sw-tail-eligible", "scratch"))).toBe(false);
+
+    let swEmptyPasses = 0;
+    swAfterRowId = 0;
+    while (swEmptyPasses < 20) {
+      const res = swStore.pruneArtifacts(() => true, {
+        limit: 1,
+        scanLimit: 20,
+        afterRowId: swAfterRowId,
+      });
+      swEmptyPasses += 1;
+      expect(res.prunedRuns).toBe(0);
+      expect(res.scannedRuns).toBeLessThanOrEqual(20);
+      swAfterRowId = res.nextAfterRowId;
+      if (res.done) break;
+    }
+    expect(swEmptyPasses).toBe(4);
   });
 });
 
@@ -1882,6 +2227,111 @@ describe("pruneUnreferencedArtifacts", () => {
       expect(existsSync(swarmProtectedPath), rootName).toBe(true);
       expect(existsSync(swarmControlPath), rootName).toBe(false);
     }
+  });
+
+  it("protects swarm scratch images and artifacts linked via percent-encoded file: and sandbox: URLs while pruning unreferenced controls", async () => {
+    const dir = await makeTempDir("ren-state-gc-file-sandbox-links-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    const imgDir = providerImagesRoot(renHome);
+    mkdirSync(imgDir, { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    await storage.upsert(makeAgentRecord({ id: "active-linker", archivedAt: null }));
+    await storage.upsert(
+      makeAgentRecord({ id: "aged-origin", archivedAt: new Date(oldMs).toISOString() }),
+    );
+
+    const imgFileKeep = path.join(imgDir, `${"c".repeat(64)}.png`);
+    const imgControl = path.join(imgDir, `${"d".repeat(64)}.png`);
+    const visSandboxKeep = path.join(visualsDir, "sandbox-shot-0123456789abcdef.png");
+    const visControl = path.join(visualsDir, "sandbox-orphan-0123456789abcdef.png");
+    for (const file of [imgFileKeep, imgControl, visSandboxKeep, visControl]) {
+      writeFileSync(file, "png");
+      setMtime(file, oldMs);
+    }
+
+    const swarmStore = new SwarmStore(path.join(dir, "swarms"));
+    openStores.push(swarmStore);
+    const makeFinished = (id: string) => ({
+      id,
+      name: `swarm-${id}`,
+      originAgentId: "aged-origin",
+      workspaceId: "wks_1",
+      worktree: "/tmp/wt",
+      branch: "main",
+      baseCommit: "0".repeat(40),
+      startedAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:10:00.000Z",
+      status: "finished" as const,
+      claims: [],
+      signedOffCount: 1,
+      messageCount: 0,
+      commitCount: 0,
+      recentCommits: [],
+      peers: [],
+    });
+
+    const fileSwarmId = "11111111-2222-3333-4444-555555555555";
+    const sandboxSwarmId = "66666666-7777-8888-9999-aaaaaaaaaaaa";
+    const controlSwarmId = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff";
+    swarmStore.create(makeFinished(fileSwarmId), "file link goal");
+    swarmStore.create(makeFinished(sandboxSwarmId), "sandbox link goal");
+    swarmStore.create(makeFinished(controlSwarmId), "control goal");
+
+    const fileSwarmShot = path.join(dir, "swarms", fileSwarmId, "scratch", "shot.png");
+    const sandboxSwarmShot = path.join(dir, "swarms", sandboxSwarmId, "scratch", "shot.png");
+    const controlSwarmShot = path.join(dir, "swarms", controlSwarmId, "scratch", "shot.png");
+    writeFileSync(fileSwarmShot, "png");
+    writeFileSync(sandboxSwarmShot, "png");
+    writeFileSync(controlSwarmShot, "png");
+
+    timeline.create({ agentId: "active-linker" }, { epoch: "e-links" });
+    timeline.append({ agentId: "active-linker" }, [
+      {
+        item: {
+          type: "assistant_message",
+          text:
+            `![art](file:///tmp/state/swarms%2F${fileSwarmId}%2Fscratch%2Fshot.png)\n` +
+            `![sand](sandbox:/tmp/state/swarms%2F${sandboxSwarmId}%2Fscratch%2Fshot.png:10-20)\n` +
+            `[img](file://localhost/tmp/state/paseo-attachments%2F${"c".repeat(64)}.png?v=1)\n` +
+            `[vis](sandbox:/tmp/state/visuals%2Fsandbox-shot-0123456789abcdef.png#L1)`,
+        },
+      },
+    ]);
+
+    const refs = collectActiveArtifactReferences(db);
+    expect(refs.complete).toBe(true);
+    expect(refs.refs.swarmRunIds.has(fileSwarmId)).toBe(true);
+    expect(refs.refs.swarmRunIds.has(sandboxSwarmId)).toBe(true);
+    expect(refs.refs.swarmRunIds.has(controlSwarmId)).toBe(false);
+
+    const pass = runStateGcPass({
+      database: db,
+      renHome,
+      visualsDir,
+      pruneSwarms: (canPrune, opts) => swarmStore.pruneArtifacts(canPrune, opts),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+    });
+
+    expect(pass.referenceScanComplete).toBe(true);
+    expect(pass.swarms?.prunedRuns).toBe(1);
+    expect(pass.artifacts.removedProviderImages).toBe(1);
+    expect(pass.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(fileSwarmShot)).toBe(true);
+    expect(existsSync(sandboxSwarmShot)).toBe(true);
+    expect(existsSync(controlSwarmShot)).toBe(false);
+    expect(existsSync(imgFileKeep)).toBe(true);
+    expect(existsSync(imgControl)).toBe(false);
+    expect(existsSync(visSandboxKeep)).toBe(true);
+    expect(existsSync(visControl)).toBe(false);
   });
 
   it("rescans a child timeline scope from the beginning when child removal and replacement reuse the scope id and next_seq with a new epoch", async () => {

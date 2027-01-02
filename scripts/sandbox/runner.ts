@@ -855,24 +855,33 @@ export async function startSandbox(
   unregisterActive = registerActiveSandbox({ cleanup, releaseToGuardian });
 
   if (maxLifetimeMs !== null) {
-    watchdogTimer = setTimeout(() => {
-      process.stderr.write(
-        `qa-sandbox: max lifetime (${maxLifetimeMs}ms) exceeded; tearing down sandbox\n`,
-      );
-      const done = cleanup();
-      if (exitOnMaxLifetime) {
-        const forceExit = setTimeout(() => {
-          process.exit(124);
-        }, 8_000);
-        forceExit.unref();
-        void done.finally(() => {
-          clearTimeout(forceExit);
-          process.exit(124);
-        });
-      } else {
-        void done;
-      }
-    }, maxLifetimeMs);
+    watchdogTimer = setTimeout(
+      () => {
+        process.stderr.write(
+          `qa-sandbox: max lifetime (${maxLifetimeMs}ms) exceeded; tearing down sandbox\n`,
+        );
+        const runExpiry = async () => {
+          if (options.onMaxLifetime) {
+            await Promise.resolve(options.onMaxLifetime()).catch(() => undefined);
+          }
+          await cleanup();
+        };
+        const done = runExpiry();
+        if (exitOnMaxLifetime) {
+          const forceExit = setTimeout(() => {
+            process.exit(124);
+          }, 10_000);
+          forceExit.unref();
+          void done.finally(() => {
+            clearTimeout(forceExit);
+            process.exit(124);
+          });
+        } else {
+          void done;
+        }
+      },
+      Math.min(maxLifetimeMs, 2_147_483_647),
+    );
     watchdogTimer.unref();
   }
 

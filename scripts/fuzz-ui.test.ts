@@ -2,10 +2,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildBombadilArgs,
+  FUZZ_SANDBOX_HEADROOM_MS,
+  parseDurationMs,
   parseFuzzArgs,
   resolveBombadilBinary,
   resolveChromeBinary,
+  resolveFuzzSandboxMaxLifetimeMs,
+  runFuzzUi,
 } from "./fuzz-ui.ts";
+import type { RunningSandbox, StartSandboxOptions } from "./sandbox/types.ts";
 
 describe("fuzz-ui", () => {
   it("parses default options and viewport presets", () => {
@@ -148,5 +153,107 @@ describe("fuzz-ui", () => {
         existsSync: () => false,
       }).endsWith(path.join(".bin", "bombadil")),
     ).toBe(true);
+  });
+
+  it("derives sandbox maxLifetimeMs from --duration plus headroom and honors env overrides", () => {
+    expect(parseDurationMs("500ms")).toBe(500);
+    expect(parseDurationMs("90s")).toBe(90_000);
+    expect(parseDurationMs("12m")).toBe(12 * 60_000);
+    expect(parseDurationMs("2h")).toBe(2 * 3_600_000);
+    expect(parseDurationMs("1d")).toBe(86_400_000);
+
+    expect(resolveFuzzSandboxMaxLifetimeMs("12m", {})).toBe(12 * 60_000 + FUZZ_SANDBOX_HEADROOM_MS);
+    expect(resolveFuzzSandboxMaxLifetimeMs("90s", {})).toBe(90_000 + FUZZ_SANDBOX_HEADROOM_MS);
+    expect(resolveFuzzSandboxMaxLifetimeMs("12m", { REN_SANDBOX_MAX_LIFETIME_MS: "45000" })).toBe(
+      45_000,
+    );
+    expect(
+      resolveFuzzSandboxMaxLifetimeMs("12m", { REN_SANDBOX_MAX_LIFETIME_MS: "off" }),
+    ).toBeNull();
+    expect(resolveFuzzSandboxMaxLifetimeMs("12m", { REN_SANDBOX_MAX_LIFETIME_MS: "0" })).toBeNull();
+    expect(() =>
+      resolveFuzzSandboxMaxLifetimeMs("12m", { REN_SANDBOX_MAX_LIFETIME_MS: "nope" }),
+    ).toThrow("REN_SANDBOX_MAX_LIFETIME_MS");
+  });
+
+  it("routes sandbox maxLifetime expiry through Bombadil abort and awaits child cleanup before exiting 124", async () => {
+    let sandboxClosed = false;
+    let bombadilAborted = false;
+    let bombadilFinished = false;
+    let exitCode: number | null = null;
+    let expiryResolvedAfterChild = false;
+
+    const fakeSandbox: RunningSandbox = {
+      manifest: {
+        preset: "default",
+        state: null,
+        tailscale: "missing",
+        serverMode: "dev",
+        url: "http://127.0.0.1:41234",
+        daemonUrl: "ws://127.0.0.1:41235",
+        stateDir: "/tmp/state",
+        rootDir: "/tmp/root",
+        threads: {},
+        workspaces: {},
+        hosts: {},
+      },
+      close: async () => {
+        sandboxClosed = true;
+      },
+    };
+
+    const captured: {
+      options: StartSandboxOptions | null;
+      expiryPromise: Promise<void>;
+    } = {
+      options: null,
+      expiryPromise: Promise.resolve(),
+    };
+    const controller = new AbortController();
+    await runFuzzUi(controller.signal, ["--duration", "12m"], {
+      env: {},
+      resolveChromeBinary: () => ({ executablePath: "/bin/chrome", variant: "headless-shell" }),
+      startSandbox: async (opts) => {
+        captured.options = opts;
+        return fakeSandbox;
+      },
+      runBombadil: (_args, _exec, runSignal) => {
+        const childDone = new Promise<number>((resolve) => {
+          runSignal.addEventListener(
+            "abort",
+            () => {
+              bombadilAborted = true;
+              setTimeout(() => {
+                bombadilFinished = true;
+                resolve(1);
+              }, 30);
+            },
+            { once: true },
+          );
+        });
+        captured.expiryPromise = new Promise<void>((resolve) => {
+          setTimeout(() => {
+            void Promise.resolve(captured.options?.onMaxLifetime?.()).then(() => {
+              expiryResolvedAfterChild = bombadilFinished;
+              resolve();
+            });
+          }, 5);
+        });
+        return childDone;
+      },
+      exit: (code) => {
+        exitCode = code;
+      },
+    });
+    await captured.expiryPromise;
+
+    expect(captured.options).not.toBeNull();
+    expect(captured.options?.maxLifetimeMs).toBe(12 * 60_000 + FUZZ_SANDBOX_HEADROOM_MS);
+    expect(captured.options?.exitOnMaxLifetime).toBe(false);
+    expect(bombadilAborted).toBe(true);
+    expect(bombadilFinished).toBe(true);
+    expect(expiryResolvedAfterChild).toBe(true);
+    expect(sandboxClosed).toBe(true);
+    expect(exitCode).toBe(124);
   });
 });
