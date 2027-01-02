@@ -1,12 +1,15 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show, useContext } from "solid-js";
 import Split from "@lucide/solid/icons/split";
 import { createComposerCanvas, type ComposerCanvasOptions } from "../../lib/composer/composerStage";
+import { asHostId, effectiveMultiHost, type HostId } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { SCROLL_FADE_LG, scrollFadeRef } from "../../lib/motion/scrollFade";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
+import { HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
 import styles from "./NewThreadCanvas.module.css";
@@ -39,6 +42,7 @@ function formatForkScope(fork: Pick<ForkDraftContext, "turnNumber" | "totalTurns
 }
 
 export function NewThreadCanvas(props: NewThreadCanvasProps) {
+  const runtime = useContext(HostRuntimeContext);
   const { syncLift, centered, bottomInset, canvasRef, innerRef, slotRef, belowRef } =
     createComposerCanvas(props, styles.ghost ?? "");
   let previewBtnEl: HTMLButtonElement | undefined;
@@ -48,6 +52,18 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   const forkSourceTitle = createMemo(
     () => props.forkContext?.sourceTitle ?? props.forkSourceTitle ?? null,
   );
+  const draftHostId = createMemo<HostId | null>(() =>
+    props.hostId ? asHostId(props.hostId) : null,
+  );
+  const forkSourceHostId = createMemo<HostId | null>(() => props.forkContext?.sourceHostId ?? null);
+  const showForkHost = createMemo(() => {
+    const fork = props.forkContext;
+    if (!fork) return false;
+    return (
+      effectiveMultiHost(forkSourceHostId(), runtime.multiHostActive(), draftHostId()) &&
+      (forkSourceHostId() !== null || fork.portable)
+    );
+  });
   const previewFork = createMemo(() => {
     if (!previewOpen()) return null;
     const fork = props.forkContext;
@@ -124,6 +140,9 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
                     Boolean(props.hostSwitchable) || fork().refreshing || hasError();
                   return (
                     <div class={styles.forkMeta} data-fork-meta="">
+                      <Show when={showForkHost()}>
+                        <HostTag hostId={forkSourceHostId()} size="compact" />
+                      </Show>
                       <span
                         class={`${styles.forkScope} ${hasError() ? styles.forkScopeError : ""}`}
                         data-fork-scope=""
@@ -210,6 +229,11 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
           <>
             <ReadingHeader
               title={t("composer.newThread.forkOf", { title: fork().sourceTitle })}
+              meta={
+                <Show when={showForkHost()}>
+                  <HostTag hostId={forkSourceHostId()} />
+                </Show>
+              }
               leading={
                 <Split
                   size={14}

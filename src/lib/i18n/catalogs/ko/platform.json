@@ -92,6 +92,7 @@
   "platform.updates.hostAvailable": "호스트 업데이트 있음",
   "platform.updates.hostUpdateTitle": "호스트 업데이트",
   "platform.updates.hostVersionTitle": "호스트 업데이트 · v{version}",
+  "platform.updates.namedHostVersionTitle": "{host} 업데이트 · v{version}",
   "platform.updates.installFailed": "앱 업데이트를 설치할 수 없습니다.",
   "platform.updates.invalidManifest": "유효하지 않은 번들 매니페스트",
   "platform.updates.invalidReleaseCheck": "유효하지 않은 릴리스 확인 응답",

@@ -888,6 +888,7 @@ export interface PlainMessageArgs {
   "platform.updates.iosRequiredTitle": never;
   "platform.updates.iosVersion": { readonly version: string };
   "platform.updates.macAvailableDetail": never;
+  "platform.updates.namedHostVersionTitle": { readonly host: string; readonly version: string };
   "platform.updates.noNewerBuild": never;
   "platform.updates.now": never;
   "platform.updates.npmUnreachable": never;
@@ -2688,6 +2689,7 @@ export interface PlainMessageArgs {
   "ui.locationForm.projectSource.create": never;
   "ui.locationForm.projectSource.directory": never;
   "ui.locationForm.projectSource.github": never;
+  "ui.locationForm.projectSource.hostDirectory": never;
   "ui.locationForm.projectSourceLabel": never;
   "ui.locationForm.suggestionsAriaLabel": never;
   "ui.locationForm.worktreeMode.branchOff": never;

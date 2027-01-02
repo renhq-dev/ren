@@ -92,6 +92,7 @@
   "platform.updates.hostAvailable": "主機有可用的更新",
   "platform.updates.hostUpdateTitle": "主機更新",
   "platform.updates.hostVersionTitle": "主機更新 · v{version}",
+  "platform.updates.namedHostVersionTitle": "{host} 更新 · v{version}",
   "platform.updates.installFailed": "無法安裝應用程式更新。",
   "platform.updates.invalidManifest": "套件資訊清單無效",
   "platform.updates.invalidReleaseCheck": "版本檢查結果無效",

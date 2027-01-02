@@ -1,7 +1,9 @@
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show, useContext } from "solid-js";
 import Check from "@lucide/solid/icons/check";
-import Server from "@lucide/solid/icons/server";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
+import { decodeHostValue } from "../../lib/daemon/hostOptions";
+import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
@@ -10,6 +12,7 @@ import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
 import { haptic } from "../../lib/platform/platform";
+import { HostGlyph } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -34,6 +37,7 @@ const placeLocationList = createAnchoredPlacer({
 });
 
 export function LocationHostMenu(props: LocationHostMenuProps) {
+  const runtime = useContext(HostRuntimeContext);
   const [hostOpen, setHostOpen] = createKeyedSignal(
     () => props.pickerOpen || !props.hostOnly,
     () => false,
@@ -68,36 +72,53 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
       : undefined,
   );
 
+  const statusForValue = (value: string, online: boolean) => {
+    const decoded = decodeHostValue(value);
+    const id =
+      decoded.kind === "host" ? decoded.hostId : decoded.kind === "primary" ? null : undefined;
+    const live = id !== undefined ? runtime.hostStatus(id) : undefined;
+    if (live) return live;
+    return online
+      ? { tone: "online" as HostStatusTone, label: t("locations.host.status.online") }
+      : { tone: "offline" as HostStatusTone, label: t("locations.host.status.offline") };
+  };
+
   return (
     <>
       <Show when={props.hostOnly && props.hostPicker}>
-        {(hostPicker) => (
-          <Button
-            ref={(el) => {
-              hostTriggerEl = el;
-            }}
-            size="md"
-            variant="secondary"
-            class={`${styles.selector} ${styles.hostSelector} ${hostOpen() ? styles.selectorOpen : ""}`}
-            data-host-picker=""
-            aria-haspopup="menu"
-            aria-expanded={hostOpen() ? "true" : "false"}
-            aria-label={t("composer.location.hostValue", { host: hostPicker().label })}
-            data-tooltip={hostPicker().label}
-            data-tooltip-overflow="true"
-            onClick={(e) => {
-              props.onBeforeOpen();
-              setHostByKeyboard(isKeyboardActivation(e));
-              setHostOpen((v) => !v);
-            }}
-          >
-            <Server size={13} strokeWidth={1.85} class={styles.hostIcon ?? ""} aria-hidden="true" />
-            <span class={styles.selectorLabel} translate="no">
-              <bdi>{hostPicker().label}</bdi>
-            </span>
-            <DisclosureChevron down size={12} open={hostOpen()} class={styles.chev} />
-          </Button>
-        )}
+        {(hostPicker) => {
+          const activeStatus = createMemo(() => {
+            const current = hostPicker().options.find((opt) => opt.value === hostPicker().value);
+            return statusForValue(hostPicker().value, current?.online ?? true);
+          });
+          return (
+            <Button
+              ref={(el) => {
+                hostTriggerEl = el;
+              }}
+              size="md"
+              variant="secondary"
+              class={`${styles.selector} ${styles.hostSelector} ${hostOpen() ? styles.selectorOpen : ""}`}
+              data-host-picker=""
+              aria-haspopup="menu"
+              aria-expanded={hostOpen() ? "true" : "false"}
+              aria-label={t("composer.location.hostValue", { host: hostPicker().label })}
+              data-tooltip={hostPicker().label}
+              data-tooltip-overflow="true"
+              onClick={(e) => {
+                props.onBeforeOpen();
+                setHostByKeyboard(isKeyboardActivation(e));
+                setHostOpen((v) => !v);
+              }}
+            >
+              <HostGlyph tone={activeStatus().tone} size={13} />
+              <span class={styles.selectorLabel} translate="no">
+                <bdi>{hostPicker().label}</bdi>
+              </span>
+              <DisclosureChevron down size={12} open={hostOpen()} class={styles.chev} />
+            </Button>
+          );
+        }}
       </Show>
 
       <MenuPopover
@@ -126,6 +147,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
                   const active = () => hostPicker().value === opt().value;
                   const disabled = () =>
                     Boolean(opt().disabled) || !liveOptionValues().has(opt().value);
+                  const status = createMemo(() => statusForValue(opt().value, opt().online));
                   return (
                     <BaseButton
                       role="menuitemradio"
@@ -141,16 +163,16 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
                       }}
                     >
                       <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
-                        <Server
-                          size={13}
-                          strokeWidth={1.85}
-                          class={styles.hostIcon ?? ""}
-                          aria-hidden="true"
-                        />
+                        <HostGlyph tone={status().tone} size={13} />
                         <span class={rows.rowLabel} translate="no">
                           <bdi>{opt().label}</bdi>
                         </span>
                       </span>
+                      <Show when={status().tone !== "online"}>
+                        <span class={styles.hostStatusText} data-tone={status().tone}>
+                          {status().label}
+                        </span>
+                      </Show>
                       <Show when={active()}>
                         <Check size={16} strokeWidth={2} class={styles.check ?? ""} />
                       </Show>

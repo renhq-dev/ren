@@ -33,6 +33,7 @@ interface ForkDraftState {
 
 export interface ForkDraftContext {
   sourceTitle: string;
+  sourceHostId?: HostId | null;
   turnNumber: number | null;
   totalTurns: number | null;
   text: string | null;
@@ -81,6 +82,7 @@ export function createDraftFork(options: {
     const att = forkAttachment();
     return {
       sourceTitle,
+      sourceHostId: ref.hostId,
       turnNumber: positiveTurn(att?.forkSource?.turnNumber) ?? scopeHint.turnNumber,
       totalTurns: positiveTurn(att?.forkSource?.totalTurns) ?? scopeHint.totalTurns,
       text: att?.text ?? null,

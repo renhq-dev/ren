@@ -37,6 +37,7 @@ interface TopBarPopoverProps {
   triggerRef?: (el: HTMLButtonElement) => void;
   popoverClass?: string | undefined;
   leading?: JSX.Element;
+  trailing?: JSX.Element;
   groupClass?: string | undefined;
   groupRef?: (el: HTMLDivElement) => void;
   trigger: JSX.Element;
@@ -127,6 +128,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
       >
         {props.trigger}
       </Button>
+      {props.trailing}
       <Popover
         id={popoverId}
         when={props.open}

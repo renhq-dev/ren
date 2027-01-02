@@ -231,6 +231,10 @@
   .item {
     padding-right: var(--pad-row-x);
   }
+
+  .item:not(:last-child):has(.hostTag) {
+    padding-right: 34px;
+  }
 }
 
 .itemEmphasized {
@@ -297,17 +301,12 @@
     -webkit-mask-image: linear-gradient(to left, transparent 18px, #000 50px);
     mask-image: linear-gradient(to left, transparent 18px, #000 50px);
   }
-
-  .rowWrap:hover .item:not(:last-child) .hostTag,
-  .rowWrap:focus-within .item:not(:last-child) .hostTag,
-  .rowWrapMenuOpen .item:not(:last-child) .hostTag {
-    opacity: 0;
-    pointer-events: none;
-  }
 }
 
 .hostTag {
-  transition: opacity var(--dur-press) var(--ease-out);
+  max-width: 96px;
+  min-width: 56px;
+  flex-shrink: 1;
 }
 
 .rowAction {

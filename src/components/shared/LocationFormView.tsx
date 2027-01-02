@@ -44,6 +44,7 @@ interface LocationFormViewProps {
   flow: LocationFlow;
   surface?: "picker" | "settings" | "dialog" | undefined;
   allowBrowse?: boolean | undefined;
+  remote?: boolean | undefined;
   ref?: (el: HTMLFormElement) => void;
 }
 
@@ -119,7 +120,12 @@ function LocationFormView(props: LocationFormViewProps) {
   ]);
 
   const projectSources = createMemo<readonly TabItem<ProjectSource>[]>(() => [
-    { id: "directory", label: t("ui.locationForm.projectSource.directory") },
+    {
+      id: "directory",
+      label: props.remote
+        ? t("ui.locationForm.projectSource.hostDirectory")
+        : t("ui.locationForm.projectSource.directory"),
+    },
     { id: "github", label: t("ui.locationForm.projectSource.github") },
     { id: "create", label: t("ui.locationForm.projectSource.create") },
   ]);

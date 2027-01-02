@@ -88,6 +88,15 @@
   gap: var(--space-1);
 }
 
+.summaryHost {
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
 .sourceErrorIcon {
   color: var(--danger);
   flex-shrink: 0;
@@ -343,6 +352,9 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 
 .identityTag {
   flex-shrink: 1;
+}
+
+.identityTag:not([data-host-tag]) {
   min-width: 32px;
 }
 

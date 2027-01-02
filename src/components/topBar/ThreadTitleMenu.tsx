@@ -2,7 +2,7 @@ import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
-import { crossHostLabel } from "../../lib/daemon/hostRef";
+import { crossHostLabel, effectiveMultiHost, hostIdFromKey } from "../../lib/daemon/hostRef";
 import type { Thread } from "../../lib/daemon/domain";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
@@ -13,6 +13,7 @@ import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { focusOpenedThread, STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
+import { HostGlyph, HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Localized } from "../ui/Localized";
@@ -24,7 +25,9 @@ interface ThreadTitleMenuProps {
   thread: Thread;
   projectLabel?: string | null | undefined;
   isSubagent: boolean;
+  parentId?: string | null | undefined;
   parentTitle?: string | null;
+  isMobile?: boolean | undefined;
   returnTarget?: ReturnTarget | null;
   backExiting?: boolean | undefined;
   onReturn?: (target: ReturnTarget, handOff: boolean) => void;
@@ -56,11 +59,44 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     const raw = props.projectLabel?.trim();
     return raw ? raw : null;
   });
-  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
+  const runtime = useContext(HostRuntimeContext);
+  const threadHostId = createMemo(() => hostIdFromKey(props.thread.id));
+  const parentHostId = createMemo(() => {
+    if (!props.parentTitle) return null;
+    const parentKey =
+      props.parentId ?? (props.returnTarget?.source === "parent" ? props.returnTarget.id : null);
+    return parentKey ? hostIdFromKey(parentKey) : null;
+  });
+  const hasParentKey = createMemo(() =>
+    Boolean(
+      props.parentTitle &&
+      (props.parentId ?? (props.returnTarget?.source === "parent" ? props.returnTarget.id : null)),
+    ),
+  );
+  const isCrossHostChild = createMemo(() => hasParentKey() && threadHostId() !== parentHostId());
+  const multiHost = createMemo(() =>
+    effectiveMultiHost(threadHostId(), runtime.multiHostActive(), parentHostId()),
+  );
+  const showOwnHost = createMemo(
+    () => multiHost() && (threadHostId() !== null || isCrossHostChild()),
+  );
+  const hostLabel = createMemo(() => runtime.hostLabel(threadHostId()));
+  const hostStatus = createMemo(() => runtime.hostStatus(threadHostId()));
+  const hostTone = createMemo(() => hostStatus()?.tone ?? "online");
+  const hostStatusLabel = createMemo(
+    () => hostStatus()?.label ?? t("locations.host.status.online"),
+  );
+  const showDesktopTrailingHost = createMemo(
+    () => !props.isMobile && showOwnHost() && !isCrossHostChild(),
+  );
+  const showMobileSubtitleHost = createMemo(
+    () => Boolean(props.isMobile) && !props.parentTitle && showOwnHost(),
+  );
+  const showProjectRow = createMemo(() => Boolean(projectLabel() || showMobileSubtitleHost()));
   const backTitle = createMemo(() => {
     const target = backTarget();
     if (!target) return "";
-    const host = crossHostLabel(target.id, props.thread.id, hostLabelFor);
+    const host = crossHostLabel(target.id, props.thread.id, runtime.hostLabel);
     return host ? t("threads.nameOnHost", { name: target.title, host }) : target.title;
   });
   const triggerLabel = createMemo(() => {
@@ -110,8 +146,25 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   );
 
   const subagentSlots = {
-    title: renderTitleSlot,
-    context: (children: JSX.Element) => <span class={styles.parent}>{children}</span>,
+    title: () => (
+      <span class={styles.titleCluster}>
+        {renderTitleSlot()}
+        <Show when={!props.isMobile && isCrossHostChild()}>
+          <HostTag hostId={threadHostId()} class={styles.inlineHost} />
+        </Show>
+      </span>
+    ),
+    context: (children: JSX.Element) => (
+      <span class={styles.parentRow}>
+        <Show when={props.isMobile && showOwnHost()}>
+          <HostTag hostId={threadHostId()} size="compact" class={styles.inlineHost} />
+        </Show>
+        <span class={styles.parent}>{children}</span>
+        <Show when={!props.isMobile && isCrossHostChild()}>
+          <HostTag hostId={parentHostId()} muted class={styles.inlineHost} />
+        </Show>
+      </span>
+    ),
   };
 
   return (
@@ -156,22 +209,34 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
               <ChevronLeft size={16} strokeWidth={1.85} />
             </Button>
           </Show>
-          <Show when={projectLabel()}>
-            {(label) => (
-              <span class={styles.projectWrap}>
-                <span
-                  class={styles.project}
-                  translate="no"
-                  data-tooltip={label()}
-                  data-tooltip-overflow="true"
-                >
-                  <bdi>{label()}</bdi>
-                </span>
-                <span class={styles.slash} aria-hidden="true" />
-              </span>
-            )}
+          <Show when={showProjectRow()}>
+            <span class={styles.projectWrap}>
+              <Show when={projectLabel()}>
+                {(label) => (
+                  <>
+                    <span
+                      class={styles.project}
+                      translate="no"
+                      data-tooltip={label()}
+                      data-tooltip-overflow="true"
+                    >
+                      <bdi>{label()}</bdi>
+                    </span>
+                    <span class={styles.slash} aria-hidden="true" />
+                  </>
+                )}
+              </Show>
+              <Show when={showMobileSubtitleHost()}>
+                <HostTag hostId={threadHostId()} size="compact" class={styles.mobileHost} />
+              </Show>
+            </span>
           </Show>
         </>
+      }
+      trailing={
+        <Show when={showDesktopTrailingHost()}>
+          <HostTag hostId={threadHostId()} class={styles.trailingHost} />
+        </Show>
       }
       trigger={
         <>
@@ -190,6 +255,25 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
         </>
       }
     >
+      <Show when={multiHost() && hostLabel()}>
+        {(name) => (
+          <>
+            <div class={styles.hostFact} data-thread-host-fact="">
+              <HostGlyph tone={hostTone()} size={14} />
+              <bdi class={styles.hostFactName} translate="no">
+                {name()}
+              </bdi>
+              <span
+                class={styles.hostFactStatus}
+                data-tone={hostTone() === "online" ? undefined : hostTone()}
+              >
+                {hostStatusLabel()}
+              </span>
+            </div>
+            <div class={styles.hostFactDivider} role="separator" />
+          </>
+        )}
+      </Show>
       <ThreadActions
         thread={props.thread}
         sidebarState={props.sidebarState}

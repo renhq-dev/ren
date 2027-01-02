@@ -78,6 +78,7 @@ interface SidebarUsageSource {
   brand: HarnessBrand;
   icon: string | null;
   hasError: boolean;
+  hostBadge?: string | null;
   values: SidebarUsageValue[];
 }
 
@@ -291,6 +292,7 @@ export function selectSidebarUsageSources(
   const pinned = prefs.pins ? new Set(prefs.pins) : null;
   const hidden = prefs.hidden && prefs.hidden.length > 0 ? new Set(prefs.hidden) : null;
   const sources: SidebarUsageSource[] = [];
+  const meta: { visualKey: string; hostKey: string; hostLabel: string | null }[] = [];
   const counts = countUsageReportsBySource(
     visible,
     prefs.parentHarnessByAccountId ?? registeredParentHarnessByAccountId(),
@@ -370,15 +372,41 @@ export function selectSidebarUsageSources(
     }
     if (values.length === 0) continue;
 
+    const brand = resolveHarnessBrand(entry.sourceId, prefs.parentHarnessByAccountId);
+    const icon = entry.icon ?? null;
     sources.push({
       id: entry.id,
       sourceId: entry.sourceId,
       label: sourceLabel,
-      brand: resolveHarnessBrand(entry.sourceId, prefs.parentHarnessByAccountId),
-      icon: entry.icon ?? null,
+      brand,
+      icon,
       hasError: entry.report.status === "error",
       values,
     });
+    meta.push({
+      visualKey: icon ? `icon:${icon}` : `brand:${brand}`,
+      hostKey: entry.hostId ?? "",
+      hostLabel: entry.hostId ? entry.hostLabel?.trim() || null : null,
+    });
+  }
+
+  const hostsByVisual = new Map<string, Set<string>>();
+  for (const item of meta) {
+    let hosts = hostsByVisual.get(item.visualKey);
+    if (!hosts) {
+      hosts = new Set();
+      hostsByVisual.set(item.visualKey, hosts);
+    }
+    hosts.add(item.hostKey);
+  }
+  for (let i = 0; i < sources.length; i++) {
+    const item = meta[i];
+    const source = sources[i];
+    if (!item || !source) continue;
+    const hosts = hostsByVisual.get(item.visualKey);
+    if (hosts && hosts.size > 1 && item.hostLabel) {
+      source.hostBadge = item.hostLabel;
+    }
   }
 
   return sources;

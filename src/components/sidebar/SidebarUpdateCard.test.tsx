@@ -1,6 +1,7 @@
 import { flush as flushSync, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import {
   RELEASES_URL,
   TESTFLIGHT_URL,
@@ -800,5 +801,40 @@ describe("SidebarUpdateCard", () => {
     });
     expect(host.textContent).toContain("Updated to v0.2.2");
     expect(host.textContent).toContain("What's new");
+  });
+
+  it("names the primary host on HostUpdateCard only in multi-host mode", () => {
+    const [multiHost, setMultiHost] = createSignal(false);
+    const update: HostUpdateView = {
+      phase: "idle",
+      version: "0.8.0",
+      failed: false,
+      error: null,
+      sending: false,
+      work: null,
+      act: vi.fn(async () => {}),
+      refresh: vi.fn(),
+      reload: vi.fn(),
+    };
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: multiHost,
+            hostLabel: () => "Mac Mini",
+          }}
+        >
+          <SidebarUpdateCard shell={null} notice="release-available" hostUpdate={update} />
+        </HostRuntimeContext>
+      ),
+      host,
+    );
+
+    expect(host.textContent).toContain("Host update – v0.8.0");
+
+    setMultiHost(true);
+    flushSync();
+    expect(host.textContent).toContain("Mac Mini update – v0.8.0");
   });
 });

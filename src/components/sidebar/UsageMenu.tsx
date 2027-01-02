@@ -355,6 +355,13 @@ export function UsageMenu(props: UsageMenuProps) {
                   <For keyed={false} each={source().values.slice(1)}>
                     {(val) => <span>{val().valueText}</span>}
                   </For>
+                  <Show when={source().hostBadge}>
+                    {(badge) => (
+                      <span class={styles.summaryHost} data-usage-host-suffix="" translate="no">
+                        <bdi>{badge()}</bdi>
+                      </span>
+                    )}
+                  </Show>
                   <Show when={sidebarApiKeyIds().has(source().id)}>
                     <ApiKeyTag />
                   </Show>

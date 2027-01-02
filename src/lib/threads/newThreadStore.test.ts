@@ -2607,6 +2607,7 @@ describe("newThreadStore", () => {
     expect(ctx.store.composerDraft()!.hasForkContext).toBe(true);
     expect(ctx.store.forkContext()).toEqual({
       sourceTitle: "Stream cache latency",
+      sourceHostId: null,
       turnNumber: 3,
       totalTurns: 5,
       text: "Host-A bundle at /Users/host-a/handoffs/b1",

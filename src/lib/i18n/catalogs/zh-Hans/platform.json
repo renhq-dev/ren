@@ -92,6 +92,7 @@
   "platform.updates.hostAvailable": "主机有可用更新",
   "platform.updates.hostUpdateTitle": "主机更新",
   "platform.updates.hostVersionTitle": "主机更新 · v{version}",
+  "platform.updates.namedHostVersionTitle": "{host} 更新 · v{version}",
   "platform.updates.installFailed": "无法安装应用更新。",
   "platform.updates.invalidManifest": "资源清单无效",
   "platform.updates.invalidReleaseCheck": "版本检查结果无效",

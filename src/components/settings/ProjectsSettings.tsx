@@ -445,7 +445,12 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   return (
     <Switch>
       <Match when={ctrl.view().kind === "add"}>
-        <LocationFormView flow={ctrl.flow} surface="settings" allowBrowse={props.allowBrowse} />
+        <LocationFormView
+          flow={ctrl.flow}
+          surface="settings"
+          allowBrowse={props.allowBrowse}
+          remote={props.allowBrowse === false}
+        />
       </Match>
       <Match when={ctrl.editingId()} keyed>
         {(projectId) => {

@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function mountLocationForm(
-  overrides: Partial<LocationHost>,
+  overrides: Partial<LocationHost> & { remote?: boolean },
   initialForm?: Parameters<LocationFlow["patch"]>[0],
 ) {
   const host: LocationHost = {
@@ -71,7 +71,10 @@ function mountLocationForm(
   flow.openAdd();
   flush();
   if (initialForm) flush(() => flow.patch(initialForm));
-  const unmount = render(() => <LocationFormView flow={flow} />, container);
+  const unmount = render(
+    () => <LocationFormView flow={flow} remote={overrides.remote} />,
+    container,
+  );
   dispose = () => {
     unmount();
     rootDispose();
@@ -460,5 +463,20 @@ describe("LocationFormView", () => {
     expect(enter.defaultPrevented).toBe(true);
     expect(input.value).toBe("/home/dev/Developer/alpha");
     expect(addProject).not.toHaveBeenCalled();
+  });
+
+  it("relabels Local path to Host path when targeting a remote host", () => {
+    const local = mountLocationForm({});
+    expect(
+      [...local.container.querySelectorAll('[role="radio"]')].map((el) => el.textContent?.trim()),
+    ).toContain("Local path");
+    dispose?.();
+    dispose = null;
+    document.body.replaceChildren();
+
+    const remote = mountLocationForm({ remote: true });
+    expect(
+      [...remote.container.querySelectorAll('[role="radio"]')].map((el) => el.textContent?.trim()),
+    ).toContain("Host path");
   });
 });

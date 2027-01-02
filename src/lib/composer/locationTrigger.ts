@@ -134,6 +134,8 @@ export function describeLocationTrigger(input: LocationTriggerInput) {
         ? t("composer.location.noLongerAvailable")
         : "";
   const triggerHost = input.hostPicker?.isRemote ? input.hostPicker.label : "";
+  const decodedHost = input.hostPicker?.isRemote ? decodeHostValue(input.hostPicker.value) : null;
+  const triggerHostId: HostId | null = decodedHost?.kind === "host" ? decodedHost.hostId : null;
   const triggerPathTooltip = showsLocation ? worktreePill.tooltip : projectPill.tooltip;
   const fullTriggerLabel = showsLocation
     ? `${projectPill.label} / ${worktreePill.label}`
@@ -166,6 +168,7 @@ export function describeLocationTrigger(input: LocationTriggerInput) {
     unavailable,
     hint,
     triggerHost,
+    triggerHostId,
     triggerPathTooltip,
     fullTriggerLabel,
     triggerHiddenDetail,

@@ -687,8 +687,9 @@ describe("NewThreadLocationBar", () => {
       expect(
         [...column().querySelectorAll('[translate="no"]')].find(
           (el) => el.textContent === "Lab Mini",
-        )?.parentElement?.nextElementSibling?.textContent,
+        )?.parentElement?.parentElement?.nextElementSibling?.textContent,
       ).toBe("Offline");
+      expect(column().querySelector("svg.lucide-server-off")).not.toBeNull();
       const add = column().querySelector<HTMLElement>('[aria-label="Add project on GPU Box"]')!;
       expect(add.dataset.tooltip).toBeTruthy();
       expect(add.dataset.tooltip).not.toContain("GPU Box");
@@ -716,6 +717,9 @@ describe("NewThreadLocationBar", () => {
       flush();
       await vi.waitFor(() =>
         expect(document.querySelector('[data-host-id="srv_gpu"] form')).toBeTruthy(),
+      );
+      expect(document.querySelector('[data-host-id="srv_gpu"] [data-host-tag]')?.textContent).toBe(
+        "GPU Box",
       );
       expect(expanded()).toBe(String(isMobile));
       press("Escape");
@@ -770,9 +774,13 @@ describe("NewThreadLocationBar", () => {
       row("fresh").focus();
       flush();
       expect(row("fresh").dataset.browsed).toBe("true");
-      expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe(
-        active ? "Mac Studio" : "GPU Box",
-      );
+      expect(picker()!.querySelector("[data-host-tag]")).toBeNull();
+      expect(
+        picker()!
+          .querySelector('[data-column="places"]')
+          ?.closest("[data-host-id]")
+          ?.getAttribute("data-host-id"),
+      ).toBe(active ? "" : "srv_gpu");
     },
   );
 
@@ -1851,7 +1859,9 @@ describe("NewThreadLocationBar", () => {
     const menuRows = () => [
       ...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
     ];
-    expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
+    const menuLabels = () =>
+      menuRows().map((el) => el.querySelector('[translate="no"]')?.textContent ?? el.textContent);
+    expect(menuLabels()).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
 
     setHostOptions([
       ...buildHostOptions({
@@ -1862,15 +1872,17 @@ describe("NewThreadLocationBar", () => {
     ]);
     flush();
 
-    expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
+    expect(menuLabels()).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
     expect(menuRows()[1]?.disabled).toBe(true);
+    expect(menuRows()[1]?.textContent).toContain("Offline");
+    expect(menuRows()[1]?.querySelector("svg.lucide-server-off")).not.toBeNull();
     expect(menuRows()[2]?.disabled).toBe(true);
 
     trigger.click();
     flush();
     trigger.click();
     flush();
-    expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "Alpha Box", "GPU Box"]);
+    expect(menuLabels()).toEqual(["Mac Studio", "Alpha Box", "GPU Box"]);
   });
 
   it("does not recapture catalog when a peer connects on primary, and waits for initial remote catalog before freezing", () => {

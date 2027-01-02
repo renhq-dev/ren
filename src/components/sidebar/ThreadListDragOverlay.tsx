@@ -8,6 +8,7 @@ import type { SidebarDragSnapshot } from "../../lib/sidebar/threadDrag";
 import { ofKind } from "../../lib/keyed";
 import { t } from "../../lib/i18n/runtime";
 import type { ThreadListDragGhostContent } from "../../lib/sidebar/threadListHelpers";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { HostTag } from "../shared/EntityTags";
 import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./ThreadList.module.css";
@@ -121,7 +122,14 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                       </span>
                     </span>
                     <Show when={content().hostLabel}>
-                      {(host) => <HostTag compact label={host()} class={styles.hostTag} />}
+                      {(host) => (
+                        <HostTag
+                          hostId={hostIdFromKey(content().node.thread.id)}
+                          size="compact"
+                          label={host()}
+                          class={styles.hostTag}
+                        />
+                      )}
                     </Show>
                   </>
                 )}

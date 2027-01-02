@@ -95,6 +95,7 @@
   "ui.locationForm.placeholder.repository": "owner/repo または GitHub URL",
   "ui.locationForm.projectSource.create": "新しいディレクトリ",
   "ui.locationForm.projectSource.directory": "ローカルパス",
+  "ui.locationForm.projectSource.hostDirectory": "ホストパス",
   "ui.locationForm.projectSource.github": "GitHub リポジトリ",
   "ui.locationForm.projectSourceLabel": "プロジェクトソース",
   "ui.locationForm.suggestionsAriaLabel": "候補",

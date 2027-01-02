@@ -152,6 +152,30 @@ describe("mention candidates & search", () => {
       wire,
     ]);
   });
+
+  it("gates mention host labels with effectiveMultiHost and exposes candidate hostId", () => {
+    const local = makeAgent({ id: "t-local", title: "Local" });
+    const remote = makeAgent({ id: "srv_gpu:t-remote", title: "Remote" });
+    const hostLabelFor = (id: string | null) => (id ? "GPU Box" : "Mac Mini");
+
+    const singleHost = buildMentionCandidates([local], [], {
+      anchorKey: "t-anchor",
+      hostLabelFor,
+      multiHostActive: false,
+    });
+    expect(must(singleHost[0]).hostLabel).toBeNull();
+    expect(must(singleHost[0]).hostId).toBeNull();
+
+    const orphanedRemote = buildMentionCandidates([local, remote], [], {
+      anchorKey: "srv_gpu:t-anchor",
+      hostLabelFor,
+      multiHostActive: false,
+    });
+    expect(orphanedRemote.map((c) => [c.hostId, c.hostLabel])).toEqual([
+      [null, "Mac Mini"],
+      ["srv_gpu", null],
+    ]);
+  });
 });
 
 describe("triggers, selection, reconciliation & wire serialization", () => {

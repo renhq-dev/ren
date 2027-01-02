@@ -1,6 +1,12 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { Thread, Location } from "../daemon/domain";
-import { crossHostLabel, parseHostKey, type HostId } from "../daemon/hostRef";
+import {
+  crossHostLabel,
+  effectiveMultiHost,
+  hostIdFromKey,
+  parseHostKey,
+  type HostId,
+} from "../daemon/hostRef";
 import { t } from "../i18n/runtime";
 import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
 import { createOpenSnapshot } from "../interaction/stableOrder";
@@ -24,6 +30,7 @@ import {
 export interface MentionCandidate {
   id: string;
   shortId: string;
+  hostId?: HostId | null;
   hostLabel: string | null;
   hostName: string | null;
   title: string;
@@ -42,6 +49,7 @@ interface MentionBuildOptions extends ThreadStatusFloors {
   unreadIds?: ReadonlySet<string>;
   anchorKey?: string | null;
   hostLabelFor?: (hostId: HostId | null) => string | null;
+  multiHostActive?: boolean | undefined;
   primaryHostId?: string | null;
 }
 
@@ -196,6 +204,8 @@ export function buildMentionCandidates(
     if (location?.background) continue;
 
     const { hostId, rawId } = parseHostKey(thread.id);
+    const anchorHostId = hostIdFromKey(options.anchorKey);
+    const multiHost = effectiveMultiHost(hostId, options.multiHostActive ?? true, anchorHostId);
     const parentId = readParentThreadId(thread, location, options.primaryHostId);
     const parent = parentId && parentId !== thread.id && activeById.get(parentId);
     const parentTitle = parent ? resolveMentionTitle(parent, locationFor(parent)) : null;
@@ -208,10 +218,12 @@ export function buildMentionCandidates(
     out.push({
       id: thread.id,
       shortId: shortIds.get(rawId) ?? rawId,
+      hostId,
       hostName: options.hostLabelFor?.(hostId) ?? null,
-      hostLabel: options.hostLabelFor
-        ? crossHostLabel(thread.id, options.anchorKey, options.hostLabelFor)
-        : null,
+      hostLabel:
+        multiHost && options.hostLabelFor
+          ? crossHostLabel(thread.id, options.anchorKey, options.hostLabelFor)
+          : null,
       title: resolveMentionTitle(thread, location),
       ...formatMentionContext(thread, location, parentTitle),
       disambiguator: null,

@@ -1,5 +1,6 @@
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
+import { asHostId } from "../../lib/daemon/hostRef";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
@@ -65,7 +66,11 @@ function UnresolvedDetailBlock(props: {
               />
               <span class={styles.unresolvedName}>{props.identity.harnessLabel}</span>
               <AccountTag class={styles.identityTag} label={props.identity.accountBadge} />
-              <HostTag class={styles.identityTag} label={props.identity.hostLabel} />
+              <HostTag
+                hostId={props.entry.hostId ? asHostId(props.entry.hostId) : undefined}
+                class={styles.identityTag}
+                label={props.identity.hostLabel}
+              />
             </div>
           </Show>
           <Show
@@ -220,7 +225,14 @@ export function UsageUnresolvedFooter(props: {
                 />
                 <span class={styles.unresolvedName}>{identity().harnessLabel}</span>
                 <AccountTag class={styles.identityTag} label={identity().accountBadge} />
-                <HostTag class={styles.identityTag} label={identity().hostLabel} />
+                <HostTag
+                  hostId={(() => {
+                    const id = entry().hostId;
+                    return id ? asHostId(id) : undefined;
+                  })()}
+                  class={styles.identityTag}
+                  label={identity().hostLabel}
+                />
               </span>
               <span class={styles.unresolvedMeta}>
                 <StatusDot tone={recovered() ? "success" : retired() ? "neutral" : "warn"} />
@@ -317,6 +329,10 @@ export function UsageNotReportingSection(props: {
                       tone={rowMutedTone()}
                     />
                     <HostTag
+                      hostId={(() => {
+                        const id = hostId();
+                        return id ? asHostId(id) : undefined;
+                      })()}
                       class={styles.identityTag}
                       label={identity().hostLabel}
                       muted={rowMutedTone() === "muted"}

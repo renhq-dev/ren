@@ -5,6 +5,7 @@ import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point
 import GripVertical from "@lucide/solid/icons/grip-vertical";
 import TimerReset from "@lucide/solid/icons/timer-reset";
 import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { HARNESS_KEY_SPECS } from "../../lib/usage/apiKeyFallback";
 import { i18n, t } from "../../lib/i18n/runtime";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -369,6 +370,7 @@ export function UsageReportCard(props: UsageReportCardProps) {
             tone={headerMutedTone()}
           />
           <HostTag
+            hostId={props.entry.hostId ? asHostId(props.entry.hostId) : undefined}
             class={styles.identityTag}
             label={hostLabel()}
             muted={headerMutedTone() === "muted"}
@@ -631,7 +633,11 @@ export function UsageDragGhost(props: {
               />
               <span class={styles.sourceName}>{ghost().sourceLabel}</span>
               <AccountTag class={styles.identityTag} label={ghost().accountBadge} />
-              <HostTag class={styles.identityTag} label={ghost().hostLabel} />
+              <HostTag
+                hostId={ghost().hostId ?? undefined}
+                class={styles.identityTag}
+                label={ghost().hostLabel}
+              />
             </span>
           </div>
         </Portal>

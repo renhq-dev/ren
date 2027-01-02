@@ -99,6 +99,7 @@
   "ui.locationForm.placeholder.repository": "owner/repo o URL de GitHub",
   "ui.locationForm.projectSource.create": "Nuevo directorio",
   "ui.locationForm.projectSource.directory": "Ruta local",
+  "ui.locationForm.projectSource.hostDirectory": "Ruta del host",
   "ui.locationForm.projectSource.github": "Repo de GitHub",
   "ui.locationForm.projectSourceLabel": "Origen del proyecto",
   "ui.locationForm.suggestionsAriaLabel": "Sugerencias",

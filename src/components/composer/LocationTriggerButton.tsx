@@ -73,7 +73,10 @@ export function LocationTriggerButton(props: LocationTriggerButtonProps) {
                 {props.view.hint}
               </span>
             </Show>
-            <HostTag label={props.view.triggerHost || null} />
+            <HostTag
+              hostId={props.view.triggerHostId ?? undefined}
+              label={props.view.triggerHost || null}
+            />
             <DisclosureChevron down size={12} open={props.open} class={styles.chev} />
           </>
         }

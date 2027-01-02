@@ -92,6 +92,7 @@
   "platform.updates.hostAvailable": "Actualización del host disponible",
   "platform.updates.hostUpdateTitle": "Actualización del host",
   "platform.updates.hostVersionTitle": "Actualización del host · v{version}",
+  "platform.updates.namedHostVersionTitle": "Actualización de {host} · v{version}",
   "platform.updates.installFailed": "No se pudo instalar la actualización de la app.",
   "platform.updates.invalidManifest": "Manifiesto de paquete no válido",
   "platform.updates.invalidReleaseCheck": "Comprobación de versión no válida",

@@ -496,6 +496,7 @@ export default function LocationPicker(
       draftWorktreeOptions={draftWorktreeOptions()}
       grouped={picker.grouped()}
       locationsTitle={locationsTitle()}
+      hostId={browseGroup()?.hostId ?? null}
       hostLabel={browseGroup()?.label}
       browseId={browseId()}
       browseLabel={browseLabel()}
@@ -535,6 +536,7 @@ export default function LocationPicker(
         flow={flow}
         surface={surfaceKind}
         allowBrowse={!formHostId()}
+        remote={Boolean(formHostId())}
         ref={(el) => {
           formEl = el;
           if (surfaceKind === "dialog") {
@@ -646,6 +648,11 @@ export default function LocationPicker(
           <>
             <DialogHeader
               title={formTitle()}
+              meta={
+                <Show when={formHostId()}>
+                  {(id) => <HostTag hostId={id()} label={formGroup().label || undefined} />}
+                </Show>
+              }
               closeLabel={t("composer.location.closeForm", { title: formTitle() })}
               onClose={() => setPresentation("closed")}
             />
@@ -692,8 +699,29 @@ export default function LocationPicker(
                     : t("composer.location.projects")
               }
               meta={
-                <Show when={shownSheetDepth() === 1 && picker.grouped()}>
-                  <HostTag compact label={browseGroup()?.label} />
+                <Show
+                  when={shownSheetDepth() === 2}
+                  fallback={
+                    <Show when={shownSheetDepth() === 1 && browseGroup()?.hostId}>
+                      {(id) => (
+                        <HostTag
+                          size="compact"
+                          hostId={id()}
+                          label={browseGroup()?.label || undefined}
+                        />
+                      )}
+                    </Show>
+                  }
+                >
+                  <Show when={formHostId()}>
+                    {(id) => (
+                      <HostTag
+                        size="compact"
+                        hostId={id()}
+                        label={formGroup().label || undefined}
+                      />
+                    )}
+                  </Show>
                 </Show>
               }
               trail={

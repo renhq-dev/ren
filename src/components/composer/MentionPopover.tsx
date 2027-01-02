@@ -53,7 +53,7 @@ export function MentionPopover(props: MentionPopoverProps) {
               </span>
             </Show>
           </span>
-          <HostTag compact label={item().hostLabel} />
+          <HostTag hostId={item().hostId} size="compact" label={item().hostLabel} />
         </>
       )}
     </SuggestionPopover>

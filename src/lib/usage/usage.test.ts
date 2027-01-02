@@ -417,6 +417,15 @@ describe("usage pins, hide, and order", () => {
       }).map((entry) => entry.reportId),
     ).toEqual(["antigravity"]);
 
+    const uniqueRemote = selectSidebarUsageSources([remote]);
+    expect(must(uniqueRemote[0]).hostBadge).toBeUndefined();
+
+    const colliding = selectSidebarUsageSources([personal, remote]);
+    expect(colliding.map((s) => [s.id, s.hostBadge ?? null])).toEqual([
+      [personal.id, null],
+      [remote.id, "GPU"],
+    ]);
+
     const untagged: UsageReportEntry = { ...work, providerId: undefined };
     expect(
       findDefaultClaudeUsageReport(

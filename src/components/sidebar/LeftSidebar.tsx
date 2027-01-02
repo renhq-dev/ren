@@ -1,7 +1,7 @@
 import { useShell } from "../../lib/shell/shellContext";
 import { createMemo, createSignal, lazy, Show } from "solid-js";
 import Settings from "@lucide/solid/icons/settings";
-import { hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
+import { effectiveMultiHost, hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
@@ -79,9 +79,8 @@ export function LeftSidebar() {
   const draftDot = createMemo(() => !newThread.newThreadOpen() && newThread.hasContent());
 
   const keyHostLabelFor = (threadId: HostKeyInput): string | null => {
-    if (!daemon.hostPool.multiHostActive()) return null;
     const hostId = hostIdFromKey(threadId);
-    if (!hostId) return null;
+    if (!hostId || !effectiveMultiHost(hostId, daemon.hostPool.multiHostActive())) return null;
     return daemon.hostPool.hostLabelFor(hostId);
   };
 

@@ -135,7 +135,9 @@ export function TopBar(props: TopBarProps) {
                   thread={thread()}
                   projectLabel={workspace.presentedProjectLabel()}
                   isSubagent={Boolean(workspace.presentedNode()?.parentId)}
+                  parentId={workspace.presentedNode()?.parentId ?? null}
                   parentTitle={props.parentTitle}
+                  isMobile={layout.isMobile()}
                   returnTarget={visibleBackTarget()}
                   backExiting={backExiting()}
                   onReturn={handleReturn}

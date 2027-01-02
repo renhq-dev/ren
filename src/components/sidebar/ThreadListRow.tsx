@@ -10,6 +10,7 @@ import {
   resolveContextMenuAnchor,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import {
   threadDisplayName,
   THREAD_STATUS_INK,
@@ -128,7 +129,12 @@ export function ThreadListRow(props: ThreadListRowProps) {
           {(host) => (
             <>
               {" "}
-              <HostTag compact label={host()} class={styles.hostTag} />
+              <HostTag
+                hostId={hostIdFromKey(id())}
+                size="compact"
+                label={host()}
+                class={styles.hostTag}
+              />
             </>
           )}
         </Show>

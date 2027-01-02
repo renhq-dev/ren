@@ -9,6 +9,7 @@ import {
 } from "../harnesses/models";
 import { resolveUsageSectionIdentity, type UsageAccountRef } from "./usageIdentity";
 import { isAntigravitySource, resolveUsageHarnessId } from "./usagePrefs";
+import { asHostId, type HostId } from "../daemon/hostRef";
 import type { UsageReportEntry } from "./usageReconcile";
 
 export interface UnresolvedUsageIdentity {
@@ -25,6 +26,7 @@ export interface UsageDragGhostModel {
   brand: HarnessBrand;
   sourceLabel: string;
   accountBadge: string | null;
+  hostId: HostId | null;
   hostLabel: string | null;
   icon: UsageReportEntry["icon"];
   accessibleLabel: string;
@@ -107,6 +109,7 @@ export function resolveUsageDragGhost(
     brand: sectionIdentity.brand,
     sourceLabel: sectionIdentity.harnessLabel,
     accountBadge: sectionIdentity.accountBadge,
+    hostId: entry.hostId ? asHostId(entry.hostId) : null,
     hostLabel,
     icon: entry.icon,
     accessibleLabel: formatUsageAccessibleLabel(

@@ -1,6 +1,8 @@
 import { createSignal, flush, Show } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { asHostId } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import type { ForkDraftContext } from "../../lib/threads/newThreadStore";
 import { NewThreadCanvas } from "./NewThreadCanvas";
@@ -126,6 +128,57 @@ describe("NewThreadCanvas", () => {
     flush();
     expect(root.querySelector("h1")?.textContent).toContain("Fork of");
     expect(root.querySelector("h1")?.textContent).toContain("Auth refresh");
+  });
+
+  it("shows fork origin HostTag on remote or cross-host forks and stays silent on primary-only forks", () => {
+    const [sourceHostId, setSourceHostId] = createSignal<"srv_bbx" | null>(null);
+    const [portable, setPortable] = createSignal(false);
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (id) => (id === "srv_bbx" ? "buildbox" : "Mac Mini"),
+          }}
+        >
+          <NewThreadCanvas
+            bottomInset={0}
+            forkContext={{
+              sourceTitle: "Queue jitter fix",
+              sourceHostId: sourceHostId() ? asHostId("srv_bbx") : null,
+              turnNumber: null,
+              totalTurns: null,
+              text: "Transcript body",
+              refreshing: false,
+              error: null,
+              portable: portable(),
+            }}
+            selector={<button type="button">ren</button>}
+          />
+        </HostRuntimeContext>
+      ),
+      root,
+    );
+
+    expect(root.querySelector("[data-fork-meta] [data-host-tag]")).toBeNull();
+
+    setSourceHostId("srv_bbx");
+    flush();
+    expect(root.querySelector("[data-fork-meta] [data-host-tag]")?.textContent).toBe("buildbox");
+
+    root.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!.click();
+    flush();
+    expect(document.querySelector("[data-fork-preview-dialog] [data-host-tag]")?.textContent).toBe(
+      "buildbox",
+    );
+
+    setSourceHostId(null);
+    setPortable(true);
+    flush();
+    expect(root.querySelector("[data-fork-meta] [data-host-tag]")?.textContent).toBe("Mac Mini");
   });
 
   it("drops no ghost when the composer is docked", () => {

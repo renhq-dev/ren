@@ -95,6 +95,7 @@
   "ui.locationForm.placeholder.repository": "owner/repo 或 GitHub URL",
   "ui.locationForm.projectSource.create": "新增目錄",
   "ui.locationForm.projectSource.directory": "本機路徑",
+  "ui.locationForm.projectSource.hostDirectory": "主機路徑",
   "ui.locationForm.projectSource.github": "GitHub 儲存庫",
   "ui.locationForm.projectSourceLabel": "專案來源",
   "ui.locationForm.suggestionsAriaLabel": "建議",

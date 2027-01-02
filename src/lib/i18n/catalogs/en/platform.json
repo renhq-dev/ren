@@ -417,6 +417,20 @@
       }
     }
   },
+  "platform.updates.namedHostVersionTitle": {
+    "message": "{host} update – v{version}",
+    "description": "Update card title naming the primary host and available ren server version in multi-host mode",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Primary host display name"
+      },
+      "version": {
+        "type": "string",
+        "description": "Displayed version number"
+      }
+    }
+  },
   "platform.updates.installFailed": {
     "message": "Couldn't install the app update.",
     "description": "Fallback error when installing a native client update fails"

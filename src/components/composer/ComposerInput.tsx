@@ -114,8 +114,9 @@ interface ComposerInputProps extends DraftContent {
 }
 
 export function ComposerInput(props: ComposerInputProps) {
-  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
-  const primaryHostId = useContext(HostRuntimeContext).primaryHostId;
+  const runtime = useContext(HostRuntimeContext);
+  const hostLabelFor = runtime.hostLabel;
+  const primaryHostId = runtime.primaryHostId;
   const suggestionUid = createUniqueId();
   const mentionListId = `composer-mentions-${suggestionUid}`;
   const frames = createAnimationFrames();
@@ -176,6 +177,7 @@ export function ComposerInput(props: ComposerInputProps) {
     buildOptions: () => ({
       anchorKey: threadId() ?? toHostKey(props.hostId, "draft"),
       hostLabelFor,
+      multiHostActive: runtime.multiHostActive(),
       unreadIds: props.unreadThreadIds,
       workingThreadIds: props.workingThreadIds,
       waitingThreadIds: props.waitingThreadIds,

@@ -92,6 +92,7 @@
   "platform.updates.hostAvailable": "ホストのアップデートがあります",
   "platform.updates.hostUpdateTitle": "ホストの更新",
   "platform.updates.hostVersionTitle": "ホストの更新 · v{version}",
+  "platform.updates.namedHostVersionTitle": "{host} の更新 · v{version}",
   "platform.updates.installFailed": "アプリのアップデートをインストールできませんでした。",
   "platform.updates.invalidManifest": "バンドルマニフェストが無効です",
   "platform.updates.invalidReleaseCheck": "リリース確認の応答が無効です",

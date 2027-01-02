@@ -101,9 +101,85 @@
   transition-duration: var(--dur-press-in);
 }
 
+.titleCluster {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.parentRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: 0 1000 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .titleSlot {
   composes: slot from "../ui/TitleReveal.module.css";
   max-width: 480px;
+}
+
+.trailingHost {
+  margin-left: var(--space-1);
+}
+
+.inlineHost {
+  flex-shrink: 1;
+}
+
+.mobileHost {
+  pointer-events: auto;
+}
+
+.hostFact {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.hostFactName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.hostFactStatus {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.hostFactStatus[data-tone="connecting"] {
+  color: var(--accent-text);
+}
+
+.hostFactStatus[data-tone="retrying"] {
+  color: var(--warn);
+}
+
+.hostFactStatus[data-tone="offline"],
+.hostFactStatus[data-tone="error"] {
+  color: var(--danger-text);
+}
+
+.hostFactDivider {
+  height: 1px;
+  margin: 0 var(--space-2) var(--space-1);
+  background: var(--border-divider);
 }
 
 .title {
@@ -215,7 +291,7 @@
     line-height: 1.25;
   }
 
-  .trigger:has(.parent) > span {
+  .trigger:has(.parentRow) > span {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
@@ -223,13 +299,18 @@
     row-gap: 1px;
   }
 
-  .trigger:has(.parent) .titleSlot {
+  .trigger:has(.parentRow) .titleCluster {
     grid-row: 1;
     max-width: 100%;
   }
 
-  .parent {
+  .parentRow {
     grid-row: 2;
+    justify-content: center;
+    max-width: 100%;
+  }
+
+  .parent {
     max-width: 100%;
     font-size: var(--text-xs);
     line-height: 1.2;

@@ -1,10 +1,10 @@
 import { shortDisplayPath } from "../../lib/links";
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import type { JSX } from "@solidjs/web";
-import { createMemo, Show } from "solid-js";
+import { createMemo, Show, useContext } from "solid-js";
 import { locationKey, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_PROJECT_LOCATION, type ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
-import { LocationKindIcon, HostTag } from "../shared/EntityTags";
+import { HostGlyph, HostTag, LocationKindIcon } from "../shared/EntityTags";
 import { Pill } from "../ui/Pill";
 import { ProjectDefaultFooter } from "./ProjectDefaultFooter";
 import Star from "@lucide/solid/icons/star";
@@ -13,7 +13,9 @@ import ChevronRight from "@lucide/solid/icons/chevron-right";
 import GitBranch from "@lucide/solid/icons/git-branch";
 import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import Plus from "@lucide/solid/icons/plus";
-import type { HostOption } from "../../lib/daemon/hostOptions";
+import { decodeHostValue, type HostOption } from "../../lib/daemon/hostOptions";
+import type { HostId } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { attachRovingTabIndex } from "../../lib/interaction/rovingFocus";
 import { COLUMN_ROWS, type PickerGroup } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
@@ -469,13 +471,39 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       </Show>
       <Show when={!isSearching()}>
         <Keyed each={props.offline} by={(host) => host.value}>
-          {(host) => (
-            <SectionHeader class={styles.groupHeader} meta={t("locations.host.status.offline")}>
-              <span translate="no">
-                <bdi>{host().label}</bdi>
-              </span>
-            </SectionHeader>
-          )}
+          {(host) => {
+            const runtime = useContext(HostRuntimeContext);
+            const hostId = createMemo(() => {
+              const decoded = decodeHostValue(host().value);
+              return decoded.kind === "host" ? decoded.hostId : null;
+            });
+            const status = createMemo(() => {
+              const id = hostId();
+              return (
+                (id ? runtime.hostStatus(id) : undefined) ?? {
+                  tone: "offline" as const,
+                  label: t("locations.host.status.offline"),
+                }
+              );
+            });
+            return (
+              <SectionHeader
+                class={`${styles.groupHeader} ${styles.offlineHostHeader}`}
+                meta={
+                  <span class={styles.hostStatusText} data-tone={status().tone}>
+                    {status().label}
+                  </span>
+                }
+              >
+                <span class={styles.offlineHostLead}>
+                  <HostGlyph tone={status().tone} size={13} />
+                  <span translate="no">
+                    <bdi>{host().label}</bdi>
+                  </span>
+                </span>
+              </SectionHeader>
+            );
+          }}
         </Keyed>
       </Show>
     </div>
@@ -490,6 +518,7 @@ interface LocationPlacesColumnProps {
   draftWorktreeOptions: NewWorktreeOptions | null;
   grouped: boolean;
   locationsTitle: string;
+  hostId?: HostId | null | undefined;
   hostLabel: string | undefined;
   browseId: string | null;
   browseLabel: string;
@@ -665,7 +694,11 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
       <Show when={props.mode === "popover" && props.grouped && props.browseChoice}>
         <SectionHeader
           class={`${styles.groupHeader} ${styles.placesHeader}`}
-          meta={<HostTag label={props.hostLabel} />}
+          meta={
+            isSearching() && props.hostId ? (
+              <HostTag hostId={props.hostId} label={props.hostLabel} />
+            ) : undefined
+          }
         >
           <span translate="no" data-tooltip={props.locationsTitle} data-tooltip-overflow="true">
             <bdi>{props.locationsTitle}</bdi>

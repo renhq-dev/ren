@@ -95,6 +95,7 @@
   "ui.locationForm.placeholder.repository": "owner/repo 또는 GitHub URL",
   "ui.locationForm.projectSource.create": "새 디렉터리",
   "ui.locationForm.projectSource.directory": "로컬 경로",
+  "ui.locationForm.projectSource.hostDirectory": "호스트 경로",
   "ui.locationForm.projectSource.github": "GitHub 저장소",
   "ui.locationForm.projectSourceLabel": "프로젝트 출처",
   "ui.locationForm.suggestionsAriaLabel": "제안",

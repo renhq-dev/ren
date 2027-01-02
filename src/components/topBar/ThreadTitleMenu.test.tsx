@@ -143,23 +143,28 @@ describe("ThreadTitleMenu", () => {
   });
 
   it.each([
-    ["worker", "mini:parent", "mini"],
-    ["mini:worker", "parent", "MBP"],
-    ["mini:worker", "mini:parent", null],
-    ["worker", "parent", null],
+    ["worker", "mini:parent", "mini", ["MBP", "mini"]],
+    ["mini:worker", "parent", "MBP", ["mini", "MBP"]],
+    ["mini:worker", "mini:parent", null, ["mini"]],
+    ["worker", "parent", null, []],
   ] as const)(
-    "identifies cross-host Back destinations without rendering a host badge for %s in %s",
-    (id, parentId, destination) => {
+    "renders cross-host and remote provenance tags alongside Back destinations for %s in %s",
+    (id, parentId, destination, expectedTags) => {
       const root = document.createElement("div");
       document.body.append(root);
       dispose = render(
         () => (
           <HostRuntimeContext
-            value={{ ...defaultHostRuntime, hostLabel: (hostId) => hostId ?? "MBP" }}
+            value={{
+              ...defaultHostRuntime,
+              multiHostActive: () => id.includes(":") || parentId.includes(":"),
+              hostLabel: (hostId) => hostId ?? "MBP",
+            }}
           >
             <ThreadTitleMenu
               thread={{ id, status: "idle", title: "profile" } as Thread}
               isSubagent
+              parentId={parentId}
               parentTitle="animation"
               returnTarget={{ id: parentId, title: "animation", source: "parent" }}
               onReturn={vi.fn()}
@@ -174,9 +179,10 @@ describe("ThreadTitleMenu", () => {
         root,
       );
       const trigger = root.querySelector("button[aria-haspopup]")!;
-      expect(trigger.querySelector("[data-host-tag]")).toBeNull();
+      expect([...root.querySelectorAll("[data-host-tag]")].map((el) => el.textContent)).toEqual(
+        expectedTags,
+      );
       expect(trigger.getAttribute("aria-label")).toBe("Actions for profile in animation");
-      expect(trigger.textContent).toBe("profile in animation");
       const back = root.querySelector<HTMLButtonElement>("button[data-tooltip-detail]")!;
       expect(back.dataset.tooltipDetail).toBe(
         destination ? `animation on ${destination}` : "animation",
@@ -184,6 +190,66 @@ describe("ThreadTitleMenu", () => {
       expect(back.getAttribute("aria-label")).toContain(back.dataset.tooltipDetail);
     },
   );
+
+  it("shows trailing desktop host tag, inline phone subtitle host tag, and quiet menu host fact in multi-host mode", async () => {
+    const [open, setOpen] = createSignal(false);
+    const [isMobile, setIsMobile] = createSignal(false);
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (hostId) => (hostId === "srv_bbx" ? "buildbox" : "Mac Mini"),
+            hostStatus: (hostId) =>
+              hostId === "srv_bbx"
+                ? { tone: "retrying", label: "Retrying in 9s" }
+                : { tone: "online", label: "Online" },
+          }}
+        >
+          <ThreadTitleMenu
+            thread={{ id: "srv_bbx:t1", status: "idle", title: "Queue jitter fix" } as Thread}
+            projectLabel="worker-service"
+            isSubagent={false}
+            isMobile={isMobile()}
+            sidebarState={DEFAULT_SIDEBAR_STATE}
+            actions={actions}
+            onFindInThread={vi.fn()}
+            open={open()}
+            onOpenChange={setOpen}
+          />
+        </HostRuntimeContext>
+      ),
+      root,
+    );
+
+    const desktopTag = root.querySelector<HTMLElement>("[data-host-tag]")!;
+    expect(desktopTag.textContent).toBe("buildbox");
+    expect(desktopTag.getAttribute("data-size")).toBe("default");
+    expect(desktopTag.getAttribute("data-tone")).toBe("retrying");
+
+    setIsMobile(true);
+    flushSync();
+    const mobileTag = root.querySelector<HTMLElement>("[data-host-tag]")!;
+    expect(mobileTag.textContent).toBe("buildbox");
+    expect(mobileTag.getAttribute("data-size")).toBe("compact");
+    expect(mobileTag.parentElement?.textContent).toContain("worker-service");
+
+    setOpen(true);
+    flushSync();
+    await frame();
+    const fact = document.querySelector<HTMLElement>("[data-thread-host-fact]")!;
+    expect(fact.textContent).toContain("buildbox");
+    expect(fact.textContent).toContain("Retrying in 9s");
+    expect(fact.querySelector("[data-status-dot]")).toBeNull();
+  });
 
   it("integrates the leading back segment inside the unified pill and toggles cleanly", async () => {
     const [open, setOpen] = createSignal(false);

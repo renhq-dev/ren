@@ -93,6 +93,19 @@ export function describeHostStatus(
     : { tone: "offline", label: translator.t("locations.host.status.offline") };
 }
 
+function statusPresentation(
+  tone: "online" | "connecting" | "offline",
+  translator: Translator,
+): HostStatusPresentation {
+  if (tone === "connecting") {
+    return { tone, label: translator.t("locations.host.status.connecting") };
+  }
+  if (tone === "offline") {
+    return { tone, label: translator.t("locations.host.status.offline") };
+  }
+  return { tone, label: translator.t("locations.host.status.online") };
+}
+
 export function resolveHostStatus(
   pool: Pick<HostPool, "hostInfoFor" | "hostById" | "peerSnapshot">,
   connState: "connected" | "connecting" | "reconnecting" | "error",
@@ -105,34 +118,18 @@ export function resolveHostStatus(
   const originConnected = connState === "connected";
   if (!remoteId) {
     if (connState === "connecting" || connState === "reconnecting") {
-      return describeHostStatus(
-        { enabled: true, status: "connecting", nextRetryAt: null },
-        0,
-        translator,
-      );
+      return statusPresentation("connecting", translator);
     }
     if (connState === "error") {
-      return describeHostStatus(
-        { enabled: true, status: "offline", nextRetryAt: null },
-        0,
-        translator,
-      );
+      return statusPresentation("offline", translator);
     }
-    return describeHostStatus(
-      { enabled: true, status: "online", nextRetryAt: null },
-      0,
-      translator,
-    );
+    return statusPresentation("online", translator);
   }
   const info = pool.hostInfoFor(remoteId);
   if (info.enabled && info.status === "online") {
     const snapshot = pool.peerSnapshot(remoteId, originConnected);
     if (!snapshot.route) {
-      return describeHostStatus(
-        { enabled: true, status: "connecting", nextRetryAt: null },
-        0,
-        translator,
-      );
+      return statusPresentation("connecting", translator);
     }
   }
   const now = retryDeadline(info) !== null ? nowMs() : 0;

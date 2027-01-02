@@ -1,5 +1,6 @@
-import { createMemo, Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch, useContext } from "solid-js";
 import X from "@lucide/solid/icons/x";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { HostUpdateView } from "../../lib/platform/hostUpdates";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -54,11 +55,18 @@ export function HostUpdateCard(props: {
   const dismiss = createMemo(() =>
     !progress() && !waiting() && !armed() ? props.onDismiss : undefined,
   );
+  const runtime = useContext(HostRuntimeContext);
+  const primaryHostName = createMemo(() =>
+    runtime.multiHostActive() ? runtime.hostLabel(null)?.trim() || null : null,
+  );
   const title = createMemo(() => {
     if (waiting()) return t("platform.updates.waitingTitle");
     if (phase() === "applying") return t("platform.updates.applying");
     if (reload()) return t("platform.updates.bundleReadyTitle");
-    return t("platform.updates.hostVersionTitle", { version: version() });
+    const host = primaryHostName();
+    return host
+      ? t("platform.updates.namedHostVersionTitle", { host, version: version() })
+      : t("platform.updates.hostVersionTitle", { version: version() });
   });
   const detail = createMemo(() => {
     if (armed()) return warning();
