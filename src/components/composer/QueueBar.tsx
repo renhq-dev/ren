@@ -264,7 +264,11 @@ export function QueueBar(props: QueueBarProps) {
                       onClick={(e) => ctrl.onCardClick(e, isInteractiveFront())}
                     >
                       <span class={styles.glass} aria-hidden="true" />
-                      <span ref={glassSheenRef()} class={styles.cardRim} aria-hidden="true" />
+                      <span
+                        ref={glassSheenRef({ spot: true })}
+                        class={styles.cardRim}
+                        aria-hidden="true"
+                      />
                       <Show when={isInteractiveFront() && !ctrl.locked()}>
                         {(() => {
                           const deckHitRef = ctrl.ref("deckHit");

@@ -579,7 +579,7 @@ export function Dialog<T>(props: DialogProps<T>) {
               <span
                 ref={ownedRef<HTMLSpanElement>((el) => {
                   dialogRimEl = el;
-                  const stop = glassSheen(el);
+                  const stop = glassSheen(el, { spot: true });
                   return () => {
                     stop();
                     if (dialogRimEl === el) dialogRimEl = undefined;
@@ -593,7 +593,7 @@ export function Dialog<T>(props: DialogProps<T>) {
               <span
                 ref={ownedRef<HTMLSpanElement>((el) => {
                   windowRimEl = el;
-                  const stop = glassSheen(el, { perimeter: true });
+                  const stop = glassSheen(el, { perimeter: true, spot: true });
                   return () => {
                     stop();
                     if (windowRimEl === el) windowRimEl = undefined;
@@ -605,7 +605,7 @@ export function Dialog<T>(props: DialogProps<T>) {
             </Show>
             <Show when={isOpaqueModal()}>
               <span
-                ref={glassSheenRef({ perimeter: true })}
+                ref={glassSheenRef({ perimeter: true, spot: true })}
                 class={styles.modalGlint}
                 aria-hidden="true"
               />

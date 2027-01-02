@@ -159,7 +159,14 @@ export function findTooltipTarget(node: EventTarget | null): HTMLElement | null 
   if (!(node instanceof Element)) return null;
   let current = node.closest<HTMLElement>("[data-tooltip]");
   while (current) {
-    if (isEligible(current)) return current;
+    const content = readTooltipContent(current);
+    if (content && !current.closest(OPEN_POPUP_TRIGGER)) {
+      if (!content.overflowOnly) return current;
+      const outer = current.parentElement?.closest<HTMLElement>("[data-tooltip]") ?? null;
+      if (!outer || isElementOverflowing(current)) return current;
+      current = outer;
+      continue;
+    }
     current = current.parentElement?.closest<HTMLElement>("[data-tooltip]") ?? null;
   }
   return null;

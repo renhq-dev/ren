@@ -293,6 +293,8 @@ describe("TooltipHost", () => {
     expect(clientWidthGetter).not.toHaveBeenCalled();
 
     pointer("pointerover", overflowEl, document.body);
+    expect(scrollWidthGetter).not.toHaveBeenCalled();
+    expect(clientWidthGetter).not.toHaveBeenCalled();
     vi.advanceTimersByTime(460);
     flush();
     expect(tip()?.textContent).toBe("Long title");

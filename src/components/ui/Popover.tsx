@@ -707,7 +707,7 @@ export function Popover<T>(props: PopoverProps<T>) {
         if (rimEl === el) rimEl = undefined;
       };
     });
-    const rimSheenRef = glassSheenRef();
+    const rimSheenRef = glassSheenRef({ spot: true });
 
     return (
       <div

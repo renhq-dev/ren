@@ -400,4 +400,31 @@ describe("glassSheen", () => {
 
     stop();
   });
+
+  it("drives spot rims with compositor-only transform/opacity and zero custom-property writes", () => {
+    const env = fakeHost();
+    const s = createGlassSheen(env.host);
+    const rim = fakeEl(100, 200, 500, 80, true);
+    const stop = s.register(rim.el, { spot: true });
+
+    env.move(140, 230);
+    env.flush();
+    expect([rim.writes, rim.beamProps.get("transform"), rim.beamProps.get("opacity")]).toEqual([
+      [],
+      "translate3d(40px, 30px, 0)",
+      "1",
+    ]);
+
+    rim.beamWrites.length = 0;
+    env.move(155, 235);
+    env.flush();
+    expect(rim.beamWrites).toEqual([["transform", "translate3d(55px, 35px, 0)"]]);
+
+    env.emit("blur", {});
+    env.flush();
+    expect(rim.beamProps.get("opacity")).toBe("0");
+
+    stop();
+    expect([rim.props.size, rim.beamProps.size]).toEqual([0, 0]);
+  });
 });

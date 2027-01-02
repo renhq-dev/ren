@@ -1902,7 +1902,7 @@ describe("design system CSS guardrails", () => {
         ".glassPill::after",
         ".glassBar::after",
         ".glassSmoked::after",
-        ":where(.sheenRim)",
+        ":where(.sheenRim) > [data-sheen-spot]",
       ]),
       "src/components/design/FoundationsSection.module.css": new Set([".rimGlint"]),
     };

@@ -75,20 +75,29 @@ describe("Dialog contract", () => {
     "mounts leaf rim span for %s surface and lights perimeter sheen only near edges",
     (surface, cls) => {
       const { panel, rim } = mountSurface(surface, must(cls, "rim class"));
+      const spot = rim.querySelector<HTMLElement>("[data-sheen-spot]")!;
+      expect(spot).not.toBeNull();
       movePointer(500, 400);
-      expect(rim.style.getPropertyValue("--go")).toBe("");
+      expect(spot.style.getPropertyValue("opacity")).toBe("");
       movePointer(100 + SHEEN_PROXIMITY_PX - 10, 400);
-      expect(rim.style.getPropertyValue("--go")).toBe("1");
+      expect(spot.style.getPropertyValue("opacity")).toBe("1");
+      expect(spot.style.getPropertyValue("transform")).toMatch(
+        new RegExp(`^translate3d\\(${SHEEN_PROXIMITY_PX - 10}px, 300px, 0(?:px)?\\)$`),
+      );
+      expect(rim.style.getPropertyValue("--go")).toBe("");
       expect(panel.style.getPropertyValue("--go")).toBe("");
       movePointer(500, 400);
-      expect(rim.style.getPropertyValue("--go")).toBe("0");
+      expect(spot.style.getPropertyValue("opacity")).toBe("0");
     },
   );
 
   it("mounts leaf rim span for glass surface and lights only the leaf span", () => {
     const { panel, rim } = mountSurface("glass", must(overlay.dialogRim, "dialogRim"));
+    const spot = rim.querySelector<HTMLElement>("[data-sheen-spot]")!;
+    expect(spot).not.toBeNull();
     movePointer(100 + SHEEN_PROXIMITY_PX - 10, 400);
-    expect(rim.style.getPropertyValue("--go")).toBe("1");
+    expect(spot.style.getPropertyValue("opacity")).toBe("1");
+    expect(rim.style.getPropertyValue("--go")).toBe("");
     expect(panel.style.getPropertyValue("--go")).toBe("");
   });
 

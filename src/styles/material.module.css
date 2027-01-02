@@ -89,17 +89,36 @@
       linear-gradient(var(--glass-rim-edge, transparent), var(--glass-rim-edge, transparent));
   }
 
-  .glassPill::after,
-  .glassBar::after,
-  .glassSmoked::after,
   .sheenRim {
-    transition: var(--glass-sheen-transition, --go var(--dur-morph) ease);
+    overflow: hidden;
+    contain: strict;
+    background:
+      var(--glass-rim-image, none),
+      linear-gradient(var(--glass-rim-edge, transparent), var(--glass-rim-edge, transparent));
+  }
+
+  :where(.sheenRim) > [data-sheen-spot] {
+    position: absolute;
+    top: calc(-1 * var(--glass-sheen-r, 150px));
+    left: calc(-1 * var(--glass-sheen-r, 150px));
+    width: calc(var(--glass-sheen-r, 150px) * 2);
+    height: calc(var(--glass-sheen-r, 150px) * 2);
+    background: radial-gradient(
+      circle closest-side,
+      rgba(var(--glass-sheen-peak), var(--glass-sheen-peak-alpha)) 0%,
+      rgba(var(--glass-sheen-tail), var(--glass-sheen-tail-alpha)) 55%,
+      transparent 100%
+    );
+    opacity: 0;
+    will-change: transform, opacity;
+    transition: opacity var(--dur-morph) ease;
+    pointer-events: none;
   }
 
   .glassPill::after,
   .glassBar::after,
-  .glassSmoked::after,
-  :where(.sheenRim) {
+  .glassSmoked::after {
+    transition: var(--glass-sheen-transition, --go var(--dur-morph) ease);
     background:
       var(
         --glass-sheen-image,
