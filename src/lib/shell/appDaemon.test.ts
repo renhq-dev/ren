@@ -9,11 +9,15 @@ import { createClaudeKeyStore } from "../usage/apiKeyStore";
 import { fakeKeyHost } from "../../test/fakeKeyHost";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import { createAppDaemon } from "./appDaemon";
+import { getThreadStatusKind } from "../daemon/threads";
 import { toHostKey } from "../daemon/hostRef";
 import { senderLookup } from "../threads/senderLookup";
 import { resolveModelBrand } from "../harnesses/models";
 import { createThreadRouter } from "../threads/router";
-import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { createThreadAttention } from "../threads/threadAttention";
+import { createThreadNavigation } from "../threads/threadNavigation";
+import { setThreadUnread } from "../sidebar/sidebar";
+import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { makeLocation, makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 
@@ -863,6 +867,148 @@ describe("createDaemonStore", () => {
       expect(a1()).toMatchObject({ requiresAttention: true, attentionReason: reason });
       expect(mockState.threadRpcs.clearAgentAttention).not.toHaveBeenCalled();
     }
+    store.dispose();
+    dispose();
+  });
+
+  it("preserves masked finished attention across selecting and leaving a waiting thread until waitingOn drops to zero", async () => {
+    const waiting = makeThread("w1", {
+      status: "idle",
+      waitingOn: 1,
+      requiresAttention: true,
+      attentionReason: "finished",
+      attentionTimestamp: "2026-12-14T10:01:00.000Z",
+    });
+    const other = makeThread("a2", { status: "idle" });
+    mockState.initialAgents = [other, waiting];
+
+    const location = {
+      protocol: "http:",
+      host: "localhost",
+      pathname: "/",
+      search: "",
+      hash: "",
+    };
+    const history = {
+      state: null as unknown,
+      pushState: vi.fn((state: unknown, _t: string, url: string) => {
+        history.state = state;
+        location.search = new URL(url, "http://localhost").search;
+      }),
+      replaceState: vi.fn((state: unknown, _t: string, url: string) => {
+        history.state = state;
+        location.search = new URL(url, "http://localhost").search;
+      }),
+    };
+    const visibilityState: DocumentVisibilityState = "visible";
+    const doc = Object.assign(new EventTarget(), {
+      visibilityState,
+      hasFocus: () => true,
+    });
+    const win = Object.assign(new EventTarget(), {
+      location,
+      history,
+      matchMedia: () => ({ matches: false }),
+    });
+    vi.stubGlobal("window", win);
+    let sidebarState: SidebarState = { ...DEFAULT_SIDEBAR_STATE, unreadIds: ["w1"] };
+
+    const { store, nav, dispose } = createRoot((d) => {
+      const created = createAppDaemon({});
+      const attention = createThreadAttention({
+        doc,
+        win,
+        hasBooted: () => true,
+        selectedId: created.selectedId,
+        selectedThread: () => created.threads().find((t) => t.id === created.selectedId()) ?? null,
+        findThread: (id) => created.threads().find((t) => t.id === id) ?? null,
+        newThreadOpen: () => false,
+        readyTimelineThreadId: created.selectedId,
+        timelineAtBottom: () => true,
+        clearThreadAttention: created.clearThreadAttention,
+        sidebar: {
+          state: () => sidebarState,
+          setThreadUnread: (id, unread) => {
+            sidebarState = setThreadUnread(sidebarState, id, unread);
+          },
+        },
+      });
+      const navigation = createThreadNavigation({
+        daemon: created,
+        sidebar: {
+          initialSettled: () => true,
+          expandFolder: () => {},
+          expandSection: () => {},
+          collapsedFolders: () => ({}),
+          collapsedSections: () => ({ pinned: false, inbox: false, folders: false }),
+        },
+        newThread: {
+          visibleThreads: created.threads,
+          visibleLocations: created.locations,
+          effectiveSidebarState: () => sidebarState,
+          sentThreadId: () => null,
+          newThreadOpen: () => false,
+          closeDraft: () => {},
+          openDraft: () => {},
+          openInboxDraft: () => {},
+          focusComposer: () => 0,
+          folderId: () => null,
+          startForkDraft: () => {},
+          selectLocation: () => {},
+        },
+        workingThreadIds: () => new Set(),
+        hasBooted: () => true,
+        markThreadRead: attention.markThreadRead,
+        closeMobileLeftSidebar: () => {},
+        refreshCatalog: () => {},
+      });
+      created.bindSelection(navigation.reconcileSelectedId, attention.canAutoClearNow);
+      return { store: created, nav: navigation, dispose: d };
+    });
+
+    await store.connect();
+    flush();
+    const w1 = () => store.threads().find((t) => t.id === "w1")!;
+
+    nav.selectThread("w1");
+    flush();
+    expect(store.selectedId()).toBe("w1");
+    expect(sidebarState.unreadIds).toEqual([]);
+    expect(mockState.threadRpcs.clearAgentAttention).not.toHaveBeenCalled();
+    expect(w1()).toMatchObject({
+      requiresAttention: true,
+      attentionReason: "finished",
+      waitingOn: 1,
+    });
+    expect(getThreadStatusKind(w1())).toBe("waiting");
+
+    await store.clearThreadAttention("w1");
+    expect(mockState.threadRpcs.clearAgentAttention).not.toHaveBeenCalled();
+    expect(w1().requiresAttention).toBe(true);
+
+    nav.selectThread("a2");
+    flush();
+    expect(store.selectedId()).toBe("a2");
+
+    must(mockState.agentSubs[0]).emitUpdate({
+      type: "agent_update",
+      payload: { kind: "upsert", agent: { ...waiting, waitingOn: 0 } },
+    });
+    flush();
+    expect(mockState.threadRpcs.clearAgentAttention).not.toHaveBeenCalled();
+    expect(w1()).toMatchObject({
+      requiresAttention: true,
+      attentionReason: "finished",
+      waitingOn: 0,
+    });
+    expect(getThreadStatusKind(w1())).toBe("finished");
+
+    nav.selectThread("w1");
+    flush();
+    expect(mockState.threadRpcs.clearAgentAttention).toHaveBeenCalledExactlyOnceWith("w1");
+    expect(w1()).toMatchObject({ requiresAttention: false, attentionReason: null });
+    expect(getThreadStatusKind(w1())).toBe("idle");
+
     store.dispose();
     dispose();
   });

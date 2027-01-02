@@ -36,6 +36,7 @@ import { worktreeDisplayName } from "../threads/archiveWarnings";
 import {
   createAttentionClearGuard,
   hasFinishedAttention,
+  hasVisibleAttention,
   withoutAttention,
 } from "../threads/autoRead";
 import type { CreateThreadOptions } from "../threads/threadLaunch";
@@ -323,7 +324,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
 
   const clearThreadAttention = async (threadId: HostKeyInput) => {
     const existing = base.threads().find((a) => a.id === threadId);
-    if (!existing?.requiresAttention) return;
+    if (!existing || !hasVisibleAttention(existing)) return;
     let target: ReturnType<typeof base.resolveThreadTarget>;
     try {
       target = base.resolveThreadTarget(threadId);

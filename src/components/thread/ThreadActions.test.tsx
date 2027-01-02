@@ -554,7 +554,7 @@ describe("ThreadActions Move to", () => {
     expect(menuLabels()).not.toContain("Detach");
   });
 
-  it("does not offer Mark as read while finished attention is masked behind waiting", () => {
+  it("does not offer Mark as read while waiting, even with a manual unread mark, until waiting ends", () => {
     const setUnread = vi.fn();
     const [thread, setThread] = createSignal<Thread>(
       makeThread("t1", {
@@ -576,18 +576,22 @@ describe("ThreadActions Move to", () => {
       dismissFailed: vi.fn(),
     } as unknown as ThreadActionHandlers;
 
-    dispose = render(
-      () => (
-        <ThreadActions
-          thread={thread()}
-          sidebarState={sidebarState()}
-          actions={actions}
-          onClose={() => {}}
-        />
-      ),
-      root,
-    );
+    const mountMenu = () => {
+      dispose();
+      dispose = render(
+        () => (
+          <ThreadActions
+            thread={thread()}
+            sidebarState={sidebarState()}
+            actions={actions}
+            onClose={() => {}}
+          />
+        ),
+        root,
+      );
+    };
 
+    mountMenu();
     expect(button("Mark as read")).toBeUndefined();
     const markUnread = button("Mark as unread");
     expect(markUnread).toBeDefined();
@@ -595,10 +599,10 @@ describe("ThreadActions Move to", () => {
     expect(setUnread).toHaveBeenCalledExactlyOnceWith("t1", true);
 
     setSidebarState({ ...DEFAULT_SIDEBAR_STATE, unreadIds: ["t1"] });
-    flush();
-    expect(button("Mark as read")).toBeDefined();
+    mountMenu();
+    expect(button("Mark as read")).toBeUndefined();
+    expect(button("Mark as unread")).toBeUndefined();
 
-    setSidebarState(DEFAULT_SIDEBAR_STATE);
     setThread(
       makeThread("t1", {
         status: "idle",
@@ -607,6 +611,10 @@ describe("ThreadActions Move to", () => {
         attentionReason: "finished",
       }),
     );
+    flush();
+    expect(button("Mark as read")).toBeDefined();
+
+    setSidebarState(DEFAULT_SIDEBAR_STATE);
     flush();
     expect(button("Mark as read")).toBeDefined();
 

@@ -50,6 +50,7 @@ describe("createThreadAttention", () => {
     return createRoot((dispose) => {
       const [timelineAtBottom, setTimelineAtBottom] = createSignal(false);
       const [booted, setBooted] = createSignal(false);
+      const [threads, setThreads] = createSignal<Thread[]>([]);
       const [thread, setThread] = createSignal<Thread | null>(finished("a"));
       const [readyTimelineId, setReadyTimelineId] = createSignal<string | null>("a");
       const [newThreadOpen, setDraftOpen] = createSignal(false);
@@ -66,6 +67,7 @@ describe("createThreadAttention", () => {
         hasBooted: booted,
         selectedId: () => thread()?.id ?? null,
         selectedThread: thread,
+        findThread: (id) => threads().find((t) => t.id === id) ?? null,
         newThreadOpen,
         readyTimelineThreadId: readyTimelineId,
         timelineAtBottom,
@@ -84,6 +86,7 @@ describe("createThreadAttention", () => {
         state,
         clearThreadAttention,
         setBooted,
+        setThreads,
         setThread,
         setReadyTimelineId,
         setTimelineAtBottom,
@@ -260,6 +263,32 @@ describe("createThreadAttention", () => {
     ctx.setThread(finished("a", { waitingOn: 0 }));
     flush();
     expect(ctx.attention.canAutoClearNow(finished("a", { waitingOn: 0 }))).toBe(true);
+    ctx.dispose();
+  });
+
+  it("preserves masked finished attention when navigating to a waiting thread while clearing manual unread marks", () => {
+    const ctx = setup({ unreadIds: ["w", "other"] });
+    const waiting = finished("w", { waitingOn: 1 });
+    ctx.setThreads([finished("a"), waiting]);
+    flush();
+
+    ctx.attention.markThreadRead("w");
+    flush();
+    expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
+    expect(ctx.state().unreadIds).toEqual(["other"]);
+
+    ctx.setThreads([finished("a"), finished("w", { waitingOn: 0 })]);
+    flush();
+    ctx.attention.markThreadRead("w");
+    flush();
+    expect(ctx.clearThreadAttention).toHaveBeenCalledExactlyOnceWith("w");
+
+    ctx.clearThreadAttention.mockClear();
+    ctx.setThreads([finished("a"), finished("w", { waitingOn: 1, attentionReason: "error" })]);
+    flush();
+    ctx.attention.markThreadRead("w");
+    flush();
+    expect(ctx.clearThreadAttention).toHaveBeenCalledExactlyOnceWith("w");
     ctx.dispose();
   });
 });

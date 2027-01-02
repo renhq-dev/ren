@@ -3,6 +3,7 @@ import type { Thread } from "../daemon/domain";
 import {
   canAutoClearAttention,
   createPresenceTracker,
+  hasVisibleAttention,
   type PeekPresence,
   type PresenceTrackerOptions,
 } from "./autoRead";
@@ -15,6 +16,7 @@ interface ThreadAttentionOptions {
   hasBooted: () => boolean;
   selectedId: () => string | null;
   selectedThread: () => Thread | null;
+  findThread?: (threadId: string) => Thread | null;
   newThreadOpen: () => boolean;
   readyTimelineThreadId: () => string | null;
   timelineAtBottom: () => boolean;
@@ -76,8 +78,20 @@ export function createThreadAttention(options: ThreadAttentionOptions) {
   );
   onCleanup(onModalClosed(() => queueMicrotask(autoClearAttention)));
 
+  const resolveThread = (id: string): Thread | null => {
+    const found = options.findThread?.(id);
+    if (found) return found;
+    const selected = options.selectedThread();
+    if (selected?.id === id) return selected;
+    const peeked = options.peekThread?.();
+    return peeked?.id === id ? peeked : null;
+  };
+
   const markThreadRead = (id: string) => {
-    void options.clearThreadAttention(id);
+    const thread = untrack(() => resolveThread(id));
+    if (!thread || hasVisibleAttention(thread)) {
+      void options.clearThreadAttention(id);
+    }
     if (options.sidebar.state().unreadIds.includes(id)) {
       options.sidebar.setThreadUnread(id, false);
     }

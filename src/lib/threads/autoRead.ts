@@ -31,6 +31,12 @@ export interface AutoReadInput {
   peek?: PeekPresence | null;
 }
 
+export function hasVisibleAttention(thread: AttentionFields): boolean {
+  if (thread.requiresAttention !== true) return false;
+  const status = getThreadStatusKind(thread);
+  return status !== "working" && status !== "waiting";
+}
+
 export function hasFinishedAttention(thread: AttentionFields): boolean {
   return thread.attentionReason === "finished" && getThreadStatusKind(thread) === "finished";
 }

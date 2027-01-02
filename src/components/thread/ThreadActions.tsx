@@ -48,6 +48,7 @@ import { requestName } from "../../lib/interaction/namePrompt";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
+import { hasVisibleAttention } from "../../lib/threads/autoRead";
 import {
   forkDetail,
   bindPowerMenuLifecycle,
@@ -149,12 +150,10 @@ export function ThreadActions(props: ThreadActionsProps) {
   });
 
   const isPinned = () => props.sidebarState.pinnedIds.includes(props.thread.id);
-  const isUnread = () => {
-    if (props.sidebarState.unreadIds.includes(props.thread.id)) return true;
-    if (!props.thread.requiresAttention) return false;
-    const status = getThreadStatusKind(props.thread);
-    return status !== "working" && status !== "waiting";
-  };
+  const isManualUnread = () => props.sidebarState.unreadIds.includes(props.thread.id);
+  const isWaiting = () => getThreadStatusKind(props.thread) === "waiting";
+  const isUnread = () => !isWaiting() && (isManualUnread() || hasVisibleAttention(props.thread));
+  const showReadToggle = () => !menuSnapshot().isStarting && !(isWaiting() && isManualUnread());
   const isRunning = () => isTurnActive(props.thread.status);
   const powerState = () => props.actions.powerState(props.thread.id);
   const powerSlow = createDelayedPending(() => Boolean(powerState()?.pending));
@@ -465,7 +464,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </BaseButton>
               </Show>
 
-              <Show when={!menuSnapshot().isStarting}>
+              <Show when={showReadToggle()}>
                 <BaseButton
                   role="menuitem"
                   class={rows.row}

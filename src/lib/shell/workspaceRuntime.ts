@@ -177,6 +177,7 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
       hasBooted,
       selectedId: daemon.selectedId,
       selectedThread,
+      findThread: (id) => daemon.threads().find((a) => a.id === id) ?? null,
       newThreadOpen: newThread.newThreadOpen,
       readyTimelineThreadId,
       timelineAtBottom: () => timeline()?.atBottom() ?? false,
