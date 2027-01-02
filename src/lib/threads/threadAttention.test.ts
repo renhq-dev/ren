@@ -244,4 +244,22 @@ describe("createThreadAttention", () => {
     expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
     expect(overlays.closed.size).toBe(0);
   });
+
+  it("holds finished attention while the thread is waiting on background work", () => {
+    const ctx = setup();
+    ctx.setThread(finished("a", { waitingOn: 1 }));
+    flush();
+    ctx.setBooted(true);
+    flush();
+    input(ctx);
+    ctx.setTimelineAtBottom(true);
+    flush();
+    expect(ctx.clearThreadAttention).not.toHaveBeenCalled();
+    expect(ctx.attention.canAutoClearNow(finished("a", { waitingOn: 1 }))).toBe(false);
+
+    ctx.setThread(finished("a", { waitingOn: 0 }));
+    flush();
+    expect(ctx.attention.canAutoClearNow(finished("a", { waitingOn: 0 }))).toBe(true);
+    ctx.dispose();
+  });
 });

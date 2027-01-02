@@ -55,10 +55,19 @@ describe("canAutoClearAttention", () => {
     ["a missing reason", { attentionReason: null }],
     ["a pending prompt", { pendingPermissions: [{ id: "p" }] as never }],
     ["a failed turn", { status: "error" }],
+    ["a running turn", { status: "running" }],
+    ["an initializing turn", { status: "initializing" }],
+    ["a waiting thread", { waitingOn: 1 }],
   ])("never clears %s", (_label, patch) => {
     const attention = { ...finished, ...patch };
     expect(hasFinishedAttention(attention)).toBe(false);
     expect(canAutoClearAttention({ ...present, attention })).toBe(false);
+  });
+
+  it("clears finished attention once waitingOn drops to 0", () => {
+    const unmasked = { ...finished, waitingOn: 0 };
+    expect(hasFinishedAttention(unmasked)).toBe(true);
+    expect(canAutoClearAttention({ ...present, attention: unmasked })).toBe(true);
   });
 });
 

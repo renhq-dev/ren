@@ -1,10 +1,12 @@
 import { createRenderEffect, createRoot, createSignal, flush } from "solid-js";
+import { createImageFile } from "./imageFile";
 import { createImageLoad } from "./imageLoad";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearRemoteImageCache,
   extractLocalMediaPath,
   loadRemoteImage,
+  MAX_CONCURRENT_PREVIEW_READS,
   mediaBlob,
   peekRemoteImage,
   pinRemoteImage,
@@ -180,5 +182,241 @@ describe("remote image byte cache", () => {
 
     for (const release of releases.slice(2)) release();
     expect(remoteImageCacheStats()).toEqual({ entries: 3, bytes: chunk * 3 });
+  });
+});
+
+interface PendingRead {
+  file: string;
+  resolve: () => void;
+  reject: (err: Error) => void;
+}
+
+type PreviewReadResult = Awaited<ReturnType<RenDaemonClient["readFile"]>>;
+
+function createControlledReader() {
+  let inflight = 0;
+  let peakInflight = 0;
+  const started: string[] = [];
+  const pending: PendingRead[] = [];
+
+  const reader: RenDaemonClient["readFile"] = vi.fn((_dir, file) => {
+    inflight++;
+    peakInflight = Math.max(peakInflight, inflight);
+    started.push(file);
+    return new Promise<PreviewReadResult>((resolve, reject) => {
+      pending.push({
+        file,
+        resolve: () => {
+          inflight--;
+          resolve({
+            kind: "image" as const,
+            mime: "image/png",
+            bytes: new Uint8Array(64),
+            size: 64,
+            path: file,
+            modifiedAt: "2026-12-20T00:00:00.000Z",
+          });
+        },
+        reject: (err) => {
+          inflight--;
+          reject(err);
+        },
+      });
+    });
+  });
+
+  const settleNext = (ok = true) => {
+    const next = pending.shift();
+    if (!next) return false;
+    if (ok) next.resolve();
+    else next.reject(new Error("read failed"));
+    return true;
+  };
+
+  const settleAll = async () => {
+    while (pending.length > 0) {
+      settleNext(true);
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+  };
+
+  return {
+    reader,
+    started,
+    pending,
+    get inflight() {
+      return inflight;
+    },
+    get peakInflight() {
+      return peakInflight;
+    },
+    settleNext,
+    settleAll,
+  };
+}
+
+describe("preview read concurrency queue", () => {
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+
+  afterEach(() => {
+    clearRemoteImageCache();
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+  });
+
+  it("bounds in-flight preview reads per reader while isolating separate hosts", async () => {
+    const hostA = createControlledReader();
+    const hostB = createControlledReader();
+
+    const readsA = Array.from({ length: 12 }, (_, i) =>
+      readPreviewFile(hostA.reader, `/shot-${i}.png`, 1024),
+    );
+    const readsB = Array.from({ length: 6 }, (_, i) =>
+      readPreviewFile(hostB.reader, `/peer-${i}.png`, 1024),
+    );
+
+    expect(hostA.inflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(hostA.started).toHaveLength(MAX_CONCURRENT_PREVIEW_READS);
+    expect(hostB.inflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(hostB.started).toHaveLength(MAX_CONCURRENT_PREVIEW_READS);
+
+    hostA.settleNext(false);
+    await Promise.resolve();
+    expect(hostA.inflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(hostA.started).toHaveLength(MAX_CONCURRENT_PREVIEW_READS + 1);
+
+    await Promise.all([hostA.settleAll(), hostB.settleAll()]);
+    const [resultsA, resultsB] = await Promise.all([
+      Promise.allSettled(readsA),
+      Promise.allSettled(readsB),
+    ]);
+
+    expect(hostA.peakInflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(hostB.peakInflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(hostA.inflight).toBe(0);
+    expect(hostB.inflight).toBe(0);
+    expect(resultsA[0]?.status).toBe("rejected");
+    expect(resultsA.slice(1).every((r) => r.status === "fulfilled")).toBe(true);
+    expect(resultsB.every((r) => r.status === "fulfilled")).toBe(true);
+  });
+
+  it("drops aborted queued reads before they start and keeps in-flight slots bounded", async () => {
+    const ctrl = createControlledReader();
+    const controllers = Array.from({ length: 8 }, () => new AbortController());
+    const reads = controllers.map((c, i) =>
+      readPreviewFile(ctrl.reader, `/img-${i}.png`, 1024, { signal: c.signal }),
+    );
+
+    expect(ctrl.started).toEqual(["/img-0.png", "/img-1.png", "/img-2.png", "/img-3.png"]);
+
+    controllers[4]!.abort();
+    controllers[5]!.abort();
+    controllers[0]!.abort();
+
+    await expect(reads[4]).rejects.toMatchObject({ name: "AbortError" });
+    await expect(reads[5]).rejects.toMatchObject({ name: "AbortError" });
+    await expect(reads[0]).rejects.toMatchObject({ name: "AbortError" });
+    expect(ctrl.inflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(ctrl.started).toHaveLength(MAX_CONCURRENT_PREVIEW_READS);
+
+    await ctrl.settleAll();
+    const settled = await Promise.allSettled(reads);
+    expect(ctrl.peakInflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(ctrl.inflight).toBe(0);
+    expect(ctrl.started).toEqual([
+      "/img-0.png",
+      "/img-1.png",
+      "/img-2.png",
+      "/img-3.png",
+      "/img-6.png",
+      "/img-7.png",
+    ]);
+    expect(settled[6]?.status).toBe("fulfilled");
+    expect(settled[7]?.status).toBe("fulfilled");
+  });
+
+  it("ref-counts deduplicated remote image waiters so partial aborts keep shared loads alive", async () => {
+    let seq = 0;
+    URL.createObjectURL = vi.fn(() => `blob:shared-${++seq}`);
+    URL.revokeObjectURL = vi.fn();
+    const ctrl = createControlledReader();
+
+    const blockers = Array.from({ length: MAX_CONCURRENT_PREVIEW_READS }, (_, i) =>
+      loadRemoteImage("srv_1", `/block-${i}.png`, ctrl.reader),
+    );
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const shared1 = loadRemoteImage("srv_1", "/shared.png", ctrl.reader, { signal: c1.signal });
+    const shared2 = loadRemoteImage("srv_1", "/shared.png", ctrl.reader, { signal: c2.signal });
+
+    const c3 = new AbortController();
+    const cancelled = loadRemoteImage("srv_1", "/cancelled.png", ctrl.reader, {
+      signal: c3.signal,
+    });
+
+    c1.abort();
+    c3.abort();
+    expect(await shared1).toBeNull();
+    expect(await cancelled).toBeNull();
+
+    await ctrl.settleAll();
+    await Promise.all(blockers);
+    expect(await shared2).toBe("blob:shared-5");
+    expect(ctrl.started).not.toContain("/cancelled.png");
+
+    const retryCancelled = loadRemoteImage("srv_1", "/cancelled.png", ctrl.reader);
+    await ctrl.settleAll();
+    expect(await retryCancelled).toBe("blob:shared-6");
+  });
+
+  it("cancels queued createImageLoad and createImageFile reads on rapid thread switch without starving the next thread", async () => {
+    let seq = 0;
+    URL.createObjectURL = vi.fn(() => `blob:switch-${++seq}`);
+    URL.revokeObjectURL = vi.fn();
+    const ctrl = createControlledReader();
+
+    const threadA = createRoot((dispose) => {
+      const loaders = Array.from({ length: 10 }, (_, i) =>
+        createImageLoad({
+          src: () => "",
+          hostId: () => "srv_1",
+          remotePath: () => `/thread-a/${i}.png`,
+          readFile: () => ctrl.reader,
+        }),
+      );
+      return { loaders, dispose };
+    });
+    flush();
+
+    expect(ctrl.inflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(ctrl.started).toHaveLength(MAX_CONCURRENT_PREVIEW_READS);
+
+    threadA.dispose();
+
+    const threadB = createRoot((dispose) => {
+      const files = Array.from({ length: 6 }, (_, i) =>
+        createImageFile({
+          file: () => ({ path: `/thread-b/${i}.png`, origin: { kind: "local" } }),
+          readFile: () => ctrl.reader,
+        }),
+      );
+      return { files, dispose };
+    });
+    flush();
+
+    expect(ctrl.inflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    await ctrl.settleAll();
+    flush();
+
+    expect(ctrl.peakInflight).toBe(MAX_CONCURRENT_PREVIEW_READS);
+    expect(ctrl.inflight).toBe(0);
+    expect(ctrl.started.filter((p) => p.startsWith("/thread-a/"))).toHaveLength(
+      MAX_CONCURRENT_PREVIEW_READS,
+    );
+    expect(ctrl.started.filter((p) => p.startsWith("/thread-b/"))).toHaveLength(6);
+    expect(threadB.files.every((f) => Boolean(f.url()))).toBe(true);
+    threadB.dispose();
   });
 });

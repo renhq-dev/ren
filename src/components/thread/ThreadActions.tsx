@@ -28,6 +28,7 @@ import {
 } from "../../lib/interaction/inputGuards";
 import { shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
 import {
+  getThreadStatusKind,
   isTurnActive,
   MAX_THREAD_TITLE_LENGTH,
   normalizeThreadTitle,
@@ -148,9 +149,12 @@ export function ThreadActions(props: ThreadActionsProps) {
   });
 
   const isPinned = () => props.sidebarState.pinnedIds.includes(props.thread.id);
-  const isUnread = () =>
-    props.sidebarState.unreadIds.includes(props.thread.id) ||
-    Boolean(props.thread.requiresAttention);
+  const isUnread = () => {
+    if (props.sidebarState.unreadIds.includes(props.thread.id)) return true;
+    if (!props.thread.requiresAttention) return false;
+    const status = getThreadStatusKind(props.thread);
+    return status !== "working" && status !== "waiting";
+  };
   const isRunning = () => isTurnActive(props.thread.status);
   const powerState = () => props.actions.powerState(props.thread.id);
   const powerSlow = createDelayedPending(() => Boolean(powerState()?.pending));

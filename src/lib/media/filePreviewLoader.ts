@@ -362,10 +362,17 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
   );
   const [reveal, setReveal] = createSignal(false);
   let token = 0;
+  let activeController: AbortController | null = null;
   let refreshPending = false;
+
+  const cancelActive = () => {
+    activeController?.abort();
+    activeController = null;
+  };
 
   onCleanup(() => {
     token++;
+    cancelActive();
   });
 
   const shownText = () => {
@@ -379,6 +386,9 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
 
   const load = async (refresh = false) => {
     const current = ++token;
+    cancelActive();
+    const controller = new AbortController();
+    activeController = controller;
     const target = options.target();
     const path = target.path;
     const hostId = fileReadHostId(target.origin);
@@ -401,9 +411,17 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
           reader,
           path,
           videoMime ? MAX_REMOTE_VIDEO_BYTES : MAX_PREVIEW_BYTES,
+          { signal: controller.signal },
         );
       } catch (err) {
-        if (current !== token || !listDirectory || classifyReadError(err) !== "not_file") throw err;
+        if (
+          current !== token ||
+          controller.signal.aborted ||
+          !listDirectory ||
+          classifyReadError(err) !== "not_file"
+        ) {
+          throw err;
+        }
         return list(listDirectory);
       }
     };
@@ -469,7 +487,7 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
       forgetPreview(cacheKey);
       showFile({ kind: "binary", mime: result.mime, size: result.size });
     } catch (err) {
-      if (current !== token) return;
+      if (current !== token || controller.signal.aborted) return;
       const reason = classifyReadError(err);
       if (reason !== "error") {
         forgetPreview(cacheKey);
@@ -480,6 +498,8 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
         return;
       }
       setState({ status: "failed", cacheKey, reason, message: errorText(err) });
+    } finally {
+      if (activeController === controller) activeController = null;
     }
   };
 
@@ -502,6 +522,7 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
       untrack(() => {
         if (isLocalVideo) {
           token++;
+          cancelActive();
           setState({ status: "loading" });
           return;
         }

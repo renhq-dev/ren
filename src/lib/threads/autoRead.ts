@@ -1,9 +1,13 @@
 import type { Thread } from "../daemon/domain";
+import { getThreadStatusKind } from "../daemon/threads";
 import { onVisibilityChange } from "../platform/wake";
 
 export const ACTIVE_IDLE_WINDOW_MS = 60_000;
 
-type AttentionFields = Pick<Thread, "status" | "requiresAttention" | "attentionReason"> & {
+type AttentionFields = Pick<
+  Thread,
+  "status" | "requiresAttention" | "attentionReason" | "waitingOn"
+> & {
   pendingPermissions?: Thread["pendingPermissions"];
 };
 
@@ -28,12 +32,7 @@ export interface AutoReadInput {
 }
 
 export function hasFinishedAttention(thread: AttentionFields): boolean {
-  return (
-    thread.requiresAttention === true &&
-    thread.attentionReason === "finished" &&
-    (thread.pendingPermissions?.length ?? 0) === 0 &&
-    thread.status !== "error"
-  );
+  return thread.attentionReason === "finished" && getThreadStatusKind(thread) === "finished";
 }
 
 export function canAutoClearAttention(input: AutoReadInput): boolean {

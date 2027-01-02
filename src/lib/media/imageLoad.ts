@@ -357,16 +357,20 @@ export function createImageLoad(input: CreateImageLoadInput) {
       if (host && path && peekRemoteImage(host, path)) return undefined;
       let alive = true;
       if (host && path && reader) {
-        void loadRemoteImage(host, path, reader).then((url) => {
+        const controller = new AbortController();
+        void loadRemoteImage(host, path, reader, { signal: controller.signal }).then((url) => {
           if (!alive) return;
           if (url) setBlobSrc(url);
           else markError();
         });
-      } else {
-        queueMicrotask(() => {
-          if (alive) markError();
-        });
+        return () => {
+          alive = false;
+          controller.abort();
+        };
       }
+      queueMicrotask(() => {
+        if (alive) markError();
+      });
       return () => {
         alive = false;
       };

@@ -24,6 +24,12 @@ interface ImageFileInput {
 export function createImageFile(input: ImageFileInput) {
   const [state, setState] = createSignal<ImageFileState>({ status: "idle" });
   let token = 0;
+  let activeController: AbortController | null = null;
+
+  const cancelActive = () => {
+    activeController?.abort();
+    activeController = null;
+  };
 
   const replace = (next: ImageFileState) => {
     setState((current) => {
@@ -34,6 +40,7 @@ export function createImageFile(input: ImageFileInput) {
 
   const fail = (reason: ImageFileFailure["reason"], message = "") => {
     token++;
+    cancelActive();
     replace({ status: "failed", failure: { reason, message } });
   };
 
@@ -46,9 +53,14 @@ export function createImageFile(input: ImageFileInput) {
       return;
     }
     const current = ++token;
+    cancelActive();
+    const controller = new AbortController();
+    activeController = controller;
     replace({ status: "loading" });
     try {
-      const result = await readPreviewFile(readFile, file.path, MAX_REMOTE_IMAGE_BYTES);
+      const result = await readPreviewFile(readFile, file.path, MAX_REMOTE_IMAGE_BYTES, {
+        signal: controller.signal,
+      });
       if (current !== token) return;
       if (result.kind !== "image") {
         fail("unreadable");
@@ -57,8 +69,10 @@ export function createImageFile(input: ImageFileInput) {
       const blob = mediaBlob(result);
       replace({ status: "ready", url: URL.createObjectURL(blob), blob });
     } catch (err) {
-      if (current !== token) return;
+      if (current !== token || controller.signal.aborted) return;
       fail(untrack(input.readFile) ? classifyReadError(err) : "offline", errorText(err));
+    } finally {
+      if (activeController === controller) activeController = null;
     }
   };
 
@@ -70,6 +84,7 @@ export function createImageFile(input: ImageFileInput) {
     ([target, isOnline], previous) => {
       if (!target) {
         token++;
+        cancelActive();
         replace({ status: "idle" });
         return;
       }
@@ -87,6 +102,7 @@ export function createImageFile(input: ImageFileInput) {
 
   onSettled(() => () => {
     token++;
+    cancelActive();
     replace({ status: "idle" });
   });
 

@@ -4,17 +4,128 @@ import type { RenDaemonClient } from "../daemon/daemon";
 
 export const MAX_REMOTE_IMAGE_BYTES = 8 * 1024 * 1024;
 export const REMOTE_IMAGE_CACHE_MAX_BYTES = 24 * 1024 * 1024;
+export const MAX_CONCURRENT_PREVIEW_READS = 4;
 const PREVIEW_TIMEOUT_MS = 20_000;
 const REMOTE_IMAGE_CACHE_LIMIT = 64;
+
+export interface PreviewReadOptions {
+  signal?: AbortSignal | undefined;
+}
+
+type PreviewReadResult = Awaited<ReturnType<RenDaemonClient["readFile"]>>;
+
+interface QueuedPreviewRead {
+  cwd: string;
+  file: string;
+  maxBytes: number;
+  signal: AbortSignal | undefined;
+  resolve: (result: PreviewReadResult) => void;
+  reject: (reason: unknown) => void;
+  detachAbort: () => void;
+}
+
+interface PreviewReadQueue {
+  active: number;
+  pending: QueuedPreviewRead[];
+}
+
+const previewQueues = new WeakMap<RenDaemonClient["readFile"], PreviewReadQueue>();
+
+function createAbortError(): Error {
+  if (typeof DOMException === "function") {
+    return new DOMException("", "AbortError");
+  }
+  const error = new Error();
+  error.name = "AbortError";
+  return error;
+}
+
+function getPreviewQueue(reader: RenDaemonClient["readFile"]): PreviewReadQueue {
+  let queue = previewQueues.get(reader);
+  if (!queue) {
+    queue = { active: 0, pending: [] };
+    previewQueues.set(reader, queue);
+  }
+  return queue;
+}
+
+async function runPreviewTask(
+  reader: RenDaemonClient["readFile"],
+  queue: PreviewReadQueue,
+  task: QueuedPreviewRead,
+): Promise<void> {
+  try {
+    const result = await reader(task.cwd, task.file, undefined, task.maxBytes, PREVIEW_TIMEOUT_MS);
+    task.detachAbort();
+    queue.active--;
+    drainPreviewQueue(reader, queue);
+    task.resolve(result);
+  } catch (err: unknown) {
+    task.detachAbort();
+    queue.active--;
+    drainPreviewQueue(reader, queue);
+    task.reject(err);
+  }
+}
+
+function drainPreviewQueue(reader: RenDaemonClient["readFile"], queue: PreviewReadQueue): void {
+  while (queue.active < MAX_CONCURRENT_PREVIEW_READS) {
+    const task = queue.pending.shift();
+    if (!task) return;
+    if (task.signal?.aborted) {
+      task.detachAbort();
+      task.reject(createAbortError());
+      continue;
+    }
+    queue.active++;
+    void runPreviewTask(reader, queue, task);
+  }
+}
 
 export function readPreviewFile(
   reader: RenDaemonClient["readFile"],
   path: string,
   maxBytes: number,
-) {
+  options?: PreviewReadOptions,
+): Promise<PreviewReadResult> {
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
+  }
   const root = isAbsoluteFsPath(path) ? "/" : /^[a-z]:[\\/]/i.exec(path)?.[0];
   const cwd = root ?? fileDirName(path);
-  return reader(cwd, root ? path : fileBaseName(path), undefined, maxBytes, PREVIEW_TIMEOUT_MS);
+  const file = root ? path : fileBaseName(path);
+  const queue = getPreviewQueue(reader);
+
+  return new Promise<PreviewReadResult>((resolve, reject) => {
+    let onAbort: (() => void) | null = null;
+    const detachAbort = () => {
+      if (onAbort && signal) {
+        signal.removeEventListener("abort", onAbort);
+        onAbort = null;
+      }
+    };
+    const task: QueuedPreviewRead = {
+      cwd,
+      file,
+      maxBytes,
+      signal,
+      resolve,
+      reject,
+      detachAbort,
+    };
+    if (signal) {
+      onAbort = () => {
+        onAbort = null;
+        const index = queue.pending.indexOf(task);
+        if (index !== -1) queue.pending.splice(index, 1);
+        reject(createAbortError());
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+    queue.pending.push(task);
+    drainPreviewQueue(reader, queue);
+  });
 }
 
 export function mediaBlob({ bytes, mime }: { bytes: Uint8Array; mime: string }): Blob {
@@ -46,7 +157,13 @@ const cache = createByteLru<RemoteImageEntry>({
   },
 });
 
-const inflight = new Map<string, Promise<string | null>>();
+interface InflightImageLoad {
+  promise: Promise<string | null>;
+  controller: AbortController;
+  waiters: number;
+}
+
+const inflight = new Map<string, InflightImageLoad>();
 
 export function extractLocalMediaPath(href: string): string | null {
   const file = parseFileHref(href);
@@ -104,32 +221,67 @@ export function loadRemoteImage(
   hostId: string,
   path: string,
   readFile: RenDaemonClient["readFile"] | null | undefined,
+  options?: PreviewReadOptions,
 ): Promise<string | null> {
   const cached = peekRemoteImage(hostId, path);
   if (cached) return Promise.resolve(cached);
+  const signal = options?.signal;
+  if (signal?.aborted) return Promise.resolve(null);
   if (!readFile || !path) return Promise.resolve(null);
   const key = remoteImageKey(hostId, path);
-  const existing = inflight.get(key);
-  if (existing) return existing;
-  const promise = readPreviewFile(readFile, path, MAX_REMOTE_IMAGE_BYTES)
-    .then((result) => {
-      if (result.kind !== "image") return null;
-      const size = result.bytes.byteLength;
-      if (size > REMOTE_IMAGE_CACHE_MAX_BYTES) return null;
-      const url = URL.createObjectURL(mediaBlob(result));
-      if (!cache.set(key, { url, bytes: size })) {
-        if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
-        return null;
-      }
-      urlToKey.set(url, key);
-      return url;
+  let entry = inflight.get(key);
+  if (!entry) {
+    const controller = new AbortController();
+    const created: InflightImageLoad = {
+      controller,
+      waiters: 0,
+      promise: Promise.resolve(null),
+    };
+    created.promise = readPreviewFile(readFile, path, MAX_REMOTE_IMAGE_BYTES, {
+      signal: controller.signal,
     })
-    .catch(() => null)
-    .finally(() => {
-      if (inflight.get(key) === promise) inflight.delete(key);
+      .then((result) => {
+        if (controller.signal.aborted || result.kind !== "image") return null;
+        const size = result.bytes.byteLength;
+        if (size > REMOTE_IMAGE_CACHE_MAX_BYTES) return null;
+        const url = URL.createObjectURL(mediaBlob(result));
+        if (!cache.set(key, { url, bytes: size })) {
+          if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
+          return null;
+        }
+        urlToKey.set(url, key);
+        return url;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (inflight.get(key) === created) inflight.delete(key);
+      });
+    inflight.set(key, created);
+    entry = created;
+  }
+  entry.waiters++;
+  if (!signal) return entry.promise;
+  const activeEntry = entry;
+  return new Promise<string | null>((resolve) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      activeEntry.waiters--;
+      if (activeEntry.waiters <= 0) {
+        if (inflight.get(key) === activeEntry) inflight.delete(key);
+        activeEntry.controller.abort();
+      }
+      resolve(null);
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    void activeEntry.promise.then((url) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      resolve(url);
     });
-  inflight.set(key, promise);
-  return promise;
+  });
 }
 
 export function remoteImageCacheStats(): { entries: number; bytes: number } {
@@ -137,7 +289,8 @@ export function remoteImageCacheStats(): { entries: number; bytes: number } {
 }
 
 export function clearRemoteImageCache(): void {
+  for (const entry of inflight.values()) entry.controller.abort();
+  inflight.clear();
   cache.clear();
   urlToKey.clear();
-  inflight.clear();
 }

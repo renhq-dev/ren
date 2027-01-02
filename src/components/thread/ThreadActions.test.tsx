@@ -553,4 +553,72 @@ describe("ThreadActions Move to", () => {
     } as unknown as Thread);
     expect(menuLabels()).not.toContain("Detach");
   });
+
+  it("does not offer Mark as read while finished attention is masked behind waiting", () => {
+    const setUnread = vi.fn();
+    const [thread, setThread] = createSignal<Thread>(
+      makeThread("t1", {
+        status: "idle",
+        waitingOn: 1,
+        requiresAttention: true,
+        attentionReason: "finished",
+      }),
+    );
+    const [sidebarState, setSidebarState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
+    const actions = {
+      moveToFolder,
+      setUnread,
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+      clearPowerError: vi.fn(),
+      runPower: vi.fn(async () => true),
+      dismissFailed: vi.fn(),
+    } as unknown as ThreadActionHandlers;
+
+    dispose = render(
+      () => (
+        <ThreadActions
+          thread={thread()}
+          sidebarState={sidebarState()}
+          actions={actions}
+          onClose={() => {}}
+        />
+      ),
+      root,
+    );
+
+    expect(button("Mark as read")).toBeUndefined();
+    const markUnread = button("Mark as unread");
+    expect(markUnread).toBeDefined();
+    markUnread.click();
+    expect(setUnread).toHaveBeenCalledExactlyOnceWith("t1", true);
+
+    setSidebarState({ ...DEFAULT_SIDEBAR_STATE, unreadIds: ["t1"] });
+    flush();
+    expect(button("Mark as read")).toBeDefined();
+
+    setSidebarState(DEFAULT_SIDEBAR_STATE);
+    setThread(
+      makeThread("t1", {
+        status: "idle",
+        waitingOn: 0,
+        requiresAttention: true,
+        attentionReason: "finished",
+      }),
+    );
+    flush();
+    expect(button("Mark as read")).toBeDefined();
+
+    setThread(
+      makeThread("t1", {
+        status: "idle",
+        waitingOn: 1,
+        requiresAttention: true,
+        attentionReason: "error",
+      }),
+    );
+    flush();
+    expect(button("Mark as read")).toBeDefined();
+  });
 });
