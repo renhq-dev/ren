@@ -5,6 +5,7 @@ import type { AgentStorage } from "../../agent/agent-storage.js";
 
 export interface SwarmActivityHost {
   peerActivity(id: string): NonNullable<SwarmPeer["activity"]>;
+  peerLastActivityAt?(id: string): string | undefined;
   onThreadStateChanged(listener: (id: string) => void): () => void;
 }
 
@@ -22,7 +23,12 @@ export function swarmActivityHost(input: {
       if (agent?.pendingPermissions.size || reason === "permission") return "needs_input";
       if (status === "error" || reason === "error" || stored?.lastError || stored?.archivedAt)
         return "failed";
-      return status === "running" || status === "initializing" ? "working" : "waiting";
+      return status === "running" || status === "initializing" ? "working" : "idle";
+    },
+    peerLastActivityAt(id) {
+      const agent = input.agentManager().getAgent(id);
+      if (agent) return agent.updatedAt.toISOString();
+      return input.agentStorage().peekSync(id)?.updatedAt;
     },
     onThreadStateChanged: (listener) =>
       input.agentManager().subscribe(

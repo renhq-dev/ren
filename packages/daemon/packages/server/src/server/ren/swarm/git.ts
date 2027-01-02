@@ -79,7 +79,12 @@ export async function prepareCommit(root: string, branch: string, paths: string[
   });
   return async (message: string): Promise<SwarmCommit> => {
     if (stage.length) await git(root, "add", "-A", "--", ...stage);
-    await git(root, "commit", "--only", "-m", message, "--", ...paths);
+    try {
+      await git(root, "commit", "--only", "-m", message, "--", ...paths);
+    } catch (error) {
+      if (stage.length) await git(root, "reset", "-q", "HEAD", "--", ...stage).catch(() => {});
+      throw error;
+    }
     const [sha, shortSha, subject] = (
       await git(root, "show", "-s", "--format=%H%x00%h%x00%s", "HEAD")
     )

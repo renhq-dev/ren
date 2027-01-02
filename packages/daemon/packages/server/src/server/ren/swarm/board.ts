@@ -2,20 +2,29 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { copyFile, stat, unlink } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
-import type {
-  SwarmAttachment,
-  SwarmClaim,
-  SwarmCommitInput,
-  SwarmMessage,
-  SwarmPeer,
-  SwarmPost,
-  SwarmRun,
+import {
+  SWARM_WAIT_DEFAULT_TIMEOUT_SEC,
+  SWARM_WAIT_MAX_TIMEOUT_SEC,
+  type SwarmAttachment,
+  type SwarmClaim,
+  type SwarmCommitInput,
+  type SwarmMessage,
+  type SwarmPeer,
+  type SwarmPost,
+  type SwarmRun,
 } from "@ren/protocol/ren/swarm";
 import { mentionsPath, normalizePaths, prepareCommit } from "./git.js";
 import type { SwarmStore } from "./store.js";
 
 type Entry<T> = T extends SwarmMessage ? Omit<T, "id" | "createdAt"> : never;
 export const now = () => new Date().toISOString();
+
+const SUBSTANTIVE_KINDS: readonly SwarmMessage["kind"][] = ["chat", "user", "done"];
+const DEFAULT_WAIT_COALESCE_MS = 250;
+
+export interface BoardOptions {
+  waitCoalesceMs?: number;
+}
 
 function conflicts(run: SwarmRun, peer: SwarmPeer, paths: string[]) {
   return run.claims.filter(
@@ -39,10 +48,29 @@ export function createBoard(
   store: SwarmStore,
   changed: (run: SwarmRun) => void,
   refreshActivity: (id: string) => void,
+  options?: BoardOptions,
 ) {
+  const coalesceMs = options?.waitCoalesceMs ?? DEFAULT_WAIT_COALESCE_MS;
   const waiting = new Set<string>();
   const events = new EventEmitter();
   const expiry = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function touchPeer(run: SwarmRun, peer: SwarmPeer, persistIfUnstalled = false) {
+    const wasStalled = Boolean(peer.stalledSince);
+    peer.lastActivityAt = now();
+    delete peer.stalledSince;
+    if (persistIfUnstalled && wasStalled) {
+      store.save(run);
+      changed(run);
+    }
+  }
+
+  function hasSubstantiveUnread(run: SwarmRun, peer: SwarmPeer) {
+    return (
+      peer.unreadCount > 0 &&
+      store.hasUnreadKind(run.id, peer.lastReadId, peer.name, SUBSTANTIVE_KINDS)
+    );
+  }
 
   function prune(run: SwarmRun) {
     clearTimeout(expiry.get(run.id));
@@ -75,36 +103,45 @@ export function createBoard(
 
   function read(run: SwarmRun, peer: SwarmPeer) {
     const { messages, nextCursor } = store.messages(run.id, peer.lastReadId, 50, peer.name);
+    const timestamp = now();
     peer.lastReadId = nextCursor ?? run.messageCount;
-    peer.lastReadAt = now();
+    peer.lastReadAt = timestamp;
+    peer.lastActivityAt = timestamp;
+    delete peer.stalledSince;
     peer.unreadCount -= messages.length;
     store.save(run);
     changed(run);
     return { messages, unread: peer.unreadCount };
   }
 
-  function wait(run: SwarmRun, peer: SwarmPeer, signal: AbortSignal, timeoutSec = 180) {
+  function wait(
+    run: SwarmRun,
+    peer: SwarmPeer,
+    signal: AbortSignal,
+    timeoutSec = SWARM_WAIT_DEFAULT_TIMEOUT_SEC,
+  ) {
     signal.throwIfAborted();
+    const boundedTimeoutSec = Math.min(
+      Math.max(1, Math.trunc(timeoutSec)),
+      SWARM_WAIT_MAX_TIMEOUT_SEC,
+    );
+    touchPeer(run, peer);
     return new Promise<ReturnType<typeof read> & { closed: boolean; timedOut: boolean }>(
       (resolve, reject) => {
+        let coalesceTimer: ReturnType<typeof setTimeout> | undefined;
+        let settled = false;
         function cleanup() {
           clearTimeout(timer);
+          clearTimeout(coalesceTimer);
+          coalesceTimer = undefined;
           waiting.delete(peer.agentId);
           refreshActivity(peer.agentId);
-          events.off(run.id, check);
+          events.off(run.id, onEvent);
           signal.removeEventListener("abort", abort);
         }
-        function abort() {
-          cleanup();
-          reject(
-            signal.reason instanceof Error
-              ? signal.reason
-              : new DOMException("Aborted", "AbortError"),
-          );
-        }
-        function check(timedOut = false) {
-          const closed = run.status !== "active" || peer.status !== "active" || shuttingDown;
-          if (!closed && !peer.unreadCount && !timedOut) return;
+        function finish(closed: boolean, timedOut: boolean) {
+          if (settled) return;
+          settled = true;
           cleanup();
           try {
             const result =
@@ -114,14 +151,54 @@ export function createBoard(
             reject(error instanceof Error ? error : new Error(String(error)));
           }
         }
-        const timer = setTimeout(() => check(true), timeoutSec * 1000);
-        events.on(run.id, check);
-        signal.addEventListener("abort", abort, { once: true });
-        if (!peer.unreadCount) {
-          waiting.add(peer.agentId);
-          refreshActivity(peer.agentId);
+        function abort() {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(
+            signal.reason instanceof Error
+              ? signal.reason
+              : new DOMException("Aborted", "AbortError"),
+          );
         }
-        check();
+        function isClosed() {
+          return run.status !== "active" || peer.status !== "active" || shuttingDown;
+        }
+        function onEvent() {
+          if (isClosed()) {
+            finish(true, false);
+            return;
+          }
+          if (!hasSubstantiveUnread(run, peer)) return;
+          if (coalesceMs <= 0) {
+            finish(false, false);
+            return;
+          }
+          if (!coalesceTimer) {
+            coalesceTimer = setTimeout(() => {
+              coalesceTimer = undefined;
+              if (isClosed()) finish(true, false);
+              else if (hasSubstantiveUnread(run, peer)) finish(false, false);
+            }, coalesceMs);
+          }
+        }
+        const timer = setTimeout(() => {
+          if (isClosed()) finish(true, false);
+          else if (hasSubstantiveUnread(run, peer)) finish(false, false);
+          else finish(false, true);
+        }, boundedTimeoutSec * 1000);
+        events.on(run.id, onEvent);
+        signal.addEventListener("abort", abort, { once: true });
+        if (isClosed()) {
+          finish(true, false);
+          return;
+        }
+        if (hasSubstantiveUnread(run, peer)) {
+          finish(false, false);
+          return;
+        }
+        waiting.add(peer.agentId);
+        refreshActivity(peer.agentId);
       },
     );
   }
@@ -146,6 +223,7 @@ export function createBoard(
       }
       if (shuttingDown || run.status !== "active" || peer.status !== "active")
         throw new Error("Inactive peer");
+      touchPeer(run, peer);
       const message = append(run, {
         kind: "chat",
         sender: peer.name,
@@ -164,6 +242,7 @@ export function createBoard(
     prune(run);
     const warnings = conflicts(run, peer, paths);
     release(run, peer, paths);
+    touchPeer(run, peer);
     const expiresAt = new Date(Date.now() + (input.ttlSec ?? 600) * 1000).toISOString();
     run.claims.push(
       ...paths.map((path) => ({ peer: peer.name, path, note: input.note, expiresAt })),
@@ -175,6 +254,7 @@ export function createBoard(
 
   function relinquish(run: SwarmRun, peer: SwarmPeer, paths?: string[]) {
     const released = release(run, peer, paths && normalizePaths(run.worktree, paths));
+    touchPeer(run, peer);
     if (released.length)
       append(run, { kind: "release", sender: peer.name, paths: released, body: "" });
     return { released, unread: peer.unreadCount };
@@ -193,15 +273,33 @@ export function createBoard(
     return null;
   }
 
+  function unreadUserNotes(run: SwarmRun, peer: SwarmPeer) {
+    if (!peer.unreadCount) return null;
+    const notes: SwarmMessage[] = [];
+    let cursor: number | null = peer.lastReadId;
+    while (cursor !== null) {
+      const page = store.messages(run.id, cursor, 50, peer.name);
+      for (const message of page.messages) {
+        if (message.kind === "user") notes.push(message);
+      }
+      cursor = page.nextCursor;
+    }
+    return notes.length ? notes : null;
+  }
+
   async function commit(run: SwarmRun, peer: SwarmPeer, input: SwarmCommitInput) {
     const paths = normalizePaths(run.worktree, input.paths);
     const write = await prepareCommit(run.worktree, run.branch, paths);
     prune(run);
     const claimWarnings = conflicts(run, peer, paths);
     const unreadMessages = !input.allowUnread && peer.unreadCount && gate(run, peer, paths);
-    if (unreadMessages) return { ok: false, blocked: true, unreadMessages, claimWarnings };
+    if (unreadMessages) {
+      touchPeer(run, peer, true);
+      return { ok: false, blocked: true, unreadMessages, claimWarnings };
+    }
     const result = await write(input.message);
     const released = input.keepClaims ? [] : release(run, peer, result.files);
+    touchPeer(run, peer);
     run.commitCount++;
     peer.commitCount++;
     run.recentCommits = [...run.recentCommits.slice(-2), result];
@@ -217,8 +315,22 @@ export function createBoard(
   }
 
   function done(run: SwarmRun, peer: SwarmPeer, summary?: string) {
+    const unreadMessages = unreadUserNotes(run, peer);
+    if (unreadMessages) {
+      touchPeer(run, peer, true);
+      return {
+        ok: false,
+        blocked: true,
+        unreadMessages,
+        status: run.status,
+        signedOffCount: run.signedOffCount,
+        peerCount: run.peers.length,
+      };
+    }
+    touchPeer(run, peer);
     peer.status = "signed_off";
     delete peer.activity;
+    delete peer.stalledSince;
     peer.summary = summary;
     release(run, peer);
     if (++run.signedOffCount === run.peers.length) {
@@ -228,7 +340,13 @@ export function createBoard(
     }
     append(run, { kind: "done", sender: peer.name, body: summary ?? "" });
     prune(run);
-    return { status: run.status, signedOffCount: run.signedOffCount, peerCount: run.peers.length };
+    return {
+      ok: true,
+      blocked: false,
+      status: run.status,
+      signedOffCount: run.signedOffCount,
+      peerCount: run.peers.length,
+    };
   }
 
   let shuttingDown = false;

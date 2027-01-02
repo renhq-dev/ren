@@ -28,6 +28,9 @@ async function open() {
   });
   client = new DaemonClient({ url: `ws://127.0.0.1:${daemon.port}/ws`, appVersion: "0.21.4" });
   await client.connect();
+  await client.patchDaemonConfig({
+    ren: { threadTitles: { enabled: false }, promptPredictions: { enabled: false } },
+  });
 }
 async function close() {
   await client.close();
@@ -142,6 +145,7 @@ it("keeps background peers addressable, rolls up attention after restart and tea
     expect(child.workspaceId).toBe(run.workspaceId);
     expect(child.labels?.[PARENT_AGENT_ID_LABEL]).toBe(thread.id);
     expect(child.background).toBe(true);
+    expect(child.launchEnv?.REN_SWARM_SCRATCH).toBe(join(stateDir, "swarms", runId, "scratch"));
     const tools = await names(peer.agentId);
     expect(tools).toEqual(
       expect.arrayContaining([
@@ -192,7 +196,7 @@ it("keeps background peers addressable, rolls up attention after restart and tea
       updates.push(message.payload.agent);
   });
   const activity = () => states.at(-1)?.runs[0]?.peers.map((peer) => peer.activity);
-  await expect.poll(activity).toEqual(["waiting", "failed"]);
+  await expect.poll(activity).toEqual(["idle", "failed"]);
   expect(await visible()).toMatchObject([
     { id: thread.id, requiresAttention: true, attentionReason: "error" },
   ]);
@@ -215,20 +219,42 @@ it("keeps background peers addressable, rolls up attention after restart and tea
     });
   await client.respondToPermission(id, blocked.pendingPermissions.at(0)!.id, { behavior: "allow" });
   await client.waitForFinish(id, 10000);
-  await expect.poll(activity).toEqual(["waiting", "failed"]);
+  await expect.poll(activity).toEqual(["idle", "failed"]);
   expect(await visible()).toMatchObject([{ id: thread.id, attentionReason: "error" }]);
   await client.sendMessage(second, "Resume peer");
   await client.waitForFinish(second, 10000);
-  await expect.poll(activity).toEqual(["waiting", "waiting"]);
-  await expect.poll(() => updates.at(-1)?.requiresAttention).toBe(false);
-  expect(updates.every((agent) => agent.id === thread.id)).toBe(true);
+  await expect.poll(activity).toEqual(["idle", "idle"]);
   off();
   await agents.subscription.release();
   expect(states.some(({ runs }) => runs[0]?.peers[0]?.activity === "working")).toBe(true);
+
+  const tooLongPost = await tool(id, "swarm_post", { body: "x".repeat(8200) });
+  expect(tooLongPost.isError).toBe(true);
+  expect(JSON.stringify(tooLongPost.content)).toContain("received 8200 chars, max 8192");
+
+  const tooLongDone = await tool(id, "swarm_done", { summary: "s".repeat(4100) });
+  expect(tooLongDone.isError).toBe(true);
+  expect(JSON.stringify(tooLongDone.content)).toContain("received 4100 chars, max 4096");
+
+  const tooLongWait = await tool(id, "swarm_wait", { timeoutSec: 180 });
+  expect(tooLongWait.isError).toBe(true);
+
+  expect(
+    (await tool(id, "swarm_done", { summary: "a".repeat(3000) })).structuredContent,
+  ).toMatchObject({
+    ok: false,
+    blocked: true,
+    unreadMessages: [{ sender: "user", kind: "user", body: "note" }],
+  });
   expect((await tool(id, "swarm_wait")).structuredContent).toMatchObject({
     messages: [{ sender: "user", kind: "user", body: "note" }],
   });
-  await tool(id, "swarm_done", { summary: "ready" });
+  expect(
+    (await tool(id, "swarm_done", { summary: "a".repeat(3000) })).structuredContent,
+  ).toMatchObject({
+    ok: true,
+    blocked: false,
+  });
   expect(await names(id)).not.toContain("swarm_post");
   expect(
     await client.invokePluginRpc("ren-swarm", "get-messages", { runId, cursor: 1 }),
@@ -239,4 +265,29 @@ it("keeps background peers addressable, rolls up attention after restart and tea
   await expect.poll(() => states.at(-1)?.runs).toEqual([]);
   unsubscribe();
   await subscription.release();
+}, 30000);
+
+it("auto-archives background peer threads after all peers sign off", async () => {
+  const { run, tool } = await start();
+  const [first, second] = run.peers.map((peer) => peer.agentId);
+  if (!first || !second) throw new Error("Missing peers");
+  expect(
+    (await tool(first, "swarm_done", { summary: "first done" })).structuredContent,
+  ).toMatchObject({
+    ok: true,
+    status: "active",
+  });
+  expect(
+    (await tool(second, "swarm_done", { summary: "second done" })).structuredContent,
+  ).toMatchObject({
+    ok: true,
+    status: "finished",
+  });
+  await expect
+    .poll(async () => {
+      const storage = daemon.daemon.agentStorage;
+      const records = await Promise.all([storage.get(first), storage.get(second)]);
+      return records.every((record) => Boolean(record?.archivedAt));
+    })
+    .toBe(true);
 }, 30000);

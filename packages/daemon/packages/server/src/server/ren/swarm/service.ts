@@ -22,11 +22,30 @@ import { SwarmStore } from "./store.js";
 
 export type SwarmHost = AgentRunHost & SwarmActivityHost;
 
+export interface SwarmServiceOptions {
+  waitCoalesceMs?: number;
+  idleGraceMs?: number;
+  staleCheckIntervalMs?: number;
+  stallWithSignalMs?: number;
+  stallSilentMs?: number;
+}
+
+const DEFAULT_IDLE_GRACE_MS = 2_000;
+const DEFAULT_STALE_CHECK_INTERVAL_MS = 60_000;
+const DEFAULT_STALL_WITH_SIGNAL_MS = 10 * 60_000;
+const DEFAULT_STALL_SILENT_MS = 15 * 60_000;
+
 const key = (run: SwarmRun) => ({
   agentId: run.originAgentId,
   namespace: "swarm" as const,
   id: run.id,
 });
+
+function newerTimestamp(a?: string, b?: string) {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(b) > Date.parse(a) ? b : a;
+}
 
 export function createSwarmService(
   host: SwarmHost,
@@ -34,11 +53,22 @@ export function createSwarmService(
   directory: string,
   peerTools: readonly string[],
   admit?: () => void,
+  options?: SwarmServiceOptions,
 ) {
+  const idleGraceMs = options?.idleGraceMs ?? DEFAULT_IDLE_GRACE_MS;
+  const staleCheckIntervalMs = options?.staleCheckIntervalMs ?? DEFAULT_STALE_CHECK_INTERVAL_MS;
+  const stallWithSignalMs = options?.stallWithSignalMs ?? DEFAULT_STALL_WITH_SIGNAL_MS;
+  const stallSilentMs = options?.stallSilentMs ?? DEFAULT_STALL_SILENT_MS;
   const store = new SwarmStore(directory);
   const active = new Map<string, SwarmRun>();
   const queues = new Map<string, SerialQueue>();
   const listeners = new Set<() => void>();
+  const launching = new Set<string>();
+  const idleNudged = new Set<string>();
+  const escalatedIdle = new Set<string>();
+  const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const archiveTimers = new Set<ReturnType<typeof setTimeout>>();
+  let staleTimer: ReturnType<typeof setInterval> | undefined;
   const notify = () => listeners.forEach((listener) => listener());
   let disposed = false;
   const isDisposed = () => disposed;
@@ -50,11 +80,38 @@ export function createSwarmService(
     return queue;
   }
 
+  function clearIdleTimer(id: string) {
+    const timer = idleTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      idleTimers.delete(id);
+    }
+  }
+
+  function archivePeers(run: SwarmRun, defer = false) {
+    const ids = run.peers.map((p) => p.agentId);
+    const runArchive = () => {
+      if (disposed) return Promise.resolve();
+      return Promise.allSettled(ids.map((id) => ren.agents.ref(id).archive()));
+    };
+    if (!defer) return runArchive();
+    const timer = setTimeout(() => {
+      archiveTimers.delete(timer);
+      void runArchive();
+    }, 0);
+    archiveTimers.add(timer);
+    return Promise.resolve();
+  }
+
   function wake(run: SwarmRun) {
     return retries.send(
       run.id,
       async () => {
-        if (!(await host.isThreadActive(run.originAgentId)) || disposed) return;
+        if (disposed) return;
+        if (!(await host.isThreadActive(run.originAgentId))) {
+          if (!isDisposed()) store.delivered(run.id);
+          return;
+        }
         const text = `Swarm ${run.name} ${run.status}. ${run.signedOffCount}/${run.peers.length} signed off, ${run.commitCount} commits on ${run.branch}. Use swarm_summary with runId ${run.id}.`;
         await ren.agents
           .ref(run.originAgentId)
@@ -65,33 +122,162 @@ export function createSwarmService(
     );
   }
 
+  function checkStalled() {
+    if (disposed) return;
+    const currentMs = Date.now();
+    for (const run of active.values()) {
+      let dirty = false;
+      for (const peer of run.peers) {
+        if (peer.status !== "active" || peer.activity !== "working" || launching.has(peer.agentId))
+          continue;
+        const latest = host.peerLastActivityAt?.(peer.agentId);
+        if (
+          latest &&
+          (!peer.lastActivityAt || Date.parse(latest) > Date.parse(peer.lastActivityAt))
+        ) {
+          peer.lastActivityAt = latest;
+          if (peer.stalledSince) {
+            delete peer.stalledSince;
+            dirty = true;
+          }
+        }
+        const anchor = peer.lastActivityAt ?? peer.lastReadAt;
+        const silentMs = currentMs - Date.parse(anchor);
+        const hasSignal = peer.unreadCount > 0 || run.signedOffCount > 0;
+        const stalled = silentMs >= stallSilentMs || (hasSignal && silentMs >= stallWithSignalMs);
+        if (stalled && !peer.stalledSince) {
+          peer.stalledSince = now();
+          dirty = true;
+        } else if (!stalled && peer.stalledSince) {
+          delete peer.stalledSince;
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        store.save(run);
+        changed(run);
+      }
+    }
+  }
+
+  function syncStaleTimer() {
+    if (active.size > 0 && !disposed) {
+      if (!staleTimer) {
+        staleTimer = setInterval(checkStalled, staleCheckIntervalMs);
+        staleTimer.unref();
+      }
+    } else if (staleTimer) {
+      clearInterval(staleTimer);
+      staleTimer = undefined;
+    }
+  }
+
+  async function handleIdlePeer(id: string) {
+    const match = binding(id);
+    if (!match || disposed || launching.has(id)) return;
+    if (activity(id) !== "idle") return;
+    const { run, peer } = match;
+    if (idleNudged.has(id)) {
+      if (!escalatedIdle.has(id)) {
+        escalatedIdle.add(id);
+        changed(run);
+      }
+      return;
+    }
+    idleNudged.add(id);
+    const unreadNote = peer.unreadCount
+      ? `You have ${peer.unreadCount} unread board message${peer.unreadCount === 1 ? "" : "s"}. `
+      : "";
+    const text = `Your turn ended without calling swarm_done. ${unreadNote}Call swarm_read({}) to check the board, continue your work or wait with swarm_wait({}), or call swarm_done({ summary }) to sign off.`;
+    try {
+      await ren.agents.ref(id).send(text, {
+        messageId: `swarm:${run.id}:idle-nudge:${id}`,
+        activeTurnBehavior: "steer",
+      });
+    } catch {
+      if (!isDisposed() && binding(id)?.peer.activity === "idle") {
+        escalatedIdle.add(id);
+        changed(run);
+      }
+    }
+  }
+
+  function scheduleIdleCheck(id: string) {
+    if (disposed || launching.has(id) || idleTimers.has(id)) return;
+    const timer = setTimeout(() => {
+      idleTimers.delete(id);
+      void handleIdlePeer(id);
+    }, idleGraceMs);
+    idleTimers.set(id, timer);
+  }
+
   function changed(run: SwarmRun) {
-    if (run.status === "active") publishWork(run);
-    else if (active.delete(run.id)) {
+    if (run.status === "active") {
+      publishWork(run);
+      syncStaleTimer();
+    } else if (active.delete(run.id)) {
+      for (const p of run.peers) {
+        clearIdleTimer(p.agentId);
+        idleNudged.delete(p.agentId);
+        escalatedIdle.delete(p.agentId);
+        launching.delete(p.agentId);
+      }
+      syncStaleTimer();
       board.close(run);
       host.removeBackgroundWork(key(run));
       if (!Array.from(active.values()).some((other) => other.worktree === run.worktree))
         queues.delete(run.worktree);
-      if (!disposed) void wake(run);
+      if (!disposed) {
+        void wake(run);
+        if (run.status === "finished") void archivePeers(run, true);
+      }
     }
     notify();
   }
 
-  const board = createBoard(store, changed, refreshActivity);
+  const board = createBoard(
+    store,
+    changed,
+    refreshActivity,
+    options?.waitCoalesceMs !== undefined ? { waitCoalesceMs: options.waitCoalesceMs } : undefined,
+  );
 
   function activity(id: string) {
     const state = host.peerActivity(id);
-    return state === "working" && board.isWaiting(id) ? "waiting" : state;
+    return board.isWaiting(id) && (state === "working" || state === "idle") ? "waiting" : state;
   }
 
   function refreshActivity(id: string) {
     const match = binding(id);
     if (!match || disposed) return;
+    const { run, peer } = match;
     const value = activity(id);
-    if (match.peer.activity === value) return;
-    match.peer.activity = value;
-    store.save(match.run);
-    changed(match.run);
+    const latest = host.peerLastActivityAt?.(id);
+    let dirty = false;
+    if (latest && (!peer.lastActivityAt || Date.parse(latest) > Date.parse(peer.lastActivityAt))) {
+      peer.lastActivityAt = latest;
+      if (peer.stalledSince) {
+        delete peer.stalledSince;
+        dirty = true;
+      }
+    }
+    if (value !== "working" && peer.stalledSince) {
+      delete peer.stalledSince;
+      dirty = true;
+    }
+    if (value === "idle") {
+      if (!launching.has(id)) scheduleIdleCheck(id);
+    } else {
+      clearIdleTimer(id);
+      if (escalatedIdle.delete(id)) dirty = true;
+    }
+    if (peer.activity !== value) {
+      peer.activity = value;
+      dirty = true;
+    }
+    if (!dirty) return;
+    store.save(run);
+    changed(run);
   }
 
   const unsubscribe = host.onThreadStateChanged(refreshActivity);
@@ -100,13 +286,22 @@ export function createSwarmService(
     active.set(run.id, run);
     if (!queues.has(run.worktree)) queues.set(run.worktree, createSerialQueue());
     board.prune(run);
+    for (const p of run.peers) {
+      if (p.status === "active" && p.activity === "idle" && !launching.has(p.agentId))
+        scheduleIdleCheck(p.agentId);
+    }
     changed(run);
   }
 
   function publishWork(run: SwarmRun) {
     const attentionReason = run.peers.some((p) => p.activity === "needs_input")
       ? "permission"
-      : run.peers.some((p) => p.activity === "failed")
+      : run.peers.some(
+            (p) =>
+              p.activity === "failed" ||
+              Boolean(p.stalledSince) ||
+              (p.activity === "idle" && escalatedIdle.has(p.agentId)),
+          )
         ? "error"
         : undefined;
     host.setBackgroundWork({
@@ -156,10 +351,12 @@ export function createSwarmService(
       for (const p of working) {
         p.status = "stopped";
         delete p.activity;
+        delete p.stalledSince;
       }
       store.save(run);
       changed(run);
       await Promise.allSettled(working.map((p) => ren.agents.ref(p.agentId).cancel()));
+      await archivePeers(run, false);
       return run;
     });
   }
@@ -212,6 +409,7 @@ export function createSwarmService(
         ...peer,
         status: "active",
         activity: "working",
+        lastActivityAt: startedAt,
         lastReadId: 0,
         lastReadAt: startedAt,
         unreadCount: 0,
@@ -219,40 +417,87 @@ export function createSwarmService(
       })),
     };
     admit?.();
+    for (const p of run.peers) launching.add(p.agentId);
     store.create(run);
     track(run);
     const scratch = join(directory, run.id, "scratch");
     const agents = ren.workspaces.ref(workspaceId).agents;
+    const peerNames = run.peers.map((p) => p.name).join(", ");
     try {
-      for (const { peer, config } of specs) {
-        current(run.id);
-        const prompt = [
-          input.goal,
-          `You are ${peer.name}, an equal peer with ${run.peers.map((p) => p.name).join(", ")} on shared branch ${run.branch}. Inspect independently and organize on one board. Shared scratch: ${scratch}.`,
-          "Use swarm_read before editing. Share findings, check-ins every two minutes and attachment paths with swarm_post. Use swarm_wait when blocked.",
-          "Use swarm_claim on files or subtrees before editing and swarm_release when finished. Commit only via swarm_commit with explicit files. Never reset, discard others' edits or push.",
-          "Coordinate combined verification. Sign off with swarm_done and exit when your work is complete and the final gate is covered. All peers must sign off.",
-        ].join("\n\n");
-        const handle = await agents.create({
-          agentId: peer.agentId,
-          parent: originAgentId,
-          title: peer.name,
-          config,
-          prompt,
-          background: true,
-        });
-        if (run.status === "stopped") await handle.cancel();
+      current(run.id);
+      const results = await Promise.allSettled(
+        specs.map(async ({ peer, config }) => {
+          const prompt = [
+            input.goal,
+            `You are ${peer.name}, an equal peer with ${peerNames} on shared branch ${run.branch}. Inspect independently and organize on one board. Shared scratch: ${scratch} (also set in $REN_SWARM_SCRATCH).`,
+            "Use swarm_read({}) before editing. Share concise findings, check-ins every two minutes, and local attachment paths with swarm_post({ body, attachments }) (body <= 8192 chars; put long reports and artifacts in $REN_SWARM_SCRATCH instead of long chat posts). Use swarm_wait({ timeoutSec }) (1-150s, default 90) when waiting for peers.",
+            "Use swarm_claim({ paths, note }) before editing (Git worktree paths only, never $REN_SWARM_SCRATCH; 1-128 paths or a subtree; optional note <= 512 chars) and swarm_release({ paths }) when finished. Commit only via swarm_commit({ paths, message }) with explicit individual file paths (never directories; message <= 8192 chars). Never reset, discard others' edits or push.",
+            "Coordinate combined verification. Sign off with swarm_done({ summary }) (optional summary <= 4096 chars) and exit when your work is complete and the final gate is covered. All peers must sign off.",
+          ].join("\n\n");
+          const handle = await agents.create({
+            agentId: peer.agentId,
+            parent: originAgentId,
+            title: peer.name,
+            config,
+            env: { REN_SWARM_SCRATCH: scratch },
+            prompt,
+            background: true,
+          });
+          if (run.status === "stopped" || isDisposed()) {
+            await handle.cancel().catch(() => undefined);
+            await handle.archive().catch(() => undefined);
+          }
+          return handle;
+        }),
+      );
+      for (const p of run.peers) launching.delete(p.agentId);
+      const failed = results.find(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      );
+      if (failed) {
+        if (active.has(run.id) && !isDisposed()) await stop(run.id);
+        else {
+          await Promise.allSettled(
+            results
+              .filter((result) => result.status === "fulfilled")
+              .map(async ({ value: handle }) => {
+                await handle.cancel().catch(() => undefined);
+                await handle.archive().catch(() => undefined);
+              }),
+          );
+        }
+        throw failed.reason;
       }
+      if (run.status !== "active" || isDisposed()) {
+        await Promise.allSettled(
+          results
+            .filter((result) => result.status === "fulfilled")
+            .map(async ({ value: handle }) => {
+              await handle.cancel().catch(() => undefined);
+              await handle.archive().catch(() => undefined);
+            }),
+        );
+        throw new Error("Inactive swarm");
+      }
+      for (const p of run.peers) refreshActivity(p.agentId);
       return { ...run, runId: run.id, scratch };
     } catch (error) {
+      for (const p of run.peers) launching.delete(p.agentId);
       if (active.has(run.id) && !isDisposed()) await stop(run.id);
       throw error;
     }
   }
 
   for (const run of store.list(undefined, "active")) {
-    for (const peer of run.peers)
-      if (peer.status === "active") peer.activity = activity(peer.agentId);
+    for (const peer of run.peers) {
+      if (peer.status === "active") {
+        peer.activity = activity(peer.agentId);
+        peer.lastActivityAt = newerTimestamp(
+          newerTimestamp(peer.lastActivityAt, peer.lastReadAt),
+          host.peerLastActivityAt?.(peer.agentId) ?? run.startedAt,
+        );
+      }
+    }
     store.save(run);
     track(run);
   }
@@ -312,6 +557,14 @@ export function createSwarmService(
     },
     async dispose() {
       disposed = true;
+      if (staleTimer) {
+        clearInterval(staleTimer);
+        staleTimer = undefined;
+      }
+      for (const timer of idleTimers.values()) clearTimeout(timer);
+      idleTimers.clear();
+      for (const timer of archiveTimers) clearTimeout(timer);
+      archiveTimers.clear();
       unsubscribe();
       listeners.clear();
       retries.dispose();

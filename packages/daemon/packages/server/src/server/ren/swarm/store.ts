@@ -83,6 +83,22 @@ export class SwarmStore {
     return { messages, nextCursor: rows.length > limit ? (messages.at(-1)?.id ?? null) : null };
   }
 
+  hasUnreadKind(
+    runId: string,
+    cursor: number,
+    exclude: string,
+    kinds: readonly SwarmMessage["kind"][],
+  ) {
+    if (!kinds.length) return false;
+    const placeholders = kinds.map(() => "?").join(",");
+    const row = this.db
+      .prepare(
+        `SELECT 1 FROM messages WHERE run=? AND id>? AND sender!=? AND json_extract(entry,'$.kind') IN (${placeholders}) LIMIT 1`,
+      )
+      .get(runId, cursor, exclude, ...kinds);
+    return row !== undefined;
+  }
+
   delivered(id: string) {
     this.db.prepare("UPDATE runs SET wake=0 WHERE id=?").run(id);
   }

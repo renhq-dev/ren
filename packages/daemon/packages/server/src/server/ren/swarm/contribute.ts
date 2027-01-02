@@ -10,6 +10,8 @@ import {
   SwarmReleaseSchema,
   SwarmPostSchema,
   SwarmCommitInputSchema,
+  SwarmWaitInputSchema,
+  SwarmDoneInputSchema,
 } from "@ren/protocol/ren/swarm";
 import { z } from "zod";
 import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
@@ -120,9 +122,9 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
     defineRenTool({
       name: "swarm_wait",
       title: "Wait for board",
-      input: z.strictObject({ timeoutSec: z.number().int().min(1).max(600).optional() }),
+      input: SwarmWaitInputSchema,
       description:
-        "Wait up to timeoutSec (default 180) for board messages and read them, or return when stopped.",
+        "Wait up to timeoutSec (1-150, default 90) for substantive board messages (chat, user, done) and read all unread messages, or return when stopped.",
       async execute({ timeoutSec }, { agentId, signal }) {
         return {
           structuredContent: await current().board.wait(
@@ -138,7 +140,7 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
       title: "Claim paths",
       input: SwarmClaimSchema,
       description:
-        "Claim files or subtrees for 600 seconds by default. Coordinate overlapping claims with peers.",
+        "Claim Git worktree files or subtrees (never $REN_SWARM_SCRATCH) for 600 seconds by default. Optional note up to 512 chars. Coordinate overlapping claims with peers.",
       async execute(input, { agentId }) {
         return { structuredContent: current().board.claim(...current().peer(agentId), input) };
       },
@@ -165,9 +167,9 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
     defineRenTool({
       name: "swarm_done",
       title: "Sign off",
-      input: z.strictObject({ summary: z.string().trim().min(1).max(2048).optional() }),
+      input: SwarmDoneInputSchema,
       description:
-        "Sign off permanently and release all claims. The swarm finishes after every peer signs off.",
+        "Sign off permanently (optional summary up to 4096 chars) and release all claims. Read the board and retry if blocked by unread user notes. The swarm finishes after every peer signs off.",
       async execute({ summary }, { agentId }) {
         return { structuredContent: await current().done(agentId, summary) };
       },

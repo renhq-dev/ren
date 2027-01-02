@@ -1,10 +1,25 @@
 import { z } from "zod";
 
 export const SWARM_PLUGIN_ID = "ren-swarm";
+export const SWARM_WAIT_DEFAULT_TIMEOUT_SEC = 90;
+export const SWARM_WAIT_MAX_TIMEOUT_SEC = 150;
+export const SWARM_POST_BODY_MAX_CHARS = 8192;
+export const SWARM_DONE_SUMMARY_MAX_CHARS = 4096;
+
+function boundedText(max: number, label: string) {
+  return z
+    .string()
+    .trim()
+    .min(1)
+    .max(max, {
+      error: (issue) =>
+        `${label} too long: received ${typeof issue.input === "string" ? issue.input.length : "invalid"} chars, max ${max}`,
+    });
+}
 
 const Id = z.string().trim().min(1).max(256);
 const Count = z.number().int().nonnegative();
-const Body = z.string().trim().min(1).max(8192);
+const Body = boundedText(SWARM_POST_BODY_MAX_CHARS, "Body");
 const Paths = z.array(z.string().min(1).max(1024)).min(1).max(128);
 export const SwarmStartSchema = z.strictObject({
   name: Id.max(120),
@@ -27,15 +42,21 @@ export const SwarmPostSchema = z.strictObject({
 });
 export const SwarmClaimSchema = z.strictObject({
   paths: Paths,
-  note: Body.max(512).optional(),
+  note: boundedText(512, "Note").optional(),
   ttlSec: z.number().int().min(1).max(3600).optional(),
 });
 export const SwarmReleaseSchema = z.strictObject({ paths: Paths.optional() });
 export const SwarmCommitInputSchema = z.strictObject({
   paths: Paths,
-  message: Body,
+  message: boundedText(SWARM_POST_BODY_MAX_CHARS, "Message"),
   keepClaims: z.boolean().optional(),
   allowUnread: z.boolean().optional(),
+});
+export const SwarmWaitInputSchema = z.strictObject({
+  timeoutSec: z.number().int().min(1).max(SWARM_WAIT_MAX_TIMEOUT_SEC).optional(),
+});
+export const SwarmDoneInputSchema = z.strictObject({
+  summary: boundedText(SWARM_DONE_SUMMARY_MAX_CHARS, "Summary").optional(),
 });
 export const SwarmCommitSchema = z.object({
   sha: z.string(),
@@ -68,7 +89,9 @@ export const SwarmPeerSchema = z.object({
   provider: Id,
   model: Id,
   status: z.enum(["active", "signed_off", "stopped"]),
-  activity: z.enum(["needs_input", "failed", "working", "waiting"]).optional(),
+  activity: z.enum(["needs_input", "failed", "working", "waiting", "idle"]).optional(),
+  lastActivityAt: z.string().optional(),
+  stalledSince: z.string().optional(),
   summary: z.string().optional(),
   lastReadId: Count,
   lastReadAt: z.string(),

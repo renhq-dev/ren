@@ -1,19 +1,35 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RenApi } from "@ren/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createSwarmService, type SwarmHost } from "./service.js";
+import { createSwarmService, type SwarmHost, type SwarmServiceOptions } from "./service.js";
 
 const goal = { name: "changes", goal: "Work together", peers: [{ name: "one" }, { name: "two" }] };
 const send = vi.fn(async () => {});
 const cancel = vi.fn(async () => {});
-const create = vi.fn(async () => ({ cancel }));
+const archive = vi.fn(async () => ({ archivedAt: new Date().toISOString() }));
+const create = vi.fn(
+  async (_opts: { title?: string; env?: Record<string, string>; prompt?: string }) => ({
+    cancel,
+    archive,
+  }),
+);
 const ren = {
   workspaces: { ref: () => ({ agents: { create } }) },
-  agents: { ref: () => ({ send, cancel }) },
+  agents: { ref: () => ({ send, cancel, archive }) },
 } as unknown as RenApi;
+const stateListeners = new Set<(id: string) => void>();
 const host: SwarmHost = {
   profiles: () => [],
   canUseTools: () => true,
@@ -32,7 +48,13 @@ const host: SwarmHost = {
   }),
   runProvider: async () => ({ provider: "claude", enabled: true, status: "ready" }),
   peerActivity: () => "working",
-  onThreadStateChanged: () => () => undefined,
+  peerLastActivityAt: () => undefined,
+  onThreadStateChanged: (listener) => {
+    stateListeners.add(listener);
+    return () => {
+      stateListeners.delete(listener);
+    };
+  },
   onThreadDeleted: () => () => undefined,
   isThreadActive: async () => true,
   setBackgroundWork: vi.fn(),
@@ -45,11 +67,15 @@ let service: ReturnType<typeof createSwarmService>;
 let one: string;
 let two: string;
 let runId: string;
-const open = () => createSwarmService(host, ren, join(root, "swarms"), ["swarm_done"]);
+const open = (options?: SwarmServiceOptions) =>
+  createSwarmService(host, ren, join(root, "swarms"), ["swarm_done"], undefined, {
+    waitCoalesceMs: 0,
+    ...options,
+  });
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const wait = (agentId: string, signal = new AbortController().signal) =>
-  service.board.wait(...service.peer(agentId), signal);
+const wait = (agentId: string, signal = new AbortController().signal, timeoutSec?: number) =>
+  service.board.wait(...service.peer(agentId), signal, timeoutSec);
 const read = (agentId: string) => service.board.read(...service.peer(agentId));
 const commit = (agentId: string, file: string, allowUnread = false) =>
   service.commit(agentId, { paths: [file], message: "Update " + file, allowUnread });
@@ -175,6 +201,345 @@ it("releases claims on each sign-off, persists consensus and wakes the coordinat
   });
   expect(send).toHaveBeenCalledTimes(1);
   expect(cancel).not.toHaveBeenCalled();
+});
+
+it("auto-archives peer threads when a swarm finishes or stops", async () => {
+  await service.done(one, "done one");
+  expect(archive).not.toHaveBeenCalled();
+  await service.done(two, "done two");
+  await vi.waitFor(() => expect(archive).toHaveBeenCalledTimes(2));
+
+  archive.mockClear();
+  const second = await service.start("origin", goal);
+  await service.stop(second.id);
+  expect(archive).toHaveBeenCalledTimes(2);
+});
+
+it("filters bookkeeping events from swarm_wait, coalesces bursts and clamps timeoutSec", async () => {
+  vi.useFakeTimers();
+  await service.dispose();
+  service = open({ waitCoalesceMs: 250 });
+  const run = await service.start("origin", goal);
+  const p1 = run.peers.at(0)!.agentId;
+  const p2 = run.peers.at(1)!.agentId;
+
+  const waiting = wait(p1);
+  service.board.claim(...service.peer(p2), { paths: ["src/a.ts"] });
+  service.board.relinquish(...service.peer(p2), ["src/a.ts"]);
+  await writeFile(join(cwd, "src/a.ts"), "updated");
+  await commit(p2, "src/a.ts");
+
+  let settled = false;
+  void waiting.then(() => {
+    settled = true;
+  });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(settled).toBe(false);
+  expect(service.status(run.id, "origin").peers[0]).toMatchObject({
+    activity: "waiting",
+    unreadCount: 3,
+  });
+
+  await service.board.post(...service.peer(p2), { body: "first" });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(settled).toBe(false);
+  await service.board.post(...service.peer(p2), { body: "second" });
+  await vi.advanceTimersByTimeAsync(150);
+
+  await expect(waiting).resolves.toMatchObject({
+    closed: false,
+    timedOut: false,
+    unread: 0,
+    messages: [
+      { kind: "claim" },
+      { kind: "release" },
+      { kind: "commit" },
+      { kind: "chat", body: "first" },
+      { kind: "chat", body: "second" },
+    ],
+  });
+
+  service.board.claim(...service.peer(p2), { paths: ["src/a.ts"] });
+  const defaultTimeout = wait(p1);
+  let defaultTimedOut = false;
+  void defaultTimeout.then(() => {
+    defaultTimedOut = true;
+  });
+  await vi.advanceTimersByTimeAsync(89_000);
+  expect(defaultTimedOut).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await expect(defaultTimeout).resolves.toMatchObject({
+    messages: [],
+    unread: 1,
+    closed: false,
+    timedOut: true,
+  });
+
+  const clampedTimeout = wait(p1, new AbortController().signal, 600);
+  let clampedSettled = false;
+  void clampedTimeout.then(() => {
+    clampedSettled = true;
+  });
+  await vi.advanceTimersByTimeAsync(149_000);
+  expect(clampedSettled).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await expect(clampedTimeout).resolves.toMatchObject({
+    closed: false,
+    timedOut: true,
+  });
+});
+
+it("auto-nudges unsigned-off idle peers once and escalates on repeat idle", async () => {
+  vi.useFakeTimers();
+  await service.dispose();
+  const activities = new Map<string, "working" | "idle">();
+  const peerActivitySpy = vi
+    .spyOn(host, "peerActivity")
+    .mockImplementation((id) => activities.get(id) ?? "working");
+  try {
+    service = open({ idleGraceMs: 500 });
+    const run = await service.start("origin", goal);
+    const p1 = run.peers.at(0)!.agentId;
+    send.mockClear();
+    vi.mocked(host.setBackgroundWork).mockClear();
+
+    activities.set(p1, "idle");
+    for (const listener of stateListeners) listener(p1);
+    expect(service.status(run.id, "origin").peers[0]?.activity).toBe("idle");
+    expect(send).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      expect.stringContaining("swarm_done"),
+      expect.objectContaining({ messageId: `swarm:${run.id}:idle-nudge:${p1}` }),
+    );
+    expect(host.setBackgroundWork).not.toHaveBeenCalledWith(
+      expect.objectContaining({ id: run.id, attentionReason: "error" }),
+    );
+
+    activities.set(p1, "working");
+    for (const listener of stateListeners) listener(p1);
+    activities.set(p1, "idle");
+    for (const listener of stateListeners) listener(p1);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(host.setBackgroundWork).toHaveBeenCalledWith(
+      expect.objectContaining({ id: run.id, attentionReason: "error" }),
+    );
+
+    const controller = new AbortController();
+    const pendingWait = wait(p1, controller.signal);
+    expect(service.status(run.id, "origin").peers[0]?.activity).toBe("waiting");
+    expect(vi.mocked(host.setBackgroundWork).mock.calls.at(-1)?.[0]).toMatchObject({
+      id: run.id,
+      attentionReason: undefined,
+    });
+    controller.abort();
+    await expect(pendingWait).rejects.toMatchObject({ name: "AbortError" });
+  } finally {
+    peerActivitySpy.mockRestore();
+  }
+});
+
+it("detects stalled working peers with unread messages or sign-offs and clears on activity", async () => {
+  vi.useFakeTimers();
+  await service.dispose();
+  const lastActivity = new Map<string, string>();
+  const lastActivitySpy = vi
+    .spyOn(host, "peerLastActivityAt")
+    .mockImplementation((id) => lastActivity.get(id));
+  try {
+    service = open({
+      staleCheckIntervalMs: 1_000,
+      stallWithSignalMs: 5_000,
+      stallSilentMs: 10_000,
+    });
+    const run = await service.start("origin", goal);
+    const p1 = run.peers.at(0)!.agentId;
+    const p2 = run.peers.at(1)!.agentId;
+    const startTs = new Date().toISOString();
+    lastActivity.set(p1, startTs);
+    lastActivity.set(p2, startTs);
+    vi.mocked(host.setBackgroundWork).mockClear();
+
+    await service.board.post(...service.peer(p2), { body: "ping" });
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(service.status(run.id, "origin").peers[0]?.stalledSince).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(service.status(run.id, "origin").peers[0]?.stalledSince).toBeTruthy();
+    expect(vi.mocked(host.setBackgroundWork).mock.calls.at(-1)?.[0]).toMatchObject({
+      id: run.id,
+      attentionReason: "error",
+    });
+
+    lastActivity.set(p1, new Date().toISOString());
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(service.status(run.id, "origin").peers[0]?.stalledSince).toBeUndefined();
+    expect(vi.mocked(host.setBackgroundWork).mock.calls.at(-1)?.[0]).toMatchObject({
+      id: run.id,
+      attentionReason: undefined,
+    });
+
+    read(p1);
+    const waitController = new AbortController();
+    const pending = wait(p1, waitController.signal);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(service.status(run.id, "origin").peers[0]?.activity).toBe("waiting");
+    expect(service.status(run.id, "origin").peers[0]?.stalledSince).toBeUndefined();
+    waitController.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+
+    lastActivity.set(p1, new Date().toISOString());
+    await service.done(p2, "done");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(service.status(run.id, "origin").peers[0]?.stalledSince).toBeTruthy();
+    expect(vi.mocked(host.setBackgroundWork).mock.calls.at(-1)?.[0]).toMatchObject({
+      id: run.id,
+      attentionReason: "error",
+    });
+  } finally {
+    lastActivitySpy.mockRestore();
+  }
+});
+
+it("spawns peers in parallel with REN_SWARM_SCRATCH and rolls back on spawn failure or stop", async () => {
+  const started: string[] = [];
+  const resolvers: Array<() => void> = [];
+  create.mockImplementationOnce(
+    (opts: { title?: string; env?: Record<string, string>; prompt?: string }) => {
+      started.push(opts.title ?? "");
+      return new Promise((resolve) => {
+        resolvers.push(() => resolve({ cancel, archive }));
+      });
+    },
+  );
+  create.mockImplementationOnce(
+    (opts: { title?: string; env?: Record<string, string>; prompt?: string }) => {
+      started.push(opts.title ?? "");
+      return new Promise((resolve) => {
+        resolvers.push(() => resolve({ cancel, archive }));
+      });
+    },
+  );
+  create.mockClear();
+  const launching = service.start("origin", goal);
+  await vi.waitFor(() => expect(started).toEqual(["one", "two"]));
+  for (const resolve of resolvers) resolve();
+  const parallelRun = await launching;
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      env: { REN_SWARM_SCRATCH: parallelRun.scratch },
+      prompt: expect.stringContaining("$REN_SWARM_SCRATCH"),
+    }),
+  );
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      prompt: expect.stringContaining("swarm_claim({ paths, note })"),
+    }),
+  );
+
+  cancel.mockClear();
+  archive.mockClear();
+  create.mockImplementationOnce(async () => ({ cancel, archive }));
+  create.mockImplementationOnce(async () => {
+    throw new Error("spawn failed");
+  });
+  await expect(service.start("origin", goal)).rejects.toThrow("spawn failed");
+  expect(cancel).toHaveBeenCalled();
+  expect(archive).toHaveBeenCalled();
+
+  cancel.mockClear();
+  archive.mockClear();
+  const midStopResolvers: Array<() => void> = [];
+  create.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        midStopResolvers.push(() => resolve({ cancel, archive }));
+      }),
+  );
+  create.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        midStopResolvers.push(() => resolve({ cancel, archive }));
+      }),
+  );
+  const midStopStart = service.start("origin", goal);
+  await vi.waitFor(() => expect(midStopResolvers).toHaveLength(2));
+  const midRun = service
+    .list("origin")
+    .find((r) => r.status === "active" && r.id !== runId && r.id !== parallelRun.id)!;
+  await service.stop(midRun.id);
+  for (const resolve of midStopResolvers) resolve();
+  await expect(midStopStart).rejects.toThrow("Inactive swarm");
+  expect(cancel).toHaveBeenCalled();
+  expect(archive).toHaveBeenCalled();
+});
+
+it("marks wake delivered when the coordinator thread is no longer active", async () => {
+  const activeSpy = vi.spyOn(host, "isThreadActive").mockResolvedValue(false);
+  try {
+    send.mockClear();
+    await service.stop(runId);
+    await vi.waitFor(() => expect(activeSpy).toHaveBeenCalledWith("origin"));
+    expect(send).not.toHaveBeenCalled();
+
+    activeSpy.mockResolvedValue(true);
+    await service.dispose();
+    service = open();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    activeSpy.mockRestore();
+  }
+});
+
+it("unstages staged paths when git commit fails without disturbing unrelated staged files", async () => {
+  const hooksDir = join(root, "hooks");
+  await mkdir(hooksDir, { recursive: true });
+  const hook = join(hooksDir, "commit-msg");
+  await writeFile(hook, "#!/bin/sh\necho 'bad commit message' >&2\nexit 1\n");
+  await chmod(hook, 0o755);
+  git("config", "core.hooksPath", hooksDir);
+
+  await writeFile(join(cwd, "staged.ts"), "keep");
+  git("add", "staged.ts");
+  await writeFile(join(cwd, "src/a.ts"), "modified");
+  await writeFile(join(cwd, "new.ts"), "brand new");
+
+  await expect(
+    service.commit(one, { paths: ["src/a.ts", "new.ts"], message: "nope" }),
+  ).rejects.toThrow(/bad commit message|commit/);
+
+  expect(git("diff", "--cached", "--name-only")).toBe("staged.ts");
+  expect(await readFile(join(cwd, "src/a.ts"), "utf8")).toBe("modified");
+  expect(await readFile(join(cwd, "new.ts"), "utf8")).toBe("brand new");
+});
+
+it("gates swarm_done on unread user notes while allowing unread peer chat", async () => {
+  service.board.claim(...service.peer(one), { paths: ["src/a.ts"] });
+  await service.board.post(...service.peer(two), { body: "heads up" });
+  service.note(runId, "Please double-check edge case");
+
+  await expect(service.done(one, "ready")).resolves.toMatchObject({
+    ok: false,
+    blocked: true,
+    unreadMessages: [{ kind: "user", body: "Please double-check edge case" }],
+    signedOffCount: 0,
+  });
+  expect(service.isPeer(one)).toBe(true);
+  expect(service.status(runId, "origin").claims).toHaveLength(1);
+
+  read(one);
+  await service.board.post(...service.peer(two), { body: "non-blocking peer chat" });
+  await expect(service.done(one, "checked")).resolves.toMatchObject({
+    ok: true,
+    blocked: false,
+    signedOffCount: 1,
+  });
+  expect(service.isPeer(one)).toBe(false);
 });
 
 it("resolves a peer profile against the workspace provider and inherits the other peer's model", async () => {
