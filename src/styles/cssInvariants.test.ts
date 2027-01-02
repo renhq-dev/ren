@@ -2773,7 +2773,7 @@ const view = <>
       findHotPathInvalidatorOffenders([
         ...parseRules(
           "s/hot.module.css",
-          '.btn:hover > :last-child { color: red; } .btn:hover > svg { color: red; } .btn:hover > .icon { color: red; } .btn:hover > :global(.ren-icon) { color: red; } .main[data-main-glide] > * { will-change: transform; } .main[data-main-glide] > [data-track] { will-change: transform; } :root[data-window-active="false"] .bar button { color: gray; } :root[data-window-active="false"] .bar [data-chrome-button] { color: gray; } :global(:root[data-keyboard-open="true"]) .bar div { opacity: 0; } :global(:root[data-keyboard-open="true"]) .bar .pane { opacity: 0; }\n.btn:hover {\n  & > span { color: red; }\n}',
+          '.btn:hover > :last-child { color: red; } .btn:hover > svg { color: red; } .btn:hover > .icon { color: red; } .btn:hover > :global(.ren-icon) { color: red; } .main[data-main-glide] > * { will-change: transform; } .main[data-main-glide] > [data-track] { will-change: transform; } :root[data-window-active="false"] .bar button { color: gray; } :root[data-window-active="false"] .bar [data-chrome-button] { color: gray; } :global(:root[data-keyboard-open="true"]) .bar div { opacity: 0; } :global(:root[data-keyboard-open="true"]) .bar .pane { opacity: 0; }\n.btn:hover {\n  & > span { color: red; }\n}\n:root[data-window-active="false"] button {\n  &:hover { color: gray; }\n}',
         ),
         ...parseRules(
           "src/components/ui/MicroGlass.module.css",
@@ -2787,6 +2787,7 @@ const view = <>
       "s/hot.module.css:1 [data-window-active] -> bare <button>",
       "s/hot.module.css:1 [data-keyboard-open] -> bare <div>",
       "s/hot.module.css:3 :hover -> bare <span>",
+      "s/hot.module.css:6 [data-window-active] -> bare <button>",
       "src/components/ui/MicroGlass.module.css:1 [data-state] -> featureless subject",
     ]);
 
@@ -2833,7 +2834,7 @@ const view = <>
 
     const statefulRules = parseRules(
       "s/stateful.module.css",
-      ".rail[data-ready] > .tab > * { opacity: 0; }\n:global([data-self-host]) .content > :not(.header) { grid-column: 2; }\n.rail[data-ready] > .tab > :global(.ren-thread-link) { opacity: 0; }\n.rail[data-ready] > .tab > :global(*) { opacity: 0; }\n.ok[data-ready] > .label { opacity: 0; }\n[data-allowed] > :focus-visible { outline: none; }\n.rail[data-ready] {\n  & > .tab.active > * { opacity: 0; }\n}\n.rail[data-ready] > .tab.active > * {\n  @media (forced-colors: none) { opacity: 0; }\n}",
+      ".rail[data-ready] > .tab > * { opacity: 0; }\n:global([data-self-host]) .content > :not(.header) { grid-column: 2; }\n.rail[data-ready] > .tab > :global(.ren-thread-link) { opacity: 0; }\n.rail[data-ready] > .tab > :global(*) { opacity: 0; }\n.ok[data-ready] > .label { opacity: 0; }\n[data-allowed] > :focus-visible { outline: none; }\n.rail[data-ready] {\n  & > .tab.active > * { opacity: 0; }\n}\n.rail[data-ready] > .tab.active > * {\n  @media (forced-colors: none) { opacity: 0; }\n}\n.canvas:not([data-centered]) .below > :last-child { margin-bottom: 20px; }\n.canvas:not([data-centered]) .below > * {\n  &:last-child { margin-bottom: 20px; }\n}",
     );
     expect(
       findStatefulWholeSubtreeSubjectOffenders(
@@ -2847,6 +2848,8 @@ const view = <>
         "s/stateful.module.css:4 stateful ancestor -> featureless subject: .rail[data-ready] > .tab > :global(*)",
         "s/stateful.module.css:8 stateful ancestor -> featureless subject: .rail[data-ready] > .tab.active > *",
         "s/stateful.module.css:11 stateful ancestor -> featureless subject: .rail[data-ready] > .tab.active > *",
+        "s/stateful.module.css:13 stateful ancestor -> featureless subject: .canvas:not([data-centered]) .below > :last-child",
+        "s/stateful.module.css:15 stateful ancestor -> featureless subject: .canvas:not([data-centered]) .below > *:last-child",
       ],
       stale: ["s/stale.css .old"],
     });

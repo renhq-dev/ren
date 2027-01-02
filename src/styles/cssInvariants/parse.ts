@@ -268,12 +268,33 @@ export function hasStatefulFeature(parts: readonly SelectorPartNode[]): boolean 
   return false;
 }
 
-function hasNestingPart(selectorNode: SelectorNode): boolean {
-  let matched = false;
+function countNestingParts(selectorNode: SelectorNode): number {
+  let count = 0;
   walkSelector(selectorNode, (part) => {
-    if (!matched && part.type === "nesting") matched = true;
+    if (part.type === "nesting") count++;
   });
-  return matched;
+  return count;
+}
+
+function splitParentLastCompound(parent: SelectorNode): { prefix: string; subject: string } {
+  let lastCombinator = -1;
+  for (let i = 0; i < parent.nodes.length; i++) {
+    if (parent.nodes[i]?.type === "combinator") lastCombinator = i;
+  }
+  if (lastCombinator === -1) {
+    return { prefix: "", subject: normalizeSpace(parent.toString()) };
+  }
+  const prefix = parent.nodes
+    .slice(0, lastCombinator + 1)
+    .map((part) => part.toString())
+    .join("");
+  const subject = normalizeSpace(
+    parent.nodes
+      .slice(lastCombinator + 1)
+      .map((part) => part.toString())
+      .join(""),
+  );
+  return { prefix, subject };
 }
 
 function serializeWithNesting(node: SelectorNode, parentReplacement: string): string {
@@ -304,6 +325,56 @@ function formatNestingParent(parentSelectors: readonly SelectorNode[]): string {
   return `:is(${joined})`;
 }
 
+function expandNestedChild(
+  parents: readonly SelectorNode[],
+  child: SelectorNode,
+): readonly SelectorNode[] {
+  const nestingCount = countNestingParts(child);
+  if (nestingCount === 0) {
+    const childText = normalizeSpace(child.toString());
+    return parents.flatMap((parent) =>
+      parseSelectors(`${normalizeSpace(parent.toString())} ${childText}`),
+    );
+  }
+  const firstNonComment = child.nodes.findIndex((part) => part.type !== "comment");
+  if (
+    nestingCount === 1 &&
+    firstNonComment >= 0 &&
+    child.nodes[firstNonComment]?.type === "nesting"
+  ) {
+    const tail = child.nodes
+      .slice(firstNonComment + 1)
+      .map((part) => part.toString())
+      .join("");
+    return parents.flatMap((parent) =>
+      parseSelectors(normalizeSpace(`${normalizeSpace(parent.toString())}${tail}`)),
+    );
+  }
+  const firstCombinator = child.nodes.findIndex((part) => part.type === "combinator");
+  const firstCompoundNesting =
+    nestingCount === 1
+      ? child.nodes.findIndex(
+          (part, idx) =>
+            part.type === "nesting" && (firstCombinator === -1 || idx < firstCombinator),
+        )
+      : -1;
+  if (firstCompoundNesting >= 0) {
+    const before = child.nodes
+      .slice(0, firstCompoundNesting)
+      .map((part) => part.toString())
+      .join("");
+    const after = child.nodes
+      .slice(firstCompoundNesting + 1)
+      .map((part) => part.toString())
+      .join("");
+    return parents.flatMap((parent) => {
+      const { prefix, subject } = splitParentLastCompound(parent);
+      return parseSelectors(normalizeSpace(`${prefix}${before}:is(${subject})${after}`));
+    });
+  }
+  return parseSelectors(serializeWithNesting(child, formatNestingParent(parents)));
+}
+
 export function resolveRuleSelectors(rule: Rule): readonly SelectorNode[] {
   if (rule.context.some((entry) => entry.startsWith("@keyframes"))) return [];
   const chain = rule.context.filter((entry) => !entry.startsWith("@"));
@@ -314,13 +385,9 @@ export function resolveRuleSelectors(rule: Rule): readonly SelectorNode[] {
   let current = parseSelectors(first);
   for (const nextRaw of rest) {
     if (current.length === 0) return [];
-    const parentReplacement = formatNestingParent(current);
     const expanded: SelectorNode[] = [];
     for (const child of parseSelectors(nextRaw)) {
-      const resolved = hasNestingPart(child)
-        ? serializeWithNesting(child, parentReplacement)
-        : `${parentReplacement} ${normalizeSpace(child.toString())}`;
-      expanded.push(...parseSelectors(resolved));
+      expanded.push(...expandNestedChild(current, child));
     }
     current = expanded;
   }

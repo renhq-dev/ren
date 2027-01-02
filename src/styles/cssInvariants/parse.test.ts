@@ -163,7 +163,7 @@ describe("cssInvariants PostCSS and AST parsers", () => {
     expect(hasStatefulFeature(first(".a.b .c"))).toBe(false);
   });
 
-  it("resolves native CSS nesting across explicit &, implicit descendants, and nested @media blocks", () => {
+  it("resolves native CSS nesting across explicit &, subject refinement, implicit descendants, and nested @media blocks", () => {
     const rules = parseRules(
       "synthetic/nesting.module.css",
       `
@@ -181,6 +181,13 @@ describe("cssInvariants PostCSS and AST parsers", () => {
         .a, .b {
           & + * { margin-top: 8px; }
         }
+        .canvas:not([data-centered]) .below > * {
+          &:last-child { margin-bottom: 20px; }
+          :last-child& { margin-bottom: 20px; }
+        }
+        :root[data-window-active="false"] button {
+          &:hover { color: gray; }
+        }
         @keyframes fade {
           to { opacity: 1; }
         }
@@ -192,8 +199,11 @@ describe("cssInvariants PostCSS and AST parsers", () => {
       [3, [".fileBar:has(:focus-visible) > *"]],
       [7, [".rail[data-ready] .tab.active > *"]],
       [11, [".item:nth-child(2n of .visible)"]],
-      [14, [":is(.a, .b) + *"]],
-      [17, []],
+      [14, [".a + *", ".b + *"]],
+      [17, [".canvas:not([data-centered]) .below > *:last-child"]],
+      [18, [".canvas:not([data-centered]) .below > :last-child:is(*)"]],
+      [21, [':root[data-window-active="false"] button:hover']],
+      [24, []],
     ]);
   });
 });
