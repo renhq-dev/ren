@@ -40,7 +40,7 @@ import { ErrorBanner } from "../ui/Notice";
 import { MessagePane, PaneAction } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import type { AdminSettingsProps, ProjectDefaults } from "./SettingsDialog";
-import { HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
+import { HeaderAddButton, HostBanner, OfflinePane, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { glideSettingsRowsRef } from "./settingsGlide";
 import styles from "./ProjectsSettings.module.css";
@@ -119,6 +119,8 @@ function ProjectEditor(props: ProjectEditorProps) {
             <input
               ref={ctrl.setNameInputEl}
               id={`project-name-${props.row.projectId}`}
+              name="project-name"
+              type="text"
               class={formControls.input}
               value={ctrl.name()}
               placeholder={props.row.name}
@@ -152,6 +154,8 @@ function ProjectEditor(props: ProjectEditorProps) {
               <input
                 ref={ctrl.setBaseInputEl}
                 id={`project-base-${props.row.projectId}`}
+                name="project-base-branch"
+                type="text"
                 class={`${formControls.input} ${parts.mono}`}
                 value={ctrl.baseBranch()}
                 placeholder={t("settings.projects.editor.repoDefault")}
@@ -236,6 +240,9 @@ function ProjectEditor(props: ProjectEditorProps) {
                 options={ctrl.defaultMenu()}
                 disabled={!connected() || ctrl.pending() !== null}
                 menuLabel={t("settings.projects.editor.selectDefaultProfile")}
+                aria-describedby={
+                  ctrl.defaultSummary() ? `default-profile-hint-${props.row.projectId}` : undefined
+                }
                 icon={(option) =>
                   option.profile ? (
                     <ModelIcon
@@ -255,7 +262,11 @@ function ProjectEditor(props: ProjectEditorProps) {
                 }
               />
               <Show when={ctrl.defaultSummary()}>
-                {(summary) => <p class={formControls.hint}>{summary()}</p>}
+                {(summary) => (
+                  <p id={`default-profile-hint-${props.row.projectId}`} class={formControls.hint}>
+                    {summary()}
+                  </p>
+                )}
               </Show>
             </Show>
           </div>
@@ -285,6 +296,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                       return fade.stop;
                     })}
                     id={`setup-${props.row.projectId}`}
+                    name="project-worktree-setup"
                     class={`${formControls.textarea} ${parts.mono}`}
                     rows={2}
                     value={ctrl.setup()}
@@ -539,7 +551,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                                 data-tooltip={summary() ? undefined : row().name}
                                 data-tooltip-overflow="true"
                               >
-                                {row().name}
+                                <bdi>{row().name}</bdi>
                               </span>
                               <Show when={row().projectId === pinnedProject()}>
                                 <Star
@@ -585,7 +597,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                             <span class={list.title}>
                               {t("settings.projects.mainCheckoutUpdate.title")}
                             </span>
-                            <span class={list.subtitle}>
+                            <span id="settings-main-checkout-update-desc" class={list.subtitle}>
                               {t("settings.projects.mainCheckoutUpdate.subtitle")}
                             </span>
                           </div>
@@ -594,6 +606,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                               ctrl.system()?.pendingMainCheckoutAutoUpdate() ?? autoUpdate().enabled
                             }
                             aria-label={t("settings.projects.mainCheckoutUpdate.title")}
+                            aria-describedby="settings-main-checkout-update-desc"
                             disabled={
                               ctrl.system()?.pendingMainCheckoutAutoUpdate() !== null ||
                               !props.connected
@@ -616,7 +629,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
 
 export default function ProjectsSettings(props: ProjectsSettingsProps) {
   return (
-    <Show when={props.client} fallback={<MessagePane title={t("errors.common.notConnected")} />}>
+    <Show when={props.client} fallback={<OfflinePane />}>
       {(client) => {
         const host = merge(() => client().projects);
         return <ProjectsView {...props} host={host} />;

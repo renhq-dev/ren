@@ -579,7 +579,7 @@ export function TimelineNotice(
               </span>
               <Show when={props.code}>
                 {(code) => (
-                  <span class={styles.noticeCode} data-search-text="">
+                  <span class={styles.noticeCode} translate="no" data-search-text="">
                     {code()}
                   </span>
                 )}

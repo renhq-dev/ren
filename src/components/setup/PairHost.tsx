@@ -85,6 +85,7 @@ export function PairHostView(props: PairHostViewProps) {
             return () => props.inputRef?.(undefined);
           })}
           id={inputId}
+          name="host-address"
           class={forms.input}
           type="url"
           inputmode="url"

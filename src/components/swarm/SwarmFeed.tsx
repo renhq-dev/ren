@@ -192,6 +192,8 @@ export function SwarmFeed(props: FeedProps) {
       }}
       class={styles.feed}
       data-terminal={!board.active() || undefined}
+      role="region"
+      aria-label={t("timeline.swarm.board")}
       tabindex={0}
       onScroll={() => {
         if (feed) following = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;

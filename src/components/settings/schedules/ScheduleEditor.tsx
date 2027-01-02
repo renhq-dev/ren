@@ -345,6 +345,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                   nameEl = el;
                 }}
                 id="schedule-name"
+                name="schedule-name"
                 class={form.input}
                 type="text"
                 autocomplete="off"
@@ -384,6 +385,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
               <textarea
                 ref={promptFade.ref}
                 id={FIELD_IDS.prompt}
+                name="schedule-prompt"
                 class={form.textarea}
                 rows={3}
                 placeholder={t("settings.schedules.editor.promptPlaceholder")}
@@ -432,6 +434,7 @@ export function ScheduleEditor(props: ScheduleEditorProps) {
                   expressionEl = el;
                 }}
                 id={FIELD_IDS.expression}
+                name="schedule-expression"
                 class={`${form.input} ${parts.mono}`}
                 type="text"
                 inputmode="text"

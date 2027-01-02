@@ -26,7 +26,7 @@ export function MentionPopover(props: MentionPopoverProps) {
           <span class={styles.rowMain}>
             <span class={styles.rowLeft}>
               <span class={styles.title} data-tooltip={item().title} data-tooltip-overflow="true">
-                {item().title}
+                <bdi>{item().title}</bdi>
               </span>
               <Show when={item().id === props.currentThreadId}>
                 <Pill size="xs" tone="neutral">

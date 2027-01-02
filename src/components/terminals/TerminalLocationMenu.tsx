@@ -88,7 +88,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
           <LocationKindIcon kind={location().kind} class={rows.rowIcon} />
         </span>
         <span class={rows.rowLabel} data-tooltip={location().label} data-tooltip-overflow="true">
-          {location().label}
+          <bdi>{location().label}</bdi>
         </span>
         <Show when={location().detail}>
           {(detail) => (

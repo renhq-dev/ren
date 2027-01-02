@@ -82,11 +82,14 @@ export function ProfileEditor(props: ProfileEditorProps) {
     });
   });
 
+  const optionDescId = (key: string) => `profile-opt-desc-${key}`;
   const optionMeta = (option: ProfileOption) => (
     <span class={list.body}>
       <span class={list.title}>{option.label}</span>
       <Show when={option.description}>
-        <span class={list.subtitle}>{option.description}</span>
+        <span id={optionDescId(option.key)} class={list.subtitle}>
+          {option.description}
+        </span>
       </Show>
     </span>
   );
@@ -122,6 +125,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 nameInputEl = el;
               }}
               id="profile-name"
+              name="profile-name"
               type="text"
               class={form.input}
               enterkeyhint="done"
@@ -163,6 +167,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
               <textarea
                 ref={notesFade.ref}
                 id="profile-notes"
+                name="profile-notes"
                 class={form.textarea}
                 disabled={locked()}
                 rows={2}
@@ -189,6 +194,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
               <textarea
                 ref={promptFade.ref}
                 id="profile-prompt"
+                name="profile-instructions"
                 class={form.textarea}
                 disabled={locked()}
                 rows={3}
@@ -247,6 +253,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                               id={`profile-opt-${c().key}`}
                               class={styles.optionSelect}
                               aria-label={c().label}
+                              aria-describedby={c().description ? optionDescId(c().key) : undefined}
                               disabled={optionsLocked()}
                               value={picked()}
                               options={[
@@ -263,6 +270,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                           <Switch
                             checked={Boolean(value())}
                             aria-label={c().label}
+                            aria-describedby={c().description ? optionDescId(c().key) : undefined}
                             disabled={optionsLocked()}
                             onChange={(next) => editOption(c().key, next)}
                           />

@@ -115,7 +115,7 @@ function Board(props: Props & { run: SwarmRun }) {
       <div class={mobile() ? styles.phoneHeader : split.headers} data-host-id={hostId ?? ""}>
         <Show when={!mobile()}>
           <div class={split.railHeader}>
-            <div class={[split.railTitle, styles.title]}>
+            <h2 class={[split.railTitle, styles.title]}>
               <Network size={16} aria-hidden="true" />
               <span
                 class={styles.clip}
@@ -123,9 +123,9 @@ function Board(props: Props & { run: SwarmRun }) {
                 data-tooltip={run().name}
                 data-tooltip-overflow="true"
               >
-                {run().name}
+                <bdi>{run().name}</bdi>
               </span>
-            </div>
+            </h2>
             <Show when={board.active()} fallback={outcomePill()}>
               <span class={styles.meta}>{elapsed()}</span>
             </Show>
@@ -240,6 +240,9 @@ function Board(props: Props & { run: SwarmRun }) {
             >
               <div class={[form.inputFrame, styles.field]}>
                 <input
+                  type="text"
+                  name="swarm-note"
+                  enterkeyhint="send"
                   class={form.framedInput}
                   value={board.draft()}
                   maxlength={8192}

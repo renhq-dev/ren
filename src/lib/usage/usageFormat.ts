@@ -439,7 +439,7 @@ export function formatUsageBalance(
     }
     return translator.t("usage.balance.used", { amount: formatUnit(balance.used) });
   }
-  return "–";
+  return "—";
 }
 
 export function formatUsageProblem(problem: UsageProblem, translator: Translator = i18n()): string {

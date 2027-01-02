@@ -460,7 +460,14 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                     icon={<Gauge size={18} strokeWidth={1.85} aria-hidden="true" />}
                     title={t("sidebar.usage.emptyTitle")}
                     detail={t("sidebar.usage.emptyDetail")}
-                  />
+                  >
+                    <PaneAction
+                      disabled={props.refreshingAll}
+                      onClick={() => void props.onRefreshAll()}
+                    >
+                      {t("sidebar.usage.refresh")}
+                    </PaneAction>
+                  </MessagePane>
                 </Show>
               }
             >

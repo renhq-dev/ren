@@ -224,11 +224,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                   <div class={list.row} data-surface-row="">
                     <div class={list.body}>
                       <span class={list.title}>{t("settings.general.surface.title")}</span>
-                      <span class={list.subtitle}>{t("settings.general.surface.subtitle")}</span>
+                      <span id="settings-surface-desc" class={list.subtitle}>
+                        {t("settings.general.surface.subtitle")}
+                      </span>
                     </div>
                     <Tabs
                       variant="rail"
                       aria-label={t("settings.general.surface.title")}
+                      aria-describedby="settings-surface-desc"
                       items={SURFACE_ITEMS}
                       value={currentSurface()}
                       onChange={setSurface}
@@ -241,7 +244,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                   >
                     <div class={list.body}>
                       <span class={list.title}>{t("settings.language.title")}</span>
-                      <span class={list.subtitle}>
+                      <span id="settings-language-desc" class={list.subtitle}>
                         {shell ? nativeLanguageGuidance() : t("settings.general.language.subtitle")}
                       </span>
                     </div>
@@ -251,6 +254,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                         <Select
                           class={parts.rowSelect}
                           aria-label={t("settings.language.title")}
+                          aria-describedby="settings-language-desc"
                           value={pendingLocalePreference() ?? localePreference()}
                           options={languageOptions()}
                           onChange={(value) => void handleLanguageChange(value)}
@@ -267,13 +271,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                       <div class={list.row}>
                         <div class={list.body}>
                           <span class={list.title}>{t("settings.general.visuals.title")}</span>
-                          <span class={list.subtitle}>
+                          <span id="settings-visuals-desc" class={list.subtitle}>
                             {t("settings.general.visuals.subtitle")}
                           </span>
                         </div>
                         <Toggle
                           checked={store()?.pendingVisuals() ?? visuals().enabled}
                           aria-label={t("settings.general.visuals.title")}
+                          aria-describedby="settings-visuals-desc"
                           disabled={store()?.pendingVisuals() !== null || !props.connected}
                           onChange={() => void store()?.toggleVisuals()}
                         />
@@ -319,13 +324,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                                   !props.connected
                                 }
                                 aria-label={t("settings.threadTitles.title")}
+                                aria-describedby="settings-titles-desc"
                                 onChange={() => void store()?.toggleTitles()}
                               />
                             }
                           >
                             <span class={list.body}>
                               <span class={list.title}>{t("settings.threadTitles.title")}</span>
-                              <span class={list.subtitle}>
+                              <span id="settings-titles-desc" class={list.subtitle}>
                                 <Show
                                   when={titlesLackModel()}
                                   fallback={summarizeThreadTitles(titles(), props.harnessCatalog)}
@@ -358,6 +364,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                                   !props.connected
                                 }
                                 aria-label={t("settings.promptPredictions.title")}
+                                aria-describedby="settings-predictions-desc"
                                 onChange={() => void store()?.togglePredictions()}
                               />
                             }
@@ -366,7 +373,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                               <span class={list.title}>
                                 {t("settings.promptPredictions.title")}
                               </span>
-                              <span class={list.subtitle}>
+                              <span id="settings-predictions-desc" class={list.subtitle}>
                                 <Show
                                   when={predictionsLackModel()}
                                   fallback={summarizePromptPredictions(

@@ -360,7 +360,7 @@ export function selectSidebarUsageSources(
     });
     for (const balance of balances) {
       values.push({
-        valueText: formatUsageBalanceShort(balance) ?? "–",
+        valueText: formatUsageBalanceShort(balance) ?? "—",
         detailLabel: t("usage.sidebar.balanceDetail", {
           source: accountSourceLabel,
           label: balance.label,

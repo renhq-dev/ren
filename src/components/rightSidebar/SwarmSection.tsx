@@ -144,7 +144,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                   class={card.summaryTitle}
                   translate="no"
                 >
-                  {run().name}
+                  <bdi>{run().name}</bdi>
                 </span>
                 <span class={card.age}>{elapsed()}</span>
                 <Show when={active()}>
@@ -226,7 +226,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
           >
             <Network size={15} aria-hidden="true" />
             <span class={styles.name} translate="no">
-              {run().name}
+              <bdi>{run().name}</bdi>
             </span>
             <span>
               {current().unreadCount

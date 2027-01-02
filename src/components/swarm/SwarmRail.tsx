@@ -100,7 +100,7 @@ export function SwarmRail(props: {
               </Show>
               <span class={styles.identity} translate="no">
                 <span class={styles.clip} data-tooltip={peer().name} data-tooltip-overflow="true">
-                  {peer().name}
+                  <bdi>{peer().name}</bdi>
                 </span>
                 <span
                   class={[styles.meta, styles.clip]}

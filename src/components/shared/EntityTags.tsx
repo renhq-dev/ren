@@ -79,7 +79,7 @@ export function HostTag(props: HostTagProps) {
             <Server size={10} strokeWidth={2} aria-hidden="true" />
           </IconBadge>
           <span class={hostTagStyles.text} translate="no">
-            {text()}
+            <bdi>{text()}</bdi>
           </span>
         </Pill>
       )}
@@ -145,7 +145,9 @@ export function AccountTag(props: AccountTagProps) {
           data-tooltip={props.tooltip === false ? undefined : props.tooltip || text()}
           data-tooltip-overflow={hasDetails() || props.tooltip === false ? undefined : "true"}
         >
-          <span class={accountTagStyles.text}>{text()}</span>
+          <span class={accountTagStyles.text} translate="no">
+            <bdi>{text()}</bdi>
+          </span>
         </Pill>
       )}
     </Show>
@@ -177,7 +179,9 @@ export function ThreadLink(props: ThreadLinkProps) {
       data-thread-key=""
       data-thread-id={props.threadId}
     >
-      <span class={threadLinkStyles.label}>{formatThreadLinkLabel(props.label)}</span>
+      <span class={threadLinkStyles.label}>
+        <bdi>{formatThreadLinkLabel(props.label)}</bdi>
+      </span>
     </BaseButton>
   );
 }

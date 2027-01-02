@@ -335,7 +335,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
             data-tooltip={selected()?.label ?? props.placeholder}
             data-tooltip-overflow="true"
           >
-            {selected()?.label ?? props.placeholder ?? ""}
+            <bdi>{selected()?.label ?? props.placeholder ?? ""}</bdi>
           </span>
           {(() => {
             const option = selected();
@@ -477,7 +477,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                                       class={styles.optionLabel}
                                       translate={props.noTranslate ? "no" : undefined}
                                     >
-                                      {item().option.label}
+                                      <bdi>{item().option.label}</bdi>
                                     </span>
                                     <Show when={props.description?.(item().option)}>
                                       {(description) => (

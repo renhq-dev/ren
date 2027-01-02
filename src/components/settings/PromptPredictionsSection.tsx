@@ -11,10 +11,10 @@ import { formatModelPickString, type PromptPredictions } from "../../lib/setting
 import { useTrailStep } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import list from "../ui/SettingsList.module.css";
-import { LoadingPane, MessagePane } from "../ui/EmptyPane";
+import { LoadingPane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { ModelField } from "./ModelField";
-import { SettingsScroll } from "./SettingsParts";
+import { OfflinePane, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import {
   AutoHint,
@@ -51,7 +51,7 @@ function PredictionsForm(props: PredictionsFormProps) {
           <div class={list.row}>
             <div class={list.body}>
               <span class={list.title}>{t("settings.promptPredictions.toggleTitle")}</span>
-              <span class={list.subtitle}>
+              <span id="prompt-predictions-toggle-desc" class={list.subtitle}>
                 <Show
                   when={noFastModel()}
                   fallback={t("settings.promptPredictions.toggleSubtitle")}
@@ -63,6 +63,7 @@ function PredictionsForm(props: PredictionsFormProps) {
             <Toggle
               checked={enabled() && !noFastModel()}
               aria-label={t("settings.promptPredictions.title")}
+              aria-describedby="prompt-predictions-toggle-desc"
               disabled={
                 noFastModel() || props.store.pendingPredictions() !== null || !props.connected
               }
@@ -131,10 +132,7 @@ export function PromptPredictionsSection(props: AutoModelSectionProps) {
       <Show
         when={props.store.predictions()}
         fallback={
-          <Show
-            when={props.connected}
-            fallback={<MessagePane title={t("errors.common.notConnected")} />}
-          >
+          <Show when={props.connected} fallback={<OfflinePane />}>
             <LoadingPane label={t("settings.promptPredictions.loading")} />
           </Show>
         }

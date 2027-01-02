@@ -1,4 +1,6 @@
 import { createMemo, onSettled, Show, untrack } from "solid-js";
+import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
+import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
 import type { Thread } from "../../lib/daemon/domain";
 import { resolveContextUsage } from "../../lib/threads/activeWork";
 import { t } from "../../lib/i18n/runtime";
@@ -86,6 +88,22 @@ export function ContextMeter(props: ContextMeterProps) {
               <div class={styles.header}>
                 <span>{t("composer.context.window")}</span>
                 <span class={styles.value}>
+                  <Show when={info().tone === "warn"}>
+                    <TriangleExclamationPoint
+                      size={12}
+                      strokeWidth={2}
+                      class={styles.valueIcon ?? ""}
+                      aria-hidden="true"
+                    />
+                  </Show>
+                  <Show when={info().tone === "danger"}>
+                    <CircleExclamationPoint
+                      size={12}
+                      strokeWidth={2}
+                      class={styles.valueIcon ?? ""}
+                      aria-hidden="true"
+                    />
+                  </Show>
                   {t("composer.context.percent", { percent: info().percent })}
                 </span>
               </div>

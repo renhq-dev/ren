@@ -55,7 +55,7 @@ import type {
   HarnessesEntryPage,
   SignInAccountRequest,
 } from "./SettingsDialog";
-import { AddRow, SettingsAsyncView, SettingsScroll } from "./SettingsParts";
+import { AddRow, OfflinePane, SettingsAsyncView, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { glideSettingsRowsRef, glideSplitRowsRef } from "./settingsGlide";
 import styles from "./HarnessesSettings.module.css";
@@ -97,6 +97,8 @@ function HarnessRow(props: HarnessRowProps) {
     ),
   );
 
+  const descId = () => `harness-row-desc-${harnessId()}`;
+
   return (
     <SplitRow
       off={!canToggleHarness(props.harness)}
@@ -108,6 +110,7 @@ function HarnessRow(props: HarnessRowProps) {
             class={split.control}
             checked={switching() ?? props.harness.enabled}
             aria-label={t("settings.harnesses.enabledAria", { harness: props.harness.label })}
+            aria-describedby={meta().text ? descId() : undefined}
             data-harness-switch={harnessId()}
             disabled={switching() !== undefined || updating() || !props.connected}
             onChange={(on) => props.onToggle(on)}
@@ -117,10 +120,13 @@ function HarnessRow(props: HarnessRowProps) {
     >
       {harnessIcon(props.harness)}
       <span class={list.body}>
-        <span class={list.title}>{props.harness.label}</span>
+        <span class={list.title} translate="no">
+          {props.harness.label}
+        </span>
         <Show when={meta().text}>
           {(text) => (
             <span
+              id={descId()}
               class={`${list.subtitle} ${styles.meta} ${meta().tone === "muted" ? "" : styles[meta().tone]}`}
             >
               <Show when={meta().tone === "notable"}>
@@ -706,7 +712,7 @@ function HarnessesView(props: HarnessesViewProps) {
 
 export default function HarnessesSettings(props: HarnessesSettingsProps) {
   return (
-    <Show when={props.client} fallback={<MessagePane title={t("errors.common.notConnected")} />}>
+    <Show when={props.client} fallback={<OfflinePane />}>
       {(client) => (
         <HarnessesView
           {...props}

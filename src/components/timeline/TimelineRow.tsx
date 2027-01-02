@@ -242,7 +242,7 @@ function UserMessageRow(props: MessageRowProps<UserItem>) {
                     </Match>
                     <Match when={ofKind(seg(), "slash")}>
                       {(slash) => (
-                        <span class={styles.slashToken}>
+                        <span class={styles.slashToken} translate="no">
                           <Show when={slash().text.startsWith("/")} fallback={slash().text}>
                             <span class={styles.slashPrefix}>/</span>
                             {slash().text.slice(1)}

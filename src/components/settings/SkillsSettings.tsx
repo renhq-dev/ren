@@ -35,7 +35,7 @@ import { glideSplitRowsRef } from "./settingsGlide";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
 import type { AdminSettingsProps } from "./SettingsDialog";
-import { FactList, FactRow, SettingsAsyncView, SettingsScroll } from "./SettingsParts";
+import { FactList, FactRow, OfflinePane, SettingsAsyncView, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import styles from "./SkillsSettings.module.css";
 
@@ -211,7 +211,12 @@ function SkillRow(props: {
       control={props.children}
     >
       <span class={list.body}>
-        <span class={list.title} data-tooltip={props.skill.name} data-tooltip-overflow="true">
+        <span
+          class={list.title}
+          translate="no"
+          data-tooltip={props.skill.name}
+          data-tooltip-overflow="true"
+        >
           {props.skill.name}
         </span>
         <Show
@@ -299,7 +304,9 @@ function SkillDetail(props: {
           <Show when={body()}>
             {(text) => (
               <>
-                <SectionHeader as="h3">SKILL.md</SectionHeader>
+                <SectionHeader as="h3" translate="no">
+                  SKILL.md
+                </SectionHeader>
                 <div class={styles.document} data-host-id={props.hostId ?? ""}>
                   <Markdown
                     text={text()}
@@ -538,7 +545,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
 
 export default function SkillsSettings(props: SkillsSettingsProps) {
   return (
-    <Show when={props.client} fallback={<MessagePane title={t("errors.common.notConnected")} />}>
+    <Show when={props.client} fallback={<OfflinePane />}>
       {(client) => <SkillsView {...props} client={client()} />}
     </Show>
   );

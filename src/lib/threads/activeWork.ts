@@ -165,10 +165,12 @@ export function formatBgWorkAge(startedAt: string, nowMs: number): string {
   const started = Date.parse(startedAt);
   if (!Number.isFinite(started)) return "";
   const sec = Math.max(0, Math.floor((nowMs - started) / 1000));
-  if (sec < 60) return `${sec}s`;
-  if (sec < 3600) return `${Math.floor(sec / 60)}m`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h`;
-  return `${Math.floor(sec / 86400)}d`;
+  const fmt = (value: number, unit: "second" | "minute" | "hour" | "day") =>
+    i18n().format.number(value, { style: "unit", unit, unitDisplay: "narrow" });
+  if (sec < 60) return fmt(sec, "second");
+  if (sec < 3600) return fmt(Math.floor(sec / 60), "minute");
+  if (sec < 86400) return fmt(Math.floor(sec / 3600), "hour");
+  return fmt(Math.floor(sec / 86400), "day");
 }
 
 function collapseSpace(text: string): string {

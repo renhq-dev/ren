@@ -1,5 +1,5 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
-import { createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
 import { Keyed } from "../../lib/keyed";
@@ -28,13 +28,13 @@ import { Disclosure } from "../ui/Disclosure";
 import form from "../ui/FormControls.module.css";
 import { SectionHeader } from "../ui/SectionHeader";
 import list from "../ui/SettingsList.module.css";
-import { DelayedSpinner, InlineEmpty, InlineLoading, MessagePane } from "../ui/EmptyPane";
+import { DelayedSpinner, InlineEmpty, InlineLoading } from "../ui/EmptyPane";
 import { ErrorBanner } from "../ui/Notice";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ArmedButton } from "../ui/ArmedButton";
 import styles from "./DictationSettings.module.css";
 import type { AdminSettingsProps } from "./SettingsDialog";
-import { HostBanner, SettingsScroll } from "./SettingsParts";
+import { HostBanner, OfflinePane, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import {
   createSpeechModelsController,
@@ -144,46 +144,54 @@ function DaemonDictation(props: {
     </div>
   );
 
+  const hasContent = createMemo(
+    () => models().length > 0 || (empty() && !store.loadError(["config", "models"])),
+  );
+
   return (
-    <div class={styles.models}>
-      <Show when={empty() && !store.loadError(["config", "models"])}>
-        <Switch>
-          <Match when={store.loaded()}>
-            <InlineEmpty class={parts.pending}>
-              {t("settings.dictation.notSetUpOnPrimaryHost")}
-            </InlineEmpty>
-          </Match>
-          <Match when={props.connected}>
-            <InlineLoading class={parts.pendingLoading} label={t("settings.dictation.loading")} />
-          </Match>
-          <Match when={true}>
-            <InlineEmpty class={parts.pending}>{t("settings.dictation.loadsOffline")}</InlineEmpty>
-          </Match>
-        </Switch>
-      </Show>
-      <Show when={models().length > 0}>
-        <section class={styles.group} aria-label={t("settings.dictation.speechToText")}>
-          <SectionHeader as="h3" class={styles.modelsHeader}>
-            {t("settings.dictation.speechToText")}
-          </SectionHeader>
-          {rows(() => split().shown)}
-          <Show when={shouldCollapseList(split().other.length)}>
-            <CollapseToggle
-              controlsId={othersId}
-              open={othersOpen()}
-              bleed
-              class={styles.modelsToggle}
-              onToggle={() => setOthersOpen((open) => !open)}
-            >
-              {t("settings.dictation.otherLocalModels", { count: split().other.length })}
-            </CollapseToggle>
-            <Disclosure id={othersId} open={othersOpen()}>
-              {rows(() => split().other)}
-            </Disclosure>
-          </Show>
-        </section>
-      </Show>
-    </div>
+    <Show when={hasContent()}>
+      <div class={styles.models}>
+        <Show when={empty() && !store.loadError(["config", "models"])}>
+          <Switch>
+            <Match when={store.loaded()}>
+              <InlineEmpty class={parts.pending}>
+                {t("settings.dictation.notSetUpOnPrimaryHost")}
+              </InlineEmpty>
+            </Match>
+            <Match when={props.connected}>
+              <InlineLoading class={parts.pendingLoading} label={t("settings.dictation.loading")} />
+            </Match>
+            <Match when={true}>
+              <InlineEmpty class={parts.pending}>
+                {t("settings.dictation.loadsOffline")}
+              </InlineEmpty>
+            </Match>
+          </Switch>
+        </Show>
+        <Show when={models().length > 0}>
+          <section class={styles.group} aria-label={t("settings.dictation.speechToText")}>
+            <SectionHeader as="h3" class={styles.modelsHeader}>
+              {t("settings.dictation.speechToText")}
+            </SectionHeader>
+            {rows(() => split().shown)}
+            <Show when={shouldCollapseList(split().other.length)}>
+              <CollapseToggle
+                controlsId={othersId}
+                open={othersOpen()}
+                bleed
+                class={styles.modelsToggle}
+                onToggle={() => setOthersOpen((open) => !open)}
+              >
+                {t("settings.dictation.otherLocalModels", { count: split().other.length })}
+              </CollapseToggle>
+              <Disclosure id={othersId} open={othersOpen()}>
+                {rows(() => split().other)}
+              </Disclosure>
+            </Show>
+          </section>
+        </Show>
+      </div>
+    </Show>
   );
 }
 
@@ -234,12 +242,14 @@ function GeminiForm(props: GeminiFormProps) {
         </div>
         <input
           id={fieldId("key")}
+          name="dictation-gemini-api-key"
           class={form.input}
           type="password"
-          autocomplete="off"
+          autocomplete="new-password"
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"
+          enterkeyhint="done"
           placeholder={
             saved().source === "saved" && !props.draft.clearKey
               ? t("settings.dictation.gemini.replaceKeyPlaceholder")
@@ -319,12 +329,14 @@ function GeminiForm(props: GeminiFormProps) {
             </label>
             <input
               id={fieldId("model")}
+              name="dictation-gemini-model"
               class={form.input}
               type="text"
               autocomplete="off"
               autocapitalize="off"
               autocorrect="off"
               spellcheck="false"
+              enterkeyhint="done"
               placeholder={DEFAULT_GEMINI_MODEL}
               value={props.draft.model}
               disabled={props.busy}
@@ -520,11 +532,7 @@ export default function DictationSettings(props: DictationSettingsProps) {
     when: () => !props.client,
   });
   return (
-    <Show
-      when={props.client}
-      keyed
-      fallback={<MessagePane title={t("errors.common.notConnected")} />}
-    >
+    <Show when={props.client} keyed fallback={<OfflinePane />}>
       {(client) => <DictationView {...props} store={getSystemStore(client)} />}
     </Show>
   );

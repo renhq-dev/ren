@@ -273,7 +273,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       when={props.open}
       anchor={props.anchor}
       place={placeStatusMenu}
-      portal
+      portal="dialog"
       byKeyboard={props.byKeyboard}
       motion={props.byKeyboard ? "none" : undefined}
       initialFocus={WAITING_POPUP_FOCUS}

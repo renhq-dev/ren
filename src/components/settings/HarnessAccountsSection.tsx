@@ -300,7 +300,9 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                 >
                   <span class={list.body}>
                     <span class={styles.accountHeading}>
-                      <span class={list.title}>{account().label}</span>
+                      <span class={list.title} translate="no">
+                        <bdi>{account().label}</bdi>
+                      </span>
                       <Show when={badge()}>
                         {(pill) => (
                           <Pill

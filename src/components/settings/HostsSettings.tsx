@@ -108,6 +108,7 @@ function AddHostForm(
           <input
             ref={ctrl.setConnectionInputEl}
             id="ren-host-connection"
+            name="host-connection"
             type="text"
             class={formControls.input}
             placeholder={t("settings.hosts.fields.connectionPlaceholder")}
@@ -144,6 +145,7 @@ function AddHostForm(
           </label>
           <input
             id="ren-host-label"
+            name="host-label"
             type="text"
             class={formControls.input}
             enterkeyhint="done"
@@ -222,6 +224,7 @@ function EditHostView(
                 </label>
                 <input
                   id="ren-edit-host-label"
+                  name="edit-host-label"
                   type="text"
                   class={formControls.input}
                   enterkeyhint="done"
@@ -240,6 +243,7 @@ function EditHostView(
                 <input
                   ref={ctrl.setConnectionInputEl}
                   id="ren-edit-host-connection"
+                  name="edit-host-connection"
                   type="text"
                   class={formControls.input}
                   placeholder={t("settings.hosts.fields.keepConnectionPlaceholder")}
@@ -560,7 +564,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                   </span>
                                   <span class={list.body}>
                                     <span class={list.title} translate="no">
-                                      {name()}
+                                      <bdi>{name()}</bdi>
                                     </span>
                                     <span
                                       class={`${list.subtitle} ${list.subtitleTruncate} ${parts.mono} ${showWord() ? `${list.subtitleClamp2} ${styles.target}` : ""}`}

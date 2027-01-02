@@ -85,6 +85,7 @@ function HarnessToggleRow(props: {
     }
     return t("locations.harnesses.status.unavailable");
   };
+  const descId = () => `setup-harness-desc-${harnessId()}`;
   return (
     <div class={list.row}>
       <AcpIcon
@@ -95,12 +96,21 @@ function HarnessToggleRow(props: {
         class={list.icon}
       />
       <span class={list.body}>
-        <span class={list.title}>{props.harness.label}</span>
-        <Show when={status()}>{(text) => <span class={list.subtitle}>{text()}</span>}</Show>
+        <span class={list.title} translate="no">
+          {props.harness.label}
+        </span>
+        <Show when={status()}>
+          {(text) => (
+            <span id={descId()} class={`${list.subtitle} ${styles.statusMeta}`}>
+              {text()}
+            </span>
+          )}
+        </Show>
       </span>
       <Toggle
         checked={on()}
         aria-label={t("chrome.firstRun.harnessEnabledAria", { harness: props.harness.label })}
+        aria-describedby={status() ? descId() : undefined}
         disabled={switching() !== undefined}
         onChange={(next) => props.onToggle(next)}
       />

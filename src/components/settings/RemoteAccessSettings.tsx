@@ -88,7 +88,7 @@ function CopyRow(props: { title: string; value: string; label: string }) {
     <div class={list.row}>
       <div class={list.body}>
         <span class={list.title}>{props.title}</span>
-        <span class={`${list.subtitle} ${parts.mono}`} data-selectable="true">
+        <span class={`${list.subtitle} ${parts.mono}`} translate="no" data-selectable="true">
           {props.value}
         </span>
       </div>

@@ -92,7 +92,7 @@ function PickRow(props: PickRowProps) {
           data-tooltip={props.title}
           data-tooltip-overflow="true"
         >
-          {props.title}
+          <bdi>{props.title}</bdi>
         </span>
       }
     >
@@ -383,7 +383,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                   }
                 >
                   <span translate="no" data-tooltip={group().label} data-tooltip-overflow="true">
-                    {group().label}
+                    <bdi>{group().label}</bdi>
                   </span>
                 </SectionHeader>
               </Show>
@@ -471,7 +471,9 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
         <Keyed each={props.offline} by={(host) => host.value}>
           {(host) => (
             <SectionHeader class={styles.groupHeader} meta={t("locations.host.status.offline")}>
-              <span translate="no">{host().label}</span>
+              <span translate="no">
+                <bdi>{host().label}</bdi>
+              </span>
             </SectionHeader>
           )}
         </Keyed>
@@ -666,7 +668,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           meta={<HostTag label={props.hostLabel} />}
         >
           <span translate="no" data-tooltip={props.locationsTitle} data-tooltip-overflow="true">
-            {props.locationsTitle}
+            <bdi>{props.locationsTitle}</bdi>
           </span>
         </SectionHeader>
       </Show>
@@ -694,7 +696,9 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
         }}
       >
         <Show when={props.mode === "popover" && !props.grouped && props.browseChoice}>
-          <SectionHeader class={styles.groupHeader}>{props.locationsTitle}</SectionHeader>
+          <SectionHeader class={styles.groupHeader}>
+            <bdi>{props.locationsTitle}</bdi>
+          </SectionHeader>
         </Show>
         <Show
           when={props.worktrees}

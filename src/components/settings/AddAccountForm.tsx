@@ -187,6 +187,8 @@ export function AddAccountForm(props: AddAccountFormProps) {
                 nameInputEl = el;
               }}
               id={nameId}
+              name="account-name"
+              type="text"
               class={formControls.input}
               value={name()}
               placeholder={t("settings.harnesses.accounts.namePlaceholder")}
@@ -260,6 +262,8 @@ export function AddAccountForm(props: AddAccountFormProps) {
                 ref={(el) => {
                   dirInputEl = el;
                 }}
+                name="account-config-dir"
+                type="text"
                 aria-labelledby={dirId}
                 class={`${formControls.input} ${parts.mono}`}
                 value={configDir()}
@@ -308,6 +312,8 @@ export function AddAccountForm(props: AddAccountFormProps) {
                 </label>
                 <input
                   id={urlId}
+                  name="account-base-url"
+                  type="url"
                   class={formControls.input}
                   inputmode="url"
                   placeholder="https://api.example.com/v1"
@@ -316,6 +322,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
                   autocorrect="off"
                   autocapitalize="off"
                   spellcheck="false"
+                  enterkeyhint="done"
                   disabled={saving()}
                   value={baseUrl()}
                   onInput={(e) => {
@@ -336,6 +343,8 @@ export function AddAccountForm(props: AddAccountFormProps) {
                 {(row, index) => (
                   <div class={styles.variable}>
                     <input
+                      type="text"
+                      name={`env-key-${index}`}
                       class={`${formControls.input} ${parts.mono}`}
                       data-env-key
                       aria-label={t("settings.harnesses.accounts.key")}
@@ -344,11 +353,14 @@ export function AddAccountForm(props: AddAccountFormProps) {
                       autocapitalize="off"
                       autocorrect="off"
                       spellcheck="false"
+                      enterkeyhint="done"
                       disabled={saving()}
                       value={row()[0]}
                       onInput={(e) => updateRow(index, [e.currentTarget.value, row()[1]])}
                     />
                     <input
+                      type="text"
+                      name={`env-value-${index}`}
                       class={`${formControls.input} ${parts.mono}`}
                       aria-label={t("settings.harnesses.accounts.value")}
                       placeholder={t("settings.harnesses.accounts.value")}
@@ -356,6 +368,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
                       autocapitalize="off"
                       autocorrect="off"
                       spellcheck="false"
+                      enterkeyhint="done"
                       disabled={saving()}
                       value={row()[1]}
                       onInput={(e) => updateRow(index, [row()[0], e.currentTarget.value])}

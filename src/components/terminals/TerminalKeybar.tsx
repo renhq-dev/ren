@@ -215,14 +215,17 @@ function PasteField(props: PasteFieldProps) {
           ref={(el) => {
             fieldEl = el;
           }}
+          name="terminal-paste"
           class={`${form.input} ${styles.pasteFieldMetrics} ${styles.pasteField}`}
           rows={1}
           value={props.text}
           placeholder={t("terminals.keybar.pastePlaceholder")}
           aria-label={t("terminals.keybar.pasteInputAria")}
+          autocomplete="off"
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"
+          enterkeyhint="send"
           onCompositionStart={(e) => setComposing(e.currentTarget.value)}
           onCompositionUpdate={(e) => setComposing(e.currentTarget.value)}
           onCompositionEnd={() => setComposing(null)}

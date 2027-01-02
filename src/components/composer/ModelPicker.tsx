@@ -420,7 +420,7 @@ export function ModelPicker(props: ModelPickerProps) {
                               data-tooltip={p().name}
                               data-tooltip-overflow="true"
                             >
-                              {p().name}
+                              <bdi>{p().name}</bdi>
                             </span>
                             <AccountTag label={profileAccountTag(p().harnessId)} />
                             <Show when={defaultTag()}>

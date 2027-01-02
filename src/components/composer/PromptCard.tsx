@@ -331,6 +331,7 @@ function PromptBody(props: PromptBodyProps) {
                 <Show when={question().allowOther}>
                   <input
                     type={question().secret ? "password" : "text"}
+                    name={`prompt-answer-${index}`}
                     class={`${form.input} ${styles.other}`}
                     aria-label={t("composer.prompt.otherAnswerLabel", {
                       question: question().question,
@@ -341,7 +342,7 @@ function PromptBody(props: PromptBodyProps) {
                         ? t("composer.prompt.otherPlaceholder")
                         : t("composer.prompt.answerPlaceholder"))
                     }
-                    autocomplete="off"
+                    autocomplete={question().secret ? "new-password" : "off"}
                     autocapitalize={question().secret ? "off" : undefined}
                     autocorrect={question().secret ? "off" : undefined}
                     spellcheck={question().secret ? "false" : undefined}

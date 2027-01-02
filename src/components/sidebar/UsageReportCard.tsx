@@ -1,8 +1,10 @@
 import { ownedRef } from "../../lib/ownedRef";
 import { createMemo, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
+import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
 import GripVertical from "@lucide/solid/icons/grip-vertical";
 import TimerReset from "@lucide/solid/icons/timer-reset";
+import TriangleExclamationPoint from "@lucide/solid/icons/triangle-exclamation-point";
 import { HARNESS_KEY_SPECS } from "../../lib/usage/apiKeyFallback";
 import { i18n, t } from "../../lib/i18n/runtime";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -74,14 +76,21 @@ function ResetTime(props: { label: UsageResetLabel }) {
   );
 }
 
-function WindowTrack(props: { remainingPct: number; timeLeftPct: number | null }) {
+function WindowTrack(props: { label: string; remainingPct: number; timeLeftPct: number | null }) {
   const paceTick = createMemo(() => {
     const pct = props.timeLeftPct;
     if (pct === null || !Number.isFinite(pct)) return null;
     return { pct: Math.max(0, Math.min(100, pct)) };
   });
   return (
-    <div class={styles.track} aria-hidden="true">
+    <div
+      class={styles.track}
+      role="meter"
+      aria-label={props.label}
+      aria-valuenow={props.remainingPct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
       <div class={styles.fill} style={{ "--fill-inset": `${100 - props.remainingPct}%` }} />
       <Show when={paceTick()}>
         {(tick) => (
@@ -93,6 +102,29 @@ function WindowTrack(props: { remainingPct: number; timeLeftPct: number | null }
         )}
       </Show>
     </div>
+  );
+}
+
+function UsageToneIcon(props: { tone: "default" | "warning" | "danger"; hidden: boolean }) {
+  return (
+    <>
+      <Show when={!props.hidden && props.tone === "warning"}>
+        <TriangleExclamationPoint
+          size={12}
+          strokeWidth={2}
+          class={styles.windowToneIcon ?? ""}
+          aria-hidden="true"
+        />
+      </Show>
+      <Show when={!props.hidden && props.tone === "danger"}>
+        <CircleExclamationPoint
+          size={12}
+          strokeWidth={2}
+          class={styles.windowToneIcon ?? ""}
+          aria-hidden="true"
+        />
+      </Show>
+    </>
   );
 }
 
@@ -126,7 +158,12 @@ function UsageWindowRow(props: {
         </span>
         <Show
           when={props.editing}
-          fallback={<span class={styles.windowPct}>{formatPercent(remainingPct())}</span>}
+          fallback={
+            <span class={styles.windowPct}>
+              <UsageToneIcon tone={pace().tone} hidden={Boolean(pace().runOutLabel)} />
+              {formatPercent(remainingPct())}
+            </span>
+          }
         >
           <span class={styles.rowActions}>
             <UsagePinToggle
@@ -142,7 +179,7 @@ function UsageWindowRow(props: {
           </span>
         </Show>
       </div>
-      <WindowTrack remainingPct={remainingPct()} timeLeftPct={pace().timeLeftPct} />
+      <WindowTrack label={title()} remainingPct={remainingPct()} timeLeftPct={pace().timeLeftPct} />
       <Show when={pace().runOutLabel || reset()}>
         <div class={styles.windowCaption}>
           <Show when={reset()}>{(label) => <ResetTime label={label()} />}</Show>
@@ -167,7 +204,7 @@ function UsageSingleWindowBody(props: { window: UsageReportWindow; nowMs: number
 
   return (
     <div class={`${styles.windowRow} ${styles.singleWindow} ${TONE_CLASS[pace().tone]}`}>
-      <WindowTrack remainingPct={remainingPct()} timeLeftPct={pace().timeLeftPct} />
+      <WindowTrack label={title()} remainingPct={remainingPct()} timeLeftPct={pace().timeLeftPct} />
       <div class={styles.windowCaption}>
         <Show when={reset()}>{(label) => <ResetTime label={label()} />}</Show>
         <span class={styles.windowCaptionLabel} data-tooltip={title()} data-tooltip-overflow="true">
@@ -352,6 +389,10 @@ export function UsageReportCard(props: UsageReportCardProps) {
               <Show when={singleWindow()}>
                 {(win) => (
                   <span class={styles.windowPct}>
+                    <UsageToneIcon
+                      tone={singleWindowPace()?.tone ?? "default"}
+                      hidden={Boolean(singleWindowPace()?.runOutLabel)}
+                    />
                     {formatPercent(resolveWindowRemainingPct(win()) ?? 0)}
                   </span>
                 )}

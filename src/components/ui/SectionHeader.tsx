@@ -10,6 +10,7 @@ interface SectionHeaderProps {
   as?: "h3";
   id?: string;
   class?: string | undefined;
+  translate?: "yes" | "no";
   "aria-hidden"?: boolean | "true" | "false";
   "data-flip-key"?: string;
   meta?: JSX.Element;
@@ -38,7 +39,14 @@ export function SectionHeader(props: SectionHeaderProps) {
       data-flip-key={props["data-flip-key"]}
       data-disclosure={props.onToggle ? "" : undefined}
     >
-      <Show when={props.onToggle} fallback={<span class={styles.label}>{props.children}</span>}>
+      <Show
+        when={props.onToggle}
+        fallback={
+          <span class={styles.label} translate={props.translate}>
+            {props.children}
+          </span>
+        }
+      >
         <button
           type="button"
           class={styles.toggle}
@@ -46,7 +54,9 @@ export function SectionHeader(props: SectionHeaderProps) {
           aria-controls={props.open ? props.controlsId : undefined}
           onClick={() => props.onToggle?.()}
         >
-          <span class={styles.label}>{props.children}</span>
+          <span class={styles.label} translate={props.translate}>
+            {props.children}
+          </span>
           <DisclosureChevron open={Boolean(props.open)} rest={props.open ? "hidden" : undefined} />
         </button>
       </Show>

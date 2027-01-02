@@ -263,7 +263,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               when={props.picker}
               fallback={
                 <span class={list.title} translate="no">
-                  {hostLabel()}
+                  <bdi>{hostLabel()}</bdi>
                 </span>
               }
             >

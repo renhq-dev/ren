@@ -278,6 +278,7 @@ export function ModelField(props: ModelFieldProps) {
               <span class={selectStyles.valueRow}>
                 <span
                   class={selectStyles.value}
+                  translate={props.mode === "single" && props.value ? "no" : undefined}
                   data-tooltip={singleLabel()}
                   data-tooltip-overflow="true"
                 >

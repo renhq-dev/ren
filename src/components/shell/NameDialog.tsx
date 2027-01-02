@@ -135,6 +135,7 @@ function NameForm(props: NameFormProps) {
             inputEl = el;
           }}
           type="text"
+          name="name"
           class={form.input}
           enterkeyhint="done"
           maxlength={props.request.maxLength}

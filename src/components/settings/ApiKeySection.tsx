@@ -471,7 +471,11 @@ export function ApiKeySection(props: {
                       <span class={list.title}>{t("settings.dictation.gemini.apiKeyLabel")}</span>
                       <span class={`${list.subtitle} ${styles.spend}`}>
                         <Show when={current().hint}>
-                          {(hint) => <span class={`${styles.hint} ${parts.mono}`}>{hint()}</span>}
+                          {(hint) => (
+                            <span class={`${styles.hint} ${parts.mono}`} translate="no">
+                              {hint()}
+                            </span>
+                          )}
                         </Show>
                         {t("settings.apiKey.billedPerToken")}
                         <InlineExternalLink href={HARNESS_KEY_SPECS[props.harness].spendUrl} muted>

@@ -165,7 +165,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
                   data-tooltip={label()}
                   data-tooltip-overflow="true"
                 >
-                  {label()}
+                  <bdi>{label()}</bdi>
                 </span>
                 <span class={styles.slash} aria-hidden="true" />
               </span>

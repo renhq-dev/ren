@@ -102,7 +102,7 @@ function MetaValue(props: { label: string; tooltip: string }) {
           data-tooltip={props.label}
           data-tooltip-overflow="true"
         >
-          {props.label}
+          <bdi>{props.label}</bdi>
         </span>
       }
     >
@@ -113,7 +113,7 @@ function MetaValue(props: { label: string; tooltip: string }) {
         tabindex={0}
         data-tooltip={props.tooltip}
       >
-        {props.label}
+        <bdi>{props.label}</bdi>
       </span>
     </Show>
   );
@@ -347,7 +347,7 @@ export function RightSidebarContent(
                         data-tooltip={host().label}
                         data-tooltip-overflow="true"
                       >
-                        {host().label}
+                        <bdi>{host().label}</bdi>
                       </span>
                       <span class={status().tone === "online" ? styles.srOnly : styles.hostState}>
                         {status().label}
@@ -391,7 +391,9 @@ export function RightSidebarContent(
                           <span class={styles.metaIcon} aria-hidden="true">
                             <ProjectIcon size={14} strokeWidth={1.85} aria-hidden="true" />
                           </span>
-                          <span class={styles.metaVal}>{repo().label}</span>
+                          <span class={styles.metaVal} translate="no">
+                            <bdi>{repo().label}</bdi>
+                          </span>
                         </span>
                         <span class={styles.navTrailing}>
                           <ExternalLink

@@ -107,7 +107,9 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
                   {(title) => (
                     <span class={styles.fork}>
                       <span class={styles.forkLead}>{t("composer.newThread.forkLead")}</span>
-                      <span class={styles.forkSource}>{title()}</span>
+                      <span class={styles.forkSource}>
+                        <bdi>{title()}</bdi>
+                      </span>
                     </span>
                   )}
                 </Show>

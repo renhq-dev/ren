@@ -323,6 +323,7 @@ function LocationFormView(props: LocationFormViewProps) {
       <label class={styles.field}>
         <span class={styles.fieldLabel}>{label()}</span>
         <input
+          type="text"
           enterkeyhint="done"
           {...attrs}
           name={name}
@@ -580,11 +581,13 @@ function LocationFormView(props: LocationFormViewProps) {
                         >
                           {(kind) => <LocationKindIcon kind={kind()} class={rows.rowIcon} />}
                         </Show>
-                        <span class={`${rows.rowLabel} ${styles.suggestionLabel}`}>
-                          {item().label}
+                        <span class={`${rows.rowLabel} ${styles.suggestionLabel}`} translate="no">
+                          <bdi>{item().label}</bdi>
                         </span>
                         <Show when={item().meta}>
-                          <span class={styles.suggestionMeta}>{item().meta}</span>
+                          <span class={styles.suggestionMeta} translate="no">
+                            {item().meta}
+                          </span>
                         </Show>
                       </span>
                     </BaseButton>

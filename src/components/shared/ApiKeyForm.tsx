@@ -175,9 +175,10 @@ export function ApiKeyForm(props: ApiKeyFormProps) {
         ref={(el) => {
           inputEl = el;
         }}
+        name={isClaude() ? "claude-api-key" : "gemini-api-key"}
         class={formControls.input}
         type="password"
-        autocomplete="off"
+        autocomplete="new-password"
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"

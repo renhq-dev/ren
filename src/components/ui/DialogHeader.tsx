@@ -71,7 +71,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
       data-tooltip={titleTooltip()}
       data-tooltip-overflow={titleTooltip() ? "true" : undefined}
     >
-      {titleContent() ?? props.title}
+      {titleContent() ?? <bdi>{props.title}</bdi>}
     </h2>
   );
   const twoLine = () => subtitle.toArray().length > 0;
@@ -166,7 +166,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
                           class={styles.crumbLabel}
                           translate={crumb().noTranslate ? "no" : undefined}
                         >
-                          {crumb().label}
+                          <bdi>{crumb().label}</bdi>
                         </span>
                       </BaseButton>
                       <span class={styles.separator} aria-hidden="true">

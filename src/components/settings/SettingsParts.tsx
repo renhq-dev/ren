@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import Plus from "@lucide/solid/icons/plus";
+import WifiOff from "@lucide/solid/icons/wifi-off";
 import { Keyed } from "../../lib/keyed";
 import type { Fact } from "../../lib/harnesses/harnessesAdmin";
 import { t } from "../../lib/i18n/runtime";
@@ -130,34 +131,27 @@ interface HeaderAddButtonProps extends ButtonProps {
 export function HeaderAddButton(props: HeaderAddButtonProps) {
   const button = omit(props, "label", "isMobile", "data-tooltip");
   return (
-    <Show
-      when={props.isMobile}
-      fallback={
-        <Button
-          {...button}
-          variant="secondary"
-          size="sm"
-          class={styles.toolButton}
-          aria-label={props.label}
-          data-tooltip={props["data-tooltip"]}
-        >
-          <Plus size={14} strokeWidth={1.85} aria-hidden="true" />
-          {props.label}
-        </Button>
-      }
+    <Button
+      {...button}
+      {...(props.isMobile
+        ? {
+            icon: true as const,
+            variant: "ghost" as const,
+            size: "xs" as const,
+            class: dialogHeader.iconAction,
+          }
+        : {
+            icon: false as const,
+            variant: "secondary" as const,
+            size: "sm" as const,
+            class: styles.toolButton,
+          })}
+      aria-label={props.label}
+      data-tooltip={props["data-tooltip"] ?? (props.isMobile ? props.label : undefined)}
     >
-      <Button
-        {...button}
-        icon
-        variant="ghost"
-        size="xs"
-        class={dialogHeader.iconAction}
-        aria-label={props.label}
-        data-tooltip={props["data-tooltip"] ?? props.label}
-      >
-        <Plus size={16} strokeWidth={1.85} aria-hidden="true" />
-      </Button>
-    </Show>
+      <Plus size={props.isMobile ? 16 : 14} strokeWidth={1.85} aria-hidden="true" />
+      <Show when={!props.isMobile}>{props.label}</Show>
+    </Button>
   );
 }
 
@@ -207,6 +201,16 @@ export interface SettingsAsyncViewProps<T> {
   children: JSX.Element | ((value: Accessor<NonNullable<T>>) => JSX.Element);
 }
 
+export function OfflinePane(props: { detail?: string | null | undefined }) {
+  return (
+    <MessagePane
+      icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}
+      title={t("errors.common.notConnected")}
+      detail={props.detail ?? t("timeline.state.offlineDetail")}
+    />
+  );
+}
+
 export function SettingsAsyncView<T>(props: SettingsAsyncViewProps<T>) {
   const errorPane = () => (
     <MessagePane error title={props.errorTitle ?? ""} detail={props.error} class={props.errorClass}>
@@ -219,9 +223,7 @@ export function SettingsAsyncView<T>(props: SettingsAsyncViewProps<T>) {
       </Show>
     </MessagePane>
   );
-  const offlinePane = () => (
-    <MessagePane title={t("errors.common.notConnected")} detail={props.offlineDetail} />
-  );
+  const offlinePane = () => <OfflinePane detail={props.offlineDetail} />;
 
   return (
     <Show

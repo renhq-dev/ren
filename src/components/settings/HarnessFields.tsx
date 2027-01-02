@@ -47,6 +47,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
     parentGroups().map((group) => ({
       id: group.parentHarnessId,
       label: group.label,
+      noTranslate: true,
       icon: () => (
         <HarnessIcon
           brand={resolveHarnessBrand(group.parentHarnessId)}
@@ -101,6 +102,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
               </label>
               <Select
                 id={id("harness")}
+                noTranslate
                 value={props.draft.harnessId}
                 options={
                   props.draft.harnessId

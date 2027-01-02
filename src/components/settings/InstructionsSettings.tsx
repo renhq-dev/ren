@@ -29,7 +29,7 @@ import { glideSettingsRowsRef } from "./settingsGlide";
 import { ErrorBanner } from "../ui/Notice";
 import { InlineEmpty, InlineLoading, MessagePane } from "../ui/EmptyPane";
 import styles from "./InstructionsSettings.module.css";
-import { AddRow, SettingsScroll } from "./SettingsParts";
+import { AddRow, OfflinePane, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import {
   type EditTarget,
@@ -181,6 +181,7 @@ function InstructionsEditor(props: EditorProps) {
               <textarea
                 ref={focusField}
                 id="instructions-text"
+                name="instructions-text"
                 class={`${form.textarea} ${styles.textarea}`}
                 rows={8}
                 maxlength={MAX_INSTRUCTIONS}
@@ -438,7 +439,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                   )}
                 </Match>
                 <Match when={!props.connected}>
-                  <MessagePane title={t("errors.common.notConnected")} />
+                  <OfflinePane />
                 </Match>
               </Switch>
             </Show>

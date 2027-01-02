@@ -325,6 +325,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
             hostEl = el;
           }}
           class={`${styles.xterm} ${revealed() ? "" : styles.xtermPending}`}
+          translate="no"
           data-selectable="true"
           data-terminal-keys={acceptsInput() ? "" : undefined}
           {...{ [SHADOW_FOCUS_HOST]: "" }}

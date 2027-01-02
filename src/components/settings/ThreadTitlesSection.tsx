@@ -41,10 +41,10 @@ import { useTrailStep } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import { ModelField, type ModelFieldTarget } from "./ModelField";
 import list from "../ui/SettingsList.module.css";
-import { LoadingPane, MessagePane } from "../ui/EmptyPane";
+import { LoadingPane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { TargetLabel } from "./TargetLabel";
-import { SettingsScroll } from "./SettingsParts";
+import { OfflinePane, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
 export function AutoHint(props: { id?: string; line: AutoLine }) {
@@ -139,12 +139,15 @@ function TitlesForm(props: TitlesFormProps) {
             <div class={list.body}>
               <span class={list.title}>{t("settings.threadTitles.autoNameToggle")}</span>
               <Show when={props.noFastModel}>
-                <span class={list.subtitle}>{noFastModelLabel()}</span>
+                <span id="thread-titles-toggle-desc" class={list.subtitle}>
+                  {noFastModelLabel()}
+                </span>
               </Show>
             </div>
             <Toggle
               checked={enabled() && !props.noFastModel}
               aria-label={t("settings.threadTitles.title")}
+              aria-describedby={props.noFastModel ? "thread-titles-toggle-desc" : undefined}
               disabled={
                 props.noFastModel || props.store.pendingTitles() !== null || !props.connected
               }
@@ -208,6 +211,7 @@ function TitlesForm(props: TitlesFormProps) {
             <textarea
               ref={styleFade.ref}
               id="thread-titles-style"
+              name="thread-titles-style"
               class={form.textarea}
               rows={3}
               maxlength={MAX_TITLE_INSTRUCTIONS}
@@ -302,10 +306,7 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
       <Show
         when={store.titles()}
         fallback={
-          <Show
-            when={props.connected}
-            fallback={<MessagePane title={t("errors.common.notConnected")} />}
-          >
+          <Show when={props.connected} fallback={<OfflinePane />}>
             <LoadingPane label={t("settings.threadTitles.loading")} />
           </Show>
         }
