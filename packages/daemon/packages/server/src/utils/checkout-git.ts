@@ -8,6 +8,7 @@ import {
   type CheckoutBaseBranch,
 } from "./worktree-base-ref.js";
 import { resolve, dirname, basename } from "path";
+import pLimit from "p-limit";
 import {
   open as openFile,
   readFile,
@@ -2032,28 +2033,46 @@ export const PER_FILE_DIFF_MAX_BYTES = 1024 * 1024; // 1MB
 export const TOTAL_DIFF_MAX_BYTES = 2 * 1024 * 1024;
 const UNTRACKED_BINARY_SNIFF_BYTES = 16 * 1024;
 
-async function isLikelyBinaryFile(absolutePath: string): Promise<boolean> {
+export function isLikelyBinaryBuffer(
+  buffer: Uint8Array,
+  length = buffer.byteLength,
+): boolean {
+  const limit = Math.min(length, UNTRACKED_BINARY_SNIFF_BYTES);
+  if (limit === 0) {
+    return false;
+  }
+
+  let suspicious = 0;
+  for (let i = 0; i < limit; i += 1) {
+    const byte = buffer[i];
+    if (byte === 0) {
+      return true;
+    }
+    if (byte < 7 || (byte > 14 && byte < 32) || byte === 127) {
+      suspicious += 1;
+    }
+  }
+
+  return suspicious / limit > 0.3;
+}
+
+export function countBufferLines(buffer: Buffer): number {
+  if (buffer.length === 0) return 0;
+  let count = 0;
+  let pos = 0;
+  while ((pos = buffer.indexOf(10, pos)) !== -1) {
+    count += 1;
+    pos += 1;
+  }
+  return buffer[buffer.length - 1] === 10 ? count : count + 1;
+}
+
+export async function isLikelyBinaryFile(absolutePath: string): Promise<boolean> {
   const handle = await openFile(absolutePath, "r");
   try {
     const buffer = Buffer.allocUnsafe(UNTRACKED_BINARY_SNIFF_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead === 0) {
-      return false;
-    }
-
-    let suspicious = 0;
-    for (let i = 0; i < bytesRead; i += 1) {
-      const byte = buffer[i];
-      if (byte === 0) {
-        return true;
-      }
-      // Treat control bytes as suspicious while allowing common whitespace.
-      if (byte < 7 || (byte > 14 && byte < 32) || byte === 127) {
-        suspicious += 1;
-      }
-    }
-
-    return suspicious / bytesRead > 0.3;
+    return isLikelyBinaryBuffer(buffer, bytesRead);
   } finally {
     await handle.close();
   }
@@ -2574,22 +2593,23 @@ async function countUntrackedAdditions(
     );
     const files = stdout.split("\0").filter(Boolean);
 
-    let additions = 0;
-    for (const file of files.slice(0, UNTRACKED_SHORTSTAT_MAX_FILES)) {
+    const limit = pLimit(16);
+    const counts = await limit.map(files.slice(0, UNTRACKED_SHORTSTAT_MAX_FILES), async (file) => {
       const absolutePath = resolve(cwd, file);
       try {
         const metadata = await statFile(absolutePath);
-        if (metadata.size > PER_FILE_DIFF_MAX_BYTES) continue;
-        if (await isLikelyBinaryFile(absolutePath)) continue;
-        const content = await readFile(absolutePath, "utf-8");
-        if (content.length === 0) continue;
-        const normalized = content.replace(/\r\n/g, "\n");
-        const lineCount = normalized.split("\n").length;
-        additions += normalized.endsWith("\n") ? lineCount - 1 : lineCount;
+        if (!metadata.isFile() || metadata.size === 0 || metadata.size > PER_FILE_DIFF_MAX_BYTES) {
+          return 0;
+        }
+        const buffer = await readFile(absolutePath);
+        if (buffer.length === 0 || isLikelyBinaryBuffer(buffer)) return 0;
+        return countBufferLines(buffer);
       } catch {
-        // Skip unreadable files.
+        return 0;
       }
-    }
+    });
+    let additions = 0;
+    for (const count of counts) additions += count;
     return { additions, complete: true };
   } catch (error) {
     if (throwOnGitError) {
@@ -3147,13 +3167,22 @@ export async function getCheckoutWorktreeState(
 
 // Git's working-tree diff ignores files absent from the index, even when they
 // exist in the comparison tree. Restore those entries only in a private index.
-export async function prepareAllChangesIndex(cwd: string, baseRef: string) {
-  const untracked = await runGitCommand(["ls-files", "-z", "--others", "--exclude-standard"], {
-    cwd,
-    envOverlay: READ_ONLY_GIT_ENV,
-  });
-  const paths = untracked.stdout.split("\0").filter(Boolean);
-  if (paths.length === 0) return null;
+export async function prepareAllChangesIndexWithUntracked(
+  cwd: string,
+  baseRef: string,
+  prefetchedUntracked?: Promise<string[]>,
+) {
+  const paths = prefetchedUntracked
+    ? await prefetchedUntracked
+    : (
+        await runGitCommand(["ls-files", "-z", "--others", "--exclude-standard"], {
+          cwd,
+          envOverlay: READ_ONLY_GIT_ENV,
+        })
+      ).stdout
+        .split("\0")
+        .filter(Boolean);
+  if (paths.length === 0) return { snapshot: null, untrackedPaths: paths };
   let entries = "";
   for (let start = 0; start < paths.length; start += TRACKED_DIFF_BATCH_SIZE) {
     const result = await runGitWithLiteralPaths(
@@ -3163,7 +3192,7 @@ export async function prepareAllChangesIndex(cwd: string, baseRef: string) {
     );
     entries += result.stdout;
   }
-  if (!entries) return null;
+  if (!entries) return { snapshot: null, untrackedPaths: paths };
   const snapshot = await snapshotComparisonIndex(cwd);
   try {
     await runGitCommand(["update-index", "-z", "--index-info"], {
@@ -3171,11 +3200,15 @@ export async function prepareAllChangesIndex(cwd: string, baseRef: string) {
       input: entries,
       envOverlay: { ...READ_ONLY_GIT_ENV, GIT_INDEX_FILE: snapshot.indexFile },
     });
-    return snapshot;
+    return { snapshot, untrackedPaths: null };
   } catch (error) {
     await snapshot.cleanup();
     throw error;
   }
+}
+
+export async function prepareAllChangesIndex(cwd: string, baseRef: string) {
+  return (await prepareAllChangesIndexWithUntracked(cwd, baseRef)).snapshot;
 }
 
 // write-tree rewrites its index. A private snapshot prevents an index read from

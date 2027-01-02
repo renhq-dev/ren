@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { runGitCommand, type GitCommandOptions } from "../../utils/run-git-command.js";
+import {
+  runGitCommand,
+  type GitCommandOptions,
+  type GitCommandResult,
+} from "../../utils/run-git-command.js";
 
 interface Interpretation {
   config: string;
@@ -14,6 +18,7 @@ interface ReadGitInputsOptions {
   hashedPaths: ReadonlySet<string>;
   options: GitCommandOptions;
   literalContent?: ReadonlyMap<string, string>;
+  configPromise?: Promise<GitCommandResult>;
 }
 
 export async function readGitInputs({
@@ -21,10 +26,11 @@ export async function readGitInputs({
   hashedPaths,
   options,
   literalContent = new Map(),
+  configPromise,
 }: ReadGitInputsOptions) {
   const regular = paths.filter((path) => hashedPaths.has(path));
   const [interpretation, blobs] = await Promise.all([
-    readInterpretation(paths, options),
+    readInterpretation(paths, options, configPromise),
     regular.length
       ? runGitCommand(["hash-object", "--stdin-paths"], {
           ...options,
@@ -70,10 +76,11 @@ function interpretationCheck(
 async function readInterpretation(
   paths: string[],
   options: GitCommandOptions,
+  configPromise?: Promise<GitCommandResult>,
 ): Promise<Interpretation> {
   if (!paths.length) return { config: "", attributes: new Map(), fingerprint: "" };
   const [config, result] = await Promise.all([
-    runGitCommand(["config", "--null", "--list"], options),
+    configPromise ?? runGitCommand(["config", "--null", "--list"], options),
     runGitCommand(["check-attr", "--all", "-z", "--stdin"], {
       ...options,
       input: paths.join("\0") + "\0",

@@ -1500,10 +1500,13 @@ test("a full diff budget omits remaining untracked files without running Git for
       omitted: ["d"],
     });
     expect(
-      getGitCommandMetrics()
-        .submissions.filter(({ args }) => args.includes("--no-index"))
-        .map(({ args }) => args.at(-1)),
+      frames
+        .filter((frame) => frame.opcode === DiffOpcode.Bodies)
+        .flatMap((frame) => frame.files.map((file) => file.path)),
     ).toEqual(["a", "b", "c"]);
+    expect(
+      getGitCommandMetrics().submissions.filter(({ args }) => args.includes("--no-index")),
+    ).toEqual([]);
     await subscription.release();
   } finally {
     stopGitCommandMetrics();
