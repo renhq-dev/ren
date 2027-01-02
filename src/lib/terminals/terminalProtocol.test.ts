@@ -225,4 +225,34 @@ describe("terminalProtocol", () => {
       { type: "palette", defaultColors: BLACK_TERMINAL_COLORS, intent: "claim" },
     ]);
   });
+
+  it("coalesces rapid focus ownership claims within the reclaim window and reclaims after expiry or reattach", () => {
+    let time = 1000;
+    const sent: unknown[] = [];
+    const own = createTerminalOwnership(
+      (m) => sent.push(m),
+      () => time,
+    );
+
+    own.attach({ rows: 24, cols: 80 }, { foreground: true });
+    sent.length = 0;
+
+    own.focus();
+    expect(sent).toHaveLength(2);
+    sent.length = 0;
+
+    time += 100;
+    own.focus();
+    expect(sent).toEqual([]);
+
+    time += 4900;
+    own.focus();
+    expect(sent).toHaveLength(2);
+    sent.length = 0;
+
+    own.attach({ rows: 24, cols: 80 }, { foreground: true });
+    sent.length = 0;
+    own.focus();
+    expect(sent).toHaveLength(2);
+  });
 });

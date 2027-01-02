@@ -1,4 +1,4 @@
-import { flush as flushSync, createSignal, untrack } from "solid-js";
+import { flush as flushSync, createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
@@ -22,7 +22,11 @@ import { must } from "../../test/assert";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const paneAutofocusCalls: Array<{ terminalId: string; autofocus: boolean }> = [];
+const paneMounts: string[] = [];
+const paneUnmounts: string[] = [];
 const paneProps: Array<{
+  terminalId: string;
+  active?: boolean;
   client: unknown;
   autofocusOrigin?: Element | null;
   onExitFocus?: () => void;
@@ -34,6 +38,7 @@ vi.mock("./terminalPaneLoader", () => ({
   preloadTerminalCanvas: vi.fn(async () => {}),
   TerminalCanvas: (props: {
     terminalId: string;
+    active?: boolean;
     autofocus: boolean;
     autofocusOrigin?: Element | null;
     client: unknown;
@@ -41,8 +46,21 @@ vi.mock("./terminalPaneLoader", () => ({
     onFocusChange?: (focused: boolean) => void;
     onPaneNotice?: (notice: TerminalPaneNotice | null) => void;
   }) => {
-    untrack(() =>
-      paneAutofocusCalls.push({ terminalId: props.terminalId, autofocus: props.autofocus }),
+    const id = untrack(() => props.terminalId);
+    paneMounts.push(id);
+    onCleanup(() => {
+      paneUnmounts.push(id);
+    });
+    createEffect(
+      () => props.active ?? true,
+      (active) => {
+        if (active) {
+          paneAutofocusCalls.push({
+            terminalId: id,
+            autofocus: untrack(() => props.autofocus),
+          });
+        }
+      },
     );
     paneProps.push(props);
     return null;
@@ -84,6 +102,8 @@ let frames: ReturnType<typeof stubFrames>;
 beforeEach(() => {
   frames = stubFrames();
   paneAutofocusCalls.length = 0;
+  paneMounts.length = 0;
+  paneUnmounts.length = 0;
   paneProps.length = 0;
   stubMatchMedia();
   host = document.createElement("div");
@@ -103,6 +123,8 @@ function openDialog(
   activeId: string | null,
   extra?: {
     closed?: boolean;
+    isOpen?: () => boolean;
+    motion?: "none";
     isMobile?: boolean;
     local?: TerminalInfo[];
     other?: TerminalInfo[];
@@ -145,7 +167,7 @@ function openDialog(
     home: HOME,
   };
   const store = {
-    isOpen: () => !extra?.closed,
+    isOpen: extra?.isOpen ?? (() => !extra?.closed),
     client: () => null,
     clientForTerminal: () => null,
     isTerminalOnline: (id: string) => extra?.isTerminalOnline?.(id) ?? true,
@@ -180,6 +202,7 @@ function openDialog(
           store={store}
           suppressLocalNotices={extra?.suppressLocalNotices}
           isMobile={extra?.isMobile ?? false}
+          motion={extra?.motion}
           signInSession={
             signIn ? { parentHarnessId: "claude", accountId: "claude-work", label: "Work" } : null
           }
@@ -2050,5 +2073,60 @@ describe("TerminalDialog phone switcher", () => {
     flushSync();
     expect(dialog.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
     expect(createBtn.textContent).toBe("New terminal in worker-service");
+  });
+
+  it("pools visited terminal canvases without remounting on tab switch, scopes notices/focus to active, and disposes on stop, offline, or dialog close", async () => {
+    const [isOpen, setIsOpen] = createSignal(true);
+    const [remoteOnline, setRemoteOnline] = createSignal(true);
+    const { dialog, setActive, setLocal } = openDialog(false, "t1", {
+      isOpen,
+      motion: "none",
+      local: [
+        term("t1", { title: "one" }),
+        term("t2", { title: "two" }),
+        term("srv_gpu:t3", { title: "gpu" }),
+      ],
+      isTerminalOnline: (id) => (id.startsWith("srv_gpu:") ? remoteOnline() : true),
+    });
+
+    expect(paneMounts).toEqual(["t1"]);
+    expect(paneProps.find((p) => p.terminalId === "t1")?.active).toBe(true);
+
+    setActive("t2");
+    flushSync();
+    expect(paneMounts).toEqual(["t1", "t2"]);
+    expect(paneUnmounts).toEqual([]);
+    expect(paneProps.find((p) => p.terminalId === "t1")?.active).toBe(false);
+    expect(paneProps.find((p) => p.terminalId === "t2")?.active).toBe(true);
+
+    setActive("t1");
+    flushSync();
+    expect(paneMounts).toEqual(["t1", "t2"]);
+    expect(paneUnmounts).toEqual([]);
+    expect(paneProps.find((p) => p.terminalId === "t1")?.active).toBe(true);
+    expect(paneProps.find((p) => p.terminalId === "t2")?.active).toBe(false);
+
+    const inactivePane = paneProps.find((p) => p.terminalId === "t2")!;
+    inactivePane.onPaneNotice?.({ kind: "exited", message: "Background exited" });
+    flushSync();
+    expect(dialog.textContent).not.toContain("Background exited");
+
+    setActive("srv_gpu:t3");
+    flushSync();
+    expect(paneMounts).toEqual(["t1", "t2", "t3"]);
+    setActive("t1");
+    flushSync();
+
+    setRemoteOnline(false);
+    flushSync();
+    expect(paneUnmounts).toEqual(["t3"]);
+
+    setLocal([term("t1", { title: "one" })]);
+    flushSync();
+    expect(paneUnmounts).toEqual(["t3", "t2"]);
+
+    setIsOpen(false);
+    flushSync();
+    expect(paneUnmounts).toEqual(["t3", "t2", "t1"]);
   });
 });

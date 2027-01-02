@@ -36,7 +36,6 @@ const KEYED_REMOUNT_ALLOWLIST = [
   "swarm/SwarmOverlay.tsx Show store",
   "swarm/SwarmOverlay.tsx Show current()",
   "swarm/SwarmOverlay.tsx Show git.value()",
-  "terminals/TerminalView.tsx Match store.activeId()",
   "thread/ArchiveWarningDialog.tsx Show entry()",
   "thread/HeartbeatDialog.tsx Show value()",
   "thread/SubagentView.tsx Show timeline()",
@@ -773,7 +772,7 @@ describe("design system ratchets", () => {
     ).flatMap((file) => cssAllowlistCounts(file, read(file)));
     const CEILINGS = {
       rawButtons: 1,
-      keyedRemounts: 39,
+      keyedRemounts: 38,
       staticTooltips: 1,
       allowlistEntries: 44,
       allowlistCounts: {

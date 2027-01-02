@@ -309,6 +309,33 @@ button.railRowMain::after {
   background: var(--bg-surface);
 }
 
+.paneStage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.paneStageHidden {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout style paint;
+}
+
+.canvasSlot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  contain: layout style paint;
+}
+
+.canvasHidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .signInFailure {
   flex: 1;
   display: flex;

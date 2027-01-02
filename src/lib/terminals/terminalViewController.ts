@@ -16,12 +16,7 @@ import { isCoarsePointer } from "../platform/media";
 import { touchKeyboardOpen } from "../platform/viewport";
 import type { TerminalLocation } from "./terminalLocations";
 import type { TerminalInfo, TerminalPaneNotice } from "./terminalProtocol";
-import {
-  terminalLabel,
-  terminalShortLabel,
-  terminalSpokenName,
-  type TerminalsStore,
-} from "./terminalsStore";
+import { terminalLabel, terminalShortLabel, type TerminalsStore } from "./terminalsStore";
 import { createTerminalViewActions, type TerminalViewRefs } from "./terminalViewActions";
 
 const TERMINAL_SWITCHER_FIRST: readonly string[] = [
@@ -58,10 +53,6 @@ export function createTerminalViewController<TSignIn>(
   const keybar = () => options.isMobile() || touchKeyboardOpen();
   const tabs = createMemo(() => [...store.groups().local, ...store.groups().other]);
   const pickDisabled = createMemo(() => !store.connected() || store.creating());
-  const label = () => {
-    const active = store.active();
-    return active ? terminalSpokenName(active) : t("terminals.singleTitle");
-  };
   const viewNotice = createMemo<TerminalViewNotice | null>(() => {
     const actionError = store.actionError();
     if (actionError) return { kind: "action-error", message: actionError };
@@ -142,6 +133,34 @@ export function createTerminalViewController<TSignIn>(
     return terminal?.startup?.kind === "failed"
       ? { terminal, message: terminal.startup.message }
       : null;
+  });
+  const tabsById = createMemo(() => {
+    const byId = new Map<string, TerminalInfo>();
+    for (const tab of tabs()) byId.set(tab.id, tab);
+    return byId;
+  });
+  const terminalById = (id: string): TerminalInfo | null =>
+    tabsById().get(id) ?? (store.activeId() === id ? store.active() : null);
+  const showPool = createMemo(
+    () => Boolean(store.activeId()) && !(store.creating() && !store.activeId()) && !failure(),
+  );
+  const pooledIds = createMemo<readonly string[]>((prev = []) => {
+    const activeId = store.activeId();
+    const activeFailed = Boolean(failure());
+    if (!store.isOpen()) {
+      return activeId && !activeFailed && prev.includes(activeId) ? [activeId] : [];
+    }
+    const byId = tabsById();
+    const next = prev.filter((id) => {
+      if (id === activeId) return !activeFailed;
+      const tab = byId.get(id);
+      return Boolean(tab && tab.startup?.kind !== "failed" && store.isTerminalOnline(id));
+    });
+    if (activeId && !activeFailed && !next.includes(activeId)) {
+      next.push(activeId);
+    }
+    if (next.length === prev.length && next.every((id, i) => id === prev[i])) return prev;
+    return next;
   });
   const starting = createMemo(() => Boolean(startup() && !failure()));
   const activeTitle = createMemo(() => {
@@ -226,6 +245,15 @@ export function createTerminalViewController<TSignIn>(
   createEffect(store.active, (active) => {
     if (!active) setKeyboardExitCue(false);
   });
+
+  createEffect(
+    store.activeId,
+    () => {
+      setTerminalFocused(false);
+      setKeyboardExitCue(false);
+    },
+    { defer: true },
+  );
 
   const handleTerminalFocusChange = (focused: boolean) => {
     setTerminalFocused(focused);
@@ -351,7 +379,6 @@ export function createTerminalViewController<TSignIn>(
     keybar,
     tabs,
     pickDisabled,
-    label,
     viewNotice,
     paneNotice,
     setPaneNotice,
@@ -362,6 +389,9 @@ export function createTerminalViewController<TSignIn>(
     contextMenuMotion,
     startup,
     failure,
+    pooledIds,
+    showPool,
+    terminalById,
     starting,
     activeTitle,
     paneTitle,

@@ -1,6 +1,6 @@
 import type { RawIdInput } from "../../lib/daemon/hostRef";
 import { observeSize } from "../../lib/motion/observeSize";
-import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, onSettled, Show, untrack } from "solid-js";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -25,6 +25,7 @@ import {
 import {
   bindTouchScroll,
   bindTerminalOptions,
+  createTerminalFitController,
   loadTerminalRenderer,
   type TerminalRenderer,
 } from "../../lib/terminals/terminalRenderer";
@@ -35,6 +36,7 @@ import styles from "./TerminalDialog.module.css";
 
 interface TerminalCanvasProps {
   open: boolean;
+  active?: boolean;
   client: RenDaemonClient | null;
   terminalId: RawIdInput;
   label: string;
@@ -62,12 +64,14 @@ export async function loadTerminalCanvas() {
 }
 
 function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRenderer }) {
-  const frames = createAnimationFrames();
+  const revealFrames = createAnimationFrames();
+  const focusFrames = createAnimationFrames();
   const [renderer, setRenderer] = createSignal<TerminalRenderer>();
   const [dismissed, setDismissed] = createSignal<TerminalStatus | null>(null);
   const [attempt, setAttempt] = createSignal(0);
   const [revealed, setRevealed] = createSignal(false);
   const keys = createKeybarState();
+  const active = createMemo(() => props.active ?? true);
   const autofocus = createMemo(() => props.autofocus);
   const autofocusOrigin = createMemo(() => props.autofocusOrigin ?? null);
   const escapeCloses = createMemo(() => Boolean(props.escapeCloses));
@@ -93,6 +97,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     }
   };
   const ownership = createTerminalOwnership(send);
+  let paletteDirty = false;
   const connection = createMemo(() => {
     const host = client();
     return host ? { host, id: terminalId() } : null;
@@ -103,8 +108,15 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     screen: () => renderer()?.term,
     attempt,
     attach: ({ host, id }, term, onStatus) => {
-      ownership.attach({ rows: term.rows, cols: term.cols }, { foreground: document.hasFocus() });
-      const offSurface = onSurfaceChange(() => ownership.palette());
+      paletteDirty = false;
+      ownership.attach(
+        { rows: term.rows, cols: term.cols },
+        { foreground: untrack(active) && document.hasFocus() },
+      );
+      const offSurface = onSurfaceChange(() => {
+        if (untrack(active)) ownership.palette();
+        else paletteDirty = true;
+      });
       const initialDetach = attachTerminal({
         client: {
           observeTerminal: (terminalId, receive, options) =>
@@ -129,7 +141,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   });
   const status = stream.status;
   const isLive = stream.live;
-  const acceptsInput = () => isLive() || inputQueue() !== null;
+  const acceptsInput = () => active() && (isLive() || inputQueue() !== null);
   bindObserver(status, (current) => {
     if (startup()?.kind !== "attaching" || current.kind === "attaching") return;
     if (isLive()) {
@@ -158,30 +170,36 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       dismiss: () => setDismissed(current),
     };
   });
-  createTerminalPaneNoticeSync(paneNotice, () => props.onPaneNotice);
+  createTerminalPaneNoticeSync(
+    () => (active() ? paneNotice() : null),
+    () => (active() ? props.onPaneNotice : undefined),
+  );
 
-  let frame = 0;
-  let lastFitWidth = 0;
-  let lastFitHeight = 0;
-  const runFit = () => {
-    const created = renderer();
-    if (!created || !hostEl) return;
-    const width = hostEl.clientWidth;
-    const height = hostEl.clientHeight;
-    if (width === 0 || height === 0) return;
-    if (width === lastFitWidth && height === lastFitHeight) return;
-    lastFitWidth = width;
-    lastFitHeight = height;
-    created.fit.fit();
-    ownership.layout({ rows: created.term.rows, cols: created.term.cols });
-  };
-  const scheduleFit = () => {
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      if (props.railGliding) return;
-      runFit();
-    });
+  const fitController = createTerminalFitController({
+    getHost: () => hostEl,
+    getRenderer: renderer,
+    isActive: active,
+    isRailGliding: () => Boolean(props.railGliding),
+    onLayout: (size) => ownership.layout(size),
+  });
+
+  const focusTerminal = (): boolean => {
+    if (!untrack(active) || !untrack(autofocus)) return true;
+    const host = hostEl;
+    const term = untrack(renderer)?.term;
+    if (!host || !term) return false;
+    const current = document.activeElement;
+    const dialog = host.closest('[role="dialog"]');
+    const origin = untrack(autofocusOrigin);
+    const canSteal =
+      !current ||
+      current === document.body ||
+      current === dialog ||
+      host.contains(current) ||
+      (origin !== null && current === origin);
+    if (!canSteal) return false;
+    term.focus();
+    return true;
   };
 
   onSettled(() => {
@@ -189,10 +207,12 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     if (!host) return undefined;
     const created = props.createRenderer(host);
     const { term } = created;
+    fitController.seed(host);
     setRenderer(created);
     if (startup()) setRevealed(true);
 
     term.attachCustomKeyEventHandler((e) => {
+      if (!untrack(active)) return false;
       if (isImeKeyEvent(e)) return true;
       if (isTerminalFocusExitShortcut(e)) {
         if (e.type === "keydown" && !e.repeat) {
@@ -216,11 +236,11 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       return acceptsInput() || (e.key !== "Escape" && e.key !== "Tab");
     });
     term.onData((typed) => {
-      if (!acceptsInput()) return;
       if (created.isQueryReply()) {
         if (isLive()) send({ type: "query_reply", data: typed });
         return;
       }
+      if (!acceptsInput()) return;
       const data = keys.consumeCtrl(typed) ? toControlInput(typed) : typed;
       if (!isLive()) {
         inputQueue()?.push(data);
@@ -230,10 +250,12 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       send({ type: "input", data });
     });
     const onTermFocus = () => {
+      if (!untrack(active)) return;
       ownership.focus();
       onFocusChange()?.(true);
     };
     const onTermBlur = () => {
+      if (!untrack(active)) return;
       onFocusChange()?.(false);
     };
     term.textarea?.addEventListener("focus", onTermFocus);
@@ -251,31 +273,23 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       term.textarea.setAttribute("aria-describedby", hintId);
     }
 
-    const stopResize = observeSize([host], scheduleFit, { immediate: false });
+    const stopResize = observeSize([host], fitController.onResize, { immediate: false });
     const unbindTouchScroll = bindTouchScroll(term, host);
 
-    const focus = () => {
-      if (!autofocus()) return;
-      const active = document.activeElement;
-      const dialog = host.closest('[role="dialog"]');
-      const origin = autofocusOrigin();
-      const canSteal =
-        !active ||
-        active === document.body ||
-        active === dialog ||
-        host.contains(active) ||
-        (origin !== null && active === origin);
-      if (canSteal) term.focus();
-    };
-    if (startup()) focus();
-    const focusFrame = requestAnimationFrame(focus);
+    if (untrack(active)) {
+      if (startup()) {
+        if (!focusTerminal()) focusFrames.replace(() => void focusTerminal());
+      } else {
+        focusFrames.replace(() => void focusTerminal());
+      }
+    }
 
     return () => {
-      cancelAnimationFrame(focusFrame);
-      cancelAnimationFrame(frame);
+      focusFrames.cancel();
+      fitController.cancel();
       term.textarea?.removeEventListener("focus", onTermFocus);
       term.textarea?.removeEventListener("blur", onTermBlur);
-      onFocusChange()?.(false);
+      if (untrack(active)) onFocusChange()?.(false);
       hintNode?.remove();
       setHintEl(undefined);
       stopResize();
@@ -284,13 +298,41 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     };
   });
 
-  bindObserver(() => !props.railGliding, scheduleFit, { defer: true });
+  let activatedOnce = false;
+  bindObserver(active, () => {
+    if (activatedOnce) {
+      if (paletteDirty) {
+        paletteDirty = false;
+        ownership.palette();
+      }
+      fitController.onReveal();
+      if (!focusTerminal()) focusFrames.replace(() => void focusTerminal());
+    }
+    activatedOnce = true;
+    return () => {
+      focusFrames.cancel();
+      fitController.onHide();
+      keys.disarmCtrl();
+      const host = hostEl;
+      const term = untrack(renderer)?.term;
+      if (host && document.activeElement === host) term?.textarea?.blur();
+    };
+  });
 
-  bindTerminalOptions({ renderer, hintEl, label: () => props.label, escapeCloses, acceptsInput });
+  bindObserver(() => !props.railGliding, fitController.onGlideSettle, { defer: true });
+
+  bindTerminalOptions({
+    renderer,
+    hintEl,
+    label: () => props.label,
+    escapeCloses,
+    acceptsInput,
+    active,
+  });
   const reveal = () => {
     const term = renderer()?.term;
     if (!term || revealed()) return;
-    term.write("", () => frames.replace(() => setRevealed(true)));
+    term.write("", () => revealFrames.replace(() => setRevealed(true)));
   };
 
   bindObserver(
@@ -318,26 +360,30 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   };
 
   return (
-    <>
+    <div
+      class={`${styles.canvasSlot} ${active() ? "" : styles.canvasHidden}`}
+      aria-hidden={!active() ? "true" : undefined}
+      inert={!active()}
+    >
       <div class={styles.screen}>
         <div
           ref={(el) => {
             hostEl = el;
           }}
-          class={`${styles.xterm} ${revealed() ? "" : styles.xtermPending}`}
+          class={`${styles.xterm} ${active() && !revealed() ? styles.xtermPending : ""}`}
           translate="no"
           data-selectable="true"
           data-terminal-keys={acceptsInput() ? "" : undefined}
-          {...{ [SHADOW_FOCUS_HOST]: "" }}
+          {...{ [SHADOW_FOCUS_HOST]: active() ? "" : undefined }}
         />
-        <Show when={queued()}>
+        <Show when={active() && queued()}>
           {(count) => (
             <Pill tone="accent" class={styles.queued}>
               {t("terminals.loading.queued", { count: count() })}
             </Pill>
           )}
         </Show>
-        <Show when={!revealed()}>
+        <Show when={active() && !revealed()}>
           <LoadingPane class={styles.replay} label={t("terminals.loading.single")} />
         </Show>
       </div>
@@ -350,6 +396,6 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
           onDone={() => renderer()?.term.focus()}
         />
       </Show>
-    </>
+    </div>
   );
 }

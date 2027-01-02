@@ -201,6 +201,9 @@ export function createTerminalOwnership(
     sendSize("claim");
     sendPalette("claim");
   };
+  const claimIfStale = () => {
+    if (claimedAt === null || now() - claimedAt >= RECLAIM_INTERVAL_MS) claim();
+  };
 
   return {
     attach(next: TerminalSize, { foreground }: { foreground: boolean }) {
@@ -223,10 +226,8 @@ export function createTerminalOwnership(
     palette() {
       if (attached) sendPalette("update");
     },
-    focus: claim,
-    input() {
-      if (claimedAt === null || now() - claimedAt >= RECLAIM_INTERVAL_MS) claim();
-    },
+    focus: claimIfStale,
+    input: claimIfStale,
   };
 }
 

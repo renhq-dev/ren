@@ -1,8 +1,9 @@
-import { createEffect } from "solid-js";
+import { createEffect, untrack } from "solid-js";
 import { t } from "../i18n/runtime";
 import type { FitAddon } from "@xterm/addon-fit";
 import type { ITheme, Terminal } from "@xterm/xterm";
 import { openExternalUrl } from "../links";
+import { createAnimationFrames, createTimeouts } from "../platform/clock";
 import { prefersReducedMotion } from "../platform/media";
 import { onSurfaceChange } from "../surface";
 import { activeTerminalColors } from "./terminalProtocol";
@@ -10,6 +11,7 @@ import { activeTerminalColors } from "./terminalProtocol";
 const SCROLLBACK_LINES = 5000;
 const TOUCH_SCROLL_SLOP_PX = 6;
 const COLOR_SCHEME_REPORTING_MODE = 2031;
+const RESIZE_SETTLE_MS = 120;
 
 const BASE_THEME: ITheme = {
   selectionBackground: "rgba(125, 177, 242, 0.32)",
@@ -138,7 +140,7 @@ export async function loadTerminalRenderer() {
     term.loadAddon(new WebLinksAddon(openLink));
     const isQueryReply = watchQueryReplies(term);
     term.open(mount);
-    fit.fit();
+    if (host.clientWidth > 0 && host.clientHeight > 0) fit.fit();
     const offSurface = onSurfaceChange(() => {
       term.options.theme = terminalTheme();
     });
@@ -241,8 +243,9 @@ export function bindTerminalOptions(input: {
   label: () => string;
   escapeCloses: () => boolean;
   acceptsInput: () => boolean;
+  active?: () => boolean;
 }) {
-  const { renderer, hintEl, escapeCloses, acceptsInput } = input;
+  const { renderer, hintEl, escapeCloses, acceptsInput, active } = input;
   createEffect(
     () => ({
       textarea: renderer()?.term.textarea,
@@ -265,4 +268,120 @@ export function bindTerminalOptions(input: {
       if (term) term.options.disableStdin = disabled;
     },
   );
+
+  createEffect(
+    () => ({ term: renderer()?.term, blink: (active?.() ?? true) && !prefersReducedMotion() }),
+    ({ term, blink }) => {
+      if (term) term.options.cursorBlink = blink;
+    },
+  );
+}
+
+export function createTerminalFitController(options: {
+  getHost: () => HTMLElement | undefined;
+  getRenderer: () => TerminalRenderer | undefined;
+  isActive: () => boolean;
+  isRailGliding: () => boolean;
+  onLayout: (size: { rows: number; cols: number }) => void;
+}) {
+  const fitFrames = createAnimationFrames();
+  const fitTimer = createTimeouts();
+  let lastWidth = 0;
+  let lastHeight = 0;
+  let needsFitOnReveal = false;
+  let fitPending = false;
+  let immediateFitQueued = false;
+
+  const runFit = () => {
+    fitPending = false;
+    immediateFitQueued = false;
+    const created = untrack(options.getRenderer);
+    const host = options.getHost();
+    if (!created || !host || !untrack(options.isActive)) return;
+    const width = host.clientWidth;
+    const height = host.clientHeight;
+    if (width === 0 || height === 0) return;
+    if (width === lastWidth && height === lastHeight) return;
+    lastWidth = width;
+    lastHeight = height;
+    created.fit.fit();
+    options.onLayout({ rows: created.term.rows, cols: created.term.cols });
+  };
+
+  const scheduleImmediate = () => {
+    fitTimer.cancel();
+    fitPending = true;
+    immediateFitQueued = true;
+    fitFrames.replace(() => {
+      immediateFitQueued = false;
+      if (untrack(options.isRailGliding) || !untrack(options.isActive)) return;
+      runFit();
+    });
+  };
+
+  return {
+    seed: (host: HTMLElement) => {
+      lastWidth = host.clientWidth;
+      lastHeight = host.clientHeight;
+    },
+    onResize: () => {
+      if (!untrack(options.isActive)) {
+        needsFitOnReveal = true;
+        fitPending = false;
+        immediateFitQueued = false;
+        fitTimer.cancel();
+        fitFrames.cancel();
+        return;
+      }
+      if (untrack(options.isRailGliding)) {
+        fitPending = false;
+        immediateFitQueued = false;
+        fitTimer.cancel();
+        fitFrames.cancel();
+        return;
+      }
+      if (immediateFitQueued) return;
+      const host = options.getHost();
+      if (!host) return;
+      const width = host.clientWidth;
+      const height = host.clientHeight;
+      if (width === 0 || height === 0) return;
+      if (width === lastWidth && height === lastHeight) return;
+      if (lastWidth === 0 || lastHeight === 0) {
+        scheduleImmediate();
+        return;
+      }
+      fitFrames.cancel();
+      fitPending = true;
+      fitTimer.replace(() => {
+        if (untrack(options.isRailGliding) || !untrack(options.isActive)) return;
+        scheduleImmediate();
+      }, RESIZE_SETTLE_MS);
+    },
+    onGlideSettle: () => {
+      if (untrack(options.isActive)) scheduleImmediate();
+      else needsFitOnReveal = true;
+    },
+    onReveal: () => {
+      if (needsFitOnReveal || lastWidth === 0 || lastHeight === 0) {
+        needsFitOnReveal = false;
+        if (!untrack(options.isRailGliding)) scheduleImmediate();
+      }
+    },
+    onHide: () => {
+      fitTimer.cancel();
+      fitFrames.cancel();
+      immediateFitQueued = false;
+      if (fitPending) {
+        fitPending = false;
+        needsFitOnReveal = true;
+      }
+    },
+    cancel: () => {
+      fitTimer.cancel();
+      fitFrames.cancel();
+      fitPending = false;
+      immediateFitQueued = false;
+    },
+  };
 }

@@ -493,36 +493,54 @@ export default function TerminalView(props: TerminalViewProps) {
 
   const stageBody = (
     <div ref={(el) => ctrl.bindRef("body", el)} class={styles.body}>
-      <Switch
-        fallback={
-          <Show
-            when={ctrl.signInSession()}
-            fallback={
-              <TerminalEmptyState
-                store={store}
-                hasTabs={ctrl.tabs().length > 0}
-                location={ctrl.currentLocation()}
-                opensPicker={ctrl.opensPicker()}
-                pickerTrigger={ctrl.actions.picker()}
-                triggerRef={bindTrigger("create")}
-                onPress={ctrl.pressEmptyCreate}
-              />
-            }
+      <Show when={ctrl.pooledIds().length > 0}>
+        <div
+          class={ctrl.showPool() ? styles.paneStage : styles.paneStageHidden}
+          aria-hidden={!ctrl.showPool() ? "true" : undefined}
+          inert={!ctrl.showPool()}
+        >
+          <LazyBoundary
+            title={t("terminals.error.loadSingleTitle")}
+            label={t("terminals.loading.single")}
           >
-            {(session) => (
-              <div class={styles.signInFailure} data-sign-in-failure="">
-                <SignInTerminalFailureCard
-                  label={session().label}
-                  error={store.actionError()}
-                  retrying={store.creating()}
-                  onClose={onClose()}
-                  onRetry={props.onRetrySignIn}
-                />
-              </div>
-            )}
-          </Show>
-        }
-      >
+            <Keyed each={ctrl.pooledIds()} by={(id) => id}>
+              {(itemId) => {
+                const isActive = createMemo(() => ctrl.showPool() && store.activeId() === itemId());
+                const terminal = createMemo(() => ctrl.terminalById(itemId()));
+                const client = createMemo(() => store.clientForTerminal(itemId()));
+                const label = createMemo(() => {
+                  const item = terminal();
+                  return item ? terminalSpokenName(item) : t("terminals.singleTitle");
+                });
+                return (
+                  <TerminalCanvas
+                    open={store.isOpen()}
+                    active={isActive()}
+                    client={client()}
+                    terminalId={rawIdFromKey(itemId())}
+                    startup={terminal()?.startup}
+                    onStartupStatus={(status) => store.finishStartup(itemId(), status)}
+                    label={label()}
+                    keybar={ctrl.keybar()}
+                    autofocus={ctrl.actions.paneAutofocus(itemId())}
+                    autofocusOrigin={ctrl.actions.autofocusOrigin()}
+                    escapeCloses={Boolean(ctrl.signInSession())}
+                    railGliding={props.railGliding}
+                    onExitFocus={ctrl.actions.exitTerminalFocus}
+                    onFocusChange={(focused) => {
+                      if (store.activeId() === itemId()) ctrl.handleTerminalFocusChange(focused);
+                    }}
+                    onPaneNotice={(notice) => {
+                      if (store.activeId() === itemId()) ctrl.setPaneNotice(notice);
+                    }}
+                  />
+                );
+              }}
+            </Keyed>
+          </LazyBoundary>
+        </div>
+      </Show>
+      <Switch>
         <Match when={store.creating() && !store.activeId()}>
           <LoadingPane label={t("terminals.loading.starting")} />
         </Match>
@@ -557,33 +575,33 @@ export default function TerminalView(props: TerminalViewProps) {
             );
           }}
         </Match>
-        <Match when={store.activeId()} keyed>
-          {(id) => {
-            const client = createMemo(() => store.clientForTerminal(id));
-            return (
-              <LazyBoundary
-                title={t("terminals.error.loadSingleTitle")}
-                label={t("terminals.loading.single")}
-              >
-                <TerminalCanvas
-                  open={store.isOpen()}
-                  client={client()}
-                  terminalId={rawIdFromKey(id)}
-                  startup={ctrl.startup()}
-                  onStartupStatus={(status) => store.finishStartup(id, status)}
-                  label={ctrl.label()}
-                  keybar={ctrl.keybar()}
-                  autofocus={ctrl.actions.paneAutofocus(id)}
-                  autofocusOrigin={ctrl.actions.autofocusOrigin()}
-                  escapeCloses={Boolean(ctrl.signInSession())}
-                  railGliding={props.railGliding}
-                  onExitFocus={ctrl.actions.exitTerminalFocus}
-                  onFocusChange={ctrl.handleTerminalFocusChange}
-                  onPaneNotice={ctrl.setPaneNotice}
+        <Match when={!store.activeId()}>
+          <Show
+            when={ctrl.signInSession()}
+            fallback={
+              <TerminalEmptyState
+                store={store}
+                hasTabs={ctrl.tabs().length > 0}
+                location={ctrl.currentLocation()}
+                opensPicker={ctrl.opensPicker()}
+                pickerTrigger={ctrl.actions.picker()}
+                triggerRef={bindTrigger("create")}
+                onPress={ctrl.pressEmptyCreate}
+              />
+            }
+          >
+            {(session) => (
+              <div class={styles.signInFailure} data-sign-in-failure="">
+                <SignInTerminalFailureCard
+                  label={session().label}
+                  error={store.actionError()}
+                  retrying={store.creating()}
+                  onClose={onClose()}
+                  onRetry={props.onRetrySignIn}
                 />
-              </LazyBoundary>
-            );
-          }}
+              </div>
+            )}
+          </Show>
         </Match>
       </Switch>
       <Show when={!ctrl.signInSession() || store.activeId()}>

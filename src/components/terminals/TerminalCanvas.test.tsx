@@ -23,6 +23,9 @@ const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
 let typeData: (data: string) => void;
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 let lastTextarea: HTMLTextAreaElement | null = null;
+let lastTermOptions: { disableStdin: boolean; cursorBlink?: boolean } | null = null;
+let queryReplyMode = false;
+let mountHostSize: { w: number; h: number } | null = null;
 const [mockStatus, setMockStatus] = createRoot(() =>
   createSignal<
     | { kind: "attaching" }
@@ -38,17 +41,26 @@ vi.mock(import("../../lib/terminals/terminalRenderer"), async (original) => ({
   ...(await original()),
   bindTouchScroll: () => () => {},
   loadTerminalRenderer: async () => (el: HTMLElement) => {
+    if (mountHostSize) {
+      Object.defineProperty(el, "clientWidth", { configurable: true, get: () => mountHostSize!.w });
+      Object.defineProperty(el, "clientHeight", {
+        configurable: true,
+        get: () => mountHostSize!.h,
+      });
+    }
     const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
     root.replaceChildren();
     const textarea = document.createElement("textarea");
     textarea.className = "xterm-helper-textarea";
     root.append(textarea);
     lastTextarea = textarea;
+    const options = { disableStdin: false, cursorBlink: true };
+    lastTermOptions = options;
     return {
       term: {
         rows: 24,
         cols: 80,
-        options: { disableStdin: false },
+        options,
         modes: { applicationCursorKeysMode: false },
         textarea,
         attachCustomKeyEventHandler(fn: (e: KeyboardEvent) => boolean) {
@@ -64,7 +76,7 @@ vi.mock(import("../../lib/terminals/terminalRenderer"), async (original) => ({
         input() {},
         paste() {},
       },
-      isQueryReply: () => false,
+      isQueryReply: () => queryReplyMode,
       fit: {
         fit: fitMock,
       },
@@ -128,6 +140,9 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     paletteMock.mockClear();
     keyHandler = null;
     lastTextarea = null;
+    lastTermOptions = null;
+    queryReplyMode = false;
+    mountHostSize = null;
     setMockStatus({ kind: "live" });
     flushSync();
     observers.length = 0;
@@ -562,5 +577,158 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     published.at(-1)?.dismiss?.();
     flushSync();
     expect(published.at(-1)).toBeNull();
+  });
+
+  it("skips duplicate initial ResizeObserver fit when mounted at laid-out dimensions and coalesces continuous resizes to one settled fit", async () => {
+    vi.useFakeTimers();
+    try {
+      const { default: TerminalCanvas } = await (
+        await import("./TerminalCanvas")
+      ).loadTerminalCanvas();
+      mountHostSize = { w: 700, h: 400 };
+      dispose = render(
+        () => (
+          <TerminalCanvas
+            open
+            client={null}
+            terminalId="t1"
+            label="dev"
+            keybar={false}
+            autofocus={false}
+          />
+        ),
+        host,
+      );
+
+      const observer = observers[0];
+      if (!observer) throw new Error("expected resize observer");
+      observer.callback([], {} as ResizeObserver);
+      frames.flush();
+      expect(fitMock).not.toHaveBeenCalled();
+      expect(layoutMock).not.toHaveBeenCalled();
+
+      for (const width of [680, 660, 640, 620, 600]) {
+        size = { w: width, h: 400 };
+        observer.callback([], {} as ResizeObserver);
+        vi.advanceTimersByTime(30);
+        frames.flush();
+      }
+      expect(fitMock).not.toHaveBeenCalled();
+      expect(layoutMock).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(120);
+      frames.flush();
+      expect(fitMock).toHaveBeenCalledTimes(1);
+      expect(layoutMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("isolates inactive pooled canvases from focus, keys, notices, and mid-hidden resizes, then syncs on reveal", async () => {
+    const unbindSurface = bindSurface(document, { location: { search: "" } }, null);
+    try {
+      const { default: TerminalCanvas } = await (
+        await import("./TerminalCanvas")
+      ).loadTerminalCanvas();
+      const sendTerminalInput = vi.fn();
+      const fakeClient = { sendTerminalInput } as unknown as RenDaemonClient;
+      const [active, setActive] = createSignal(true);
+      const onExitFocus = vi.fn();
+      const onFocusChange = vi.fn();
+      const published: Array<TerminalPaneNotice | null> = [];
+      mountHostSize = { w: 700, h: 400 };
+
+      dispose = render(
+        () => (
+          <TerminalCanvas
+            open
+            active={active()}
+            client={fakeClient}
+            terminalId="t1"
+            label="dev"
+            keybar={false}
+            autofocus
+            onExitFocus={onExitFocus}
+            onFocusChange={onFocusChange}
+            onPaneNotice={(next) => published.push(next)}
+          />
+        ),
+        host,
+      );
+
+      const slot = host.firstElementChild as HTMLElement;
+      const xtermHost = host.querySelector<HTMLElement>("[data-selectable]")!;
+      expect(slot.getAttribute("aria-hidden")).toBeNull();
+      expect(slot.hasAttribute("inert")).toBe(false);
+      expect(xtermHost.hasAttribute("data-shadow-focus")).toBe(true);
+      expect(xtermHost.hasAttribute("data-terminal-keys")).toBe(true);
+      expect(lastTermOptions?.disableStdin).toBe(false);
+      expect(lastTermOptions?.cursorBlink).toBe(true);
+
+      setActive(false);
+      flushSync();
+      expect(slot.getAttribute("aria-hidden")).toBe("true");
+      expect(slot.hasAttribute("inert")).toBe(true);
+      expect(xtermHost.hasAttribute("data-shadow-focus")).toBe(false);
+      expect(xtermHost.hasAttribute("data-terminal-keys")).toBe(false);
+      expect(lastTermOptions?.disableStdin).toBe(true);
+      expect(lastTermOptions?.cursorBlink).toBe(false);
+
+      expect(keyHandler!(new KeyboardEvent("keydown", { key: "F6", cancelable: true }))).toBe(
+        false,
+      );
+      expect(onExitFocus).not.toHaveBeenCalled();
+
+      typeData("ignored-while-hidden");
+      expect(sendTerminalInput).not.toHaveBeenCalled();
+
+      queryReplyMode = true;
+      typeData("\x1b[?1;2c");
+      queryReplyMode = false;
+      expect(sendTerminalInput).toHaveBeenCalledExactlyOnceWith("t1", {
+        type: "query_reply",
+        data: "\x1b[?1;2c",
+      });
+
+      size = { w: 560, h: 400 };
+      observers[0]?.callback([], {} as ResizeObserver);
+      frames.flush();
+      expect(fitMock).not.toHaveBeenCalled();
+      expect(layoutMock).not.toHaveBeenCalled();
+
+      setSurface("amoled", null);
+      flushSync();
+      expect(paletteMock).not.toHaveBeenCalled();
+
+      const countBeforeHiddenExit = published.length;
+      setMockStatus({ kind: "exited" });
+      flushSync();
+      expect(published.length).toBe(countBeforeHiddenExit);
+
+      focusMock.mockClear();
+      setActive(true);
+      flushSync();
+      expect(slot.getAttribute("aria-hidden")).toBeNull();
+      expect(slot.hasAttribute("inert")).toBe(false);
+      expect(xtermHost.hasAttribute("data-shadow-focus")).toBe(true);
+      expect(paletteMock).toHaveBeenCalledTimes(1);
+      expect(published.at(-1)?.kind).toBe("exited");
+      expect(focusMock).toHaveBeenCalledTimes(1);
+
+      frames.flush();
+      expect(fitMock).toHaveBeenCalledTimes(1);
+      expect(layoutMock).toHaveBeenCalledTimes(1);
+
+      setActive(false);
+      flushSync();
+      setActive(true);
+      flushSync();
+      frames.flush();
+      expect(fitMock).toHaveBeenCalledTimes(1);
+      expect(layoutMock).toHaveBeenCalledTimes(1);
+    } finally {
+      unbindSurface();
+    }
   });
 });
