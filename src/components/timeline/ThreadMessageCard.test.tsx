@@ -507,7 +507,7 @@ describe("thread message arrival motion", () => {
     expect(card.hasAttribute("data-arrive")).toBe(false);
   });
 
-  it("places timestamps in the card header, omits empty-body footers, and wires active search state", () => {
+  it("places timestamps in the right-aligned below-card footer, pairs them with Copy, omits empty footers, and wires active search state", () => {
     const ts = new Date().toISOString();
     const emptyItem = {
       ...toTimelineItem(
@@ -535,11 +535,20 @@ describe("thread message arrival motion", () => {
       ),
       timestamp: ts,
     };
+    const timelessEmptyItem = toTimelineItem(
+      makeToolCall("m8", {
+        name: "agent_message",
+        status: "completed",
+        agentMessage: { event: "finished", sender: { id: "s1", title: "Token audit" }, text: "" },
+      }),
+      "17",
+    );
     dispose = render(
       () => (
         <>
           <TimelineRow item={emptyItem} searchActive threads={[]} />
           <TimelineRow item={bodyItem} threads={[]} />
+          <TimelineRow item={timelessEmptyItem} threads={[]} />
         </>
       ),
       document.body,
@@ -549,12 +558,23 @@ describe("thread message arrival motion", () => {
       `[data-timeline-key="${emptyItem.key}"]`,
     )!;
     expect(emptyBlock.dataset.searchMatch).toBe("active");
-    expect(emptyBlock.querySelector("[class*='threadMessageCard'] time")).not.toBeNull();
-    expect(emptyBlock.querySelector("[class*='footer']")).toBeNull();
+    expect(emptyBlock.querySelector("[class*='threadMessageCard'] time")).toBeNull();
+    const emptyFooter = emptyBlock.querySelector<HTMLElement>("[class*='footer']")!;
+    expect(emptyFooter.className).toContain("right");
+    expect(emptyFooter.querySelector("time")?.dateTime).toBe(ts);
+    expect(emptyFooter.querySelector('button[aria-label="Copy message"]')).toBeNull();
 
     const bodyBlock = document.querySelector<HTMLElement>(`[data-timeline-key="${bodyItem.key}"]`)!;
     expect(bodyBlock.querySelectorAll("time")).toHaveLength(1);
-    expect(bodyBlock.querySelector("[class*='threadMessageCard'] time")).not.toBeNull();
-    expect(bodyBlock.querySelector('button[aria-label="Copy message"]')).not.toBeNull();
+    expect(bodyBlock.querySelector("[class*='threadMessageCard'] time")).toBeNull();
+    const bodyFooter = bodyBlock.querySelector<HTMLElement>("[class*='footer']")!;
+    expect(bodyFooter.className).toContain("right");
+    expect(bodyFooter.querySelector("time")?.dateTime).toBe(ts);
+    expect(bodyFooter.querySelector('button[aria-label="Copy message"]')).not.toBeNull();
+
+    const timelessBlock = document.querySelector<HTMLElement>(
+      `[data-timeline-key="${timelessEmptyItem.key}"]`,
+    )!;
+    expect(timelessBlock.querySelector("[class*='footer']")).toBeNull();
   });
 });

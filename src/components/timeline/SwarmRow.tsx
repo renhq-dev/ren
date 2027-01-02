@@ -24,6 +24,7 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
+import { formatElapsedRange } from "../../lib/timeFormat";
 import type { swarmLaunch } from "../../lib/timeline/daemonTools";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -32,6 +33,7 @@ import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { DelayedSpinner } from "../ui/EmptyPane";
 import { Pill } from "../ui/Pill";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
+import { TurnFooter } from "./TurnFooter";
 import row from "./TimelineRow.module.css";
 import styles from "./SwarmRow.module.css";
 
@@ -255,79 +257,93 @@ export default function SwarmRow(
           </BaseButton>
         </Match>
         <Match when={terminal()}>
-          {(current) => (
-            <MessageCard
-              bodyId={bodyId}
-              bodyHostId={host()}
-              expandable
-              persistentPreview
-              initialOpen={props.initialOpen}
-              arrival={props.arrival}
-              holdPosition={props.holdPosition}
-              timestamp={props.timestamp}
-              toggleLabel={() => [name(), outcome()].join(" ")}
-              preview={counts()}
-              inlineAction={<RunHostTag hostId={host()} thread={props.thread} />}
-              head={
-                <span class={styles.line}>
-                  {heading()}
-                  <Pill
-                    size="xs"
-                    tone={current().status === "stopped" ? "neutral" : "success"}
-                    class={styles.verdict}
-                  >
-                    <Show when={current().status !== "stopped"}>
-                      <Check size={11} strokeWidth={2} aria-hidden="true" />
-                    </Show>
-                    <span
-                      class={styles.verdictLabel}
-                      data-tooltip={outcome()}
-                      data-tooltip-overflow="true"
-                    >
-                      {outcome()}
+          {(current) => {
+            const duration = createMemo(() =>
+              formatElapsedRange(current().startedAt, current().finishedAt),
+            );
+            return (
+              <>
+                <MessageCard
+                  bodyId={bodyId}
+                  bodyHostId={host()}
+                  expandable
+                  persistentPreview
+                  initialOpen={props.initialOpen}
+                  arrival={props.arrival}
+                  holdPosition={props.holdPosition}
+                  toggleLabel={() => [name(), outcome()].join(" ")}
+                  preview={counts()}
+                  inlineAction={<RunHostTag hostId={host()} thread={props.thread} />}
+                  head={
+                    <span class={styles.line}>
+                      {heading()}
+                      <Pill
+                        size="xs"
+                        tone={current().status === "stopped" ? "neutral" : "success"}
+                        class={styles.verdict}
+                      >
+                        <Show when={current().status !== "stopped"}>
+                          <Check size={11} strokeWidth={2} aria-hidden="true" />
+                        </Show>
+                        <span
+                          class={styles.verdictLabel}
+                          data-tooltip={outcome()}
+                          data-tooltip-overflow="true"
+                        >
+                          {outcome()}
+                        </span>
+                      </Pill>
                     </span>
-                  </Pill>
-                </span>
-              }
-            >
-              <div class={styles.details} data-selectable="true">
-                <Show when={current().branch}>{(branch) => <SwarmBranch branch={branch()} />}</Show>
-                <Keyed each={current().recentCommits} by={(commit) => commit.sha}>
-                  {(commit) => (
-                    <BaseButton
-                      class={[styles.line, styles.commit]}
-                      data-host-id={host() ?? ""}
-                      disabled={Boolean(gitUnavailable())}
-                      data-tooltip={gitUnavailable()}
-                      aria-description={gitUnavailable()}
-                      onClick={(event) => git(event.currentTarget, commit().sha)}
-                    >
-                      <code translate="no">{commit().shortSha}</code>
-                      <span translate="no">
-                        <bdi>{commit().subject}</bdi>
-                      </span>
-                    </BaseButton>
-                  )}
-                </Keyed>
-                <div class={[styles.line, styles.actions]}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    data-host-id={host() ?? ""}
-                    disabled={Boolean(gitUnavailable())}
-                    data-tooltip={gitUnavailable()}
-                    aria-description={gitUnavailable()}
-                    onClick={(event) => git(event.currentTarget)}
-                  >
-                    {t("rightSidebar.section.git")}
-                  </Button>
-                  <Button size="sm" variant="secondary" data-host-id={host() ?? ""} onClick={open}>
-                    {t("timeline.swarm.open")}
-                  </Button>
-                </div>
-              </div>
-            </MessageCard>
-          )}
+                  }
+                >
+                  <div class={styles.details} data-selectable="true">
+                    <Show when={current().branch}>
+                      {(branch) => <SwarmBranch branch={branch()} />}
+                    </Show>
+                    <Keyed each={current().recentCommits} by={(commit) => commit.sha}>
+                      {(commit) => (
+                        <BaseButton
+                          class={[styles.line, styles.commit]}
+                          data-host-id={host() ?? ""}
+                          disabled={Boolean(gitUnavailable())}
+                          data-tooltip={gitUnavailable()}
+                          aria-description={gitUnavailable()}
+                          onClick={(event) => git(event.currentTarget, commit().sha)}
+                        >
+                          <code translate="no">{commit().shortSha}</code>
+                          <span translate="no">
+                            <bdi>{commit().subject}</bdi>
+                          </span>
+                        </BaseButton>
+                      )}
+                    </Keyed>
+                    <div class={[styles.line, styles.actions]}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-host-id={host() ?? ""}
+                        disabled={Boolean(gitUnavailable())}
+                        data-tooltip={gitUnavailable()}
+                        aria-description={gitUnavailable()}
+                        onClick={(event) => git(event.currentTarget)}
+                      >
+                        {t("rightSidebar.section.git")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        data-host-id={host() ?? ""}
+                        onClick={open}
+                      >
+                        {t("timeline.swarm.open")}
+                      </Button>
+                    </div>
+                  </div>
+                </MessageCard>
+                <TurnFooter align="right" timestamp={props.timestamp} duration={duration()} />
+              </>
+            );
+          }}
         </Match>
       </Switch>
     </div>

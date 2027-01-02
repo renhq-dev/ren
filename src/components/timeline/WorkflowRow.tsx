@@ -17,7 +17,7 @@ import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import { useRunReference, type RunReference } from "./runReference";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
-import { formatElapsedSeconds } from "../../lib/timeFormat";
+import { formatElapsedRange } from "../../lib/timeFormat";
 import {
   activeWorkflows,
   createWorkflowActionState,
@@ -50,6 +50,7 @@ import { createCopyFeedback } from "../../lib/copyFeedback";
 import { scrollFadeRef, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import type { WorkflowDisplay, WorkflowRun } from "@ren/protocol/ren/workflows";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
+import { TurnFooter } from "./TurnFooter";
 import row from "./TimelineRow.module.css";
 import { DiagnosticBlock } from "../ui/Callout";
 import type { workflowLaunch } from "../../lib/timeline/daemonTools";
@@ -387,72 +388,72 @@ export default function WorkflowRow(
             const hasSubhead = createMemo(() =>
               Boolean(title() || subheadBadge() || host() !== hostIdFromKey(thread())),
             );
-            const duration = createMemo(() => {
-              const end = current().finishedAt;
-              if (!end) return undefined;
-              const ms = Date.parse(end) - Date.parse(current().startedAt);
-              return Number.isFinite(ms) ? formatElapsedSeconds(ms) : undefined;
-            });
+            const duration = createMemo(() =>
+              formatElapsedRange(current().startedAt, current().finishedAt),
+            );
             return (
-              <MessageCard
-                bodyId={bodyId}
-                bodyHostId={host()}
-                expandable={hasDetails(current())}
-                persistentPreview
-                initialOpen={props.initialOpen}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-                timestamp={props.timestamp}
-                duration={duration()}
-                toggleLabel={() =>
-                  [
-                    current().name,
-                    title(),
-                    workflowVerdict(current().display?.verdict?.label, current().status),
-                  ]
-                    .filter(Boolean)
-                    .join(" ")
-                }
-                preview={preview()}
-                inlineAction={
-                  <Show
-                    when={isInterrupted()}
-                    fallback={
-                      <Show when={inlineBadge()}>{(item) => <WorkflowBadge badge={item()} />}</Show>
-                    }
-                  >
-                    <WorkflowAction
-                      thread={thread() ?? ""}
-                      run={current()}
-                      actionState={actionState}
-                      resumeOnly
-                    />
-                  </Show>
-                }
-                inlineNote={
-                  <Show when={isInterrupted() && actionState.error()}>
-                    {(message) => (
-                      <span class={styles.error} role="alert">
-                        {message()}
-                      </span>
-                    )}
-                  </Show>
-                }
-                head={<RunHeading run={current()} showElapsed={false} />}
-                subhead={
-                  <Show when={hasSubhead()}>
-                    <div class={styles.titleRow}>
-                      <WorkflowTitle run={current()} />
-                      <RunHostTag hostId={host()} thread={thread()} />
-                      <Show when={subheadBadge()}>
-                        {(item) => <WorkflowBadge badge={item()} />}
-                      </Show>
-                    </div>
-                  </Show>
-                }
-              >
-                <Result thread={thread() ?? ""} run={current()} />
-              </MessageCard>
+              <>
+                <MessageCard
+                  bodyId={bodyId}
+                  bodyHostId={host()}
+                  expandable={hasDetails(current())}
+                  persistentPreview
+                  initialOpen={props.initialOpen}
+                  arrival={props.arrival}
+                  holdPosition={props.holdPosition}
+                  toggleLabel={() =>
+                    [
+                      current().name,
+                      title(),
+                      workflowVerdict(current().display?.verdict?.label, current().status),
+                    ]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
+                  preview={preview()}
+                  inlineAction={
+                    <Show
+                      when={isInterrupted()}
+                      fallback={
+                        <Show when={inlineBadge()}>
+                          {(item) => <WorkflowBadge badge={item()} />}
+                        </Show>
+                      }
+                    >
+                      <WorkflowAction
+                        thread={thread() ?? ""}
+                        run={current()}
+                        actionState={actionState}
+                        resumeOnly
+                      />
+                    </Show>
+                  }
+                  inlineNote={
+                    <Show when={isInterrupted() && actionState.error()}>
+                      {(message) => (
+                        <span class={styles.error} role="alert">
+                          {message()}
+                        </span>
+                      )}
+                    </Show>
+                  }
+                  head={<RunHeading run={current()} showElapsed={false} />}
+                  subhead={
+                    <Show when={hasSubhead()}>
+                      <div class={styles.titleRow}>
+                        <WorkflowTitle run={current()} />
+                        <RunHostTag hostId={host()} thread={thread()} />
+                        <Show when={subheadBadge()}>
+                          {(item) => <WorkflowBadge badge={item()} />}
+                        </Show>
+                      </div>
+                    </Show>
+                  }
+                >
+                  <Result thread={thread() ?? ""} run={current()} />
+                </MessageCard>
+                <TurnFooter align="right" timestamp={props.timestamp} duration={duration()} />
+              </>
             );
           }}
         </Match>

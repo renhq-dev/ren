@@ -9,14 +9,10 @@ import {
   shouldToggleThreadMessageCard,
   type CardClickPoint,
 } from "../../lib/timeline/turnCards";
-import { createSharedClock } from "../../lib/platform/clock";
-import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import styles from "./TimelineRow.module.css";
-
-const useMessageCardClock = createSharedClock(30_000);
 
 export function createArrival(motion: ArrivalMotion | null | undefined) {
   const [arriving, setArriving] = createSignal(motion ?? null);
@@ -55,8 +51,6 @@ interface MessageCardProps extends MessageCardMotion {
   preview?: string | null | undefined;
   inlineAction?: JSX.Element | undefined;
   inlineNote?: JSX.Element | undefined;
-  timestamp?: string | undefined;
-  duration?: string | null | undefined;
   peek?: MessageCardPeek | null | undefined;
   initialOpen?: boolean | undefined;
   children?: JSX.Element | undefined;
@@ -67,19 +61,6 @@ export function MessageCard(props: MessageCardProps) {
   const arrival = createArrival(untrack(() => props.arrival));
   const expandable = createMemo(() => props.expandable);
   const holdPosition = createMemo(() => props.holdPosition);
-  const nowTick = useMessageCardClock();
-  const relativeTime = createMemo(() =>
-    props.timestamp ? formatRelativeTime(props.timestamp, nowTick()) : null,
-  );
-  const timeLabel = createMemo(() => {
-    const rel = relativeTime();
-    const dur = props.duration;
-    if (rel && dur) return t("timeline.footer.metaPair", { relative: rel, duration: dur });
-    return rel || dur || null;
-  });
-  const fullTime = createMemo(() =>
-    props.timestamp ? formatFullTimestamp(props.timestamp) : null,
-  );
   const showPreview = () => Boolean((props.persistentPreview || !open()) && props.preview);
   let cardEl: HTMLDivElement | undefined;
   let pressStart: CardClickPoint | null = null;
@@ -192,30 +173,9 @@ export function MessageCard(props: MessageCardProps) {
         <div class={styles.threadMessageMain}>
           <div class={styles.threadMessageHead}>
             {props.head}
-            <Show when={timeLabel() || expandable()}>
+            <Show when={expandable()}>
               <span class={styles.threadMessageHeadEnd}>
-                <Show when={timeLabel()}>
-                  {(text) => (
-                    <Show
-                      when={fullTime()}
-                      fallback={<span class={styles.threadMessageTime}>{text()}</span>}
-                    >
-                      {(full) => (
-                        <time
-                          class={styles.threadMessageTime}
-                          datetime={props.timestamp}
-                          tabindex={0}
-                          data-tooltip={full()}
-                        >
-                          {text()}
-                        </time>
-                      )}
-                    </Show>
-                  )}
-                </Show>
-                <Show when={expandable()}>
-                  <DisclosureChevron down open={open()} class={styles.threadMessageChevron} />
-                </Show>
+                <DisclosureChevron down open={open()} class={styles.threadMessageChevron} />
               </span>
             </Show>
           </div>

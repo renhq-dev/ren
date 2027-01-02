@@ -93,3 +93,13 @@ export function formatElapsedSeconds(ms: number, translator: Translator = i18n()
   if (!Number.isFinite(ms) || ms < 0) return formatDurationUnit(0, "second", translator);
   return formatSeconds(Math.floor(ms / 1000), translator);
 }
+
+export function formatElapsedRange(
+  startedAt: string | undefined,
+  finishedAt: string | undefined,
+  translator: Translator = i18n(),
+): string | undefined {
+  if (!startedAt || !finishedAt) return undefined;
+  const ms = Date.parse(finishedAt) - Date.parse(startedAt);
+  return Number.isFinite(ms) ? formatElapsedSeconds(ms, translator) : undefined;
+}

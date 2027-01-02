@@ -127,6 +127,7 @@ function rawButtonCount(file: string, code: string) {
 const TURN_FOOTER_CONTENT_PROPS = [
   "timestamp",
   "durationMs",
+  "duration",
   "onFork",
   "onRewind",
   "reserveFork",
@@ -146,16 +147,15 @@ function findEmptyTurnFooterOffenders(sources: ReadonlyMap<string, string>): str
         if (tag === "TurnFooter") {
           const attrs = jsxAttributes(open);
           const textAttr = attrs.get("text");
-          const isStaticEmpty =
-            !textAttr ||
-            (isNode(textAttr) &&
-              textAttr.type === "JSXAttribute" &&
-              isNode(textAttr.value) &&
-              textAttr.value.type === "Literal" &&
-              typeof textAttr.value.value === "string" &&
-              textAttr.value.value.trim() === "");
+          const hasExplicitEmptyText =
+            isNode(textAttr) &&
+            textAttr.type === "JSXAttribute" &&
+            isNode(textAttr.value) &&
+            textAttr.value.type === "Literal" &&
+            typeof textAttr.value.value === "string" &&
+            textAttr.value.value.trim() === "";
           const hasOtherContentProp = TURN_FOOTER_CONTENT_PROPS.some((prop) => attrs.has(prop));
-          if (isStaticEmpty || (!hasOtherContentProp && !insideShow)) {
+          if (hasExplicitEmptyText || (!hasOtherContentProp && (!textAttr || !insideShow))) {
             offenders.push(file);
           }
         }
@@ -1066,6 +1066,11 @@ describe("design system ratchets", () => {
       findEmptyTurnFooterOffenders(
         new Map([
           ["src/components/a/BadStatic.tsx", 'export const A = () => <TurnFooter text="" />;'],
+          ["src/components/a/BadEmpty.tsx", "export const E = () => <TurnFooter />;"],
+          [
+            "src/components/a/BadStaticMeta.tsx",
+            'export const F = () => <TurnFooter text="" timestamp={ts()} />;',
+          ],
           [
             "src/components/a/BadDynamic.tsx",
             "export const B = () => <TurnFooter text={body()} />;",
@@ -1078,9 +1083,18 @@ describe("design system ratchets", () => {
             "src/components/a/OkTimestamp.tsx",
             "export const D = () => <TurnFooter text={body()} timestamp={ts()} />;",
           ],
+          [
+            "src/components/a/OkMetaOnly.tsx",
+            "export const G = () => <TurnFooter align='right' timestamp={ts()} duration={dur()} />;",
+          ],
         ]),
       ),
-    ).toEqual(["src/components/a/BadStatic.tsx", "src/components/a/BadDynamic.tsx"]);
+    ).toEqual([
+      "src/components/a/BadStatic.tsx",
+      "src/components/a/BadEmpty.tsx",
+      "src/components/a/BadStaticMeta.tsx",
+      "src/components/a/BadDynamic.tsx",
+    ]);
 
     expect(
       findMissingScrollFadeOffenders(

@@ -18,7 +18,7 @@ import { createWorkflowOpenState } from "../../lib/workflows/workflow";
 import { createWorkflowStore } from "../../lib/workflows/workflowStore";
 import { copyText } from "../../lib/platform/clipboard";
 import { t } from "../../lib/i18n/runtime";
-import { formatElapsedSeconds } from "../../lib/timeFormat";
+import { formatElapsedSeconds, formatFullTimestamp } from "../../lib/timeFormat";
 import {
   PEER_RECONNECT_NOTICE_DELAY_MS,
   PENDING_MIN_VISIBLE_MS,
@@ -1005,7 +1005,7 @@ it("exposes inline Resume on a collapsed interrupted wake card and surfaces fail
   expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
 });
 
-it("pairs timestamp with elapsed duration in the header, aligns untitled badges with the preview, and marks raw disclosures", async () => {
+it("pairs timestamp with elapsed duration in the below-card footer, aligns untitled badges with the preview, and marks raw disclosures", async () => {
   const startedAt = new Date(Date.now() - 240_000).toISOString();
   const finishedAt = new Date().toISOString();
   const wakeWithTime: TimelineItem = { ...wake, timestamp: finishedAt };
@@ -1052,7 +1052,12 @@ it("pairs timestamp with elapsed duration in the header, aligns untitled badges 
     document.querySelector('[data-timeline-key="tool"]')?.hasAttribute("data-launch-receipt"),
   ).toBe(true);
   const wakeBlock = document.querySelector<HTMLElement>('[data-timeline-key="wake"]')!;
-  const timeEl = wakeBlock.querySelector("time")!;
+  expect(wakeBlock.querySelector("[class*='threadMessageCard'] time")).toBeNull();
+  const footer = wakeBlock.querySelector<HTMLElement>("[class*='footer']")!;
+  expect(footer.className).toContain("right");
+  const timeEl = footer.querySelector("time")!;
+  expect(timeEl.dateTime).toBe(finishedAt);
+  expect(timeEl.dataset.tooltip).toBe(formatFullTimestamp(finishedAt));
   expect(timeEl.textContent).toBe(
     t("timeline.footer.metaPair", {
       relative: t("format.relative.justNow"),

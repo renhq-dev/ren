@@ -939,28 +939,8 @@
 .threadMessageHeadEnd {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
   margin-left: auto;
   flex-shrink: 0;
-}
-
-.threadMessageHead > :not(.threadMessageHeadEnd) + .threadMessageHeadEnd:has(.threadMessageTime) {
-  padding-left: var(--space-2);
-}
-
-.threadMessageTime {
-  position: relative;
-  z-index: 1;
-  pointer-events: var(--overlay-pe, auto);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  border-radius: var(--radius-2xs);
-}
-
-.threadMessageTime:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .threadMessageChevron {

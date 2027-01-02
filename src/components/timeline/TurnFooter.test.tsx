@@ -150,4 +150,35 @@ describe("TurnFooter", () => {
     flushSync();
     expect(host.childElementCount).toBe(0);
   });
+
+  it("renders metadata-only right-aligned footers with timestamp and preformatted duration without a Copy action", () => {
+    const start = new Date().toISOString();
+    const [timestamp, setTimestamp] = createSignal<string | undefined>(start);
+    const [duration, setDuration] = createSignal<string | undefined>("4m 2s");
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(
+        () => <TurnFooter align="right" timestamp={timestamp()} duration={duration()} />,
+        host,
+      ),
+    );
+
+    const footer = host.querySelector<HTMLElement>("[class*='footer']")!;
+    expect(footer.className).toContain("right");
+    expect(footer.querySelector("[data-footer-action]")).toBeNull();
+    const time = footer.querySelector("time")!;
+    expect(time.dateTime).toBe(start);
+    expect(time.dataset.tooltip).toBe(formatFullTimestamp(start));
+    expect(time.textContent).toContain("4m 2s");
+
+    setTimestamp(undefined);
+    flushSync();
+    expect(footer.querySelector("time")).toBeNull();
+    expect(footer.textContent).toBe("4m 2s");
+
+    setDuration(undefined);
+    flushSync();
+    expect(host.childElementCount).toBe(0);
+  });
 });

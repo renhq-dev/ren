@@ -40,6 +40,11 @@
   color: var(--text-primary);
 }
 
+.footer:not(:has([data-footer-action])) {
+  min-height: 0;
+  margin-top: var(--gap-inline);
+}
+
 .footer:not(.right):not(:has([data-footer-action])) {
   margin-left: -4px;
 }

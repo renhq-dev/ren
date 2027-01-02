@@ -4,6 +4,7 @@ import type { WakeEvent, WatchView } from "@ren/protocol/ren/pr-watch";
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { arrivalMotion, type ArrivalMotion } from "../../lib/timeline/arrivals";
+import { formatFullTimestamp } from "../../lib/timeFormat";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { prWakeEvent } from "../../test/prWakeEvent";
@@ -228,6 +229,52 @@ describe("PR wake cards", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(cards()).toHaveLength(1);
     expect(cards()[0]?.getAttribute("data-arrive")).toBe("settle");
+  });
+
+  it("renders one right-aligned below-card timestamp below a multi-card stack and keeps card headers clean", () => {
+    const ts = new Date().toISOString();
+    const timedWake = { ...wakeItem, timestamp: ts };
+    mount(
+      timedWake,
+      fakeStore(
+        watch([
+          { kind: "ready_to_merge", repo: "acme/app", number: 3, title: "Add ready marker" },
+          {
+            kind: "check_failed",
+            repo: "acme/app",
+            number: 12,
+            title: "Break the tests",
+            check: { name: "test", url: "https://ci.test/test" },
+            pending: 1,
+          },
+        ]),
+      ),
+    );
+    expect(cards()).toHaveLength(2);
+    for (const card of cards()) {
+      expect(card.querySelector("time")).toBeNull();
+    }
+    const block = document.querySelector<HTMLElement>("[data-timeline-key]")!;
+    const footers = block.querySelectorAll<HTMLElement>("[class*='footer']");
+    expect(footers).toHaveLength(1);
+    const footer = must(footers[0], "footer");
+    expect(footer.className).toContain("right");
+    expect(block.lastElementChild).toBe(footer);
+    const timeEl = footer.querySelector("time")!;
+    expect(timeEl.dateTime).toBe(ts);
+    expect(timeEl.dataset.tooltip).toBe(formatFullTimestamp(ts));
+
+    dispose?.();
+    dispose = null;
+    document.body.replaceChildren();
+    mount(timedWake, null);
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.querySelector("time")).toBeNull();
+    const fallbackFooter = document.querySelector<HTMLElement>(
+      "[data-timeline-key] [class*='footer']",
+    )!;
+    expect(fallbackFooter.className).toContain("right");
+    expect(fallbackFooter.querySelector("time")?.dateTime).toBe(ts);
   });
 });
 

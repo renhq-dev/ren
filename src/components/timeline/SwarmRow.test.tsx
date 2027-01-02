@@ -6,6 +6,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { wakeMessageId } from "@ren/protocol/ren/swarm";
 import { t } from "../../lib/i18n/runtime";
+import { formatElapsedSeconds, formatFullTimestamp } from "../../lib/timeFormat";
 import { preloadTimelineRows } from "../../lib/shell/timelinePreload";
 import * as clipboard from "../../lib/platform/clipboard";
 import { createSwarmStore } from "../../lib/swarm/swarmStore";
@@ -428,4 +429,65 @@ it("keeps a cross-host wake card pending until the peer snapshot arrives and tag
   expect(wakeBlock?.dataset.hostId).toBe("mac");
   expect(wakeBlock?.textContent).toContain("remote-swarm");
   expect(wakeBlock?.querySelector("[data-host-tag]")?.textContent).toBe("Mac Studio");
+});
+
+it("renders arrival timestamp and startedAt-to-finishedAt duration in a right-aligned below-card footer", () => {
+  stubMatchMedia();
+  const home = fakePluginClient();
+  const startedAt = new Date(Date.now() - 494_000).toISOString();
+  const finishedAt = new Date().toISOString();
+  const wake = {
+    type: "user_message" as const,
+    key: "wake-timed",
+    messageId: wakeMessageId("r"),
+    text: "raw terminal wake",
+    timestamp: finishedAt,
+  };
+  dispose = render(() => {
+    const store = createSwarmStore({
+      hosts: () => [{ serverId: "home", client: home.client }],
+      primaryHostId: () => "home",
+    });
+    return (
+      <HostRuntimeContext value={{ ...defaultHostRuntime, primaryHostId: () => asHostId("home") }}>
+        <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: store }}>
+          <TimelineRow item={wake} threadId="owner" hostId={null} />
+        </PluginFeaturesContext>
+      </HostRuntimeContext>
+    );
+  }, document.body);
+  flush();
+  home.push({
+    runs: [
+      {
+        id: "r",
+        originAgentId: "owner",
+        name: "timed-swarm",
+        worktree: "/tree",
+        branch: "feat/timed",
+        status: "finished",
+        startedAt,
+        finishedAt,
+        peers: [],
+        signedOffCount: 0,
+        commitCount: 1,
+        recentCommits: [],
+      },
+    ],
+  });
+  flush();
+
+  const wakeBlock = document.querySelector<HTMLElement>('[data-timeline-key="wake-timed"]')!;
+  expect(wakeBlock.querySelector("[class*='threadMessageCard'] time")).toBeNull();
+  const footer = wakeBlock.querySelector<HTMLElement>("[class*='footer']")!;
+  expect(footer.className).toContain("right");
+  const timeEl = footer.querySelector("time")!;
+  expect(timeEl.dateTime).toBe(finishedAt);
+  expect(timeEl.dataset.tooltip).toBe(formatFullTimestamp(finishedAt));
+  expect(timeEl.textContent).toBe(
+    t("timeline.footer.metaPair", {
+      relative: t("format.relative.justNow"),
+      duration: formatElapsedSeconds(494_000),
+    }),
+  );
 });

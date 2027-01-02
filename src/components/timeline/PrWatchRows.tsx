@@ -9,6 +9,7 @@ import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { prNumberFromUrl } from "../../lib/prWatch/prWatch";
 import type { UserItem } from "../../lib/timeline/timeline";
 import { MessageCard, type MessageCardMotion, type MessageCardRowProps } from "./MessageCard";
+import { TurnFooter } from "./TurnFooter";
 import { PrGlyphIcon } from "../shared/EntityTags";
 import { InlineExternalLink } from "../ui/InlineLink";
 import row from "./TimelineRow.module.css";
@@ -112,7 +113,6 @@ function PrWakeCardView(
   props: MessageCardMotion & {
     card: PrWakeCard;
     bodyId: string;
-    timestamp?: string | undefined;
     initialOpen?: boolean | undefined;
   },
 ) {
@@ -130,7 +130,6 @@ function PrWakeCardView(
       preview={props.card.preview}
       arrival={props.arrival}
       holdPosition={props.holdPosition}
-      timestamp={props.timestamp}
       initialOpen={props.initialOpen}
       head={<CardHead card={props.card} />}
     >
@@ -157,17 +156,19 @@ export function PrWakeCards(props: PrWakeCardsProps) {
     >
       <Show when={props.cards.length > 0} fallback={props.fallback}>
         <Keyed each={props.cards} by={(card) => card.key}>
-          {(card, index) => (
+          {(card) => (
             <PrWakeCardView
               card={card()}
               bodyId={bodyId(card())}
               arrival={props.arrival}
               holdPosition={props.holdPosition}
-              timestamp={index() === 0 ? props.timestamp : undefined}
               initialOpen={props.openKeys?.includes(card().key)}
             />
           )}
         </Keyed>
+      </Show>
+      <Show when={props.cards.length > 0 || props.fallback}>
+        <TurnFooter align="right" timestamp={props.timestamp} />
       </Show>
     </div>
   );
@@ -243,7 +244,6 @@ export default function PrTimelineRow(
           expandable={false}
           toggleLabel={() => ""}
           arrival={initiallyHydrated ? undefined : props.arrival}
-          timestamp={props.item.timestamp}
           head={
             <>
               <span class={row.threadMessageModel} aria-hidden="true">

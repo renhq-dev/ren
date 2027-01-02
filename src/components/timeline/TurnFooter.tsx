@@ -20,10 +20,11 @@ import styles from "./TurnFooter.module.css";
 const useTurnFooterClock = createSharedClock(30_000);
 
 interface TurnFooterProps {
-  text: string;
+  text?: string | undefined;
   align?: "left" | "right";
   timestamp?: string | undefined;
   durationMs?: number | undefined;
+  duration?: string | null | undefined;
   onRewind?: ((byKeyboard?: boolean) => void) | undefined;
   rewindBlocked?: string | null | undefined;
   reserveRewind?: boolean;
@@ -103,12 +104,14 @@ export function TurnFooter(props: TurnFooterProps) {
   const settle = (e: AnimationEvent) => {
     if (e.target === e.currentTarget) setArriving(false);
   };
+  const text = createMemo(() => props.text ?? "");
+  const hasText = createMemo(() => text().trim().length > 0);
   const nowTick = useTurnFooterClock();
   const fork = untrack(() => props.fork) ?? createForkRun();
   const timestamp = createMemo(() => formatFullTimestamp(props.timestamp));
   const meta = createMemo(() => {
     const rel = formatRelativeTime(props.timestamp, nowTick());
-    const dur = formatDuration(props.durationMs);
+    const dur = props.duration?.trim() || formatDuration(props.durationMs);
     if (rel && dur) return t("timeline.footer.metaPair", { relative: rel, duration: dur });
     return rel || dur;
   });
@@ -126,12 +129,8 @@ export function TurnFooter(props: TurnFooterProps) {
   };
 
   const renderCopyBtn = () => (
-    <Show when={props.text.trim().length > 0}>
-      <CopyButton
-        text={props.text}
-        label={t("timeline.footer.copyMessage")}
-        data-footer-action=""
-      />
+    <Show when={hasText()}>
+      <CopyButton text={text()} label={t("timeline.footer.copyMessage")} data-footer-action="" />
     </Show>
   );
 
@@ -203,7 +202,7 @@ export function TurnFooter(props: TurnFooterProps) {
 
   const hasContent = createMemo(
     () =>
-      props.text.trim().length > 0 ||
+      hasText() ||
       Boolean(fork.error()) ||
       Boolean(meta()) ||
       Boolean(props.onFork) ||

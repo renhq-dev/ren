@@ -103,7 +103,6 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
         peek={peek()}
         arrival={props.arrival}
         holdPosition={props.holdPosition}
-        timestamp={props.timestamp}
         preview={preview()}
         head={
           <>
@@ -184,9 +183,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
           </Keyed>
         </div>
       </MessageCard>
-      <Show when={bodyText().trim()}>
-        <TurnFooter text={bodyText()} align="right" />
-      </Show>
+      <TurnFooter text={bodyText()} align="right" timestamp={props.timestamp} />
     </div>
   );
 }
