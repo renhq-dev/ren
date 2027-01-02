@@ -756,4 +756,42 @@ describe("runGitCommand", () => {
       expect.objectContaining({ exitCode: 0, stdout: "fourth", truncated: false }),
     ]);
   });
+
+  it("streams stdout chunks without buffering or default truncation and terminates on callback error", async () => {
+    const { runGitCommand } = await loadRunGitCommand(2);
+    const received: string[] = [];
+
+    enqueueSpawnBehaviors({ delayMs: 0, stdoutData: "line-1\nline-2\n" });
+    const streamed = await runGitCommand(["for-each-ref"], {
+      cwd: process.cwd(),
+      onStdoutChunk: (chunk) => {
+        received.push(chunk.toString("utf8"));
+      },
+    });
+    expect(streamed).toMatchObject({ exitCode: 0, stdout: "", truncated: false });
+    expect(received.join("")).toBe("line-1\nline-2\n");
+
+    const capped: string[] = [];
+    enqueueSpawnBehaviors({ delayMs: 5_000, stdoutData: "0123456789" });
+    const cappedResult = await runGitCommand(["for-each-ref"], {
+      cwd: process.cwd(),
+      maxOutputBytes: 4,
+      onStdoutChunk: (chunk) => {
+        capped.push(chunk.toString("utf8"));
+      },
+    });
+    expect(cappedResult).toMatchObject({ stdout: "", truncated: true });
+    expect(capped.join("")).toBe("0123");
+
+    enqueueSpawnBehaviors({ delayMs: 5_000, stdoutData: "boom" });
+    await expect(
+      runGitCommand(["for-each-ref"], {
+        cwd: process.cwd(),
+        onStdoutChunk: () => {
+          throw new Error("consumer failed");
+        },
+      }),
+    ).rejects.toThrow("consumer failed");
+    expect(fakeSpawnController.processes[2]?.killed).toBe(true);
+  });
 });

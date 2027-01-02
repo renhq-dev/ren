@@ -1963,6 +1963,51 @@ describe("checkout git utilities", () => {
     await expect(listBranchSuggestions(emptyRepoDir)).resolves.toEqual([]);
   });
 
+  it("streams combined ref output past 20 MiB without losing remote provenance or exact matches", async () => {
+    const oid = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: repoDir,
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+    const pad = "x".repeat(200);
+    const pairCount = 42_000;
+    const packedLines: string[] = ["# pack-refs with: peeled fully-peeled sorted \n"];
+    for (let i = 0; i < pairCount; i += 1) {
+      packedLines.push(`${oid} refs/heads/pad-${pad}-${String(i).padStart(6, "0")}\n`);
+    }
+    packedLines.push(`${oid} refs/heads/zz-review-match\n`);
+    for (let i = 0; i < pairCount; i += 1) {
+      packedLines.push(`${oid} refs/remotes/origin/pad-${pad}-${String(i).padStart(6, "0")}\n`);
+    }
+    packedLines.push(`${oid} refs/remotes/origin/zz-review-match\n`);
+    writeFileSync(join(repoDir, ".git", "packed-refs"), packedLines.join(""));
+
+    startGitCommandMetrics();
+    const matches = await listBranchSuggestions(repoDir, { query: "zz-review-match" });
+    const metrics = stopGitCommandMetrics();
+
+    expect(metrics.submissions).toHaveLength(1);
+    expect(metrics.submissions[0]?.args[0]).toBe("for-each-ref");
+    expect(matches).toEqual([
+      expect.objectContaining({
+        name: "zz-review-match",
+        hasLocal: true,
+        hasRemote: true,
+        localAhead: 0,
+        localBehind: 0,
+      }),
+    ]);
+
+    const exactMatches = await listBranchSuggestions(repoDir, {
+      query: "zz-review-match",
+      refMode: "exact",
+    });
+    expect(exactMatches.map((entry) => entry.name).sort()).toEqual([
+      "refs/heads/zz-review-match",
+      "refs/remotes/origin/zz-review-match",
+    ]);
+  });
+
   it("filters branch suggestions by query and enforces result limit", async () => {
     createBranch(repoDir, "feature/alpha");
     createBranch(repoDir, "feature/beta");

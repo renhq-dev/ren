@@ -50,6 +50,7 @@ export interface GitCommandOptions {
   acceptExitCodes?: number[];
   /** Aborting it before the process spawns rejects the command. A running process is left alone. */
   signal?: AbortSignal;
+  onStdoutChunk?: (chunk: Buffer) => void;
 }
 
 export interface GitCommandResult<Output = string> {
@@ -302,7 +303,10 @@ function executeGitCommand<Output>(
     });
     const resultPromise = new Promise<GitCommandResult<Output>>((resolve, reject) => {
       const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
-      const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+      const onStdoutChunk = options.onStdoutChunk;
+      const maxOutputBytes =
+        options.maxOutputBytes ??
+        (onStdoutChunk ? Number.POSITIVE_INFINITY : DEFAULT_MAX_OUTPUT_BYTES);
       const maxStderrBytes = options.maxStderrBytes ?? DEFAULT_STDERR_LIMIT;
       const acceptExitCodes = options.acceptExitCodes ?? [0];
       const command = formatGitCommand(args);
@@ -433,16 +437,25 @@ function executeGitCommand<Output>(
           return;
         }
 
-        if (buffer.length > remainingBytes) {
-          stdoutChunks.push(buffer.subarray(0, remainingBytes));
-          stdoutBytes += remainingBytes;
-          truncated = true;
-          void terminate();
-          return;
+        const slice =
+          buffer.length > remainingBytes ? buffer.subarray(0, remainingBytes) : buffer;
+        stdoutBytes += slice.length;
+        if (onStdoutChunk) {
+          try {
+            onStdoutChunk(slice);
+          } catch (error) {
+            processError = error instanceof Error ? error : new Error(String(error));
+            void terminate();
+            return;
+          }
+        } else {
+          stdoutChunks.push(slice);
         }
 
-        stdoutChunks.push(buffer);
-        stdoutBytes += buffer.length;
+        if (buffer.length > remainingBytes) {
+          truncated = true;
+          void terminate();
+        }
       });
 
       stderr.on("data", (chunk: Buffer | string) => {
@@ -493,7 +506,7 @@ function executeGitCommand<Output>(
         if (termination) await termination;
         markProcessExited(exitCode, signal);
         const result: GitCommandResult<Output> = {
-          stdout: decode(Buffer.concat(stdoutChunks)),
+          stdout: onStdoutChunk ? decode(Buffer.alloc(0)) : decode(Buffer.concat(stdoutChunks)),
           stderr: Buffer.concat(stderrChunks).toString("utf8"),
           truncated,
           exitCode,

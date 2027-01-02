@@ -20,6 +20,7 @@ import {
   rm,
 } from "fs/promises";
 import { tmpdir } from "node:os";
+import { StringDecoder } from "node:string_decoder";
 import { TTLCache } from "@isaacs/ttlcache";
 import type { CheckoutCommit, CheckoutCommitFile } from "@ren/protocol/messages";
 import type { Logger } from "pino";
@@ -208,20 +209,74 @@ function parseUpstreamTrackAheadBehind(track: string): AheadBehind | null {
   return null;
 }
 
-async function listGitRefs(
+async function streamGitRefs(
   cwd: string,
   refPrefixes: readonly string[],
-  includeUpstream = false,
-): Promise<GitRef[]> {
+  includeUpstream: boolean,
+  onRef: (ref: GitRef) => void,
+): Promise<void> {
   const format = includeUpstream
     ? "%(refname)%00%(committerdate:unix)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)"
     : "%(refname)%00%(committerdate:unix)%00%(objectname)";
-  let stdout: string;
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+
+  const emitLine = (rawLine: string) => {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    if (!line) return;
+    const parts = line.split("\0");
+    const name = parts[0];
+    const dateStr = parts[1];
+    const oid = parts[2];
+    if (!name || !oid) return;
+    if (includeUpstream) {
+      onRef({
+        name,
+        committerDate: Number(dateStr) || 0,
+        oid,
+        upstream: parts[3] ?? "",
+        upstreamTrack: parts[4] ?? "",
+      });
+    } else {
+      onRef({
+        name,
+        committerDate: Number(dateStr) || 0,
+        oid,
+      });
+    }
+  };
+
+  const consumeText = (text: string) => {
+    if (!text) return;
+    let newlineIndex = text.indexOf("\n");
+    if (newlineIndex === -1) {
+      pending += text;
+      return;
+    }
+    emitLine(pending + text.slice(0, newlineIndex));
+    pending = "";
+    let start = newlineIndex + 1;
+    while ((newlineIndex = text.indexOf("\n", start)) !== -1) {
+      emitLine(text.slice(start, newlineIndex));
+      start = newlineIndex + 1;
+    }
+    if (start < text.length) {
+      pending = text.slice(start);
+    }
+  };
+
   try {
-    ({ stdout } = await runGitCommand(
+    const result = await runGitCommand(
       ["for-each-ref", "--sort=-committerdate", `--format=${format}`, ...refPrefixes],
-      { cwd, envOverlay: READ_ONLY_GIT_ENV },
-    ));
+      {
+        cwd,
+        envOverlay: READ_ONLY_GIT_ENV,
+        onStdoutChunk: (chunk) => consumeText(decoder.write(chunk)),
+      },
+    );
+    if (result.truncated) {
+      throw new Error("Git ref listing was truncated before completion.");
+    }
   } catch (error) {
     if (isNotGitRepositoryError(error)) {
       throw new NotGitRepoError(cwd);
@@ -230,37 +285,10 @@ async function listGitRefs(
     throw error;
   }
 
-  const refs: GitRef[] = [];
-  let cursor = 0;
-  while (cursor < stdout.length) {
-    const newlineIndex = stdout.indexOf("\n", cursor);
-    const end = newlineIndex === -1 ? stdout.length : newlineIndex;
-    const lineEnd = end > cursor && stdout.charCodeAt(end - 1) === 13 ? end - 1 : end;
-    const line = stdout.slice(cursor, lineEnd);
-    cursor = newlineIndex === -1 ? stdout.length : newlineIndex + 1;
-    if (!line) continue;
-    const parts = line.split("\0");
-    const name = parts[0];
-    const dateStr = parts[1];
-    const oid = parts[2];
-    if (!name || !oid) continue;
-    if (includeUpstream) {
-      refs.push({
-        name,
-        committerDate: Number(dateStr) || 0,
-        oid,
-        upstream: parts[3] ?? "",
-        upstreamTrack: parts[4] ?? "",
-      });
-    } else {
-      refs.push({
-        name,
-        committerDate: Number(dateStr) || 0,
-        oid,
-      });
-    }
+  const tail = pending + decoder.end();
+  if (tail) {
+    emitLine(tail);
   }
-  return refs;
 }
 
 interface BranchSuggestionMeta {
@@ -310,10 +338,12 @@ export async function listBranchSuggestions(
   const query = normalizeBranchSuggestionName(rawQuery) ?? rawQuery;
 
   if (options.refMode === "exact") {
-    const refs = await listGitRefs(cwd, ["refs/heads/", "refs/remotes/"]);
-    const branches = refs.filter(
-      (ref) => !ref.name.endsWith("/HEAD") && ref.name.toLowerCase().includes(rawQuery),
-    );
+    const branches: GitRef[] = [];
+    await streamGitRefs(cwd, ["refs/heads/", "refs/remotes/"], false, (ref) => {
+      if (!ref.name.endsWith("/HEAD") && ref.name.toLowerCase().includes(rawQuery)) {
+        branches.push(ref);
+      }
+    });
     branches.sort((a, b) => b.committerDate - a.committerDate || a.name.localeCompare(b.name));
     return branches.slice(0, limit).map((ref) => ({
       name: ref.name,
@@ -323,13 +353,11 @@ export async function listBranchSuggestions(
     }));
   }
 
-  const refs = await listGitRefs(cwd, ["refs/heads/", "refs/remotes/origin/"], true);
   const branchMeta = new Map<string, BranchSuggestionMeta>();
-
-  for (const ref of refs) {
+  await streamGitRefs(cwd, ["refs/heads/", "refs/remotes/origin/"], true, (ref) => {
     if (ref.name.startsWith("refs/heads/")) {
       const normalized = normalizeBranchSuggestionName(ref.name);
-      if (!normalized) continue;
+      if (!normalized || (query && !normalized.toLowerCase().includes(query))) return;
       const existing = branchMeta.get(normalized);
       const originTrack =
         ref.name === `refs/heads/${normalized}` &&
@@ -346,7 +374,7 @@ export async function listBranchSuggestions(
       });
     } else if (ref.name.startsWith("refs/remotes/origin/")) {
       const normalized = normalizeBranchSuggestionName(ref.name);
-      if (!normalized) continue;
+      if (!normalized || (query && !normalized.toLowerCase().includes(query))) return;
       const existing = branchMeta.get(normalized);
       if (!existing) {
         branchMeta.set(normalized, {
@@ -364,11 +392,9 @@ export async function listBranchSuggestions(
         });
       }
     }
-  }
+  });
 
-  const filteredNames = Array.from(branchMeta.keys()).filter((name) =>
-    query ? name.toLowerCase().includes(query) : true,
-  );
+  const filteredNames = Array.from(branchMeta.keys());
   if (filteredNames.length === 0) {
     return [];
   }
