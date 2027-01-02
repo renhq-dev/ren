@@ -108,6 +108,11 @@ const diffCache = createByteLru<readonly LocationDiffFile[]>({
   maxEntries: MAX_CACHE_ENTRIES,
   sizeOf: estimateDiffFilesBytes,
 });
+const summaryCache = createByteLru<readonly LocationDiffFile[]>({
+  maxBytes: MAX_DIFF_CACHE_BYTES,
+  maxEntries: MAX_CACHE_ENTRIES,
+  sizeOf: estimateDiffFilesBytes,
+});
 
 const diffCacheKey = (
   hostId: string | null,
@@ -122,6 +127,41 @@ export function locationDiffCacheStats(): { entries: number; bytes: number } {
 
 export function clearLocationDiffCache(): void {
   diffCache.clear();
+  summaryCache.clear();
+}
+
+function stripDiffBodies(files: readonly LocationDiffFile[]): readonly LocationDiffFile[] {
+  let hasHunks = false;
+  for (const file of files) {
+    if (file.hunks.length > 0) {
+      hasHunks = true;
+      break;
+    }
+  }
+  if (!hasHunks) return files;
+  return files.map((file) => (file.hunks.length > 0 ? { ...file, hunks: [] } : file));
+}
+
+function sameDiffSummary(a: readonly LocationDiffFile[], b: readonly LocationDiffFile[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const fa = a[i];
+    const fb = b[i];
+    if (
+      !fa ||
+      !fb ||
+      fa.path !== fb.path ||
+      fa.oldPath !== fb.oldPath ||
+      fa.isNew !== fb.isNew ||
+      fa.isDeleted !== fb.isDeleted ||
+      fa.additions !== fb.additions ||
+      fa.deletions !== fb.deletions ||
+      (fa.status === "binary") !== (fb.status === "binary")
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function splitFilePath(filePath: string): { dir: string; name: string } {
@@ -493,6 +533,7 @@ function buildDiffCompare(
   cwd: string,
   baseRef: string | null,
   ignoreWhitespace: boolean,
+  includeBodies: boolean,
 ): DiffCompare {
   return {
     cwd,
@@ -500,6 +541,7 @@ function buildDiffCompare(
     head: { kind: "worktree" },
     ...(baseRef ? { mergeBase: true } : {}),
     ignoreWhitespace,
+    ...(includeBodies ? {} : { includeBodies: false }),
   };
 }
 
@@ -510,6 +552,7 @@ interface DiffStoreOptions {
   cwd: Accessor<string | null>;
   hostId?: Accessor<string | null>;
   enabled: Accessor<boolean>;
+  includeBodies?: Accessor<boolean>;
   isClean?: Accessor<boolean>;
   baseRef?: Accessor<string | null>;
   baseResolved?: Accessor<boolean>;
@@ -537,6 +580,7 @@ export function createDiffComparison(
       epoch: options.clientEpoch(),
       attempt: attempt(),
       enabled: options.enabled(),
+      includeBodies: options.includeBodies?.() ?? true,
       offline: unavailable(),
       hostId,
       cwd,
@@ -546,9 +590,11 @@ export function createDiffComparison(
     };
   });
   const [result, setResult] = createSignal((): Result => {
-    const { cacheKey, ref, enabled, offline } = request();
+    const { cacheKey, ref, enabled, includeBodies, offline } = request();
     if (!cacheKey) return { phase: "idle" };
-    const cached = diffCache.get(cacheKey);
+    const cached = includeBodies
+      ? diffCache.get(cacheKey)
+      : (summaryCache.get(cacheKey) ?? diffCache.get(cacheKey));
     const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
     if (cached && (!knownClean || cached.length === 0)) return { phase: "ready", files: cached };
     if (enabled && offline) return { phase: "offline" };
@@ -572,7 +618,7 @@ export function createDiffComparison(
 
   createEffect(
     request,
-    ({ client, cwd, hostId, enabled, ref, hideWhitespace, offline, cacheKey }) => {
+    ({ client, cwd, hostId, enabled, includeBodies, ref, hideWhitespace, offline, cacheKey }) => {
       if (!cacheKey || !cwd || !enabled || !client || offline) return undefined;
 
       let active = true;
@@ -580,17 +626,30 @@ export function createDiffComparison(
       let unsub: (() => void) | null = null;
 
       try {
-        obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace));
+        obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace, includeBodies));
         unsub = obs.subscribe({
           snapshot: (state) => {
             if (!active || state.phase === "loading") return;
             if (state.phase === "ready") {
-              diffCache.delete(diffCacheKey(hostId, cwd, ref, !hideWhitespace));
-              diffCache.set(cacheKey, state.files);
+              const oppositeKey = diffCacheKey(hostId, cwd, ref, !hideWhitespace);
+              if (includeBodies) {
+                diffCache.delete(oppositeKey);
+                diffCache.set(cacheKey, state.files);
+                summaryCache.delete(oppositeKey);
+                summaryCache.delete(cacheKey);
+              } else {
+                summaryCache.delete(oppositeKey);
+                summaryCache.set(cacheKey, stripDiffBodies(state.files));
+                const cachedFull = diffCache.peek(cacheKey);
+                if (cachedFull && !sameDiffSummary(cachedFull, state.files)) {
+                  diffCache.delete(cacheKey);
+                }
+              }
               setResult({ phase: "ready", files: state.files });
               return;
             }
             diffCache.delete(cacheKey);
+            summaryCache.delete(cacheKey);
             fail(state.error);
           },
           update: () => {},

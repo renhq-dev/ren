@@ -274,8 +274,9 @@ async function readComparisonList(
       ...(privateIndex ? { GIT_INDEX_FILE: privateIndex.indexFile } : {}),
     },
   };
+  const includeBodies = compare.includeBodies !== false;
   const [tracked, untracked] = await Promise.all([
-    readTrackedFiles(compare, args, options),
+    readTrackedFiles(compare, args, options, includeBodies),
     compare.head.kind === "worktree"
       ? listUntrackedFiles(options, skipVanished, knownUntrackedPaths)
       : null,
@@ -284,18 +285,22 @@ async function readComparisonList(
   const worktreeInputs = tracked.worktreeInputs;
   if (untracked) {
     files.push(...untracked.files);
-    for (const [path, input] of untracked.worktreeInputs) worktreeInputs.set(path, input);
+    if (includeBodies) {
+      for (const [path, input] of untracked.worktreeInputs) worktreeInputs.set(path, input);
+    }
   }
   files.sort((a, b) => a.entry.path.localeCompare(b.entry.path));
   for (const file of files) tracked.interpretationPaths.add(file.entry.path);
-  const hashedPaths = new Set(
-    [...worktreeInputs].filter(([, input]) => input.hashed).map(([path]) => path),
-  );
-  const literalContent = new Map(
-    [...worktreeInputs].flatMap(([path, input]) =>
-      input.literal === null ? [] : [[path, input.literal] as const],
-    ),
-  );
+  const hashedPaths = includeBodies
+    ? new Set([...worktreeInputs].filter(([, input]) => input.hashed).map(([path]) => path))
+    : new Set<string>();
+  const literalContent = includeBodies
+    ? new Map(
+        [...worktreeInputs].flatMap(([path, input]) =>
+          input.literal === null ? [] : [[path, input.literal] as const],
+        ),
+      )
+    : new Map<string, string>();
   let gitInputs: Awaited<ReturnType<typeof readGitInputs>> | null = null;
   while (!gitInputs) {
     try {
@@ -321,22 +326,24 @@ async function readComparisonList(
       }
     }
   }
-  for (const file of files) {
-    if (compare.head.kind === "worktree") {
-      const input = worktreeInputs.get(file.entry.path);
-      if (!input) throw new Error(`Missing worktree identity for ${file.entry.path}`);
-      file.identity = JSON.stringify([
-        input.oldMode,
-        input.oldBlob,
-        gitInputs.identities.get(file.entry.path) ?? null,
-        gitInputs.identities.get(file.entry.oldPath ?? file.entry.path) ?? null,
+  if (includeBodies) {
+    for (const file of files) {
+      if (compare.head.kind === "worktree") {
+        const input = worktreeInputs.get(file.entry.path);
+        if (!input) throw new Error(`Missing worktree identity for ${file.entry.path}`);
+        file.identity = JSON.stringify([
+          input.oldMode,
+          input.oldBlob,
+          gitInputs.identities.get(file.entry.path) ?? null,
+          gitInputs.identities.get(file.entry.oldPath ?? file.entry.path) ?? null,
+        ]);
+        continue;
+      }
+      file.identity += JSON.stringify([
+        gitInputs.identities.get(file.entry.path),
+        gitInputs.identities.get(file.entry.oldPath ?? file.entry.path),
       ]);
-      continue;
     }
-    file.identity += JSON.stringify([
-      gitInputs.identities.get(file.entry.path),
-      gitInputs.identities.get(file.entry.oldPath ?? file.entry.path),
-    ]);
   }
   const patches = new Patches(args, options, files);
   return {
@@ -491,6 +498,7 @@ async function readTrackedFiles(
   compare: Compare,
   args: string[],
   options: GitCommandOptions,
+  includeBodies: boolean,
 ): Promise<{
   files: ListedFile[];
   worktreeInputs: Map<string, WorktreeInput>;
@@ -554,16 +562,18 @@ async function readTrackedFiles(
     else if (oldPath !== null) change = "renamed";
     let identity = header.join(" ");
     if (compare.head.kind === "worktree") {
-      const input: WorktreeInput = {
-        oldMode: code === "A" ? null : header[0],
-        oldBlob: code === "A" ? null : absentBlob(header[2]),
-        hashed: false,
-        literal: null,
-      };
-      if (code !== "D") {
-        pendingWorktreeReads.push({ path, header, text: !counts.binary, input });
+      if (includeBodies) {
+        const input: WorktreeInput = {
+          oldMode: code === "A" ? null : header[0],
+          oldBlob: code === "A" ? null : absentBlob(header[2]),
+          hashed: false,
+          literal: null,
+        };
+        if (code !== "D") {
+          pendingWorktreeReads.push({ path, header, text: !counts.binary, input });
+        }
+        worktreeInputs.set(path, input);
       }
-      worktreeInputs.set(path, input);
       identity = "";
     }
 

@@ -402,7 +402,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   createEffect(
     () => {
       return (
-        diffEnabled() &&
+        changesView() !== null &&
         diffCwd() &&
         gitHistory.commits() === null &&
         gitHistory.error() === null &&
@@ -417,6 +417,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   const comparisons = createLocationDiffStore({
     ...checkoutOptions,
     client: threadClient,
+    includeBodies: () => changesView() !== null,
     isClean: diffKnownClean,
     baseRef: gitBaseRef,
     baseResolved: () => !diffEnabled() || hostConnState() !== "connected" || baseKnown(),

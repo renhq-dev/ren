@@ -665,4 +665,72 @@ describe("createLocationDiffStore & byte cache", () => {
     const gaps = lines.filter((entry) => entry.line.kind === "gap");
     expect(gaps.map((g) => (g.line.kind === "gap" ? g.line.count : -1))).toEqual([9]);
   });
+
+  it("isolates summary-only cache from full diffCache across false -> true -> false upgrades", () => {
+    const { observers, observeDiff } = makeObserve();
+    const { store, setIncludeBodies, dispose } = createRoot((d) => {
+      const [includeBodies, setIncludeBodies] = createSignal(false);
+      return {
+        store: createLocationDiffStore({
+          client: () => ({ observeDiff }),
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          cwd: () => "/repo/summary",
+          enabled: () => true,
+          includeBodies,
+        }),
+        setIncludeBodies,
+        dispose: d,
+      };
+    });
+    const fullHunks = [
+      {
+        oldStart: 1,
+        oldCount: 1,
+        newStart: 1,
+        newCount: 1,
+        lines: [{ type: "add" as const, content: "const x = 1;" }],
+      },
+    ];
+    flushSync();
+    try {
+      expect(observeDiff.mock.calls[0]?.[0]).toMatchObject({ includeBodies: false });
+      must(observers[0]).snapshot(ready([makeFile({ path: "a.ts", additions: 5, deletions: 2 })]));
+      flushSync();
+      expect(store.files()).toHaveLength(1);
+      expect(store.files()[0]?.additions).toBe(5);
+      expect(locationDiffCacheStats()).toEqual({ entries: 0, bytes: 0 });
+
+      setIncludeBodies(true);
+      flushSync();
+      expect(observeDiff.mock.calls[1]?.[0]).not.toHaveProperty("includeBodies");
+      expect(store.loading()).toBe(true);
+      expect(store.files()).toEqual([]);
+
+      must(observers[1]).snapshot(
+        ready([makeFile({ path: "a.ts", additions: 5, deletions: 2, hunks: fullHunks })]),
+      );
+      flushSync();
+      expect(store.loading()).toBe(false);
+      expect(store.files()[0]?.hunks).toEqual(fullHunks);
+      expect(locationDiffCacheStats().entries).toBe(1);
+
+      setIncludeBodies(false);
+      flushSync();
+      expect(store.loading()).toBe(false);
+      expect(store.files()[0]?.additions).toBe(5);
+
+      must(observers[2]).snapshot(ready([makeFile({ path: "a.ts", additions: 9, deletions: 2 })]));
+      flushSync();
+      expect(store.files()[0]?.additions).toBe(9);
+      expect(locationDiffCacheStats().entries).toBe(0);
+
+      setIncludeBodies(true);
+      flushSync();
+      expect(store.loading()).toBe(true);
+      expect(store.files()).toEqual([]);
+    } finally {
+      dispose();
+    }
+  });
 });

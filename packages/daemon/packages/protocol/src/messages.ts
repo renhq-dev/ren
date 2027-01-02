@@ -2451,6 +2451,7 @@ export const DiffSubscribeRequestSchema = z.object({
   head: DiffEndpointSchema,
   mergeBase: z.boolean().optional(),
   ignoreWhitespace: z.boolean().optional(),
+  includeBodies: z.boolean().optional(),
 });
 export const DiffSubscribeResponseSchema = z.object({
   type: z.literal("diff.subscribe.response"),
@@ -3420,6 +3421,7 @@ export const ServerInfoStatusPayloadSchema = z
         agentForkContextPortable: z.boolean().optional(),
         renSingletonAgents: z.boolean().optional(),
         renDirectoryWorkspaceReuse: z.boolean().optional(),
+        renDiffSummary: z.boolean().optional(),
         // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
         providerSubagents: z.boolean().optional(),
         // COMPAT(agentBackgroundWork): added after v0.11.0-beta.5, remove gate after 2027-04-06.

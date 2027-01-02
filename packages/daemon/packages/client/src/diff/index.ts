@@ -30,6 +30,7 @@ export type DiffState =
 
 interface Port {
   modern(compare: DiffCompare): OwnedSubscription<DiffSubscribeResponse["payload"]>;
+  supportsSummary?(): boolean;
   failed(error: unknown): void;
 }
 export class DiffSubscriptionError extends Error {
@@ -118,9 +119,15 @@ export class DiffStreamRouter {
         const failed = (error: unknown) => {
           if (current === generation) fail(error);
         };
-        stream = new DiffStream(publish);
+        const summaryOnly =
+          compare.includeBodies === false && (this.port.supportsSummary?.() ?? true);
+        const wireCompare =
+          compare.includeBodies !== undefined && !summaryOnly
+            ? (({ includeBodies: _includeBodies, ...rest }) => rest)(compare)
+            : compare;
+        stream = new DiffStream(publish, { includeBodies: !summaryOnly });
         if (modern) {
-          const observation = this.port.modern(compare);
+          const observation = this.port.modern(wireCompare);
           backend = observation;
           observation.subscribe({
             snapshot: (payload) => {

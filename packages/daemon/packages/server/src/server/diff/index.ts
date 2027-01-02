@@ -38,6 +38,7 @@ interface RecordCache {
 interface Listener {
   emit(frame: DiffFrame): Promise<void>;
   active: boolean;
+  needsBodies: boolean;
   delivery: Promise<void>;
 }
 interface Target {
@@ -47,6 +48,7 @@ interface Target {
   revision: number;
   revisions: ComparisonRevisions | null;
   committed: number;
+  hasBodies: boolean;
   cache: Map<string, RecordCache>;
   entries: DiffEntry[];
   resolved: Pick<Comparison, "baseSha" | "headSha" | "mergeBaseSha">;
@@ -126,28 +128,31 @@ export class DiffSubscriptions {
   }
   async subscribe(compare: Compare, emit: Listener["emit"]): Promise<DiffSubscription> {
     validateCompare(compare);
-    compare = {
-      ...compare,
+    const needsBodies = compare.includeBodies !== false;
+    const { includeBodies: _includeBodies, ...baseCompare } = compare;
+    const normalizedCompare: Compare = {
+      ...baseCompare,
       cwd: await worktreeRoot(expandTilde(compare.cwd)),
       mergeBase: compare.mergeBase === true,
       ignoreWhitespace: compare.ignoreWhitespace === true,
     };
     const key = JSON.stringify([
-      compare.cwd,
-      endpointKey(compare.base),
-      endpointKey(compare.head),
-      compare.mergeBase,
-      compare.ignoreWhitespace,
+      normalizedCompare.cwd,
+      endpointKey(normalizedCompare.base),
+      endpointKey(normalizedCompare.head),
+      normalizedCompare.mergeBase,
+      normalizedCompare.ignoreWhitespace,
     ]);
     let target = this.targets.get(key);
     if (!target) {
       target = {
         key,
-        compare,
+        compare: normalizedCompare,
         listeners: new Set(),
         revision: 0,
         revisions: null,
         committed: 0,
+        hasBodies: false,
         cache: new Map(),
         entries: [],
         resolved: { baseSha: "", headSha: "", mergeBaseSha: "" },
@@ -169,13 +174,13 @@ export class DiffSubscriptions {
         target.opening = this.dependencies
           .declareDependencies(
             {
-              cwd: compare.cwd,
-              movingRevision: [compare.base, compare.head].some(
+              cwd: normalizedCompare.cwd,
+              movingRevision: [normalizedCompare.base, normalizedCompare.head].some(
                 (endpoint) => endpoint.kind === "rev" && isMovingRevision(endpoint.rev),
               ),
               getRevisions: () => captured.revisions,
-              index: compare.base.kind === "index" || compare.head.kind !== "rev",
-              worktree: compare.head.kind === "worktree",
+              index: normalizedCompare.base.kind === "index" || normalizedCompare.head.kind !== "rev",
+              worktree: normalizedCompare.head.kind === "worktree",
             },
             (kind) => {
               if (kind === "interpretation") this.invalidateInterpretation(captured);
@@ -200,7 +205,12 @@ export class DiffSubscriptions {
     }
     if (target.closed) throw new Error("Diff subscription cancelled");
     const current = target;
-    const listener: Listener = { emit, active: false, delivery: Promise.resolve() };
+    const listener: Listener = {
+      emit,
+      active: false,
+      needsBodies,
+      delivery: Promise.resolve(),
+    };
     current.listeners.add(listener);
     let released = false;
     return {
@@ -208,8 +218,12 @@ export class DiffSubscriptions {
         while (current.refresh) await current.refresh;
         if (current.closed || released) return;
         listener.active = true;
-        if (!current.committed) await this.refresh(current);
-        else {
+        if (
+          !current.committed ||
+          (listener.needsBodies && !current.hasBodies && current.error === null)
+        ) {
+          await this.refresh(current);
+        } else {
           const replay = this.replay(current, listener);
           listener.delivery = replay.catch(() => {});
           await replay;
@@ -220,7 +234,14 @@ export class DiffSubscriptions {
         released = true;
         listener.active = false;
         current.listeners.delete(listener);
-        if (current.listeners.size) return;
+        if (current.listeners.size) {
+          if (!current.refresh && listener.needsBodies && !hasBodyListener(current)) {
+            current.cache.clear();
+            current.omitted = [];
+            current.hasBodies = false;
+          }
+          return;
+        }
         current.closed = true;
         if (current.timer) clearTimeout(current.timer);
         this.targets.delete(key);
@@ -262,19 +283,44 @@ export class DiffSubscriptions {
       void this.refresh(target);
     }, 150);
   }
-  private async emit(target: Target, frame: DiffFrame): Promise<void> {
-    await Promise.all(
-      [...target.listeners]
-        .filter((listener) => listener.active)
-        .map((listener) => {
-          const sent = listener.delivery.then(() => listener.emit(frame));
-          listener.delivery = sent.catch(() => {});
-          return sent;
-        }),
-    );
+  private async emitEach(
+    target: Target,
+    frameFor: (listener: Listener) => DiffFrame | null,
+  ): Promise<void> {
+    const deliveries: Promise<void>[] = [];
+    for (const listener of target.listeners) {
+      if (!listener.active) continue;
+      const frame = frameFor(listener);
+      if (!frame) continue;
+      const sent = listener.delivery.then(() => listener.emit(frame));
+      listener.delivery = sent.catch(() => {});
+      deliveries.push(sent);
+    }
+    if (!deliveries.length) return;
+    await Promise.all(deliveries);
     await setImmediate();
   }
   private async replay(target: Target, listener: Listener): Promise<void> {
+    if (!listener.needsBodies) {
+      const entries = target.entries.map((entry) => ({ ...entry, body: false }));
+      await listener.emit({
+        opcode: DiffOpcode.Begin,
+        slot: 0,
+        revision: target.committed,
+        baseRevision: 0,
+        ...target.resolved,
+        entries,
+      });
+      await listener.emit({
+        opcode: DiffOpcode.End,
+        slot: 0,
+        revision: target.committed,
+        diffTooLarge: false,
+        omitted: [],
+        error: target.error,
+      });
+      return;
+    }
     const entries = target.entries.map((entry) => ({ ...entry, body: entry.content !== "binary" }));
     await listener.emit({
       opcode: DiffOpcode.Begin,
@@ -318,13 +364,14 @@ export class DiffSubscriptions {
     do {
       target.dirty = false;
       const revision = ++target.revision;
+      const includeBodies = activeNeedsBodies(target);
       let comparison: Comparison | null = null;
       let began = false;
       try {
         this.computations++;
         const revisions: ComparisonRevisions = { refs: new Map() };
         target.revisions = revisions;
-        comparison = await listComparison(target.compare, revisions);
+        comparison = await listComparison({ ...target.compare, includeBodies }, revisions);
         target.checkInterpretation = comparison.hasInterpretationChanged;
         const resolved = {
           baseSha: comparison.baseSha,
@@ -332,48 +379,84 @@ export class DiffSubscriptions {
           mergeBaseSha: comparison.mergeBaseSha,
         };
         const tooManyFiles = comparison.files.length > 10000;
-        const entries = comparison.files.map((file) => ({
+        const summaryEntries = comparison.files.map((file) => ({
           ...file.entry,
-          body: tooManyFiles
-            ? file.entry.content === "text"
-            : needsBody(target, file.entry, file.identity),
+          body: false,
         }));
-        await this.emit(target, {
+        const bodyEntries = includeBodies
+          ? comparison.files.map((file) => ({
+              ...file.entry,
+              body: tooManyFiles
+                ? file.entry.content === "text"
+                : needsBody(target, file.entry, file.identity),
+            }))
+          : null;
+        const fullBaseRevision = target.error || !target.hasBodies ? 0 : target.committed;
+        const summaryBegin: DiffFrame = {
           opcode: DiffOpcode.Begin,
           slot: 0,
           revision,
-          baseRevision: target.error ? 0 : target.committed,
+          baseRevision: 0,
           ...resolved,
-          entries,
-        });
+          entries: summaryEntries,
+        };
+        const fullBegin: DiffFrame | null = bodyEntries
+          ? {
+              opcode: DiffOpcode.Begin,
+              slot: 0,
+              revision,
+              baseRevision: fullBaseRevision,
+              ...resolved,
+              entries: bodyEntries,
+            }
+          : null;
+        await this.emitEach(target, (listener) =>
+          listener.needsBodies ? fullBegin : summaryBegin,
+        );
         began = true;
         const cache = new Map<string, RecordCache>();
         const omitted: string[] = [];
-        const state = { cache, omitted, total: 0 };
-        const records = this.readBodies(target, comparison, entries, state);
-        for await (const files of packBodies(records, revision)) {
-          if (isInterrupted(target)) break;
-          await this.emit(target, { opcode: DiffOpcode.Bodies, slot: 0, revision, files });
+        if (includeBodies && bodyEntries) {
+          const state = { cache, omitted, total: 0 };
+          const records = this.readBodies(target, comparison, bodyEntries, state);
+          for await (const files of packBodies(records, revision)) {
+            if (isInterrupted(target)) break;
+            const frame: DiffFrame = { opcode: DiffOpcode.Bodies, slot: 0, revision, files };
+            await this.emitEach(target, (listener) => (listener.needsBodies ? frame : null));
+          }
+          if (isInterrupted(target)) continue;
+        } else if (isInterrupted(target)) {
+          continue;
         }
-        if (isInterrupted(target)) continue;
-        await this.emit(target, {
+        const summaryEnd: DiffFrame = {
+          opcode: DiffOpcode.End,
+          slot: 0,
+          revision,
+          omitted: [],
+          diffTooLarge: false,
+          error: null,
+        };
+        const fullEnd: DiffFrame = {
           opcode: DiffOpcode.End,
           slot: 0,
           revision,
           omitted,
           diffTooLarge: omitted.length > 0,
           error: null,
-        });
+        };
+        await this.emitEach(target, (listener) => (listener.needsBodies ? fullEnd : summaryEnd));
+        const keepBodies = includeBodies && hasBodyListener(target);
         target.committed = revision;
         target.resolved = resolved;
-        target.entries = entries;
-        target.cache = cache;
-        target.omitted = omitted;
+        target.entries = bodyEntries ?? summaryEntries;
+        target.hasBodies = keepBodies;
+        target.cache = keepBodies ? cache : new Map();
+        target.omitted = keepBodies ? omitted : [];
         target.error = null;
       } catch (error) {
         const failure = diffError(error);
-        if (!began)
-          await this.emit(target, {
+        if (!began) {
+          const beginFailure: DiffFrame = {
             opcode: DiffOpcode.Begin,
             slot: 0,
             revision,
@@ -382,18 +465,22 @@ export class DiffSubscriptions {
             headSha: "",
             mergeBaseSha: "",
             entries: [],
-          });
-        await this.emit(target, {
+          };
+          await this.emitEach(target, () => beginFailure);
+        }
+        const endFailure: DiffFrame = {
           opcode: DiffOpcode.End,
           slot: 0,
           revision,
           diffTooLarge: false,
           omitted: [],
           error: failure,
-        });
+        };
+        await this.emitEach(target, () => endFailure);
         target.error = failure;
         target.committed = revision;
         target.entries = [];
+        target.hasBodies = false;
         target.cache.clear();
         target.omitted = [];
       } finally {
@@ -453,6 +540,18 @@ export class DiffSubscriptions {
   }
 }
 
+function activeNeedsBodies(target: Target): boolean {
+  for (const listener of target.listeners) {
+    if (listener.active && listener.needsBodies) return true;
+  }
+  return false;
+}
+function hasBodyListener(target: Target): boolean {
+  for (const listener of target.listeners) {
+    if (listener.needsBodies) return true;
+  }
+  return false;
+}
 function isInterrupted(target: Target): boolean {
   return target.closed || target.dirty;
 }

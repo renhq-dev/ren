@@ -55,7 +55,7 @@ function socket() {
     raw: (bytes: Uint8Array) => message(bytes, true),
     frame: (frame: DiffFrame) => message(encodeDiffFrame(frame), true),
     disconnect: () => close({ code: 1001 }),
-    open: () => {
+    open: (features: Record<string, boolean> = {}) => {
       open();
       receive({
         type: "status",
@@ -64,7 +64,7 @@ function socket() {
           serverId: "srv_test",
           hostname: null,
           version: null,
-          features: { ownedSubscriptions: true },
+          features: { ownedSubscriptions: true, ...features },
         },
       });
     },
@@ -93,7 +93,7 @@ const end: DiffFrame = {
   omitted: [],
   error: null,
 };
-async function setup() {
+async function setup(features?: Record<string, boolean>) {
   const wire = socket();
   const client = new DaemonClient({
     url: "ws://test",
@@ -102,7 +102,7 @@ async function setup() {
     reconnect: { enabled: false },
   });
   const connecting = client.connect();
-  wire.open();
+  wire.open(features);
   await connecting;
   return { wire, client };
 }
@@ -174,5 +174,76 @@ test("an unknown version fails only its subscription and a refused subscribe rep
     await observation.release();
   } finally {
     await client.close();
+  }
+});
+test("gates summary-only diff subscriptions on server_info.features.renDiffSummary", async () => {
+  const modern = await setup({ renDiffSummary: true });
+  try {
+    const states: DiffState[] = [];
+    const observation = modern.client.observeDiff({ ...compare, includeBodies: false });
+    observation.subscribe({ snapshot: (state) => states.push(state), update: () => {} });
+    const request = modern.wire.sent.findLast((value) => value.type === "diff.subscribe.request");
+    expect(request).toMatchObject({ includeBodies: false });
+    acknowledge(modern.wire);
+    modern.wire.frame({
+      ...begin,
+      entries: [
+        {
+          path: "a.ts",
+          oldPath: null,
+          change: "modified",
+          content: "text",
+          additions: 3,
+          deletions: 1,
+          body: false,
+        },
+      ],
+    });
+    modern.wire.frame(end);
+    expect(states.at(-1)).toMatchObject({
+      phase: "ready",
+      files: [{ path: "a.ts", additions: 3, deletions: 1, hunks: [], status: "ok" }],
+    });
+    await observation.release();
+  } finally {
+    await modern.client.close();
+  }
+
+  const legacy = await setup();
+  try {
+    const states: DiffState[] = [];
+    const observation = legacy.client.observeDiff({ ...compare, includeBodies: false });
+    observation.subscribe({ snapshot: (state) => states.push(state), update: () => {} });
+    const request = legacy.wire.sent.findLast((value) => value.type === "diff.subscribe.request");
+    expect(request).not.toHaveProperty("includeBodies");
+    acknowledge(legacy.wire);
+    legacy.wire.frame({
+      ...begin,
+      entries: [
+        {
+          path: "a.ts",
+          oldPath: null,
+          change: "modified",
+          content: "text",
+          additions: 3,
+          deletions: 1,
+          body: true,
+        },
+      ],
+    });
+    legacy.wire.frame({
+      opcode: DiffOpcode.Bodies,
+      slot: 3,
+      revision: 1,
+      files: [{ path: "a.ts", hunks: [] }],
+    });
+    legacy.wire.frame(end);
+    expect(states.at(-1)).toMatchObject({
+      phase: "ready",
+      files: [{ path: "a.ts", additions: 3, deletions: 1, status: "ok" }],
+    });
+    await observation.release();
+  } finally {
+    await legacy.client.close();
   }
 });

@@ -1872,6 +1872,7 @@ export class DaemonClientCore {
           },
         },
       ),
+    supportsSummary: () => this.hostFeatures()?.renDiffSummary === true,
     failed: (error) => this.logger.error({ err: error }, "Diff observer failed"),
   });
   private readonly terminalStreams = new TerminalStreamRouter();

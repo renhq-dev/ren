@@ -506,7 +506,7 @@ it("keeps finished worktree Git actions unavailable on get-goal failure and reco
 
   await vi.waitFor(() => {
     flush();
-    expect(observeDiff).toHaveBeenCalled();
+    expect(observeDiff).toHaveBeenCalledWith(expect.objectContaining({ includeBodies: false }));
     expect(document.querySelector('[role="alert"]')).toBeNull();
   });
   const goal = document.querySelector<HTMLButtonElement>("button[aria-expanded]");

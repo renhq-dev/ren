@@ -61,6 +61,7 @@ export function SwarmRail(props: {
     clientEpoch: () => app.daemon.epochForHost(host()),
     connState: app.daemon.connState,
     enabled: () => props.online && props.worktreeState === "available",
+    includeBodies: () => false,
   });
   const effectiveWorktreeState = createMemo<SwarmWorktreeState>(() =>
     props.worktreeState === "available" && props.run.status !== "active" && Boolean(diff.error())

@@ -304,18 +304,24 @@ describe("locationGitStore & detailsView contract", () => {
       resolve: (status: unknown) => void;
       reject: (err: Error) => void;
     }[] = [];
-    const diffs: { ref: string; settle: (files: LocationDiffFile[]) => void }[] = [];
+    const diffs: {
+      ref: string;
+      includeBodies?: boolean | undefined;
+      settle: (files: LocationDiffFile[]) => void;
+    }[] = [];
+    const listCheckoutCommits = vi.fn(() => new Promise(() => {}));
     const client = {
       git: {
         getCheckoutStatus: (cwd: string) =>
           new Promise((resolve, reject) => statuses.push({ cwd, resolve, reject })),
-        listCheckoutCommits: () => new Promise(() => {}),
+        listCheckoutCommits,
       },
-      observeDiff: (compare: { base: { rev: string } }) => ({
+      observeDiff: (compare: { base: { rev: string }; includeBodies?: boolean }) => ({
         ready: new Promise(() => {}),
         subscribe: (obs: { snapshot: (state: unknown) => void }) => {
           diffs.push({
             ref: compare.base.rev,
+            includeBodies: compare.includeBodies,
             settle: (files) => obs.snapshot({ phase: "ready", files }),
           });
           return () => {};
@@ -367,6 +373,7 @@ describe("locationGitStore & detailsView contract", () => {
       open,
       statuses,
       diffs,
+      listCheckoutCommits,
       setDraftOpen,
       setHarnessBlocked,
       setComposerDraft,
@@ -669,5 +676,26 @@ describe("locationGitStore & detailsView contract", () => {
     git.openGit("changes", null, false);
     flushSync();
     expect(git.changesMotion()).toBeUndefined();
+  });
+
+  it("uses summary-only diff subscriptions and defers commits warming until GitDialog opens", () => {
+    clearLocationDiffCache();
+    const { git, view, open, diffs, listCheckoutCommits } = createRoot((d) => {
+      dispose = d;
+      return setupGit({ baseBranch: MAIN });
+    });
+    open("a", "/a", "feature");
+    expect(listCheckoutCommits).not.toHaveBeenCalled();
+    expect(diffs).toHaveLength(2);
+    expect(diffs.every((d) => d.includeBodies === false)).toBe(true);
+    for (const diff of diffs) diff.settle([file("a.ts", 4, 2)]);
+    flushSync();
+    expect(view.changes()).toEqual({ kind: "files", files: 1, additions: 4, deletions: 2 });
+
+    git.openGit("changes", null);
+    flushSync();
+    expect(listCheckoutCommits).toHaveBeenCalledOnce();
+    expect(diffs.slice(-2).every((d) => d.includeBodies === undefined)).toBe(true);
+    expect(view.changes()).toEqual({ kind: "files", files: 1, additions: 4, deletions: 2 });
   });
 });

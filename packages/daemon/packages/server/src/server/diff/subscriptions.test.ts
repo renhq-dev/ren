@@ -1514,3 +1514,110 @@ test("a full diff budget omits remaining untracked files without running Git for
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test("summary-only subscriptions omit bodies, share targets with full listeners, and drop body reads on release", async () => {
+  const fixture = await createObservedWorktreeDiff("diff-summary-share-");
+  const summaryFrames: DiffFrame[] = [];
+  const fullFrames: DiffFrame[] = [];
+  try {
+    startGitCommandMetrics();
+    const summarySub = await fixture.subscriptions.subscribe(
+      { ...fixture.compare, includeBodies: false },
+      async (frame) => {
+        summaryFrames.push(frame);
+      },
+    );
+    await summarySub.start();
+
+    const initialBegin = summaryFrames.find((frame) => frame.opcode === DiffOpcode.Begin);
+    if (!initialBegin || initialBegin.opcode !== DiffOpcode.Begin) throw new Error("Missing begin");
+    expect(initialBegin.entries).toHaveLength(10);
+    expect(initialBegin.entries.every((entry) => entry.body === false)).toBe(true);
+    expect(initialBegin.entries.every((entry) => entry.additions === 1 && entry.deletions === 1)).toBe(
+      true,
+    );
+    expect(summaryFrames.some((frame) => frame.opcode === DiffOpcode.Bodies)).toBe(false);
+    expect(
+      getGitCommandMetrics().submissions.filter(
+        ({ args }) => args.includes("--patch") || args[0] === "hash-object",
+      ),
+    ).toEqual([]);
+    stopGitCommandMetrics();
+
+    summaryFrames.length = 0;
+    const fullSub = await fixture.subscriptions.subscribe(fixture.compare, async (frame) => {
+      fullFrames.push(frame);
+    });
+    await fullSub.start();
+
+    expect(fixture.subscriptions.getMetrics()).toMatchObject({
+      targets: 1,
+      subscriptions: 2,
+      metadataObservers: 1,
+    });
+    const fullBegin = fullFrames.find((frame) => frame.opcode === DiffOpcode.Begin);
+    if (!fullBegin || fullBegin.opcode !== DiffOpcode.Begin) throw new Error("Missing full begin");
+    expect(fullBegin.baseRevision).toBe(0);
+    expect(fullBegin.entries.every((entry) => entry.body === true)).toBe(true);
+    const fullBodies = fullFrames
+      .filter((frame) => frame.opcode === DiffOpcode.Bodies)
+      .flatMap((frame) => frame.files);
+    expect(fullBodies).toHaveLength(10);
+    expect(fullBodies.every((file) => file.hunks.length > 0)).toBe(true);
+    expect(summaryFrames.some((frame) => frame.opcode === DiffOpcode.Bodies)).toBe(false);
+    expect(summaryFrames.some((frame) => frame.opcode === DiffOpcode.End)).toBe(true);
+
+    summaryFrames.length = 0;
+    fullFrames.length = 0;
+    await writeFile(join(fixture.cwd, "src", "0.ts"), "export const value = 500;\nexport const extra = 1;\n");
+    await expect
+      .poll(() => fullFrames.some((frame) => frame.opcode === DiffOpcode.End), { timeout: 10_000 })
+      .toBe(true);
+    await expect
+      .poll(() => summaryFrames.some((frame) => frame.opcode === DiffOpcode.End), {
+        timeout: 10_000,
+      })
+      .toBe(true);
+    expect(fullFrames.some((frame) => frame.opcode === DiffOpcode.Bodies)).toBe(true);
+    expect(summaryFrames.some((frame) => frame.opcode === DiffOpcode.Bodies)).toBe(false);
+    const updatedSummaryBegin = summaryFrames.find((frame) => frame.opcode === DiffOpcode.Begin);
+    if (!updatedSummaryBegin || updatedSummaryBegin.opcode !== DiffOpcode.Begin)
+      throw new Error("Missing updated summary begin");
+    expect(updatedSummaryBegin.entries.find((entry) => entry.path === "src/0.ts")).toMatchObject({
+      additions: 2,
+      deletions: 1,
+      body: false,
+    });
+
+    await fullSub.release();
+    summaryFrames.length = 0;
+    startGitCommandMetrics();
+    await writeFile(
+      join(fixture.cwd, "src", "0.ts"),
+      "export const value = 600;\nexport const extra = 1;\nexport const more = 2;\n",
+    );
+    await expect
+      .poll(() => summaryFrames.some((frame) => frame.opcode === DiffOpcode.End), {
+        timeout: 10_000,
+      })
+      .toBe(true);
+    expect(summaryFrames.some((frame) => frame.opcode === DiffOpcode.Bodies)).toBe(false);
+    expect(
+      getGitCommandMetrics().submissions.filter(
+        ({ args }) => args.includes("--patch") || args[0] === "hash-object",
+      ),
+    ).toEqual([]);
+    const postReleaseBegin = summaryFrames.find((frame) => frame.opcode === DiffOpcode.Begin);
+    if (!postReleaseBegin || postReleaseBegin.opcode !== DiffOpcode.Begin)
+      throw new Error("Missing post-release begin");
+    expect(postReleaseBegin.entries.find((entry) => entry.path === "src/0.ts")).toMatchObject({
+      additions: 3,
+      deletions: 1,
+      body: false,
+    });
+    await summarySub.release();
+  } finally {
+    stopGitCommandMetrics();
+    await fixture.close();
+  }
+}, 30_000);
