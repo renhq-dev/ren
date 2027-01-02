@@ -10,7 +10,7 @@ import GitMerge from "@lucide/solid/icons/git-merge";
 import GitPullRequest from "@lucide/solid/icons/git-pull-request";
 import GitPullRequestClosed from "@lucide/solid/icons/git-pull-request-closed";
 import GitPullRequestDraft from "@lucide/solid/icons/git-pull-request-draft";
-import { optionalContentHostAttr, type HostId } from "../../lib/daemon/hostRef";
+import { hostIdFromKey, optionalContentHostAttr, type HostId } from "../../lib/daemon/hostRef";
 import type { HostStatusPresentation, HostStatusTone } from "../../lib/daemon/hostsAdmin";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { tooltipFocusRef } from "../../lib/interaction/tooltip";
@@ -50,6 +50,14 @@ interface HostTagProps {
   compact?: boolean;
   muted?: boolean;
   class?: string | undefined;
+}
+
+export function RunHostTag(props: { thread: string | null; hostId: HostId | null }) {
+  return (
+    <Show when={props.hostId !== hostIdFromKey(props.thread)}>
+      <HostTag hostId={props.hostId} size="compact" muted tooltip={false} />
+    </Show>
+  );
 }
 
 export function HostTag(props: HostTagProps) {

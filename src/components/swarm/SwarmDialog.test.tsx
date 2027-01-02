@@ -1,3 +1,4 @@
+import { asHostId } from "../../lib/daemon/hostRef";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
@@ -151,7 +152,7 @@ async function mount(
   }, document.body);
   flush();
   update();
-  store.open("mac:owner", "r");
+  store.open(asHostId("mac"), "r");
   flush();
   await vi.waitFor(() => {
     flush();
@@ -284,7 +285,7 @@ it("resets messages, draft and peer links on a host switch with the same run ID"
   flush();
   home.push({ runs: [{ ...store.lookup("mac", "r"), messageCount: 0, worktree: "/local" }] });
   flush();
-  store.open("owner", "r");
+  store.open(null, "r");
   flush();
   expect(document.querySelector("input")?.value).toBe("");
   expect(document.querySelector("ol li")).toBeNull();

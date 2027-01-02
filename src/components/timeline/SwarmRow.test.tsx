@@ -29,7 +29,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("opens the remote board from a launch and routes terminal highlights to that worktree", async () => {
+it.each(["mac:owner", "owner"])("routes board and Git from %s", async (thread) => {
+  const originServerId = thread === "owner" ? "home" : undefined;
   stubMatchMedia();
   const peer = fakePluginClient(async (_plugin, method) => {
     if (method === "get-goal") return { goal: "Fix stream", worktreeAvailable: true };
@@ -42,7 +43,7 @@ it("opens the remote board from a launch and routes terminal highlights to that 
     detail: {
       type: "unknown",
       input: null,
-      output: { structuredContent: { runId: "r", name: "test-run" } },
+      output: { structuredContent: { runId: "r", name: "test-run", serverId: "mac" } },
     },
   });
   const wake = {
@@ -62,8 +63,8 @@ it("opens the remote board from a launch and routes terminal highlights to that 
         value={{ ...defaultHostRuntime, hostConnected: (id) => !id || connected() }}
       >
         <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: store }}>
-          <TimelineRow item={launch} threadId="mac:owner" hostId="mac" />
-          <TimelineRow item={wake} threadId="mac:owner" hostId="mac" />
+          <TimelineRow item={launch} threadId={thread} hostId={originServerId ? null : "mac"} />
+          <TimelineRow item={wake} threadId={thread} hostId={originServerId ? null : "mac"} />
         </PluginFeaturesContext>
       </HostRuntimeContext>
     );
@@ -75,6 +76,7 @@ it("opens the remote board from a launch and routes terminal highlights to that 
         {
           id: "r",
           originAgentId: "owner",
+          originServerId,
           name: "test-run",
           worktree: "/remote/tree",
           branch: "test/branch",
@@ -88,6 +90,11 @@ it("opens the remote board from a launch and routes terminal highlights to that 
     });
     flush();
   };
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-launch-receipt]")?.getAttribute("data-host-id")).toBe(
+      "mac",
+    ),
+  );
   push("active");
   const button = (selector: string) => document.querySelector<HTMLButtonElement>(selector)!;
   await vi.waitFor(() => {
@@ -159,6 +166,7 @@ it("opens the remote board from a launch and routes terminal highlights to that 
     run: {
       id: "r",
       originAgentId: "owner",
+      originServerId,
       name: "test-run",
       worktree: "/remote/tree",
       worktreeAvailable: false,
@@ -188,6 +196,7 @@ it("opens the remote board from a launch and routes terminal highlights to that 
     run: {
       id: "r",
       originAgentId: "owner",
+      originServerId,
       name: "test-run",
       worktree: "/remote/tree",
       worktreeAvailable: true,

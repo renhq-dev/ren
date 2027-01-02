@@ -1,3 +1,4 @@
+import type { HostKey } from "./daemon/hostRef";
 import { createContext, type Accessor } from "solid-js";
 import type { PrWatchStore } from "./prWatch/prWatchStore";
 import type { InstructionsStore } from "./settings/instructionsStore";
@@ -9,7 +10,7 @@ interface PluginFeatures {
   swarms: SwarmStore | null;
   workflows: {
     store: Accessor<WorkflowStore | null>;
-    reveal: (thread: string, id: string) => void;
+    reveal: (thread: string, id: HostKey) => void;
     target: Accessor<{ thread: string; id: string } | null>;
     clear: () => void;
   };

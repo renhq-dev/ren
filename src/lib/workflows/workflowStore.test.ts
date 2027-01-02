@@ -104,7 +104,7 @@ it("scopes interruption successors to the originating host and thread", () => {
     peer.push({ runs: [{ ...successor, originAgentId: "b" }, original] });
     flush();
     expect(activeWorkflows(store.runsFor("a"))).toEqual([]);
-    expect(activeWorkflows(store.runsFor("peer:a"))).toEqual([original]);
+    expect(activeWorkflows(store.runsFor("peer:a"))).toEqual([{ ...original, hostId: "peer" }]);
     peer.push({ runs: [successor, original] });
     flush();
     expect(activeWorkflows(store.runsFor("peer:a"))).toEqual([]);
@@ -188,6 +188,63 @@ it("keeps hostState null while the initial plugin snapshot is pending", () => {
     flush();
     expect(snapshots.pending("peer")).toBe(false);
     expect(snapshots.hostState("peer")).toEqual({ available: true, snapshot: { watches: [] } });
+  } finally {
+    dispose();
+  }
+});
+
+it("matches the full origin across hosts and resumes through the caller with the execution server", async () => {
+  const home = fakePluginClient();
+  const peer = fakePluginClient(async () => ({
+    entries: [{ kind: "result", result: 42 }],
+    nextCursor: null,
+  }));
+  const { store, dispose } = createRoot((dispose) => ({
+    dispose,
+    store: createWorkflowStore({
+      hosts: () => [
+        { serverId: "home", client: home.client },
+        { serverId: "peer", client: peer.client },
+      ],
+      primaryHostId: () => "home",
+    }),
+  }));
+  try {
+    flush();
+    const run = { originAgentId: "a", id: "1", status: "interrupted" };
+    home.push({
+      runs: [
+        { ...run, id: "2", resumeRunId: "1", status: "succeeded" },
+        { ...run, id: "3", originServerId: "peer" },
+      ],
+    });
+    peer.push({ runs: [{ ...run, originServerId: "home" }] });
+    flush();
+    expect(activeWorkflows(store.runsFor("a"))).toMatchObject([{ id: "1", hostId: "peer" }]);
+    expect(store.runsFor("peer:a")).toMatchObject([{ id: "3", hostId: null }]);
+    await store.resume("peer", "1");
+    expect(home.invoke).toHaveBeenCalledWith("ren-workflows", "resume-remote", {
+      runId: "1",
+      serverId: "peer",
+      agentId: "a",
+    });
+    expect(await store.result("peer", "1")).toBe(42);
+    expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "get-history", {
+      runId: "1",
+      cursor: 0,
+      limit: 20,
+    });
+    await store.resume(null, "3");
+    expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume-remote", {
+      runId: "3",
+      serverId: "home",
+      agentId: "a",
+    });
+    peer.close();
+    flush();
+    await expect(store.resume("peer", "1")).rejects.toThrow(Error);
+    await expect(store.resume(null, "3")).rejects.toThrow(Error);
+    expect(home.invoke).toHaveBeenCalledTimes(1);
   } finally {
     dispose();
   }

@@ -9,9 +9,16 @@ import type {
 } from "@ren/protocol/ren/swarm";
 import { createSignal } from "solid-js";
 import { invokeRenRpc } from "../daemon/daemonRpc";
-import { hostIdFromKey, parseHostKey, type HostId } from "../daemon/hostRef";
-import { createPluginState, type PluginHosts } from "../daemon/pluginHosts";
+import { parseHostKey, type HostId } from "../daemon/hostRef";
+import {
+  createPluginState,
+  createRunsFor,
+  type HostedRun,
+  type PluginHosts,
+} from "../daemon/pluginHosts";
 import { t } from "../i18n/runtime";
+
+export type HostedSwarm = HostedRun<SwarmRun>;
 
 const plugin: typeof SWARM_PLUGIN_ID = "ren-swarm";
 
@@ -55,7 +62,7 @@ export function createSwarmStore(
   const goalCache = new Map<string, string>();
   const resolveHostKey = (host: string | null) => host || options.primaryHostId() || "";
   const [gitTarget, setGitTarget] = createSignal<SwarmGitTarget | null>(null);
-  const { hostState, clientFor, available, pending } = createPluginState(
+  const { states, hostState, clientFor, available, pending } = createPluginState(
     options,
     plugin,
     (prev: SwarmSnapshot | null, event, hostKey) => {
@@ -67,22 +74,14 @@ export function createSwarmStore(
   );
   const [target, setTarget] = createSignal<SwarmTarget | null>(null);
   const open = (
-    thread: string,
+    hostId: HostId | null,
     runId: string,
     byKeyboard = false,
     trigger: HTMLElement | null = null,
-  ) => setTarget({ hostId: hostIdFromKey(thread), runId, byKeyboard, trigger });
+  ) => setTarget({ hostId, runId, byKeyboard, trigger });
   const close = () => setTarget(null);
 
-  const runsFor = (thread: string | null) => {
-    if (!thread) return [];
-    const { hostId, rawId } = parseHostKey(thread);
-    return (
-      hostState(hostId)?.snapshot?.runs.filter(
-        (run) => run.originAgentId === rawId || run.peers.some((peer) => peer.agentId === rawId),
-      ) ?? []
-    );
-  };
+  const runsFor = createRunsFor<SwarmRun>(states, options.primaryHostId, (run) => run.peers);
   const peerActivity = (thread: string | null) => {
     if (!thread) return undefined;
     const { hostId, rawId } = parseHostKey(thread);

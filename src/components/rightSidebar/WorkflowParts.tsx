@@ -1,9 +1,11 @@
+import type { JSX } from "@solidjs/web";
+import type { HostedWorkflow } from "../../lib/workflows/workflowStore";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import Check from "@lucide/solid/icons/check";
 import ListTree from "@lucide/solid/icons/list-tree";
 import { createMemo, createUniqueId, For, Show, useContext } from "solid-js";
-import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
+import { toHostKey } from "../../lib/daemon/hostRef";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { t } from "../../lib/i18n/runtime";
@@ -32,7 +34,7 @@ import sidebar from "./RightSidebar.module.css";
 import styles from "./Workflow.module.css";
 
 export interface WorkflowProps {
-  run: WorkflowRun;
+  run: HostedWorkflow;
   thread: string;
 }
 
@@ -49,6 +51,7 @@ export function WorkflowTitle(props: { run: Pick<WorkflowRun, "name" | "title"> 
 }
 
 export function WorkflowHeading(props: {
+  hostTag?: JSX.Element;
   titled?: boolean;
   name: string;
   label: string | undefined;
@@ -71,6 +74,7 @@ export function WorkflowHeading(props: {
       >
         <bdi>{props.name}</bdi>
       </span>
+      {props.hostTag}
       <Show when={props.label}>
         {(label) => (
           <Show
@@ -107,6 +111,7 @@ export function WorkflowHeading(props: {
 
 export function RunHeading(props: {
   run: WorkflowRun;
+  hostTag?: JSX.Element;
   now?: number | undefined;
   showElapsed?: boolean | undefined;
 }) {
@@ -119,6 +124,7 @@ export function RunHeading(props: {
   const verdict = createMemo(() => run().display?.verdict);
   return (
     <WorkflowHeading
+      hostTag={props.hostTag}
       name={run().name}
       titled={Boolean(workflowTitle(run()))}
       label={workflowVerdict(verdict()?.label, run().status)}
@@ -175,7 +181,7 @@ export function WorkflowPhases(props: { run: WorkflowRun; live: boolean }) {
 
 export function WorkflowWorkers(props: WorkflowProps & { live?: boolean }) {
   const headingId = createUniqueId();
-  const host = createMemo(() => hostIdFromKey(props.thread));
+  const host = createMemo(() => props.run.hostId);
   return (
     <Show when={props.run.calls.length}>
       <div
@@ -248,7 +254,7 @@ export function WorkflowAction(
 ) {
   const context = useContext(PluginFeaturesContext).workflows;
   const thread = createMemo(() => props.thread);
-  const host = createMemo(() => hostIdFromKey(thread()));
+  const host = createMemo(() => props.run.hostId);
   const run = createMemo(() => props.run);
   const key = createMemo(() => toHostKey(host(), run().id));
   const onError = createMemo(() => props.onError);
@@ -267,13 +273,14 @@ export function WorkflowAction(
     if (!store || currentState.pending() || blocked()) return;
     const owner = thread();
     const id = run().id;
+    const hostId = host();
     reportError(currentState, "");
     currentState.setPending(true);
     try {
-      if (run().status === "running") await store.stop(host(), id);
+      if (run().status === "running") await store.stop(hostId, id);
       else if (run().status === "interrupted") {
-        const launch = await store.resume(host(), id);
-        context.reveal(owner, launch.runId);
+        const launch = await store.resume(hostId, id);
+        context.reveal(owner, toHostKey(hostId, launch.runId));
       }
     } catch (e) {
       reportError(currentState, daemonErrorText(e));
@@ -290,7 +297,7 @@ export function WorkflowAction(
   const interrupted = createMemo(() => run().status === "interrupted");
   const resumable = createMemo(() =>
     activeWorkflows(context.store()?.runsFor(thread()) ?? []).some(
-      (active) => active.id === run().id,
+      (active) => active.id === run().id && active.hostId === host(),
     ),
   );
   return (

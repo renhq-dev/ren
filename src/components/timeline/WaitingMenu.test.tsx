@@ -16,7 +16,8 @@ import {
 } from "../../lib/threads/activeWork";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
-import type { WorkflowStore } from "../../lib/workflows/workflowStore";
+import { createWorkflowStore } from "../../lib/workflows/workflowStore";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import { prWatchWorkItemId, type PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -452,18 +453,29 @@ describe("WaitingMenu stability", () => {
       bgItems,
       bgKnown: () => true,
       stoppingIds: () => ({}),
-      stopWork: vi.fn(async () => {}),
+      stopWork: vi.fn<ThreadActivityStore["stopWork"]>(async (_thread, _item, stopRun) => {
+        await stopRun?.();
+      }),
       stopError: () => null,
       clearStopError: () => {},
     };
     const anchor = document.createElement("button");
     host.append(anchor);
 
-    const [runs, setRuns] = createSignal<WorkflowRun[]>([]);
-    const store = { runsFor: (thread: string) => (thread === "p" ? runs() : []) } as WorkflowStore;
+    const local = fakePluginClient();
+    const peer = fakePluginClient();
+    const setRuns = (runs: WorkflowRun[]) => local.push({ runs });
+    const setRemoteRuns = (runs: WorkflowRun[]) => peer.push({ runs });
     const reveal = vi.fn();
-    dispose = render(
-      () => (
+    dispose = render(() => {
+      const store = createWorkflowStore({
+        hosts: () => [
+          { serverId: "home", client: local.client },
+          { serverId: "peer", client: peer.client },
+        ],
+        primaryHostId: () => "home",
+      });
+      return (
         <HostRuntimeContext value={{ ...defaultHostRuntime, hostConnected: () => !offline() }}>
           <PluginFeaturesContext
             value={{
@@ -485,13 +497,22 @@ describe("WaitingMenu stability", () => {
             />
           </PluginFeaturesContext>
         </HostRuntimeContext>
-      ),
-      host,
-    );
+      );
+    }, host);
 
     const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
     await vi.waitFor(() => expect(menu()).not.toBeNull());
-    return { menu, setOffline, setBgItems, setTargets, setRuns, reveal, stop: activity.stopWork };
+    return {
+      menu,
+      setOffline,
+      setBgItems,
+      setTargets,
+      setRuns,
+      setRemoteRuns,
+      peer,
+      reveal,
+      stop: activity.stopWork,
+    };
   }
 
   const workflowTask = { ...makeTask("daemon:workflow:a", "build"), kind: "monitor" };
@@ -509,6 +530,23 @@ describe("WaitingMenu stability", () => {
     completedCalls: 0,
     cachedCallCount: 0,
   };
+
+  it("targets the execution host for a remote workflow monitor and blocks Stop on disconnect", async () => {
+    const { menu, setRemoteRuns, peer } = await openTasks([workflowTask]);
+    setRemoteRuns([{ ...run, originServerId: "home" }]);
+    flushSync();
+    const stop = must(menu()?.querySelector<HTMLButtonElement>("[data-arm]") ?? undefined);
+    expect(stop.closest("[data-host-id]")?.getAttribute("data-host-id")).toBe("peer");
+    stop.click();
+    flushSync();
+    stop.click();
+    flushSync();
+    expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "stop", { runId: "a" });
+    peer.close();
+    flushSync();
+    expect(stop.getAttribute("aria-disabled")).toBe("true");
+    expect(menu()?.textContent).toContain(t("timeline.workflow.offline"));
+  });
 
   it("keeps blocked workflow Stop reachable by arrow key without confirming", async () => {
     const { menu, setRuns, setOffline, stop } = await openTasks([workflowTask]);

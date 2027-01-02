@@ -13,6 +13,7 @@
   pointer-events: var(--overlay-pe, auto);
 }
 .receipt.line {
+  container-type: inline-size;
   width: 100%;
   text-align: start;
   transition:
@@ -39,6 +40,11 @@
 .meta {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+@container (max-width: 300px) {
+  .receipt [data-host-tag] ~ .meta {
+    display: none;
+  }
 }
 .verdict {
   max-width: 46%;

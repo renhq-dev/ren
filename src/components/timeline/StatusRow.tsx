@@ -1,3 +1,4 @@
+import { optionalContentHostAttr, toHostKey, type HostId } from "../../lib/daemon/hostRef";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import type { JSX } from "@solidjs/web";
 import {
@@ -235,10 +236,14 @@ const EMPTY_WAITING_TARGETS: WaitingTargets = {
   bgItemIds: [],
 };
 
+type ResolvedWaitingTarget =
+  | Exclude<WaitingTarget, { runId: string }>
+  | (Extract<WaitingTarget, { runId: string }> & { hostId: HostId | null });
+
 export function TurnStatusRow(props: TurnStatusRowProps) {
   let triggerEl: HTMLElement | undefined;
-  let pressedTarget: WaitingTarget | null = null;
-  let pressedSpaceTarget: WaitingTarget | null = null;
+  let pressedTarget: ResolvedWaitingTarget | null = null;
+  let pressedSpaceTarget: ResolvedWaitingTarget | null = null;
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
   const [menuUsed, setMenuUsed] = createSignal(false);
   const [menuByKeyboard, setMenuByKeyboard] = createSignal(false);
@@ -249,25 +254,24 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const actions = createMemo(() => props.waitingActions);
   const { swarms: swarm, workflows: workflow } = useContext(PluginFeaturesContext);
   const owner = createMemo(() => actions()?.threadId ?? null);
-  const waitingTarget = createMemo<WaitingTarget | null>(() => {
+  const waitingTarget = createMemo<ResolvedWaitingTarget | null>(() => {
     if (!actions() || props.promptStatus) return null;
     const target = props.waiting?.target;
-    if (
-      target?.kind === "swarm" &&
-      !swarm?.runsFor(owner()).some((run) => run.id === target.runId)
-    ) {
-      return { kind: "menu" };
-    }
-    if (
-      target?.kind === "workflow" &&
-      !workflow
-        .store()
-        ?.runsFor(owner())
-        .some((run) => run.id === target.runId && run.status === "running")
-    ) {
-      return { kind: "menu" };
+    if (target?.kind === "swarm" || target?.kind === "workflow") {
+      const run =
+        target.kind === "swarm"
+          ? swarm?.runsFor(owner()).find((item) => item.id === target.runId)
+          : workflow
+              .store()
+              ?.runsFor(owner())
+              .find((item) => item.id === target.runId && item.status === "running");
+      return run ? { ...target, hostId: run.hostId } : { kind: "menu" };
     }
     return target ?? null;
+  });
+  const waitingHost = createMemo(() => {
+    const target = waitingTarget();
+    return target && "hostId" in target ? target.hostId : undefined;
   });
   const menuResetKey = createMemo(() => (actions() ? (props.resetKey ?? "") : null));
   const [rawMenuOpen, setMenuOpen] = createKeyedSignal(menuResetKey, () => false);
@@ -339,9 +343,9 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
       if (byKeyboard) run.openSubagent(current.subagentId, triggerEl, true);
       else run.openSubagent(current.subagentId, triggerEl);
     } else if (current.kind === "swarm") {
-      if (run.threadId) swarm?.open(run.threadId, current.runId, byKeyboard, triggerEl);
+      swarm?.open(current.hostId, current.runId, byKeyboard, triggerEl);
     } else if (current.kind === "workflow") {
-      if (run.threadId) workflow.reveal(run.threadId, current.runId);
+      if (run.threadId) workflow.reveal(run.threadId, toHostKey(current.hostId, current.runId));
     } else {
       if (!props.waiting?.targets) return;
       setMenuByKeyboard(byKeyboard);
@@ -366,6 +370,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
     <div
       class={styles.turnRow}
       data-working-status=""
+      data-host-id={optionalContentHostAttr(waitingHost())}
       data-arrive={arriving() ?? undefined}
       onAnimationEnd={settle}
       onAnimationCancel={settle}

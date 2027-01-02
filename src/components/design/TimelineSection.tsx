@@ -32,7 +32,7 @@ import type { QueueExit } from "../../lib/composer/queueRows";
 import type { QueueAttachment } from "../../lib/composer/queue";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { ThreadQueueItem } from "../../lib/daemon/domain";
-import { asHostId, toHostKey } from "../../lib/daemon/hostRef";
+import { asHostId, hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { composerPlaceholder } from "../../lib/composer/prompts";
@@ -641,7 +641,8 @@ function QueuedPluginRowsSpecimen() {
     threads: () => [],
     gitTarget: swarmGitTarget,
     setGitTarget: setSwarmGitTarget,
-    runsFor: (key) => (key === QUEUE_PLUGIN_THREAD ? [swarmRun()] : []),
+    runsFor: (key) =>
+      key === QUEUE_PLUGIN_THREAD ? [{ ...swarmRun(), hostId: hostIdFromKey(key) }] : [],
     peerActivity: () => undefined,
     lookup: () => swarmRun(),
     pending: () => false,
@@ -658,12 +659,13 @@ function QueuedPluginRowsSpecimen() {
     cachedGoal: () => null,
     getGoal: async () => ({ goal: "", worktreeAvailable: true }),
     target: swarmTarget,
-    open: (_owner, runId, byKeyboard = false, trigger = null) =>
-      setSwarmTarget({ hostId: null, runId, byKeyboard, trigger }),
+    open: (hostId, runId, byKeyboard = false, trigger = null) =>
+      setSwarmTarget({ hostId, runId, byKeyboard, trigger }),
     close: () => setSwarmTarget(null),
   };
   const workflowStore: WorkflowStore = {
-    runsFor: (key) => (key === QUEUE_PLUGIN_THREAD ? [workflowRun()] : []),
+    runsFor: (key) =>
+      key === QUEUE_PLUGIN_THREAD ? [{ ...workflowRun(), hostId: hostIdFromKey(key) }] : [],
     pending: () => false,
     available: () => true,
     result: async () => null,

@@ -23,7 +23,7 @@ import { createInterval } from "../../lib/platform/clock";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
 import { peerState } from "../../lib/swarm/board";
 import { swarmSummary } from "../../lib/swarm/swarm";
-import { workflowWaitingDetail } from "../../lib/workflows/workflow";
+import { workflowKey, workflowWaitingDetail } from "../../lib/workflows/workflow";
 import { prWatchWorkItemId, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -113,7 +113,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   );
 
   const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
-  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
+  const { hostLabel: hostLabelFor, hostConnected } = useContext(HostRuntimeContext);
   const {
     prWatch,
     workflows: workflow,
@@ -163,29 +163,43 @@ export default function WaitingMenu(props: WaitingMenuProps) {
     const thread = sessionKey();
     if (!thread || (!isOpen() && !listNode())) return runs;
     const ids = new Set(tasksSection.items().map((item) => item.id));
-    for (const run of workflow.store()?.runsFor(thread) ?? []) {
-      const id = workflowWorkItemId(run.id);
-      if (!ids.has(id)) continue;
-      runs.set(id, {
-        kind: "workflow",
-        title: run.title || run.name,
-        detail: workflowWaitingDetail(run),
-        startedAt: run.startedAt,
-        live: run.status === "running",
-        open: () => {
-          close()();
-          workflow.reveal(thread, run.id);
-        },
-      });
+    const workflows = workflow.store();
+    if (workflows) {
+      for (const run of workflows.runsFor(thread)) {
+        const id = workflowWorkItemId(run.id);
+        if (!ids.has(id)) continue;
+        const host = run.hostId;
+        const blocked =
+          hostConnected(host) && workflows.available(host)
+            ? undefined
+            : t("timeline.workflow.offline");
+        runs.set(id, {
+          kind: "workflow",
+          hostId: host,
+          blocked,
+          stop: () => workflows.stop(host, run.id),
+          title: run.title || run.name,
+          detail: blocked ?? workflowWaitingDetail(run),
+          startedAt: run.startedAt,
+          live: run.status === "running",
+          open: () => {
+            close()();
+            workflow.reveal(thread, workflowKey(run));
+          },
+        });
+      }
     }
     if (!swarm) return runs;
-    const host = hostId();
     for (const run of swarm.runsFor(thread)) {
+      const host = run.hostId;
       const id = swarmWorkItemId(run.id);
       if (!ids.has(id)) continue;
-      const blocked = swarm.available(host) ? undefined : t("timeline.workflow.offline");
+      const blocked =
+        hostConnected(host) && swarm.available(host) ? undefined : t("timeline.workflow.offline");
       runs.set(id, {
         kind: "swarm",
+        hostId: host,
+        stop: () => swarm.stop(host, run.id),
         title: run.name,
         detail:
           blocked ??
@@ -196,7 +210,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         open: (byKeyboard) => {
           const trigger = anchor()();
           close()();
-          swarm.open(thread, run.id, byKeyboard, trigger);
+          swarm.open(host, run.id, byKeyboard, trigger);
         },
       });
     }

@@ -16,10 +16,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount() {
+function mount(originServerId?: string) {
   stubMatchMedia();
   const peer = fakePluginClient();
-  const [thread, setThread] = createSignal("mac:owner");
+  const [thread, setThread] = createSignal(originServerId ? "owner" : "mac:owner");
   const [frozen, setFrozen] = createSignal(false);
   let store!: ReturnType<typeof createSwarmStore>;
   dispose = render(() => {
@@ -40,6 +40,7 @@ function mount() {
         {
           id: "r",
           originAgentId: "owner",
+          originServerId,
           name: "check",
           startedAt: new Date().toISOString(),
           status,
@@ -238,4 +239,16 @@ it("reports stalled and idle peer summaries without falling back to zero waiting
   flush();
   expect(document.body.textContent).toContain("2 idle");
   expect(document.body.textContent).not.toContain("0 waiting");
+});
+
+it("opens the execution host board from the coordinator on primary", () => {
+  const { store, peer } = mount("home");
+  const opener = document.querySelector<HTMLButtonElement>("section button");
+  expect(opener?.dataset.hostId).toBe("mac");
+  opener?.click();
+  flush();
+  expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });
+  peer.close();
+  flush();
+  expect(document.querySelector("[data-arm]")?.getAttribute("aria-disabled")).toBe("true");
 });

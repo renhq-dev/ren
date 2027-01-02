@@ -1,18 +1,27 @@
-import type { WorkflowHistory, WORKFLOWS_PLUGIN_ID } from "@ren/protocol/ren/workflows";
+import type {
+  WorkflowHistory,
+  WorkflowRun,
+  WORKFLOWS_PLUGIN_ID,
+} from "@ren/protocol/ren/workflows";
 import { invokeRenRpc } from "../daemon/daemonRpc";
-import { parseHostKey } from "../daemon/hostRef";
-import { createPluginSnapshots, type PluginHosts } from "../daemon/pluginHosts";
+import {
+  createPluginSnapshots,
+  createRunsFor,
+  type HostedRun,
+  type PluginHosts,
+} from "../daemon/pluginHosts";
 import { t } from "../i18n/runtime";
+
+export type HostedWorkflow = HostedRun<WorkflowRun>;
 
 const plugin: typeof WORKFLOWS_PLUGIN_ID = "ren-workflows";
 
 export function createWorkflowStore(options: PluginHosts) {
-  const { hostState, clientFor, available, pending } = createPluginSnapshots(options, plugin);
-  const runsFor = (threadKey: string | null) => {
-    if (!threadKey) return [];
-    const { hostId, rawId } = parseHostKey(threadKey);
-    return hostState(hostId)?.snapshot?.runs.filter((run) => run.originAgentId === rawId) ?? [];
-  };
+  const { states, hostState, clientFor, available, pending } = createPluginSnapshots(
+    options,
+    plugin,
+  );
+  const runsFor = createRunsFor<WorkflowRun>(states, options.primaryHostId);
   const onlineClient = (host: string | null) => {
     const match = clientFor(host);
     if (!match || !available(host)) throw new Error(t("timeline.workflow.unavailable"));
@@ -35,8 +44,18 @@ export function createWorkflowStore(options: PluginHosts) {
   };
   const stop = async (host: string | null, runId: string) =>
     invokeRenRpc(onlineClient(host), plugin, "stop", { runId });
-  const resume = async (host: string | null, runId: string) =>
-    invokeRenRpc(onlineClient(host), plugin, "resume", { runId });
+  const resume = async (host: string | null, runId: string) => {
+    const execution = onlineClient(host);
+    const run = hostState(host)?.snapshot?.runs.find((item) => item.id === runId);
+    if (!run?.originServerId) return invokeRenRpc(execution, plugin, "resume", { runId });
+    const serverId = host ?? options.primaryHostId();
+    if (!serverId) throw new Error(t("timeline.workflow.unavailable"));
+    return invokeRenRpc(onlineClient(run.originServerId), plugin, "resume-remote", {
+      runId,
+      agentId: run.originAgentId,
+      serverId,
+    });
+  };
   return { runsFor, pending, available, result, stop, resume };
 }
 

@@ -1,3 +1,5 @@
+import { RunHostTag } from "../shared/EntityTags";
+import { useRunReference, type RunReference } from "./runReference";
 import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
@@ -16,7 +18,8 @@ import {
 } from "solid-js";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
-import { hostIdFromKey, rawIdFromKey, type HostId } from "../../lib/daemon/hostRef";
+import { swarmPeerFor } from "../../lib/swarm/swarm";
+import type { HostId } from "../../lib/daemon/hostRef";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -32,7 +35,6 @@ import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import row from "./TimelineRow.module.css";
 import styles from "./SwarmRow.module.css";
 
-type Reference = { thread: string | null; id: string };
 type WorktreeCheck =
   | { kind: "checking"; seq: number; host: HostId | null; runId: string }
   | { kind: "unavailable"; host: HostId | null; runId: string; run: SwarmRun };
@@ -41,24 +43,23 @@ function hasInlineGoal(run: SwarmRun) {
   return "goal" in run && typeof run.goal === "string";
 }
 
-function useRun(props: Reference) {
+function useRun(props: RunReference) {
   const store = useContext(PluginFeaturesContext).swarms;
-  return createMemo(() =>
-    store
-      ?.runsFor(props.thread)
-      .find((run) => run.id === props.id && run.originAgentId === rawIdFromKey(props.thread ?? "")),
+  return useRunReference(props, () =>
+    store?.runsFor(props.thread).filter((run) => !swarmPeerFor(run, props.thread)),
   );
 }
 
-export function QueuedSwarm(props: Reference) {
-  const run = useRun(props);
+export function QueuedSwarm(props: RunReference) {
+  const { run, host } = useRun(props);
   const name = createMemo(() => run()?.name || t("timeline.swarm.title"));
   return (
-    <span class={[styles.line, styles.queued]} data-host-id={hostIdFromKey(props.thread) ?? ""}>
+    <span class={[styles.line, styles.queued]} data-host-id={host() ?? ""}>
       <Network size={14} strokeWidth={1.85} aria-hidden="true" />
       <span class={styles.clip} translate="no" data-tooltip={name()} data-tooltip-overflow="true">
         <bdi>{name()}</bdi>
       </span>
+      <RunHostTag hostId={host()} thread={props.thread} />
     </span>
   );
 }
@@ -86,7 +87,7 @@ function SwarmBranch(props: { branch: string }) {
 }
 
 export default function SwarmRow(
-  props: Reference &
+  props: RunReference &
     MessageCardRowProps & {
       launch?: ReturnType<typeof swarmLaunch>;
       initialOpen?: boolean;
@@ -94,9 +95,7 @@ export default function SwarmRow(
     },
 ) {
   const store = useContext(PluginFeaturesContext).swarms;
-  const thread = createMemo(() => props.thread);
-  const host = createMemo(() => hostIdFromKey(thread()));
-  const run = useRun(props);
+  const { run, host } = useRun(props);
   const id = createMemo(() => props.id);
   const name = createMemo(() => run()?.name || props.launch?.name || t("timeline.swarm.title"));
   const peerCount = createMemo(() => {
@@ -131,8 +130,7 @@ export default function SwarmRow(
   });
   const bodyId = createUniqueId();
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-    const owner = thread();
-    if (owner) store?.open(owner, id(), isKeyboardActivation(event), event.currentTarget);
+    if (run()) store?.open(host(), id(), isKeyboardActivation(event), event.currentTarget);
   };
   const git = (trigger: HTMLElement, sha: string | null = null) => {
     const current = terminal();
@@ -208,6 +206,7 @@ export default function SwarmRow(
       data-swarm-id={id()}
       data-timeline-key={props.itemKey}
       data-launch-receipt={props.launch ? "" : undefined}
+      aria-busy={props.launch?.serverId && pending() && !stalled() ? "true" : undefined}
       data-search-match={props.searchActive ? "active" : undefined}
     >
       <Switch
@@ -230,6 +229,7 @@ export default function SwarmRow(
             disabled={!run()}
           >
             {heading()}
+            <RunHostTag hostId={host()} thread={props.thread} />
             <Pill size="xs" tone="neutral" class={styles.verdict}>
               <span
                 class={styles.verdictLabel}
@@ -263,6 +263,7 @@ export default function SwarmRow(
               timestamp={props.timestamp}
               toggleLabel={() => [name(), outcome()].join(" ")}
               preview={counts()}
+              inlineAction={<RunHostTag hostId={host()} thread={props.thread} />}
               head={
                 <span class={styles.line}>
                   {heading()}

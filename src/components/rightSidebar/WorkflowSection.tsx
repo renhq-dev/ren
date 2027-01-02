@@ -1,3 +1,4 @@
+import { RunHostTag } from "../shared/EntityTags";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import ListTree from "@lucide/solid/icons/list-tree";
 import {
@@ -24,6 +25,7 @@ import {
   createWorkflowOpenState,
   MAX_WORKFLOW_SEGMENTS,
   workflowHasSidebarDetails,
+  workflowKey,
   workflowPreview,
   workflowRunningWorkerCount,
   workflowStageProgress,
@@ -48,8 +50,7 @@ import styles from "./Workflow.module.css";
 function Run(
   props: WorkflowProps & {
     initialArmed?: boolean;
-    live: boolean;
-    now: number;
+    offlineDelayMs?: number | undefined;
     open: boolean;
     onToggle: () => void;
     onExpand: () => void;
@@ -61,6 +62,15 @@ function Run(
   const run = createMemo(() => props.run);
   const id = createMemo(() => run().id);
   const running = createMemo(() => run().status === "running");
+  const host = createMemo(() => run().hostId);
+  const offline = useActivityFreeze(
+    host,
+    () => !ctx.store()?.available(host()),
+    () => props.offlineDelayMs,
+  );
+  const live = createMemo(() => !offline() && running());
+  const [now, setNow] = createSignal(Date.now());
+  createInterval(() => setNow(Date.now()), 1000, { when: live, immediate: true });
   const notRunning = createMemo(() => !running());
   const interrupted = createMemo(() => run().status === "interrupted");
   const expandable = createMemo(() => workflowHasSidebarDetails(run()));
@@ -110,7 +120,7 @@ function Run(
   const elapsed = createMemo(() => {
     const current = run();
     const end = current.finishedAt;
-    return (end ? Date.parse(end) : props.now) - Date.parse(current.startedAt);
+    return (end ? Date.parse(end) : now()) - Date.parse(current.startedAt);
   });
   const hasElapsed = createMemo(() => Number.isFinite(elapsed()));
   const verdict = createMemo(() => run().display?.verdict);
@@ -139,7 +149,7 @@ function Run(
   });
 
   bindObserver(ctx.target, (target) => {
-    if (target.thread !== thread() || target.id !== id()) return undefined;
+    if (target.thread !== thread() || target.id !== workflowKey(run())) return undefined;
     if (expandable()) onExpand()();
     const frame = requestAnimationFrame(() => {
       root.focus({ preventScroll: true });
@@ -156,7 +166,8 @@ function Run(
       }}
       class={`${sidebar.bgCard} ${styles.run}`}
       tabindex={-1}
-      data-host-id={hostIdFromKey(thread()) ?? ""}
+      data-host-id={host() ?? ""}
+      data-offline={offline() || undefined}
       data-workflow-id={id()}
       data-expandable={expandable() ? "true" : undefined}
       data-open={open() ? "true" : undefined}
@@ -179,7 +190,7 @@ function Run(
           <Show
             when={interrupted()}
             fallback={
-              <GlyphSlot kind={props.live ? "working" : "idle"}>
+              <GlyphSlot kind={live() ? "working" : "idle"}>
                 <ListTree size={15} strokeWidth={1.85} aria-hidden="true" />
               </GlyphSlot>
             }
@@ -224,6 +235,7 @@ function Run(
           </Show>
         </div>
         <div class={styles.summaryMeta}>
+          <RunHostTag hostId={host()} thread={thread()} />
           <span
             ref={(el) => {
               stageEl = el;
@@ -279,7 +291,7 @@ function Run(
       </Show>
       <Show when={expandable()}>
         <Disclosure id={bodyId} open={open()} class={styles.details}>
-          <WorkflowPhases run={run()} live={props.live} />
+          <WorkflowPhases run={run()} live={live()} />
           <Show when={notRunning()}>
             <div class={styles.group}>
               <Show when={preview()}>
@@ -290,7 +302,7 @@ function Run(
               </div>
             </div>
           </Show>
-          <WorkflowWorkers {...props} live={props.live} />
+          <WorkflowWorkers {...props} live={live()} />
         </Disclosure>
       </Show>
     </div>
@@ -307,39 +319,24 @@ export default function WorkflowSection(props: {
 }) {
   const ctx = useContext(PluginFeaturesContext).workflows;
   const thread = createMemo(() => props.thread);
-  const host = createMemo(() => hostIdFromKey(thread()));
   const scopeKey = createMemo(() => props.resetKey ?? thread() ?? "");
-  const available = createMemo(() => ctx.store()?.available(host()));
   const active = createStableOrder({
     items: () => activeWorkflows(ctx.store()?.runsFor(thread()) ?? []),
-    key: (run) => run.id,
+    key: workflowKey,
     when: () => Boolean(props.frozen),
     resetKey: () => props.resetKey ?? thread(),
     onAdd: "append",
   });
   const openState = createWorkflowOpenState({
     scopeKey,
-    initialOpenIds: () => props.initialOpenIds,
+    initialOpenIds: () => props.initialOpenIds?.map((id) => toHostKey(hostIdFromKey(thread()), id)),
   });
 
-  const offline = useActivityFreeze(
-    host,
-    () => !available() && active().length > 0,
-    () => props.offlineDelayMs,
-  );
-  const [now, setNow] = createSignal(Date.now());
-  const live = createMemo(() => !offline() && active().some((r) => r.status === "running"));
-  createInterval(() => setNow(Date.now()), 1000, { when: live, immediate: true });
   return (
     <Show when={active().length}>
-      <section
-        class={sidebar.section}
-        aria-label={t("timeline.workflow.title")}
-        data-host-id={host() ?? ""}
-        data-offline={offline() || undefined}
-      >
+      <section class={sidebar.section} aria-label={t("timeline.workflow.title")}>
         <SectionHeader>{t("timeline.workflow.title")}</SectionHeader>
-        <Keyed each={active()} by={(run) => toHostKey(host(), run.id)}>
+        <Keyed each={active()} by={workflowKey}>
           {(run) => {
             const open = createMemo(() => openState.isOpen(run()));
             return (
@@ -347,8 +344,7 @@ export default function WorkflowSection(props: {
                 thread={thread() ?? ""}
                 run={run()}
                 initialArmed={run().id === props.armedId}
-                live={live() && run().status === "running"}
-                now={now()}
+                offlineDelayMs={props.offlineDelayMs}
                 open={open()}
                 onToggle={() => openState.setOpen(run(), !open())}
                 onExpand={() => openState.setOpen(run(), true)}

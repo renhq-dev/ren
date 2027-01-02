@@ -110,7 +110,16 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
     },
     resume: {
       input: workflows.WorkflowRunInputSchema.extend({
-        remote: z.strictObject({ origin: RemoteOriginSchema, workspaceId }).optional(),
+        remote: z
+          .strictObject({ origin: RemoteOriginSchema, workspaceId: workspaceId.optional() })
+          .optional(),
+      }),
+      output: workflows.WorkflowLaunchSchema,
+    },
+    "resume-remote": {
+      input: workflows.WorkflowRunInputSchema.extend({
+        serverId: RemoteOwnerSchema.shape.originServerId,
+        agentId: RemoteOwnerSchema.shape.originAgentId,
       }),
       output: workflows.WorkflowLaunchSchema,
     },

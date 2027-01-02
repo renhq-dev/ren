@@ -1,4 +1,5 @@
-import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
+import { relativeHost, toHostKey, type HostId } from "./hostRef";
+import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { observeHosts } from "./observeHosts";
 import { subscribePlugin, type PluginEvents, type PluginRpcClient } from "./pluginSubscription";
 
@@ -88,7 +89,7 @@ export function createPluginState<P extends "ren-swarm" | "ren-workflows" | "ren
   const available = (id?: string | null) =>
     Boolean(hostState(id)?.available && (connected?.() ?? true) && clientFor(id));
   const pending = (id: string | null) => Boolean(clientFor(id) && pendingHosts().has(resolve(id)));
-  return { hostState, clientFor, available, pending };
+  return { states, hostState, clientFor, available, pending };
 }
 
 export function createPluginSnapshots<P extends "ren-workflows" | "ren-pr-watch">(
@@ -96,4 +97,38 @@ export function createPluginSnapshots<P extends "ren-workflows" | "ren-pr-watch"
   plugin: P,
 ) {
   return createPluginState(options, plugin, (_prev: PluginEvents[P] | null, event) => event);
+}
+
+export type HostedRun<T> = T & { hostId: HostId | null };
+
+export function createRunsFor<
+  T extends { originAgentId: string; originServerId?: string | undefined },
+>(
+  states: Accessor<ReadonlyMap<string, HostState<{ runs: readonly T[] }>>>,
+  primaryHostId: PluginHosts["primaryHostId"],
+  peers?: (run: T) => readonly { agentId: string }[],
+) {
+  const byThread = createMemo(() => {
+    const primary = primaryHostId();
+    const index = new Map<string, HostedRun<T>[]>();
+    const add = (key: string, run: HostedRun<T>) => {
+      const list = index.get(key);
+      if (list) list.push(run);
+      else index.set(key, [run]);
+    };
+    for (const [serverId, state] of states()) {
+      const hostId = relativeHost(serverId, primary);
+      for (const run of state.snapshot?.runs ?? []) {
+        const hosted = { ...run, hostId };
+        const origin = toHostKey(run.originServerId ?? serverId, run.originAgentId, primary);
+        add(origin, hosted);
+        for (const peer of peers?.(run) ?? []) {
+          const key = toHostKey(hostId, peer.agentId);
+          if (key !== origin) add(key, hosted);
+        }
+      }
+    }
+    return index;
+  });
+  return (thread: string | null) => (thread ? (byThread().get(thread) ?? []) : []);
 }

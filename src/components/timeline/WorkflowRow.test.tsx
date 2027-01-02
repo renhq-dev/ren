@@ -1,3 +1,5 @@
+import { hostIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { stubFrames } from "../../test/domStubs";
@@ -148,7 +150,7 @@ function mount(
     update,
     setFrozen,
     setConnected,
-    jump: (id: string) => setTarget({ thread, id }),
+    jump: (id: string) => setTarget({ thread, id: toHostKey(hostIdFromKey(thread), id) }),
   };
 }
 
@@ -179,7 +181,7 @@ it("keeps a historical launch outside Steps and readable through settlement and 
   link.focus();
   link.click();
   flushSync();
-  expect(reveal).toHaveBeenCalledWith("peer:a", "r");
+  expect(reveal).toHaveBeenCalledWith("peer:a", "peer:r");
   update({
     status: "interrupted",
     name: "changed",
@@ -324,7 +326,7 @@ it.each(["sidebar", "wake"] as const)("reveals the new run after resume from %s"
   const replacement = { ...base, id: "new", resumeRunId: "r" };
   peer.push({ runs: [replacement, original] });
   flushSync();
-  await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith("peer:a", "new"));
+  await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith("peer:a", "peer:new"));
   expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "resume", { runId: "r" });
 });
 
@@ -516,7 +518,7 @@ it.each([
       },
       thread,
     );
-    const section = document.querySelector("section")!;
+    const section = button("[data-workflow-id]");
     button('[data-workflow-id="r"] [aria-expanded]').click();
     flushSync();
     const glyph = () =>
@@ -1063,4 +1065,85 @@ it("pairs timestamp with elapsed duration in the header, aligns untitled badges 
   flushSync();
   const rawToggle = wakeBlock.querySelector<HTMLButtonElement>("[data-disclosure]");
   expect(rawToggle?.textContent).toContain(t("timeline.workflow.rawResult"));
+});
+
+it("routes remote receipts, workers and results independently of the local sidebar run", async () => {
+  const home = fakePluginClient();
+  const peer = fakePluginClient(async () => ({
+    entries: [{ kind: "result", result: "remote result" }],
+    nextCursor: null,
+  }));
+  const reveal = vi.fn();
+  const remoteLaunch: TimelineItem = {
+    ...launch,
+    detail: {
+      type: "unknown",
+      input: { serverId: "peer" },
+      output: { runId: "r", name: "remote" },
+    },
+  };
+  cleanup.push(
+    render(() => {
+      const store = createWorkflowStore({
+        hosts: () => [
+          { serverId: "home", client: home.client },
+          { serverId: "peer", client: peer.client },
+        ],
+        primaryHostId: () => "home",
+      });
+      return (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            hostLabel: (id) => (id === "peer" ? "Buildbox" : "Home"),
+          }}
+        >
+          <PluginFeaturesContext
+            value={{
+              ...defaultPluginFeatures,
+              workflows: { store: () => store, reveal, target: () => null, clear: vi.fn() },
+            }}
+          >
+            <TimelineRow item={remoteLaunch} threadId="a" hostId={null} />
+            <TimelineRow item={wake} threadId="a" hostId={null} />
+            <WorkflowSection thread="a" />
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
+      );
+    }, document.body),
+  );
+  flushSync();
+  home.push({ runs: [{ ...base, id: "local" }] });
+  flushSync();
+  await vi.waitFor(() => expect(button("[data-launch-receipt]")?.dataset.hostId).toBe("peer"));
+  expect(button("[data-launch-receipt]").textContent).toContain("Buildbox");
+  expect(button("[data-launch-receipt]").getAttribute("aria-busy")).toBe("true");
+  const remote = { ...base, originServerId: "home" };
+  peer.push({ runs: [remote] });
+  flushSync();
+  button("[data-launch-receipt] button").click();
+  expect(reveal).toHaveBeenCalledWith("a", "peer:r");
+  expect(button('[data-workflow-id="r"]').dataset.hostId).toBe("peer");
+  button('[data-workflow-id="r"] [aria-expanded]').click();
+  flushSync();
+  expect(button('[data-workflow-id="r"] [data-thread-id]').dataset.threadId).toBe("peer:worker");
+  peer.close();
+  flushSync();
+  expect(button('[data-arm="peer:r"]').getAttribute("aria-disabled")).toBe("true");
+  expect(button('[data-arm="local"]').getAttribute("aria-disabled")).toBe("false");
+  peer.setStatus("disconnected");
+  peer.setStatus("connected");
+  flushSync();
+  peer.push({ runs: [{ ...remote, status: "succeeded", resultOmitted: true }] });
+  flushSync();
+  button('[data-timeline-key="wake"] [aria-expanded]').click();
+  await vi.waitFor(() =>
+    expect(document.querySelector("pre")?.textContent).toContain("remote result"),
+  );
+  expect(peer.invoke).toHaveBeenCalledWith("ren-workflows", "get-history", {
+    runId: "r",
+    cursor: 0,
+    limit: 20,
+  });
+  expect(home.invoke).not.toHaveBeenCalled();
 });

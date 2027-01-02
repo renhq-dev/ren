@@ -11,7 +11,7 @@ import Clock from "@lucide/solid/icons/clock";
 import Terminal from "@lucide/solid/icons/terminal";
 import { useBootGate } from "../../lib/bootBarrier";
 import { useActivityFreeze, useBlockedAction } from "../../lib/daemon/hostConnectivity";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { hostIdFromKey, type HostId } from "../../lib/daemon/hostRef";
 import { conciseTooltip, createRowTooltip } from "../../lib/threads/rightSidebarView";
 import {
   activeHarnessSubagentLabel,
@@ -49,7 +49,7 @@ import {
   type ThreadInk,
   type ThreadStatusKind,
 } from "../../lib/daemon/threads";
-import { HostTag, SubagentStatusIcon } from "../shared/EntityTags";
+import { HostTag, RunHostTag, SubagentStatusIcon } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import rows from "../ui/MenuRows.module.css";
 import { StateGlyph } from "../shared/StateGlyph";
@@ -293,6 +293,8 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
 }
 
 export interface WaitingRun {
+  hostId: HostId | null;
+  stop: () => Promise<unknown>;
   kind: "workflow" | "swarm";
   title: string;
   detail: string;
@@ -326,7 +328,10 @@ export function BackgroundRows(props: BackgroundRowsProps) {
   );
   const items = createMemo(() => props.items);
   const runs = createMemo(() => props.runs);
-  const blockedFor = (id: string) => blocked() ?? runs()?.get(id)?.blocked;
+  const blockedFor = (id: string) => {
+    const run = runs()?.get(id);
+    return run ? run.blocked : blocked();
+  };
   const activity = createMemo(() => props.activity);
 
   createInterval(() => setNowMs(Date.now()), 1000, { when: hasLiveItems, immediate: true });
@@ -342,7 +347,10 @@ export function BackgroundRows(props: BackgroundRowsProps) {
     onConfirm: (key) => {
       const item = findStop(key);
       const target = threadId();
-      if (item && target) void activity().stopWork(target, item);
+      if (!item || !target) return;
+      const run = runs()?.get(item.id);
+      if (run && run.hostId !== host()) void activity().stopWork(target, item, run.stop);
+      else void activity().stopWork(target, item);
     },
   });
 
@@ -379,6 +387,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
             >
               {(current) => (
                 <RunWaitingRow
+                  thread={threadId()}
                   run={current()}
                   item={it()}
                   ended={ended()}
@@ -398,6 +407,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
 }
 
 function RunWaitingRow(props: {
+  thread: string | null;
   run: WaitingRun;
   item: ThreadBackgroundWorkItem;
   ended: boolean;
@@ -426,7 +436,11 @@ function RunWaitingRow(props: {
     }),
   );
   return (
-    <div class={`${styles.bgCard} ${styles.bgPrCard}`} role={props.role ? "none" : undefined}>
+    <div
+      class={`${styles.bgCard} ${styles.bgPrCard}`}
+      data-host-id={run().hostId ?? ""}
+      role={props.role ? "none" : undefined}
+    >
       <Show when={live()}>
         <BaseButton
           ref={tooltip.ref}
@@ -486,6 +500,7 @@ function RunWaitingRow(props: {
         </Show>
       </div>
       <div class={styles.bgMeta}>
+        <RunHostTag hostId={run().hostId} thread={props.thread} />
         <Show when={live()} fallback={t("timeline.waiting.status.finished")}>
           <span
             ref={(el) => {

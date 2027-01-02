@@ -23,6 +23,7 @@ export default function SwarmGitDialog(props: {
       history={git.history}
       branch={run.branch}
       host={app.daemon.hostPool.hostInfoFor(hostId)}
+      showPrimaryHost={Boolean(run.originServerId)}
       ahead={0}
       behind={0}
       isMobile={app.mobile()}

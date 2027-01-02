@@ -1,9 +1,10 @@
+import { RunHostTag } from "../shared/EntityTags";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
-import type { SwarmRun } from "@ren/protocol/ren/swarm";
+import type { HostedSwarm } from "../../lib/swarm/swarmStore";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Network from "@lucide/solid/icons/network";
 import { createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
-import { hostIdFromKey, rawIdFromKey, toHostKey } from "../../lib/daemon/hostRef";
+import { toHostKey } from "../../lib/daemon/hostRef";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { createRowTooltip } from "../../lib/threads/rightSidebarView";
@@ -15,7 +16,7 @@ import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
 import { createInterval } from "../../lib/platform/clock";
 import { peerState } from "../../lib/swarm/board";
-import { swarmSummary } from "../../lib/swarm/swarm";
+import { swarmPeerFor, swarmSummary } from "../../lib/swarm/swarm";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { StopButton } from "../ui/StopButton";
@@ -31,14 +32,12 @@ interface SectionProps {
   resetKey: string;
 }
 
-function Run(props: SectionProps & { run: SwarmRun }) {
+function Run(props: SectionProps & { run: HostedSwarm }) {
   const store = useContext(PluginFeaturesContext).swarms;
   const thread = createMemo(() => props.thread);
-  const host = createMemo(() => hostIdFromKey(thread()));
+  const host = createMemo(() => props.run.hostId);
   const run = createMemo(() => store?.lookup(host(), props.run.id) ?? props.run);
-  const peer = createMemo(() =>
-    run().peers.find((item) => item.agentId === rawIdFromKey(thread() ?? "")),
-  );
+  const peer = createMemo(() => swarmPeerFor(props.run, thread()));
   const online = createMemo(() => store?.available(host()));
   const blocked = useBlockedAction(host, online);
   const [now, setNow] = createSignal(Date.now());
@@ -87,10 +86,8 @@ function Run(props: SectionProps & { run: SwarmRun }) {
       root.closest<HTMLElement>('[role="dialog"],aside')?.focus({ preventScroll: true });
   });
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-    const owner = thread();
-    if (!owner) return;
     const trigger = popoverOpener(event.currentTarget) ?? event.currentTarget;
-    store?.open(owner, run().id, isKeyboardActivation(event), trigger);
+    store?.open(host(), run().id, isKeyboardActivation(event), trigger);
   };
   let titleEl: HTMLSpanElement | undefined;
   let detailEl: HTMLSpanElement | undefined;
@@ -176,6 +173,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                 />
               </div>
               <div class={card.summaryMeta}>
+                <RunHostTag hostId={host()} thread={thread()} />
                 <span
                   ref={(el) => {
                     detailEl = el;
@@ -256,15 +254,15 @@ export default function SwarmSection(props: SectionProps) {
   const runs = createStableOrder({
     items: () =>
       (store?.runsFor(thread()) ?? []).filter(
-        (run) => run.status === "active" || run.originAgentId !== rawIdFromKey(thread() ?? ""),
+        (run) => run.status === "active" || swarmPeerFor(run, thread()),
       ),
-    key: (run) => run.id,
+    key: (run) => toHostKey(run.hostId, run.id),
     when: () => props.frozen,
     resetKey: () => props.resetKey,
     onRemove: "keep",
   });
   return (
-    <Keyed each={runs()} by={(run) => toHostKey(hostIdFromKey(thread()), run.id)}>
+    <Keyed each={runs()} by={(run) => toHostKey(run.hostId, run.id)}>
       {(run) => <Run {...props} run={run()} />}
     </Keyed>
   );

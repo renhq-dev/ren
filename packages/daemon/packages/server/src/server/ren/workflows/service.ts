@@ -524,7 +524,7 @@ export function createService(
     workerTools: workers.tools,
     resume: (
       id: string,
-      remote?: { origin: RemoteOrigin; workspaceId: string },
+      remote?: { origin: RemoteOrigin; workspaceId?: string | undefined },
     ): Promise<WorkflowLaunch> => {
       const run = store.get(id, remote?.origin);
       if (!remote && run.originServerId)

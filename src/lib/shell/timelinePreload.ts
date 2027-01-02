@@ -67,6 +67,19 @@ export function workflowReference(item: TimelineItem) {
   return id ? { id, launch } : null;
 }
 
+function runHosts(
+  items: readonly TimelineItem[],
+  threadHost: string | null,
+  reference: typeof workflowReference | typeof swarmReference,
+) {
+  const hosts = new Map<string, string | null>();
+  for (const item of items) {
+    const ref = reference(item);
+    if (ref) hosts.set(ref.id, ref.launch?.serverId ?? hosts.get(ref.id) ?? threadHost);
+  }
+  return [...new Set(hosts.values())];
+}
+
 function hasTurnDiffItem(item: TimelineItem): boolean {
   return item.type === "tool_call" && summarizeToolFileEdits(item).files.length > 0;
 }
@@ -77,15 +90,15 @@ export function areTimelineRowsWarm(
   plugins?: TimelinePluginGate,
 ): boolean {
   const hostId = hostIdFromKey(threadKey);
-  if (items.some(swarmReference) && (plugins?.swarmPending?.(hostId) || !isChunkWarm("swarm"))) {
+  const swarms = runHosts(items, hostId, swarmReference);
+  if (swarms.length && (!isChunkWarm("swarm") || swarms.some((id) => plugins?.swarmPending?.(id))))
     return false;
-  }
+  const workflows = runHosts(items, hostId, workflowReference);
   if (
-    items.some(workflowReference) &&
-    (plugins?.workflowPending?.(hostId) || !isChunkWarm("workflow"))
-  ) {
+    workflows.length &&
+    (!isChunkWarm("workflow") || workflows.some((id) => plugins?.workflowPending?.(id)))
+  )
     return false;
-  }
   if (
     items.some(isPrWakeMessage) &&
     (plugins?.prWatchPending?.(hostId) || !isChunkWarm("prWatch"))
@@ -105,8 +118,8 @@ export async function preloadTimelineRows(
   plugins?: TimelinePluginGate,
 ) {
   const hostId = hostIdFromKey(threadKey);
-  const hasSwarm = items.some(swarmReference);
-  const hasWorkflow = items.some(workflowReference);
+  const swarms = runHosts(items, hostId, swarmReference);
+  const workflows = runHosts(items, hostId, workflowReference);
   const hasPrWatch = items.some(isPrWakeMessage);
   const hasTurnDiff = items.some(hasTurnDiffItem);
   const swarmPending = plugins?.swarmPending;
@@ -114,16 +127,19 @@ export async function preloadTimelineRows(
   const prWatchPending = plugins?.prWatchPending;
   await Promise.allSettled([
     preloadVisuals(items, threadKey, { readFile }),
-    hasSwarm && preloadChunk("swarm"),
-    hasWorkflow && preloadChunk("workflow"),
+    swarms.length && preloadChunk("swarm"),
+    workflows.length && preloadChunk("workflow"),
     hasPrWatch && preloadChunk("prWatch"),
     hasTurnDiff && preloadChunk("turnDiff"),
-    hasSwarm &&
+    swarms.length &&
       swarmPending &&
-      waitUntilSettled(() => swarmPending(hostId), PLUGIN_PRELOAD_TIMEOUT_MS),
-    hasWorkflow &&
+      waitUntilSettled(() => swarms.some((id) => swarmPending(id)), PLUGIN_PRELOAD_TIMEOUT_MS),
+    workflows.length &&
       workflowPending &&
-      waitUntilSettled(() => workflowPending(hostId), PLUGIN_PRELOAD_TIMEOUT_MS),
+      waitUntilSettled(
+        () => workflows.some((id) => workflowPending(id)),
+        PLUGIN_PRELOAD_TIMEOUT_MS,
+      ),
     hasPrWatch &&
       prWatchPending &&
       waitUntilSettled(() => prWatchPending(hostId), PLUGIN_PRELOAD_TIMEOUT_MS),

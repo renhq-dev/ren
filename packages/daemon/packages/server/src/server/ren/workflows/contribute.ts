@@ -77,6 +77,22 @@ export function createWorkflows(host: RoutedHost, admit: () => void) {
       status: ({ runId, owner }) => runs.status(runId, owner),
       stop: ({ runId, owner }) => runs.stop(runId, owner),
       resume: ({ runId, remote }) => runs.resume(runId, remote),
+      "resume-remote": async ({ runId, serverId, agentId }) => {
+        const route = remoteRun(host, serverId, agentId);
+        if (!route || !(await host.isThreadActive(agentId)))
+          throw new Error("Invalid remote coordinator");
+        const { config, denyTools } = await host.runOrigin(agentId);
+        const launch = rpc.resume.output.parse(
+          await route.use((client) =>
+            client.invokePluginRpc(WORKFLOWS_PLUGIN_ID, "resume", {
+              runId,
+              remote: { origin: { ...route.owner, config, denyTools } },
+            }),
+          ),
+        );
+        watches.add(agentId, serverId, launch);
+        return launch;
+      },
       "get-history": ({ owner, ...input }) => runs.history(input, owner),
       "list-templates": ({ agentId }) => runs.templates(agentId),
     });

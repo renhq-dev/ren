@@ -111,7 +111,7 @@ async function tool(daemon: TestRenDaemon, agentId: string, name: string, args: 
 
 const meta = 'export const meta={name:"remote",description:"test"};';
 it("allows execution-host workflow controls but requires the remote caller to resume", async () => {
-  const { b, call, launch, wake } = await pair();
+  const { a, b, call, launch, wake, thread, owner, gate } = await pair();
   const { runId } = WorkflowLaunchSchema.parse(
     await call("run_workflow", {
       ...launch,
@@ -132,6 +132,20 @@ it("allows execution-host workflow controls but requires the remote caller to re
   await expect(b.client.invokePluginRpc("ren-workflows", "resume", { runId })).rejects.toThrow(
     /originating thread/,
   );
+  await a.client.waitForFinish(thread.id, 10000);
+  const resumed = WorkflowLaunchSchema.parse(
+    await a.client.invokePluginRpc("ren-workflows", "resume-remote", {
+      runId,
+      serverId: b.daemon.daemon.getServerId(),
+      agentId: thread.id,
+    }),
+  );
+  expect(resumed).toMatchObject(owner);
+  expect(await a.client.listAgentBackgroundWork(thread.id)).toMatchObject([
+    { id: "daemon:workflow:" + resumed.runId },
+  ]);
+  gate.resolve();
+  await wake(resumed.runId);
 });
 
 it("routes workflows with saved files and recovers one wake after a caller restart offline", async () => {

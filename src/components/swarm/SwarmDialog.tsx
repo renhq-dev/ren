@@ -151,8 +151,8 @@ function Board(props: Props & { run: SwarmRun }) {
             ) : undefined
           }
           meta={
-            <Show when={hostId}>
-              {(id) => <HostTag size={mobile() ? "compact" : "default"} hostId={id()} />}
+            <Show when={hostId || run().originServerId}>
+              <HostTag size={mobile() ? "compact" : "default"} hostId={hostId} />
             </Show>
           }
           subtitle={

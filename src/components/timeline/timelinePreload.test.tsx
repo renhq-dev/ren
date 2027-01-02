@@ -1,3 +1,5 @@
+import { makeToolItem } from "../../test/builders";
+import { swarmLaunch, workflowLaunch } from "../../lib/timeline/daemonTools";
 import { createSignal, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { visualDocs } from "../../lib/visuals/visualStore";
@@ -147,4 +149,25 @@ it("preloads registered lazy timeline row chunks only for matching items", async
   expect(prLoad).toHaveBeenCalledTimes(1);
   expect(diffLoad).toHaveBeenCalledTimes(1);
   expect(areTimelineRowsWarm(specialized, "local")).toBe(true);
+});
+
+it("uses the execution server from output or input when preloading launches and their wakes", () => {
+  const launch = (name: string, output: unknown) =>
+    makeToolItem(name, {
+      name: "mcp__ren__" + name,
+      status: "completed",
+      detail: { type: "unknown", input: { serverId: " peer " }, output },
+    });
+  const swarm = launch("start_swarm", { structuredContent: { runId: "s", serverId: "box" } });
+  const workflow = launch("run_workflow", { content: [{ text: '{"runId":"w"}' }] });
+  expect(swarmLaunch(swarm)?.serverId).toBe("box");
+  expect(workflowLaunch(workflow)?.serverId).toBe("peer");
+  expect(workflowLaunch(launch("run_workflow", { runId: "r", serverId: "box" }))?.serverId).toBe(
+    "box",
+  );
+  expect(swarmLaunch(launch("start_swarm", { runId: "s" }))?.serverId).toBe("peer");
+  const items = [swarm, workflow, row("workflow:w:terminal"), row("swarm:s:terminal")];
+  expect(areTimelineRowsWarm(items, "a", { workflowPending: (id) => id === "peer" })).toBe(false);
+  expect(areTimelineRowsWarm(items, "a", { swarmPending: (id) => id === "box" })).toBe(false);
+  expect(areTimelineRowsWarm(items, "a", { swarmPending: (id) => id === null })).toBe(true);
 });

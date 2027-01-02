@@ -1,7 +1,15 @@
+import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
+import type { HostedSwarm } from "./swarmStore";
 import { t } from "../i18n/runtime";
 import type { PeerState } from "./board";
 
 export const swarmWakeId = (id?: string) => /^swarm:([^:\s]+):terminal$/.exec(id ?? "")?.[1];
+
+export function swarmPeerFor(run: HostedSwarm, thread: string | null) {
+  if (!thread || run.hostId !== hostIdFromKey(thread)) return undefined;
+  const agentId = rawIdFromKey(thread);
+  return run.peers.find((peer) => peer.agentId === agentId);
+}
 
 export function swarmSummary(states: readonly PeerState[]) {
   const count = (kind: PeerState) => states.filter((state) => state === kind).length;

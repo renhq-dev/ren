@@ -35,6 +35,7 @@ export interface GitDialogProps {
   view: ChangesView | null;
   diff: LocationDiffStore;
   host?: HostInfo | null;
+  showPrimaryHost?: boolean;
   history: GitHistoryStore;
   branch: string | null;
   ahead: number;
@@ -114,7 +115,8 @@ export function GitDialog(props: GitDialogProps) {
   const hostLabel = createMemo(() => {
     if (!props.view) return null;
     const id = props.diff.hostId();
-    return id ? (host()?.label ?? hostLabelFor(asHostId(id))) : null;
+    if (id) return host()?.label ?? hostLabelFor(asHostId(id));
+    return props.showPrimaryHost ? hostLabelFor(null) : null;
   });
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [stage, setStage] = createSignal<HTMLElement>();

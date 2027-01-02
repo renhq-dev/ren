@@ -230,7 +230,7 @@ export function WorkflowSpecimens() {
   const [target, setTarget] = createSignal<{ thread: string; id: string } | null>(null);
   const store = {
     runsFor: (key: string | null) => {
-      const all = runs();
+      const all = runs().map((run) => ({ ...run, hostId: hostIdFromKey(key) }));
       if (key === offline)
         return all.filter((run) => run.id === "interrupted" || run.id === "build");
       if (key === implement)
@@ -508,7 +508,8 @@ export function SwarmSpecimens() {
     threads: () => [],
     gitTarget,
     setGitTarget,
-    runsFor: (key) => (key === thread ? runs() : []),
+    runsFor: (key) =>
+      key === thread ? runs().map((run) => ({ ...run, hostId: hostIdFromKey(key) })) : [],
     peerActivity: () => undefined,
     lookup: (_host, id) => runs().find((run) => run.id === id),
     pending: () => false,
@@ -528,8 +529,8 @@ export function SwarmSpecimens() {
       worktreeAvailable: id !== "swarm-stopped",
     }),
     target,
-    open: (owner, runId, byKeyboard = false, trigger = null) =>
-      setTarget({ hostId: hostIdFromKey(owner), runId, byKeyboard, trigger }),
+    open: (hostId, runId, byKeyboard = false, trigger = null) =>
+      setTarget({ hostId, runId, byKeyboard, trigger }),
     close: () => setTarget(null),
   };
   return (

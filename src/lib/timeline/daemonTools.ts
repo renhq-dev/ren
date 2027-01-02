@@ -371,6 +371,11 @@ function runOutput(raw: unknown) {
   }
 }
 
+function launchHost(result: Record<string, unknown> | null, input: Record<string, unknown> | null) {
+  const serverId = readText(result?.serverId).trim() || readText(input?.serverId).trim();
+  return serverId ? { serverId } : {};
+}
+
 export function swarmLaunch(item: TimelineItem) {
   if (
     item.type !== "tool_call" ||
@@ -383,7 +388,11 @@ export function swarmLaunch(item: TimelineItem) {
   const runId = readText(result?.runId).trim();
   if (!runId) return undefined;
   const input = asRecord(item.detail.input);
-  return { runId, name: readText(result?.name) || inputLine(input, "name") };
+  return {
+    runId,
+    ...launchHost(result, input),
+    name: readText(result?.name) || inputLine(input, "name"),
+  };
 }
 
 export function workflowLaunch(item: TimelineItem) {
@@ -400,6 +409,7 @@ export function workflowLaunch(item: TimelineItem) {
   if (typeof result?.runId !== "string" || !result.runId) return undefined;
   return {
     runId: result.runId,
+    ...launchHost(result, input),
     title: readText(result.title) || inputLine(input, "title"),
     name: readText(result.name) || inputLine(input, "name"),
     description: readText(result.description),

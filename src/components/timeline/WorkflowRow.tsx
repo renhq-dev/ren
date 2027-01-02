@@ -1,3 +1,5 @@
+import { RunHostTag } from "../shared/EntityTags";
+import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { ownedRef } from "../../lib/ownedRef";
 import {
@@ -12,7 +14,7 @@ import {
   useContext,
 } from "solid-js";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { useRunReference, type RunReference } from "./runReference";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
@@ -22,6 +24,7 @@ import {
   formatWorkflowRawResult,
   hasWorkflowRawResult,
   visibleWorkflowPhases,
+  workflowKey,
   workflowPreview,
   workflowRawResult,
   workflowTitle,
@@ -51,26 +54,22 @@ import row from "./TimelineRow.module.css";
 import { DiagnosticBlock } from "../ui/Callout";
 import type { workflowLaunch } from "../../lib/timeline/daemonTools";
 
-type Reference = { thread: string | null; id: string };
-
-function useRun(props: Reference) {
+function useRun(props: RunReference) {
   const ctx = useContext(PluginFeaturesContext).workflows;
-  return createMemo(() =>
-    ctx
-      .store()
-      ?.runsFor(props.thread)
-      .find((run) => run.id === props.id),
-  );
+  return useRunReference(props, () => ctx.store()?.runsFor(props.thread));
 }
 
-export function QueuedWorkflow(props: Reference) {
-  const run = useRun(props);
+export function QueuedWorkflow(props: RunReference) {
+  const { run, host } = useRun(props);
   return (
-    <div class={styles.queued} data-host-id={hostIdFromKey(props.thread) ?? ""}>
+    <div class={styles.queued} data-host-id={host() ?? ""}>
       <Show when={run()} fallback={t("timeline.workflow.single")}>
         {(current) => (
           <>
-            <RunHeading run={current()} />
+            <RunHeading
+              hostTag={<RunHostTag hostId={host()} thread={props.thread} />}
+              run={current()}
+            />
             <WorkflowTitle run={current()} />
           </>
         )}
@@ -81,7 +80,7 @@ export function QueuedWorkflow(props: Reference) {
 
 function OmittedResult(props: WorkflowProps & { stripDisplay?: boolean }) {
   const ctx = useContext(PluginFeaturesContext).workflows;
-  const host = createMemo(() => hostIdFromKey(props.thread));
+  const host = createMemo(() => props.run.hostId);
   const id = createMemo(() => props.run.id);
   const stripDisplay = createMemo(() => Boolean(props.stripDisplay));
   const [attempt, retry] = createSignal(0);
@@ -276,7 +275,7 @@ function Result(props: WorkflowProps) {
 }
 
 export default function WorkflowRow(
-  props: Reference &
+  props: RunReference &
     MessageCardRowProps & {
       launch?: ReturnType<typeof workflowLaunch>;
       initialOpen?: boolean;
@@ -284,14 +283,15 @@ export default function WorkflowRow(
     },
 ) {
   const ctx = useContext(PluginFeaturesContext).workflows;
-  const run = useRun(props);
+  const { run, host } = useRun(props);
   const thread = createMemo(() => props.thread);
-  const host = createMemo(() => hostIdFromKey(thread()));
   const id = createMemo(() => props.id);
   const active = createMemo(() =>
     Boolean(
       props.launch &&
-      activeWorkflows(ctx.store()?.runsFor(thread()) ?? []).some((entry) => entry.id === id()),
+      activeWorkflows(ctx.store()?.runsFor(thread()) ?? []).some(
+        (entry) => entry.id === id() && entry.hostId === host(),
+      ),
     ),
   );
   const terminal = createMemo(() => (run()?.status === "running" ? undefined : run()));
@@ -300,7 +300,8 @@ export default function WorkflowRow(
   const bodyId = createUniqueId();
   const open = () => {
     const owner = thread();
-    if (owner) ctx.reveal(owner, id());
+    const current = run();
+    if (owner && current) ctx.reveal(owner, workflowKey(current));
   };
   return (
     <div
@@ -308,6 +309,7 @@ export default function WorkflowRow(
       data-host-id={host() ?? ""}
       data-timeline-key={props.itemKey}
       data-launch-receipt={props.launch ? "" : undefined}
+      aria-busy={props.launch?.serverId && pending() && !stalled() ? "true" : undefined}
       data-search-match={props.searchActive ? "active" : undefined}
     >
       <Switch
@@ -328,6 +330,7 @@ export default function WorkflowRow(
               <span class={styles.group}>
                 <span class={styles.receipt}>
                   <WorkflowHeading
+                    hostTag={<RunHostTag hostId={host()} thread={thread()} />}
                     titled={Boolean(workflowTitle(launch()))}
                     name={launch().name || t("timeline.workflow.single")}
                     label={
@@ -376,7 +379,9 @@ export default function WorkflowRow(
               !title() && Boolean(preview()) && !isInterrupted() ? badge() : undefined,
             );
             const subheadBadge = createMemo(() => (inlineBadge() ? undefined : badge()));
-            const hasSubhead = createMemo(() => Boolean(title() || subheadBadge()));
+            const hasSubhead = createMemo(() =>
+              Boolean(title() || subheadBadge() || host() !== hostIdFromKey(thread())),
+            );
             const duration = createMemo(() => {
               const end = current().finishedAt;
               if (!end) return undefined;
@@ -433,6 +438,7 @@ export default function WorkflowRow(
                   <Show when={hasSubhead()}>
                     <div class={styles.titleRow}>
                       <WorkflowTitle run={current()} />
+                      <RunHostTag hostId={host()} thread={thread()} />
                       <Show when={subheadBadge()}>
                         {(item) => <WorkflowBadge badge={item()} />}
                       </Show>

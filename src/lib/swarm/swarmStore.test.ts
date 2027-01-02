@@ -1,3 +1,4 @@
+import { asHostId } from "../daemon/hostRef";
 import { createRoot, createSignal, flush } from "solid-js";
 import { expect, it } from "vitest";
 import { fakePluginClient } from "../../test/fakePluginClient";
@@ -28,7 +29,7 @@ it("isolates coordinator and peer lookups and RPCs across disconnect and replace
     flush();
     local.push(snapshot("local"));
     remote.push(snapshot("other"));
-    store.open("remote:p", "r");
+    store.open(asHostId("remote"), "r");
     flush();
     expect(store.target()?.hostId).toBe("remote");
     expect(store.runsFor("a")[0]?.name).toBe("local");
@@ -126,6 +127,39 @@ it("applies scoped upsert and delete deltas and caches goals per host", async ()
     expect(store.runsFor("a").map((run) => run.id)).toEqual(["r2", "r0"]);
     expect(store.cachedGoal(null, "r1")).toBeNull();
     expect(store.cachedGoal("remote", "r1")).toBe("remote-r1");
+  } finally {
+    dispose();
+  }
+});
+
+it("keeps cross-host coordinators and local peer membership separate while a host goes offline", async () => {
+  const home = fakePluginClient();
+  const peer = fakePluginClient();
+  const { store, dispose } = createRoot((dispose) => ({
+    dispose,
+    store: createSwarmStore({
+      hosts: () => [
+        { serverId: "home", client: home.client },
+        { serverId: "remote", client: peer.client },
+      ],
+      primaryHostId: () => "home",
+    }),
+  }));
+  try {
+    flush();
+    const run = { id: "r", originAgentId: "a", originServerId: "home", peers: [{ agentId: "p" }] };
+    home.push({ runs: [] });
+    peer.push({ type: "upsert", run });
+    flush();
+    expect(store.runsFor("a")).toMatchObject([{ id: "r", hostId: "remote" }]);
+    expect(store.runsFor("remote:a")).toEqual([]);
+    expect(store.runsFor("p")).toEqual([]);
+    expect(store.runsFor("remote:p")).toEqual(store.runsFor("a"));
+    peer.close();
+    flush();
+    expect(store.runsFor("a")[0]?.hostId).toBe("remote");
+    await expect(store.getMessages("remote", "r", 0)).rejects.toThrow(Error);
+    expect(home.invoke).not.toHaveBeenCalled();
   } finally {
     dispose();
   }

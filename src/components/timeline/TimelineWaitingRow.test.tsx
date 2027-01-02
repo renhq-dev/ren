@@ -247,11 +247,12 @@ describe("Timeline waiting row", () => {
     ...task("daemon:" + kind + ":r", "Cache"),
     kind: "monitor",
   });
-  const swarmSnapshot = (activity = "working") => ({
+  const swarmSnapshot = (activity = "working", originServerId?: string) => ({
     runs: [
       {
         id: "r",
         originAgentId: "p",
+        originServerId,
         name: "Cache",
         status: "active",
         startedAt: monitor("swarm").startedAt,
@@ -260,18 +261,19 @@ describe("Timeline waiting row", () => {
     ],
   });
 
-  it("upgrades the loading menu and returns to its trigger for both ways of opening a swarm", async () => {
-    const { swarm, swarmClient } = mount({ threadId: "mac:p", bg: [monitor("swarm")] });
+  it.each(["mac:p", "p"])("opens both swarm paths from %s", async (threadId) => {
+    const { swarm, swarmClient } = mount({ threadId, bg: [monitor("swarm")] });
     const pill = await vi.waitFor(() => must(rowButton() ?? undefined, "waiting trigger"));
     pill.click();
     await vi.waitFor(() => expect(menu()?.querySelector("[data-arm]")).toBeTruthy());
     expect(swarm.target()).toBeNull();
-    swarmClient.push(swarmSnapshot());
+    swarmClient.push(swarmSnapshot("working", threadId === "p" ? "home" : undefined));
     flush();
     const jump = must(
       menu()?.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]') ?? undefined,
       "board",
     );
+    expect(jump.closest("[data-host-id]")?.getAttribute("data-host-id")).toBe("mac");
     jump.click();
     await vi.waitFor(() => expect(menu()).toBeNull());
     expect(swarm.target()).toMatchObject({
@@ -295,8 +297,8 @@ describe("Timeline waiting row", () => {
     expect(menu()).toBeNull();
   });
 
-  it("reveals only a loaded workflow and preserves menu intent across hydration", async () => {
-    const { workflowClient, reveal } = mount({ threadId: "mac:p", bg: [monitor("workflow")] });
+  it.each(["mac:p", "p"])("keeps menu intent during workflow hydration on %s", async (threadId) => {
+    const { workflowClient, reveal } = mount({ threadId, bg: [monitor("workflow")] });
     const pill = await vi.waitFor(() => must(rowButton() ?? undefined, "waiting trigger"));
     pill.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     workflowClient.push({
@@ -304,6 +306,7 @@ describe("Timeline waiting row", () => {
         {
           id: "r",
           originAgentId: "p",
+          originServerId: threadId === "p" ? "home" : undefined,
           name: "Cache",
           status: "running",
           calls: [],
@@ -320,7 +323,7 @@ describe("Timeline waiting row", () => {
     pill.click();
     await vi.waitFor(() => expect(menu()).toBeNull());
     pill.click();
-    expect(reveal).toHaveBeenCalledExactlyOnceWith("mac:p", "r");
+    expect(reveal).toHaveBeenCalledExactlyOnceWith(threadId, "mac:r");
     expect(menu()).toBeNull();
   });
 

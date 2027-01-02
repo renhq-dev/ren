@@ -152,10 +152,16 @@ export function createThreadActivityStore(
 
   const relations = createThreadRelations(options);
 
-  const stopWork = async (targetId: HostKeyInput, item: ThreadBackgroundWorkItem) => {
+  const stopWork = async (
+    targetId: HostKeyInput,
+    item: ThreadBackgroundWorkItem,
+    stopRun?: () => Promise<unknown>,
+  ) => {
     if (targetId !== options.threadId() || !item.canStop || stoppingIds()[item.id]) return;
     const client = options.client();
-    if (!client) {
+    const stop =
+      stopRun ?? (client && (() => client.threads.ref(targetId).backgroundWork.stop(item)));
+    if (!stop) {
       setStopError(
         i18n().t(
           isRemoteHostKey(targetId) ? "errors.common.hostOffline" : "errors.common.notConnected",
@@ -166,7 +172,7 @@ export function createThreadActivityStore(
     setStopError(null);
     setStoppingIds((prev) => ({ ...prev, [item.id]: true }));
     try {
-      await client.threads.ref(targetId).backgroundWork.stop(item);
+      await stop();
     } catch (err) {
       if (options.threadId() === targetId) {
         setStopError(errorText(err));

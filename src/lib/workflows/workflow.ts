@@ -1,3 +1,5 @@
+import { toHostKey, type HostId } from "../daemon/hostRef";
+import type { HostedWorkflow } from "./workflowStore";
 import type { WorkflowCall, WorkflowRun } from "@ren/protocol/ren/workflows";
 import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { t } from "../i18n/runtime";
@@ -98,6 +100,12 @@ export function createWorkflowActionState(): WorkflowActionState {
   return { pending, setPending, error, setError };
 }
 
+type WorkflowRef = { id: string; hostId?: HostId | null };
+
+export function workflowKey(run: WorkflowRef) {
+  return toHostKey(run.hostId, run.id);
+}
+
 export function createWorkflowOpenState(options: {
   scopeKey: Accessor<string>;
   initialOpenIds?: Accessor<readonly string[] | undefined>;
@@ -108,14 +116,15 @@ export function createWorkflowOpenState(options: {
     return new Set(untrack(() => options.initialOpenIds?.() ?? []));
   });
 
-  const isOpen = (run: Pick<WorkflowRun, "id">) => openIds().has(run.id);
+  const isOpen = (run: WorkflowRef) => openIds().has(workflowKey(run));
 
-  const setOpen = (run: Pick<WorkflowRun, "id">, nextOpen: boolean) => {
+  const setOpen = (run: WorkflowRef, nextOpen: boolean) => {
+    const key = workflowKey(run);
     setOpenIds((prev) => {
-      if (prev.has(run.id) === nextOpen) return prev;
+      if (prev.has(key) === nextOpen) return prev;
       const next = new Set(prev);
-      if (nextOpen) next.add(run.id);
-      else next.delete(run.id);
+      if (nextOpen) next.add(key);
+      else next.delete(key);
       return next;
     });
   };
@@ -142,10 +151,13 @@ export function workflowPreview(run: WorkflowRun) {
   return run.display?.summary || run.errorSummary;
 }
 
-export function activeWorkflows(runs: readonly WorkflowRun[]) {
-  const resumed = new Set(runs.map((run) => run.resumeRunId));
+export function activeWorkflows(runs: readonly HostedWorkflow[]) {
+  const resumed = new Set(
+    runs.flatMap((run) => (run.resumeRunId ? [toHostKey(run.hostId, run.resumeRunId)] : [])),
+  );
   return runs.filter(
-    (run) => run.status === "running" || (run.status === "interrupted" && !resumed.has(run.id)),
+    (run) =>
+      run.status === "running" || (run.status === "interrupted" && !resumed.has(workflowKey(run))),
   );
 }
 
