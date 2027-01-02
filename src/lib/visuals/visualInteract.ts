@@ -5,7 +5,7 @@ import { readBlackVisualThemeVars } from "./visualTheme";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { isInsideSurrogatePair, asRecord } from "@ren/protocol/ren/records";
 
-export const VISUAL_TAP_SLOP_PX = 6;
+const VISUAL_TAP_SLOP_PX = 6;
 export const VISUAL_MAX_COPY_CHARS = 16384;
 export const VISUAL_MAX_DRAFT_CHARS = 8_192;
 export const VISUAL_SRCDOC_REVEAL_FALLBACK_MS = 350;
