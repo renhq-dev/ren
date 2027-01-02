@@ -169,9 +169,11 @@ export function EditorialStatus(props: {
 }) {
   return (
     <span class={styles.status}>
-      <Show when={props.live} fallback={<StatusDot tone={props.tone ?? "neutral"} />}>
-        <StatusDot pulse="live" />
-      </Show>
+      <span class={styles.statusSlot}>
+        <Show when={props.live} fallback={<StatusDot tone={props.tone ?? "neutral"} />}>
+          <StatusDot pulse="live" />
+        </Show>
+      </span>
       <span class={styles.statusLabel}>{props.children}</span>
     </span>
   );

@@ -237,7 +237,8 @@
 }
 
 .setupCardDot {
-  margin-top: calc((var(--text-sm) * var(--text-sm-leading) - 6px) / 2);
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  flex-shrink: 0;
 }
 
 .setupCardTitle {
@@ -252,7 +253,7 @@
   align-items: center;
   gap: var(--space-1);
   flex-shrink: 0;
-  margin: -3px -4px -3px 0;
+  margin: -3px calc(-1 * var(--icon-btn-outset-xs)) -3px 0;
 }
 
 .setupCardBadge {
@@ -400,9 +401,9 @@
 
 .bgCard {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--gap-list) var(--space-2);
-  padding: var(--space-2) var(--pad-row-x);
+  grid-template-columns: var(--sidebar-icon-slot) minmax(0, 1fr);
+  gap: var(--gap-list) var(--gap-row);
+  padding: var(--space-2) calc(var(--pad-row-x) - 1px);
   border: 1px solid transparent;
   border-radius: var(--right-sidebar-row-radius, var(--radius-lg));
   corner-shape: var(--corner-shape, round);
@@ -420,7 +421,7 @@
 
 [data-waiting-menu] .bgCard {
   flex-shrink: 0;
-  padding-block: 6px;
+  padding: 6px var(--pad-row-x);
   border: none;
   background: transparent;
 }
@@ -475,6 +476,7 @@
   composes: firstLineIcon from "../../styles/layout.module.css";
   grid-column: 1;
   grid-row: 1;
+  width: var(--sidebar-icon-slot);
   min-height: 20px;
   color: var(--text-muted);
 }
@@ -810,6 +812,10 @@
     outline: 2px solid CanvasText;
     outline-offset: -2px;
   }
+
+  .bgCard {
+    border-color: CanvasText;
+  }
 }
 
 @media (forced-colors: active) and (any-hover: hover) {
@@ -867,7 +873,7 @@
   }
 
   .setupCardTrailing {
-    margin: 0 -4px 0 0;
+    margin: 0 calc(-1 * var(--icon-btn-outset-xs)) 0 0;
   }
 
   .setupPreview {

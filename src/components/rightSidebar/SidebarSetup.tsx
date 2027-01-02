@@ -172,10 +172,9 @@ export function SidebarSetup(props: {
           >
             <div class={styles.setupCardHeader}>
               <div class={styles.setupCardTitleWrap}>
-                <StatusDot
-                  tone={setup().status === "failed" ? "danger" : "warn"}
-                  class={styles.setupCardDot}
-                />
+                <span class={styles.setupCardDot}>
+                  <StatusDot tone={setup().status === "failed" ? "danger" : "warn"} />
+                </span>
                 <span class={styles.setupCardTitle}>
                   {setup().status === "failed"
                     ? t("rightSidebar.location.setupFailed")

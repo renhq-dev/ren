@@ -91,9 +91,11 @@ export function HostUpdateCard(props: {
   return (
     <div class={styles.content} data-host-update={phase()} data-tone={tone()}>
       <div class={styles.header}>
-        <Show when={progress()} fallback={<StatusDot tone={tone()} />}>
-          <Spinner size={13} />
-        </Show>
+        <span class={styles.statusSlot}>
+          <Show when={progress()} fallback={<StatusDot tone={tone()} />}>
+            <Spinner size={13} />
+          </Show>
+        </span>
         <span class={styles.title} role="status">
           {title()}
         </span>

@@ -137,7 +137,7 @@
   }
 
   .detail {
-    max-width: 65ch;
+    max-width: var(--measure-ui);
     line-height: var(--text-sm-prose-leading);
     text-wrap: pretty;
     overflow-wrap: anywhere;
@@ -247,13 +247,9 @@
     max-width: 100%;
   }
 
-  .status > :first-child {
-    align-self: start;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  .statusSlot {
+    composes: firstLineIcon from "../../styles/layout.module.css";
     flex-shrink: 0;
-    height: 1lh;
   }
 
   .statusLabel {

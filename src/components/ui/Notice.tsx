@@ -216,7 +216,9 @@ export function FloatingNotice(props: FloatingNoticeProps) {
       <span class={styles.floatingGlass} aria-hidden="true" />
       <span class={styles.floatingContent}>
         <Show when={props.busy}>
-          <Spinner size={14} />
+          <span class={styles.spinnerSlot}>
+            <Spinner size={14} />
+          </span>
         </Show>
         <span
           ref={textMountRef}

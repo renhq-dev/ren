@@ -456,7 +456,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
             {(entry) => (
               <div class={`${styles.card} ${styles.whatsNewCard}`} data-tone="success">
                 <div class={styles.whatsNewMain}>
-                  <StatusDot tone="success" class={styles.dot} />
+                  <span class={styles.dotSlot}>
+                    <StatusDot tone="success" />
+                  </span>
                   <div class={styles.whatsNewText}>
                     <span class={styles.whatsNewTitle}>
                       {t("sidebar.update.updatedToVersion", { version: entry().version })}
@@ -493,7 +495,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
               <div class={styles.card} data-tone={card().tone} role={card().role}>
                 <div class={styles.header}>
                   <div class={styles.titleWrap}>
-                    <StatusDot tone={card().tone} class={styles.dot} />
+                    <span class={styles.dotSlot}>
+                      <StatusDot tone={card().tone} />
+                    </span>
                     <span class={styles.title}>{card().title}</span>
                   </div>
                   <Button

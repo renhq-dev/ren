@@ -134,8 +134,9 @@
   padding-top: 2px;
 }
 
-.dot {
-  margin-top: calc((var(--text-sm) * var(--text-sm-leading) - 6px) / 2);
+.dotSlot {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  flex-shrink: 0;
 }
 
 .title {
@@ -162,6 +163,7 @@
 .progress {
   margin: 0;
   color: var(--text-muted-raised);
+  font-variant-numeric: tabular-nums;
 }
 
 .error {
@@ -181,7 +183,6 @@
   padding: 3px 3px 3px var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
-  corner-shape: var(--corner-shape, round);
   background: var(--bg-surface);
 }
 
@@ -276,17 +277,17 @@
 .whatsNewView {
   --button-pad-x: var(--space-2);
   height: 26px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 @media (any-hover: hover) {
   .whatsNewView:hover:not(:disabled, [aria-disabled="true"]) {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 }
 
 .whatsNewView:active:not(:disabled, [aria-disabled="true"]) {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .whatsNewDismiss {

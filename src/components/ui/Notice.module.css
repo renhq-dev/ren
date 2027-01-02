@@ -35,6 +35,8 @@
 
   .floatingSmoked {
     composes: smoked from "./FloatingGlass.module.css";
+    --button-radius: calc(var(--radius-lg) - var(--gap-inline) - 1px);
+    --button-corner: var(--corner-shape, round);
   }
 
   .floatingGlass {
@@ -48,13 +50,9 @@
     gap: inherit;
   }
 
-  .floating:not(.floatingInline) .floatingContent > :first-child:not(.noticeText) {
-    align-self: start;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  .spinnerSlot {
+    composes: firstLineIcon from "../../styles/layout.module.css";
     flex-shrink: 0;
-    height: 1lh;
   }
 
   .floating:not(.floatingInline) .noticeText {
@@ -64,9 +62,19 @@
     corner-shape: var(--corner-shape, round);
   }
 
+  .floating:not(.floatingInline):has(.noticeAction, [data-notice-dismiss]) {
+    align-items: center;
+    min-height: 40px;
+    padding: var(--gap-inline) var(--gap-inline) var(--gap-inline) var(--space-3);
+  }
+
+  .floating:not(.floatingInline):has(.noticeAction, [data-notice-dismiss]) .floatingContent {
+    align-items: center;
+  }
+
   .floating:has(.noticeAction),
   .floating:has([data-notice-dismiss]) {
-    padding-right: 6px;
+    padding-right: var(--gap-inline);
   }
 
   .floatingInline {
@@ -81,6 +89,11 @@
 
   .floatingInline .floatingContent {
     align-items: center;
+  }
+
+  .floatingInline .spinnerSlot {
+    align-self: center;
+    height: auto;
   }
 
   .floatingInline .noticeText {

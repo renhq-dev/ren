@@ -14,13 +14,9 @@
   gap: var(--space-2);
 }
 
-.header > :first-child {
-  align-self: start;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.statusSlot {
+  composes: firstLineIcon from "../../styles/layout.module.css";
   flex-shrink: 0;
-  height: 1lh;
 }
 
 .title {
@@ -81,7 +77,7 @@
   grid-template-columns: subgrid;
 }
 
-:global([data-self-host]) .header > :first-child {
+:global([data-self-host]) .statusSlot {
   justify-self: center;
 }
 
