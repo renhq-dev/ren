@@ -10,6 +10,7 @@ interface Interpretation {
   attributes: Map<string, string[]>;
   rawUntrackedUnsafePaths: Set<string>;
   rawUntrackedConfigUnsafe: boolean;
+  untrackedBigFileThreshold: number | null;
   fingerprint: string;
 }
 
@@ -24,10 +25,29 @@ const UNTRACKED_GIT_TRANSFORM_ATTRS = new Set([
   "ident",
 ]);
 
-function hasRawUntrackedUnsafeConfig(configStdout: string): boolean {
+function parseGitByteSize(value: string): number | null {
+  const match = /^\+?(0|[1-9]\d*)([kmg])?$/.exec(value);
+  if (!match) return null;
+  const multiplier =
+    match[2] === "k"
+      ? 1024
+      : match[2] === "m"
+        ? 1024 * 1024
+        : match[2] === "g"
+          ? 1024 * 1024 * 1024
+          : 1;
+  const bytes = Number(match[1]) * multiplier;
+  return Number.isSafeInteger(bytes) ? bytes : null;
+}
+
+function analyzeRawUntrackedConfig(configStdout: string): {
+  unsafe: boolean;
+  bigFileThreshold: number | null;
+} {
   let start = 0;
   let autocrlf = "";
   let eol = "";
+  let bigFileThresholdRaw: string | null = null;
   while (start < configStdout.length) {
     let end = configStdout.indexOf("\0", start);
     if (end === -1) end = configStdout.length;
@@ -39,10 +59,22 @@ function hasRawUntrackedUnsafeConfig(configStdout: string): boolean {
     const value = (sep === -1 ? "true" : entry.slice(sep + 1)).trim().toLowerCase();
     if (key === "core.autocrlf") autocrlf = value;
     else if (key === "core.eol") eol = value;
+    else if (key === "core.bigfilethreshold") bigFileThresholdRaw = value;
   }
-  if (autocrlf !== "" && autocrlf !== "false") return true;
-  if (eol !== "" && eol !== "lf" && eol !== "native") return true;
-  return false;
+  if (autocrlf !== "" && autocrlf !== "false") {
+    return { unsafe: true, bigFileThreshold: null };
+  }
+  if (eol !== "" && eol !== "lf" && eol !== "native") {
+    return { unsafe: true, bigFileThreshold: null };
+  }
+  if (bigFileThresholdRaw === null) {
+    return { unsafe: false, bigFileThreshold: null };
+  }
+  const parsedThreshold = parseGitByteSize(bigFileThresholdRaw);
+  if (parsedThreshold === null) {
+    return { unsafe: true, bigFileThreshold: null };
+  }
+  return { unsafe: false, bigFileThreshold: parsedThreshold };
 }
 
 // Reuse depends on Git's interpretation, not just filesystem metadata. Ask Git
@@ -88,9 +120,12 @@ export async function readGitInputs({
   );
   return {
     identities,
-    canSynthesizeUntrackedPatch: (filePath: string) =>
+    untrackedBigFileThreshold: interpretation.untrackedBigFileThreshold,
+    canSynthesizeUntrackedPatch: (filePath: string, fileSize: number) =>
       !interpretation.rawUntrackedConfigUnsafe &&
-      !interpretation.rawUntrackedUnsafePaths.has(filePath),
+      !interpretation.rawUntrackedUnsafePaths.has(filePath) &&
+      (interpretation.untrackedBigFileThreshold === null ||
+        fileSize <= interpretation.untrackedBigFileThreshold),
     hasInterpretationChanged: interpretationCheck(paths, options.cwd, interpretation.fingerprint),
   };
 }
@@ -121,6 +156,7 @@ async function readInterpretation(
       attributes: new Map(),
       rawUntrackedUnsafePaths: new Set(),
       rawUntrackedConfigUnsafe: false,
+      untrackedBigFileThreshold: null,
       fingerprint: "",
     };
   }
@@ -151,11 +187,13 @@ async function readInterpretation(
   }
   for (const values of attributes.values()) values.sort();
   const configIdentity = createHash("sha256").update(config.stdout).digest("hex");
+  const rawConfig = analyzeRawUntrackedConfig(config.stdout);
   return {
     config: configIdentity,
     attributes,
     rawUntrackedUnsafePaths,
-    rawUntrackedConfigUnsafe: hasRawUntrackedUnsafeConfig(config.stdout),
+    rawUntrackedConfigUnsafe: rawConfig.unsafe,
+    untrackedBigFileThreshold: rawConfig.bigFileThreshold,
     fingerprint: fingerprint([
       configIdentity,
       paths.map((path) => [path, attributes.get(path) ?? []]),

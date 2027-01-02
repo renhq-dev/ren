@@ -993,3 +993,51 @@ test("untracked patches honor Git clean filters and -diff attributes", async () 
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test("untracked patches honor core.bigFileThreshold and do not charge suppressed hunks against the diff budget", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "diff-untracked-bigfile-"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  try {
+    git("init", "-b", "main");
+    git("config", "user.name", "Test");
+    git("config", "user.email", "test@example.com");
+    git("config", "core.bigFileThreshold", "1k");
+    await writeFile(join(cwd, "README"), "base\n");
+    git("add", ".");
+    git("-c", "commit.gpgsign=false", "commit", "-m", "base");
+
+    await writeFile(join(cwd, "large.txt"), "0123456789abcdef\n".repeat(600));
+    await writeFile(join(cwd, "small.txt"), "kept line\n");
+    const comparison = await listComparison({
+      cwd,
+      base: { kind: "rev", rev: "HEAD" },
+      head: { kind: "worktree" },
+    });
+    try {
+      const large = comparison.files.find((file) => file.entry.path === "large.txt");
+      const small = comparison.files.find((file) => file.entry.path === "small.txt");
+      expect(large).toBeDefined();
+      expect(small).toBeDefined();
+
+      const largeBody = await comparison.read(large!, { remainingBytes: 1024 });
+      expect(largeBody.kind).toBe("ready");
+      if (largeBody.kind === "ready") {
+        expect(largeBody.body.hunks).toEqual([]);
+        expect(largeBody.bytes).toBeLessThan(512);
+      }
+
+      const smallBody = await comparison.read(small!);
+      expect(smallBody.kind).toBe("ready");
+      if (smallBody.kind === "ready") {
+        expect(smallBody.body.hunks[0]?.lines).toContainEqual({
+          type: "add",
+          content: "kept line",
+        });
+      }
+    } finally {
+      await comparison.close();
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});

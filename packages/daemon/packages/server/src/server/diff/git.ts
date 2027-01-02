@@ -353,11 +353,21 @@ async function readComparisonList(
       const maxPatchBytes = budget.maxPatchBytes ?? PER_FILE_DIFF_MAX_BYTES;
       const remainingBytes = budget.remainingBytes ?? maxPatchBytes;
       if (file.source.kind === "untracked") {
-        if (remainingBytes === 0 || file.source.size > maxPatchBytes) {
+        if (remainingBytes === 0) {
           return { kind: "too_large" };
         }
-        if (gitInputs.canSynthesizeUntrackedPatch(file.entry.path)) {
-          return readUntrackedPatch(cwd, file.entry.path, remainingBytes, maxPatchBytes);
+        if (gitInputs.canSynthesizeUntrackedPatch(file.entry.path, file.source.size)) {
+          if (file.source.size > maxPatchBytes) {
+            return { kind: "too_large" };
+          }
+          const synthesized = await readUntrackedPatch(
+            cwd,
+            file.entry.path,
+            remainingBytes,
+            maxPatchBytes,
+            gitInputs.untrackedBigFileThreshold,
+          );
+          if (synthesized) return synthesized;
         }
       }
       const result =
@@ -402,7 +412,8 @@ async function readUntrackedPatch(
   filePath: string,
   remainingBytes: number,
   maxPatchBytes: number,
-): Promise<DiffFileRead> {
+  bigFileThreshold: number | null,
+): Promise<DiffFileRead | null> {
   const absolutePath = resolve(cwd, filePath);
   const meta = await lstat(absolutePath);
   const byteLimit = Math.min(remainingBytes, maxPatchBytes);
@@ -433,8 +444,10 @@ async function readUntrackedPatch(
   if (!meta.isFile()) {
     return { kind: "ready", body: { path: filePath, hunks: [] }, bytes: 0 };
   }
+  if (bigFileThreshold !== null && meta.size > bigFileThreshold) return null;
   if (meta.size > byteLimit) return { kind: "too_large" };
   const buffer = await readFile(absolutePath);
+  if (bigFileThreshold !== null && buffer.length > bigFileThreshold) return null;
   if (buffer.length > byteLimit) return { kind: "too_large" };
   if (buffer.length === 0) {
     return { kind: "ready", body: { path: filePath, hunks: [] }, bytes: 0 };
