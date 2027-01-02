@@ -43,7 +43,9 @@ export interface WorkflowPruneOptions {
 
 const LIVE_RUN =
   "json_extract(snapshot,'$.status') IN ('running','interrupted','failed','stopped') AND json_extract(program,'$.expired') IS NULL";
-const WITH_FILES = LIVE_RUN + " AND json_array_length(snapshot,'$.files') > 0";
+const REMOTE_WITH_FILES =
+  LIVE_RUN +
+  " AND json_extract(snapshot,'$.originServerId') IS NOT NULL AND json_array_length(snapshot,'$.files') > 0";
 
 export interface WorkflowHistoryPruneResult {
   prunedRuns: number;
@@ -68,7 +70,7 @@ export class WorkflowStore {
         id TEXT PRIMARY KEY, origin TEXT NOT NULL, program TEXT NOT NULL,
         snapshot TEXT NOT NULL, wake INTEGER DEFAULT 0
       );
-      CREATE INDEX IF NOT EXISTS workflow_files ON runs(json_extract(program,'$.expired')) WHERE ${WITH_FILES};
+      CREATE INDEX IF NOT EXISTS workflow_files ON runs(json_extract(program,'$.expired')) WHERE ${REMOTE_WITH_FILES};
       CREATE INDEX IF NOT EXISTS workflow_live_origin ON runs(origin) WHERE ${LIVE_RUN};
       CREATE INDEX IF NOT EXISTS workflow_running_resume ON runs(json_extract(snapshot,'$.resumeRunId'))
         WHERE json_extract(snapshot,'$.status')='running';
@@ -240,7 +242,7 @@ export class WorkflowStore {
     return this.sql
       .all(
         `SELECT rowid AS row_id, json_extract(snapshot,'$.files') AS files FROM runs
-         WHERE ${WITH_FILES} AND rowid > ? ORDER BY rowid LIMIT ?`,
+         WHERE ${REMOTE_WITH_FILES} AND rowid > ? ORDER BY rowid LIMIT ?`,
         afterRowId,
         limit,
       )

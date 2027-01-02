@@ -48,6 +48,7 @@ import {
   resolveVisualsDirForHome,
   runStateGcPass,
   type StateGcCursorState,
+  type StateGcOptions,
   type TimelineCompactionCursor,
 } from "./state-gc.js";
 
@@ -1138,8 +1139,8 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     expect(second.removedHistoryRows).toBe(0);
   });
 
-  it("expires remote replay by finish time and scans uploads across reference slices", async () => {
-    const dir = await makeTempDir("ren-state-gc-remote-");
+  async function workflowUploads(origin: "local" | "remote") {
+    const dir = await makeTempDir("ren-state-gc-uploads-");
     const renHome = path.join(dir, "daemon");
     mkdirSync(renHome);
     const database = openTestDb(path.join(renHome, "ren.db"));
@@ -1157,7 +1158,7 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       const run = {
         id,
         status,
-        originServerId: "remote",
+        ...(origin === "remote" ? { originServerId: "remote" } : {}),
         originAgentId: "twin",
         name: "build",
         description: "test",
@@ -1176,6 +1177,51 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       store.save(run, { kind: "log", message: id, at: startedAt });
       return file;
     };
+    const options: StateGcOptions = {
+      database,
+      renHome,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      workflowFiles: store.fileReferences.bind(store),
+      pruneWorkflows: (lookup, opts) => store.pruneHistory(lookup, opts),
+    };
+    return { options, store, add };
+  }
+
+  it("releases aged local workflow uploads when their origin is archived", async () => {
+    const { options, add } = await workflowUploads("local");
+    const { database, renHome } = options;
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database });
+    await storage.initialize();
+    const agentId = "twin";
+    await storage.upsert(makeAgentRecord({ id: agentId, archivedAt: null }));
+    const timeline = new SqliteTimelineBackend(database);
+    timeline.create({ agentId }, { epoch: "local" });
+    const files = [
+      add("failed", "failed", 19),
+      add("stopped", "stopped", 19),
+      add("interrupted", "interrupted", 19),
+    ];
+    timeline.append({ agentId }, [
+      { item: { type: "assistant_message", text: JSON.stringify(files) } },
+    ]);
+    expect(runStateGcPass(options).artifacts.removedUploads).toBe(0);
+    expect(files.every(existsSync)).toBe(true);
+    await storage.upsert(
+      makeAgentRecord({
+        id: agentId,
+        archivedAt: new Date(BASE_NOW - 15 * DAY_MS).toISOString(),
+      }),
+    );
+    await storage.flush();
+    const result = runStateGcPass(options);
+    expect(result.workflows?.prunedRuns).toBe(3);
+    expect(result.artifacts.removedUploads).toBe(3);
+    for (const file of files) expect(existsSync(path.dirname(file))).toBe(false);
+  });
+
+  it("expires remote replay by finish time and scans uploads across reference slices", async () => {
+    const { options, store, add } = await workflowUploads("remote");
     const stale = add("stale", "failed", 15);
     const completed = add("done", "succeeded", 15);
     const keep = [
@@ -1187,19 +1233,7 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     store.delete("twin");
     const cursor = makeCursorState();
     const pass = () =>
-      runStateGcPass(
-        {
-          database,
-          renHome,
-          logger: silentLogger,
-          now: () => BASE_NOW,
-          workflowFiles: store.fileReferences.bind(store),
-          pruneWorkflows: (lookup, opts) => store.pruneHistory(lookup, opts),
-          referenceBudget: { maxRows: 1 },
-          workflowScanLimit: 1,
-        },
-        cursor,
-      );
+      runStateGcPass({ ...options, referenceBudget: { maxRows: 1 }, workflowScanLimit: 1 }, cursor);
     expect(pass().referenceScanComplete).toBe(false);
     expect(existsSync(completed)).toBe(true);
     let complete = false;
