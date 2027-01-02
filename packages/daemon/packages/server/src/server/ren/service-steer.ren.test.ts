@@ -295,8 +295,7 @@ describe("service-account steer delivery", () => {
     const codex = createTestAgentClient("codex", {
       supportsMcpServers: true,
       beforeTurnComplete: async (prompt) => {
-        const text = typeof prompt === "string" ? prompt : "";
-        if (text.includes("persistent-parent")) await holdCodex;
+        if (prompt === "persistent-parent") await holdCodex;
       },
       steerActiveTurn: async (prompt) => {
         const text = typeof prompt === "string" ? prompt : "";
