@@ -22,18 +22,20 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined))
 
 function fakeSearch(): TimelineSearch {
   const [query, setQuery] = createSignal("");
+  const [state, setState] = createSignal<ReturnType<TimelineSearch["state"]>>({ phase: "idle" });
   return {
     query,
     setQuery,
-    state: () => ({ phase: "idle", results: null, active: null, error: null }),
+    state,
     step: vi.fn(),
     retry: vi.fn(),
-    reset: vi.fn(),
+    reset: vi.fn(() => setState({ phase: "idle" })),
     resume: vi.fn(),
     suspend: vi.fn(),
     refresh: vi.fn(),
+    refreshLive: vi.fn(),
     reconcile: vi.fn(),
-  } as unknown as TimelineSearch;
+  };
 }
 
 function TestTransientMenu(props: { onClose: () => void }) {
@@ -231,21 +233,14 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
   it("exposes search error reasons in accessible status text and returns focus to the input on Retry", async () => {
     stubMatchMedia((q) => q === "(prefers-reduced-motion: reduce)");
     const [query, setQuery] = createSignal("needle");
-    const [state, setState] = createSignal<{
-      phase: "idle" | "searching" | "loading" | "ready" | "error";
-      results: null;
-      active: null;
-      error: string | null;
-    }>({
-      phase: "error",
-      results: null,
-      active: null,
+    const [state, setState] = createSignal<ReturnType<TimelineSearch["state"]>>({
+      phase: "search-error",
       error: "Connection lost. " + "Retry later. ".repeat(80),
     });
     const retry = vi.fn(() => {
-      setState({ phase: "searching", results: null, active: null, error: null });
+      setState({ phase: "searching", results: null, active: null });
     });
-    const search = {
+    const search: TimelineSearch = {
       query,
       setQuery,
       state,
@@ -255,8 +250,9 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
       resume: vi.fn(),
       suspend: vi.fn(),
       refresh: vi.fn(),
+      refreshLive: vi.fn(),
       reconcile: vi.fn(),
-    } as unknown as TimelineSearch;
+    };
 
     dispose = render(
       () => (
@@ -284,7 +280,7 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
     expect(status.dataset.tooltip).not.toContain("Connection lost");
     expect(status.dataset.tooltipDetail).toBe("Connection lost");
     expect(retryBtn.hasAttribute("data-tooltip")).toBe(false);
-    setState((current) => ({ ...current, error: "a".repeat(400) }));
+    setState({ phase: "search-error", error: "a".repeat(400) });
     flushSync();
     expect(status.dataset.tooltipDetail!.length).toBeLessThanOrEqual(120);
     expect(input.getAttribute("aria-describedby")).toBe(status.id);
