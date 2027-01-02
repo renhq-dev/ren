@@ -93,6 +93,7 @@ export interface HostScope<T extends ScopeClient = RenDaemonClient> {
   context: Accessor<HostSettingsContext>;
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
   catalogLoaded: Accessor<boolean>;
+  catalogLoading: Accessor<readonly string[]>;
   remoteCatalog: Accessor<readonly HarnessCatalogEntry[]>;
   remoteCatalogLoaded: Accessor<boolean>;
   alternateAccounts: Accessor<AlternateAccount[]>;
@@ -184,6 +185,7 @@ export function createHostSelector(daemon: HostScopeDaemon, get: HostRegistry["g
       id: HostId;
       entries: readonly HarnessCatalogEntry[];
       loaded: boolean;
+      loading: readonly string[];
     } | null>((prev) => {
       const id = enabledHost()?.id;
       if (!id) return null;
@@ -196,6 +198,7 @@ export function createHostSelector(daemon: HostScopeDaemon, get: HostRegistry["g
         id,
         entries: loaded || entries.length ? entries : (previous?.entries ?? []),
         loaded,
+        loading: live.loading(),
       };
     });
     const remoteCatalog = createMemo(() => snapshot()?.entries ?? []);
@@ -205,6 +208,9 @@ export function createHostSelector(daemon: HostScopeDaemon, get: HostRegistry["g
     );
     const catalogLoaded = () =>
       host().id ? remoteCatalogLoaded() : (catalogSync()?.loaded() ?? false);
+    const catalogLoading = createMemo<readonly string[]>(() =>
+      host().id ? (snapshot()?.loading ?? []) : (catalogSync()?.loading() ?? []),
+    );
     const hostLabel = () => host().hostLabel();
     const presentation = () => host().offlinePresentation();
     const offlinePeer = () => host().offlinePeer();
@@ -246,6 +252,7 @@ export function createHostSelector(daemon: HostScopeDaemon, get: HostRegistry["g
       context,
       catalog,
       catalogLoaded,
+      catalogLoading,
       remoteCatalog,
       remoteCatalogLoaded,
       alternateAccounts,

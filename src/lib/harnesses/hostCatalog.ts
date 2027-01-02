@@ -5,18 +5,21 @@ import { hostHarnessCatalog, primaryHarnessCatalog } from "./harnesses";
 import type { HarnessCatalogEntry } from "./models";
 
 type CatalogClient = Pick<RenDaemonClient, "harnesses">;
+const EMPTY_LOADING: readonly string[] = [];
 
 function createHostCatalog(client: CatalogClient, primary: boolean) {
   const cache = primary ? primaryHarnessCatalog : hostHarnessCatalog(client);
   const [catalog, setCatalog] = createSignal(cache.getCached());
   const [loaded, setLoaded] = createSignal(false);
+  const [loading, setLoading] = createSignal<readonly string[]>(EMPTY_LOADING);
   const [ready, setReady] = createSignal<HarnessCatalogEntry[]>([]);
   let active = true;
   const retry = createCatalogRetry(() => load());
   const applyResult = (result: Awaited<ReturnType<typeof cache.load>>) => {
     if (!result || !active) return;
-    const { entries, settled, loading } = result;
+    const { entries, settled, loading: nextLoading } = result;
     setCatalog(entries);
+    setLoading(nextLoading.length > 0 ? nextLoading : EMPTY_LOADING);
     if (!settled) {
       retry.schedule();
       return;
@@ -27,7 +30,8 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
       setReady((known) =>
         entries.filter(
           ({ harnessId }) =>
-            !loading.includes(harnessId) || known.some((entry) => entry.harnessId === harnessId),
+            !nextLoading.includes(harnessId) ||
+            known.some((entry) => entry.harnessId === harnessId),
         ),
       );
   };
@@ -56,7 +60,7 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
     retry.reset();
     unsubscribe();
   };
-  return { catalog, loaded, ready, refresh, close, retry };
+  return { catalog, loaded, loading, ready, refresh, close, retry };
 }
 
 export function createCatalogLease(client: CatalogClient) {
@@ -78,6 +82,7 @@ export function createCatalogLease(client: CatalogClient) {
 export interface HostCatalog {
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
   loaded: Accessor<boolean>;
+  loading: Accessor<readonly string[]>;
   ready: Accessor<readonly HarnessCatalogEntry[]>;
   refresh: () => void;
 }
@@ -96,6 +101,7 @@ export function createPrimaryCatalog(getClient: Accessor<CatalogClient | null>):
   return {
     catalog,
     loaded: () => current()?.loaded() ?? false,
+    loading: () => current()?.loading() ?? EMPTY_LOADING,
     ready: () => current()?.ready() ?? [],
     refresh: () => current()?.refresh(),
   };

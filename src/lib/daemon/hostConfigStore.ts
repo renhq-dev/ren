@@ -6,7 +6,7 @@ import { i18n } from "../i18n/runtime";
 import { isRecord, asRecord } from "@ren/protocol/ren/records";
 import type { RenDaemonClient } from "./client";
 import type { DaemonStore } from "./daemon";
-import { subscribeRenewedEvent } from "./clientSubscriptions";
+import { subscribeRenewedEvent, waitForEventFlush } from "./clientSubscriptions";
 
 export type DaemonConfig = Awaited<ReturnType<RenDaemonClient["config"]["get"]>>["config"];
 type DaemonConfigPatch = Parameters<RenDaemonClient["config"]["patch"]>[0];
@@ -38,6 +38,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
   let patchSeq = 0;
   let committedPatchSeq = 0;
   let inFlight: { seq: number; promise: Promise<DaemonConfig> } | null = null;
+  let observedApi: Pick<RenApi, "observeEvents"> | null = null;
 
   const notify = (next: DaemonConfig | null) => {
     for (const listener of listeners) listener(next);
@@ -70,10 +71,18 @@ export function createHostConfigStore(client: ConfigClientLike) {
       }
     }
     const api = client.config;
+    const readConfig = async () => {
+      if (!api) throw new Error(i18n().t("locations.host.error.settingsUnavailable"));
+      const pending = observedApi ? waitForEventFlush(observedApi) : undefined;
+      if (pending) await pending;
+      return (await api.get()).config;
+    };
     const request = active ?? {
       seq: ++seq,
       promise: api
-        ? api.get().then((res) => res.config)
+        ? observedApi && waitForEventFlush(observedApi)
+          ? readConfig()
+          : api.get().then((res) => res.config)
         : Promise.reject(new Error(i18n().t("locations.host.error.settingsUnavailable"))),
     };
     if (!active) inFlight = request;
@@ -140,8 +149,9 @@ export function createHostConfigStore(client: ConfigClientLike) {
   const observe = (
     daemon: Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">,
     api: Pick<RenApi, "observeEvents">,
-  ) =>
-    subscribeRenewedEvent(
+  ) => {
+    observedApi = api;
+    const release = subscribeRenewedEvent(
       daemon,
       api,
       "status.daemon_config_changed",
@@ -154,6 +164,11 @@ export function createHostConfigStore(client: ConfigClientLike) {
       },
       {},
     ).release;
+    return () => {
+      if (observedApi === api) observedApi = null;
+      release();
+    };
+  };
 
   const subscribe = (listener: (config: DaemonConfig | null) => void) => {
     listeners.add(listener);

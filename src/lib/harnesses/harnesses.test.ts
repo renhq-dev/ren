@@ -414,4 +414,43 @@ describe("harnesses contract", () => {
       dispose();
     }
   });
+
+  it("exposes loading provider IDs on partial snapshots and clears them when pushes settle", async () => {
+    const pushes: Array<(snap?: unknown) => void> = [];
+    const host = {
+      harnesses: {
+        snapshot: vi.fn(async () => ({
+          entries: [
+            ready("codex", "gpt"),
+            { provider: "gemini", label: "Gemini", status: "loading", enabled: true, models: [] },
+          ],
+        })),
+        subscribe: vi.fn((handler: (snap?: unknown) => void) => {
+          pushes.push(handler);
+          return () => {};
+        }),
+      },
+    } as unknown as RenDaemonClient;
+
+    let dispose = () => {};
+    const catalog = createRoot((d) => {
+      dispose = d;
+      return createPrimaryCatalog(() => host);
+    });
+    flush();
+    try {
+      await vi.waitFor(() => expect(catalog.loaded()).toBe(true));
+      expect(catalog.loading()).toEqual(["gemini"]);
+      expect(catalog.catalog().map((e) => e.harnessId)).toEqual(["codex"]);
+
+      must(pushes[0])({
+        entries: [ready("codex", "gpt"), ready("gemini", "flash")],
+      });
+      flush();
+      expect(catalog.loading()).toEqual([]);
+      expect(catalog.catalog().map((e) => e.harnessId)).toEqual(["codex", "gemini"]);
+    } finally {
+      dispose();
+    }
+  });
 });

@@ -99,6 +99,7 @@ export interface ComposerControllerProps {
   newThread: ComposerNewThreadConfig | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   harnessCatalogLoaded?: boolean;
+  harnessCatalogLoading?: readonly string[];
   alternateAccounts?: readonly AlternateAccount[];
   profiles: readonly Profile[];
   harnessPrefs: Readonly<Record<string, HarnessDraftPref>>;
@@ -245,6 +246,7 @@ export function createComposerController<D extends DictationControls>(
     creating: isCreating,
     catalog: () => props.harnessCatalog,
     catalogLoaded: () => props.harnessCatalogLoaded ?? true,
+    catalogLoading: () => props.harnessCatalogLoading ?? [],
     profiles: () => props.profiles,
     harnessPrefs: () => props.harnessPrefs,
     client,

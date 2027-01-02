@@ -52,6 +52,7 @@ export function createComposerSettings(input: {
   creating: Accessor<boolean>;
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
   catalogLoaded?: Accessor<boolean>;
+  catalogLoading?: Accessor<readonly string[]>;
   profiles: Accessor<readonly Profile[]>;
   harnessPrefs: Accessor<Readonly<Partial<Record<string, HarnessDraftPref>>>>;
   client: Accessor<RoutedRenDaemonClient | null>;
@@ -112,18 +113,24 @@ export function createComposerSettings(input: {
   );
 
   createEffect(
-    () => ({
-      current: input.client(),
-      epoch: input.clientEpoch(),
-      harnessId: missingHarness(),
-      hostId: input.hostId(),
-      creating: input.creating(),
-      catalogLoaded: input.catalogLoaded?.() ?? true,
-    }),
-    ({ current, harnessId, hostId, creating, catalogLoaded }) => {
+    () => {
+      const harnessId = missingHarness();
+      return {
+        current: input.client(),
+        epoch: input.clientEpoch(),
+        harnessId,
+        hostId: input.hostId(),
+        creating: input.creating(),
+        catalogLoaded: input.catalogLoaded?.() ?? true,
+        harnessLoading: Boolean(harnessId && input.catalogLoading?.().includes(harnessId)),
+      };
+    },
+    ({ current, harnessId, hostId, creating, catalogLoaded, harnessLoading }) => {
       const catalog = hostId ? current && hostHarnessCatalog(current) : primaryHarnessCatalog;
       setFallbackEntry((harnessId && catalog?.getKnown(harnessId)) || null);
-      if (!current || !catalog || !harnessId || creating || !catalogLoaded) return undefined;
+      if (!current || !catalog || !harnessId || creating || !catalogLoaded || harnessLoading) {
+        return undefined;
+      }
 
       let stale = false;
       void catalog.fetchEntry(current, harnessId).then((entry) => {

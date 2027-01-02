@@ -1,6 +1,10 @@
-import { flush } from "solid-js";
+import { flush, createRoot } from "solid-js";
+import type { RenApi } from "@ren/client";
+import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "./client";
+import { createHostSession } from "./hostSession";
+import { asHostId } from "./hostRef";
 import {
   createHostConfigStore,
   getHostConfigStore,
@@ -367,5 +371,108 @@ describe("hostConfigStore", () => {
       "Recovered",
       null,
     ]);
+  });
+
+  it("flushes event subscriptions before initial project.list and config.get reads on primary and peer sessions", async () => {
+    const makeSessionConn = (order: string[]) => {
+      const makeSub = () => ({
+        ready: Promise.resolve({ entries: [] }),
+        subscribe: () => () => {},
+        release: vi.fn(async () => {}),
+      });
+      const daemon = {
+        isConnected: true,
+        subscribeConnectionStatus: () => () => {},
+        observeWorkspaces: () => makeSub(),
+        observeAgents: () => makeSub(),
+      } as unknown as DaemonClient;
+      const api = {
+        observeEvents: vi.fn((events: string[]) => {
+          order.push(`observe:${events.join(",")}`);
+          return makeSub();
+        }),
+        projects: {
+          list: vi.fn(async () => {
+            order.push("projects.list");
+            return { projects: [] };
+          }),
+        },
+        config: {
+          get: vi.fn(async () => {
+            order.push("config.get");
+            return { config: makeConfig() };
+          }),
+          patch: vi.fn(async () => ({ config: makeConfig() })),
+        },
+      } as unknown as RenApi;
+      return { daemon, api };
+    };
+
+    const primaryOrder: string[] = [];
+    const primaryConn = makeSessionConn(primaryOrder);
+    const primaryDispose = createRoot((dispose) => {
+      const session = createHostSession({
+        hostId: null,
+        connection: () => primaryConn,
+        admitThread: (thread) => thread,
+        onBoot: () => {},
+        onBootError: () => {},
+      });
+      session.ensureObservers(primaryConn, () => true);
+      const refresh = session.refreshAux(primaryConn, () => true);
+      return { session, refresh, dispose };
+    });
+    await primaryDispose.refresh;
+    expect(primaryOrder[0]).toBe(
+      "observe:plugin.notification,project.update,status.daemon_config_changed",
+    );
+    expect(primaryOrder.slice(1).sort()).toEqual(["config.get", "projects.list"]);
+    primaryDispose.session.releaseObservers();
+    primaryDispose.dispose();
+
+    const peerOrder: string[] = [];
+    const peerConn = makeSessionConn(peerOrder);
+    const peerDispose = createRoot((dispose) => {
+      const session = createHostSession({
+        hostId: asHostId("srv_gpu"),
+        connection: () => peerConn,
+        admitThread: (thread) => thread,
+        onThreads: () => {},
+        onLocations: () => {},
+      });
+      session.ensureObservers(peerConn, () => true);
+      const refresh = session.refreshAux(peerConn, () => true);
+      return { session, refresh, dispose };
+    });
+    await peerDispose.refresh;
+    expect(peerOrder[0]).toBe(
+      "observe:plugin.notification,project.update,status.daemon_config_changed",
+    );
+    expect(peerOrder.slice(1).sort()).toEqual(["config.get", "projects.list"]);
+    peerDispose.session.releaseObservers();
+    peerDispose.dispose();
+
+    const staleOrder: string[] = [];
+    const staleConn = makeSessionConn(staleOrder);
+    let staleCurrent = true;
+    const staleDispose = createRoot((dispose) => {
+      const session = createHostSession({
+        hostId: asHostId("srv_stale"),
+        connection: () => staleConn,
+        admitThread: (thread) => thread,
+        onThreads: () => {},
+        onLocations: () => {},
+      });
+      session.ensureObservers(staleConn, () => staleCurrent);
+      const refresh = session.refreshAux(staleConn, () => staleCurrent);
+      staleCurrent = false;
+      return { session, refresh, dispose };
+    });
+    await staleDispose.refresh;
+    expect(staleOrder).toEqual([
+      "observe:plugin.notification,project.update,status.daemon_config_changed",
+    ]);
+    staleDispose.session.releaseObservers();
+    staleDispose.dispose();
   });
 });

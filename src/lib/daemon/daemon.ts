@@ -499,6 +499,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
         if (!isCurrent(mySeq, conn)) return;
         if (state.status === "connected") {
           sawConnected = true;
+          primarySession.ensureObservers(conn, () => isCurrent(mySeq, conn));
           setConnState("connected");
           setError(null);
           if (sawDisconnect) {

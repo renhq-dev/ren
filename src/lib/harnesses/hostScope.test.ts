@@ -11,7 +11,9 @@ import { makeModel } from "../../test/builders";
 import { PEER_RECONNECT_NOTICE_DELAY_MS, RECONNECT_NOTICE_DELAY_MS } from "../pending";
 
 const catalogs = vi.hoisted(() => ({
-  pending: [] as Array<(entries: HarnessCatalogEntry[] | null, settled?: boolean) => void>,
+  pending: [] as Array<
+    (entries: HarnessCatalogEntry[] | null, settled?: boolean, loading?: string[]) => void
+  >,
   cached: [] as HarnessCatalogEntry[],
   onLoad: null as (() => void) | null,
 }));
@@ -19,13 +21,15 @@ vi.mock("./harnesses", () => ({
   hostHarnessCatalog: () => ({
     getCached: () => catalogs.cached,
     load: () =>
-      new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean } | null>((resolve) => {
-        catalogs.pending.push((entries, settled = true) =>
-          resolve(entries && { entries, settled }),
-        );
-        flushSolid();
-        catalogs.onLoad?.();
-      }),
+      new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean; loading: string[] } | null>(
+        (resolve) => {
+          catalogs.pending.push((entries, settled = true, loading = []) =>
+            resolve(entries && { entries, settled, loading }),
+          );
+          flushSolid();
+          catalogs.onLoad?.();
+        },
+      ),
   }),
 }));
 

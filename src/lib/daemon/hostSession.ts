@@ -7,7 +7,7 @@ import { getHostConfigStore, type DaemonConfig, type HostConfigStore } from "./h
 import type { HostConnection, HostId } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
 import { reportActionFailure } from "../actionFailure";
-import { subscribeScopedEvent } from "./clientSubscriptions";
+import { subscribeScopedEvent, waitForEventFlush } from "./clientSubscriptions";
 import { createProfilesStore } from "./profiles";
 import { createProjectsHost } from "./projects";
 import { observeWithRenewal, subscribeWithRenewal } from "./subscriptionRenewal";
@@ -208,6 +208,10 @@ export function createHostSession(options: HostSessionOptions) {
   };
 
   const refreshAux = async (conn: HostConnection, isCurrent: () => boolean) => {
+    const pending = waitForEventFlush(conn.api);
+    if (pending) await pending;
+    if (!isCurrent()) return;
+
     const projectsPromise = projectSnapshot.refreshProjects();
 
     const configPromise = getHostConfigStore(conn.api)

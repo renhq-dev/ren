@@ -626,8 +626,13 @@ describe("providers.subscribe renewal", () => {
     await flushEvents();
     expect(calls).toHaveLength(2);
     expect(calls[1]).toEqual(["providers_snapshot_update", "status.usage_report_changed"]);
-    expect(subs[0]!.release).toHaveBeenCalledOnce();
+    expect(subs[0]!.release).not.toHaveBeenCalled();
+
+    subs[0]!.obs.update?.({ type: "providers_snapshot_update", payload: { entries: [] } });
+    expect(providerUpdates).toHaveLength(2);
+
     subs[1]!.obs.snapshot?.();
+    expect(subs[0]!.release).toHaveBeenCalledOnce();
     expect([providerRestored.mock.calls.length, usageRestored.mock.calls.length]).toEqual([0, 0]);
 
     subs[1]!.obs.error?.(new Error("dropped"));
@@ -643,5 +648,144 @@ describe("providers.subscribe renewal", () => {
     offUsage2();
     await flushEvents();
     expect(subs[2]!.release).toHaveBeenCalledOnce();
+  });
+
+  it("works without Promise.withResolvers, honors ready rejection/acceptance on release, and preserves in-flight handoff before first ack", async () => {
+    const savedWithResolvers = Object.getOwnPropertyDescriptor(Promise, "withResolvers");
+    Object.defineProperty(Promise, "withResolvers", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const bareApi = {
+        observeEvents: vi.fn(() => ({
+          ready: Promise.resolve({ subscriptionId: "s-bare" }),
+          subscribe: (obs: { snapshot?: (s: unknown) => void }) => {
+            obs.snapshot?.({ subscriptionId: "s-bare" });
+            return () => {};
+          },
+          release: vi.fn(async () => {}),
+        })),
+      } as unknown as RenApi;
+      const bare = subscribeScopedEvent(bareApi, "project.update", () => {});
+      await expect(bare.ready).resolves.toEqual({ subscriptionId: "s-bare" });
+      bare.release();
+      await flushEvents();
+    } finally {
+      if (savedWithResolvers) {
+        Object.defineProperty(Promise, "withResolvers", savedWithResolvers);
+      }
+    }
+
+    type Obs = {
+      snapshot?: (snap: unknown) => void;
+      update?: (msg: unknown) => void;
+      error?: (err: unknown) => void;
+    };
+    const makeControlledApi = () => {
+      const created: Array<{
+        events: string[];
+        obs: Obs;
+        resolveReady: (v: unknown) => void;
+        rejectReady: (e: unknown) => void;
+        released: ReturnType<typeof vi.fn>;
+      }> = [];
+      const api = {
+        observeEvents: vi.fn((events: string[]) => {
+          let resolveReady!: (v: unknown) => void;
+          let rejectReady!: (e: unknown) => void;
+          const ready = new Promise((res, rej) => {
+            resolveReady = res;
+            rejectReady = rej;
+          });
+          let accepted: { value: unknown } | null = null;
+          const entry: (typeof created)[number] = {
+            events,
+            obs: {},
+            resolveReady: (v) => {
+              accepted = { value: v };
+              resolveReady(v);
+            },
+            rejectReady,
+            released: vi.fn(async () => {
+              if (accepted) resolveReady(accepted.value);
+              else rejectReady(new Error("Subscription released"));
+            }),
+          };
+          created.push(entry);
+          return {
+            ready,
+            subscribe: (obs: Obs) => {
+              entry.obs = {
+                ...obs,
+                snapshot: (snap) => {
+                  accepted = { value: snap };
+                  obs.snapshot?.(snap);
+                },
+              };
+              return () => {};
+            },
+            release: entry.released,
+          };
+        }),
+      } as unknown as RenApi;
+      return { api, created };
+    };
+
+    const preFlush = makeControlledApi();
+    const early = subscribeScopedEvent(preFlush.api, "project.update", () => {});
+    early.release();
+    await expect(early.ready).rejects.toMatchObject({ name: "AbortError" });
+    await flushEvents();
+    expect(preFlush.created).toHaveLength(0);
+
+    const postFlush = makeControlledApi();
+    const pendingSub = subscribeScopedEvent(postFlush.api, "project.update", () => {});
+    await flushEvents();
+    pendingSub.release();
+    await expect(pendingSub.ready).rejects.toMatchObject({ name: "AbortError" });
+
+    const sameTick = makeControlledApi();
+    const acceptedSub = subscribeScopedEvent(sameTick.api, "project.update", () => {});
+    await flushEvents();
+    sameTick.created[0]!.obs.snapshot?.({ subscriptionId: "ack-1" });
+    acceptedSub.release();
+    await expect(acceptedSub.ready).resolves.toEqual({ subscriptionId: "ack-1" });
+
+    const handoff = makeControlledApi();
+    const seenUpdates: unknown[] = [];
+    const onError = vi.fn();
+    const subA = subscribeScopedEvent(handoff.api, "project.update", () => {});
+    const subB = subscribeScopedEvent(
+      handoff.api,
+      "agent.provider_subagents.update",
+      (msg) => seenUpdates.push(msg),
+      onError,
+    );
+    await flushEvents();
+    expect(handoff.created).toHaveLength(1);
+
+    subA.release();
+    await expect(subA.ready).rejects.toMatchObject({ name: "AbortError" });
+    await flushEvents();
+    expect(handoff.created).toHaveLength(2);
+    expect(handoff.created[0]!.released).not.toHaveBeenCalled();
+
+    handoff.created[0]!.obs.update?.({
+      type: "agent.provider_subagents.update",
+      payload: { kind: "remove", parentAgentId: "a1", subagentId: "s1" },
+    });
+    expect(seenUpdates).toHaveLength(1);
+
+    handoff.created[1]!.obs.snapshot?.({ subscriptionId: "new-2" });
+    handoff.created[1]!.resolveReady({ subscriptionId: "new-2" });
+    expect(handoff.created[0]!.released).toHaveBeenCalledOnce();
+    await expect(subB.ready).resolves.toEqual({ subscriptionId: "new-2" });
+    expect(onError).not.toHaveBeenCalled();
+
+    subB.release();
+    await flushEvents();
+    expect(handoff.created[1]!.released).toHaveBeenCalledOnce();
   });
 });

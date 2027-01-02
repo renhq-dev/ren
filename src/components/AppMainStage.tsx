@@ -383,6 +383,7 @@ export function AppMainStage() {
                   newThread={presentedDraft()}
                   harnessCatalog={workspace.composerScope().catalog()}
                   harnessCatalogLoaded={workspace.composerScope().catalogLoaded()}
+                  harnessCatalogLoading={workspace.composerScope().catalogLoading()}
                   alternateAccounts={workspace.composerScope().alternateAccounts()}
                   profiles={workspace.composerScope().profiles()}
                   harnessPrefs={core.sidebar.state().providerPrefs}

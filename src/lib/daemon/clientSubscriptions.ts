@@ -94,10 +94,35 @@ type EventMessageHandler = Parameters<
 >[0]["update"];
 type EventApi = Pick<RenApi, "observeEvents">;
 
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createReleasedError(): Error {
+  if (typeof DOMException === "function") {
+    return new DOMException("", "AbortError");
+  }
+  const error = new Error();
+  error.name = "AbortError";
+  return error;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve: (value: T | PromiseLike<T>) => void = () => {};
+  let reject: (reason?: unknown) => void = () => {};
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 type EventReadyState =
   | { kind: "pending" }
-  | { kind: "fulfilled"; value: unknown }
-  | { kind: "rejected"; reason: unknown };
+  | { kind: "fulfilled"; result: unknown }
+  | { kind: "rejected"; cause: unknown };
 
 interface EventListener {
   event: EventSubscriptionName;
@@ -110,14 +135,18 @@ interface EventListener {
   resolveReady: (value: unknown) => void;
   rejectReady: (reason: unknown) => void;
   group: EventGroup | null;
+  handingOffFrom: EventGroup | null;
 }
 
 interface EventGroup {
   events: Set<EventSubscriptionName>;
   listeners: Set<EventListener>;
+  retiringGroups: EventGroup[];
   sub: ReturnType<RenApi["observeEvents"]> | null;
   off: (() => void) | null;
   established: boolean;
+  acceptedSnapshot: { result: unknown } | null;
+  retiring: boolean;
   failed: boolean;
   disposed: boolean;
   readyState: EventReadyState;
@@ -134,8 +163,8 @@ function eventNameForMessage(msg: Parameters<EventMessageHandler>[0]): string | 
 function settleListenerReady(listener: EventListener, state: EventReadyState): void {
   if (listener.readySettled || state.kind === "pending") return;
   listener.readySettled = true;
-  if (state.kind === "fulfilled") listener.resolveReady(state.value);
-  else listener.rejectReady(state.reason);
+  if (state.kind === "fulfilled") listener.resolveReady(state.result);
+  else listener.rejectReady(state.cause);
 }
 
 function createEventMux(api: EventApi) {
@@ -144,7 +173,7 @@ function createEventMux(api: EventApi) {
   const groups = new Set<EventGroup>();
   const pendingAdd = new Set<EventSubscriptionName>();
   let flushScheduled = false;
-  let flushDeferred: PromiseWithResolvers<void> | null = null;
+  let flushDeferred: Deferred<void> | null = null;
 
   const releaseGroup = (group: EventGroup) => {
     if (group.disposed) return;
@@ -153,6 +182,12 @@ function createEventMux(api: EventApi) {
     for (const ev of group.events) {
       if (groupByEvent.get(ev) === group) groupByEvent.delete(ev);
     }
+    for (const listener of group.listeners) {
+      if (listener.handingOffFrom === group) listener.handingOffFrom = null;
+    }
+    const retiring = group.retiringGroups;
+    group.retiringGroups = [];
+    for (const old of retiring) releaseGroup(old);
     const off = group.off;
     group.off = null;
     off?.();
@@ -161,13 +196,28 @@ function createEventMux(api: EventApi) {
     if (sub) void sub.release().catch(() => {});
   };
 
-  const openGroup = (events: EventSubscriptionName[]) => {
+  const finishHandoff = (group: EventGroup) => {
+    if (group.retiringGroups.length === 0) return;
+    const retiring = group.retiringGroups;
+    group.retiringGroups = [];
+    for (const old of retiring) {
+      for (const listener of old.listeners) {
+        if (listener.handingOffFrom === old) listener.handingOffFrom = null;
+      }
+      releaseGroup(old);
+    }
+  };
+
+  const openGroup = (events: EventSubscriptionName[], retiringGroups: EventGroup[] = []) => {
     const group: EventGroup = {
       events: new Set(events),
       listeners: new Set(),
+      retiringGroups: [...retiringGroups],
       sub: null,
       off: null,
       established: false,
+      acceptedSnapshot: null,
+      retiring: false,
       failed: false,
       disposed: false,
       readyState: { kind: "pending" },
@@ -176,6 +226,16 @@ function createEventMux(api: EventApi) {
       groupByEvent.set(ev, group);
       for (const listener of listenersByEvent.get(ev) ?? []) {
         if (!listener.disposed) {
+          const previous = listener.group;
+          if (
+            !listener.handingOffFrom &&
+            previous &&
+            previous !== group &&
+            !previous.disposed &&
+            !previous.failed
+          ) {
+            listener.handingOffFrom = previous;
+          }
           listener.group = group;
           group.listeners.add(listener);
         }
@@ -185,45 +245,62 @@ function createEventMux(api: EventApi) {
       for (const ev of events) {
         if (groupByEvent.get(ev) === group) groupByEvent.delete(ev);
       }
+      for (const old of group.retiringGroups) releaseGroup(old);
+      group.retiringGroups = [];
       return;
     }
     groups.add(group);
     let sub: ReturnType<RenApi["observeEvents"]>;
     try {
       sub = api.observeEvents(events);
-    } catch (reason) {
+    } catch (cause) {
       group.failed = true;
-      groups.delete(group);
-      for (const ev of group.events) {
-        if (groupByEvent.get(ev) === group) groupByEvent.delete(ev);
-      }
-      group.readyState = { kind: "rejected", reason };
-      for (const listener of Array.from(group.listeners)) {
-        settleListenerReady(listener, group.readyState);
+      const listeners = Array.from(group.listeners);
+      releaseGroup(group);
+      group.readyState = { kind: "rejected", cause };
+      for (const listener of listeners) {
+        if (listener.group === group) settleListenerReady(listener, group.readyState);
         if (!listener.disposed && listener.group === group) listener.onError?.();
       }
       return;
     }
     group.sub = sub;
     void Promise.resolve(sub.ready).then(
-      (value) => {
-        group.readyState = { kind: "fulfilled", value };
+      (result) => {
+        group.readyState = { kind: "fulfilled", result };
         for (const listener of group.listeners) {
-          settleListenerReady(listener, group.readyState);
+          if (listener.disposed) continue;
+          if (listener.group === group || listener.handingOffFrom === group) {
+            settleListenerReady(listener, group.readyState);
+          }
         }
       },
-      (reason: unknown) => {
-        group.readyState = { kind: "rejected", reason };
+      (cause: unknown) => {
+        group.readyState = { kind: "rejected", cause };
         for (const listener of group.listeners) {
+          if (listener.disposed || listener.group !== group) continue;
           settleListenerReady(listener, group.readyState);
         }
       },
     );
     const off = sub.subscribe({
-      snapshot: () => {
+      snapshot: (snap) => {
         if (group.disposed || group.failed) return;
         const wasEstablished = group.established;
         group.established = true;
+        group.acceptedSnapshot = { result: snap };
+        if (group.retiring) {
+          for (const listener of Array.from(group.listeners)) {
+            if (listener.disposed || listener.handingOffFrom !== group) continue;
+            if (!listener.notifiedInitialSnapshot) {
+              listener.notifiedInitialSnapshot = true;
+              listener.onSnapshot?.();
+            }
+            settleListenerReady(listener, { kind: "fulfilled", result: snap });
+          }
+          return;
+        }
+        finishHandoff(group);
         for (const listener of Array.from(group.listeners)) {
           if (listener.disposed || listener.group !== group) continue;
           if (!wasEstablished && listener.notifiedInitialSnapshot) continue;
@@ -236,14 +313,28 @@ function createEventMux(api: EventApi) {
         const name = eventNameForMessage(msg);
         if (!name) return;
         for (const listener of Array.from(group.listeners)) {
-          if (listener.disposed || listener.group !== group || listener.event !== name) continue;
+          if (
+            listener.disposed ||
+            (listener.group !== group && listener.handingOffFrom !== group) ||
+            listener.event !== name
+          ) {
+            continue;
+          }
           listener.onUpdate(msg);
         }
       },
       error: () => {
         if (group.disposed || group.failed) return;
         group.failed = true;
-        const listeners = [...group.listeners];
+        const listeners = Array.from(group.listeners);
+        if (group.retiring) {
+          releaseGroup(group);
+          for (const listener of listeners) {
+            if (listener.disposed || listener.group === null) continue;
+            listener.notifiedInitialSnapshot = false;
+          }
+          return;
+        }
         releaseGroup(group);
         for (const listener of listeners) {
           if (listener.disposed || listener.group !== group) continue;
@@ -266,7 +357,8 @@ function createEventMux(api: EventApi) {
     const deferred = flushDeferred;
     flushDeferred = null;
 
-    const toRelease: EventGroup[] = [];
+    const immediateRelease: EventGroup[] = [];
+    const retiringGroups: EventGroup[] = [];
     for (const group of Array.from(groups)) {
       if (group.disposed || group.failed) continue;
       let hasUnused = false;
@@ -280,8 +372,19 @@ function createEventMux(api: EventApi) {
       for (const ev of group.events) {
         if (groupByEvent.get(ev) === group) groupByEvent.delete(ev);
       }
+      if (stillNeeded.length === 0) {
+        immediateRelease.push(group);
+        continue;
+      }
       for (const ev of stillNeeded) pendingAdd.add(ev);
-      toRelease.push(group);
+      if (!group.established && group.retiringGroups.length > 0) {
+        retiringGroups.push(...group.retiringGroups);
+        group.retiringGroups = [];
+        immediateRelease.push(group);
+      } else {
+        group.retiring = true;
+        retiringGroups.push(group);
+      }
     }
 
     const added = [...pendingAdd]
@@ -289,8 +392,12 @@ function createEventMux(api: EventApi) {
       .sort();
     pendingAdd.clear();
 
-    if (added.length > 0) openGroup(added);
-    for (const group of toRelease) releaseGroup(group);
+    if (added.length > 0) {
+      openGroup(added, retiringGroups);
+    } else {
+      for (const group of retiringGroups) releaseGroup(group);
+    }
+    for (const group of immediateRelease) releaseGroup(group);
 
     deferred?.resolve();
   };
@@ -298,7 +405,7 @@ function createEventMux(api: EventApi) {
   const scheduleFlush = () => {
     if (flushScheduled) return;
     flushScheduled = true;
-    flushDeferred = Promise.withResolvers<void>();
+    flushDeferred = createDeferred<void>();
     queueMicrotask(() => queueMicrotask(flush));
   };
 
@@ -308,7 +415,7 @@ function createEventMux(api: EventApi) {
     onError?: () => void,
     onSnapshot?: () => void,
   ): { ready: Promise<unknown>; release: () => void } => {
-    const readyDeferred = Promise.withResolvers<unknown>();
+    const readyDeferred = createDeferred<unknown>();
     void readyDeferred.promise.catch(() => {});
     const listener: EventListener = {
       event,
@@ -321,6 +428,7 @@ function createEventMux(api: EventApi) {
       resolveReady: readyDeferred.resolve,
       rejectReady: readyDeferred.reject,
       group: null,
+      handingOffFrom: null,
     };
     let set = listenersByEvent.get(event);
     if (!set) {
@@ -363,18 +471,41 @@ function createEventMux(api: EventApi) {
           listenersByEvent.delete(event);
           pendingAdd.delete(event);
         }
-        const group = listener.group;
+        const owner = listener.group;
+        const handingOffFrom = listener.handingOffFrom;
         listener.group = null;
-        if (group) {
-          group.listeners.delete(listener);
-          if (group.failed) {
-            if (group.listeners.size === 0) releaseGroup(group);
-          } else if (!group.disposed && (listenersByEvent.get(event)?.size ?? 0) === 0) {
+        listener.handingOffFrom = null;
+        if (!listener.readySettled) {
+          if (owner?.readyState.kind === "fulfilled" || owner?.readyState.kind === "rejected") {
+            settleListenerReady(listener, owner.readyState);
+          } else if (owner?.acceptedSnapshot) {
+            settleListenerReady(listener, {
+              kind: "fulfilled",
+              result: owner.acceptedSnapshot.result,
+            });
+          } else if (handingOffFrom?.readyState.kind === "fulfilled") {
+            settleListenerReady(listener, handingOffFrom.readyState);
+          } else if (handingOffFrom?.acceptedSnapshot) {
+            settleListenerReady(listener, {
+              kind: "fulfilled",
+              result: handingOffFrom.acceptedSnapshot.result,
+            });
+          } else {
+            listener.readySettled = true;
+            listener.rejectReady(createReleasedError());
+          }
+        }
+        if (handingOffFrom) {
+          handingOffFrom.listeners.delete(listener);
+          if (handingOffFrom.listeners.size === 0) releaseGroup(handingOffFrom);
+        }
+        if (owner) {
+          owner.listeners.delete(listener);
+          if (owner.failed) {
+            if (owner.listeners.size === 0) releaseGroup(owner);
+          } else if (!owner.disposed && (listenersByEvent.get(event)?.size ?? 0) === 0) {
             scheduleFlush();
           }
-        } else if (!listener.readySettled) {
-          listener.readySettled = true;
-          listener.resolveReady(undefined);
         }
       },
     };

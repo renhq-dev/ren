@@ -26,10 +26,11 @@ vi.mock("../harnesses/harnesses", () => ({
   hostHarnessCatalog: () => ({
     getCached: () => catalogs.hostCached,
     load: () =>
-      new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean } | null>((resolve) =>
-        catalogs.hostPending.push((entries, settled = true) =>
-          resolve(entries && { entries, settled }),
-        ),
+      new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean; loading: string[] } | null>(
+        (resolve) =>
+          catalogs.hostPending.push((entries, settled = true) =>
+            resolve(entries && { entries, settled, loading: [] }),
+          ),
       ),
   }),
   primaryHarnessCatalog: {

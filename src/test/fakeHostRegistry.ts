@@ -6,6 +6,7 @@ export function fakeHostRegistry(
   catalog: () => readonly HarnessCatalogEntry[] = () => [],
   loaded = () => true,
   refresh = () => {},
+  loading: () => readonly string[] = () => [],
 ) {
-  return createHostRegistry(daemon, { catalog, loaded, ready: catalog, refresh });
+  return createHostRegistry(daemon, { catalog, loaded, loading, ready: catalog, refresh });
 }
