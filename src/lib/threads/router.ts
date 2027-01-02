@@ -22,6 +22,7 @@ interface RenHistoryState {
   session: string;
   entryId: number;
   slot: number;
+  boundary?: boolean;
 }
 
 const DRAFT_HISTORY_STATE = { renView: "draft" };
@@ -60,7 +61,12 @@ function readRenHistoryState(state: unknown): RenHistoryState | null {
   ) {
     return null;
   }
-  return { session: raw.session, entryId: raw.entryId, slot: raw.slot };
+  return {
+    session: raw.session,
+    entryId: raw.entryId,
+    slot: raw.slot,
+    ...(raw.boundary === true ? { boundary: true } : {}),
+  };
 }
 
 function buildBrowserState(
@@ -74,7 +80,12 @@ function buildBrowserState(
 function sameRenHistory(a: RenHistoryState | null, b: RenHistoryState | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.session === b.session && a.entryId === b.entryId && a.slot === b.slot;
+  return (
+    a.session === b.session &&
+    a.entryId === b.entryId &&
+    a.slot === b.slot &&
+    Boolean(a.boundary) === Boolean(b.boundary)
+  );
 }
 
 export function planHistorySync(
@@ -119,12 +130,20 @@ function sameDestination(a: HistoryDestination | null, b: HistoryDestination | n
   return a.kind === "draft" || (b.kind === "thread" && a.threadId === b.threadId);
 }
 
+function findLastSlotIndex(list: readonly HistoryEntry[], slot: number): number {
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (list[i]?.slot === slot) return i;
+  }
+  return -1;
+}
+
 export function createThreadRouter(options: ThreadRouterOptions) {
   const sessionId = createSessionId();
   const [entries, setEntries] = createSignal<readonly HistoryEntry[]>([]);
   const [index, setIndex] = createSignal(-1);
   let nextEntryId = 0;
   let browserSlot = 0;
+  let hasBrowserHistory = false;
   let pendingSlots: number[] = [];
 
   const createEntry = (threadId: string | null, slot: number): HistoryEntry => ({
@@ -134,12 +153,11 @@ export function createThreadRouter(options: ThreadRouterOptions) {
   });
 
   const metaFor = (entry: HistoryEntry): RenHistoryState | null =>
-    entry.slot > 0 && usesBrowserPush()
-      ? { session: sessionId, entryId: entry.id, slot: entry.slot }
-      : null;
+    hasBrowserHistory ? { session: sessionId, entryId: entry.id, slot: entry.slot } : null;
 
   const readCurrent = () => readThreadRoute(window.location.search, window.history.state);
-  const usesBrowserPush = () => !isPhoneViewport() && !isStandaloneApp();
+  const usesBrowserPush = () =>
+    typeof window.history.pushState === "function" && !isPhoneViewport() && !isStandaloneApp();
 
   const syncBrowser = (
     threadId: string | null,
@@ -187,8 +205,42 @@ export function createThreadRouter(options: ThreadRouterOptions) {
   createEffect(initial, (target) => {
     if (!target) return;
     untrack(() => {
-      browserSlot = 0;
       pendingSlots = [];
+      const existingMeta = readRenHistoryState(window.history.state);
+      if (usesBrowserPush()) {
+        hasBrowserHistory = true;
+        if (existingMeta && !existingMeta.boundary) {
+          const entry0 = createEntry(target.id, existingMeta.slot);
+          browserSlot = existingMeta.slot;
+          setEntries([entry0]);
+          setIndex(0);
+          applyView(target.id, target.route.threadId !== null);
+          syncBrowser(target.id, "replace", metaFor(entry0));
+          return;
+        }
+        const boundarySlot = existingMeta?.boundary ? existingMeta.slot : 0;
+        const startSlot = boundarySlot + 1;
+        const entry0 = createEntry(target.id, startSlot);
+        browserSlot = startSlot;
+        setEntries([entry0]);
+        setIndex(0);
+        applyView(target.id, target.route.threadId !== null);
+        const url = buildThreadUrl(window.location, target.id);
+        window.history.replaceState(
+          buildBrowserState(target.id, {
+            session: sessionId,
+            entryId: 0,
+            slot: boundarySlot,
+            boundary: true,
+          }),
+          "",
+          url,
+        );
+        window.history.pushState(buildBrowserState(target.id, metaFor(entry0)), "", url);
+        return;
+      }
+      hasBrowserHistory = false;
+      browserSlot = 0;
       setEntries([createEntry(target.id, 0)]);
       setIndex(0);
       applyView(target.id, target.route.threadId !== null);
@@ -289,6 +341,10 @@ export function createThreadRouter(options: ThreadRouterOptions) {
       syncBrowser(threadId, "replace", metaFor(current));
       return;
     }
+    if (canPush && !hasBrowserHistory && current) {
+      hasBrowserHistory = true;
+      syncBrowser(current.threadId, "replace", metaFor(current));
+    }
     const base = list.slice(0, cur + 1);
     const nextSlot = canPush ? browserSlot + 1 : browserSlot;
     const trimmed =
@@ -298,28 +354,70 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     setEntries([...trimmed, nextEntry]);
     setIndex(nextIndex);
     browserSlot = nextSlot;
-    const meta = canPush ? { session: sessionId, entryId: nextEntry.id, slot: nextSlot } : null;
-    syncBrowser(threadId, canPush ? "push" : "replace", meta);
+    syncBrowser(threadId, canPush ? "push" : "replace", metaFor(nextEntry));
+  };
+
+  const applyMatchedEntry = (
+    list: readonly HistoryEntry[],
+    matchedIdx: number,
+    resolvedId: string | null,
+    clearSelection: boolean,
+  ) => {
+    const matched = list[matchedIdx];
+    if (!matched) return;
+    const updated =
+      matched.threadId !== resolvedId ? { ...matched, threadId: resolvedId } : matched;
+    if (updated !== matched) {
+      const next = list.slice();
+      next[matchedIdx] = updated;
+      setEntries(next);
+    }
+    setIndex(matchedIdx);
+    applyView(resolvedId, clearSelection);
+    syncBrowser(resolvedId, "replace", metaFor(updated));
+  };
+
+  const insertEntryForSlot = (
+    list: readonly HistoryEntry[],
+    targetSlot: number,
+    resolvedId: string | null,
+    clearSelection: boolean,
+  ) => {
+    const inserted = createEntry(resolvedId, targetSlot);
+    const insertIdx = list.findIndex((entry) => entry.slot > targetSlot);
+    const next = list.slice();
+    const finalIdx = insertIdx >= 0 ? insertIdx : next.length;
+    next.splice(finalIdx, 0, inserted);
+    const trimmed =
+      next.length > MAX_HISTORY_ENTRIES
+        ? finalIdx === 0
+          ? next.slice(0, MAX_HISTORY_ENTRIES)
+          : next.slice(next.length - MAX_HISTORY_ENTRIES)
+        : next;
+    const nextIdx = trimmed.findIndex((entry) => entry.id === inserted.id);
+    setEntries(trimmed);
+    setIndex(nextIdx >= 0 ? nextIdx : 0);
+    applyView(resolvedId, clearSelection);
+    syncBrowser(resolvedId, "replace", metaFor(inserted));
   };
 
   const reconcilePendingPop = (meta: RenHistoryState | null): boolean => {
+    if (meta?.boundary) {
+      pendingSlots = [];
+      return false;
+    }
     const expectedSlot = pendingSlots[0];
     if (meta?.session === sessionId && meta.slot === expectedSlot) {
       pendingSlots.shift();
       if (pendingSlots.length > 0) return true;
-      const current = entries()[index()];
+      const current = untrack(entries)[untrack(index)];
       if (!current) return true;
+      const targetMeta = metaFor(current);
       const url = buildThreadUrl(window.location, current.threadId);
-      if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
-        syncBrowser(current.threadId, "replace", metaFor(current));
-      }
-      return true;
-    }
-    if (!meta && expectedSlot === 0) {
-      pendingSlots.shift();
-      if (pendingSlots.length === 0) {
-        const current = entries()[index()];
-        if (current) syncBrowser(current.threadId, "replace");
+      const urlChanged =
+        url !== `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (urlChanged || !sameRenHistory(meta, targetMeta)) {
+        syncBrowser(current.threadId, "replace", targetMeta);
       }
       return true;
     }
@@ -332,53 +430,49 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     const meta = readRenHistoryState(window.history.state);
     if (pendingSlots.length > 0 && reconcilePendingPop(meta)) return;
 
+    const list = untrack(entries);
+    const cur = untrack(index);
+
+    if (meta?.boundary) {
+      const current = cur >= 0 ? list[cur] : list[0];
+      if (current && typeof window.history.go === "function") {
+        const bounceDelta = Math.max(1, current.slot - meta.slot);
+        browserSlot = current.slot;
+        pendingSlots.push(current.slot);
+        window.history.go(bounceDelta);
+      }
+      return;
+    }
+
     const route = readCurrent();
     const resolvedId = resolveRoute(route);
-    const list = untrack(entries);
+    const clearSelection = route.threadId !== null;
 
     if (meta?.session === sessionId) {
       browserSlot = meta.slot;
-      const matchedIdx = list.findIndex((entry) => entry.id === meta.entryId);
-      const matched = matchedIdx >= 0 ? list[matchedIdx] : undefined;
-      if (matched) {
-        const updated =
-          matched.threadId !== resolvedId ? { ...matched, threadId: resolvedId } : matched;
-        if (updated !== matched) {
-          const next = list.slice();
-          next[matchedIdx] = updated;
-          setEntries(next);
-        }
-        setIndex(matchedIdx);
-        applyView(resolvedId, route.threadId !== null);
-        syncBrowser(resolvedId, "replace", metaFor(updated));
+      const byId = list.findIndex((entry) => entry.id === meta.entryId);
+      const matchedIdx = byId >= 0 ? byId : findLastSlotIndex(list, meta.slot);
+      if (matchedIdx >= 0) {
+        applyMatchedEntry(list, matchedIdx, resolvedId, clearSelection);
         return;
       }
     }
 
-    const first = list[0];
-    if (
-      first?.slot === 0 &&
-      browserSlot > 0 &&
-      (route.threadId === first.threadId || (route.threadId === null && first.threadId === null))
-    ) {
-      browserSlot = 0;
-      if (first.threadId !== resolvedId) {
-        const next = list.slice();
-        next[0] = { ...first, threadId: resolvedId };
-        setEntries(next);
+    if (meta && !meta.boundary) {
+      hasBrowserHistory = true;
+      browserSlot = meta.slot;
+      const existingIdx = findLastSlotIndex(list, meta.slot);
+      if (existingIdx >= 0) {
+        applyMatchedEntry(list, existingIdx, resolvedId, clearSelection);
+        return;
       }
-      setIndex(0);
-      applyView(resolvedId, route.threadId !== null);
-      syncBrowser(resolvedId, "replace");
+      insertEntryForSlot(list, meta.slot, resolvedId, clearSelection);
       return;
     }
 
     const prevSlot = (list[0]?.slot ?? browserSlot) - 1;
     browserSlot = prevSlot;
-    setEntries([createEntry(resolvedId, prevSlot), ...list].slice(0, MAX_HISTORY_ENTRIES));
-    setIndex(0);
-    applyView(resolvedId, route.threadId !== null);
-    syncBrowser(resolvedId, "replace");
+    insertEntryForSlot(list, prevSlot, resolvedId, clearSelection);
   };
 
   window.addEventListener("popstate", onPopState);

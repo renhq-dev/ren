@@ -204,7 +204,7 @@ describe("router contract", () => {
       expect(ctx.showThread).not.toHaveBeenCalled();
       expect(ctx.showDraft).toHaveBeenCalledWith({ clearSelection: true });
       expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, null]);
-      expect(ctx.win.writes()).toEqual(["replace /?debug=1"]);
+      expect(ctx.win.writes()).toEqual(["replace /?debug=1", "push /?debug=1"]);
       ctx.dispose();
       expect(ctx.win.listeners.size).toBe(0);
     }
@@ -213,7 +213,7 @@ describe("router contract", () => {
     rootRestore.boot();
     flush();
     expect(rootRestore.showThread.mock.calls).toEqual([["a2"]]);
-    expect(rootRestore.win.writes()).toEqual(["replace /?thread=a2"]);
+    expect(rootRestore.win.writes()).toEqual(["replace /?thread=a2", "push /?thread=a2"]);
     rootRestore.dispose();
 
     const rootEmpty = setup([{ url: "/" }], null);
@@ -243,7 +243,7 @@ describe("router contract", () => {
     nav.setSettled(true);
     flush();
     expect(nav.showThread.mock.calls).toEqual([["a1"]]);
-    expect(nav.win.writes()).toEqual([]);
+    expect(nav.win.writes()).toEqual(["replace /?thread=a1", "push /?thread=a1"]);
     nav.dispose();
   });
 
@@ -256,11 +256,13 @@ describe("router contract", () => {
     ctx.setSettled(true);
     flush();
     expect(ctx.selectedId()).toBe("a3");
+    ctx.open("a1");
+    flush();
     ctx.openDraft();
     flush();
     ctx.win.go(-1);
     flush();
-    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a3"]);
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a1"]);
     ctx.setAgents(["a2"]);
     flush();
     ctx.win.writes();
@@ -357,7 +359,7 @@ describe("router contract", () => {
     ctx.open("a2");
     flush();
     expect(ctx.win.writes()).toEqual(["push /?thread=a2"]);
-    expect(ctx.win.entries()).toHaveLength(2);
+    expect(ctx.win.entries()).toHaveLength(3);
 
     ctx.win.setMedia(PHONE_MEDIA_QUERY, true);
     flush();
@@ -366,17 +368,19 @@ describe("router contract", () => {
     ctx.openDraft();
     flush();
     expect(ctx.win.writes()).toEqual(["replace /?thread=a3", "replace /"]);
-    expect(ctx.win.entries()).toEqual([
-      { url: "/?thread=a1", state: null },
-      { url: "/", state: DRAFT },
+    expect(ctx.win.entries().map((entry) => entry.url)).toEqual([
+      "/?thread=a1",
+      "/?thread=a1",
+      "/",
     ]);
+    expect(ctx.win.entries()[2]?.state).toMatchObject(DRAFT);
 
     ctx.win.setMedia(PHONE_MEDIA_QUERY, false);
     flush();
     ctx.open("a2");
     flush();
     expect(ctx.win.writes()).toEqual(["push /?thread=a2"]);
-    expect(ctx.win.entries()).toHaveLength(3);
+    expect(ctx.win.entries()).toHaveLength(4);
 
     ctx.win.go(-1);
     flush();
@@ -388,6 +392,163 @@ describe("router contract", () => {
     ctx.win.go(2);
     flush();
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a2"]);
+    ctx.dispose();
+  });
+
+  it("preserves browser slot identity across desktop -> phone replaceState -> desktop resizes during Back/Forward", () => {
+    const ctx = setup([{ url: "/?thread=a1" }], "a1", {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+    });
+    ctx.setAgents(["a1", "a2", "a3", "a4"]);
+    ctx.boot();
+    flush();
+
+    ctx.open("a2");
+    flush();
+
+    ctx.win.setMedia(PHONE_MEDIA_QUERY, true);
+    flush();
+    ctx.open("a3");
+    flush();
+
+    ctx.win.setMedia(PHONE_MEDIA_QUERY, false);
+    flush();
+    ctx.open("a4");
+    flush();
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a3");
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a2" });
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a4" });
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a2");
+    expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.router.canGoBack()).toBe(false);
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a2");
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a3");
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a4");
+    expect(ctx.router.canGoForward()).toBe(false);
+    ctx.dispose();
+  });
+
+  it("rebinds reloaded desktop entries and reconciles cross-session browser Back and header Forward cleanly", () => {
+    const win = fakeWindow([{ url: "/?thread=a1" }], {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+    });
+    vi.stubGlobal("window", win);
+
+    const mountSession = (savedId: string | null) =>
+      createRoot((dispose) => {
+        const [selectedId, setSelectedId] = createSignal(savedId);
+        const [newThreadOpen, setDraftOpen] = createSignal(false);
+        const showThread = vi.fn((id: string) => {
+          setDraftOpen(false);
+          setSelectedId(id);
+        });
+        const showDraft = vi.fn((opts?: { clearSelection?: boolean }) => {
+          if (opts?.clearSelection) setSelectedId(null);
+          setDraftOpen(true);
+        });
+        const router = createThreadRouter({
+          ready: () => true,
+          currentThreadId: () => (newThreadOpen() ? null : selectedId()),
+          isSelectable: (id) => ["a1", "a2", "a3"].includes(id),
+          fallbackId: () => selectedId(),
+          showThread,
+          showDraft,
+        });
+        return {
+          router,
+          selectedId,
+          open: (id: string) => {
+            router.push(id);
+            showThread(id);
+          },
+          dispose,
+        };
+      });
+
+    const first = mountSession("a1");
+    flush();
+    first.open("a2");
+    flush();
+    first.dispose();
+
+    const reloaded = mountSession("a2");
+    flush();
+    expect(reloaded.selectedId()).toBe("a2");
+    expect(reloaded.router.canGoBack()).toBe(false);
+    expect(reloaded.router.canGoForward()).toBe(false);
+
+    win.go(-1);
+    flush();
+    expect(reloaded.selectedId()).toBe("a1");
+    expect(reloaded.router.canGoBack()).toBe(false);
+    expect(reloaded.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+    expect(reloaded.router.goForward()).toBe(true);
+    flush();
+    expect(reloaded.selectedId()).toBe("a2");
+    expect(win.location.search).toBe("?thread=a2");
+    expect(reloaded.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+    expect(reloaded.router.canGoForward()).toBe(false);
+
+    win.go(-1);
+    flush();
+    expect(reloaded.selectedId()).toBe("a1");
+    win.go(-1);
+    flush();
+    expect(reloaded.selectedId()).toBe("a1");
+    expect(reloaded.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+    reloaded.dispose();
+  });
+
+  it("blocks native browser Back from exiting past entry 0 on desktop without losing Forward", () => {
+    const ctx = setup([{ url: "/external-origin" }, { url: "/?thread=a1" }], "a1", {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+    });
+    ctx.boot();
+    flush();
+    ctx.open("a2");
+    flush();
+
+    expect(ctx.router.goBack()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.router.canGoBack()).toBe(false);
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+    ctx.win.goDeltas();
+    ctx.win.go(-1);
+    flush();
+    expect(ctx.selectedId()).toBe("a1");
+    expect(ctx.win.location.search).toBe("?thread=a1");
+    expect(ctx.win.goDeltas()).toEqual([1]);
+    expect(ctx.router.canGoBack()).toBe(false);
+    expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+    expect(ctx.router.goForward()).toBe(true);
+    flush();
+    expect(ctx.selectedId()).toBe("a2");
     ctx.dispose();
   });
 

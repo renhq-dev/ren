@@ -208,7 +208,7 @@ describe("createThreadNavigation contract", () => {
     ctx.setSettled(true);
     flush();
     expect(ctx.selectedId()).toBe("a");
-    expect(ctx.win.writes()).toEqual([]);
+    expect(ctx.win.writes()).toEqual(["replace /?thread=a", "push /?thread=a"]);
 
     ctx.nav.selectThread("b", true);
     flush();
