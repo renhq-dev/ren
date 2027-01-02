@@ -520,37 +520,6 @@
   font-weight: 500;
 }
 
-@media (forced-colors: active) {
-  .row[data-search-match="active"]::before {
-    forced-color-adjust: none;
-    background: Highlight;
-  }
-
-  .userBlock[data-search-match="active"] .userBubble,
-  .threadMessageBlock[data-search-match="active"] .threadMessageCard,
-  .notice[data-search-match="active"] :is(section, [data-callout]) {
-    border-color: Highlight;
-    outline: 1px solid Highlight;
-  }
-
-  .videoPlayBadge {
-    forced-color-adjust: none;
-    background: Highlight;
-    border-color: Highlight;
-    color: HighlightText;
-  }
-
-  .rule::before,
-  .rule::after {
-    background: transparent;
-    border-top: 1px solid CanvasText;
-  }
-
-  .ruleForkLink {
-    color: LinkText;
-  }
-}
-
 @media (max-width: 767px) {
   .ruleForkLink {
     position: relative;
@@ -1143,5 +1112,36 @@
 
   .userRow[data-arrive="handoff"] {
     animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .row[data-search-match="active"]::before {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .userBlock[data-search-match="active"] .userBubble,
+  .threadMessageBlock[data-search-match="active"] .threadMessageCard,
+  .notice[data-search-match="active"] :is(section, [data-callout]) {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+  }
+
+  .videoPlayBadge {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+
+  .rule::before,
+  .rule::after {
+    background: transparent;
+    border-top: 1px solid CanvasText;
+  }
+
+  .ruleForkLink {
+    color: LinkText;
   }
 }

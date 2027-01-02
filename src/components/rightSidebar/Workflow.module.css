@@ -428,26 +428,6 @@
   color: var(--text-primary);
 }
 
-@media (forced-colors: active) {
-  .segment {
-    forced-color-adjust: none;
-    border: 1px solid GrayText;
-    background: transparent;
-  }
-
-  .segment[data-tone="succeeded"],
-  .segment[data-tone="running"],
-  .segment[data-tone="interrupted"],
-  .segment[data-tone="failed"] {
-    border-color: Highlight;
-    background: Highlight;
-  }
-
-  .json {
-    border-color: CanvasText;
-  }
-}
-
 .trail {
   display: flex;
   flex-wrap: wrap;
@@ -771,5 +751,25 @@
 
   .workers .worker {
     min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .segment {
+    forced-color-adjust: none;
+    border: 1px solid GrayText;
+    background: transparent;
+  }
+
+  .segment[data-tone="succeeded"],
+  .segment[data-tone="running"],
+  .segment[data-tone="interrupted"],
+  .segment[data-tone="failed"] {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .json {
+    border-color: CanvasText;
   }
 }
