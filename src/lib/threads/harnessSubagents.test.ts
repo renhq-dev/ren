@@ -1066,6 +1066,59 @@ describe("createHarnessSubagentStore", () => {
     ).toBeNull();
   });
 
+  it("tracks snapshot-hydrated subagent ids while switcher hydration is active and clears them on close", async () => {
+    let applyUpdate!: (event: HarnessSubagentUpdate) => void;
+    let resolveBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
+    const client = fakeRoutedClient({
+      listHarnessSubagents: async () => [],
+      listRunningHarnessSubagents: async () => new Map(),
+      listHarnessSubagentsBatch: () =>
+        new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
+          resolveBatch = resolve;
+        }),
+      subscribeHarnessSubagents: (apply: (event: HarnessSubagentUpdate) => void) => {
+        applyUpdate = apply;
+        return { ready: Promise.resolve(), release: vi.fn() };
+      },
+    });
+    const { store, dispose } = createRoot((dispose) => ({
+      dispose,
+      store: createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => [makeThread("a"), makeThread("b"), makeThread("c")],
+        activeThreadId: () => "a",
+        reconnect: vi.fn(),
+      }),
+    }));
+
+    try {
+      await flush();
+      store.setAllThreadsRequired(true);
+      await flush();
+
+      applyUpdate({
+        kind: "upsert",
+        parentThreadId: "b",
+        subagent: sub("s-live", "running"),
+      });
+      await flush();
+      expect(store.switcherHydratedSubagents().size).toBe(0);
+
+      resolveBatch(new Map([["b", [sub("s-snap", "completed")]]]));
+      await flush();
+      expect([...(store.switcherHydratedSubagents().get("b") ?? [])]).toEqual(["s-snap"]);
+      expect(store.forThread("b").map((item) => item.id)).toEqual(["s-snap", "s-live"]);
+
+      store.setAllThreadsRequired(false);
+      await flush();
+      expect(store.switcherHydratedSubagents().size).toBe(0);
+    } finally {
+      dispose();
+    }
+  });
+
   it("compacts raw Claude slugs and brand-prefixed labels for narrow sidebar rows", () => {
     expect(formatCompactSubagentModelLabel("claude-opus-4-6")).toBe("Opus 4.6");
     expect(formatCompactSubagentModelLabel("claude-opus-4-6-extended-context-preview")).toBe(

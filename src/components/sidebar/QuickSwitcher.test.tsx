@@ -1768,12 +1768,20 @@ describe("QuickSwitcher search", () => {
             harnessSubagentsFor: store.forThread,
           };
         },
-        get snapshotVersion() {
-          return store.switcherHydrationVersion();
+        get hydratedSubagents() {
+          return store.switcherHydratedSubagents();
         },
       });
 
       type("oauth");
+      flushSync();
+      expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
+
+      applyUpdate({
+        kind: "upsert",
+        parentThreadId: "a",
+        subagent: subagent("s-live-before", "OAuth live before batch", "running"),
+      });
       flushSync();
       expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
 
@@ -1785,19 +1793,366 @@ describe("QuickSwitcher search", () => {
         expect(texts.some((text) => text.includes("OAuth token audit"))).toBe(true);
       });
 
-      const versionAfterHydration = store.switcherHydrationVersion();
+      const hydratedAfterBatch = store.switcherHydratedSubagents();
       applyUpdate({
         kind: "upsert",
         parentThreadId: "a",
         subagent: subagent("s-live", "OAuth live follow-up", "running"),
       });
       flushSync();
-      expect(store.switcherHydrationVersion()).toBe(versionAfterHydration);
+      expect(store.switcherHydratedSubagents()).toBe(hydratedAfterBatch);
       const pinnedTexts = [...document.querySelectorAll('[role="option"]')].map(
         (el) => el.textContent ?? "",
       );
       expect(pinnedTexts.some((text) => text.includes("OAuth token audit"))).toBe(true);
+      expect(pinnedTexts.some((text) => text.includes("OAuth live before batch"))).toBe(false);
       expect(pinnedTexts.some((text) => text.includes("OAuth live follow-up"))).toBe(false);
+    } finally {
+      disposeStore();
+    }
+  });
+
+  it("keeps empty-query pinned rows and keyboard selection intact when a delayed batch loads after a recency update", async () => {
+    let resolveBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
+    const subagent = (
+      id: string,
+      title: string,
+      status: HarnessSubagentInfo["status"],
+    ): HarnessSubagentInfo => ({
+      id,
+      harnessId: "claude",
+      model: null,
+      title,
+      subtitle: null,
+      status,
+      cwd: null,
+      createdAt: "2026-12-14T06:00:00.000Z",
+    });
+    const [threads, setThreads] = createSignal([
+      makeThread("a", { title: "Thread A", updatedAt: "2026-12-14T18:00:00.000Z" }),
+      makeThread("b", { title: "Thread B", updatedAt: "2026-12-14T17:00:00.000Z" }),
+      makeThread("c", { title: "Thread C", updatedAt: "2026-12-14T16:00:00.000Z" }),
+      makeThread("d", { title: "Thread D", updatedAt: "2026-12-14T15:00:00.000Z" }),
+      makeThread("e", { title: "Thread E", updatedAt: "2026-12-14T14:00:00.000Z" }),
+      makeThread("f", { title: "Thread F", updatedAt: "2026-12-14T13:00:00.000Z" }),
+      makeThread("g", { title: "Thread G", updatedAt: "2026-12-14T12:00:00.000Z" }),
+      makeThread("h", { title: "Thread H", updatedAt: "2026-12-14T11:00:00.000Z" }),
+    ]);
+    const client = fakeRoutedClient({
+      listHarnessSubagents: async () => [],
+      listRunningHarnessSubagents: async () => new Map(),
+      listHarnessSubagentsBatch: () =>
+        new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
+          resolveBatch = resolve;
+        }),
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+
+    const { store, disposeStore } = createRoot((disposeStore) => ({
+      disposeStore,
+      store: createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads,
+        activeThreadId: () => "a",
+        reconnect: vi.fn(),
+      }),
+    }));
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      store.setAllThreadsRequired(true);
+      const onSelect = vi.fn();
+      const { input } = await mountSwitcher({
+        currentThreadId: "a",
+        onSelect,
+        get items() {
+          const currentThreads = threads();
+          return {
+            sections: buildSidebarSections(currentThreads, [], DEFAULT_SIDEBAR_STATE),
+            threadFolders: {},
+            catalog: buildNewThreadCatalog([], [], currentThreads),
+            terminals: [],
+            hasRightSidebarContent: false,
+            hasGit: false,
+            currentThreadId: "a",
+            harnessSubagentsFor: store.forThread,
+          };
+        },
+        get hydratedSubagents() {
+          return store.switcherHydratedSubagents();
+        },
+      });
+
+      const threadIds = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]')].map(
+          (el) => el.id.split("-thread:")[1],
+        );
+      expect(threadIds()).toEqual(["b", "c", "d", "e", "f", "g"]);
+
+      input.focus();
+      for (let i = 0; i < 5; i++) {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+        );
+        flushSync();
+      }
+      const activeBefore = input.getAttribute("aria-activedescendant");
+      expect(activeBefore).toContain("thread:g");
+
+      setThreads((prev) =>
+        prev.map((item) =>
+          item.id === "h" ? { ...item, updatedAt: "2026-12-14T20:00:00.000Z" } : item,
+        ),
+      );
+      flushSync();
+      expect(threadIds()).toEqual(["b", "c", "d", "e", "f", "g"]);
+      expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
+
+      resolveBatch(new Map([["b", [subagent("s-b", "Unrelated B audit", "completed")]]]));
+      await vi.waitFor(() => {
+        expect(store.forThread("b").map((s) => s.id)).toEqual(["s-b"]);
+      });
+      flushSync();
+
+      expect(threadIds()).toEqual(["b", "c", "d", "e", "f", "g"]);
+      expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:g" }), true);
+    } finally {
+      disposeStore();
+    }
+  });
+
+  it("incorporates matching delayed subagents without reranking pinned search rows or shifting the active target", async () => {
+    let resolveBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
+    const subagent = (
+      id: string,
+      title: string,
+      status: HarnessSubagentInfo["status"],
+    ): HarnessSubagentInfo => ({
+      id,
+      harnessId: "claude",
+      model: null,
+      title,
+      subtitle: null,
+      status,
+      cwd: null,
+      createdAt: "2026-12-14T06:00:00.000Z",
+    });
+    const [threads, setThreads] = createSignal([
+      makeThread("a", { title: "Primary work", updatedAt: "2026-12-14T18:00:00.000Z" }),
+      makeThread("t1", { title: "Audit Alpha", updatedAt: "2026-12-14T17:00:00.000Z" }),
+      makeThread("t2", { title: "Audit Beta", updatedAt: "2026-12-14T16:00:00.000Z" }),
+      makeThread("t3", { title: "Other work", updatedAt: "2026-12-14T15:00:00.000Z" }),
+      makeThread("t4", { title: "Backend work", updatedAt: "2026-12-14T14:00:00.000Z" }),
+    ]);
+    const client = fakeRoutedClient({
+      listHarnessSubagents: async () => [],
+      listRunningHarnessSubagents: async () => new Map(),
+      listHarnessSubagentsBatch: () =>
+        new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
+          resolveBatch = resolve;
+        }),
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+
+    const { store, disposeStore } = createRoot((disposeStore) => ({
+      disposeStore,
+      store: createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads,
+        activeThreadId: () => "a",
+        reconnect: vi.fn(),
+      }),
+    }));
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      store.setAllThreadsRequired(true);
+      const onSelect = vi.fn();
+      const { input, type } = await mountSwitcher({
+        currentThreadId: "a",
+        onSelect,
+        get items() {
+          const currentThreads = threads();
+          return {
+            sections: buildSidebarSections(currentThreads, [], DEFAULT_SIDEBAR_STATE),
+            threadFolders: {},
+            catalog: buildNewThreadCatalog([], [], currentThreads),
+            terminals: [],
+            hasRightSidebarContent: false,
+            hasGit: false,
+            currentThreadId: "a",
+            harnessSubagentsFor: store.forThread,
+          };
+        },
+        get hydratedSubagents() {
+          return store.switcherHydratedSubagents();
+        },
+      });
+
+      type("audit");
+      flushSync();
+      const listId = document.querySelector<HTMLElement>('[role="listbox"]')?.id ?? "";
+      const optionKeys = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map((el) =>
+          el.id.slice(listId.length + 1),
+        );
+      expect(optionKeys()).toEqual(["thread:t1", "thread:t2"]);
+
+      input.focus();
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      const activeBefore = input.getAttribute("aria-activedescendant");
+      expect(activeBefore).toContain("thread:t2");
+
+      setThreads((prev) =>
+        prev.map((item) =>
+          item.id === "t3"
+            ? { ...item, title: "Audit", updatedAt: "2026-12-14T20:00:00.000Z" }
+            : item.id === "t2"
+              ? { ...item, updatedAt: "2026-12-14T19:00:00.000Z" }
+              : item,
+        ),
+      );
+      flushSync();
+      expect(optionKeys()).toEqual(["thread:t1", "thread:t2"]);
+
+      resolveBatch(
+        new Map([
+          ["t1", [subagent("s-audit", "Audit", "completed")]],
+          ["t4", [subagent("s-skip", "Docs", "completed")]],
+        ]),
+      );
+      await vi.waitFor(() => {
+        expect(optionKeys()).toEqual(["thread:t1", "thread:t2", "harness:t1:s-audit"]);
+      });
+      expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:t2" }), true);
+    } finally {
+      disposeStore();
+    }
+  });
+
+  it("preserves the implicit active row when a delayed current-tree subagent creates the in-thread group on empty query", async () => {
+    let resolveActive!: (value: HarnessSubagentInfo[]) => void;
+    const subagent = (
+      id: string,
+      title: string,
+      status: HarnessSubagentInfo["status"],
+    ): HarnessSubagentInfo => ({
+      id,
+      harnessId: "claude",
+      model: null,
+      title,
+      subtitle: null,
+      status,
+      cwd: null,
+      createdAt: "2026-12-14T06:00:00.000Z",
+    });
+    const [threads, setThreads] = createSignal([
+      makeThread("a", { title: "Thread A", updatedAt: "2026-12-14T18:00:00.000Z" }),
+      makeThread("b", { title: "Thread B", updatedAt: "2026-12-14T17:00:00.000Z" }),
+      makeThread("c", { title: "Thread C", updatedAt: "2026-12-14T16:00:00.000Z" }),
+      makeThread("d", { title: "Thread D", updatedAt: "2026-12-14T15:00:00.000Z" }),
+      makeThread("e", { title: "Thread E", updatedAt: "2026-12-14T14:00:00.000Z" }),
+      makeThread("f", { title: "Thread F", updatedAt: "2026-12-14T13:00:00.000Z" }),
+      makeThread("g", { title: "Thread G", updatedAt: "2026-12-14T12:00:00.000Z" }),
+      makeThread("h", { title: "Thread H", updatedAt: "2026-12-14T11:00:00.000Z" }),
+    ]);
+    const client = fakeRoutedClient({
+      listHarnessSubagents: () =>
+        new Promise<HarnessSubagentInfo[]>((resolve) => {
+          resolveActive = resolve;
+        }),
+      listRunningHarnessSubagents: async () => new Map(),
+      listHarnessSubagentsBatch: async () => new Map(),
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+
+    const { store, disposeStore } = createRoot((disposeStore) => ({
+      disposeStore,
+      store: createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads,
+        activeThreadId: () => "a",
+        reconnect: vi.fn(),
+      }),
+    }));
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      store.setAllThreadsRequired(true);
+      const onSelect = vi.fn();
+      const { input } = await mountSwitcher({
+        currentThreadId: "a",
+        onSelect,
+        get items() {
+          const currentThreads = threads();
+          return {
+            sections: buildSidebarSections(currentThreads, [], DEFAULT_SIDEBAR_STATE),
+            threadFolders: {},
+            catalog: buildNewThreadCatalog([], [], currentThreads),
+            terminals: [],
+            hasRightSidebarContent: false,
+            hasGit: false,
+            currentThreadId: "a",
+            harnessSubagentsFor: store.forThread,
+          };
+        },
+        get hydratedSubagents() {
+          return store.switcherHydratedSubagents();
+        },
+      });
+
+      const threadIds = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]')].map(
+          (el) => el.id.split("-thread:")[1],
+        );
+      expect(threadIds()).toEqual(["b", "c", "d", "e", "f", "g"]);
+      const activeBefore = input.getAttribute("aria-activedescendant");
+      expect(activeBefore).toContain("thread:b");
+
+      setThreads((prev) =>
+        prev.map((item) =>
+          item.id === "h" ? { ...item, updatedAt: "2026-12-14T20:00:00.000Z" } : item,
+        ),
+      );
+      flushSync();
+
+      resolveActive([subagent("s-in-a", "Current tree worker", "running")]);
+      await vi.waitFor(() => {
+        const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+        expect(options.some((el) => el.id.includes("harness:a:s-in-a"))).toBe(true);
+      });
+      flushSync();
+
+      expect(threadIds()).toEqual(["b", "c", "d", "e", "f", "g"]);
+      expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
+
+      input.focus();
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:b" }), true);
     } finally {
       disposeStore();
     }

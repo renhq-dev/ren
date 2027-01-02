@@ -27,7 +27,11 @@ import { globalNoticeTabbables } from "../../lib/interaction/overlay";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { claimsQuickSwitcherFocus, defersQuickSwitcherClose } from "../../lib/shell/appOverlays";
-import type { QuickSwitcherItem, QuickSwitcherInput } from "../../lib/shell/quickSwitcher";
+import type {
+  HydratedHarnessSubagents,
+  QuickSwitcherItem,
+  QuickSwitcherInput,
+} from "../../lib/shell/quickSwitcher";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import {
@@ -111,7 +115,7 @@ export interface QuickSwitcherProps {
   byKeyboard?: boolean;
   isMobile: boolean;
   items: readonly QuickSwitcherItem[] | QuickSwitcherInput;
-  snapshotVersion?: number | undefined;
+  hydratedSubagents?: HydratedHarnessSubagents | undefined;
   currentThreadId: string | null;
   history: SwitcherHistoryActions;
   initialQuery?: string | undefined;
@@ -221,9 +225,28 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   ]);
   const [readResults, setReadResults] = createSignal<Accessor<QuickSwitcherItem[]> | null>(null);
   const results = createMemo(() => readResults()?.() ?? []);
-  const activeItem = createMemo<QuickSwitcherItem | undefined>(
-    () => results().find((item) => item.key === activeKey()) ?? results()[0],
-  );
+  const activeResetKey = createMemo(() => [session(), tab(), query()].join("\0"));
+  const activeState = createMemo<{
+    resetKey: string;
+    item: QuickSwitcherItem | undefined;
+  }>((prev) => {
+    const resetKey = activeResetKey();
+    const list = results();
+    const explicitKey = activeKey();
+    if (explicitKey !== null) {
+      return {
+        resetKey,
+        item: list.find((item) => item.key === explicitKey) ?? list[0],
+      };
+    }
+    const prevKey = prev?.resetKey === resetKey ? prev.item?.key : undefined;
+    if (prevKey !== undefined) {
+      const preserved = list.find((item) => item.key === prevKey);
+      if (preserved) return { resetKey, item: preserved };
+    }
+    return { resetKey, item: list[0] };
+  });
+  const activeItem = createMemo<QuickSwitcherItem | undefined>(() => activeState().item);
 
   const search = (next: string) => {
     if (tab() === "active" || next.trim() !== query().trim()) resetScrollTop();
@@ -492,7 +515,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             <LazyBoundary title={t("switcher.loadError")} label={t("switcher.search.searching")}>
               <SwitcherResults
                 items={props.items}
-                snapshotVersion={props.snapshotVersion}
+                hydratedSubagents={props.hydratedSubagents}
                 currentThreadId={props.currentThreadId}
                 isMobile={props.isMobile}
                 open={props.open}

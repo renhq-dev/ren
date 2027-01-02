@@ -375,8 +375,15 @@ export function createHarnessSubagentStore(options: {
   );
   const [attempt, setAttempt] = createSignal(0);
   const [restoredHosts, setRestoredHosts] = createSignal<ReadonlySet<string | null> | null>(null);
-  const [allThreadsRequired, setAllThreadsRequired] = createSignal(false);
-  const [switcherHydrationVersion, setSwitcherHydrationVersion] = createSignal(0);
+  const [allThreadsRequired, setAllThreadsRequiredState] = createSignal(false);
+  const [switcherHydratedSubagents, setSwitcherHydratedSubagents] =
+    createSignal<RunningSubagentIdsByThread>(new Map());
+  const setAllThreadsRequired = (required: boolean) => {
+    setAllThreadsRequiredState(required);
+    if (!required && untrack(switcherHydratedSubagents).size > 0) {
+      setSwitcherHydratedSubagents(new Map());
+    }
+  };
   const connected = createMemo(() => options.connState() === "connected");
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
   const perHostMode = Boolean(options.peerChannels);
@@ -478,15 +485,17 @@ export function createHarnessSubagentStore(options: {
   };
 
   const commitLoadedSubagents = (
-    entries: readonly { threadId: string; merged: readonly HarnessSubagentInfo[] }[],
+    entries: readonly {
+      threadId: string;
+      snapshot: readonly HarnessSubagentInfo[];
+      merged: readonly HarnessSubagentInfo[];
+    }[],
   ) => {
-    const state = { changed: false };
     setByThread((prev) => {
       let next = prev;
       for (const { threadId, merged } of entries) {
         next = replaceThreadSubagents(next, threadId, merged);
       }
-      if (next !== prev) state.changed = true;
       return next;
     });
     setRunningByThread((prev) => {
@@ -496,8 +505,32 @@ export function createHarnessSubagentStore(options: {
       }
       return next;
     });
-    if (state.changed && untrack(allThreadsRequired)) {
-      setSwitcherHydrationVersion((n) => n + 1);
+    if (!untrack(allThreadsRequired)) return;
+    const hydratedEntries: Array<{ threadId: string; ids: readonly string[] }> = [];
+    for (const { threadId, snapshot, merged } of entries) {
+      if (snapshot.length === 0 || merged.length === 0) continue;
+      const snapshotIds = new Set(snapshot.map((sub) => sub.id));
+      const ids = merged.filter((sub) => snapshotIds.has(sub.id)).map((sub) => sub.id);
+      if (ids.length > 0) hydratedEntries.push({ threadId, ids });
+    }
+    if (hydratedEntries.length > 0) {
+      setSwitcherHydratedSubagents((prev) => {
+        let next: Map<string, ReadonlySet<string>> | undefined;
+        for (const { threadId, ids } of hydratedEntries) {
+          const existing = prev.get(threadId);
+          let nextIds: Set<string> | undefined;
+          for (const id of ids) {
+            if (existing?.has(id)) continue;
+            nextIds ??= new Set(existing);
+            nextIds.add(id);
+          }
+          if (nextIds) {
+            next ??= new Map(prev);
+            next.set(threadId, nextIds);
+          }
+        }
+        return next ?? prev;
+      });
     }
   };
 
@@ -510,7 +543,7 @@ export function createHarnessSubagentStore(options: {
       const snapshot = await controller.binding.listThread(threadId);
       if (isLatest()) {
         const merged = deltas.reduce(applyHarnessSubagentDelta, snapshot);
-        commitLoadedSubagents([{ threadId, merged }]);
+        commitLoadedSubagents([{ threadId, snapshot, merged }]);
       }
     } catch {
       if (isLatest()) requested.delete(threadId);
@@ -550,11 +583,19 @@ export function createHarnessSubagentStore(options: {
         fallbackPerThread();
         return;
       }
-      const resolved: Array<{ threadId: string; merged: readonly HarnessSubagentInfo[] }> = [];
+      const resolved: Array<{
+        threadId: string;
+        snapshot: readonly HarnessSubagentInfo[];
+        merged: readonly HarnessSubagentInfo[];
+      }> = [];
       for (const [threadId, deltas] of deltasByThread) {
         if (!isLatest(threadId, deltas)) continue;
         const snapshot = batch.get(threadId) ?? NO_HARNESS_SUBAGENTS;
-        resolved.push({ threadId, merged: deltas.reduce(applyHarnessSubagentDelta, snapshot) });
+        resolved.push({
+          threadId,
+          snapshot,
+          merged: deltas.reduce(applyHarnessSubagentDelta, snapshot),
+        });
       }
       if (resolved.length > 0) {
         commitLoadedSubagents(resolved);
@@ -994,7 +1035,7 @@ export function createHarnessSubagentStore(options: {
     runningThreadIds,
     subscription,
     setAllThreadsRequired,
-    switcherHydrationVersion,
+    switcherHydratedSubagents,
     recover: () => {
       if (options.connState() === "error") options.reconnect();
       else setAttempt((n) => n + 1);

@@ -1,4 +1,4 @@
-import { createMemo, Match, onSettled, Show, Switch, type Accessor } from "solid-js";
+import { createMemo, Match, onSettled, Show, Switch, untrack, type Accessor } from "solid-js";
 
 import BellDot from "@lucide/solid/icons/bell-dot";
 import CalendarClock from "@lucide/solid/icons/calendar-clock";
@@ -17,13 +17,14 @@ import Terminal from "@lucide/solid/icons/terminal";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { bindObserver, selectionSnapRef, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnimationFrames } from "../../lib/platform/clock";
-import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { createKeyMatcher, Keyed, ofKind } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import {
   buildQuickSwitcherItems,
   disambiguateVisibleForPhone,
+  incorporateHydratedQuickSwitcherSubagents,
   searchQuickSwitcherGroups,
+  type HydratedHarnessSubagents,
   type QuickSwitcherAction,
   type QuickSwitcherGroup,
   type QuickSwitcherItem,
@@ -81,7 +82,7 @@ function resolveGroupLabel(
 
 interface SwitcherResultsProps extends Pick<
   QuickSwitcherProps,
-  "items" | "snapshotVersion" | "currentThreadId" | "isMobile" | "open" | "onSelect"
+  "items" | "hydratedSubagents" | "currentThreadId" | "isMobile" | "open" | "onSelect"
 > {
   pending: boolean;
   tab: "active" | HistoryTab;
@@ -111,11 +112,85 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     for (const item of liveItems()) map.set(item.key, item);
     return map;
   });
-  const pinnedGroups = createOpenSnapshot<QuickSwitcherGroup[]>(
-    () => searchQuickSwitcherGroups(liveItems(), query(), props.currentThreadId, i18n()),
-    () => props.open,
-    () => [props.tab, query(), props.snapshotVersion ?? 0].join("\0"),
-  );
+  interface PinnedSnapshotState {
+    active: boolean;
+    resetKey: string;
+    currentRootId: string | null;
+    consideredKeys: ReadonlySet<string>;
+    hydrated: HydratedHarnessSubagents | undefined;
+    groups: QuickSwitcherGroup[];
+  }
+  const snapshotResetKey = createMemo(() => [props.tab, query()].join("\0"));
+  const pinnedState = createMemo<PinnedSnapshotState>((prev) => {
+    const active = props.open;
+    const resetKey = snapshotResetKey();
+    const hydrated = props.hydratedSubagents;
+    if (!active) {
+      return {
+        active: false,
+        resetKey,
+        currentRootId: null,
+        consideredKeys: new Set<string>(),
+        hydrated: undefined,
+        groups: [],
+      };
+    }
+    if (props.pending && prev?.active) return prev;
+    if (!prev || !prev.active || prev.resetKey !== resetKey) {
+      const items = untrack(liveItems);
+      const currentQuery = query();
+      const currentThreadId = untrack(() => props.currentThreadId);
+      const initialGroups = searchQuickSwitcherGroups(
+        items,
+        currentQuery,
+        currentThreadId,
+        untrack(i18n),
+      );
+      const consideredKeys = new Set<string>();
+      for (const group of initialGroups) {
+        for (const item of group.items) consideredKeys.add(item.key);
+      }
+      for (const item of items) {
+        if (item.kind === "harnessSubagent") consideredKeys.add(item.key);
+      }
+      const currentItem = currentThreadId
+        ? items.find((item) => item.kind === "thread" && item.threadId === currentThreadId)
+        : undefined;
+      const currentRootId =
+        currentItem?.kind === "thread" ? (currentItem.rootThreadId ?? currentItem.threadId) : null;
+      return {
+        active: true,
+        resetKey,
+        currentRootId,
+        consideredKeys,
+        hydrated,
+        groups: initialGroups,
+      };
+    }
+    if (!hydrated || hydrated === prev.hydrated) return prev;
+    const incorporated = incorporateHydratedQuickSwitcherSubagents({
+      groups: prev.groups,
+      items: untrack(liveItems),
+      hydrated,
+      consideredKeys: prev.consideredKeys,
+      query: query(),
+      currentRootId: prev.currentRootId,
+      translator: untrack(i18n),
+    });
+    if (
+      incorporated.groups === prev.groups &&
+      incorporated.consideredKeys === prev.consideredKeys
+    ) {
+      return { ...prev, hydrated };
+    }
+    return {
+      ...prev,
+      hydrated,
+      groups: incorporated.groups,
+      consideredKeys: incorporated.consideredKeys,
+    };
+  });
+  const pinnedGroups = createMemo(() => pinnedState().groups);
   const groups = createMemo<QuickSwitcherGroup[]>((prev = []) => {
     if (!props.open || props.pending) return prev;
     const byKey = liveItemsByKey();
@@ -134,7 +209,8 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     groups().flatMap((group) => group.items.filter((item) => liveItemsByKey().has(item.key))),
   );
   const pinnedRows = createMemo(() => pinnedGroups().flatMap((group) => group.items));
-  const [limit, setLimit] = createKeyedSignal(pinnedRows, () => ROWS_PER_FRAME);
+  const limitResetKey = createMemo(() => [props.open, props.tab, query()].join("\0"));
+  const [limit, setLimit] = createKeyedSignal(limitResetKey, () => ROWS_PER_FRAME);
   const frames = createAnimationFrames();
   bindObserver(
     () => props.open && !props.pending && props.tab === "active" && pinnedRows(),

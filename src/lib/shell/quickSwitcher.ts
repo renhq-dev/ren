@@ -577,6 +577,17 @@ function compareTerminals(a: QuickSwitcherTerminalItem, b: QuickSwitcherTerminal
   return b.createdAt.localeCompare(a.createdAt) || compareIdentity(a, b);
 }
 
+function compareInTreeHarness(
+  a: QuickSwitcherHarnessSubagentItem,
+  b: QuickSwitcherHarnessSubagentItem,
+): number {
+  return (
+    Number(a.status !== "running") - Number(b.status !== "running") ||
+    b.createdAt.localeCompare(a.createdAt) ||
+    compareIdentity(a, b)
+  );
+}
+
 function attentionTier(item: QuickSwitcherThreadItem): number {
   return Math.min(statusRank(item.status), statusRank("working"));
 }
@@ -612,12 +623,7 @@ function suggestItems(
           (item): item is QuickSwitcherHarnessSubagentItem =>
             item.kind === "harnessSubagent" && item.rootThreadId === currentRootId,
         )
-        .sort(
-          (a, b) =>
-            Number(a.status !== "running") - Number(b.status !== "running") ||
-            b.createdAt.localeCompare(a.createdAt) ||
-            compareIdentity(a, b),
-        )
+        .sort(compareInTreeHarness)
     : [];
   const inTree: QuickSwitcherItem[] = [...inTreeThreads, ...inTreeHarness];
 
@@ -911,6 +917,108 @@ export function searchQuickSwitcherGroups(
   return results.length > 0
     ? [{ id: "results", label: translator.t("switcher.group.results"), items: results }]
     : [];
+}
+
+export type HydratedHarnessSubagents = ReadonlyMap<string, ReadonlySet<string>>;
+
+export function incorporateHydratedQuickSwitcherSubagents(options: {
+  groups: QuickSwitcherGroup[];
+  items: readonly QuickSwitcherItem[];
+  hydrated: HydratedHarnessSubagents;
+  consideredKeys: ReadonlySet<string>;
+  query: string;
+  currentRootId: string | null;
+  translator?: Translator;
+}): { groups: QuickSwitcherGroup[]; consideredKeys: ReadonlySet<string> } {
+  const { groups, items, hydrated, consideredKeys, query, currentRootId } = options;
+  if (hydrated.size === 0) return { groups, consideredKeys };
+
+  const candidates: QuickSwitcherHarnessSubagentItem[] = [];
+  let nextConsidered: Set<string> | undefined;
+  for (const item of items) {
+    if (item.kind !== "harnessSubagent") continue;
+    if (consideredKeys.has(item.key) || nextConsidered?.has(item.key)) continue;
+    if (!hydrated.get(item.parentThreadId)?.has(item.subagentId)) continue;
+    candidates.push(item);
+    nextConsidered ??= new Set(consideredKeys);
+    nextConsidered.add(item.key);
+  }
+  if (candidates.length === 0) return { groups, consideredKeys };
+
+  const updatedConsidered = nextConsidered ?? consideredKeys;
+  const translator = options.translator ?? i18n();
+  const tokens = tokenize(query);
+
+  if (tokens.length === 0) {
+    if (!currentRootId) return { groups, consideredKeys: updatedConsidered };
+    const currentRoot = items.find(
+      (item): item is QuickSwitcherThreadItem =>
+        item.kind === "thread" && item.threadId === currentRootId,
+    );
+    if (!currentRoot) return { groups, consideredKeys: updatedConsidered };
+    const matching = candidates
+      .filter((item) => item.rootThreadId === currentRootId)
+      .sort(compareInTreeHarness);
+    if (matching.length === 0) return { groups, consideredKeys: updatedConsidered };
+    const groupId = `thread-tree:${currentRoot.threadId}`;
+    const existingIndex = groups.findIndex((group) => group.id === groupId);
+    if (existingIndex >= 0) {
+      return {
+        groups: groups.map((group, index) =>
+          index === existingIndex ? { ...group, items: [...group.items, ...matching] } : group,
+        ),
+        consideredKeys: updatedConsidered,
+      };
+    }
+    return {
+      groups: [
+        {
+          id: groupId,
+          label: translator.t("switcher.group.inThread", { title: currentRoot.title }),
+          items: matching,
+        },
+        ...groups,
+      ],
+      consideredKeys: updatedConsidered,
+    };
+  }
+
+  const phrase = tokens.length === 1 ? (tokens[0] ?? "") : tokens.join(" ");
+  const tokenPoints = tokens.map(toCodePoints);
+  const scored: { item: QuickSwitcherHarnessSubagentItem; score: number }[] = [];
+  for (const item of candidates) {
+    const score = scoreItem(item, phrase, tokens, tokenPoints);
+    if (score !== null) scored.push({ item, score });
+  }
+  if (scored.length === 0) return { groups, consideredKeys: updatedConsidered };
+  scored.sort((a, b) => a.score - b.score || compareTied(a.item, b.item));
+
+  const existingIndex = groups.findIndex((group) => group.id === "results");
+  if (existingIndex >= 0) {
+    const existingGroup = groups[existingIndex];
+    if (!existingGroup) return { groups, consideredKeys: updatedConsidered };
+    const remaining = MAX_RESULTS - existingGroup.items.length;
+    if (remaining <= 0) return { groups, consideredKeys: updatedConsidered };
+    const additions = scored.slice(0, remaining).map((entry) => entry.item);
+    return {
+      groups: groups.map((group, index) =>
+        index === existingIndex ? { ...group, items: [...group.items, ...additions] } : group,
+      ),
+      consideredKeys: updatedConsidered,
+    };
+  }
+
+  const additions = scored.slice(0, MAX_RESULTS).map((entry) => entry.item);
+  return {
+    groups: [
+      {
+        id: "results",
+        label: translator.t("switcher.group.results"),
+        items: additions,
+      },
+    ],
+    consideredKeys: updatedConsidered,
+  };
 }
 
 export function searchQuickSwitcher(
