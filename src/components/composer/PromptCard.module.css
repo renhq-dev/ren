@@ -41,6 +41,7 @@
   flex-direction: column;
   min-height: 0;
   border-radius: inherit;
+  corner-shape: inherit;
 }
 
 .header {
@@ -137,6 +138,7 @@
   margin: 0;
   padding: var(--pad-compact-y) var(--space-2) var(--pad-compact-y) var(--pad-compact-x);
   border-radius: inherit;
+  corner-shape: inherit;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   letter-spacing: 0;
@@ -261,7 +263,7 @@
 
 @media (max-width: 767px) {
   .action {
-    min-height: 38px;
+    min-height: 44px;
     padding: 5px var(--space-4);
   }
 

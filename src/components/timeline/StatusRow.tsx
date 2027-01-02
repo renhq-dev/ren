@@ -50,7 +50,7 @@ interface StatusRowProps {
   running: boolean;
   shimmer?: boolean;
   frozen?: boolean | undefined;
-  tone?: "warn" | "wait" | undefined;
+  tone?: "warn" | undefined;
   startedAtMs: number | null | undefined;
   resetKey?: string | null | undefined;
   onClick?: ((e?: MouseEvent) => void) | undefined;
@@ -182,7 +182,6 @@ export function StatusRow(props: StatusRowProps) {
             data-tooltip={tooltip()}
             data-tooltip-detail={detail()}
             data-tooltip-no-warm="true"
-            data-disclosure=""
             aria-expanded={
               props.expanded === undefined ? undefined : props.expanded ? "true" : "false"
             }
@@ -345,7 +344,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const isRunning = () => props.running !== false;
   const todos = createMemo(() => (isRunning() && props.todos?.length ? props.todos : null));
   const label = () => (menuOpen() && !isRunning() ? heldLabel() : liveLabel());
-  const tone = () => (props.promptStatus ? "warn" : props.waitingBackground ? "wait" : undefined);
+  const tone = () => (props.promptStatus ? "warn" : undefined);
   const shimmer = () => isRunning() && !props.promptStatus && !props.waitingBackground;
   const onClick = createMemo<((e?: MouseEvent) => void) | undefined>(() =>
     waitingTarget() || menuOpen() ? openWaiting : undefined,

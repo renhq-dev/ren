@@ -32,6 +32,13 @@
     background: var(--danger);
   }
 
+  .hollow {
+    width: 9px;
+    height: 9px;
+    background: transparent;
+    border: 1.5px solid var(--border-control);
+  }
+
   .pulse {
     animation: statusDotPulse 1.4s ease-in-out infinite;
   }
@@ -57,7 +64,8 @@
       border: 1px solid var(--forced-indicator-fg, CanvasText);
     }
 
-    .neutral {
+    .neutral,
+    .hollow {
       background: var(--forced-indicator-bg, Canvas);
       border: 1.5px solid var(--forced-indicator-fg, CanvasText);
     }

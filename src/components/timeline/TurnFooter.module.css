@@ -2,7 +2,6 @@
   --copy-hover-ink: var(--text-primary);
   --icon-hit-top: 0;
   --icon-hit-ty: 0;
-  --icon-hit-w: 30px;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -28,13 +27,21 @@
 }
 
 .footer[data-arrive] {
-  animation: global(ren-fade-in) var(--dur-popover) var(--ease-out);
+  animation: global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
 }
 
 @media (any-hover: hover) {
   .footer .action:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
   }
+}
+
+.footer .action:active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+}
+
+.footer:not(.right):not(:has(button, .actionReserve)) {
+  margin-left: -4px;
 }
 
 .right {
@@ -48,6 +55,7 @@
 }
 
 .meta {
+  border-radius: var(--radius-2xs);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
@@ -61,8 +69,8 @@
 }
 
 .actionReserve {
-  width: 26px;
-  height: 26px;
+  width: var(--turn-footer-h);
+  height: var(--turn-footer-h);
   flex-shrink: 0;
   pointer-events: none;
 }

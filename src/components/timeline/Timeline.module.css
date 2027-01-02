@@ -213,36 +213,15 @@
   transform: translateY(6px) scale(0.96);
   width: 36px;
   height: 36px;
-  padding: 0;
   z-index: var(--z-floating);
   opacity: 0;
   pointer-events: none;
-  transition:
-    opacity var(--dur-press) var(--ease-exit),
-    transform var(--dur-press) var(--ease-out),
-    background var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
-    border-color var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
-    color var(--glass-pill-dur, var(--dur-press)) var(--ease-out);
 }
 
 .jumpBtn[data-state="open"] {
   opacity: 1;
   transform: none;
   pointer-events: auto;
-  transition:
-    opacity var(--dur-popover) var(--ease-out),
-    transform var(--dur-popover) var(--ease-out),
-    background var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
-    border-color var(--glass-pill-dur, var(--dur-press)) var(--ease-out),
-    color var(--glass-pill-dur, var(--dur-press)) var(--ease-out);
-}
-
-@media (max-width: 767px) {
-  .jumpBtn::before {
-    content: "";
-    position: absolute;
-    inset: -5px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -191,7 +191,6 @@ function LiveActivity() {
             label="Watching #482…"
             running
             shimmer={false}
-            tone="wait"
             startedAtMs={startedAt - 134_000}
             haspopup="dialog"
             onClick={() => {}}

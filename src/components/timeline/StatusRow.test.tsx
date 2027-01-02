@@ -362,9 +362,11 @@ it("marks only the active checklist step with LiveDot and preserves state labels
     "In progress",
     "Pending",
   ]);
+  expect(items.map((el) => el.getAttribute("data-selectable"))).toEqual(["true", "true", "true"]);
   expect(items[0]?.querySelector("[data-live-dot]")).toBeNull();
   expect(items[1]?.querySelector("[data-live-dot]")).not.toBeNull();
   expect(items[2]?.querySelector("[data-live-dot]")).toBeNull();
+  expect(items[2]?.querySelector("[data-status-dot]")).not.toBeNull();
 });
 
 it("keeps checklist focus through live snapshots, returns on Escape and dismisses on clear", () => {

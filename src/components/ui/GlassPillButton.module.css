@@ -46,7 +46,6 @@
   }
 
   button.pillButton:active:not(:disabled, [aria-disabled="true"]) {
-    --glass-pill-dur: var(--dur-press-in);
     transform: none;
     transition-duration: var(--dur-press-in);
   }

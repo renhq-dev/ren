@@ -42,6 +42,7 @@ import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath } from "../../lib/links";
 import { imageZoomLabel, videoPlayLabel } from "../../lib/media/mediaViewerGallery";
 import { glassSheen, glassSheenRef } from "../../lib/motion/glassSheen";
+import { SCROLL_FADE_SM, scrollFadeRef } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
 import { createDelayedPending } from "../../lib/pending";
 import { createSenderModel } from "../../lib/threads/senderLookup";
@@ -110,13 +111,13 @@ function QueuedThreadMessage(
       <span class={styles.threadMessageIcon} aria-hidden="true">
         <Show
           when={senderModel()}
-          fallback={<ModelIcon brand="generic" label={name()} size={13} monochrome />}
+          fallback={<ModelIcon brand="generic" label={name()} size={14} monochrome />}
         >
           {(model) => (
             <ModelIcon
               brand={resolveModelBrand(model().model, model().provider)}
               label={resolveModelIconLabel(props.catalog, model().provider, model().model)}
-              size={13}
+              size={14}
             />
           )}
         </Show>
@@ -359,7 +360,11 @@ export function QueueBar(props: QueueBarProps) {
                             )}
                           </Show>
                           <Show when={attachments().length > 0}>
-                            <div class={styles.attachments} data-media-viewer-gallery="true">
+                            <div
+                              ref={scrollFadeRef({ size: SCROLL_FADE_SM })}
+                              class={styles.attachments}
+                              data-media-viewer-gallery="true"
+                            >
                               <Keyed each={attachments()} by={(att) => att.key}>
                                 {(att) => {
                                   const meta = createMemo(() =>
@@ -495,7 +500,7 @@ export function QueueBar(props: QueueBarProps) {
                               aria-label={t("composer.queue.editMessage")}
                               data-tooltip={t("composer.queue.edit")}
                             >
-                              <Pencil size={13} strokeWidth={1.85} />
+                              <Pencil size={14} strokeWidth={1.85} />
                             </Button>
                           </Show>
                           <Show when={isFront()}>

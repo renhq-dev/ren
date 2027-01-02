@@ -316,6 +316,7 @@ export function Timeline(props: TimelineProps) {
 
       <Show when={timeline.jumpMounted()}>
         <Button
+          icon
           variant="secondary"
           ref={ownedRef((el) => {
             refs.jump = el;

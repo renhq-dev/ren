@@ -83,7 +83,7 @@ export function TodoPopover(props: TodoPopoverProps) {
         }}
       >
         {progress()}
-        <DisclosureChevron down open={open()} size={12} />
+        <DisclosureChevron down open={open()} />
       </BaseButton>
       <Popover
         when={open()}
@@ -122,9 +122,9 @@ export function TodoPopover(props: TodoPopoverProps) {
                 by={(item) => item.key}
               >
                 {(item) => (
-                  <li class={styles.item} data-status={item().state}>
+                  <li class={styles.item} data-status={item().state} data-selectable="true">
                     <span class={styles.mark} role="img" aria-label={t(LABEL_KEYS[item().state])}>
-                      <Switch fallback={<span class={styles.pendingMark} aria-hidden="true" />}>
+                      <Switch fallback={<StatusDot hollow />}>
                         <Match when={item().state === "completed"}>
                           <Check size={14} strokeWidth={2} aria-hidden="true" />
                         </Match>

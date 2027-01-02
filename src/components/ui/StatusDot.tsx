@@ -9,13 +9,14 @@ interface StatusDotProps extends Omit<
   "title" | "aria-hidden"
 > {
   tone?: StatusDotTone;
+  hollow?: boolean | undefined;
   pulse?: boolean | "live";
   class?: string | undefined;
   "aria-hidden"?: boolean | "true" | "false";
 }
 
 export function StatusDot(props: StatusDotProps) {
-  const rest = omit(props, "tone", "pulse", "class", "aria-hidden");
+  const rest = omit(props, "tone", "hollow", "pulse", "class", "aria-hidden");
 
   const live = () => props.pulse === "live";
   return (
@@ -24,7 +25,7 @@ export function StatusDot(props: StatusDotProps) {
       data-live-dot={live() ? "" : undefined}
       class={[
         live() ? styles.live : styles.dot,
-        !live() && styles[props.tone ?? "neutral"],
+        !live() && (props.hollow ? styles.hollow : styles[props.tone ?? "neutral"]),
         props.pulse === true && styles.pulse,
         props.class,
       ]}

@@ -114,7 +114,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                   <Button
                     ref={retryRef}
                     size="xs"
-                    variant="ghost"
+                    variant="secondary"
                     class={styles.retryBtn}
                     aria-describedby={errorReason() ? statusId : undefined}
                     onKeyDown={(e) => {
@@ -134,7 +134,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                   aria-label={t("timeline.search.closeSearch")}
                   data-tooltip={t("common.actions.close")}
                 >
-                  <X size={15} strokeWidth={1.85} />
+                  <X size={16} strokeWidth={1.85} />
                 </Button>
               </div>
             </SearchField>
