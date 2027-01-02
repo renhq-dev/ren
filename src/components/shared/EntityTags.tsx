@@ -186,8 +186,23 @@ export interface DiffCountsProps {
   added: number;
   removed: number;
   hideZero?: boolean;
+  aligned?: boolean;
   format?: (count: number) => string;
   class?: string | undefined;
+}
+
+export function diffRemovalColWidth(
+  removals: Iterable<number>,
+  format?: (count: number) => string,
+): string {
+  const fmt = format ?? ((count: number) => i18n().format.number(count));
+  let maxChars = 0;
+  for (const count of removals) {
+    if (count <= 0) continue;
+    const len = `−${fmt(count)}`.length;
+    if (len > maxChars) maxChars = len;
+  }
+  return maxChars > 0 ? `${Math.max(3.2, maxChars + 0.25)}ch` : "3.2ch";
 }
 
 export function DiffCounts(props: DiffCountsProps) {
@@ -210,7 +225,10 @@ export function DiffCounts(props: DiffCountsProps) {
 
   return (
     <Show when={showAdded() || showRemoved()}>
-      <span class={`${diffCountsStyles.counts} ${props.class ?? ""}`}>
+      <span
+        class={`${diffCountsStyles.counts} ${props.class ?? ""}`}
+        data-aligned={props.aligned ? "true" : undefined}
+      >
         <Show when={showAdded()}>
           <span class={diffCountsStyles.added} aria-hidden="true">
             +{format(props.added)}

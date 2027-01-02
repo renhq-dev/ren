@@ -57,7 +57,7 @@
 }
 
 .groupLabel {
-  padding-top: var(--gap-section);
+  padding-top: var(--space-5);
 }
 
 .group:first-child .groupLabel {
@@ -160,6 +160,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: isolate;
 }
 
 .detail {

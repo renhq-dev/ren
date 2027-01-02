@@ -315,7 +315,13 @@ export function ProfileList(props: ProfileListProps) {
                       />
                       <span class={list.body}>
                         <span class={styles.titleLine}>
-                          <span class={`${list.title} ${styles.name}`}>{p().name}</span>
+                          <span
+                            class={`${list.title} ${styles.name}`}
+                            data-tooltip={p().name}
+                            data-tooltip-overflow="true"
+                          >
+                            <bdi>{p().name}</bdi>
+                          </span>
                           <AccountTag label={identity().accountTag} />
                           <Show when={p().instructions}>
                             <Pill size="xs" tone="neutral">
@@ -404,7 +410,9 @@ export function ProfileList(props: ProfileListProps) {
                   />
                   <span class={list.body}>
                     <span class={styles.titleLine}>
-                      <span class={`${list.title} ${styles.name}`}>{ghost().profile.name}</span>
+                      <span class={`${list.title} ${styles.name}`}>
+                        <bdi>{ghost().profile.name}</bdi>
+                      </span>
                       <AccountTag label={ghost().identity.accountTag} />
                       <Show when={ghost().profile.instructions}>
                         <Pill size="xs" tone="neutral">

@@ -8,18 +8,17 @@
 .skill {
   flex: 1;
   min-width: 0;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(148px, 44%) minmax(0, 1fr);
   align-items: baseline;
   gap: var(--space-3);
 }
 
 .signature {
-  flex: 0 1 auto;
   min-width: 0;
-  max-width: 56%;
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--gap-inline);
   font-family: var(--font-mono);
   letter-spacing: 0;
 }
@@ -41,27 +40,22 @@
 }
 
 .hint {
-  max-width: 200px;
+  max-width: 160px;
+  padding: 0 5px;
+  border-radius: var(--radius-2xs);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--text-code-inline);
 }
 
-.description {
-  flex: 1;
-}
-
-.hint,
 .description {
   color: var(--row-muted, var(--text-muted));
 }
 
 @container composer-toolbar (max-width: 470px) {
   .skill {
-    display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-list);
-  }
-
-  .signature {
-    max-width: none;
   }
 
   .hint {

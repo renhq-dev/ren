@@ -432,7 +432,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
         <span class={styles.historyIcon}>{option().icon()}</span>
         <span class={styles.historyText}>
           <span class={styles.historyTitleLine}>
-            <span class={styles.historyTitle}>{option().title}</span>
+            <span class={styles.historyTitle}>
+              <bdi>{option().title}</bdi>
+            </span>
             <Show when={option().harnessId}>
               {(harnessId) => <AccountTag harnessId={harnessId()} />}
             </Show>

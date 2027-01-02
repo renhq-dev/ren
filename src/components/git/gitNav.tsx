@@ -426,7 +426,7 @@ export function FileRow(
       secondary={parts().dir ? <MiddleTruncate text={parts().dir.replace(/\/$/, "")} /> : undefined}
       end={
         props.additions > 0 || props.deletions > 0 ? (
-          <DiffCounts added={props.additions} removed={props.deletions} hideZero />
+          <DiffCounts added={props.additions} removed={props.deletions} hideZero aligned />
         ) : (
           <Show when={props.tag}>{(tag) => <span class={styles.tag}>{tag()}</span>}</Show>
         )

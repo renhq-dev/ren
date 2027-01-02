@@ -8,6 +8,21 @@
     white-space: nowrap;
   }
 
+  .counts[data-aligned="true"] {
+    display: inline-grid;
+    grid-template-columns: minmax(0, auto) minmax(var(--diff-del-col, 3.2ch), auto);
+    justify-items: end;
+    align-items: center;
+  }
+
+  .counts[data-aligned="true"] > .added {
+    grid-column: 1;
+  }
+
+  .counts[data-aligned="true"] > .removed {
+    grid-column: 2;
+  }
+
   .added {
     color: var(--diff-add);
   }

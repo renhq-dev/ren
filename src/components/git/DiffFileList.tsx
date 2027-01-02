@@ -11,6 +11,7 @@ import { rovingTabIndexRef, LISTBOX_OPTIONS } from "../../lib/interaction/roving
 import { createKeyMatcher, Keyed } from "../../lib/keyed";
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
+import { diffRemovalColWidth } from "../shared/EntityTags";
 import { SectionHeader } from "../ui/SectionHeader";
 import {
   FileTree,
@@ -75,6 +76,9 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
       ? data.groups
       : [{ id: resolveTreeScope(data, diffOrderMode()), files: data.files }];
   });
+  const delCol = createMemo(() =>
+    diffRemovalColWidth(ordered().files.map((entry) => entry.deletions)),
+  );
   const isSelected = createKeyMatcher(() => (isMobile() ? null : props.selectedPath));
   const isTabbable = createKeyMatcher(() => props.tabbablePath);
   const renderFile = (entry: Accessor<T>) => {
@@ -114,6 +118,7 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
           <div
             ref={rovingTabIndexRef({ items: LISTBOX_OPTIONS })}
             class={styles.listItems}
+            style={{ "--diff-del-col": delCol() }}
             role="listbox"
             tabindex={props.listTabIndex}
             aria-label={props.ariaLabel}

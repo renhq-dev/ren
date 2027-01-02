@@ -19,7 +19,7 @@ import { selectionSnapRef } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { formatFileCount, formatGitCount, type DiffStats } from "../../lib/git/locationDiff";
 import { createKeyMatcher, Keyed } from "../../lib/keyed";
-import { DiffCounts, FileName } from "../shared/EntityTags";
+import { DiffCounts, diffRemovalColWidth, FileName } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
@@ -206,7 +206,7 @@ function TreeFileRow<T extends FileTreeFileMeta>(
             <Show when={tag()}>{(label) => <span class={styles.tag}>{label()}</span>}</Show>
           }
         >
-          <DiffCounts added={file().additions} removed={file().deletions} hideZero />
+          <DiffCounts added={file().additions} removed={file().deletions} hideZero aligned />
         </Show>
       </span>
       <Show when={props.tree.isMobile}>
@@ -269,6 +269,11 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
       ...section,
       nodes: section.nodes ?? buildFileTree(section.files, section.id),
     })),
+  );
+  const delCol = createMemo(() =>
+    diffRemovalColWidth(
+      builtSections().flatMap((section) => section.files.map((f) => f.deletions)),
+    ),
   );
   const trees = createMemo(() => builtSections().map((section) => section.nodes));
   const navItems = createMemo(() => flattenVisibleNavItems(trees(), props.collapsed));
@@ -358,6 +363,7 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
         treeEl = el;
       }}
       class={`${styles.tree} ${props.class ?? ""}`}
+      style={{ "--diff-del-col": delCol() }}
       role="tree"
       tabindex={-1}
       aria-label={props.ariaLabel}

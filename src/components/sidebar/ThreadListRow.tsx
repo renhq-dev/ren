@@ -107,18 +107,18 @@ export function ThreadListRow(props: ThreadListRowProps) {
         />
         <span class={styles.titleWrap}>
           <span class={styles.nameSlot}>
-            <span
+            <bdi
               class={`${styles.name} ${titleReveal.revealing() ? styles.nameIn : ""}`}
               data-tooltip={name()}
               data-tooltip-overflow="true"
             >
               {name()}
-            </span>
+            </bdi>
             <Show when={titleReveal.outgoing()}>
               {(prev) => (
-                <span class={styles.nameOut} aria-hidden="true">
+                <bdi class={styles.nameOut} aria-hidden="true">
                   {prev()}
-                </span>
+                </bdi>
               )}
             </Show>
           </span>

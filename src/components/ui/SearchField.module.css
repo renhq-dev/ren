@@ -44,7 +44,8 @@
     content: "";
     position: absolute;
     inset: var(--space-1);
-    border-radius: var(--radius-focus-pane);
+    border-radius: var(--radius-focus-pane) var(--radius-focus-pane) var(--radius-sm)
+      var(--radius-sm);
     corner-shape: var(--corner-shape, round);
     box-shadow: inset 0 0 0 2px var(--ring);
     outline: var(--focus-region-outline);

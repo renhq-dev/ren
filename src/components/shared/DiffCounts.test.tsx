@@ -1,6 +1,6 @@
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { DiffCounts } from "./EntityTags";
+import { DiffCounts, diffRemovalColWidth } from "./EntityTags";
 
 let dispose: (() => void) | null = null;
 afterEach(() => {
@@ -18,10 +18,13 @@ describe("DiffCounts", () => {
     document.body.replaceChildren();
 
     dispose = render(
-      () => <DiffCounts added={2800} removed={0} hideZero format={(n) => `${n}L`} />,
+      () => <DiffCounts added={2800} removed={0} hideZero aligned format={(n) => `${n}L`} />,
       document.body,
     );
     expect(document.body.textContent).toContain("+2800L");
     expect(document.body.textContent).not.toContain("−");
+    expect(document.body.querySelector('[data-aligned="true"]')).toBeTruthy();
+    expect(diffRemovalColWidth([0, 7, 128, 2800], (n) => n.toLocaleString("en-US"))).toBe("6.25ch");
+    expect(diffRemovalColWidth([0, 0])).toBe("3.2ch");
   });
 });

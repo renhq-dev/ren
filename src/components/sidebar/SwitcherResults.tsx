@@ -236,7 +236,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
             }}
           </Match>
         </Switch>
-        <span class={styles.title}>{item().title}</span>
+        <bdi class={styles.title}>{item().title}</bdi>
         <Show when={thread()}>
           {(row) => (
             <span class={styles.srOnly}>

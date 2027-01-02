@@ -151,7 +151,7 @@ export function ThreadRow(props: ThreadRowProps) {
           model={props.node.thread.model}
           harness={props.node.thread.provider}
         />
-        <span class={`${rows.rowLabel} ${styles.navLabel}`}>{label()}</span>
+        <bdi class={`${rows.rowLabel} ${styles.navLabel}`}>{label()}</bdi>
         <Show when={quiet()}>
           <span
             class={styles.navQuiet}
@@ -264,7 +264,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
     >
       <span class={rows.rowLeft}>
         <SubagentStatusIcon status={status()} settled={settled() || offline()} />
-        <span class={`${rows.rowLabel} ${styles.navLabel}`}>{props.subagent.title}</span>
+        <bdi class={`${rows.rowLabel} ${styles.navLabel}`}>{props.subagent.title}</bdi>
       </span>
       <span class={rows.rowMeta} data-subagent-meta="">
         <Show when={metaLabel()}>

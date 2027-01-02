@@ -101,13 +101,9 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
             </Show>
           </span>
           <span class={styles.folderLabel}>
-            <span
-              class={styles.folderName}
-              data-tooltip={folderName()}
-              data-tooltip-overflow="true"
-            >
+            <bdi class={styles.folderName} data-tooltip={folderName()} data-tooltip-overflow="true">
               {folderName()}
-            </span>
+            </bdi>
             <DisclosureChevron open={!collapsed()} rest="hidden" class={styles.folderChevron} />
           </span>
         </BaseButton>

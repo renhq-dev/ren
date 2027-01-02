@@ -114,7 +114,9 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                           harness={content().node.thread.provider}
                         />
                         <span class={styles.titleWrap}>
-                          <span class={styles.dragGhostName}>{content().name}</span>
+                          <span class={styles.dragGhostName}>
+                            <bdi>{content().name}</bdi>
+                          </span>
                         </span>
                       </span>
                     </span>
@@ -136,7 +138,9 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                       </Show>
                     </span>
                     <span class={styles.folderLabel}>
-                      <span class={styles.folderName}>{content().name}</span>
+                      <span class={styles.folderName}>
+                        <bdi>{content().name}</bdi>
+                      </span>
                     </span>
                   </>
                 )}

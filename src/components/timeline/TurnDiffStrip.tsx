@@ -13,7 +13,7 @@ import {
   resolvePosixPath,
 } from "../../lib/links";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
-import { DiffCounts } from "../shared/EntityTags";
+import { DiffCounts, diffRemovalColWidth } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Disclosure } from "../ui/Disclosure";
@@ -41,6 +41,9 @@ export function TurnDiffStrip(props: {
     () => props.connected,
   );
   const label = createMemo(() => t("git.commits.filesChanged", { count: props.diff.files.length }));
+  const delCol = createMemo(() =>
+    diffRemovalColWidth(props.diff.files.map((file) => file.removed)),
+  );
   const toggle = () => {
     const apply = () => setOpen((value) => !value);
     const keep = hold();
@@ -86,7 +89,7 @@ export function TurnDiffStrip(props: {
         </Show>
       </div>
       <Disclosure id={id} open={open()}>
-        <div class={styles.files}>
+        <div class={styles.files} style={{ "--diff-del-col": delCol() }}>
           <Keyed each={props.diff.files} by={(file) => file.path}>
             {(file) => {
               const path = createMemo(() => file().path);
@@ -125,6 +128,7 @@ export function TurnDiffStrip(props: {
                     added={file().added}
                     removed={file().removed}
                     hideZero
+                    aligned
                   />
                 </BaseButton>
               );

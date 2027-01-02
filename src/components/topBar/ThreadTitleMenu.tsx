@@ -96,14 +96,14 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
 
   const renderTitleSlot = () => (
     <span class={styles.titleSlot}>
-      <span class={`${styles.title} ${titleReveal.revealing() ? styles.titleIn : ""}`}>
+      <bdi class={`${styles.title} ${titleReveal.revealing() ? styles.titleIn : ""}`}>
         {title()}
-      </span>
+      </bdi>
       <Show when={titleReveal.outgoing()}>
         {(prev) => (
-          <span class={styles.titleOut} aria-hidden="true">
+          <bdi class={styles.titleOut} aria-hidden="true">
             {prev()}
-          </span>
+          </bdi>
         )}
       </Show>
     </span>
