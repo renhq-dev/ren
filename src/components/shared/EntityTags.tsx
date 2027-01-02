@@ -44,7 +44,7 @@ interface HostTagProps {
   hostId?: HostId | null | undefined;
   label?: string | null | undefined;
   status?: HostStatusPresentation | undefined;
-  tooltip?: string;
+  tooltip?: string | false | undefined;
   size?: HostTagSize | undefined;
   compact?: boolean;
   muted?: boolean;
@@ -77,7 +77,9 @@ export function HostTag(props: HostTagProps) {
     const parts = [degraded()?.label, rawTarget()].filter(Boolean);
     return parts.length > 0 ? parts.join("\n") : undefined;
   });
-  const hasDetails = createMemo(() => Boolean(props.tooltip || tooltipDetail()));
+  const hasDetails = createMemo(
+    () => props.tooltip !== false && Boolean(props.tooltip || tooltipDetail()),
+  );
   const size = createMemo<HostTagSize>(() => props.size ?? (props.compact ? "compact" : "default"));
 
   return (
@@ -93,9 +95,9 @@ export function HostTag(props: HostTagProps) {
           data-compact={size() === "compact" ? "" : undefined}
           data-tone={tone()}
           data-muted={props.muted ? "" : undefined}
-          data-tooltip={props.tooltip || text()}
-          data-tooltip-detail={tooltipDetail()}
-          data-tooltip-overflow={hasDetails() ? undefined : "true"}
+          data-tooltip={props.tooltip === false ? undefined : props.tooltip || text()}
+          data-tooltip-detail={props.tooltip === false ? undefined : tooltipDetail()}
+          data-tooltip-overflow={props.tooltip === false || hasDetails() ? undefined : "true"}
         >
           <span class={hostTagStyles.leading} aria-hidden="true">
             <Switch fallback={<Server size={10} strokeWidth={2} aria-hidden="true" />}>

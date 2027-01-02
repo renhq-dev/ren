@@ -7,6 +7,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { asHostId } from "../../lib/daemon/hostRef";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
+import { createOverlayRegistry } from "../../lib/interaction/overlay";
 import {
   addDescribedBy,
   findFocusTooltipTarget,
@@ -255,4 +256,69 @@ it("updates mixed subtitle tooltips without replacing the account tag or losing 
   flush();
   expect(tag.previousElementSibling).toBeNull();
   expect(document.activeElement).toBe(copy);
+});
+
+it("registers keyboard focus when a badge gains detail behind an open modal and omits focus when tooltip is false", () => {
+  const root = document.createElement("div");
+  const modalHost = document.createElement("div");
+  const modalPanel = document.createElement("div");
+  modalHost.append(modalPanel);
+  document.body.append(root, modalHost);
+  onTestFinished(() => {
+    root.remove();
+    modalHost.remove();
+  });
+
+  const registry = createOverlayRegistry(
+    () => document,
+    () => root,
+  );
+  const [status, setStatus] = createSignal<ReturnType<typeof describeHostStatus>>(
+    describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0),
+  );
+  onTestFinished(
+    render(
+      () => (
+        <>
+          <HostTag label="buildbox" status={status()} />
+          <HostTag
+            label="buildbox"
+            status={describeHostStatus(
+              { enabled: true, status: "offline", nextRetryAt: new Date(15000).toISOString() },
+              0,
+            )}
+            tooltip={false}
+          />
+        </>
+      ),
+      root,
+    ),
+  );
+
+  const [tag, nonInteractiveTag] = root.querySelectorAll<HTMLElement>("[data-host-tag]");
+  expect(tag!.tabIndex).toBe(-1);
+  expect(nonInteractiveTag!.hasAttribute("tabindex")).toBe(false);
+  expect(nonInteractiveTag!.hasAttribute("data-tooltip")).toBe(false);
+
+  const closeModal = registry.add({
+    modal: true,
+    host: () => modalHost,
+    panel: () => modalPanel,
+    onClose: () => {},
+  });
+  expect(root.getAttribute("aria-hidden")).toBe("true");
+
+  setStatus(
+    describeHostStatus(
+      { enabled: true, status: "offline", nextRetryAt: new Date(15000).toISOString() },
+      0,
+    ),
+  );
+  flush();
+
+  closeModal();
+  expect(root.hasAttribute("aria-hidden")).toBe(false);
+  expect(tag!.tabIndex).toBe(0);
+  expect(findFocusTooltipTarget(tag!)).toBe(tag);
+  expect(nonInteractiveTag!.hasAttribute("tabindex")).toBe(false);
 });

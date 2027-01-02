@@ -179,7 +179,6 @@ export function tooltipFocusRef(enabled: () => boolean) {
   createEffect(enabled, (active) => {
     if (!active) return undefined;
     const el = target;
-    if (el.closest("[inert], [aria-hidden='true']")) return undefined;
     if (el.closest(TOOLTIP_CONTROL)) {
       el.dataset.tooltipFocus = "parent";
       return () => el.removeAttribute("data-tooltip-focus");

@@ -314,6 +314,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
                     class={styles.hostTag}
                     hostId={previewHostId()}
                     label={hostLabel()}
+                    tooltip={false}
                   />
                 )}
               </Show>
