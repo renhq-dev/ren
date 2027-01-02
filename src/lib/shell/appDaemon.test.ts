@@ -241,11 +241,12 @@ vi.mock("@ren/client/api", () => ({
       diagnostic: (...args: unknown[]) => mockState.diagnostic(...args),
     },
     observeEvents: (events: string[]) => {
-      const key = events[0] ?? "";
       const sub = createFakeSub<Record<string, unknown>>({});
-      const list = mockState.eventSubs.get(key) ?? [];
-      list.push(sub);
-      mockState.eventSubs.set(key, list);
+      for (const key of events) {
+        const list = mockState.eventSubs.get(key) ?? [];
+        list.push(sub);
+        mockState.eventSubs.set(key, list);
+      }
       return sub;
     },
     projects: {
@@ -427,7 +428,7 @@ describe("createDaemonStore", () => {
     dismissActionFailure();
     store.dispose();
     flush();
-    expect(must(sub).release).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(must(sub).release).toHaveBeenCalledOnce());
   });
 
   it("announces a thread list only when a snapshot arrives, never for updates or local patches", async () => {
@@ -668,7 +669,7 @@ describe("createDaemonStore", () => {
     flush();
     reconnect();
     flush();
-    expect(subs()).toHaveLength(2);
+    await vi.waitFor(() => expect(subs()).toHaveLength(2));
 
     let finishAdd!: (r: unknown) => void;
     mockState.threadRpcs.addProject.mockReturnValueOnce(new Promise((res) => (finishAdd = res)));
@@ -693,6 +694,9 @@ describe("createDaemonStore", () => {
     const subHandle = client.subscribeHarnessSubagents(
       (e) => seenSubs.push(e),
       (r) => seenTimelines.push(r),
+    );
+    await vi.waitFor(() =>
+      expect(mockState.eventSubs.get("agent.provider_subagents.update")).toHaveLength(1),
     );
     const providerSub = mockState.eventSubs.get("agent.provider_subagents.update")![0];
     must(providerSub).emitUpdate({
@@ -750,7 +754,7 @@ describe("createDaemonStore", () => {
     ]);
     subHandle.release();
     flush();
-    expect(must(providerSub).release).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(must(providerSub).release).toHaveBeenCalledOnce());
 
     const onPartial = vi.fn();
     const onError = vi.fn();

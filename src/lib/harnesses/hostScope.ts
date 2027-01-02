@@ -92,6 +92,7 @@ export interface HostScope<T extends ScopeClient = RenDaemonClient> {
   epoch: Accessor<number>;
   context: Accessor<HostSettingsContext>;
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
+  catalogLoaded: Accessor<boolean>;
   remoteCatalog: Accessor<readonly HarnessCatalogEntry[]>;
   remoteCatalogLoaded: Accessor<boolean>;
   alternateAccounts: Accessor<AlternateAccount[]>;
@@ -202,6 +203,8 @@ export function createHostSelector(daemon: HostScopeDaemon, get: HostRegistry["g
     const catalog = createMemo(() =>
       host().id ? remoteCatalog() : (catalogSync()?.catalog() ?? []),
     );
+    const catalogLoaded = () =>
+      host().id ? remoteCatalogLoaded() : (catalogSync()?.loaded() ?? false);
     const hostLabel = () => host().hostLabel();
     const presentation = () => host().offlinePresentation();
     const offlinePeer = () => host().offlinePeer();
@@ -242,6 +245,7 @@ export function createHostSelector(daemon: HostScopeDaemon, get: HostRegistry["g
       epoch,
       context,
       catalog,
+      catalogLoaded,
       remoteCatalog,
       remoteCatalogLoaded,
       alternateAccounts,

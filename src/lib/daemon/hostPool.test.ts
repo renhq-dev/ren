@@ -137,10 +137,12 @@ function makeFakePeer(hostname?: string) {
         subscribe: vi.fn(() => () => {}),
         waitForReady: vi.fn(),
       },
-      observeEvents: ([event]: string[]) => {
+      observeEvents: (requested: string[]) => {
         const sub = makeFakeSub<unknown>();
-        events.push({ event: must(event), ...sub });
-        if (event === "project.update") projectSubs.push(sub);
+        for (const event of requested) {
+          events.push({ event, ...sub });
+          if (event === "project.update") projectSubs.push(sub);
+        }
         return sub.sub;
       },
     } as unknown as RenApi,
@@ -675,8 +677,10 @@ describe("createHostPool", () => {
       peer.setStatus("disconnected");
       peer.setStatus("connected");
     };
+    await waitForUpdates();
     reconnect(gpu);
     flush();
+    await waitForUpdates();
     expect(counts()).toEqual([1, 1, 1, 1, 1]);
 
     must(opened(gpu, "agent.provider_subagents.update")[0]).emitError(new Error("timed out"));
@@ -685,14 +689,16 @@ describe("createHostPool", () => {
     expect(lifecycle.onFailed.mock.calls).toEqual([["srv_gpu"]]);
     reconnect(linux);
     flush();
+    await waitForUpdates();
     expect(counts()).toEqual([1, 1, 1, 1, 1]);
     reconnect(gpu);
     flush();
+    await waitForUpdates();
     expect(counts()).toEqual([2, 2, 2, 1, 1]);
     expect(must(work[0]).release).toHaveBeenCalledOnce();
-    must(opened(gpu, "agent.provider_subagents.update")[1]).emitSnapshot({});
-    flush();
-    must(opened(gpu, "status.usage_report_changed")[1]).emitSnapshot({});
+    const restoredGpuSub = must(opened(gpu, "agent.provider_subagents.update")[1]);
+    expect(restoredGpuSub.sub).toBe(must(opened(gpu, "status.usage_report_changed")[1]).sub);
+    restoredGpuSub.emitSnapshot({});
     flush();
     must(opened(gpu, "status.usage_report_changed")[1]).emitUpdate({
       type: "status",

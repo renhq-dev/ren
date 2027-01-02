@@ -382,6 +382,7 @@ export function AppMainStage() {
                   draftStore={workspace.newThread.drafts}
                   newThread={presentedDraft()}
                   harnessCatalog={workspace.composerScope().catalog()}
+                  harnessCatalogLoaded={workspace.composerScope().catalogLoaded()}
                   alternateAccounts={workspace.composerScope().alternateAccounts()}
                   profiles={workspace.composerScope().profiles()}
                   harnessPrefs={core.sidebar.state().providerPrefs}

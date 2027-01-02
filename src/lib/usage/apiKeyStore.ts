@@ -123,8 +123,12 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const [hostEpoch, setHostEpoch] = createSignal(0);
   let generation = 0;
   const currentEpoch = () => generation;
-  const bumpEpoch = () => setHostEpoch(++generation);
+  const bumpEpoch = () => {
+    inFlightLoad = null;
+    setHostEpoch(++generation);
+  };
   let loadSeq = 0;
+  let inFlightLoad: { epoch: number; seq: number; promise: Promise<HarnessKeyView> } | null = null;
 
   const isLive = (thread: T) =>
     isThread(thread) && !thread.archivedAt && thread.status !== "closed";
@@ -196,22 +200,32 @@ function createApiKeyStore<T extends ApiKeyThread>(
     });
   };
 
-  const load = async (): Promise<HarnessKeyView | null> => {
+  const load = (): Promise<HarnessKeyView | null> => {
     const epoch = currentEpoch();
-    const seq = ++loadSeq;
-    try {
-      const next = await callCredentialRpc({ method: "view" }, parseKeyView);
-      if (epoch === currentEpoch() && seq === loadSeq) commit(next);
-      return next;
-    } catch (err) {
-      if (epoch === currentEpoch() && seq === loadSeq)
-        setLoadError(errorText(err, { fallback: t("usage.apiKey.unreachable") }));
-      throw err;
+    if (inFlightLoad?.epoch === epoch && inFlightLoad.seq === loadSeq) {
+      return inFlightLoad.promise;
     }
+    const seq = ++loadSeq;
+    const promise = (async () => {
+      try {
+        const next = await callCredentialRpc({ method: "view" }, parseKeyView);
+        if (epoch === currentEpoch() && seq === loadSeq) commit(next);
+        return next;
+      } catch (err) {
+        if (epoch === currentEpoch() && seq === loadSeq)
+          setLoadError(errorText(err, { fallback: t("usage.apiKey.unreachable") }));
+        throw err;
+      } finally {
+        if (inFlightLoad?.epoch === epoch && inFlightLoad.seq === seq) inFlightLoad = null;
+      }
+    })();
+    inFlightLoad = { epoch, seq, promise };
+    return promise;
   };
 
   const apply = (next: HarnessKeyView, epoch: number) => {
     if (epoch !== currentEpoch()) return;
+    inFlightLoad = null;
     loadSeq += 1;
     commit(next);
   };
@@ -436,6 +450,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
         setSwitchFailure(null);
         setContinuations(new Map());
       } else if (!connected) {
+        inFlightLoad = null;
         loadSeq += 1;
       }
       if (client && connected) void untrack(load).catch(() => {});

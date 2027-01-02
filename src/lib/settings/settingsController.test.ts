@@ -82,7 +82,7 @@ describe("createPrimaryCatalog", () => {
     catalogs.pending.length = 0;
   });
 
-  it("refreshes on client attach, updates, ready, and restore without tearing down across connState drops", async () => {
+  it("refreshes on client attach, updates, and restore without tearing down across connState drops or calling waitForReady", async () => {
     const first = fakeClient();
     const second = fakeClient();
     const { sync, setClient, setConn, dispose } = createRoot((dispose) => {
@@ -109,9 +109,8 @@ describe("createPrimaryCatalog", () => {
     expect(sync.catalog()).toEqual([entry("claude")]);
 
     for (const fn of first.listeners) fn();
-    first.ready();
     await flush();
-    expect(catalogs.pending).toHaveLength(3);
+    expect(catalogs.pending).toHaveLength(2);
 
     setConn("reconnecting");
     expect(first.listeners.size).toBe(1);
@@ -128,7 +127,7 @@ describe("createPrimaryCatalog", () => {
     await flush();
     expect(sync.catalog()).toEqual([entry("codex")]);
     sync.refresh();
-    expect(catalogs.pending).toHaveLength(4);
+    expect(catalogs.pending).toHaveLength(3);
 
     setClient(second.client);
     sync.refresh();
@@ -222,18 +221,15 @@ describe("createPrimaryCatalog", () => {
     expect(sync.loaded()).toBe(false);
 
     setClient(secondClient);
-    must(readies[0])();
-    await flush();
     catalogs.pending.at(-1)!([entry("claude")], false);
     await flush();
     expect(sync.loaded()).toBe(false);
     dispose();
   });
 
-  it("does not stack duplicate waitForReady calls when onRestored fires before discovery settles", async () => {
+  it("never opens a duplicate waitForReady subscription and refreshes on explicit reconnect restore", async () => {
     const restored = new Set<() => void>();
-    const waitResolvers: Array<() => void> = [];
-    const waitForReady = vi.fn(() => new Promise<void>((resolve) => waitResolvers.push(resolve)));
+    const waitForReady = vi.fn();
     const client = {
       harnesses: {
         subscribe: (_fn: () => void, options?: { onRestored?: () => void }) => {
@@ -252,15 +248,11 @@ describe("createPrimaryCatalog", () => {
     });
     flushSolid();
 
-    expect(waitForReady).toHaveBeenCalledTimes(1);
+    expect(waitForReady).not.toHaveBeenCalled();
+    expect(catalogs.pending).toHaveLength(1);
     for (const fn of restored) fn();
-    for (const fn of restored) fn();
-    expect(waitForReady).toHaveBeenCalledTimes(1);
-
-    must(waitResolvers[0])();
-    await flush();
-    for (const fn of restored) fn();
-    expect(waitForReady).toHaveBeenCalledTimes(2);
+    expect(catalogs.pending).toHaveLength(2);
+    expect(waitForReady).not.toHaveBeenCalled();
     dispose();
   });
 });

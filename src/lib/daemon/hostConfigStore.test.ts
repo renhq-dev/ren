@@ -283,6 +283,7 @@ describe("hostConfigStore", () => {
     const seen: Array<string | null> = [];
     const unsubChanges = store.subscribe((cfg) => seen.push(cfg?.appendSystemPrompt ?? null));
     const stopObserving = store.observe(daemon as never, api as never);
+    await vi.waitFor(() => expect(subs).toHaveLength(1));
 
     const staleRead = store.capture();
     const pushed = makeConfig({ appendSystemPrompt: "Pushed live." });
@@ -301,7 +302,7 @@ describe("hostConfigStore", () => {
 
     subs[0]!.error?.(new Error("dropped"));
     for (const listener of statusListeners) listener({ status: "connected" });
-    expect(api.observeEvents).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(api.observeEvents).toHaveBeenCalledTimes(2));
 
     const afterReconnect = makeConfig({ appendSystemPrompt: "After reconnect." });
     subs[1]!.update?.({
@@ -314,7 +315,7 @@ describe("hostConfigStore", () => {
 
     stopObserving();
     unsubChanges();
-    expect(subs[1]!.release).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(subs[1]!.release).toHaveBeenCalledTimes(1));
   });
 
   it("reports cancelPending accurately, preserves confirmed config on failed patches, and recovers on reconnect", async () => {

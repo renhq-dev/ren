@@ -37,6 +37,7 @@ import {
   subscribeRenewedEvent,
   subscribeUsageReportChangesForDaemon,
   toHarnessSubagentInfo,
+  waitForEventFlush,
   type DictationEventHandlers,
   type HarnessSubagentInfo,
   type HarnessSubagentStatus,
@@ -307,6 +308,11 @@ export function createRenDaemonClient({
     threads: { ref: (...args) => narrowThreadHandle(api.agents.ref(...args)) },
     harnesses: {
       ...api.providers,
+      snapshot: async (options) => {
+        const pending = waitForEventFlush(api);
+        if (pending) await pending;
+        return api.providers.snapshot(options);
+      },
       subscribe: (handler, options) =>
         subscribeRenewedEvent(
           daemon,
@@ -315,7 +321,7 @@ export function createRenDaemonClient({
           (message) => {
             if (message.type === "providers_snapshot_update") handler(message.payload);
           },
-          { onRestored: options?.onRestored, restoreOnInitialConnect: true },
+          { onRestored: options?.onRestored },
         ).release,
     },
     respondToPermission: async (threadId, requestId, response) => {

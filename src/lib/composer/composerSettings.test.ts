@@ -416,4 +416,66 @@ describe("createComposerSettings contract", () => {
     expect(settings.harnessOptions().map((option) => option.key)).toEqual(["fast_mode"]);
     expect(listControls.mock.calls.length).toBe(callsAfterEnter);
   });
+
+  it("defers missing-harness fallback fetches until catalogLoaded settles, then fetches truly unknown harnesses", async () => {
+    const listModels = vi.fn(async () => ({ models: [{ id: "m-custom", label: "Custom" }] }));
+    const listModes = vi.fn(async () => ({ modes: [{ id: "ask", label: "Ask" }] }));
+    const client = {
+      setThreadModel: vi.fn(async () => {}),
+      setThreadReasoning: vi.fn(async () => {}),
+      setThreadPermissions: vi.fn(async () => {}),
+      setThreadOptions: vi.fn(async () => {}),
+      applyThreadConfig: vi.fn(async () => {}),
+      harnesses: {
+        listControls: vi.fn(() => new Promise(() => {})),
+        listModels,
+        listModes,
+      },
+    };
+    const { settings, setCatalog, setCatalogLoaded, setAgent } = createRoot((d) => {
+      dispose = d;
+      const [agent, setAgent] = createSignal<Thread | null>(thread({ provider: "claude" }));
+      const [catalog, setCatalog] = createSignal<HarnessCatalogEntry[]>([]);
+      const [catalogLoaded, setCatalogLoaded] = createSignal(false);
+      const settings = createComposerSettings({
+        thread: agent,
+        threadId: () => agent()?.id ?? null,
+        draft: () => null,
+        creating: () => false,
+        catalog,
+        catalogLoaded,
+        profiles: () => [],
+        harnessPrefs: () => ({}),
+        client: () => client as never,
+        clientEpoch: () => 1,
+        hostId: () => null,
+        connState: () => "connected",
+        running: () => false,
+        sendState: () => "idle",
+        queuedSwitch: () => null,
+        setError: () => {},
+        setComposerError: () => {},
+      });
+      return { settings, setCatalog, setCatalogLoaded, setAgent };
+    });
+    flush();
+
+    expect(listModels).not.toHaveBeenCalled();
+    expect(listModes).not.toHaveBeenCalled();
+
+    setCatalog([claude, codex]);
+    setCatalogLoaded(true);
+    flush();
+    expect(listModels).not.toHaveBeenCalled();
+    expect(listModes).not.toHaveBeenCalled();
+    expect(settings.effectiveEntry()?.harnessId).toBe("claude");
+
+    setAgent(thread({ id: "u1", provider: "uninstalled-harness" }));
+    flush();
+    await vi.waitFor(() =>
+      expect(settings.effectiveEntry()?.harnessId).toBe("uninstalled-harness"),
+    );
+    expect(listModels).toHaveBeenCalledExactlyOnceWith("uninstalled-harness");
+    expect(listModes).toHaveBeenCalledExactlyOnceWith("uninstalled-harness");
+  });
 });

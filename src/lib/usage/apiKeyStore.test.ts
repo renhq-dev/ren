@@ -768,4 +768,36 @@ describe("apiKeyStore", () => {
     expect(refreshed).toEqual(["t-race:key", "t-race:subscription"]);
     expect([race.store.busy(), race.store.switching()]).toEqual([false, false]);
   });
+
+  it("coalesces concurrent view loads within the same connection epoch into one RPC", async () => {
+    const viewGate = Promise.withResolvers<HarnessKeyView>();
+    const invokePluginRpc = vi.fn(() => viewGate.promise);
+    const client = { admin: { invokePluginRpc } as unknown as DaemonRpcClient };
+    const store = createRoot((d) => {
+      disposers.push(d);
+      return createClaudeKeyStore({
+        client: () => client,
+        connected: () => true,
+        listThreads: async () => [],
+        threads: () => [],
+        reports: () => [],
+        refreshThread: async () => {},
+        updateThreadLabels: async () => {},
+        refreshUsage: () => {},
+        sendText: async () => {},
+      });
+    });
+    flush();
+    const extra = store.load();
+    expect(invokePluginRpc).toHaveBeenCalledTimes(1);
+    const payload: HarnessKeyView = {
+      hasKey: false,
+      hint: null,
+      mode: "subscription",
+      keySince: null,
+    };
+    viewGate.resolve(payload);
+    await expect(extra).resolves.toEqual(payload);
+    expect(store.view()).toEqual(payload);
+  });
 });

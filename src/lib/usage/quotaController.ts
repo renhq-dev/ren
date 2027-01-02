@@ -66,7 +66,7 @@ export function createQuotaController(deps: OutOfQuotaTailDeps) {
     createEffect(
       () => (deps.connected() ? activeStore() : null),
       (store) => {
-        if (store) void untrack(store.load).catch(() => {});
+        if (store && !untrack(store.view)) void untrack(store.load).catch(() => {});
       },
     );
     const [nowMs, setNowMs] = createSignal(() => {

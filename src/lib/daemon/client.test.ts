@@ -12,6 +12,7 @@ import {
   observeWorktreeSetup,
   subscribeBackgroundWorkForDaemon,
   subscribeRenewedEvent,
+  subscribeScopedEvent,
   toHarnessSubagentInfo,
 } from "./clientSubscriptions";
 import { subscribePlugin, type PluginRpcClient } from "./pluginSubscription";
@@ -183,7 +184,11 @@ describe("RenThreadHandle narrowing", () => {
 });
 
 describe("providers.subscribe renewal", () => {
-  it("renews on error and fires onRestored after offline start and reconnect snapshots", () => {
+  const flushEvents = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+  };
+
+  it("renews on error and fires onRestored on reconnect snapshots without duplicating initial connect", async () => {
     type EventObserver = {
       snapshot?: () => void;
       update?: (msg: unknown) => void;
@@ -224,10 +229,11 @@ describe("providers.subscribe renewal", () => {
     const onUpdate = vi.fn();
     const onRestored = vi.fn();
     const unsub = client.harnesses.subscribe(onUpdate, { onRestored });
+    await flushEvents();
 
     expect(observeEvents).toHaveBeenCalledWith(["providers_snapshot_update"]);
     must(observers[0]).snapshot?.();
-    expect(onRestored).toHaveBeenCalledTimes(1);
+    expect(onRestored).toHaveBeenCalledTimes(0);
 
     must(observers[0]).update?.({
       type: "providers_snapshot_update",
@@ -236,15 +242,17 @@ describe("providers.subscribe renewal", () => {
     expect(onUpdate).toHaveBeenCalledTimes(1);
 
     must(observers[0]).snapshot?.();
-    expect(onRestored).toHaveBeenCalledTimes(2);
+    expect(onRestored).toHaveBeenCalledTimes(1);
 
     must(observers[0]).error?.(new Error("dropped"));
     for (const listener of statusListeners) listener({ status: "connected" });
+    await flushEvents();
     expect(observeEvents).toHaveBeenCalledTimes(2);
     must(observers[1]).snapshot?.();
-    expect(onRestored).toHaveBeenCalledTimes(3);
+    expect(onRestored).toHaveBeenCalledTimes(2);
 
     unsub();
+    await flushEvents();
     expect(release).toHaveBeenCalledTimes(2);
   });
 
@@ -312,7 +320,7 @@ describe("providers.subscribe renewal", () => {
     expect(check("/Users/a\0b/")).toBe("/Users/a\0b");
   });
 
-  it("handles re-entrant release during renewal, stale lost(), unhandled ready rejections, post-dispose silence, and plugin.rpc.closed", () => {
+  it("handles re-entrant release during renewal, stale lost(), unhandled ready rejections, post-dispose silence, and plugin.rpc.closed", async () => {
     type EventObserver = {
       snapshot?: () => void;
       update?: (msg: unknown) => void;
@@ -354,8 +362,10 @@ describe("providers.subscribe renewal", () => {
       },
     });
     releaseSub = sub.release;
+    await flushEvents();
     observers[0]?.error?.(new Error("transient"));
     for (const l of statusListeners) l({ status: "connected" });
+    await flushEvents();
     expect([observeEvents.mock.calls.length, releases, statusListeners.size]).toEqual([
       2,
       [1, 2],
@@ -388,8 +398,10 @@ describe("providers.subscribe renewal", () => {
       (msg) => staleUpdates.push(msg),
       {},
     );
+    await flushEvents();
     staleObservers[0]?.error?.(new Error("first-drop"));
     for (const l of statusListeners) l({ status: "connected" });
+    await flushEvents();
     expect(staleApi.observeEvents).toHaveBeenCalledTimes(2);
     staleObservers[0]?.update?.({
       type: "providers_snapshot_update",
@@ -403,9 +415,11 @@ describe("providers.subscribe renewal", () => {
     expect(staleUpdates).toHaveLength(1);
     staleObservers[0]?.error?.(new Error("late-stale-error"));
     for (const l of statusListeners) l({ status: "connected" });
+    await flushEvents();
     expect(staleApi.observeEvents).toHaveBeenCalledTimes(2);
     liveSub.release();
     liveSub.release();
+    await flushEvents();
     expect(staleReleases).toEqual([1, 2]);
 
     const worktreeSnaps: unknown[] = [];
@@ -503,5 +517,131 @@ describe("providers.subscribe renewal", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("coalesces event subscriptions per host, avoids same-turn churn, shrinks without spurious restores, and orders snapshot after event flush", async () => {
+    type EventObserver = {
+      snapshot?: () => void;
+      update?: (msg: unknown) => void;
+      error?: (err: unknown) => void;
+    };
+    const calls: string[][] = [];
+    const order: string[] = [];
+    const subs: Array<{
+      events: string[];
+      obs: EventObserver;
+      release: ReturnType<typeof vi.fn>;
+    }> = [];
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const daemon = {
+      isConnected: true,
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+    } as unknown as DaemonClient;
+    const api = {
+      config: {} as RenApi["config"],
+      agents: { ref: vi.fn() },
+      providers: {
+        snapshot: vi.fn(async () => {
+          order.push("snapshot");
+          return { entries: [] };
+        }),
+      } as unknown as RenApi["providers"],
+      observeEvents: vi.fn((events: string[]) => {
+        calls.push(events);
+        order.push(`observe:${events.join(",")}`);
+        const entry: (typeof subs)[number] = {
+          events,
+          obs: {},
+          release: vi.fn(async () => {}),
+        };
+        subs.push(entry);
+        return {
+          ready: Promise.resolve(),
+          subscribe: (obs: EventObserver) => {
+            entry.obs = obs;
+            return () => {};
+          },
+          release: entry.release,
+        };
+      }),
+    } as unknown as RenApi;
+
+    const client = createRenDaemonClient({
+      daemon,
+      api,
+      projectsHost: {} as ProjectsHost,
+      confirmLocalThread: vi.fn(async () => {}),
+      mergeLocalOptions: vi.fn(() => ({ options: {} })),
+      upsertLocalThread: vi.fn(),
+    });
+
+    const providerUpdates: unknown[] = [];
+    const providerRestored = vi.fn();
+    const projectUpdates: unknown[] = [];
+    const usageUpdates: unknown[] = [];
+    const usageRestored = vi.fn();
+
+    const offProviders = client.harnesses.subscribe((snap) => providerUpdates.push(snap), {
+      onRestored: providerRestored,
+    });
+    const snapPromise = client.harnesses.snapshot();
+    const projectSub = subscribeScopedEvent(api, "project.update", (msg) =>
+      projectUpdates.push(msg),
+    );
+    const offUsage = client.subscribeUsageReportChanges(
+      (report) => usageUpdates.push(report),
+      usageRestored,
+    );
+    await snapPromise;
+
+    expect(calls).toEqual([
+      ["project.update", "providers_snapshot_update", "status.usage_report_changed"],
+    ]);
+    expect(order).toEqual([
+      "observe:project.update,providers_snapshot_update,status.usage_report_changed",
+      "snapshot",
+    ]);
+
+    subs[0]!.obs.snapshot?.();
+    expect([providerRestored.mock.calls.length, usageRestored.mock.calls.length]).toEqual([0, 0]);
+
+    subs[0]!.obs.update?.({ type: "project.update", payload: { kind: "remove", projectId: "p1" } });
+    subs[0]!.obs.update?.({ type: "providers_snapshot_update", payload: { entries: [] } });
+    expect([providerUpdates.length, projectUpdates.length, usageUpdates.length]).toEqual([1, 1, 0]);
+
+    const prevOffUsage = offUsage;
+    prevOffUsage();
+    const offUsage2 = client.subscribeUsageReportChanges(
+      (report) => usageUpdates.push(report),
+      usageRestored,
+    );
+    await flushEvents();
+    expect(calls).toHaveLength(1);
+    expect(subs[0]!.release).not.toHaveBeenCalled();
+
+    projectSub.release();
+    await flushEvents();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual(["providers_snapshot_update", "status.usage_report_changed"]);
+    expect(subs[0]!.release).toHaveBeenCalledOnce();
+    subs[1]!.obs.snapshot?.();
+    expect([providerRestored.mock.calls.length, usageRestored.mock.calls.length]).toEqual([0, 0]);
+
+    subs[1]!.obs.error?.(new Error("dropped"));
+    expect(subs[1]!.release).toHaveBeenCalledOnce();
+    for (const listener of statusListeners) listener({ status: "connected" });
+    await flushEvents();
+    expect(calls).toHaveLength(3);
+    expect(calls[2]).toEqual(["providers_snapshot_update", "status.usage_report_changed"]);
+    subs[2]!.obs.snapshot?.();
+    expect([providerRestored.mock.calls.length, usageRestored.mock.calls.length]).toEqual([1, 1]);
+
+    offProviders();
+    offUsage2();
+    await flushEvents();
+    expect(subs[2]!.release).toHaveBeenCalledOnce();
   });
 });

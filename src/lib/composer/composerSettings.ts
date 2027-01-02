@@ -51,6 +51,7 @@ export function createComposerSettings(input: {
   draftScope?: Accessor<DraftOptionsScope | undefined>;
   creating: Accessor<boolean>;
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
+  catalogLoaded?: Accessor<boolean>;
   profiles: Accessor<readonly Profile[]>;
   harnessPrefs: Accessor<Readonly<Partial<Record<string, HarnessDraftPref>>>>;
   client: Accessor<RoutedRenDaemonClient | null>;
@@ -117,11 +118,12 @@ export function createComposerSettings(input: {
       harnessId: missingHarness(),
       hostId: input.hostId(),
       creating: input.creating(),
+      catalogLoaded: input.catalogLoaded?.() ?? true,
     }),
-    ({ current, harnessId, hostId, creating }) => {
+    ({ current, harnessId, hostId, creating, catalogLoaded }) => {
       const catalog = hostId ? current && hostHarnessCatalog(current) : primaryHarnessCatalog;
       setFallbackEntry((harnessId && catalog?.getKnown(harnessId)) || null);
-      if (!current || !catalog || !harnessId || creating) return undefined;
+      if (!current || !catalog || !harnessId || creating || !catalogLoaded) return undefined;
 
       let stale = false;
       void catalog.fetchEntry(current, harnessId).then((entry) => {

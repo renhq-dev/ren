@@ -176,15 +176,21 @@ describe("out-of-quota tail (Antigravity)", () => {
     },
   );
 
-  it("loads the active account when a disconnected tail comes online", () => {
+  it("loads the active account when a disconnected tail comes online and skips redundant loads once loaded", async () => {
     const [connected, setConnected] = createSignal(false);
-    const { store } = mountAgy({ connected });
-    const load = vi.spyOn(store, "load");
+    const view = mountAgy({ connected });
+    const load = vi.spyOn(view.store, "load");
     flushSync();
     expect(load).not.toHaveBeenCalled();
     setConnected(true);
     flushSync();
     expect(load).toHaveBeenCalledOnce();
+    await flush();
+    expect(view.store.view()).not.toBeNull();
+    load.mockClear();
+    view.remount();
+    flushSync();
+    expect(load).not.toHaveBeenCalled();
   });
 
   it("switches to key, reloads, and sends continue; stops cleanly on reload error or rejected send", async () => {
