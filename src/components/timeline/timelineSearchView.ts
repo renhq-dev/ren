@@ -51,8 +51,15 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   let searchPaint: {
     results: unknown;
     ranges: Map<number, Range[]>;
+    rows: Map<number, Element>;
     allRanges: readonly Range[];
   } | null = null;
+  let pendingMeasured: {
+    query: string;
+    epoch: string;
+    entries: Map<number, { row: Element; ranges: Range[] }>;
+  } | null = null;
+  let domDirty = false;
 
   const patternFor = (query: string): RegExp | null => {
     if (cachedPattern?.query === query) return cachedPattern.pattern;
@@ -111,11 +118,35 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
         return null;
       },
       ensureLoaded: session.ensureLoaded,
-      measure: (location, { query, epoch }) => {
+      measure: (location, results) => {
+        const { query, epoch } = results;
         const pattern = patternFor(query);
         const item = findLocationItem(options.items(), epoch, location);
         const row = item && rowFor(item.key);
-        const ranges = pattern && row ? findRowRanges(row, pattern) : [];
+        let ranges: Range[];
+        if (!pattern || !row) {
+          ranges = [];
+        } else {
+          const painted =
+            !domDirty &&
+            searchPaint?.results === results &&
+            searchPaint.rows.get(location.seq) === row
+              ? searchPaint.ranges.get(location.seq)
+              : undefined;
+          if (painted) {
+            ranges = painted;
+          } else {
+            ranges = findRowRanges(row, pattern);
+            if (
+              !pendingMeasured ||
+              pendingMeasured.query !== query ||
+              pendingMeasured.epoch !== epoch
+            ) {
+              pendingMeasured = { query, epoch, entries: new Map() };
+            }
+            pendingMeasured.entries.set(location.seq, { row, ranges });
+          }
+        }
         return {
           count: ranges.length,
           scrollTo: (occurrence) => {
@@ -133,9 +164,16 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     activeSeq: number | undefined,
   ) => {
     const ranges = new Map<number, Range[]>();
+    const rowMap = new Map<number, Element>();
+    const reused =
+      pendingMeasured?.query === query && pendingMeasured.epoch === epoch
+        ? pendingMeasured.entries
+        : null;
+    pendingMeasured = null;
+    domDirty = false;
     const pattern = patternFor(query);
     const columnEl = options.columnEl();
-    if (!pattern || !columnEl) return ranges;
+    if (!pattern || !columnEl) return { ranges, rows: rowMap };
     const locateItem = createLocationItemIndex(options.items(), epoch);
     const rows = new Map(
       Array.from(columnEl.querySelectorAll<HTMLElement>("[data-timeline-key]"), (row) => [
@@ -153,11 +191,13 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
       const key = locateItem(location)?.key;
       const row = key ? rows.get(key) : undefined;
       if (!row) continue;
-      const found = findRowRanges(row, pattern);
+      const pre = reused?.get(location.seq);
+      const found = pre?.row === row ? pre.ranges : findRowRanges(row, pattern);
       total += found.length;
       ranges.set(location.seq, found);
+      rowMap.set(location.seq, row);
     }
-    return ranges;
+    return { ranges, rows: rowMap };
   };
 
   const paintSearch = () => {
@@ -166,16 +206,24 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     const active = searchActiveOf(currentState);
     if (!options.open() || !results) {
       searchPaint = null;
+      pendingMeasured = null;
       setActiveSearchKey(undefined);
       clearSearchHighlights();
       return;
     }
     if (searchPaint?.results !== results || (active && !searchPaint.ranges.has(active.seq))) {
-      const ranges = collectSearchRanges(results, active?.seq);
-      search.reconcile(new Map(Array.from(ranges, ([seq, { length }]) => [seq, length])));
+      const { ranges, rows } = collectSearchRanges(results, active?.seq);
+      let nextResults = results;
+      search.reconcile(
+        new Map(Array.from(ranges, ([seq, { length }]) => [seq, length])),
+        (reconciled) => {
+          nextResults = reconciled;
+        },
+      );
       searchPaint = {
-        results: searchResultsOf(untrack(search.state)),
+        results: nextResults,
         ranges,
+        rows,
         allRanges: Array.from(ranges.values()).flat(),
       };
     }
@@ -198,15 +246,25 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     paint: () => untrack(paintSearch),
     invalidatePaint: () => {
       searchPaint = null;
+      pendingMeasured = null;
+    },
+    onScheduleRepaint: () => {
+      domDirty = true;
+      pendingMeasured = null;
     },
     onSuspend: () => {
+      pendingMeasured = null;
       search.suspend();
       setSearchPad(false);
     },
     onResume: () => search.resume(),
     onRefresh: () => search.refresh(),
-    onReset: () => search.reset(),
+    onReset: () => {
+      pendingMeasured = null;
+      search.reset();
+    },
     onCleanup: () => {
+      pendingMeasured = null;
       search.suspend();
       clearSearchHighlights();
     },

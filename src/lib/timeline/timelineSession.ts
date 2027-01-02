@@ -139,7 +139,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const presentedThread = createMemo(() => (ready() ? renderedThreadId() : null));
   createEffect(presentedThread, () => {
     if (!untrack(() => presentedThread() && items().length)) return;
-    view.stick();
+    view.stick(false);
     if (view.beforeWrite) untrack(view.beforeWrite);
     view.write();
   });

@@ -624,17 +624,22 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
       liveVersion++;
       scheduleLiveRefresh();
     },
-    reconcile(counts: ReadonlyMap<number, number>) {
+    reconcile(counts: ReadonlyMap<number, number>, onResult?: (next: SearchResults) => void): void {
       const current = untrack(state);
       if (current.phase !== "ready") return;
       const { results, active } = current;
       const locations = applyRenderedCounts(results.locations, counts);
-      if (locations === results.locations) return;
+      if (locations === results.locations) {
+        onResult?.(results);
+        return;
+      }
+      const nextResults = { ...results, locations };
       setState({
         phase: "ready",
-        results: { ...results, locations },
+        results: nextResults,
         active: retainMatch(locations, active),
       });
+      onResult?.(nextResults);
     },
   };
 }

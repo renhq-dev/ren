@@ -544,6 +544,26 @@ describe("paintSearchHighlights and timelineSearchView efficiency", () => {
 
       expect(holdOffset).not.toHaveBeenCalled();
       expect(barRectSpy).toHaveBeenCalledTimes(1);
+
+      const row1QuerySpy = vi.spyOn(row1, "querySelectorAll");
+      const row2QuerySpy = vi.spyOn(row2, "querySelectorAll");
+      view.search.step(1);
+      flushSync();
+      view.search.step(-1);
+      flushSync();
+      expect(row1QuerySpy).not.toHaveBeenCalled();
+      expect(row2QuerySpy).not.toHaveBeenCalled();
+
+      view.search.setQuery("first");
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+      expect(row1QuerySpy).toHaveBeenCalledTimes(1);
+
+      row1QuerySpy.mockClear();
+      text1.textContent = "first updated and first again";
+      await Promise.resolve();
+      view.search.step(1);
+      flushSync();
+      expect(row1QuerySpy).toHaveBeenCalledTimes(1);
     } finally {
       if (origRangeRect) {
         Object.defineProperty(Range.prototype, "getBoundingClientRect", origRangeRect);

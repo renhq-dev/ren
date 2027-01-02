@@ -104,7 +104,7 @@ async function checkSubagentSwitch(page: Page, targetId: string) {
         initial,
         current,
         connected,
-        held: column.isConnected && column.hasAttribute("inert"),
+        held: column.isConnected && column.getAttribute("aria-hidden") === "true",
         painted: fills(),
         opacity: win.getComputedStyle(column).opacity,
       };

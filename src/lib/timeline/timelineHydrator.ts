@@ -126,7 +126,7 @@ export function createTimelineHydrator(
           }
           options.onTurnStatusChange(pendingStatus);
         }
-        if (needsReveal) view.stick();
+        if (needsReveal) view.stick(false);
         if (swapsStage) phase.markReady(threadId);
         const visible = buffer.commitItems(session, (prev) => {
           const considerSlice =
@@ -156,6 +156,7 @@ export function createTimelineHydrator(
         if (settled) {
           live.setTurnFloor(live.currentTimelineFloor(visible));
         }
+        if (needsReveal && (!visible || visible.length === 0)) view.stick();
         phase.stopLoading();
         switches.finishHandoff();
         buffer.setSessionBehind(session, session.behind && !live.subscribed());

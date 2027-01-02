@@ -215,7 +215,7 @@ export function Timeline(props: TimelineProps) {
           }}
           class={`${styles.column} ${columnClass()}`}
           data-handoff={timeline.handoff() ? "" : undefined}
-          inert={switching()}
+          aria-hidden={switching() ? "true" : undefined}
         >
           <Show when={session.hasOlder() && ready()}>
             <div class={styles.loadOlderRow}>

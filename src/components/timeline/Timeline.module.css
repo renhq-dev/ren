@@ -88,6 +88,7 @@
 
 .column {
   composes: column from "./TranscriptColumn.module.css";
+  position: relative;
   margin-top: var(--timeline-notice-gap);
   --timeline-pad-top: 0px;
   --timeline-clearance: 0px;
@@ -113,14 +114,20 @@
 
 .columnSwitching {
   opacity: 0.56;
-  pointer-events: none;
   transition: opacity 340ms var(--ease-exit) 280ms;
 }
 
 .columnLeaving {
   opacity: 0;
-  pointer-events: none;
   transition: opacity var(--dur-press) var(--ease-exit);
+}
+
+.columnSwitching::after,
+.columnLeaving::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-menu);
 }
 
 .noticeWrap {

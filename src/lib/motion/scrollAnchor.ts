@@ -36,7 +36,7 @@ interface BottomAnchorOptions {
 
 export interface BottomAnchor {
   grace: (ms?: number) => void;
-  stick: () => void;
+  stick: (snap?: boolean) => void;
   write: () => void;
   settleContent: (ms: number) => void;
   glide: (smooth?: boolean) => void;
@@ -232,7 +232,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let intentUntil = 0;
   let initRaf = 0;
   let interactiveObscured: number | null = null;
-  const viewport = {
+  const viewport: { top: number | null; width: number; height: number } = {
     top: scrollEl.scrollTop,
     width: scrollEl.clientWidth,
     height: scrollEl.clientHeight,
@@ -315,7 +315,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     },
   });
   const compensateReadingResize = (force = false) => {
-    if (state.kind === "reading") reading.compensate(viewport.top, force);
+    if (state.kind === "reading" && viewport.top !== null) reading.compensate(viewport.top, force);
   };
   const notify = (distance: number) => {
     const stuck = isFollowing();
@@ -464,7 +464,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     compensateReadingResize();
     const cur = measure();
     const distance = effectiveDistance(cur);
-    const deltaTop = cur.scrollTop - viewport.top;
+    const deltaTop = viewport.top === null ? 0 : cur.scrollTop - viewport.top;
     const scrolledUp = deltaTop < -1;
     viewport.top = cur.scrollTop;
     if (!isEnabled() || document.hidden || keepBottomOnResize()) return;
@@ -712,7 +712,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         performance.now() >= intentUntil
       ) {
         const nextMaxTop = Math.max(0, nextHeight + resize.contentToMaxOffset);
-        if (nextMaxTop < viewport.top - 0.5) {
+        if (viewport.top !== null && nextMaxTop < viewport.top - 0.5) {
           resize.clampFloor =
             resize.clampFloor === null ? nextMaxTop : Math.min(resize.clampFloor, nextMaxTop);
         }
@@ -816,7 +816,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     intentUntil = 0;
     settleUntil = 0;
     interactiveObscured = null;
-    viewport.top = scrollEl.scrollTop;
+    viewport.top = null;
   };
 
   if (isEnabled()) {
@@ -832,7 +832,13 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   return {
     grace,
-    stick: () => {
+    stick: (snap = true) => {
+      if (!snap) {
+        stopMotion();
+        state = FOLLOW;
+        intentUntil = 0;
+        return;
+      }
       enterFollow();
       snapBottom();
     },

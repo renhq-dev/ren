@@ -228,4 +228,43 @@ describe("Markdown streaming wide table focus", () => {
     expect(document.activeElement).toBe(link);
     expect(document.body.textContent).toContain("again.");
   });
+
+  it("skips post-mount DOM selector scans for plain static blocks and still detaches tables, images, and list code when removed", () => {
+    const querySpy = vi.spyOn(Element.prototype, "querySelectorAll");
+    dispose = render(
+      () => (
+        <Markdown
+          blocks={["<p>First plain paragraph</p>", "<p>Second <strong>plain</strong> block</p>"]}
+          listCode={(props) => <pre>{props.code}</pre>}
+        />
+      ),
+      document.body,
+    );
+    expect(querySpy).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("First plain paragraph");
+    expect(document.body.textContent).toContain("Second plain block");
+    querySpy.mockRestore();
+    dispose();
+    dispose = null;
+
+    const [blocks, setBlocks] = createSignal<readonly string[]>([
+      '<div class="ren-table-wrap"><table><tr><td>Cell</td></tr></table></div>',
+      '<div class="ren-list-code" data-lang="ts"><pre><code>const x = 1;</code></pre></div>',
+      '<p><img src="/demo.png" alt="demo"></p>',
+    ]);
+    dispose = render(
+      () => <Markdown blocks={blocks()} listCode={(props) => <pre>{props.code}</pre>} />,
+      document.body,
+    );
+    expect(document.body.querySelector(".ren-table-wrap")).not.toBeNull();
+    expect(document.body.querySelector("[data-md-image-host]")).not.toBeNull();
+    expect(document.body.querySelector(".ren-list-code pre")?.textContent).toBe("const x = 1;");
+
+    setBlocks(["<p>Only plain prose remains</p>"]);
+    flush();
+    expect(document.body.querySelector(".ren-table-wrap")).toBeNull();
+    expect(document.body.querySelector("[data-md-image-host]")).toBeNull();
+    expect(document.body.querySelector(".ren-list-code")).toBeNull();
+    expect(document.body.textContent).toContain("Only plain prose remains");
+  });
 });

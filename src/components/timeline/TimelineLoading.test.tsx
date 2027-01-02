@@ -538,3 +538,21 @@ it("handles synchronous onChange when createTimelineAnchor initializes while alr
     stop();
   }
 });
+
+it("marks the outgoing column aria-hidden without inert during a held switch and moves focus to the scroll region", async () => {
+  const setThreadId = await mountLoaded();
+  const scroll = document.querySelector<HTMLElement>("[data-timeline-scroll]")!;
+  const column = scroll.firstElementChild as HTMLElement;
+  const copyBtn = column.querySelector<HTMLButtonElement>("button")!;
+  expect(copyBtn).not.toBeNull();
+  copyBtn.focus();
+  expect(document.activeElement).toBe(copyBtn);
+
+  setThreadId("stalled");
+  flushSync();
+
+  expect(column.hasAttribute("inert")).toBe(false);
+  expect(column.getAttribute("aria-hidden")).toBe("true");
+  expect(column.contains(document.activeElement)).toBe(false);
+  expect(document.activeElement).toBe(scroll);
+});

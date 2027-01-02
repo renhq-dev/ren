@@ -90,6 +90,8 @@ function syncLinkIcons(changed: Element[]) {
   }
 }
 
+const EMPTY_ELEMENTS: Element[] = [];
+
 function createMarkdownImages(
   hostId: () => string | null | undefined,
   readFile: () => RenDaemonClient["readFile"] | null | undefined,
@@ -102,7 +104,7 @@ function createMarkdownImages(
     mounted.clear();
   });
 
-  return (root: HTMLElement, changed: Element[]) => {
+  const sync = (root: HTMLElement, changed: Element[]) => {
     const detachedBySig = new Map<string, MountedInlineImage[]>();
     for (const entry of mounted) {
       if (root.contains(entry.host)) continue;
@@ -111,49 +113,51 @@ function createMarkdownImages(
       else detachedBySig.set(entry.sig, [entry]);
     }
 
-    for (const img of descendants<HTMLImageElement>(changed, "img")) {
-      if (img.closest("[data-md-image-host]")) continue;
-      const srcAttr = img.getAttribute("src") ?? "";
-      const remotePath = img.dataset.remoteImagePath || null;
-      const blocked = img.dataset.imageBlocked === "true";
-      if (!srcAttr && !remotePath && !blocked) continue;
-      const linked = Boolean(img.closest("a, button, [data-file-path]"));
-      const alt = img.getAttribute("alt") ?? "";
-      const widthAttr = img.getAttribute("width") ?? "";
-      const heightAttr = img.getAttribute("height") ?? "";
-      const sig = `${srcAttr}\0${remotePath ?? ""}\0${blocked ? "1" : "0"}\0${linked ? "1" : "0"}\0${alt}\0${widthAttr}\0${heightAttr}`;
-      const reused = detachedBySig.get(sig)?.shift();
-      if (reused) {
-        img.replaceWith(reused.host);
-        continue;
+    if (changed.length > 0) {
+      for (const img of descendants<HTMLImageElement>(changed, "img")) {
+        if (img.closest("[data-md-image-host]")) continue;
+        const srcAttr = img.getAttribute("src") ?? "";
+        const remotePath = img.dataset.remoteImagePath || null;
+        const blocked = img.dataset.imageBlocked === "true";
+        if (!srcAttr && !remotePath && !blocked) continue;
+        const linked = Boolean(img.closest("a, button, [data-file-path]"));
+        const alt = img.getAttribute("alt") ?? "";
+        const widthAttr = img.getAttribute("width") ?? "";
+        const heightAttr = img.getAttribute("height") ?? "";
+        const sig = `${srcAttr}\0${remotePath ?? ""}\0${blocked ? "1" : "0"}\0${linked ? "1" : "0"}\0${alt}\0${widthAttr}\0${heightAttr}`;
+        const reused = detachedBySig.get(sig)?.shift();
+        if (reused) {
+          img.replaceWith(reused.host);
+          continue;
+        }
+        const host = document.createElement("span");
+        host.className = styles.inlineImageHost ?? "";
+        host.dataset.mdImageHost = "";
+        img.replaceWith(host);
+        const mountSubtree = () =>
+          createRoot((disposeRoot) => {
+            insert(host, () => (
+              <ImageFrame
+                inline
+                src={srcAttr}
+                remotePath={remotePath}
+                alt={alt}
+                loadingLabel={t("ui.markdown.loadingImage")}
+                classes={INLINE_IMAGE_CLASSES}
+                blocked={blocked}
+                linked={linked}
+                width={widthAttr || undefined}
+                height={heightAttr || undefined}
+                hostId={hostId()}
+                readFile={readFile()}
+                connected={connected()}
+              />
+            ));
+            return disposeRoot;
+          });
+        const dispose = owner ? runWithOwner(owner, mountSubtree) : mountSubtree();
+        mounted.add({ sig, host, dispose });
       }
-      const host = document.createElement("span");
-      host.className = styles.inlineImageHost ?? "";
-      host.dataset.mdImageHost = "";
-      img.replaceWith(host);
-      const mountSubtree = () =>
-        createRoot((disposeRoot) => {
-          insert(host, () => (
-            <ImageFrame
-              inline
-              src={srcAttr}
-              remotePath={remotePath}
-              alt={alt}
-              loadingLabel={t("ui.markdown.loadingImage")}
-              classes={INLINE_IMAGE_CLASSES}
-              blocked={blocked}
-              linked={linked}
-              width={widthAttr || undefined}
-              height={heightAttr || undefined}
-              hostId={hostId()}
-              readFile={readFile()}
-              connected={connected()}
-            />
-          ));
-          return disposeRoot;
-        });
-      const dispose = owner ? runWithOwner(owner, mountSubtree) : mountSubtree();
-      mounted.add({ sig, host, dispose });
     }
 
     for (const bucket of detachedBySig.values()) {
@@ -163,6 +167,8 @@ function createMarkdownImages(
       }
     }
   };
+
+  return { sync, hasActive: () => mounted.size > 0 };
 }
 
 function createListCode(Code: ListCode) {
@@ -172,12 +178,13 @@ function createListCode(Code: ListCode) {
     for (const dispose of mounted.values()) dispose();
   });
 
-  return (root: HTMLElement, changed: Element[]) => {
+  const sync = (root: HTMLElement, changed: Element[]) => {
     for (const [host, dispose] of mounted) {
       if (root.contains(host)) continue;
       dispose();
       mounted.delete(host);
     }
+    if (changed.length === 0) return;
     for (const host of descendants(changed, ".ren-list-code")) {
       if (mounted.has(host)) continue;
       const codeOf = (el: ParentNode) =>
@@ -193,6 +200,8 @@ function createListCode(Code: ListCode) {
       mountedContent.set(host, (next) => setCode(codeOf(next)));
     }
   };
+
+  return { sync, hasActive: () => mounted.size > 0 };
 }
 
 export function Markdown(props: MarkdownProps) {
@@ -232,16 +241,74 @@ export function Markdown(props: MarkdownProps) {
   );
   const sameBlocks = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((html, i) => html === b[i]);
-  const mountStatic = (root: HTMLElement, next: readonly string[]) => {
-    for (let i = 0; i < next.length; i++) {
-      const el = root.children.item(i) ?? root.appendChild(document.createElement("div"));
-      el.className = blockClass;
-      el.innerHTML = next[i] ?? "";
+  const syncMounted = (
+    root: HTMLElement,
+    table: Element[],
+    listCode: Element[],
+    link: Element[],
+    img: Element[],
+  ) => {
+    if (table.length > 0 || tableFades.hasActive()) tableFades.sync(root, table);
+    if (mountListCode && (listCode.length > 0 || mountListCode.hasActive())) {
+      mountListCode.sync(root, listCode);
     }
-    while (root.children.length > next.length) {
-      root.lastElementChild?.remove();
+    if (link.length > 0) runWithOwner(owner, () => syncLinkIcons(link));
+    if (img.length > 0 || syncImages.hasActive()) syncImages.sync(root, img);
+  };
+
+  const mountStatic = (root: HTMLElement, next: readonly string[]) => {
+    const hits = {
+      table: EMPTY_ELEMENTS,
+      listCode: EMPTY_ELEMENTS,
+      link: EMPTY_ELEMENTS,
+      img: EMPTY_ELEMENTS,
+    };
+    const pushHit = (key: keyof typeof hits, el: Element) => {
+      if (hits[key] === EMPTY_ELEMENTS) hits[key] = [el];
+      else hits[key].push(el);
+    };
+    const classify = (el: Element, html: string) => {
+      if (html.includes("ren-table-wrap")) pushHit("table", el);
+      if (mountListCode && html.includes("ren-list-code")) pushHit("listCode", el);
+      if (html.includes("ren-file-link") || html.includes("_blank")) pushHit("link", el);
+      if (html.includes("<img") || html.includes("<IMG")) pushHit("img", el);
+    };
+    if (root.childNodes.length === 0 && next.length > 0) {
+      if (next.length === 1) {
+        const html = next[0] ?? "";
+        const el = document.createElement("div");
+        el.className = blockClass;
+        el.innerHTML = html;
+        classify(el, html);
+        root.appendChild(el);
+      } else {
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < next.length; i++) {
+          const html = next[i] ?? "";
+          const el = document.createElement("div");
+          el.className = blockClass;
+          el.innerHTML = html;
+          classify(el, html);
+          frag.appendChild(el);
+        }
+        root.appendChild(frag);
+      }
+    } else {
+      for (let i = 0; i < next.length; i++) {
+        const html = next[i] ?? "";
+        const existing = root.children.item(i);
+        const el = existing ?? document.createElement("div");
+        el.className = blockClass;
+        el.innerHTML = html;
+        if (!existing) root.appendChild(el);
+        classify(el, html);
+      }
+      while (root.children.length > next.length) {
+        root.lastElementChild?.remove();
+      }
     }
     prevStaticBlocks = next;
+    return hits;
   };
 
   createRenderEffect(
@@ -260,27 +327,23 @@ export function Markdown(props: MarkdownProps) {
         streaming,
         Boolean(untrack(() => props.liveArrival)),
       );
-      let changed: Element[];
       if (!patcher && (hydrating || !streamed) && !prevStaticBlocks) {
-        mountStatic(root, next);
-        changed = Array.from(root.children);
-      } else {
-        if (prevStaticBlocks && !streamed && sameBlocks(prevStaticBlocks, next)) return;
-        patcher ??= createBlockPatcher(
-          root,
-          blockClass,
-          styles.newWord ?? "",
-          styles.newChrome ?? "",
-          tableFades.ignoredAttrsFor,
-          prevStaticBlocks ?? undefined,
-        );
-        prevStaticBlocks = null;
-        changed = patcher(next, hydrating || !streamed, streaming);
+        const hits = mountStatic(root, next);
+        syncMounted(root, hits.table, hits.listCode, hits.link, hits.img);
+        return;
       }
-      tableFades.sync(root, changed);
-      mountListCode?.(root, changed);
-      runWithOwner(owner, () => syncLinkIcons(changed));
-      syncImages(root, changed);
+      if (prevStaticBlocks && !streamed && sameBlocks(prevStaticBlocks, next)) return;
+      patcher ??= createBlockPatcher(
+        root,
+        blockClass,
+        styles.newWord ?? "",
+        styles.newChrome ?? "",
+        tableFades.ignoredAttrsFor,
+        prevStaticBlocks ?? undefined,
+      );
+      prevStaticBlocks = null;
+      const changed = patcher(next, hydrating || !streamed, streaming);
+      syncMounted(root, changed, changed, changed, changed);
     },
   );
 

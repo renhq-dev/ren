@@ -2216,4 +2216,33 @@ describe("scrollAnchor", () => {
 
     anchor.dispose();
   });
+
+  it("avoids synchronous scrollTop reads in reset when idle and in stick(false) until write()", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.flushFrame(16);
+    h.scrollEl.scrollTop = 400;
+    h.scrollEl.emit("scroll");
+    expect(h.anchor.mode()).toBe("reading");
+
+    const reads = vi.spyOn(h.scrollEl, "scrollTop", "get");
+    const writes = vi.spyOn(h.scrollEl, "scrollTop", "set");
+
+    h.anchor.reset();
+    expect(reads).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+
+    h.anchor.stick(false);
+    expect(h.anchor.mode()).toBe("follow");
+    expect(h.anchor.isStuck()).toBe(true);
+    expect(reads).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+
+    h.anchor.write();
+    expect(h.scrollEl.scrollTop).toBe(1500);
+    expect(writes).toHaveBeenCalledTimes(1);
+
+    reads.mockRestore();
+    writes.mockRestore();
+    h.anchor.dispose();
+  });
 });

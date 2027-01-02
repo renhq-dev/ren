@@ -46,16 +46,18 @@ export function createTableFades(getRoot: () => HTMLElement | undefined) {
         fades.delete(wrap);
       }
     }
-    const focusLabel = untrack(() => t("ui.markdown.scrollableTable"));
+    if (changed.length === 0) return;
+    let focusLabel: string | undefined;
     for (const wrap of descendants(changed, ".ren-table-wrap")) {
       const existing = fades.get(wrap);
       if (existing) {
         existing.update();
         continue;
       }
+      focusLabel ??= untrack(() => t("ui.markdown.scrollableTable"));
       fades.set(wrap, attachWrap(wrap, focusLabel));
     }
   };
 
-  return { sync, ignoredAttrsFor };
+  return { sync, ignoredAttrsFor, hasActive: () => fades.size > 0 };
 }

@@ -147,7 +147,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       });
     },
     grace: (ms) => anchor()?.grace(ms),
-    stick: () => anchor()?.stick(),
+    stick: (snap) => anchor()?.stick(snap),
     write: () => anchor()?.write(),
     beforeWrite: () => options.beforeWrite?.(),
     sync: () => anchor()?.sync(),

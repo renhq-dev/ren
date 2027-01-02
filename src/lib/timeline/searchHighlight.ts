@@ -1,27 +1,64 @@
 import { findTextMatches } from "./timelineSearch";
 
-const BLOCK_SELECTOR = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, td, th, [data-search-text]";
+const BLOCK_TAGS = new Set([
+  "P",
+  "LI",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "PRE",
+  "BLOCKQUOTE",
+  "TD",
+  "TH",
+]);
 const MATCH_HIGHLIGHT = "ren-search";
 const ACTIVE_HIGHLIGHT = "ren-search-active";
 
-function collectTextBlocks(root: Element): Node[][] {
-  const blocks: Node[][] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+interface TextBlock {
+  nodes: Node[];
+  chunks: string[];
+}
+
+function collectTextBlocks(root: Element): TextBlock[] {
+  if (root.closest("[data-search-skip]")) return [];
+  const blocks: TextBlock[] = [];
   let current: Element | null = null;
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    const parent = node.parentElement;
-    if (!parent || parent.closest("[data-search-skip]")) {
-      current = null;
-      continue;
+  let active: TextBlock | null = null;
+
+  const pushText = (node: Node, activeBlock: Element) => {
+    if (activeBlock !== current || active === null) {
+      current = activeBlock;
+      active = { nodes: [], chunks: [] };
+      blocks.push(active);
     }
-    const block = parent.closest(BLOCK_SELECTOR);
-    if (block !== current) {
-      current = block;
-      blocks.push([]);
+    active.nodes.push(node);
+    active.chunks.push(node.nodeValue ?? "");
+  };
+
+  const walk = (parent: Element, activeBlock: Element) => {
+    for (let child = parent.firstChild; child !== null; child = child.nextSibling) {
+      if (child.nodeType === 3) {
+        pushText(child, activeBlock);
+        continue;
+      }
+      if (!(child instanceof Element)) continue;
+      if (child.hasAttribute("data-search-skip")) {
+        current = null;
+        active = null;
+        continue;
+      }
+      const nextBlock =
+        BLOCK_TAGS.has(child.tagName) || child.hasAttribute("data-search-text")
+          ? child
+          : activeBlock;
+      walk(child, nextBlock);
     }
-    blocks[blocks.length - 1]?.push(node);
-  }
+  };
+
+  walk(root, root);
   return blocks;
 }
 
@@ -29,11 +66,8 @@ export function findRowRanges(row: Element, pattern: RegExp): Range[] {
   const ranges: Range[] = [];
   for (const root of row.querySelectorAll("[data-search-text]")) {
     if (root.parentElement?.closest("[data-search-text]")) continue;
-    for (const nodes of collectTextBlocks(root)) {
-      for (const { start, end } of findTextMatches(
-        nodes.map((node) => node.nodeValue ?? ""),
-        pattern,
-      )) {
+    for (const { nodes, chunks } of collectTextBlocks(root)) {
+      for (const { start, end } of findTextMatches(chunks, pattern)) {
         const startNode = nodes[start.chunk];
         const endNode = nodes[end.chunk];
         if (!startNode || !endNode) continue;

@@ -621,7 +621,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
       await checkpoint("held");
       holdThreadId = heavy;
       await select(true);
-      await waitForVisible(scroll.locator(":scope > [inert]"));
+      await waitForVisible(scroll.locator(':scope > :first-child[aria-hidden="true"]'));
       const deadline = delay(700, null, { ref: false });
       await Promise.race([heldTail.promise, deadline]);
       assertScenario(pending.length, "expected a held tail request");

@@ -273,6 +273,13 @@ export function createTimelineBindings(props: TimelineProps) {
   onSettled(() =>
     refs.scroll && refs.column ? props.scrollRef?.(refs.scroll, refs.column) : undefined,
   );
+  bindObserver(switching, () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && refs.column?.contains(active)) {
+      refs.scroll?.focus({ preventScroll: true });
+    }
+  });
+
   const observeSearch = topOverlays.createObserver(searchOpen);
   bindObserver(topOverlays.height, (height) => {
     const wrap = refs.wrap;

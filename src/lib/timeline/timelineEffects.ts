@@ -352,6 +352,7 @@ export function bindTimelineSearchEffects(options: {
   repaintMs: number;
   paint: () => void;
   invalidatePaint: () => void;
+  onScheduleRepaint?: () => void;
   onSuspend: () => void;
   onResume: () => void;
   onRefresh: () => void;
@@ -360,6 +361,7 @@ export function bindTimelineSearchEffects(options: {
 }): void {
   let repaintTimer = 0;
   const scheduleRepaint = () => {
+    options.onScheduleRepaint?.();
     repaintTimer ||= window.setTimeout(() => {
       repaintTimer = 0;
       options.invalidatePaint();
