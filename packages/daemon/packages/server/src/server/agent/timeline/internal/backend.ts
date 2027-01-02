@@ -234,6 +234,7 @@ export interface AgentTimelineBackend {
   ): MaybePromise<TimelineBackendRetireResult>;
   /** The agent's children, retired ones included, in no particular order. */
   children(agentId: string): MaybePromise<TimelineChild[]>;
+  runningChildren(): MaybePromise<Map<string, string[]>>;
   /** The child of a child scope; null when the scope does not exist. */
   child(scope: TimelineScope): MaybePromise<TimelineChild | null>;
   /** Stores a child's descriptor, creating its scope when absent. */

@@ -2,8 +2,14 @@ import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { Thread } from "../daemon/domain";
+import { asHostId } from "../daemon/hostRef";
 import { selectRunningHarnessSubagents } from "./activeWork";
-import type { HarnessSubagentInfo, DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
+import type {
+  HarnessSubagentInfo,
+  HarnessSubagentUpdate,
+  DaemonConnState,
+  RoutedRenDaemonClient,
+} from "../daemon/daemon";
 import { createSubagentTimeline } from "./subagentTimeline";
 import {
   createHarnessSubagentStore,
@@ -15,6 +21,8 @@ import {
   selectHarnessSubagents,
   selectThreadIdsWithRunningSubagents,
   sortHarnessSubagents,
+  type HarnessSubagentHostClient,
+  type HarnessSubagentPeerChannel,
   type HarnessSubagentsByThread,
 } from "./harnessSubagents";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -355,6 +363,260 @@ describe("createHarnessSubagentStore", () => {
       lifecycle.onRestored(null);
       await flush();
       expect([store.subscription("a"), [...store.runningThreadIds()]]).toEqual(["ready", ["a"]]);
+      dispose();
+    });
+  });
+
+  it("uses one bulk running summary on boot, lazy-loads only active and peeked threads, and replays in-flight deltas", async () => {
+    let applyUpdate!: (event: HarnessSubagentUpdate) => void;
+    let resolveSummary!: (value: ReadonlyMap<string, ReadonlySet<string>> | null) => void;
+    const list = vi.fn(async (id: string) =>
+      id === "t0" ? [sub("s-active", "completed")] : [sub(`${id}-s`, "running")],
+    );
+    const listRunning = vi.fn(
+      () =>
+        new Promise<ReadonlyMap<string, ReadonlySet<string>> | null>((resolve) => {
+          resolveSummary = resolve;
+        }),
+    );
+    const subscribe = vi.fn((apply: (event: HarnessSubagentUpdate) => void) => {
+      applyUpdate = apply;
+      return { ready: Promise.resolve(), release: vi.fn() };
+    });
+    const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: subscribe,
+    });
+    const threads = Array.from({ length: 10 }, (_, i) => makeThread(`t${i}`));
+
+    await createRoot(async (dispose) => {
+      const [activeId, setActiveId] = createSignal<string | null>("t0");
+      const [extraId, setExtraId] = createSignal<string | null>(null);
+      const store = createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => threads,
+        activeThreadId: activeId,
+        extraThreadId: extraId,
+        reconnect: vi.fn(),
+      });
+      await flush();
+      expect(listRunning).toHaveBeenCalledOnce();
+      expect(list.mock.calls).toEqual([["t0"]]);
+
+      applyUpdate({ kind: "upsert", parentThreadId: "t2", subagent: sub("s2-done", "completed") });
+      applyUpdate({ kind: "upsert", parentThreadId: "t3", subagent: sub("s3-live", "running") });
+      applyUpdate({ kind: "upsert", parentThreadId: "t4", subagent: sub("s4-old", "completed") });
+
+      resolveSummary(
+        new Map([
+          ["t1", new Set(["s1"])],
+          ["t2", new Set(["s2-done"])],
+          ["t4", new Set(["s4-still"])],
+        ]),
+      );
+      await flush();
+
+      expect([...store.runningThreadIds()].sort()).toEqual(["t1", "t3", "t4"]);
+      expect(list.mock.calls).toEqual([["t0"]]);
+
+      applyUpdate({ kind: "remove", parentThreadId: "t1", subagentId: "s1" });
+      applyUpdate({ kind: "upsert", parentThreadId: "t4", subagent: sub("s4-still", "completed") });
+      await flush();
+      expect([...store.runningThreadIds()]).toEqual(["t3"]);
+
+      setExtraId("t5");
+      await flush();
+      expect(list.mock.calls).toEqual([["t0"], ["t5"]]);
+      expect(store.forThread("t5").map((s) => s.id)).toEqual(["t5-s"]);
+
+      setActiveId("t6");
+      await flush();
+      expect(list.mock.calls).toEqual([["t0"], ["t5"], ["t6"]]);
+      dispose();
+    });
+  });
+
+  it("refreshes running summary on reconnect, drops stale badges for inactive threads, and reloads them on select", async () => {
+    let lifecycle!: Lifecycle;
+    let runningNow: ReadonlyMap<string, ReadonlySet<string>> = new Map([["t1", new Set(["s1"])]]);
+    let t1Status: HarnessSubagentInfo["status"] = "running";
+    const list = vi.fn(async (id: string) =>
+      id === "t1" ? [sub("s1", t1Status)] : [sub(`${id}-s`, "completed")],
+    );
+    const listRunning = vi.fn(async () => runningNow);
+    const client = fakeRoutedClient({
+      listHarnessSubagents: list,
+      listRunningHarnessSubagents: listRunning,
+      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+        lifecycle = events;
+        return { ready: Promise.resolve(), release: vi.fn() };
+      },
+    });
+
+    await createRoot(async (dispose) => {
+      const [activeId, setActiveId] = createSignal<string | null>("t1");
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const store = createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState,
+        threads: () => [makeThread("t0"), makeThread("t1"), makeThread("t2")],
+        activeThreadId: activeId,
+        reconnect: vi.fn(),
+      });
+      await flush();
+      expect([...store.runningThreadIds()]).toEqual(["t1"]);
+      expect(list.mock.calls).toEqual([["t1"]]);
+
+      setActiveId("t0");
+      await flush();
+      expect(list.mock.calls).toEqual([["t1"], ["t0"]]);
+
+      setConnState("reconnecting");
+      await flush();
+      expect([...store.runningThreadIds()]).toEqual(["t1"]);
+
+      runningNow = new Map();
+      t1Status = "completed";
+      list.mockClear();
+      listRunning.mockClear();
+      setConnState("connected");
+      lifecycle.onRestored(null);
+      await flush();
+
+      expect(listRunning).toHaveBeenCalledOnce();
+      expect(list.mock.calls).toEqual([["t0"]]);
+      expect([...store.runningThreadIds()]).toEqual([]);
+
+      setActiveId("t1");
+      await flush();
+      expect(list.mock.calls).toEqual([["t0"], ["t1"]]);
+      expect(store.forThread("t1")).toEqual([sub("s1", "completed")]);
+      dispose();
+    });
+  });
+
+  it("isolates primary and peer subscriptions on connect/disconnect and falls back per-peer for older daemons", async () => {
+    const makeHostStub = (options: {
+      running: ReadonlyMap<string, ReadonlySet<string>> | null;
+      listImpl?: (id: string) => Promise<HarnessSubagentInfo[]>;
+    }) => {
+      let apply!: (event: HarnessSubagentUpdate) => void;
+      const release = vi.fn();
+      const subscribe = vi.fn((onUpdate: (event: HarnessSubagentUpdate) => void) => {
+        apply = onUpdate;
+        return { ready: Promise.resolve(), release };
+      });
+      const list = vi.fn(options.listImpl ?? (async (id: string) => [sub(`${id}-s`, "completed")]));
+      const listRunning = vi.fn(async () => options.running);
+      const client: HarnessSubagentHostClient = {
+        listHarnessSubagents: list,
+        listRunningHarnessSubagents: listRunning,
+        subscribeHarnessSubagents: subscribe,
+      };
+      return {
+        client,
+        list,
+        listRunning,
+        subscribe,
+        release,
+        emit: (event: HarnessSubagentUpdate) => apply(event),
+      };
+    };
+
+    const primary = makeHostStub({ running: new Map([["p-bg", new Set(["sp"])]]) });
+    const modernPeer = makeHostStub({ running: new Map([["m-bg", new Set(["sm"])]]) });
+    const legacyPeer = makeHostStub({
+      running: null,
+      listImpl: async (id) => [sub(`${id}-legacy`, id === "l-run" ? "running" : "completed")],
+    });
+    const gpuId = asHostId("srv_gpu");
+    const oldId = asHostId("srv_old");
+
+    await createRoot(async (dispose) => {
+      const [peers, setPeers] = createSignal<readonly HarnessSubagentPeerChannel[]>([]);
+      const [threads, setThreads] = createSignal<Thread[]>([
+        makeThread("p-active"),
+        makeThread("p-bg"),
+      ]);
+      const store = createHarnessSubagentStore({
+        client: () => null,
+        primaryClient: () => primary.client,
+        peerChannels: peers,
+        primaryHostId: () => asHostId("srv_mac"),
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads,
+        activeThreadId: () => "p-active",
+        reconnect: vi.fn(),
+      });
+      await flush();
+
+      expect(primary.subscribe).toHaveBeenCalledTimes(1);
+      expect(primary.release).toHaveBeenCalledTimes(0);
+      expect(primary.listRunning).toHaveBeenCalledTimes(1);
+      expect(primary.list.mock.calls).toEqual([["p-active"]]);
+      expect([...store.runningThreadIds()]).toEqual(["p-bg"]);
+
+      setThreads([
+        makeThread("p-active"),
+        makeThread("p-bg"),
+        makeThread("srv_gpu:m-idle"),
+        makeThread("srv_gpu:m-bg"),
+      ]);
+      setPeers([{ hostId: gpuId, client: modernPeer.client }]);
+      await flush();
+
+      expect(primary.subscribe).toHaveBeenCalledTimes(1);
+      expect(primary.release).toHaveBeenCalledTimes(0);
+      expect(primary.listRunning).toHaveBeenCalledTimes(1);
+      expect(primary.list.mock.calls).toEqual([["p-active"]]);
+      expect(modernPeer.subscribe).toHaveBeenCalledTimes(1);
+      expect(modernPeer.listRunning).toHaveBeenCalledTimes(1);
+      expect(modernPeer.list.mock.calls).toEqual([]);
+      expect([...store.runningThreadIds()].sort()).toEqual(["p-bg", "srv_gpu:m-bg"]);
+
+      setThreads([
+        makeThread("p-active"),
+        makeThread("p-bg"),
+        makeThread("srv_gpu:m-idle"),
+        makeThread("srv_gpu:m-bg"),
+        makeThread("srv_old:l-idle"),
+        makeThread("srv_old:l-run"),
+      ]);
+      setPeers([
+        { hostId: gpuId, client: modernPeer.client },
+        { hostId: oldId, client: legacyPeer.client },
+      ]);
+      await flush();
+
+      expect(primary.subscribe).toHaveBeenCalledTimes(1);
+      expect(primary.release).toHaveBeenCalledTimes(0);
+      expect(modernPeer.subscribe).toHaveBeenCalledTimes(1);
+      expect(modernPeer.release).toHaveBeenCalledTimes(0);
+      expect(legacyPeer.listRunning).toHaveBeenCalledTimes(1);
+      expect(legacyPeer.list.mock.calls.map(([id]) => id).sort()).toEqual(["l-idle", "l-run"]);
+      expect([...store.runningThreadIds()].sort()).toEqual([
+        "p-bg",
+        "srv_gpu:m-bg",
+        "srv_old:l-run",
+      ]);
+
+      modernPeer.emit({ kind: "upsert", parentThreadId: "m-bg", subagent: sub("sm", "completed") });
+      await flush();
+      expect([...store.runningThreadIds()].sort()).toEqual(["p-bg", "srv_old:l-run"]);
+
+      setPeers([{ hostId: oldId, client: legacyPeer.client }]);
+      await flush();
+      expect(modernPeer.release).toHaveBeenCalledTimes(1);
+      expect(primary.release).toHaveBeenCalledTimes(0);
+      expect(legacyPeer.release).toHaveBeenCalledTimes(0);
+      expect(store.subscription("srv_gpu:m-idle")).toBe("pending");
+      expect(store.subscription("p-active")).toBe("ready");
+      expect(store.subscription("srv_old:l-run")).toBe("ready");
       dispose();
     });
   });

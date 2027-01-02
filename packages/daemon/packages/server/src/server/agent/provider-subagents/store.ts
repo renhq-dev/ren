@@ -229,6 +229,10 @@ export class ProviderSubagentStore {
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   }
 
+  listRunningByParent(): Promise<Map<string, string[]>> {
+    return this.timeline.listRunningChildren();
+  }
+
   async get(parentAgentId: string, subagentId: string): Promise<ProviderSubagentDescriptor | null> {
     return (
       (

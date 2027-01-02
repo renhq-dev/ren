@@ -365,6 +365,24 @@ export class AgentTimeline {
     return this.run({ agentId }, () => this.backendFor({ agentId }).children(agentId));
   }
 
+  async listRunningChildren(): Promise<Map<string, string[]>> {
+    if (this.closed) throw new TimelineClosedError();
+    if (this.tails.size > 0) await Promise.all(this.tails.values());
+    if (this.closed) throw new TimelineClosedError();
+    const byAgent = new Map<string, string[]>();
+    for (const [agentId, ids] of await this.backend.runningChildren()) {
+      if (this.memoryAgents.has(agentId) || ids.length === 0) continue;
+      byAgent.set(agentId, [...ids]);
+    }
+    if (this.memoryAgents.size > 0) {
+      for (const [agentId, ids] of await this.memory.runningChildren()) {
+        if (!this.memoryAgents.has(agentId) || ids.length === 0) continue;
+        byAgent.set(agentId, [...ids]);
+      }
+    }
+    return byAgent;
+  }
+
   /**
    * Stores the descriptor `update` derives from the child's current one, creating the child when
    * absent. A retired child is left as it is and resolves null.

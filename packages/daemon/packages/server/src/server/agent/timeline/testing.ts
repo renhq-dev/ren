@@ -178,6 +178,9 @@ export class DeferredTimelineBackend implements AgentTimelineBackend {
   children(agentId: string): Promise<TimelineChild[]> {
     return this.defer(() => this.inner.children(agentId));
   }
+  runningChildren(): Promise<Map<string, string[]>> {
+    return this.defer(() => this.inner.runningChildren());
+  }
   child(scope: TimelineScope): Promise<TimelineChild | null> {
     return this.defer(() => this.inner.child(scope));
   }

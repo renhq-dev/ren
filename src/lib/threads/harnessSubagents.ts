@@ -1,22 +1,39 @@
 import type { Thread } from "../daemon/domain";
-import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import { applyHarnessSubagentDelta } from "./activeWork";
-import { hostIdFromKey } from "../daemon/hostRef";
+import {
+  asHostId,
+  hostIdFromKey,
+  rawIdFromKey,
+  toHostKey,
+  type HostId,
+  type HostIdInput,
+} from "../daemon/hostRef";
 import {
   modelIconLabel,
   resolveModelIconLabel,
   type HarnessCatalogEntry,
 } from "../harnesses/models";
 import type { TimelineItem } from "../timeline/timeline";
+import { isUnsupportedDaemonRequest } from "../daemon/client";
 import type {
   DaemonConnState,
   HarnessSubagentInfo,
   HarnessSubagentTimelineEvent,
   HarnessSubagentUpdate,
+  RenDaemonClient,
   RoutedRenDaemonClient,
 } from "../daemon/daemon";
 
 export type HarnessSubagentsByThread = ReadonlyMap<string, readonly HarnessSubagentInfo[]>;
+type RunningSubagentIdsByThread = ReadonlyMap<string, ReadonlySet<string>>;
 
 interface HarnessSubagentTracker {
   apply(update: HarnessSubagentUpdate): void;
@@ -102,11 +119,15 @@ export function createHarnessSubagentTracker(options: {
 export function selectThreadIdsWithRunningSubagents(
   threads: readonly Pick<Thread, "id" | "status">[],
   byThread: HarnessSubagentsByThread,
+  runningByThread?: RunningSubagentIdsByThread,
 ): Set<string> {
   const ids = new Set<string>();
   for (const thread of threads) {
     if (thread.status === "closed") continue;
-    if (byThread.get(thread.id)?.some((s) => s.status === "running")) ids.add(thread.id);
+    const running = runningByThread
+      ? (runningByThread.get(thread.id)?.size ?? 0) > 0
+      : Boolean(byThread.get(thread.id)?.some((s) => s.status === "running"));
+    if (running) ids.add(thread.id);
   }
   return ids;
 }
@@ -191,10 +212,143 @@ export function isSameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boo
 
 export type HarnessSubagentSubscription = "pending" | "ready" | "failed";
 
+export type HarnessSubagentHostClient = Pick<
+  RenDaemonClient,
+  "listHarnessSubagents" | "subscribeHarnessSubagents"
+> &
+  Partial<Pick<RenDaemonClient, "listRunningHarnessSubagents">>;
+
+export interface HarnessSubagentPeerChannel {
+  hostId: HostId;
+  client: HarnessSubagentHostClient;
+}
+
 export type HarnessSubagentStore = ReturnType<typeof createHarnessSubagentStore>;
+
+type HostSummaryMode = "pending" | "summary" | "legacy";
+
+interface HostBinding {
+  hostId: HostId | null;
+  listThread: (threadId: string) => Promise<HarnessSubagentInfo[]>;
+  listRunning?: (() => Promise<RunningSubagentIdsByThread | null>) | undefined;
+  subscribe: (
+    handler: (event: HarnessSubagentUpdate) => void,
+    onTimeline: (event: HarnessSubagentTimelineEvent) => void,
+    lifecycle: {
+      onRestored: (hostId: HostIdInput | null) => void;
+      onFailed: (hostId: HostIdInput | null) => void;
+    },
+  ) => { ready: Promise<unknown>; release: () => void };
+}
+
+interface HostController {
+  hostId: HostId | null;
+  binding: HostBinding;
+  active: () => boolean;
+  dispose: (updateSignals?: boolean) => void;
+}
+
+function replaceThreadSubagents(
+  current: HarnessSubagentsByThread,
+  threadId: string,
+  subs: readonly HarnessSubagentInfo[],
+): HarnessSubagentsByThread {
+  if (subs.length === 0 && !current.has(threadId)) return current;
+  const next = new Map(current);
+  if (subs.length > 0) next.set(threadId, subs);
+  else next.delete(threadId);
+  return next;
+}
+
+function runningIdsFromSubagents(subs: readonly HarnessSubagentInfo[]): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const sub of subs) {
+    if (sub.status === "running") ids.add(sub.id);
+  }
+  return ids;
+}
+
+function replaceRunningForThread(
+  current: RunningSubagentIdsByThread,
+  threadId: string,
+  ids: ReadonlySet<string>,
+): RunningSubagentIdsByThread {
+  const existing = current.get(threadId);
+  if (ids.size === 0) {
+    if (!existing) return current;
+    const next = new Map(current);
+    next.delete(threadId);
+    return next;
+  }
+  if (existing && isSameIdSet(existing, ids)) return current;
+  const next = new Map(current);
+  next.set(threadId, ids);
+  return next;
+}
+
+function applyRunningDelta(
+  current: RunningSubagentIdsByThread,
+  update: HarnessSubagentUpdate,
+): RunningSubagentIdsByThread {
+  const threadId = update.parentThreadId;
+  const existing = current.get(threadId);
+  if (update.kind === "upsert" && update.subagent.status === "running") {
+    if (existing?.has(update.subagent.id)) return current;
+    const nextIds = new Set(existing);
+    nextIds.add(update.subagent.id);
+    const next = new Map(current);
+    next.set(threadId, nextIds);
+    return next;
+  }
+  const subagentId = update.kind === "remove" ? update.subagentId : update.subagent.id;
+  if (!existing?.has(subagentId)) return current;
+  const nextIds = new Set(existing);
+  nextIds.delete(subagentId);
+  const next = new Map(current);
+  if (nextIds.size > 0) next.set(threadId, nextIds);
+  else next.delete(threadId);
+  return next;
+}
+
+function replaceRunningForHost(
+  current: RunningSubagentIdsByThread,
+  hostId: HostId | null,
+  scopedSummary: RunningSubagentIdsByThread,
+  deltas: readonly HarnessSubagentUpdate[],
+): RunningSubagentIdsByThread {
+  const next = new Map<string, ReadonlySet<string>>();
+  for (const [threadId, ids] of current) {
+    if (hostIdFromKey(threadId) !== hostId) next.set(threadId, ids);
+  }
+  for (const [threadId, ids] of scopedSummary) {
+    if (ids.size > 0) next.set(threadId, ids);
+  }
+  let result: RunningSubagentIdsByThread = next;
+  for (const delta of deltas) {
+    result = applyRunningDelta(result, delta);
+  }
+  return result;
+}
+
+function dropHostThreads(
+  current: HarnessSubagentsByThread,
+  hostId: HostId | null,
+  keepIds: ReadonlySet<string>,
+): HarnessSubagentsByThread {
+  let next: Map<string, readonly HarnessSubagentInfo[]> | undefined;
+  for (const id of current.keys()) {
+    if (hostIdFromKey(id) !== hostId || keepIds.has(id)) continue;
+    next ??= new Map(current);
+    next.delete(id);
+  }
+  return next ?? current;
+}
 
 export function createHarnessSubagentStore(options: {
   client: Accessor<RoutedRenDaemonClient | null>;
+  primaryClient?: Accessor<HarnessSubagentHostClient | null>;
+  peerChannels?: Accessor<readonly HarnessSubagentPeerChannel[]>;
+  primaryHostId?: Accessor<HostId | null>;
   clientEpoch: Accessor<number>;
   connState: Accessor<DaemonConnState>;
   threads: Accessor<readonly Thread[]>;
@@ -203,18 +357,25 @@ export function createHarnessSubagentStore(options: {
   reconnect: () => void;
 }) {
   const [byThread, setByThread] = createSignal<HarnessSubagentsByThread>(new Map());
+  const [runningByThread, setRunningByThread] = createSignal<RunningSubagentIdsByThread>(new Map());
+  const [readyHosts, setReadyHosts] = createSignal<ReadonlySet<HostId | null>>(
+    new Set<HostId | null>(),
+  );
+  const [hostModes, setHostModes] = createSignal<ReadonlyMap<HostId | null, HostSummaryMode>>(
+    new Map(),
+  );
   const [failedHosts, setFailedHosts] = createSignal<ReadonlySet<string | null>>(
     new Set<string | null>(),
   );
   const [attempt, setAttempt] = createSignal(0);
-  const source = createMemo(() => [options.client(), options.clientEpoch(), attempt()] as const);
-  const [readyTracker, setReadyTracker] = createSignal<HarnessSubagentTracker | null>(() => {
-    source();
-    return null;
-  });
   const [restoredHosts, setRestoredHosts] = createSignal<ReadonlySet<string | null> | null>(null);
   const connected = createMemo(() => options.connState() === "connected");
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
+  const perHostMode = Boolean(options.peerChannels);
+
+  const requested = new Set<string>();
+  const pendingThreadDeltas = new Map<string, HarnessSubagentUpdate[]>();
+  const controllers = new Map<HostId | null, HostController>();
 
   const threadsById = createMemo(() => {
     const map = new Map<string, Pick<Thread, "id" | "status">>();
@@ -224,12 +385,28 @@ export function createHarnessSubagentStore(options: {
     return map;
   });
 
-  const trackedThreadIds = () => {
-    const activeId = options.activeThreadId();
-    const extraId = options.extraThreadId?.() ?? null;
-    return options
-      .threads()
-      .filter((a) => a.status !== "closed" || a.id === activeId || a.id === extraId)
+  const controllerKeyForThread = (threadId: string): HostId | null =>
+    perHostMode ? hostIdFromKey(threadId) : null;
+
+  const focusedThreadIds = (): string[] => {
+    const listed = untrack(threadsById);
+    const ids: string[] = [];
+    const activeId = untrack(options.activeThreadId);
+    if (activeId !== null && listed.has(activeId)) ids.push(activeId);
+    const extraId = untrack(() => options.extraThreadId?.() ?? null);
+    if (extraId !== null && extraId !== activeId && listed.has(extraId)) ids.push(extraId);
+    return ids;
+  };
+
+  const trackedThreadIdsForHost = (targetHostId: string | null): string[] => {
+    const activeId = untrack(options.activeThreadId);
+    const extraId = untrack(() => options.extraThreadId?.() ?? null);
+    return untrack(options.threads)
+      .filter(
+        (a) =>
+          hostIdFromKey(a.id) === targetHostId &&
+          (a.status !== "closed" || a.id === activeId || a.id === extraId),
+      )
       .map((a) => a.id);
   };
 
@@ -249,7 +426,7 @@ export function createHarnessSubagentStore(options: {
   };
 
   const markFailed = (hostId: string | null) => {
-    setFailedHosts((prev) => new Set([...prev, hostId]));
+    setFailedHosts((prev) => (prev.has(hostId) ? prev : new Set([...prev, hostId])));
   };
 
   const clearFailed = (hostId: string | null): boolean => {
@@ -259,81 +436,406 @@ export function createHarnessSubagentStore(options: {
     return true;
   };
 
-  createEffect(connected, (online) => {
-    if (!online && untrack(readyTracker)) setRestoredHosts(new Set<string | null>());
-  });
-
-  createEffect(source, ([client]) => {
-    if (!client) return undefined;
-
-    let active = true;
-    const tracker = createHarnessSubagentTracker({
-      initial: untrack(byThread),
-      list: (threadId) => client.listHarnessSubagents(threadId),
-      onChange: setByThread,
+  const setHostReady = (hostId: HostId | null, ready: boolean) => {
+    setReadyHosts((prev) => {
+      if (ready === prev.has(hostId)) return prev;
+      const next = new Set(prev);
+      if (ready) next.add(hostId);
+      else next.delete(hostId);
+      return next;
     });
-    const subscription = client.subscribeHarnessSubagents(
-      (event) => {
-        if (untrack(threadsById).has(event.parentThreadId)) tracker.apply(event);
+  };
+
+  const setHostMode = (hostId: HostId | null, mode: HostSummaryMode | null) => {
+    setHostModes((prev) => {
+      if (mode === null) {
+        if (!prev.has(hostId)) return prev;
+        const next = new Map(prev);
+        next.delete(hostId);
+        return next;
+      }
+      if (prev.get(hostId) === mode) return prev;
+      const next = new Map(prev);
+      next.set(hostId, mode);
+      return next;
+    });
+  };
+
+  const loadThread = async (threadId: string, controller: HostController) => {
+    const deltas: HarnessSubagentUpdate[] = [];
+    pendingThreadDeltas.set(threadId, deltas);
+    requested.add(threadId);
+    const isLatest = () => controller.active() && pendingThreadDeltas.get(threadId) === deltas;
+    try {
+      const snapshot = await controller.binding.listThread(threadId);
+      if (isLatest()) {
+        const merged = deltas.reduce(applyHarnessSubagentDelta, snapshot);
+        setByThread((prev) => replaceThreadSubagents(prev, threadId, merged));
+        setRunningByThread((prev) =>
+          replaceRunningForThread(prev, threadId, runningIdsFromSubagents(merged)),
+        );
+      }
+    } catch {
+      if (isLatest()) requested.delete(threadId);
+    } finally {
+      if (pendingThreadDeltas.get(threadId) === deltas) pendingThreadDeltas.delete(threadId);
+    }
+  };
+
+  const syncThread = (threadId: string, controllerKey: HostId | null) => {
+    if (requested.has(threadId)) return;
+    const controller = controllers.get(controllerKey);
+    if (!controller) return;
+    void loadThread(threadId, controller);
+  };
+
+  const resyncThreads = (threadIds: Iterable<string>, controller: HostController) => {
+    for (const threadId of threadIds) void loadThread(threadId, controller);
+  };
+
+  const clearHostThreadCache = (targetHostId: HostId | null, keepIds: ReadonlySet<string>) => {
+    for (const id of requested) {
+      if (hostIdFromKey(id) !== targetHostId || keepIds.has(id)) continue;
+      requested.delete(id);
+      pendingThreadDeltas.delete(id);
+    }
+    setByThread((prev) => dropHostThreads(prev, targetHostId, keepIds));
+  };
+
+  const openHost = (binding: HostBinding): HostController => {
+    let active = true;
+    let pendingSummaryDeltas: HarnessSubagentUpdate[] | null = null;
+    let summarySeq = 0;
+    const { hostId } = binding;
+
+    const scopeId = (rawId: string): string =>
+      hostId === null
+        ? rawId
+        : toHostKey(
+            hostId,
+            rawId,
+            untrack(() => options.primaryHostId?.() ?? null),
+          );
+
+    const scopeUpdate = (update: HarnessSubagentUpdate): HarnessSubagentUpdate =>
+      hostId === null ? update : { ...update, parentThreadId: scopeId(update.parentThreadId) };
+
+    const scopeTimeline = (event: HarnessSubagentTimelineEvent): HarnessSubagentTimelineEvent =>
+      hostId === null ? event : { ...event, parentThreadId: scopeId(event.parentThreadId) };
+
+    const loadRunningSummary = async () => {
+      if (!binding.listRunning) {
+        if (active) setHostMode(hostId, "legacy");
+        return;
+      }
+      const seq = ++summarySeq;
+      const deltas: HarnessSubagentUpdate[] = [];
+      pendingSummaryDeltas = deltas;
+      const isLatest = () => active && summarySeq === seq;
+      try {
+        const rawSummary = await binding.listRunning();
+        if (!isLatest()) return;
+        if (rawSummary === null) {
+          setHostMode(hostId, "legacy");
+          return;
+        }
+        const scopedSummary = new Map<string, ReadonlySet<string>>();
+        for (const [rawParentId, subIds] of rawSummary) {
+          if (subIds.size > 0) scopedSummary.set(scopeId(rawParentId), subIds);
+        }
+        setHostMode(hostId, "summary");
+        setRunningByThread((prev) => replaceRunningForHost(prev, hostId, scopedSummary, deltas));
+      } catch (err) {
+        if (!isLatest()) return;
+        if (isUnsupportedDaemonRequest(err)) {
+          setHostMode(hostId, "legacy");
+          return;
+        }
+        markFailed(hostId);
+      } finally {
+        if (pendingSummaryDeltas === deltas) pendingSummaryDeltas = null;
+      }
+    };
+
+    const controller: HostController = {
+      hostId,
+      binding,
+      active: () => active,
+      dispose: (updateSignals = true) => {
+        if (!active) return;
+        active = false;
+        pendingSummaryDeltas = null;
+        if (controllers.get(hostId) === controller) controllers.delete(hostId);
+        subscription.release();
+        if (updateSignals) {
+          setHostReady(hostId, false);
+          setHostMode(hostId, null);
+          clearFailed(hostId);
+        }
+        if (hostId !== null) {
+          for (const id of requested) {
+            if (hostIdFromKey(id) === hostId) {
+              requested.delete(id);
+              pendingThreadDeltas.delete(id);
+            }
+          }
+        }
       },
-      (event) => {
+    };
+
+    controllers.set(hostId, controller);
+    setHostMode(hostId, "pending");
+
+    const subscription = binding.subscribe(
+      (rawUpdate) => {
+        if (!active) return;
+        const update = scopeUpdate(rawUpdate);
+        pendingSummaryDeltas?.push(update);
+        setRunningByThread((prev) => applyRunningDelta(prev, update));
+        const threadId = update.parentThreadId;
+        pendingThreadDeltas.get(threadId)?.push(update);
+        if (untrack(threadsById).has(threadId) || pendingThreadDeltas.has(threadId)) {
+          setByThread((prev) =>
+            replaceThreadSubagents(
+              prev,
+              threadId,
+              applyHarnessSubagentDelta(prev.get(threadId) ?? [], update),
+            ),
+          );
+        }
+      },
+      (rawEvent) => {
+        if (!active) return;
+        const event = scopeTimeline(rawEvent);
         for (const handler of timelineHandlers) handler(event);
       },
       {
-        onRestored: (hostId) => {
+        onRestored: (eventHostId) => {
           if (!active) return;
-          tracker.resync(untrack(trackedThreadIds).filter((id) => hostIdFromKey(id) === hostId));
-          markRestored(hostId);
-          if (clearFailed(hostId) && hostId === null) setReadyTracker(tracker);
+          const restoredHostId = hostId ?? (eventHostId ? asHostId(eventHostId) : null);
+          const mode = untrack(hostModes).get(hostId);
+          if (mode === "legacy") {
+            resyncThreads(trackedThreadIdsForHost(restoredHostId), controller);
+          } else {
+            const focused = focusedThreadIds().filter((id) => hostIdFromKey(id) === restoredHostId);
+            clearHostThreadCache(restoredHostId, new Set(focused));
+            resyncThreads(focused, controller);
+            void loadRunningSummary();
+          }
+          markRestored(restoredHostId);
+          if (clearFailed(restoredHostId) && restoredHostId === hostId) setHostReady(hostId, true);
         },
-        onFailed: (hostId) => {
+        onFailed: (eventHostId) => {
           if (!active) return;
-          markFailed(hostId);
+          const failedHostId = hostId ?? eventHostId;
+          markFailed(failedHostId);
         },
       },
     );
+
     const isActive = () => active;
     void (async () => {
       try {
         await subscription.ready;
-        if (isActive()) setReadyTracker(tracker);
+        if (!isActive()) return;
+        setHostReady(hostId, true);
+        const restored = untrack(restoredHosts);
+        if (restored && !restored.has(hostId)) {
+          setRestoredHosts(new Set([...restored, hostId]));
+        }
+        void loadRunningSummary();
       } catch {
         if (!isActive()) return;
-        markFailed(null);
+        markFailed(hostId);
       }
     })();
 
+    return controller;
+  };
+
+  createEffect(connected, (online) => {
+    if (!online && untrack(readyHosts).size > 0) setRestoredHosts(new Set<string | null>());
+  });
+
+  const primaryBinding = createMemo<HostBinding | null>(() => {
+    options.clientEpoch();
+    attempt();
+    if (options.primaryClient) {
+      const primary = options.primaryClient();
+      if (!primary) return null;
+      return {
+        hostId: null,
+        listThread: (threadId) => primary.listHarnessSubagents(rawIdFromKey(threadId)),
+        listRunning: primary.listRunningHarnessSubagents
+          ? () => primary.listRunningHarnessSubagents?.() ?? Promise.resolve(null)
+          : undefined,
+        subscribe: (handler, onTimeline, lifecycle) =>
+          primary.subscribeHarnessSubagents(handler, onTimeline, lifecycle),
+      };
+    }
+    const routed = options.client();
+    if (!routed) return null;
+    return {
+      hostId: null,
+      listThread: (threadId) => routed.listHarnessSubagents(threadId),
+      listRunning:
+        "listRunningHarnessSubagents" in routed &&
+        typeof routed.listRunningHarnessSubagents === "function"
+          ? () => routed.listRunningHarnessSubagents()
+          : undefined,
+      subscribe: (handler, onTimeline, lifecycle) =>
+        routed.subscribeHarnessSubagents(handler, onTimeline, lifecycle),
+    };
+  });
+
+  createEffect(primaryBinding, (binding) => {
+    if (!binding) return undefined;
+    const controller = openHost(binding);
     return () => {
-      active = false;
-      tracker.dispose();
-      subscription.release();
+      controller.dispose();
+      for (const id of requested) {
+        if (!perHostMode || hostIdFromKey(id) === null) {
+          requested.delete(id);
+          pendingThreadDeltas.delete(id);
+        }
+      }
       setRestoredHosts(null);
       setFailedHosts(new Set<string | null>());
     };
+  });
+
+  if (options.peerChannels) {
+    const peerChannelsAccessor = options.peerChannels;
+    const peerSource = createMemo(() => [peerChannelsAccessor(), attempt()] as const);
+    const activePeers = new Map<
+      HostId,
+      {
+        client: HarnessSubagentPeerChannel["client"];
+        attempt: number;
+        controller: HostController;
+      }
+    >();
+
+    createEffect(peerSource, ([channels, currentAttempt]) => {
+      const desired = new Map<HostId, HarnessSubagentPeerChannel["client"]>();
+      for (const channel of channels) desired.set(channel.hostId, channel.client);
+
+      for (const [hostId, entry] of activePeers) {
+        if (desired.get(hostId) !== entry.client || entry.attempt !== currentAttempt) {
+          entry.controller.dispose();
+          activePeers.delete(hostId);
+        }
+      }
+
+      for (const [hostId, peerClient] of desired) {
+        if (activePeers.has(hostId)) continue;
+        const controller = openHost({
+          hostId,
+          listThread: (threadId) => peerClient.listHarnessSubagents(rawIdFromKey(threadId)),
+          listRunning: peerClient.listRunningHarnessSubagents
+            ? () => peerClient.listRunningHarnessSubagents?.() ?? Promise.resolve(null)
+            : undefined,
+          subscribe: (handler, onTimeline, lifecycle) =>
+            peerClient.subscribeHarnessSubagents(handler, onTimeline, lifecycle),
+        });
+        activePeers.set(hostId, { client: peerClient, attempt: currentAttempt, controller });
+      }
+    });
+
+    onCleanup(() => {
+      for (const entry of activePeers.values()) entry.controller.dispose(false);
+      activePeers.clear();
+    });
+  }
+
+  let prevThreadIds = new Set<string>();
+  createEffect(threadsById, (listed) => {
+    let removedAny = false;
+    for (const id of prevThreadIds) {
+      if (!listed.has(id)) {
+        removedAny = true;
+        requested.delete(id);
+        pendingThreadDeltas.delete(id);
+      }
+    }
+    prevThreadIds = new Set(listed.keys());
+    if (!removedAny) return;
+    setByThread((prev) => {
+      let next: Map<string, readonly HarnessSubagentInfo[]> | undefined;
+      for (const id of prev.keys()) {
+        if (listed.has(id)) continue;
+        next ??= new Map(prev);
+        next.delete(id);
+      }
+      return next ?? prev;
+    });
+    setRunningByThread((prev) => {
+      let next: Map<string, ReadonlySet<string>> | undefined;
+      for (const id of prev.keys()) {
+        if (listed.has(id)) continue;
+        next ??= new Map(prev);
+        next.delete(id);
+      }
+      return next ?? prev;
+    });
   });
 
   const subscription = (threadId: string | null): HarnessSubagentSubscription => {
     const hostId = hostIdFromKey(threadId);
     const failed = failedHosts();
     if (failed.has(null) || failed.has(hostId) || options.connState() === "error") return "failed";
+    const controllerKey = perHostMode ? hostId : null;
+    if (!readyHosts().has(controllerKey)) return "pending";
     const restored = restoredHosts();
-    return readyTracker() && (!restored || restored.has(hostId)) ? "ready" : "pending";
+    return !restored || restored.has(hostId) ? "ready" : "pending";
   };
 
   createEffect(
     () => {
-      const tracker = readyTracker();
-      return tracker ? { tracker, threads: threadsById(), ids: trackedThreadIds() } : null;
+      const ready = readyHosts();
+      if (ready.size === 0) return null;
+      const modes = hostModes();
+      const listed = threadsById();
+      const activeId = options.activeThreadId();
+      const extraId = options.extraThreadId?.() ?? null;
+      let hasLegacy = false;
+      for (const mode of modes.values()) {
+        if (mode === "legacy") {
+          hasLegacy = true;
+          break;
+        }
+      }
+      return {
+        ready,
+        modes,
+        listed,
+        activeId,
+        extraId,
+        threads: hasLegacy ? options.threads() : null,
+      };
     },
     (current) => {
       if (!current) return;
-      current.tracker.retain(current.threads);
-      current.tracker.sync(current.ids);
+      const { ready, modes, listed, activeId, extraId, threads } = current;
+      const focused = [activeId, extraId];
+      for (const threadId of focused) {
+        if (threadId === null || !listed.has(threadId)) continue;
+        const controllerKey = controllerKeyForThread(threadId);
+        if (!ready.has(controllerKey)) continue;
+        syncThread(threadId, controllerKey);
+      }
+      if (!threads) return;
+      for (const thread of threads) {
+        if (thread.status === "closed") continue;
+        const controllerKey = controllerKeyForThread(thread.id);
+        if (modes.get(controllerKey) !== "legacy" || !ready.has(controllerKey)) continue;
+        syncThread(thread.id, controllerKey);
+      }
     },
   );
 
   const runningThreadIds = createMemo<ReadonlySet<string>>(
-    () => selectThreadIdsWithRunningSubagents(options.threads(), byThread()),
+    () => selectThreadIdsWithRunningSubagents(options.threads(), byThread(), runningByThread()),
     { equals: isSameIdSet },
   );
 

@@ -4151,6 +4151,24 @@ export class DaemonClientCore {
     return payload;
   }
 
+  supportsRunningProviderSubagents(): boolean {
+    return this.hostFeatures()?.renProviderSubagentsRunning === true;
+  }
+
+  listRunningProviderSubagents(options: { requestId?: string; timeout?: number } = {}) {
+    if (!this.supportsRunningProviderSubagents()) {
+      return Promise.reject(
+        new HostFeatureUnsupportedError(
+          "renProviderSubagentsRunning",
+          "Update the host to list running provider subagents.",
+        ),
+      );
+    }
+    const send =
+      this.sendNamespacedCorrelatedSessionRequest<"agent.provider_subagents.list_running.response">;
+    return ren.listRunningProviderSubagents(send.bind(this), options);
+  }
+
   async listAgentBackgroundWork(
     agentId: string,
     options: { requestId?: string; timeout?: number } = {},

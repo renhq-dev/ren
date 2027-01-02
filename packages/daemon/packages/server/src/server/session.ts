@@ -195,6 +195,7 @@ import { HOST_UPDATE_PLUGIN_ID } from "@ren/protocol/ren/host-update";
 import { isSidebarDelegation } from "./ren/sidebar/contribute.js";
 import { withBackgroundAttention } from "./ren/swarm/attention.js";
 import { answerAgentPrompts } from "./ren/session/fetch-agent-prompts.js";
+import { answerRunningProviderSubagents } from "./ren/session/list-running-provider-subagents.js";
 import { answerPathInspect } from "./ren/session/inspect-path.js";
 import { findRequestedWorkspace, requestCheckedOutBranch } from "./ren/session/create-workspace.js";
 import {
@@ -3303,6 +3304,10 @@ export class Session {
         return this.handleAgentTimelineSearchRequest(msg, source);
       case "agent.provider_subagents.list.request":
         return this.handleProviderSubagentListRequest(msg);
+      case "agent.provider_subagents.list_running.request":
+        return answerRunningProviderSubagents(msg, () =>
+          this.listVisibleRunningProviderSubagents(source),
+        ).then((response) => this.emitForSource(response, source));
       case "agent.background_work.list.request":
         return this.handleAgentBackgroundWorkListRequest(msg);
       case "agent.background_work.stop.request":
@@ -7454,6 +7459,30 @@ export class Session {
     if (source.kind === "stored" && source.record.internal) {
       throw new Error(`Unknown agent '${parentAgentId}'`);
     }
+  }
+
+  private async listVisibleRunningProviderSubagents(
+    source?: object,
+  ): Promise<Array<{ parentAgentId: string; subagentIds: string[] }>> {
+    const byParent = await this.agentManager.listRunningProviderSubagents();
+    if (byParent.size === 0) return [];
+    const allowsProjectless = source
+      ? this.supportsForSource(CLIENT_CAPS.projectlessWorkspaces, source)
+      : this.supports(CLIENT_CAPS.projectlessWorkspaces);
+    const running: Array<{ parentAgentId: string; subagentIds: string[] }> = [];
+    for (const [parentAgentId, subagentIds] of byParent) {
+      if (subagentIds.length === 0) continue;
+      const live = this.agentManager.getAgent(parentAgentId);
+      if (live?.internal || live?.lifecycle === "closed") continue;
+      const stored = await this.agentStorage.get(parentAgentId);
+      if (stored?.internal || stored?.archivedAt) continue;
+      if (!live && (!stored || stored.lastStatus === "closed")) continue;
+      if (!allowsProjectless && (await this.resolveAgentWorkspaceProjectless(parentAgentId))) {
+        continue;
+      }
+      running.push({ parentAgentId, subagentIds });
+    }
+    return running;
   }
 
   private async handleProviderSubagentListRequest(

@@ -10,6 +10,7 @@ import {
   AgentProviderSwitchError,
   DaemonConnectionError,
   DaemonRpcError,
+  HostFeatureUnsupportedError,
   ProjectRemoveBlockedError,
   type AgentMessageReceipt,
   type DaemonClient,
@@ -199,6 +200,7 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   ): Promise<AgentMessageReceipt>;
   listSkills(source: SkillSource<Id>): Promise<SkillEntry[]>;
   listHarnessSubagents(threadId: Id): Promise<HarnessSubagentInfo[]>;
+  listRunningHarnessSubagents(): Promise<ReadonlyMap<string, ReadonlySet<string>> | null>;
   subscribeHarnessSubagents(
     handler: (event: HarnessSubagentUpdate) => void,
     onTimeline: (event: HarnessSubagentTimelineEvent) => void,
@@ -362,6 +364,24 @@ export function createRenDaemonClient({
       const { subagents } = await daemon.listProviderSubagents(threadId);
       return subagents.map((subagent) => toHarnessSubagentInfo(subagent));
     },
+    listRunningHarnessSubagents: async () => {
+      if (!daemon.supportsRunningProviderSubagents()) return null;
+      try {
+        const running = await daemon.listRunningProviderSubagents();
+        const byThread = new Map<string, ReadonlySet<string>>();
+        for (const entry of running) {
+          if (entry.subagentIds.length > 0) {
+            byThread.set(entry.parentAgentId, new Set(entry.subagentIds));
+          }
+        }
+        return byThread;
+      } catch (err) {
+        if (err instanceof HostFeatureUnsupportedError || isUnsupportedDaemonRequest(err)) {
+          return null;
+        }
+        throw err;
+      }
+    },
     subscribeHarnessSubagents: (handler, onTimeline, lifecycle) =>
       subscribeHarnessSubagentsForDaemon(daemon, api, handler, onTimeline, lifecycle),
     fetchHarnessSubagentTimeline: (...args) => daemon.fetchProviderSubagentTimeline(...args),
@@ -522,6 +542,7 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       return base.listSkills(source);
     },
     listHarnessSubagents: routeById(route, "listHarnessSubagents"),
+    listRunningHarnessSubagents: () => deps.primary.listRunningHarnessSubagents(),
     subscribeHarnessSubagents: (handler, onTimeline, lifecycle) => {
       const primarySub = deps.primary.subscribeHarnessSubagents(handler, onTimeline, lifecycle);
       const primaryId = deps.resolvePrimaryHostId();

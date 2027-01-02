@@ -3,10 +3,13 @@ import type {
   AgentPromptsResponse,
   PathInspectResponse,
   ProjectDefaultBaseBranchSetResponse,
+  ProviderSubagentsListRunningResponse,
+  RunningProviderSubagentsEntry,
 } from "@ren/protocol/messages";
 
 type Send<Type extends string, Payload> = (params: {
   requestId?: string;
+  timeout?: number;
   message: { type: Type } & Record<string, unknown>;
 }) => Promise<Payload>;
 
@@ -21,6 +24,22 @@ export async function fetchAgentPrompts(
   });
   if (!page) throw new Error(error ?? "Prompt history unavailable");
   return page;
+}
+
+export async function listRunningProviderSubagents(
+  send: Send<
+    "agent.provider_subagents.list_running.request",
+    ProviderSubagentsListRunningResponse["payload"]
+  >,
+  options?: { requestId?: string; timeout?: number },
+): Promise<RunningProviderSubagentsEntry[]> {
+  const { running, error } = await send({
+    ...(options?.requestId !== undefined ? { requestId: options.requestId } : {}),
+    ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
+    message: { type: "agent.provider_subagents.list_running.request" },
+  });
+  if (error !== null) throw new Error(error);
+  return running;
 }
 
 export type PathInspection = Omit<PathInspectResponse["payload"], "requestId" | "error">;

@@ -69,7 +69,10 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
   const peek = createThreadPeek();
   const harnessSubagents = createHarnessSubagentStore({
     client: daemon.getClient,
-    clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
+    primaryClient: () => daemon.getClientForHost(null),
+    peerChannels: daemon.hostPool.connectedChannels,
+    primaryHostId,
+    clientEpoch: daemon.clientEpoch,
     connState: daemon.connState,
     threads: daemon.threads,
     activeThreadId: activityThreadId,

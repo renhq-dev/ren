@@ -475,6 +475,7 @@ export const INBOUND_SCOPE_CHECKERS: {
   "agent.detach.request": loc,
   "agent.fork_context.request": loc,
   "agent.provider_subagents.list.request": loc,
+  "agent.provider_subagents.list_running.request": "unrestricted",
   "agent.background_work.list.request": loc,
   "agent.background_work.stop.request": loc,
   "agent.queue.sync.request": (msg, ctx) => checkTypedLocation(msg.args, ctx, true),
@@ -772,6 +773,13 @@ const OUTBOUND_FILTERS: {
   "agent.metadata.update.response": "unrestricted",
   "agent.provider.switch.response": "unrestricted",
   "agent.provider_subagents.list.response": "unrestricted",
+  "agent.provider_subagents.list_running.response": (msg, ctx) => ({
+    ...msg,
+    payload: {
+      ...msg.payload,
+      running: msg.payload.running.filter((entry) => ctx.allowsAgentIdSync(entry.parentAgentId)),
+    },
+  }),
   "agent.provider_subagents.timeline.get.response": "unrestricted",
   "agent.provider_subagents.update": (msg, ctx) => {
     const parentAgentId =
