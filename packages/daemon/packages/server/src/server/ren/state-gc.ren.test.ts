@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  opendirSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,6 +40,7 @@ import {
   pruneUnreferencedArtifacts,
   resolveVisualsDirForHome,
   runStateGcPass,
+  type StateGcCursorState,
 } from "./state-gc.js";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -59,9 +67,25 @@ function openTestDb(filePath: string): DaemonDatabase {
   return db;
 }
 
+function makeCursorState(): StateGcCursorState {
+  return {
+    timelineCursor: null,
+    swarmAfterRowId: 0,
+    workflowAfterRowId: 0,
+    referenceScan: null,
+    artifactDirs: {
+      providerImages: null,
+      uploads: null,
+      visuals: null,
+    },
+    artifactRootOffset: 0,
+  };
+}
+
 function makeAgentRecord(input: {
   id: string;
   archivedAt: string | null;
+  updatedAt?: string;
   cwd?: string;
 }): StoredAgentRecord {
   const ts = "2026-12-01T00:00:00.000Z";
@@ -71,7 +95,7 @@ function makeAgentRecord(input: {
     cwd: input.cwd ?? "/tmp/project",
     workspaceId: "wks_test",
     createdAt: ts,
-    updatedAt: ts,
+    updatedAt: input.updatedAt ?? ts,
     title: input.id,
     labels: {},
     metadata: {},
@@ -823,7 +847,8 @@ describe("pruneUnreferencedArtifacts", () => {
 
     const primaryVisualsDir = resolveVisualsDirForHome(primaryHome, stateDir);
     const scratchVisualsDir = resolveVisualsDirForHome(scratchHome, stateDir);
-    expect(primaryVisualsDir).toBe(path.join(stateDir, "visuals"));
+    const legacyVisualsDir = path.join(stateDir, "visuals");
+    expect(primaryVisualsDir).toBe(path.join(stateDir, "visuals", "primary"));
     expect(scratchVisualsDir).toBe(path.join(scratchHome, "visuals"));
 
     const primaryDb = openTestDb(path.join(primaryHome, "ren.db"));
@@ -844,11 +869,27 @@ describe("pruneUnreferencedArtifacts", () => {
     const primaryOrphan = await storeVisual("Primary orphan", "<p>po</p>", primaryVisualsDir);
     const scratchVisual = await storeVisual("Scratch figure", "<p>s</p>", scratchVisualsDir);
     const scratchOrphan = await storeVisual("Scratch orphan", "<p>so</p>", scratchVisualsDir);
+    const legacySharedVisual = await storeVisual(
+      "Shared figure",
+      "<p>legacy-shared</p>",
+      legacyVisualsDir,
+    );
+    const primaryReusedNameVisual = await storeVisual(
+      "Shared figure",
+      "<p>legacy-shared</p>",
+      primaryVisualsDir,
+    );
+    expect(path.basename(primaryReusedNameVisual.path)).toBe(
+      path.basename(legacySharedVisual.path),
+    );
+    expect(primaryReusedNameVisual.path).not.toBe(legacySharedVisual.path);
     for (const file of [
       primaryVisual.path,
       primaryOrphan.path,
       scratchVisual.path,
       scratchOrphan.path,
+      legacySharedVisual.path,
+      primaryReusedNameVisual.path,
     ]) {
       setMtime(file, BASE_NOW - 20 * DAY_MS);
     }
@@ -880,7 +921,7 @@ describe("pruneUnreferencedArtifacts", () => {
       {
         item: {
           type: "user_message",
-          text: `Keep ${scratchVisual.markdown}`,
+          text: `Keep ${scratchVisual.markdown} and ${legacySharedVisual.markdown}`,
         },
       },
     ]);
@@ -899,9 +940,11 @@ describe("pruneUnreferencedArtifacts", () => {
       logger: silentLogger,
       now: () => BASE_NOW,
     });
-    expect(primaryPass.artifacts.removedVisuals).toBe(1);
+    expect(primaryPass.artifacts.removedVisuals).toBe(2);
     expect(existsSync(primaryVisual.path)).toBe(true);
     expect(existsSync(primaryOrphan.path)).toBe(false);
+    expect(existsSync(primaryReusedNameVisual.path)).toBe(false);
+    expect(existsSync(legacySharedVisual.path)).toBe(true);
     expect(existsSync(scratchVisual.path)).toBe(true);
     expect(existsSync(scratchOrphan.path)).toBe(true);
 
@@ -915,6 +958,7 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(scratchPass.artifacts.removedVisuals).toBe(1);
     expect(existsSync(scratchVisual.path)).toBe(true);
     expect(existsSync(scratchOrphan.path)).toBe(false);
+    expect(existsSync(legacySharedVisual.path)).toBe(true);
     expect(existsSync(primaryVisual.path)).toBe(true);
   });
 
@@ -1031,7 +1075,264 @@ describe("pruneUnreferencedArtifacts", () => {
     gc.stop();
   });
 
-  it("advances per-directory artifact cursors past protected prefixes under a small unchanged limit", async () => {
+  it("preserves visuals of a thread archived while the timeline cursor passes its scope and restored without new messages", async () => {
+    const dir = await makeTempDir("ren-state-gc-archive-restore-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    mkdirSync(renHome, { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    await storage.upsert(makeAgentRecord({ id: "a-first", archivedAt: null }));
+    await storage.upsert(makeAgentRecord({ id: "b-toggled", archivedAt: null }));
+    await storage.upsert(makeAgentRecord({ id: "c-after", archivedAt: null }));
+
+    const visRow = "toggled-row-0123456789abcdef.html";
+    const visText = "toggled-text-0123456789abcdef.html";
+    const visOrphan = "toggled-orphan-0123456789abcdef.html";
+    for (const name of [visRow, visText, visOrphan]) {
+      const full = path.join(visualsDir, name);
+      writeFileSync(full, "<html></html>");
+      setMtime(full, oldMs);
+    }
+
+    timeline.create({ agentId: "a-first" }, { epoch: "e-first" });
+    timeline.append({ agentId: "a-first" }, [
+      { item: { type: "user_message", text: "Filler 1" } },
+      { item: { type: "user_message", text: "Filler 2" } },
+    ]);
+    timeline.create({ agentId: "b-toggled" }, { epoch: "e-toggled" });
+    timeline.append({ agentId: "b-toggled" }, [
+      { item: { type: "user_message", text: `Row ref ${path.join(visualsDir, visRow)}` } },
+      { item: { type: "assistant_message", text: `Text ref ${visualsDir}/toggled-text-012345` } },
+      { item: { type: "assistant_message", text: "6789abcdef.html end" } },
+    ]);
+    timeline.create({ agentId: "c-after" }, { epoch: "e-after" });
+    timeline.append({ agentId: "c-after" }, [
+      { item: { type: "user_message", text: "After 1" } },
+      { item: { type: "assistant_message", text: "After chunk 1 " } },
+      { item: { type: "assistant_message", text: "After chunk 2" } },
+      { item: { type: "user_message", text: "After 2" } },
+      { item: { type: "assistant_message", text: "After chunk 3 " } },
+      { item: { type: "assistant_message", text: "After chunk 4" } },
+    ]);
+
+    const cursorState = makeCursorState();
+    const runPass = () =>
+      runStateGcPass(
+        {
+          database: db,
+          renHome,
+          visualsDir,
+          logger: silentLogger,
+          now: () => BASE_NOW,
+          referenceBudget: { maxRows: 2 },
+        },
+        cursorState,
+      );
+
+    const pass1 = runPass();
+    expect(pass1.referenceScanComplete).toBe(false);
+    expect(cursorState.referenceScan?.stage).toBe("agents");
+
+    await storage.upsert(
+      makeAgentRecord({
+        id: "b-toggled",
+        archivedAt: new Date(BASE_NOW).toISOString(),
+        updatedAt: new Date(BASE_NOW).toISOString(),
+      }),
+    );
+
+    let passedScopeWhileArchived = false;
+    for (let i = 0; i < 10; i += 1) {
+      const pass = runPass();
+      expect(pass.referenceScanComplete).toBe(false);
+      const scan = cursorState.referenceScan;
+      if (scan?.stage === "timeline_text" && scan.initialTextScopeIndex >= 2) {
+        passedScopeWhileArchived = true;
+        break;
+      }
+    }
+    expect(passedScopeWhileArchived).toBe(true);
+    expect(cursorState.referenceScan?.stage).not.toBe("catchup");
+
+    await storage.upsert(
+      makeAgentRecord({
+        id: "b-toggled",
+        archivedAt: null,
+        updatedAt: new Date(BASE_NOW + 1_000).toISOString(),
+      }),
+    );
+
+    let completedPass = null;
+    for (let i = 0; i < 20; i += 1) {
+      const pass = runPass();
+      if (pass.referenceScanComplete) {
+        completedPass = pass;
+        break;
+      }
+    }
+    expect(completedPass).not.toBeNull();
+    expect(completedPass?.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(path.join(visualsDir, visRow))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visText))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+  });
+
+  it("revisits queue recipients when a held message is withdrawn and replaced with reused rowid during paused catch-up", async () => {
+    const dir = await makeTempDir("ren-state-gc-queue-rowid-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    mkdirSync(renHome, { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+    const queue = createSqliteAgentMessageQueueStore(db);
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    await storage.upsert(makeAgentRecord({ id: "a-queue", archivedAt: null }));
+    await storage.upsert(makeAgentRecord({ id: "b-queue", archivedAt: null }));
+
+    const visReplacedA = "replaced-a-0123456789abcdef.html";
+    const visReplacedB = "replaced-b-0123456789abcdef.html";
+    const visOrphan = "queue-orphan-0123456789abcdef.html";
+    for (const name of [visReplacedA, visReplacedB, visOrphan]) {
+      const full = path.join(visualsDir, name);
+      writeFileSync(full, "<html></html>");
+      setMtime(full, oldMs);
+    }
+
+    timeline.create({ agentId: "a-queue" }, { epoch: "e-qa" });
+    timeline.append({ agentId: "a-queue" }, [
+      { item: { type: "user_message", text: "Seed row 1" } },
+      { item: { type: "user_message", text: "Seed row 2" } },
+    ]);
+
+    const cursorState = makeCursorState();
+    const runPass = () =>
+      runStateGcPass(
+        {
+          database: db,
+          renHome,
+          visualsDir,
+          logger: silentLogger,
+          now: () => BASE_NOW,
+          referenceBudget: { maxRows: 2 },
+        },
+        cursorState,
+      );
+
+    const pass1 = runPass();
+    expect(pass1.referenceScanComplete).toBe(false);
+
+    await queue.enqueue({
+      recipientId: "a-queue",
+      id: "held-a-1",
+      text: "initial held message A",
+      attachments: [],
+      source: null,
+      unarchive: false,
+      clearPendingPermissions: false,
+      urgency: null,
+      held: true,
+      enqueuedAt: new Date(BASE_NOW).toISOString(),
+    });
+    const originalRowId = db.read(
+      (sql) =>
+        sql.get<{ row_id: number }>(
+          "SELECT rowid AS row_id FROM agent_message_queue_items WHERE recipient_id = ?",
+          "a-queue",
+        )?.row_id,
+    );
+    expect(originalRowId).toBe(1);
+
+    await queue.enqueue({
+      recipientId: "b-queue",
+      id: "held-b-1",
+      text: "initial held message B",
+      attachments: [],
+      source: null,
+      unarchive: false,
+      clearPendingPermissions: false,
+      urgency: null,
+      held: true,
+      enqueuedAt: new Date(BASE_NOW).toISOString(),
+    });
+
+    let pausedInCatchupQueue = false;
+    for (let i = 0; i < 10; i += 1) {
+      const pass = runPass();
+      expect(pass.referenceScanComplete).toBe(false);
+      if (
+        cursorState.referenceScan?.stage === "catchup" &&
+        cursorState.referenceScan.catchupPhase === "queue"
+      ) {
+        pausedInCatchupQueue = true;
+        break;
+      }
+    }
+    expect(pausedInCatchupQueue).toBe(true);
+
+    await queue.withdraw("a-queue", "held-a-1");
+    await queue.withdraw("b-queue", "held-b-1");
+    await queue.enqueue({
+      recipientId: "a-queue",
+      id: "held-a-2",
+      text: `Replacement A ${path.join(visualsDir, visReplacedA)}`,
+      attachments: [],
+      source: null,
+      unarchive: false,
+      clearPendingPermissions: false,
+      urgency: null,
+      held: true,
+      enqueuedAt: new Date(BASE_NOW).toISOString(),
+    });
+    const reusedRowId = db.read(
+      (sql) =>
+        sql.get<{ row_id: number }>(
+          "SELECT rowid AS row_id FROM agent_message_queue_items WHERE recipient_id = ?",
+          "a-queue",
+        )?.row_id,
+    );
+    expect(reusedRowId).toBe(1);
+
+    await queue.enqueue({
+      recipientId: "b-queue",
+      id: "held-b-2",
+      text: `Replacement B ${path.join(visualsDir, visReplacedB)}`,
+      attachments: [],
+      source: null,
+      unarchive: false,
+      clearPendingPermissions: false,
+      urgency: null,
+      held: true,
+      enqueuedAt: new Date(BASE_NOW).toISOString(),
+    });
+
+    let completedPass = null;
+    for (let i = 0; i < 20; i += 1) {
+      const pass = runPass();
+      if (pass.referenceScanComplete) {
+        completedPass = pass;
+        break;
+      }
+    }
+    expect(completedPass).not.toBeNull();
+    expect(completedPass?.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(path.join(visualsDir, visReplacedA))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visReplacedB))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+  });
+
+  it("streams directory entries incrementally with bounded reads, preserves protected-prefix progress, and closes iterators on completion and shutdown", async () => {
     const dir = await makeTempDir("ren-state-gc-dir-cursor-");
     const renHome = path.join(dir, "daemon");
     const imgDir = providerImagesRoot(renHome);
@@ -1044,10 +1345,9 @@ describe("pruneUnreferencedArtifacts", () => {
     await storage.upsert(makeAgentRecord({ id: "active-1", archivedAt: null }));
 
     const oldMs = BASE_NOW - 20 * DAY_MS;
-    const protectedA = `${"0".repeat(64)}.png`;
-    const protectedB = `${"1".repeat(64)}.png`;
-    const orphanC = `${"f".repeat(64)}.png`;
-    for (const name of [protectedA, protectedB, orphanC]) {
+    const protectedNames = Array.from({ length: 4 }, (_, i) => `${String(i).repeat(64)}.png`);
+    const orphanNames = [`${"e".repeat(64)}.png`, `${"f".repeat(64)}.png`];
+    for (const name of [...protectedNames, ...orphanNames]) {
       const full = path.join(imgDir, name);
       writeFileSync(full, "img");
       setMtime(full, oldMs);
@@ -1058,10 +1358,28 @@ describe("pruneUnreferencedArtifacts", () => {
       {
         item: {
           type: "user_message",
-          text: `${path.join(imgDir, protectedA)} ${path.join(imgDir, protectedB)}`,
+          text: protectedNames.map((name) => path.join(imgDir, name)).join(" "),
         },
       },
     ]);
+
+    let opens = 0;
+    let reads = 0;
+    let closes = 0;
+    const trackedOpenDir = (dirPath: string) => {
+      opens += 1;
+      const real = opendirSync(dirPath);
+      return {
+        readSync() {
+          reads += 1;
+          return real.readSync();
+        },
+        closeSync() {
+          closes += 1;
+          real.closeSync();
+        },
+      };
+    };
 
     const gc = createStateGc({
       database: db,
@@ -1070,28 +1388,108 @@ describe("pruneUnreferencedArtifacts", () => {
       now: () => BASE_NOW,
       artifactFileLimit: 1,
       artifactDirScanLimit: 2,
+      openDir: trackedOpenDir,
     });
 
-    const pass1 = gc.runNow();
-    expect(pass1?.artifacts).toEqual({
-      removedProviderImages: 0,
-      removedUploads: 0,
-      removedVisuals: 0,
-      deferred: false,
-    });
-    expect(existsSync(path.join(imgDir, orphanC))).toBe(true);
-
-    const pass2 = gc.runNow();
-    expect(pass2?.artifacts).toEqual({
-      removedProviderImages: 1,
-      removedUploads: 0,
-      removedVisuals: 0,
-      deferred: false,
-    });
-    expect(existsSync(path.join(imgDir, orphanC))).toBe(false);
-    expect(existsSync(path.join(imgDir, protectedA))).toBe(true);
-    expect(existsSync(path.join(imgDir, protectedB))).toBe(true);
+    let totalRemoved = 0;
+    for (let passes = 0; passes < 15; passes += 1) {
+      const readsBefore = reads;
+      const pass = gc.runNow();
+      expect(reads - readsBefore).toBeLessThanOrEqual(2);
+      totalRemoved += pass?.artifacts.removedProviderImages ?? 0;
+      if (closes > 0) break;
+    }
+    expect(opens).toBe(1);
+    expect(closes).toBe(1);
+    expect(totalRemoved).toBe(orphanNames.length);
+    for (const name of protectedNames) {
+      expect(existsSync(path.join(imgDir, name))).toBe(true);
+    }
+    for (const name of orphanNames) {
+      expect(existsSync(path.join(imgDir, name))).toBe(false);
+    }
     gc.stop();
+
+    opens = 0;
+    reads = 0;
+    closes = 0;
+    const lateProtected = `${"c".repeat(64)}.png`;
+    const lateProtectedPath = path.join(imgDir, lateProtected);
+    writeFileSync(lateProtectedPath, "img");
+    setMtime(lateProtectedPath, oldMs);
+
+    const stopGc = createStateGc({
+      database: db,
+      renHome,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      artifactFileLimit: 1,
+      artifactDirScanLimit: 1,
+      openDir: trackedOpenDir,
+    });
+    stopGc.runNow();
+    expect(opens).toBe(1);
+    expect(reads).toBe(1);
+    expect(closes).toBe(0);
+
+    timeline.append({ agentId: "active-1" }, [
+      { item: { type: "user_message", text: `Protect ${lateProtectedPath}` } },
+    ]);
+
+    stopGc.stop();
+    expect(closes).toBe(1);
+
+    opens = 0;
+    reads = 0;
+    closes = 0;
+    const deferredTarget = `${"d".repeat(64)}.png`;
+    const deferredTargetPath = path.join(imgDir, deferredTarget);
+    writeFileSync(deferredTargetPath, "img");
+    setMtime(deferredTargetPath, oldMs);
+
+    const deferredGc = createStateGc({
+      database: db,
+      renHome,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      artifactFileLimit: 1,
+      artifactDirScanLimit: 2,
+      referenceBudget: { maxRows: 1 },
+      openDir: trackedOpenDir,
+    });
+    const deferredPass = deferredGc.runNow();
+    expect(deferredPass?.artifacts.deferred).toBe(true);
+    expect(opens).toBe(1);
+    expect(closes).toBe(0);
+
+    timeline.append({ agentId: "active-1" }, [
+      { item: { type: "user_message", text: `Late protect ${deferredTargetPath}` } },
+    ]);
+
+    for (let deferredSteps = 0; deferredSteps < 30; deferredSteps += 1) {
+      deferredGc.runNow();
+      if (closes > 0) break;
+    }
+    expect(closes).toBe(opens);
+    expect(existsSync(deferredTargetPath)).toBe(true);
+    deferredGc.stop();
+
+    opens = 0;
+    reads = 0;
+    closes = 0;
+    const oneShot = pruneUnreferencedArtifacts({
+      database: db,
+      renHome,
+      nowMs: BASE_NOW,
+      limit: 1,
+      dirScanLimit: 1,
+      openDir: trackedOpenDir,
+    });
+    expect(oneShot.removedProviderImages).toBe(0);
+    expect(opens).toBe(1);
+    expect(reads).toBe(1);
+    expect(closes).toBe(1);
+    expect(existsSync(lateProtectedPath)).toBe(true);
   });
 });
 
