@@ -17,31 +17,146 @@ function castRule(check, message) {
   });
 }
 
-function textRule(pattern, message) {
-  return ownedRule((report, context) => ({
-    Program(node) {
-      const match = pattern.exec(context.sourceCode.text);
-      if (match) report(context.sourceCode.getNodeByRangeIndex(match.index) ?? node, message);
-    },
-  }));
-}
-
-function visibilityListeners(report) {
-  const message = "Use onVisibilityChange from src/lib/platform/wake.ts for visibilitychange.";
-  return {
+function eventListeners(eventName, handlerName, message) {
+  return (report) => ({
     CallExpression(node) {
       const callee = unwrapExpr(node.callee);
       if (
         (callee.name ?? memberName(callee)) === "addEventListener" &&
-        staticString(node.arguments[0]) === "visibilitychange"
+        staticString(node.arguments[0]) === eventName
       )
         report(node, message);
     },
     AssignmentExpression(node) {
-      if ((node.left.name ?? memberName(node.left)) === "onvisibilitychange") report(node, message);
+      if ((node.left.name ?? memberName(node.left)) === handlerName) report(node, message);
     },
     VariableDeclarator(node) {
-      if (node.id.name === "onvisibilitychange" && node.init) report(node, message);
+      if (node.id.name === handlerName && node.init) report(node, message);
+    },
+  });
+}
+
+const REDUCED_MOTION_QUERY_RE = /\(prefers-reduced-motion:\s*reduce\)/;
+function reducedMotionQuery(report) {
+  const message = "Use prefersReducedMotion from src/lib/platform/media.ts.";
+  function inspect(node) {
+    const text =
+      node.type === "TemplateElement" ? (node.value.cooked ?? node.value.raw) : node.value;
+    if (typeof text === "string" && REDUCED_MOTION_QUERY_RE.test(text)) report(node, message);
+  }
+  return { Literal: inspect, TemplateElement: inspect };
+}
+
+function localIsRecord(report) {
+  const message = "Import isRecord from @ren/protocol/ren/records.";
+  return {
+    FunctionDeclaration(node) {
+      if (node.id?.name === "isRecord") report(node, message);
+    },
+    VariableDeclarator(node) {
+      if (node.id?.type === "Identifier" && node.id.name === "isRecord") {
+        report(node, message);
+      }
+    },
+  };
+}
+
+function testRaw(context) {
+  const message = "Test public behavior without ?raw source imports.";
+  function check(node) {
+    const spec = staticString(node.source);
+    if (spec && /\?raw\b/.test(spec)) context.report({ node, message });
+  }
+  return {
+    ImportDeclaration: check,
+    ImportExpression: check,
+    ExportNamedDeclaration: check,
+    ExportAllDeclaration: check,
+  };
+}
+
+const TEST_SCAN_APIS = new Set(["readFileSync", "readdirSync", "globSync"]);
+function testScan(context) {
+  const message = "Test public behavior and keep filesystem scans in shared contract suites.";
+  const aliases = new Set();
+  return {
+    ImportSpecifier(node) {
+      const source = staticString(node.parent.source);
+      if (source !== "node:fs" && source !== "fs") return;
+      const imported = node.imported.name ?? node.imported.value;
+      if (!TEST_SCAN_APIS.has(imported)) return;
+      aliases.add(node.local.name);
+      context.report({ node, message });
+    },
+    CallExpression(node) {
+      const callee = unwrapExpr(node.callee);
+      const name = callee.type === "Identifier" ? callee.name : memberName(callee);
+      if ((callee.type === "Identifier" && aliases.has(callee.name)) || !TEST_SCAN_APIS.has(name)) {
+        return;
+      }
+      context.report({ node, message });
+    },
+  };
+}
+
+function definiteAssignment(context) {
+  return {
+    VariableDeclarator(node) {
+      if (node.definite) {
+        context.report({
+          node,
+          message:
+            "Initialize explicitly or use an optional type instead of a definite-assignment assertion.",
+        });
+      }
+    },
+  };
+}
+
+function rawResizeObserver(report) {
+  const message =
+    "Use observeSize from src/lib/motion/observeSize.ts instead of new ResizeObserver.";
+  return {
+    NewExpression(node) {
+      if (globalName(unwrapExpr(node.callee)) === "ResizeObserver") report(node, message);
+    },
+  };
+}
+
+function componentEffect(context) {
+  const message =
+    "Do not call raw createEffect in feature components; use audited primitives in src/lib/interaction/reactive.ts, src/lib/settings/hostResource.ts, or a controller in src/lib/.";
+  const effectAliases = new Set(["createEffect"]);
+  const solidNamespaces = new Set();
+  return {
+    ImportDeclaration(node) {
+      if (node.importKind === "type" || staticString(node.source) !== "solid-js") return;
+      for (const spec of node.specifiers) {
+        if (spec.importKind === "type") continue;
+        if (
+          spec.type === "ImportSpecifier" &&
+          (spec.imported.name ?? spec.imported.value) === "createEffect"
+        ) {
+          effectAliases.add(spec.local.name);
+        } else if (spec.type === "ImportNamespaceSpecifier") {
+          solidNamespaces.add(spec.local.name);
+        }
+      }
+    },
+    CallExpression(node) {
+      const callee = unwrapExpr(node.callee);
+      if (callee.type === "Identifier" && effectAliases.has(callee.name)) {
+        context.report({ node, message });
+        return;
+      }
+      if (
+        callee.type === "MemberExpression" &&
+        memberName(callee) === "createEffect" &&
+        unwrapExpr(callee.object)?.type === "Identifier" &&
+        solidNamespaces.has(unwrapExpr(callee.object).name)
+      ) {
+        context.report({ node, message });
+      }
     },
   };
 }
@@ -228,24 +343,23 @@ export const repoRules = {
     while (type.type === "TSParenthesizedType") type = type.typeAnnotation;
     return type.type === "TSUnknownKeyword";
   }, "Replace the double cast through unknown with a type guard."),
-  "no-test-raw": textRule(/\?raw\b/, "Test public behavior without ?raw source imports."),
-  "no-test-scan": textRule(
-    /\b(?:readFileSync|readdirSync)\b/,
-    "Test public behavior and keep filesystem scans in shared contract suites.",
+  "no-test-raw": rule(testRaw),
+  "no-test-scan": rule(testScan),
+  "no-reduced-motion-query": ownedRule(reducedMotionQuery),
+  "no-local-is-record": ownedRule(localIsRecord),
+  "no-online-listener": ownedRule(
+    eventListeners("online", "ononline", "Use onWake from src/lib/platform/wake.ts for online."),
   ),
-  "no-reduced-motion-query": textRule(
-    /\(prefers-reduced-motion:\s*reduce\)/,
-    "Use prefersReducedMotion from src/lib/platform/media.ts.",
+  "no-visibility-listener": ownedRule(
+    eventListeners(
+      "visibilitychange",
+      "onvisibilitychange",
+      "Use onVisibilityChange from src/lib/platform/wake.ts for visibilitychange.",
+    ),
   ),
-  "no-local-is-record": textRule(
-    /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s*=)/,
-    "Import isRecord from @ren/protocol/ren/records.",
-  ),
-  "no-online-listener": textRule(
-    /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/,
-    "Use onWake from src/lib/platform/wake.ts for online.",
-  ),
-  "no-visibility-listener": ownedRule(visibilityListeners),
+  "no-definite-assignment": rule(definiteAssignment),
+  "no-raw-resize-observer": ownedRule(rawResizeObserver),
+  "no-component-effect": rule(componentEffect),
   "component-timers": rule(componentTimers),
   "no-edge-literals": ownedRule(edgeRoutes),
   "no-raw-composition": rule(composition, [

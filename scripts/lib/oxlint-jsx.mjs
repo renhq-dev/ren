@@ -404,13 +404,14 @@ function opening(check) {
   }));
 }
 
+const FORWARDING_TITLE_TAGS = new Set(["Button", "BaseButton", "SectionAction", "StopButton"]);
+
 export const jsxRules = {
   "static-tooltip": staticTooltip,
   "no-native-title": opening(
     (tag, attrs) =>
       tag &&
-      /^[a-z]/.test(tag) &&
-      tag !== "iframe" &&
+      ((/^[a-z]/.test(tag) && tag !== "iframe") || FORWARDING_TITLE_TAGS.has(tag)) &&
       attrs.has("title") &&
       "Use data-tooltip instead of native title.",
   ),

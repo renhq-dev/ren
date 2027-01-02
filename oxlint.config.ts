@@ -104,6 +104,7 @@ export const managedTooltipTags = ["AccountTag", "HostTag"];
 export const staticTooltips = { "src/components/rightSidebar/RightSidebarContent.tsx": 1 };
 const src = "src/**/*.{ts,tsx}";
 const server = "server/**/*.{ts,tsx}";
+const scripts = "scripts/**/*.{ts,mjs}";
 const daemon = "packages/daemon/packages/*/src/**/ren/**/*.{ts,tsx}";
 const tests = "**/*.test.{ts,tsx}";
 const unshipped = [tests, "src/test/**", "src/styles/cssInvariants/**"];
@@ -145,7 +146,10 @@ export default defineConfig({
     "typescript/consistent-type-exports": "error",
     "typescript/consistent-type-imports": "error",
     "typescript/related-getter-setter-pairs": "error",
-    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { allowDefaultCaseForExhaustiveSwitch: false },
+    ],
     "typescript/no-unnecessary-boolean-literal-compare": "error",
     "typescript/no-unnecessary-type-arguments": "error",
     "typescript/no-unnecessary-template-expression": "error",
@@ -155,8 +159,18 @@ export default defineConfig({
     "typescript/no-unsafe-class-instance-assignment": "error",
     "typescript/no-generated-empty-object-type": "error",
     "typescript/no-unnecessary-type-parameters": "error",
-    "typescript/consistent-return": "error",
     "typescript/prefer-optional-chain": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/prefer-ts-expect-error": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-unsafe-enum-assignment": "error",
+    "typescript/no-non-null-asserted-nullish-coalescing": "error",
+    "typescript/no-unnecessary-qualifier": "error",
+    "typescript/prefer-reduce-type-parameter": "error",
+    "typescript/prefer-return-this-type": "error",
+    "typescript/prefer-find": "error",
+    "typescript/consistent-generic-constructors": "error",
     "solid/no-destructure": "error",
     "solid/reactivity": [
       "error",
@@ -194,7 +208,6 @@ export default defineConfig({
     "solid/no-unused-signal": "error",
     "solid/prefer-onSettled-for-side-effects": "error",
     "solid/no-restated-default-options": "error",
-    "solid/no-proxy-apis": "error",
     "solid/removed-api": "error",
     "solid/no-single-arg-create-effect": "error",
     "solid/no-store-mutation-outside-setter": "error",
@@ -225,6 +238,7 @@ export default defineConfig({
     "import/first": "error",
     "import/no-named-as-default": "error",
     "import/no-named-as-default-member": "error",
+    "import/no-absolute-path": "error",
     "eslint/no-restricted-imports": ["error", { paths: [lucide] }],
     "eslint/no-unmodified-loop-condition": "error",
     "eslint/preserve-caught-error": "error",
@@ -239,6 +253,9 @@ export default defineConfig({
     "eslint/no-constructor-return": "error",
     "eslint/no-return-assign": "error",
     "eslint/default-case-last": "error",
+    "eslint/no-fallthrough": "error",
+    "eslint/no-case-declarations": "error",
+    "eslint/no-new": "error",
     "eslint/radix": "error",
     "eslint/prefer-const": "error",
     "eslint/array-callback-return": "error",
@@ -252,6 +269,8 @@ export default defineConfig({
     "oxc/approx-constant": "error",
     "oxc/misrefactored-assign-op": "error",
     "oxc/no-accumulating-spread": "error",
+    "oxc/no-this-in-exported-function": "error",
+    "oxc/no-const-enum": "error",
     "unicorn/require-post-message-target-origin": "error",
     "unicorn/no-abusive-eslint-disable": "error",
     "unicorn/no-instanceof-array": "error",
@@ -260,9 +279,12 @@ export default defineConfig({
     "unicorn/prefer-set-has": "error",
     "unicorn/prefer-includes": "error",
     "unicorn/prefer-array-flat-map": "error",
+    "unicorn/prefer-array-some": "error",
+    "unicorn/no-zero-fractions": "error",
     "promise/catch-or-return": "error",
     "promise/no-nesting": "error",
     "promise/no-return-wrap": "error",
+    "promise/no-multiple-resolved": "error",
     "unicorn/no-array-sort": "off",
     "unicorn/no-array-reverse": "off",
     "unicorn/consistent-function-scoping": "off",
@@ -280,19 +302,32 @@ export default defineConfig({
   },
   overrides: [
     {
+      files: ["scripts/**/*.mjs"],
+      rules: { "typescript/consistent-return": "error" },
+    },
+    {
       files: [src, server, daemon],
       excludeFiles: [...unshipped, ...daemonExclusions],
-      rules: { "ren/no-json-cast": "error" },
+      rules: { "ren/no-json-cast": "error", "ren/no-double-cast": "error" },
     },
     {
       files: [src, server, daemon],
-      excludeFiles: [...unshipped, design, fixtures, "packages/daemon/**/testkit.ts"],
-      rules: { "ren/no-double-cast": "error" },
+      excludeFiles: [...unshipped, design, fixtures, ...daemonExclusions],
+      rules: { "ren/no-definite-assignment": "error" },
     },
     {
-      files: [src, server],
+      files: [src, server, scripts],
       excludeFiles: unshipped,
-      rules: { "ren/no-barrels": "error", "ren/no-local-is-record": "error" },
+      rules: { "ren/no-barrels": "error" },
+    },
+    {
+      files: [src, server, daemon, scripts],
+      excludeFiles: [...unshipped, ...daemonExclusions],
+      rules: { "ren/no-local-is-record": "error" },
+    },
+    {
+      files: ["packages/daemon/packages/protocol/src/ren/records.ts"],
+      rules: { "ren/no-local-is-record": ["error", "owner"] },
     },
     { files: ["src/env.d.ts"], rules: { "ren/no-barrels": "off" } },
     {
@@ -303,12 +338,17 @@ export default defineConfig({
         "ren/no-reduced-motion-query": "error",
         "ren/no-online-listener": "error",
         "ren/no-visibility-listener": "error",
+        "ren/no-raw-resize-observer": "error",
         "ren/no-edge-literals": "error",
         "ren/no-raw-composition": "error",
         "ren/shared-focusability": "error",
         "ren/no-host-cast": "error",
         "ren/no-host-tag": "error",
       },
+    },
+    {
+      files: ["src/lib/motion/observeSize.ts"],
+      rules: { "ren/no-raw-resize-observer": ["error", "owner"] },
     },
     {
       files: [
@@ -363,11 +403,7 @@ export default defineConfig({
         "src/components/settings/settingsBoundary.test.ts",
         "src/components/shell/TooltipHost.test.ts",
         "src/components/timeline/VisualDialog.test.ts",
-        "src/test/contracts/docsBudget.test.ts",
-        "src/test/contracts/moduleGraph.test.ts",
-        "src/test/contracts/copy.test.ts",
-        "src/test/contracts/i18n.test.ts",
-        "src/test/contracts/terminology.test.ts",
+        "src/test/contracts/**/*.test.ts",
         "src/lib/platform/viewport.test.ts",
       ],
       rules: { "ren/no-test-scan": "off" },
@@ -432,6 +468,11 @@ export default defineConfig({
       rules: { "ren/component-timers": "error" },
     },
     {
+      files: ["src/components/**/*.{ts,tsx}"],
+      excludeFiles: ["src/components/{ui,design}/**", tests, fixtures],
+      rules: { "ren/no-component-effect": "error" },
+    },
+    {
       files: [componentTsx],
       excludeFiles: [tests, design],
       rules: {
@@ -444,16 +485,6 @@ export default defineConfig({
     {
       files: ["src/components/ui/ArmedButton.tsx", "src/components/settings/SkillsSettings.tsx"],
       rules: { "ren/armed-button": ["error", "owner"] },
-    },
-    {
-      files: [
-        "src/**/*.test.{ts,tsx}",
-        "src/components/settings/settingsTrail.fixtures.tsx",
-        "src/components/settings/settingsTabs.tsx",
-        "src/components/settings/SettingsParts.tsx",
-        "src/components/ui/SplitRow.tsx",
-      ],
-      rules: { "solid/no-proxy-apis": "off" },
     },
     {
       files: ["packages/daemon/**/*.ts"],
@@ -638,6 +669,12 @@ export default defineConfig({
         "vitest/no-commented-out-tests": "error",
         "vitest/prefer-to-be": "error",
         "vitest/consistent-test-it": ["error", { fn: "it", withinDescribe: "it" }],
+        "vitest/no-test-return-statement": "error",
+        "vitest/no-alias-methods": "error",
+        "vitest/no-import-node-test": "error",
+        "vitest/no-unneeded-async-expect-function": "error",
+        "vitest/prefer-comparison-matcher": "error",
+        "vitest/prefer-equality-matcher": "error",
       },
     },
     {

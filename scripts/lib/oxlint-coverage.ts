@@ -2,6 +2,13 @@ import type { OxlintOverride } from "oxlint";
 import { isNode, jsxAttributes, parseTsModule, walkWithAncestors } from "../../src/test/ast";
 import { usesTooltipFocus } from "./oxlint-tooltip.mjs";
 
+function expandBraces(pattern: string): string[] {
+  const match = /^(.*)\{([^{}]+)\}(.*)$/.exec(pattern);
+  if (!match) return [pattern];
+  const [, prefix = "", body = "", suffix = ""] = match;
+  return body.split(",").flatMap((part) => expandBraces(`${prefix}${part}${suffix}`));
+}
+
 export function overrideProblems(
   overrides: readonly OxlintOverride[],
   exists: (file: string) => boolean,
@@ -16,11 +23,22 @@ export function overrideProblems(
       if (seen.has(entry)) problems.push(`override[${index}]: duplicate ${entry}`);
       seen.add(entry);
       if (entry.includes("*")) continue;
-      if (!exists(entry)) problems.push(`override[${index}]: missing ${entry}`);
+      for (const candidate of expandBraces(entry)) {
+        if (!exists(candidate)) problems.push(`override[${index}]: missing ${candidate}`);
+      }
       if (globPrefixes.some((prefix) => entry.startsWith(prefix))) {
         problems.push(
           `override[${index}]: ${entry} is already covered by a glob in the same override`,
         );
+      }
+    }
+    const seenExcluded = new Set<string>();
+    for (const entry of override.excludeFiles ?? []) {
+      if (seenExcluded.has(entry)) problems.push(`override[${index}]: duplicate exclude ${entry}`);
+      seenExcluded.add(entry);
+      if (entry.includes("*")) continue;
+      for (const candidate of expandBraces(entry)) {
+        if (!exists(candidate)) problems.push(`override[${index}]: missing exclude ${candidate}`);
       }
     }
   }

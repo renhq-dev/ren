@@ -407,15 +407,6 @@ function createGuards(context) {
     ImportSpecifier(node) {
       names.set(node.local.name, node.imported.name);
     },
-    VariableDeclarator(node) {
-      if (production && node.definite) {
-        context.report({
-          node,
-          message:
-            "Initialize explicitly or use an optional type instead of a definite-assignment assertion.",
-        });
-      }
-    },
     CallExpression(node) {
       if (!production) return;
       const callee = nameOf(node.callee);

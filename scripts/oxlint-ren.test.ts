@@ -28,9 +28,6 @@ tester.run("ren/solid-reactivity", ren.rules["solid-reactivity"], {
     { filename, code: `<For keyed={false} each={rows()}>{() => <button style={{color}} />}</For>` },
     { filename: "src/components/design/Examples.tsx", code: `<For each={rows()} />` },
     { filename: "src/components/Picker.test.tsx", code: `<For each={rows()} />` },
-    { filename: "src/components/Picker.test.tsx", code: `let anchor!: object; void anchor;` },
-    { filename: "src/components/Picker.fixtures.tsx", code: `let anchor!: object; void anchor;` },
-    { filename: "src/components/design/Examples.tsx", code: `let anchor!: object; void anchor;` },
     {
       filename,
       code: `function f() { let anchor: object | null = null; const ensure = () => (anchor ??= {}); onSettled(() => { ensure(); }); createEffect(() => x(), () => ensure()); }`,
@@ -46,10 +43,6 @@ tester.run("ren/solid-reactivity", ren.rules["solid-reactivity"], {
     {
       filename,
       code: `function f() { let dirty = false; const onClick = () => onSettled(() => { dirty = true; }); createEffect(() => open(), () => { if (dirty) dirty = false; }); return onClick; }`,
-    },
-    {
-      filename: "packages/daemon/packages/server/src/server/ren/foo.ts",
-      code: `let release!: () => void; void release;`,
     },
     {
       filename,
@@ -119,12 +112,6 @@ tester.run("ren/solid-reactivity", ren.rules["solid-reactivity"], {
     },
     { filename, code: `createMemo(() => active() ? <StatusDot pulse='live' /> : null)`, errors: 1 },
     { filename, code: `createMemo(() => { if (pending()) return <><Badge /></>; })`, errors: 1 },
-    { filename, code: `function f() { let el!: HTMLDivElement; return el; }`, errors: 1 },
-    {
-      filename: "src/lib/state.ts",
-      code: `function f() { let anchor!: object; return anchor; }`,
-      errors: 1,
-    },
     { filename, code: `createEffect(() => undefined, () => {})`, errors: 1 },
     { filename, code: `createEffect(() => { return null; }, () => {})`, errors: 1 },
     {
@@ -275,11 +262,15 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
     "src/components/ui/Primitive.tsx":
       'import { t } from "../../lib/i18n/runtime"; import { ownedRef } from "../../lib/ownedRef";',
     "src/components/shell/TooltipHost.test.ts": 'readFileSync("x");',
-    "src/lib/unit.test.ts": 'readFileSync("x?raw");',
+    "src/lib/unit.test.ts": 'import raw from "./x?raw"; readFileSync(raw);',
     "src/components/BadDialog.tsx":
       '<div data-selectable="true"><time data-tooltip="Date" /></div>',
     "src/components/design/Example.tsx": "const x = y as unknown as T;",
     "server/sample.ts": 'export * from "./x";',
+    "server/definite.ts": "function f() { let el!: string; return el; }",
+    "src/components/feature/BadEffect.tsx":
+      'import { createEffect as fx } from "solid-js"; fx(() => value(), () => {});',
+    "src/lib/badResize.ts": "export const ro = new ResizeObserver(() => {});",
   };
   for (const [file, code] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
@@ -315,7 +306,11 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
       "src/components/ui/Protocol.test.ts eslint(no-restricted-imports)",
       "src/components/BadDialog.tsx ren(host-id)",
       "src/components/BadDialog.tsx ren(static-tooltip)",
+      "src/components/design/Example.tsx ren(no-double-cast)",
       "server/sample.ts ren(no-barrels)",
+      "server/definite.ts ren(no-definite-assignment)",
+      "src/components/feature/BadEffect.tsx ren(no-component-effect)",
+      "src/lib/badResize.ts ren(no-raw-resize-observer)",
     ].sort(),
   );
 });
@@ -333,10 +328,24 @@ cases(
 );
 cases(
   "no-test-raw",
-  ['import x from "./foo";'],
-  ['import x from "./foo?raw";', 'const ref = "foo?raw";'],
+  ['import x from "./foo";', 'const url = "https://example.com/file?raw=1";'],
+  [
+    'import x from "./foo?raw";',
+    'export const load = () => import("./foo?raw");',
+    'export * from "./foo?raw";',
+  ],
 );
-cases("no-test-scan", ["readFixture()"], ["readFileSync(file)", "readdirSync(dir)"]);
+cases(
+  "no-test-scan",
+  ["readFixture()", 'const label = "readFileSync";'],
+  [
+    "readFileSync(file)",
+    "readdirSync(dir)",
+    "globSync(pattern)",
+    'import { readFileSync as rf } from "node:fs"; rf(file);',
+    'import * as fs from "node:fs"; fs.readFileSync(file);',
+  ],
+);
 cases(
   "no-barrels",
   ['export type { T } from "./c";', 'export { type T } from "./c";'],
@@ -344,8 +353,17 @@ cases(
 );
 cases(
   "no-local-is-record",
-  ['import {isRecord} from "@ren/protocol/ren/records";'],
-  ["function isRecord() {}", "const isRecord = x => !!x;"],
+  [
+    'import {isRecord} from "@ren/protocol/ren/records";',
+    'const text = "function isRecord() {}";',
+    { code: "export function isRecord(v: unknown) { return Boolean(v); }", options: ["owner"] },
+  ],
+  [
+    "function isRecord() {}",
+    "const isRecord = x => !!x;",
+    "const isRecord: (v: unknown) => v is Record<string, unknown> = (v): v is Record<string, unknown> => Boolean(v);",
+    { code: "export const x = 1;", options: ["owner"], errors: [/stale/] },
+  ],
 );
 cases(
   "no-json-cast",
@@ -360,6 +378,38 @@ cases(
     { filename: "src/angle.ts", code: "const x = <Foo>(<unknown>y);", errors: 1 },
   ],
 );
+cases(
+  "no-definite-assignment",
+  ["let anchor: object | null = null; void anchor;"],
+  ["function f() { let el!: HTMLDivElement; return el; }"],
+);
+cases(
+  "no-raw-resize-observer",
+  [
+    "observeSize([el], sync);",
+    'const example = "new ResizeObserver(sync)";',
+    "new other.ResizeObserver(sync);",
+    { code: "new ResizeObserver(sync);", options: ["owner"] },
+  ],
+  [
+    "new ResizeObserver(sync);",
+    "new window.ResizeObserver(sync);",
+    'new globalThis["ResizeObserver"](sync);',
+    { code: "observeSize([el], sync);", options: ["owner"], errors: [/stale/] },
+  ],
+);
+cases(
+  "no-component-effect",
+  [
+    'import { bindObserver } from "../../lib/interaction/reactive"; bindObserver(() => 1, () => {});',
+    'import type { createEffect } from "solid-js"; type E = typeof createEffect;',
+  ],
+  [
+    'import { createEffect } from "solid-js"; createEffect(() => 1, () => {});',
+    'import { createEffect as fx } from "solid-js"; fx(() => 1, () => {});',
+    'import * as Solid from "solid-js"; Solid.createEffect(() => 1, () => {});',
+  ],
+);
 const motionQuery = 'matchMedia("(prefers-reduced-motion: reduce)")';
 cases(
   "no-reduced-motion-query",
@@ -368,8 +418,13 @@ cases(
 );
 cases(
   "no-online-listener",
-  ["onWake(fn)"],
-  ['window.addEventListener("online", fn);', "window.ononline = fn;"],
+  ["onWake(fn)", 'const hint = "window.ononline = fn";'],
+  [
+    'window.addEventListener("online", fn);',
+    'window.addEventListener("online" as const, fn);',
+    "window.ononline = fn;",
+    'window["ononline"] = fn;',
+  ],
 );
 cases(
   "no-visibility-listener",
@@ -596,15 +651,25 @@ const hostCases = `
       }
     `;
 
-it("rejects deleted required host surfaces even when there is no file left to lint", () => {
+it("rejects deleted required host surfaces and stale excludeFiles entries", () => {
   const missing = "src/components/f/MissingDialog.tsx";
   const surface = "src/components/f/Surface.tsx";
   expect(
     overrideProblems(
-      [{ files: [missing, surface], rules: { "ren/host-id": ["error", "required"] } }],
+      [
+        { files: [missing, surface], rules: { "ren/host-id": ["error", "required"] } },
+        {
+          files: ["src/**/*.ts"],
+          excludeFiles: ["src/components/f/{Surface,Gone}.tsx"],
+          rules: {},
+        },
+      ],
       (file) => file === surface,
     ),
-  ).toEqual([`override[0]: missing ${missing}`]);
+  ).toEqual([
+    `override[0]: missing ${missing}`,
+    "override[1]: missing exclude src/components/f/Gone.tsx",
+  ]);
 });
 
 const goodDialog =
@@ -666,8 +731,15 @@ cases(
 const nested = '<div aria-hidden="true"><span role="status" title="hint" /></div>';
 cases(
   "no-native-title",
-  ["<span />", '<iframe title="ok" />'],
-  [nested, 'export const A = () => <><div title="bad" /><iframe title="ok" /></>;'],
+  ["<span />", '<iframe title="ok" />', '<MessagePane title="ok" />'],
+  [
+    nested,
+    'export const A = () => <><div title="bad" /><iframe title="ok" /></>;',
+    '<Button title="Save" />',
+    '<BaseButton title="Save" />',
+    '<SectionAction title="Add" />',
+    '<StopButton title="Stop" />',
+  ],
 );
 cases(
   "no-disabled-tooltip",
