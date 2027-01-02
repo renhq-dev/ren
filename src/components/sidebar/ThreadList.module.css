@@ -232,7 +232,7 @@
     padding-right: var(--pad-row-x);
   }
 
-  .item:not(:last-child):has(.hostTag) {
+  .item:not(:last-child)[data-has-host] {
     padding-right: 34px;
   }
 }
