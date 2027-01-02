@@ -1,16 +1,5 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
-import {
-  createMemo,
-  Errored,
-  For,
-  lazy,
-  Loading,
-  Match,
-  Show,
-  Switch,
-  untrack,
-  useContext,
-} from "solid-js";
+import { createMemo, For, lazy, Match, Show, Switch, untrack, useContext } from "solid-js";
 import type { Thread } from "../../lib/daemon/domain";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { reportActionFailure } from "../../lib/actionFailure";
@@ -63,7 +52,7 @@ import {
   parseTurnFailure,
   resolveErrorBoxCard,
 } from "../../lib/usage/turnFailure";
-import { BootHold, LazyBoundary } from "../shared/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { createArrival } from "./MessageCard";
 import { ThreadMessageCard } from "./ThreadMessageCard";
 import {
@@ -533,56 +522,50 @@ export function TimelineRow(props: TimelineRowProps) {
     <Switch fallback={<ErrorBox {...props} />}>
       <Match when={swarm()}>
         {(run) => (
-          <Errored fallback={null}>
-            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
-              <SwarmRow
-                thread={props.threadId ?? null}
-                id={run().id}
-                launch={run().launch}
-                itemKey={item().key}
-                timestamp={item().timestamp}
-                isTurnStart={props.isTurnStart}
-                searchActive={props.searchActive}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-              />
-            </Loading>
-          </Errored>
+          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+            <SwarmRow
+              thread={props.threadId ?? null}
+              id={run().id}
+              launch={run().launch}
+              itemKey={item().key}
+              timestamp={item().timestamp}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
+          </LazyBoundary>
         )}
       </Match>
       <Match when={workflow()}>
         {(run) => (
-          <Errored fallback={null}>
-            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
-              <WorkflowRow
-                thread={props.threadId ?? null}
-                id={run().id}
-                launch={run().launch}
-                itemKey={item().key}
-                timestamp={item().timestamp}
-                isTurnStart={props.isTurnStart}
-                searchActive={props.searchActive}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-              />
-            </Loading>
-          </Errored>
+          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+            <WorkflowRow
+              thread={props.threadId ?? null}
+              id={run().id}
+              launch={run().launch}
+              itemKey={item().key}
+              timestamp={item().timestamp}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
+          </LazyBoundary>
         )}
       </Match>
       <Match when={isPrWakeMessage(item()) && user()}>
         {(wake) => (
-          <Errored fallback={null}>
-            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
-              <PrTimelineRow
-                item={wake()}
-                hostId={props.hostId}
-                isTurnStart={props.isTurnStart}
-                searchActive={props.searchActive}
-                arrival={props.arrival}
-                holdPosition={props.holdPosition}
-              />
-            </Loading>
-          </Errored>
+          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+            <PrTimelineRow
+              item={wake()}
+              hostId={props.hostId}
+              isTurnStart={props.isTurnStart}
+              searchActive={props.searchActive}
+              arrival={props.arrival}
+              holdPosition={props.holdPosition}
+            />
+          </LazyBoundary>
         )}
       </Match>
       <Match when={user()}>{(row) => <UserMessageRow item={row()} {...messageProps} />}</Match>

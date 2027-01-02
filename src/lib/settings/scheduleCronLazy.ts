@@ -15,9 +15,16 @@ export function getDescribeRepeats(): DescribeRepeatsFn | null {
 
 export function loadDescribeRepeats(): Promise<DescribeRepeatsFn> {
   if (cached) return Promise.resolve(cached);
-  loading ??= import("./scheduleCron").then((mod) => {
-    cached = mod.describeRepeats;
-    return mod.describeRepeats;
-  });
+  loading ??= import("./scheduleCron").then(
+    (mod) => {
+      cached = mod.describeRepeats;
+      loading = null;
+      return mod.describeRepeats;
+    },
+    (err: unknown) => {
+      loading = null;
+      throw err;
+    },
+  );
   return loading;
 }

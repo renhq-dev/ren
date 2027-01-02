@@ -1,4 +1,6 @@
 import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
+import { createBootBarrier } from "../../lib/bootBarrier";
+import * as scheduleCronLazy from "../../lib/settings/scheduleCronLazy";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
@@ -31,7 +33,7 @@ import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import { buildSubagentTree } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/inputGuards";
-import { ACTIVITY_ROW_SELECTOR, HarnessSubagentRow } from "./ActivityRows";
+import { ACTIVITY_ROW_SELECTOR, BackgroundRows, HarnessSubagentRow } from "./ActivityRows";
 import { RightSidebar } from "./RightSidebar";
 import { createStageSwitch, type StageSwitch } from "../../lib/timeline/stageSwitch";
 import { invokedSubagentsForStage } from "../../lib/threads/invokedSubagentContext";
@@ -2553,5 +2555,50 @@ describe("RightSidebar", () => {
     setPrimaryTone("online");
     flush();
     expect(tag.dataset.tone).toBeUndefined();
+  });
+
+  it("settles the schedule-cron boot gate and falls back to formatBgWorkDetail if scheduleCron fails to load", async () => {
+    const getSpy = vi.spyOn(scheduleCronLazy, "getDescribeRepeats").mockReturnValue(null);
+    const loadSpy = vi
+      .spyOn(scheduleCronLazy, "loadDescribeRepeats")
+      .mockRejectedValueOnce(new Error("chunk failed"));
+    const barrier = createBootBarrier();
+    const item: ThreadBackgroundWorkItem = {
+      id: "heartbeat:h-fail",
+      kind: "heartbeat",
+      description: "Watch CI",
+      startedAt: new Date(Date.now() - 60_000).toISOString(),
+      canStop: true,
+      schedule: {
+        cadence: { type: "every", everyMs: 3_600_000 },
+        nextRunAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+    };
+    const activity = {
+      stoppingIds: () => ({}),
+      stopWork: async () => {},
+      stopError: () => null,
+      clearStopError: () => {},
+    };
+    dispose = render(
+      () => (
+        <ShellContext value={{ bootBarrier: barrier } as unknown as ShellRuntime}>
+          <BackgroundRows
+            items={[item]}
+            activity={activity}
+            threadId={thread.id}
+            onOpenHeartbeat={() => {}}
+          />
+        </ShellContext>
+      ),
+      host,
+    );
+    expect(barrier.pending()).toContain("schedule-cron");
+    await vi.waitFor(() => expect(barrier.settled()).toBe(true));
+    expect(loadSpy).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain("Heartbeat");
+
+    getSpy.mockRestore();
+    loadSpy.mockRestore();
   });
 });

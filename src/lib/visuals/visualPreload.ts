@@ -80,8 +80,6 @@ export async function preloadVisuals(
   const hostId = hostIdFromKey(threadKey);
   const paths = visualPaths(items);
   if (!paths.length) return;
-  if (hostId && !readFile) return;
-  const remote = hostId ? { hostId, readFile: readFile ?? null } : null;
   const frameLoad =
     !docs && !visualFrameReady && visualFramePreloader
       ? visualFramePreloader().then(
@@ -91,24 +89,30 @@ export async function preloadVisuals(
           () => {},
         )
       : null;
-  const activeDocs = docs ?? registeredDocs;
-  const fetchMissing = (store: VisualPreloadDocs) =>
-    Promise.all(
-      paths
-        .filter((path) => store.peek(path, hostId).kind === "miss")
-        .map((path) => store.fetchDoc(path, undefined, remote)),
-    );
-  const docLoads = activeDocs
-    ? fetchMissing(activeDocs)
-    : import("./visualStore").then(({ visualDocs }) => fetchMissing(visualDocs));
-  const loads = frameLoad ? Promise.all([docLoads, frameLoad]) : docLoads;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, waitMs);
-  });
-  try {
-    await Promise.race([loads, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
+  const docWork =
+    hostId && !readFile
+      ? null
+      : (async () => {
+          const remote = hostId ? { hostId, readFile: readFile ?? null } : null;
+          const activeDocs = docs ?? registeredDocs;
+          const fetchMissing = (store: VisualPreloadDocs) =>
+            Promise.all(
+              paths
+                .filter((path) => store.peek(path, hostId).kind === "miss")
+                .map((path) => store.fetchDoc(path, undefined, remote)),
+            );
+          const docLoads = activeDocs
+            ? fetchMissing(activeDocs)
+            : import("./visualStore").then(({ visualDocs }) => fetchMissing(visualDocs));
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const deadline = new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, waitMs);
+          });
+          try {
+            await Promise.race([docLoads, deadline]);
+          } finally {
+            clearTimeout(timer);
+          }
+        })();
+  await Promise.all([docWork, frameLoad]);
 }

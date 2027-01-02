@@ -2,12 +2,10 @@ import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
 import {
-  Errored,
   createMemo,
   createSignal,
   createUniqueId,
   lazy,
-  Loading,
   Match,
   onSettled,
   Show,
@@ -53,7 +51,7 @@ import {
   HarnessSubagentRow,
   ThreadRow,
 } from "./ActivityRows";
-import { BootHold, LazyBoundary } from "../shared/LazyBoundary";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { RightSidebarContent } from "./RightSidebarContent";
 import styles from "./RightSidebar.module.css";
 
@@ -243,32 +241,28 @@ export function RightSidebar(props: RightSidebarProps) {
     );
     return (
       <>
-        <Errored fallback={null}>
-          <Show when={workflowsMounted()}>
-            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
-              <Show when={hasWorkflows()}>
-                <WorkflowSection
-                  thread={threadId()}
-                  frozen={stabilizeDynamic()}
-                  resetKey={orderResetKey()}
-                />
-              </Show>
-            </Loading>
-          </Show>
-        </Errored>
-        <Errored fallback={null}>
-          <Show when={swarmsMounted()}>
-            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
-              <Show when={hasSwarms()}>
-                <SwarmSection
-                  thread={threadId()}
-                  frozen={stabilizeDynamic()}
-                  resetKey={orderResetKey()}
-                />
-              </Show>
-            </Loading>
-          </Show>
-        </Errored>
+        <Show when={workflowsMounted()}>
+          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+            <Show when={hasWorkflows()}>
+              <WorkflowSection
+                thread={threadId()}
+                frozen={stabilizeDynamic()}
+                resetKey={orderResetKey()}
+              />
+            </Show>
+          </LazyBoundary>
+        </Show>
+        <Show when={swarmsMounted()}>
+          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+            <Show when={hasSwarms()}>
+              <SwarmSection
+                thread={threadId()}
+                frozen={stabilizeDynamic()}
+                resetKey={orderResetKey()}
+              />
+            </Show>
+          </LazyBoundary>
+        </Show>
         <Show when={hasBackground()}>
           <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
             <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>

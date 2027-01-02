@@ -534,12 +534,25 @@ function BackgroundRow(props: BackgroundRowProps) {
   const heartbeat = createMemo(() => (open() && threadId() ? heartbeatScheduleId(it()) : null));
   const clickable = () => heartbeat() && !ended();
   const schedule = createMemo(() => (heartbeat() ? it().schedule : undefined));
-  const [cronReady, setCronReady] = createSignal(getDescribeRepeats() !== null);
-  useBootGate("schedule-cron", () => !schedule() || cronReady());
+  const [cronState, setCronState] = createSignal<"ready" | "pending" | "failed">(
+    getDescribeRepeats() !== null ? "ready" : "pending",
+  );
+  useBootGate("schedule-cron", () => !schedule() || cronState() !== "pending");
   bindObserver(
-    () => Boolean(schedule()) && !cronReady(),
+    () => Boolean(schedule()) && cronState() === "pending",
     () => {
-      void loadDescribeRepeats().then(() => setCronReady(true));
+      let cancelled = false;
+      void loadDescribeRepeats().then(
+        () => {
+          if (!cancelled) setCronState("ready");
+        },
+        () => {
+          if (!cancelled) setCronState("failed");
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
     },
   );
   const nextRunAt = createMemo(() => {
@@ -549,7 +562,11 @@ function BackgroundRow(props: BackgroundRowProps) {
   const detail = createMemo(() => {
     const summary = schedule();
     if (!summary) return formatBgWorkDetail(it());
-    return cronReady() ? (getDescribeRepeats()?.(summary.cadence).label ?? "") : "";
+    if (cronState() === "ready") {
+      const fn = getDescribeRepeats();
+      if (fn) return fn(summary.cadence).label;
+    }
+    return cronState() === "failed" ? formatBgWorkDetail(it()) : "";
   });
   const stopping = () => !ended() && (props.activity.stoppingIds()[it().id] ?? false);
   const armed = () => !ended() && props.confirm.isArmed(stopConfirmKey(it()));

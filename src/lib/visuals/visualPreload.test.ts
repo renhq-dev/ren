@@ -148,4 +148,51 @@ describe("visual preload", () => {
     expect(loadFrame).toHaveBeenCalledTimes(1);
     expect(areVisualsCached(items, "local")).toBe(true);
   });
+
+  it("awaits VisualFrame past the document deadline and still preloads it for remote threads without readFile", async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers();
+    const docs = {
+      peek: vi.fn(() => hit),
+      fetchDoc: vi.fn(async () => doc),
+    };
+    const restoreDocs = registerVisualDocs(docs);
+    let restoreFrame = () => {};
+    onTestFinished(() => {
+      restoreFrame();
+      restoreDocs();
+      vi.useRealTimers();
+    });
+
+    const slowFrame = Promise.withResolvers<void>();
+    const loadSlow = vi.fn(() => slowFrame.promise);
+    restoreFrame = registerVisualFramePreloader(loadSlow);
+
+    const items = [assistant("a", "/v/chart.html")];
+    let done = false;
+    const waiting = preloadVisuals(items, "local", { waitMs: 50 }).then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(done).toBe(false);
+    expect(areVisualsCached(items, "local")).toBe(false);
+
+    slowFrame.resolve();
+    await waiting;
+    expect(done).toBe(true);
+    expect(areVisualsCached(items, "local")).toBe(true);
+
+    restoreFrame();
+    const remoteFrame = Promise.withResolvers<void>();
+    const loadRemote = vi.fn(() => remoteFrame.promise);
+    restoreFrame = registerVisualFramePreloader(loadRemote);
+
+    const remoteWaiting = preloadVisuals(items, "srv_gpu:remote-1");
+    expect(loadRemote).toHaveBeenCalledTimes(1);
+    expect(docs.fetchDoc).not.toHaveBeenCalled();
+    remoteFrame.resolve();
+    await remoteWaiting;
+    expect(areVisualsCached(items, "srv_gpu:remote-1")).toBe(true);
+  });
 });
