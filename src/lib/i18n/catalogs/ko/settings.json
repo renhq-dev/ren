@@ -56,6 +56,7 @@
     "rich": true,
     "message": "자동이 <target>모델</target>을 사용 중입니다"
   },
+  "settings.common.offlineDetail": "호스트가 다시 연결되면 이 설정을 불러옵니다.",
   "settings.dialog.close": "설정 닫기",
   "settings.dialog.loadPageFailed": "{page}을(를) 불러올 수 없음",
   "settings.dialog.loadingPage": "{page} 불러오는 중",

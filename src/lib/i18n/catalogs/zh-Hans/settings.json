@@ -56,6 +56,7 @@
     "rich": true,
     "message": "自动模式正在使用 <target>模型</target>"
   },
+  "settings.common.offlineDetail": "主机重新连接后将加载这些设置。",
   "settings.dialog.close": "关闭设置",
   "settings.dialog.loadPageFailed": "无法加载{page}",
   "settings.dialog.loadingPage": "正在加载{page}",

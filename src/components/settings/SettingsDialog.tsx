@@ -27,6 +27,7 @@ import { Dialog } from "../ui/Dialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide, createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
 import { LazyBoundary } from "../shared/LazyBoundary";
+import { SettingsOfflinePaneContext } from "./SettingsParts";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./SettingsDialog.module.css";
 import type { SettingsHostScope } from "./SettingsNav";
@@ -117,6 +118,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
   });
   const trail = createDialogTrail();
   const [panel, setPanel] = createSignal<HTMLDivElement>();
+  const [offlinePaneCount, setOfflinePaneCount] = createSignal(0);
+  const registerOfflinePane = () => {
+    setOfflinePaneCount((count) => count + 1);
+    return () => setOfflinePaneCount((count) => Math.max(0, count - 1));
+  };
   const [schedulesStores, setSchedulesStores] = createSignal<ReadonlyMap<string, SchedulesStore>>(
     new Map(),
   );
@@ -314,6 +320,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
         hostId: remoteHostId,
         notice: () => props.offlineNotice,
         suppressesHostNotice: () => !isHostSettingsTab(props.tab),
+        hasOwnOfflinePane: () => offlinePaneCount() > 0,
       }}
       expandForKeyboard
       returnFocus={props.getReturnFocusEl}
@@ -334,7 +341,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
           };
         });
         return (
-          <DialogTrailContext value={trail}>
+          <SettingsOfflinePaneContext value={registerOfflinePane}>
+            <DialogTrailContext value={trail}>
             <LazyBoundary
               title={t("settings.dialog.loadPageFailed", { page: t("settings.nav.settings") })}
               label={t("settings.dialog.loadingPage", { page: t("settings.nav.settings") })}
@@ -462,7 +470,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 )}
               </SettingsBody>
             </LazyBoundary>
-          </DialogTrailContext>
+            </DialogTrailContext>
+          </SettingsOfflinePaneContext>
         );
       }}
     </Dialog>

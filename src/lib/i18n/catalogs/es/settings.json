@@ -56,6 +56,7 @@
     "rich": true,
     "message": "Automático usa <target>modelo</target>"
   },
+  "settings.common.offlineDetail": "Estos ajustes se cargarán cuando el host vuelva a conectarse.",
   "settings.dialog.close": "Cerrar Ajustes",
   "settings.dialog.loadPageFailed": "No se pudo cargar {page}",
   "settings.dialog.loadingPage": "Cargando {page}",

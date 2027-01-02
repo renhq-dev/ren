@@ -56,6 +56,7 @@
     "rich": true,
     "message": "自動模式正在使用 <target>模型</target>"
   },
+  "settings.common.offlineDetail": "主機重新連線後將載入這些設定。",
   "settings.dialog.close": "關閉設定",
   "settings.dialog.loadPageFailed": "無法載入{page}",
   "settings.dialog.loadingPage": "正在載入{page}",

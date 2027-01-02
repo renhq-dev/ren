@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import { isDisabled } from "../../lib/interaction/inputGuards";
+import { modalLayers } from "../../lib/interaction/overlay";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -1243,6 +1244,28 @@ describe("SettingsDialog", () => {
 
     await step(() => key("Escape"));
     expect(mobile.settings.open()).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  it("reports hasOwnOfflinePane when a host-scoped Settings tab renders OfflinePane and uses Settings offline copy", async () => {
+    const { hostPool, setPeerOnline } = makeTogglePool(client, false);
+    const { settings } = await open(false, "harnesses", {
+      daemon: { hostPool },
+      selectedHostId: "srv_gpu",
+    });
+    expect(dialog().textContent).toContain("Not connected");
+    expect(dialog().textContent).toContain("These settings load once the host reconnects.");
+    expect(dialog().textContent).not.toContain("Messages will resume automatically");
+    expect(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.()).toBe(true);
+
+    await step(() => settings.setTab("general"));
+    expect(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.()).toBe(false);
+
+    await step(() => settings.setTab("harnesses"));
+    expect(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.()).toBe(true);
+
+    await step(() => setPeerOnline(true));
+    expect(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.()).toBe(false);
     expect(errors).toEqual([]);
   });
 });

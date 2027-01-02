@@ -1180,6 +1180,7 @@ export interface PlainMessageArgs {
   "settings.autoModel.noneAvailable": never;
   "settings.autoModel.noneRightNow": never;
   "settings.autoModel.using": { readonly target: string };
+  "settings.common.offlineDetail": never;
   "settings.dialog.close": never;
   "settings.dialog.loadingPage": { readonly page: string };
   "settings.dialog.loadPageFailed": { readonly page: string };

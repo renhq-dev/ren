@@ -82,6 +82,7 @@
       "target": "Inline TargetLabel component showing the active harness and model"
     }
   },
+  "settings.common.offlineDetail": "These settings load once the host reconnects.",
   "settings.dialog.close": "Close settings",
   "settings.dialog.loadPageFailed": {
     "message": "Couldn't load {page}",

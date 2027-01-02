@@ -1,11 +1,13 @@
 import type { JSX } from "@solidjs/web";
 import {
+  createContext,
   createSignal,
   Match,
   omit,
   onSettled,
   Show,
   Switch,
+  useContext,
   type Accessor,
   type ParentProps,
 } from "solid-js";
@@ -201,12 +203,16 @@ export interface SettingsAsyncViewProps<T> {
   children: JSX.Element | ((value: Accessor<NonNullable<T>>) => JSX.Element);
 }
 
+export const SettingsOfflinePaneContext = createContext<(() => () => void) | null>(null);
+
 export function OfflinePane(props: { detail?: string | null | undefined }) {
+  const register = useContext(SettingsOfflinePaneContext);
+  onSettled(() => register?.());
   return (
     <MessagePane
       icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}
       title={t("errors.common.notConnected")}
-      detail={props.detail ?? t("timeline.state.offlineDetail")}
+      detail={props.detail ?? t("settings.common.offlineDetail")}
     />
   );
 }

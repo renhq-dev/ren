@@ -56,6 +56,7 @@
     "rich": true,
     "message": "Automático está usando <target>modelo</target>"
   },
+  "settings.common.offlineDetail": "Essas configurações carregam quando o host reconectar.",
   "settings.dialog.close": "Fechar configurações",
   "settings.dialog.loadPageFailed": "Não foi possível carregar {page}",
   "settings.dialog.loadingPage": "Carregando {page}",
