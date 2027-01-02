@@ -78,6 +78,22 @@ const WAAPI_LAYOUT_PROPS = new Set([...LAYOUT_TRANSITION_PROPS].filter((prop) =>
 const normalizeCssProp = (name: string) =>
   name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`).toLowerCase();
 
+const isLayoutFamilyProp = (normalized: string) =>
+  normalized === "margin" ||
+  normalized.startsWith("margin-") ||
+  normalized === "padding" ||
+  normalized.startsWith("padding-") ||
+  normalized === "inset" ||
+  normalized.startsWith("inset-");
+
+const isLayoutTransitionProp = (prop: string) =>
+  LAYOUT_TRANSITION_PROPS.has(prop) || isLayoutFamilyProp(prop);
+
+const isWaapiLayoutProp = (name: string) => {
+  const normalized = normalizeCssProp(name);
+  return WAAPI_LAYOUT_PROPS.has(normalized) || isLayoutFamilyProp(normalized);
+};
+
 function collectModuleBindings(program: AstNode): Map<string, AstNode[]> {
   const bindings = new Map<string, AstNode[]>();
   const add = (name: string, node: AstNode) => {
@@ -111,6 +127,22 @@ function isFunctionNode(node: AstNode): boolean {
     node.type === "FunctionExpression" ||
     node.type === "FunctionDeclaration"
   );
+}
+
+function containsFunctionNode(raw: unknown): boolean {
+  if (!isNode(raw)) return false;
+  const node = unwrapExpr(raw);
+  if (isFunctionNode(node)) return true;
+  if (node.type === "ConditionalExpression") {
+    return containsFunctionNode(node.consequent) || containsFunctionNode(node.alternate);
+  }
+  if (node.type === "LogicalExpression") {
+    return containsFunctionNode(node.left) || containsFunctionNode(node.right);
+  }
+  if (node.type === "SequenceExpression" && Array.isArray(node.expressions)) {
+    return containsFunctionNode(node.expressions.at(-1));
+  }
+  return false;
 }
 
 function walkFunctionBody(node: AstNode, visit: (current: AstNode) => void): void {
@@ -183,7 +215,7 @@ function findWaapiLayoutOffenders(file: string, source: string): string[] {
           continue;
         }
         const key = propertyKeyName(prop);
-        if (key && WAAPI_LAYOUT_PROPS.has(normalizeCssProp(key))) {
+        if (key && isWaapiLayoutProp(key)) {
           offenders.push(`${file}:${lineAt(source, prop.start)} ${context} ${key}`);
         }
       }
@@ -249,6 +281,51 @@ function findWaapiLayoutOffenders(file: string, source: string): string[] {
     }
   };
 
+  const inspectFactory = (
+    raw: unknown,
+    context: string,
+    visited: Set<AstNode>,
+    shadowed: ReadonlySet<string>,
+  ): void => {
+    if (!isNode(raw)) return;
+    const node = unwrapExpr(raw);
+    if (visited.has(node)) return;
+    if (node.type === "Identifier" && typeof node.name === "string" && !shadowed.has(node.name)) {
+      visited.add(node);
+      for (const target of bindings.get(node.name) ?? []) {
+        inspectFactory(target, context, visited, shadowed);
+      }
+      return;
+    }
+    if (node.type === "ConditionalExpression") {
+      visited.add(node);
+      inspectFactory(node.consequent, context, visited, shadowed);
+      inspectFactory(node.alternate, context, visited, shadowed);
+      return;
+    }
+    if (node.type === "LogicalExpression") {
+      visited.add(node);
+      inspectFactory(node.left, context, visited, shadowed);
+      inspectFactory(node.right, context, visited, shadowed);
+      return;
+    }
+    if (!isFunctionNode(node) || !isNode(node.body)) return;
+    visited.add(node);
+    const nextShadowed = new Set(shadowed);
+    if (Array.isArray(node.params)) {
+      for (const param of node.params) collectPatternNames(param, nextShadowed);
+    }
+    if (node.body.type !== "BlockStatement") {
+      inspectFunction(node.body, context, visited, nextShadowed);
+      return;
+    }
+    walkFunctionBody(node.body, (inner) => {
+      if (inner.type === "ReturnStatement" && isNode(inner.argument)) {
+        inspectFunction(inner.argument, context, visited, nextShadowed);
+      }
+    });
+  };
+
   const inspectFunction = (
     raw: unknown,
     context: string,
@@ -263,6 +340,28 @@ function findWaapiLayoutOffenders(file: string, source: string): string[] {
       for (const target of bindings.get(node.name) ?? []) {
         inspectFunction(target, context, visited, shadowed);
       }
+      return;
+    }
+    if (node.type === "ConditionalExpression") {
+      visited.add(node);
+      inspectFunction(node.consequent, context, visited, shadowed);
+      inspectFunction(node.alternate, context, visited, shadowed);
+      return;
+    }
+    if (node.type === "LogicalExpression") {
+      visited.add(node);
+      inspectFunction(node.left, context, visited, shadowed);
+      inspectFunction(node.right, context, visited, shadowed);
+      return;
+    }
+    if (node.type === "SequenceExpression" && Array.isArray(node.expressions)) {
+      visited.add(node);
+      inspectFunction(node.expressions.at(-1), context, visited, shadowed);
+      return;
+    }
+    if (node.type === "CallExpression" && isNode(node.callee)) {
+      visited.add(node);
+      inspectFactory(node.callee, context, visited, shadowed);
       return;
     }
     if (!isFunctionNode(node) || !isNode(node.body)) return;
@@ -301,7 +400,7 @@ function findWaapiLayoutOffenders(file: string, source: string): string[] {
         localObjects.has(inner.left.object.name)
       ) {
         const key = memberPropertyName(inner.left);
-        if (key && WAAPI_LAYOUT_PROPS.has(normalizeCssProp(key))) {
+        if (key && isWaapiLayoutProp(key)) {
           offenders.push(`${file}:${lineAt(source, inner.left.start)} ${context} ${key}`);
         }
       }
@@ -332,7 +431,7 @@ function findWaapiLayoutOffenders(file: string, source: string): string[] {
       if (
         poseProp &&
         isNode(poseProp.value) &&
-        (hasEl || poseProp.method === true || isFunctionNode(unwrapExpr(poseProp.value)))
+        (hasEl || poseProp.method === true || containsFunctionNode(poseProp.value))
       ) {
         inspectFunction(poseProp.value, "pose:", new Set(), collectParamNames(ancestors));
       }
@@ -434,7 +533,7 @@ function findLayoutTransitionOffenders(
       if (property === "transition") {
         for (const layer of splitTopLevel(value)) {
           const prop = transitionPropertyFromLayer(layer);
-          if (prop && LAYOUT_TRANSITION_PROPS.has(prop)) {
+          if (prop && isLayoutTransitionProp(prop)) {
             if (allowlist.has(key)) used.add(key);
             else offenders.push(`${label(rule)} transition: ${layer}`);
             flagged = true;
@@ -445,7 +544,7 @@ function findLayoutTransitionOffenders(
         const props = splitTopLevel(value);
         for (let i = 0; i < props.length; i++) {
           const prop = (props[i] ?? "").trim().toLowerCase();
-          if (!LAYOUT_TRANSITION_PROPS.has(prop)) continue;
+          if (!isLayoutTransitionProp(prop)) continue;
           const dur = durations.length ? (durations[i % durations.length] ?? "").trim() : "";
           if (!/^0(?:\.0+)?m?s$/i.test(dur)) {
             if (allowlist.has(key)) used.add(key);
@@ -589,29 +688,41 @@ describe("layout stability detector non-vacuity", () => {
         const mutatedPose = ([h]: readonly number[]) => {
           const out: Record<string, string> = { transform: "none" };
           out.paddingTop = h + "px";
+          out.marginInlineEnd = "4px";
           return out;
         };
+        function makeFactoryPose(base: string) {
+          return ([h]: readonly number[]) => ({ height: h + "px", transform: base });
+        }
         el.animate([{ height: "10px" }, { height: "20px" }], { duration: 150 });
-        el.animate({ marginLeft: ["0px", "8px"], opacity: [0, 1] }, { duration: 150 });
+        el.animate({ marginLeft: ["0px", "8px"], paddingInlineStart: ["0px", "6px"], marginBlockEnd: ["0px", "4px"], opacity: [0, 1] }, { duration: 150 });
         el.animate(makeFrames(), { duration: 150 });
         play({
           layers: [
-            { el, pose: ([x]) => ({ left: x + "px", bottom: "0px", right: "0px" }) },
+            { el, pose: ([x]) => ({ left: x + "px", bottom: "0px", right: "0px", paddingBlockStart: "2px" }) },
             { el, pose: keyframe },
             { el, pose: mutatedPose },
+            { el, pose: cond ? ([w]) => ({ width: w + "px" }) : ([p]) => ({ opacity: String(p) }) },
+            { el, pose: makeFactoryPose("none") },
           ],
         });
         `,
       ),
     ).toEqual([
-      "src/lib/motion/Bad.ts:9 .animate() height",
-      "src/lib/motion/Bad.ts:10 .animate() marginLeft",
+      "src/lib/motion/Bad.ts:13 .animate() height",
+      "src/lib/motion/Bad.ts:14 .animate() marginLeft",
+      "src/lib/motion/Bad.ts:14 .animate() paddingInlineStart",
+      "src/lib/motion/Bad.ts:14 .animate() marginBlockEnd",
       "src/lib/motion/Bad.ts:2 .animate() top",
-      "src/lib/motion/Bad.ts:14 pose: left",
-      "src/lib/motion/Bad.ts:14 pose: bottom",
-      "src/lib/motion/Bad.ts:14 pose: right",
+      "src/lib/motion/Bad.ts:18 pose: left",
+      "src/lib/motion/Bad.ts:18 pose: bottom",
+      "src/lib/motion/Bad.ts:18 pose: right",
+      "src/lib/motion/Bad.ts:18 pose: paddingBlockStart",
       "src/lib/motion/Bad.ts:3 pose: width",
       "src/lib/motion/Bad.ts:6 pose: paddingTop",
+      "src/lib/motion/Bad.ts:7 pose: marginInlineEnd",
+      "src/lib/motion/Bad.ts:21 pose: width",
+      "src/lib/motion/Bad.ts:11 pose: height",
     ]);
 
     expect(

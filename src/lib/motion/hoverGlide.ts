@@ -120,6 +120,8 @@ export function attachHoverGlide(
   let row: HTMLElement | null = null;
   let marked: HTMLElement | null = null;
   let pose: Pose | null = null;
+  let writtenW: number | null = null;
+  let writtenH: number | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let scrollUntil = 0;
@@ -179,12 +181,22 @@ export function attachHoverGlide(
     fill.style.transform = "";
   };
 
+  const writeSize = (width: number, height: number) => {
+    if (writtenW !== width) {
+      plane.style.width = px(width);
+      writtenW = width;
+    }
+    if (writtenH !== height) {
+      plane.style.height = px(height);
+      writtenH = height;
+    }
+  };
+
   const write = (next: Pose) => {
     const prev = pose;
     pose = next;
     plane.style.transform = `translate3d(${px(next.x)}, ${px(next.y)}, 0)`;
-    if (!prev || prev.width !== next.width) plane.style.width = px(next.width);
-    if (!prev || prev.height !== next.height) plane.style.height = px(next.height);
+    writeSize(next.width, next.height);
     if (!prev || prev.radius !== next.radius) plane.style.borderRadius = next.radius;
     if (!prev || prev.corner !== next.corner) plane.style.setProperty("corner-shape", next.corner);
     resetClip();
@@ -211,13 +223,12 @@ export function attachHoverGlide(
     const spanH = heightChanged
       ? Math.ceil(springPeak(SPRING_CONTROL, fromH, next.height, vh) * 100) / 100
       : next.height;
+    writeSize(spanW, spanH);
     if (spanW > next.width) {
-      plane.style.width = px(spanW);
       clipX.style.transform = `translate3d(${px(next.width - spanW)}, 0, 0)`;
       if (heightChanged) fill.style.transform = `translate3d(${px(spanW - next.width)}, 0, 0)`;
     }
     if (spanH > next.height) {
-      plane.style.height = px(spanH);
       clipY.style.transform = `translate3d(0, ${px(next.height - spanH)}, 0)`;
     }
     const layers: SpringLayer[] = [
@@ -264,8 +275,7 @@ export function attachHoverGlide(
       reducedMotion: () => reducedMotion,
       onRest: () => {
         if (spanW !== next.width || spanH !== next.height) {
-          plane.style.width = px(next.width);
-          plane.style.height = px(next.height);
+          writeSize(next.width, next.height);
           resetClip();
         }
       },
@@ -347,6 +357,8 @@ export function attachHoverGlide(
     phase = "idle";
     row = null;
     pose = null;
+    writtenW = null;
+    writtenH = null;
     mutations.disconnect();
     sizes();
     setInstant(true);

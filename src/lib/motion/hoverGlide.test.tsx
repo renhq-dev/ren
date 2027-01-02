@@ -228,6 +228,46 @@ describe("attachHoverGlide", () => {
     }
   });
 
+  it("restores measured plane dimensions when a position-only snap interrupts a shrinking glide", async () => {
+    addRow("tall", { "data-h": "56" });
+    addRow("short", { "data-h": "30" });
+    addRow("other", { "data-h": "30" });
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function () {
+      return {
+        currentTime: 50,
+        onfinish: null,
+        oncancel: null,
+        cancel() {},
+      } as unknown as Animation;
+    };
+    try {
+      const handle = attach();
+      move("tall", 1);
+      expect(plane()!.style.height).toBe("56px");
+
+      move("short", 2);
+      expect(plane()!.style.height).toBe("56px");
+
+      const inserted = document.createElement("button");
+      inserted.id = "inserted";
+      box.prepend(inserted);
+      await flush();
+
+      expect(plane()!.style.height).toBe("30px");
+      expect(y()).toBe("80px");
+      expect(
+        [...plane()!.querySelectorAll<HTMLElement>("span")].every((el) => !el.style.transform),
+      ).toBe(true);
+
+      move("other", 3);
+      expect(plane()!.style.height).toBe("30px");
+      handle.reset();
+    } finally {
+      Element.prototype.animate = orig;
+    }
+  });
+
   it("keeps warm across grace period, parks after leave fade, and hides on selected/disabled rows", async () => {
     addRow("a");
     addRow("b", { "aria-selected": "true" });
