@@ -22,6 +22,9 @@ export const PANE_MATCH_HIGHLIGHT = "ren-pane-search";
 export const PANE_ACTIVE_HIGHLIGHT = "ren-pane-search-active";
 const PRINTABLE_ASCII = /^[\x20-\x7e]$/;
 const VIEWPORT_ROW_BUFFER = 2;
+const LONG_ROW_MATCH_THRESHOLD = 64;
+const HORIZONTAL_VIEWPORT_OVERSCAN_PX = 80;
+const VERTICAL_VIEWPORT_OVERSCAN_PX = 40;
 const REVEAL_GAP_PX = 16;
 const DEFAULT_BAR_CLEARANCE_PX = 64;
 const DEFAULT_BAR_FOOTPRINT_PX = 56;
@@ -173,6 +176,257 @@ export function findNearestMatchIndex(
   return idx < matches.count ? idx : 0;
 }
 
+interface RowTextIndex {
+  readonly doc: Document;
+  readonly nodes: readonly Node[];
+  readonly ends: readonly number[];
+}
+
+function buildRowTextIndex(firstChild: ChildNode): RowTextIndex | null {
+  const doc = firstChild.ownerDocument;
+  if (!doc) return null;
+  const nodes: Node[] = [];
+  const ends: number[] = [];
+  let offset = 0;
+  const walk = (node: ChildNode | null) => {
+    for (let current = node; current; current = current.nextSibling) {
+      if (current.nodeType === 3) {
+        const len = (current.nodeValue ?? "").length;
+        offset += len;
+        nodes.push(current);
+        ends.push(offset);
+      } else if (current.firstChild) {
+        walk(current.firstChild);
+      }
+    }
+  };
+  walk(firstChild);
+  return nodes.length > 0 ? { doc, nodes, ends } : null;
+}
+
+function resolveIndexedPoint(
+  index: RowTextIndex,
+  charOffset: number,
+  isEnd: boolean,
+): { node: Node; offset: number } | null {
+  const count = index.nodes.length;
+  if (count === 0) return null;
+  let low = 0;
+  let high = count - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    const end = index.ends[mid] ?? 0;
+    if (isEnd ? end < charOffset : end <= charOffset) low = mid + 1;
+    else high = mid;
+  }
+  const node = index.nodes[low];
+  if (!node) return null;
+  const nodeStart = low === 0 ? 0 : (index.ends[low - 1] ?? 0);
+  const nodeLen = (index.ends[low] ?? nodeStart) - nodeStart;
+  return { node, offset: Math.max(0, Math.min(charOffset - nodeStart, nodeLen)) };
+}
+
+function setRangeForMatch(
+  range: Range,
+  index: RowTextIndex,
+  matches: CodePaneMatches,
+  matchIdx: number,
+): boolean {
+  const mStart = matches.starts[matchIdx] ?? 0;
+  const mEnd = matches.ends[matchIdx] ?? 0;
+  if (mEnd <= mStart) return false;
+  const start = resolveIndexedPoint(index, mStart, false);
+  const end = resolveIndexedPoint(index, mEnd, true);
+  if (!start || !end) return false;
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, end.offset);
+  return true;
+}
+
+function createRangeForMatch(
+  index: RowTextIndex,
+  matches: CodePaneMatches,
+  matchIdx: number,
+): Range | null {
+  const range = index.doc.createRange();
+  return setRangeForMatch(range, index, matches, matchIdx) ? range : null;
+}
+
+function measureUnwrappedContentBounds(
+  firstChild: ChildNode,
+): { left: number; width: number } | null {
+  const parent = firstChild.parentElement;
+  if (!parent) return null;
+  const parentRect = parent.getBoundingClientRect();
+  const prevEl = firstChild.previousSibling instanceof Element ? firstChild.previousSibling : null;
+  const left = prevEl ? prevEl.getBoundingClientRect().right : parentRect.left;
+  const fullRight = Math.max(parentRect.right, parentRect.left + parent.scrollWidth);
+  const width = fullRight - left;
+  return width > 0 ? { left, width } : null;
+}
+
+function narrowHorizontalByBounds(
+  firstChild: ChildNode,
+  totalChars: number,
+  matches: CodePaneMatches,
+  matchFrom: number,
+  matchTo: number,
+  scrollerRect: DOMRect,
+): { from: number; to: number } {
+  const bounds = measureUnwrappedContentBounds(firstChild);
+  if (!bounds || totalChars <= 0 || scrollerRect.width <= 0) {
+    return { from: matchFrom, to: matchTo };
+  }
+  const charWidth = bounds.width / totalChars;
+  if (charWidth <= 0) return { from: matchFrom, to: matchTo };
+  const overscan = Math.max(HORIZONTAL_VIEWPORT_OVERSCAN_PX, scrollerRect.width * 0.25);
+  const viewLeft = scrollerRect.left - overscan;
+  const viewRight = scrollerRect.right + overscan;
+  const minEndOffset = Math.max(0, Math.floor((viewLeft - bounds.left) / charWidth));
+  const maxStartOffset = Math.min(totalChars, Math.ceil((viewRight - bounds.left) / charWidth));
+
+  let low = matchFrom;
+  let high = matchTo;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((matches.ends[mid] ?? 0) <= minEndOffset) low = mid + 1;
+    else high = mid;
+  }
+  const visFrom = low;
+  low = visFrom;
+  high = matchTo;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((matches.starts[mid] ?? 0) <= maxStartOffset) low = mid + 1;
+    else high = mid;
+  }
+  return { from: visFrom, to: low };
+}
+
+function narrowLongRowMatches(
+  firstChild: ChildNode,
+  index: RowTextIndex,
+  matches: CodePaneMatches,
+  matchFrom: number,
+  matchTo: number,
+  scrollerRect: DOMRect,
+): { from: number; to: number } {
+  const totalChars = index.ends[index.ends.length - 1] ?? 0;
+  const scratch = index.doc.createRange();
+  if (typeof scratch.getBoundingClientRect !== "function") {
+    return narrowHorizontalByBounds(
+      firstChild,
+      totalChars,
+      matches,
+      matchFrom,
+      matchTo,
+      scrollerRect,
+    );
+  }
+  const measure = (matchIdx: number): DOMRect | null => {
+    if (!setRangeForMatch(scratch, index, matches, matchIdx)) return null;
+    const rect = scratch.getBoundingClientRect();
+    return rect.width > 0 || rect.height > 0 ? rect : null;
+  };
+  const firstRect = measure(matchFrom);
+  const lastRect = measure(matchTo - 1);
+  if (!firstRect || !lastRect) {
+    return narrowHorizontalByBounds(
+      firstChild,
+      totalChars,
+      matches,
+      matchFrom,
+      matchTo,
+      scrollerRect,
+    );
+  }
+
+  const wrapped = lastRect.top > firstRect.bottom - 1;
+  if (wrapped) {
+    if (scrollerRect.height <= 0) return { from: matchFrom, to: matchTo };
+    const viewTop = scrollerRect.top - VERTICAL_VIEWPORT_OVERSCAN_PX;
+    const viewBottom = scrollerRect.bottom + VERTICAL_VIEWPORT_OVERSCAN_PX;
+    let low = matchFrom;
+    let high = matchTo;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      const rect = measure(mid);
+      if (rect && rect.bottom < viewTop) low = mid + 1;
+      else high = mid;
+    }
+    const visFrom = low;
+    low = visFrom;
+    high = matchTo;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      const rect = measure(mid);
+      if (rect && rect.top <= viewBottom) low = mid + 1;
+      else high = mid;
+    }
+    return { from: visFrom, to: low };
+  }
+
+  if (scrollerRect.width <= 0) {
+    return { from: matchFrom, to: matchTo };
+  }
+  const firstStart = matches.starts[matchFrom] ?? 0;
+  const lastStart = matches.starts[matchTo - 1] ?? 0;
+  const hasValidHorizontalRects =
+    firstRect.width > 0 &&
+    lastRect.width > 0 &&
+    (firstStart === lastStart || lastRect.left > firstRect.left);
+  if (!hasValidHorizontalRects) {
+    return narrowHorizontalByBounds(
+      firstChild,
+      totalChars,
+      matches,
+      matchFrom,
+      matchTo,
+      scrollerRect,
+    );
+  }
+  const viewLeft = scrollerRect.left - HORIZONTAL_VIEWPORT_OVERSCAN_PX;
+  const viewRight = scrollerRect.right + HORIZONTAL_VIEWPORT_OVERSCAN_PX;
+  let low = matchFrom;
+  let high = matchTo;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    const rect = measure(mid);
+    if (!rect || rect.width <= 0) {
+      return narrowHorizontalByBounds(
+        firstChild,
+        totalChars,
+        matches,
+        matchFrom,
+        matchTo,
+        scrollerRect,
+      );
+    }
+    if (rect.right < viewLeft) low = mid + 1;
+    else high = mid;
+  }
+  const visFrom = low;
+  low = visFrom;
+  high = matchTo;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    const rect = measure(mid);
+    if (!rect || rect.width <= 0) {
+      return narrowHorizontalByBounds(
+        firstChild,
+        totalChars,
+        matches,
+        matchFrom,
+        matchTo,
+        scrollerRect,
+      );
+    }
+    if (rect.left <= viewRight) low = mid + 1;
+    else high = mid;
+  }
+  return { from: visFrom, to: low };
+}
+
 export function collectRowMatchRanges(options: {
   firstChild: ChildNode | null;
   matches: CodePaneMatches;
@@ -181,9 +435,54 @@ export function collectRowMatchRanges(options: {
   activeIndex: number;
   outRanges: Range[];
   byMatchIndex?: Map<number, Range>;
+  scrollerRect?: DOMRect | null;
 }): Range | undefined {
-  const { firstChild, matches, matchFrom, matchTo, activeIndex, outRanges, byMatchIndex } = options;
+  const {
+    firstChild,
+    matches,
+    matchFrom,
+    matchTo,
+    activeIndex,
+    outRanges,
+    byMatchIndex,
+    scrollerRect,
+  } = options;
   if (!firstChild || matchFrom >= matchTo) return undefined;
+
+  if (
+    matchTo - matchFrom > LONG_ROW_MATCH_THRESHOLD &&
+    scrollerRect &&
+    (scrollerRect.width > 0 || scrollerRect.height > 0)
+  ) {
+    const index = buildRowTextIndex(firstChild);
+    if (!index) return undefined;
+    const { from, to } = narrowLongRowMatches(
+      firstChild,
+      index,
+      matches,
+      matchFrom,
+      matchTo,
+      scrollerRect,
+    );
+    let activeRange: Range | undefined;
+    for (let i = from; i < to; i++) {
+      const range = createRangeForMatch(index, matches, i);
+      if (!range) continue;
+      outRanges.push(range);
+      byMatchIndex?.set(i, range);
+      if (i === activeIndex) activeRange = range;
+    }
+    if (!activeRange && activeIndex >= matchFrom && activeIndex < matchTo) {
+      const range = createRangeForMatch(index, matches, activeIndex);
+      if (range) {
+        outRanges.push(range);
+        byMatchIndex?.set(activeIndex, range);
+        activeRange = range;
+      }
+    }
+    return activeRange;
+  }
+
   const doc = firstChild.ownerDocument;
   if (!doc) return undefined;
 
@@ -511,7 +810,8 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
   const [revealRequest, setRevealRequest] = createSignal<RevealRequest | null>(null);
   const [motion, setMotion] = createSignal<"none" | undefined>(undefined);
   const [dockBottom, setDockBottom] = createSignal(false);
-  const [repaintTick, setRepaintTick] = createSignal(0);
+  const [domTick, setDomTick] = createSignal(0);
+  const [scrollTick, setScrollTick] = createSignal(0);
 
   let barEl: HTMLElement | undefined;
   let inputEl: HTMLInputElement | undefined;
@@ -529,9 +829,12 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     readonly visStart: number;
     readonly visEnd: number;
     readonly windowStart: number;
+    readonly scrollTop: number;
+    readonly scrollLeft: number;
+    readonly hasLongRow: boolean;
     readonly domVersion: unknown;
     readonly wrap: boolean | undefined;
-    readonly tick: number;
+    readonly domTick: number;
     readonly ranges: Range[];
     readonly byMatchIndex: Map<number, Range>;
   } | null = null;
@@ -702,7 +1005,12 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     return true;
   };
 
-  const revealRangeInScroller = (range: Range | undefined, rowIndex: number): boolean => {
+  const revealRangeInScroller = (
+    range: Range | undefined,
+    rowIndex: number,
+    currentMatches: CodePaneMatches,
+    matchIndex: number,
+  ): boolean => {
     const scroller = options.scrollerEl();
     if (!scroller) return false;
     const scrollerRect = scroller.getBoundingClientRect();
@@ -724,35 +1032,52 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
           rowIndex,
         );
 
+    let scrolledHorizontally = false;
     const postRangeRect =
       range && typeof range.getBoundingClientRect === "function"
         ? range.getBoundingClientRect()
         : rangeRect;
-    const hasPostRect = Boolean(
-      postRangeRect && (postRangeRect.height > 0 || postRangeRect.width > 0),
-    );
-    if (
-      hasPostRect &&
-      postRangeRect &&
-      scrollerRect.width > 0 &&
-      scroller.scrollWidth > scroller.clientWidth
-    ) {
-      const leftEdge = scrollerRect.left + HORIZONTAL_MARGIN_PX;
-      const rightEdge = scrollerRect.right - HORIZONTAL_MARGIN_PX;
-      if (postRangeRect.left < leftEdge || postRangeRect.right > rightEdge) {
-        const targetLeft = Math.max(
-          0,
-          Math.round(
-            scroller.scrollLeft +
-              (postRangeRect.left - scrollerRect.left) -
-              Math.max(0, scrollerRect.width - postRangeRect.width) * 0.35,
-          ),
-        );
-        scroller.scrollLeft = targetLeft;
+    if (scrollerRect.width > 0 && scroller.scrollWidth > scroller.clientWidth) {
+      let horizLeft: number | null = null;
+      let horizRight: number | null = null;
+      if (postRangeRect && postRangeRect.width > 0) {
+        horizLeft = postRangeRect.left;
+        horizRight = postRangeRect.right;
+      } else if (matchIndex >= 0 && matchIndex < currentMatches.count) {
+        const rowEl = options.rowElementAt(rowIndex);
+        const firstChild = rowEl ? options.rowContentFirstChild(rowEl, rowIndex) : null;
+        const totalChars = untrack(preparedLines).raw[rowIndex]?.length ?? 0;
+        const bounds = firstChild ? measureUnwrappedContentBounds(firstChild) : null;
+        if (bounds && totalChars > 0) {
+          const charWidth = bounds.width / totalChars;
+          const mStart = currentMatches.starts[matchIndex] ?? 0;
+          const mEnd = currentMatches.ends[matchIndex] ?? mStart;
+          horizLeft = bounds.left + mStart * charWidth;
+          horizRight = bounds.left + mEnd * charWidth;
+        }
+      }
+      if (horizLeft !== null && horizRight !== null) {
+        const leftEdge = scrollerRect.left + HORIZONTAL_MARGIN_PX;
+        const rightEdge = scrollerRect.right - HORIZONTAL_MARGIN_PX;
+        if (horizLeft < leftEdge || horizRight > rightEdge) {
+          const spanWidth = Math.max(0, horizRight - horizLeft);
+          const targetLeft = Math.max(
+            0,
+            Math.round(
+              scroller.scrollLeft +
+                (horizLeft - scrollerRect.left) -
+                Math.max(0, scrollerRect.width - spanWidth) * 0.35,
+            ),
+          );
+          if (targetLeft !== scroller.scrollLeft) {
+            scroller.scrollLeft = targetLeft;
+            scrolledHorizontally = true;
+          }
+        }
       }
     }
     updateDockPlacement(range, rowIndex);
-    return scrolledVertically;
+    return scrolledVertically || scrolledHorizontally;
   };
 
   const focusInput = () => {
@@ -875,7 +1200,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     repaintScheduled = true;
     queueMicrotask(() => {
       repaintScheduled = false;
-      if (!disposed && untrack(open)) setRepaintTick((n) => n + 1);
+      if (!disposed && untrack(open)) setDomTick((n) => n + 1);
     });
   };
 
@@ -883,7 +1208,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     if (disposed || scrollFrame !== 0 || !untrack(open)) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = 0;
-      if (!disposed && untrack(open)) setRepaintTick((n) => n + 1);
+      if (!disposed && untrack(open)) setScrollTick((n) => n + 1);
     });
   };
 
@@ -903,14 +1228,17 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
   );
 
   const buildVisiblePaint = (
+    scroller: HTMLElement,
     currentMatches: CodePaneMatches,
     currentActive: number,
     visible: { start: number; end: number },
     winStart: number,
     domVer: unknown,
     wrapVal: boolean | undefined,
-    tick: number,
+    currentDomTick: number,
   ): { ranges: Range[]; activeRange: Range | undefined } => {
+    const scrollTop = scroller.scrollTop;
+    const scrollLeft = scroller.scrollLeft;
     if (
       cachedPaint?.matches === currentMatches &&
       cachedPaint.visStart === visible.start &&
@@ -918,7 +1246,9 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       cachedPaint.windowStart === winStart &&
       cachedPaint.domVersion === domVer &&
       cachedPaint.wrap === wrapVal &&
-      cachedPaint.tick === tick &&
+      cachedPaint.domTick === currentDomTick &&
+      (!cachedPaint.hasLongRow ||
+        (cachedPaint.scrollTop === scrollTop && cachedPaint.scrollLeft === scrollLeft)) &&
       (currentActive < 0 || cachedPaint.byMatchIndex.has(currentActive))
     ) {
       return {
@@ -927,17 +1257,20 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       };
     }
 
+    const scrollerRect = scroller.getBoundingClientRect();
     const startMatch = lowerBoundMatchRow(currentMatches, visible.start);
     const endMatch = lowerBoundMatchRow(currentMatches, visible.end);
     const ranges: Range[] = [];
     const byMatchIndex = new Map<number, Range>();
     let activeRange: Range | undefined;
+    let hasLongRow = false;
 
     let cursor = startMatch;
     while (cursor < endMatch) {
       const row = currentMatches.rows[cursor] ?? 0;
       let rowEnd = cursor + 1;
       while (rowEnd < endMatch && currentMatches.rows[rowEnd] === row) rowEnd++;
+      if (rowEnd - cursor > LONG_ROW_MATCH_THRESHOLD) hasLongRow = true;
       const rowEl = options.rowElementAt(row);
       if (rowEl) {
         const found = collectRowMatchRanges({
@@ -948,6 +1281,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
           activeIndex: currentActive,
           outRanges: ranges,
           byMatchIndex,
+          scrollerRect,
         });
         if (found) activeRange = found;
       }
@@ -975,9 +1309,12 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       visStart: visible.start,
       visEnd: visible.end,
       windowStart: winStart,
+      scrollTop,
+      scrollLeft,
+      hasLongRow,
       domVersion: domVer,
       wrap: wrapVal,
-      tick,
+      domTick: currentDomTick,
       ranges,
       byMatchIndex,
     };
@@ -996,7 +1333,8 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
         options.rowWindowEnd?.(),
         options.domVersion?.(),
         options.wrap?.(),
-        repaintTick(),
+        domTick(),
+        scrollTick(),
       ] as const,
     ([
       isOpen,
@@ -1008,7 +1346,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       windowEndProp,
       domVer,
       wrapVal,
-      tick,
+      currentDomTick,
     ]) => {
       if (!isOpen || currentMatches.count === 0) {
         cachedPaint = null;
@@ -1055,13 +1393,14 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
         : findVisibleNonVirtualRange(scroller, winStart, winEnd, options.rowElementAt);
 
       const { ranges, activeRange } = buildVisiblePaint(
+        scroller,
         currentMatches,
         currentActive,
         visible,
         winStart,
         domVer,
         wrapVal,
-        tick,
+        currentDomTick,
       );
       paintPaneHighlights(owner, ranges, activeRange);
 
@@ -1072,7 +1411,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
         : activeRow >= winStart && activeRow < winEnd;
       if (!mounted) return;
       consumedRevealId = matchingReq.id;
-      if (revealRangeInScroller(activeRange, activeRow)) {
+      if (revealRangeInScroller(activeRange, activeRow, currentMatches, currentActive)) {
         scheduleRepaint();
       }
     },

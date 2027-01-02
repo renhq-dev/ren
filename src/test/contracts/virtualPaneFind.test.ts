@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isBootCatalogKey } from "../../lib/i18n/namespaces.ts";
 import { isNode, parseTsModule, walk } from "../ast";
+import { englishCatalogCopy } from "./lib/catalogCopy";
 import { collectModuleSpecifiers, resolveViteOrWorkspace } from "./lib/importGraph";
 import { filesUnder, isShipped, read } from "./lib/sources";
 
@@ -15,8 +16,8 @@ function staticClosure(entry: string): Set<string> {
   const closure = new Set<string>([entry]);
   const queue = [entry];
   while (queue.length > 0) {
-    const file = queue.shift()!;
-    if (!/\.tsx?$/.test(file)) continue;
+    const file = queue.shift();
+    if (!file || !/\.tsx?$/.test(file)) continue;
     const info = collectModuleSpecifiers(file, read(file));
     for (const spec of info.staticRuntimeImports) {
       const dep = resolveLocal(file, spec);
@@ -48,7 +49,7 @@ describe("virtualized code/diff pane find contract", () => {
       }
     });
     expect(threshold).not.toBeNull();
-    expect(threshold!).toBeLessThanOrEqual(400);
+    expect(threshold ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(400);
   });
 
   it("requires every createVirtualLineScroller consumer to wire createCodePaneFind, CodePaneFindBar, and rowsRef", () => {
@@ -124,11 +125,16 @@ describe("virtualized code/diff pane find contract", () => {
     expect(startup).not.toContain("src/components/timeline/codePaneFind.css");
     expect(startup).not.toContain("src/lib/timeline/virtualLines.ts");
 
-    const enTimeline = JSON.parse(read("src/lib/i18n/catalogs/en/timeline.json")) as Record<
-      string,
-      unknown
-    >;
-    const enGit = JSON.parse(read("src/lib/i18n/catalogs/en/git.json")) as Record<string, unknown>;
+    const enTimelineKeys = new Set(
+      englishCatalogCopy
+        .filter((entry) => entry.file === "src/lib/i18n/catalogs/en/timeline.json")
+        .map((entry) => entry.key),
+    );
+    const enGitKeys = new Set(
+      englishCatalogCopy
+        .filter((entry) => entry.file === "src/lib/i18n/catalogs/en/git.json")
+        .map((entry) => entry.key),
+    );
     const findKeys = [
       "git.file.findInputLabel",
       "git.file.findPlaceholder",
@@ -139,10 +145,10 @@ describe("virtualized code/diff pane find contract", () => {
     ] as const;
 
     for (const key of findKeys) {
-      expect(enGit[key]).toBeTruthy();
+      expect(enGitKeys.has(key)).toBe(true);
       expect(isBootCatalogKey("git", key)).toBe(false);
     }
-    for (const key of Object.keys(enTimeline)) {
+    for (const key of enTimelineKeys) {
       expect(key).not.toMatch(/^timeline\.preview\.find/);
     }
   });

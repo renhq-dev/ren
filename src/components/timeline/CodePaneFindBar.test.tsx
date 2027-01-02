@@ -462,4 +462,118 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
     expect(afterScrollRanges.length).toBeGreaterThanOrEqual(500);
     expect(afterScrollRanges.some((r) => !beforeScrollRanges.has(r))).toBe(true);
   });
+
+  it("restricts highlight ranges on a long single line to viewport-intersecting offsets for both horizontal and wrapped layouts", () => {
+    const longJson = Array.from({ length: 5000 }, (_, i) => `{"id":${i},"v":1}`).join(",");
+    const row = document.createElement("div");
+    row.textContent = longJson;
+    host.append(row);
+
+    const prepared = preparePaneLines([longJson]);
+    const matches = findPaneMatches(prepared, "1");
+    expect(matches.count).toBeGreaterThan(7000);
+
+    const origRangeRect = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    const charWidthPx = 8;
+    let scrollLeft = 0;
+    let scrollTop = 0;
+    let wrappedMode = false;
+    let degenerateWidth = false;
+    const colsPerWrappedLine = 48;
+
+    Object.defineProperty(row, "getBoundingClientRect", {
+      configurable: true,
+      value: () => new DOMRect(-scrollLeft, 40, longJson.length * charWidthPx, 20),
+    });
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Range) {
+        if (degenerateWidth) {
+          return new DOMRect(40 - scrollLeft, 40, 0, 16);
+        }
+        if (!wrappedMode) {
+          const x = this.startOffset * charWidthPx - scrollLeft;
+          const w = Math.max(1, this.endOffset - this.startOffset) * charWidthPx;
+          return new DOMRect(x, 40, w, 20);
+        }
+        const line = Math.floor(this.startOffset / colsPerWrappedLine);
+        const col = this.startOffset % colsPerWrappedLine;
+        return new DOMRect(col * charWidthPx, line * 20 - scrollTop, charWidthPx, 20);
+      },
+    });
+
+    try {
+      const viewport = new DOMRect(0, 0, 390, 400);
+
+      const horizRanges: Range[] = [];
+      const activeOffscreenIndex = matches.count - 5;
+      const activeHoriz = collectRowMatchRanges({
+        firstChild: row.firstChild,
+        matches,
+        matchFrom: 0,
+        matchTo: matches.count,
+        activeIndex: activeOffscreenIndex,
+        outRanges: horizRanges,
+        scrollerRect: viewport,
+      });
+      expect(horizRanges.length).toBeGreaterThan(1);
+      expect(horizRanges.length).toBeLessThan(80);
+      expect(activeHoriz?.startOffset).toBe(matches.starts[activeOffscreenIndex]);
+
+      scrollLeft = 40_000;
+      const scrolledHorizRanges: Range[] = [];
+      collectRowMatchRanges({
+        firstChild: row.firstChild,
+        matches,
+        matchFrom: 0,
+        matchTo: matches.count,
+        activeIndex: activeOffscreenIndex,
+        outRanges: scrolledHorizRanges,
+        scrollerRect: viewport,
+      });
+      expect(scrolledHorizRanges.length).toBeGreaterThan(1);
+      expect(scrolledHorizRanges.length).toBeLessThan(80);
+      expect(scrolledHorizRanges[0]?.startOffset).toBeGreaterThan(4500);
+
+      degenerateWidth = true;
+      const fallbackRanges: Range[] = [];
+      const activeFallback = collectRowMatchRanges({
+        firstChild: row.firstChild,
+        matches,
+        matchFrom: 0,
+        matchTo: matches.count,
+        activeIndex: activeOffscreenIndex,
+        outRanges: fallbackRanges,
+        scrollerRect: viewport,
+      });
+      expect(fallbackRanges.length).toBeGreaterThan(1);
+      expect(fallbackRanges.length).toBeLessThan(80);
+      expect(fallbackRanges[0]?.startOffset).toBeGreaterThan(4500);
+      expect(activeFallback?.startOffset).toBe(matches.starts[activeOffscreenIndex]);
+      degenerateWidth = false;
+
+      wrappedMode = true;
+      scrollTop = 10_000;
+      const wrappedRanges: Range[] = [];
+      const activeWrapped = collectRowMatchRanges({
+        firstChild: row.firstChild,
+        matches,
+        matchFrom: 0,
+        matchTo: matches.count,
+        activeIndex: 0,
+        outRanges: wrappedRanges,
+        scrollerRect: viewport,
+      });
+      expect(wrappedRanges.length).toBeGreaterThan(10);
+      expect(wrappedRanges.length).toBeLessThan(200);
+      expect(activeWrapped?.startOffset).toBe(matches.starts[0]);
+      expect(wrappedRanges[0]?.startOffset).toBeGreaterThan(20_000);
+    } finally {
+      if (origRangeRect) {
+        Object.defineProperty(Range.prototype, "getBoundingClientRect", origRangeRect);
+      } else {
+        Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+      }
+    }
+  });
 });
