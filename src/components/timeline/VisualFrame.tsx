@@ -177,6 +177,7 @@ export function VisualFrame(props: VisualFrameProps) {
       path: props.path,
       hostId: props.hostId ?? null,
       threadId: draftThreadId(),
+      interactive: isInteractive(),
       readFile: props.readFile ?? null,
       returnFocus: () => trigger,
       byKeyboard,

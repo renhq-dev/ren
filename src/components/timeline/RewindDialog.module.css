@@ -32,6 +32,8 @@
   padding: 2px 4px;
   border-radius: var(--radius-xs);
   color: var(--text-secondary);
+  line-height: var(--text-sm-prose-leading);
+  text-wrap: pretty;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -57,7 +59,7 @@
 }
 
 .scopeDescription {
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
   line-height: var(--text-sm-prose-leading);
   text-wrap: pretty;
 }

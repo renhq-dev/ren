@@ -27,11 +27,13 @@ export interface RewindTarget {
   item: UserItem;
   preview: string;
   modes: readonly RewindMode[];
+  byKeyboard?: boolean;
 }
 
 interface RewindDialogProps {
   target: RewindTarget | null;
   sheet: boolean;
+  byKeyboard?: boolean | undefined;
   blocked: string | null;
   onRewind: (target: RewindTarget, mode: RewindMode) => Promise<void>;
   onClose: () => void;
@@ -204,6 +206,10 @@ export function RewindDialog(props: RewindDialogProps) {
     if (!isRunning()) props.onClose();
   };
 
+  const openedByKeyboard = createMemo<boolean>((prev = false) =>
+    props.target ? Boolean(props.byKeyboard ?? props.target.byKeyboard) : prev,
+  );
+
   const activeTarget = createMemo(() => {
     const target = props.target;
     const initialMode = target?.modes[0];
@@ -214,6 +220,8 @@ export function RewindDialog(props: RewindDialogProps) {
     <Dialog
       when={activeTarget()}
       sheet={props.sheet}
+      byKeyboard={openedByKeyboard()}
+      motion={openedByKeyboard() ? "none" : undefined}
       class={styles.panel}
       aria-label={t("timeline.rewind.title")}
       initialFocus={() => cancelEl}

@@ -4,6 +4,7 @@
     margin: 0 -2px;
     padding: 0 2px;
     border: none;
+    border-radius: var(--radius-2xs);
     background: transparent;
     font: inherit;
     letter-spacing: inherit;
@@ -11,9 +12,12 @@
     color: var(--accent);
     text-align: inherit;
     text-decoration: none;
+    text-underline-offset: 2px;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
-    transition: color var(--dur-press) var(--ease-out);
+    transition:
+      color var(--dur-press) var(--ease-out),
+      background-color var(--dur-press) var(--ease-out);
   }
 
   .action {
@@ -41,24 +45,26 @@
 
   @media (any-hover: hover) {
     .link:hover {
+      background-color: var(--accent-tint);
       text-decoration: underline;
-      text-underline-offset: 2px;
     }
 
     .muted:hover {
+      background-color: transparent;
       color: var(--text-primary);
       text-decoration: none;
     }
   }
 
   .link:active {
+    background-color: var(--accent-soft);
     color: var(--text-primary);
     text-decoration: underline;
-    text-underline-offset: 2px;
     transition-duration: var(--dur-press-in);
   }
 
   .muted:active {
+    background-color: transparent;
     text-decoration: none;
   }
 
@@ -66,6 +72,18 @@
     outline: 1.5px solid var(--ring);
     outline-offset: 0;
     border-radius: var(--radius-2xs);
+  }
+
+  @media (prefers-contrast: more), (forced-colors: active) {
+    .link {
+      text-decoration: underline;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .link:not(.muted) {
+      color: LinkText;
+    }
   }
 
   @media (max-width: 767px) {

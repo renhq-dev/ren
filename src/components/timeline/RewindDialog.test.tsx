@@ -124,4 +124,39 @@ describe("RewindDialog", () => {
     ).toBe(true);
     await vi.waitFor(() => expect(document.activeElement).toBe(button("Cancel")));
   });
+
+  it("suppresses open motion when triggered from the keyboard", async () => {
+    dispose = render(
+      () => (
+        <RewindDialog
+          target={{ ...target, byKeyboard: true }}
+          sheet={false}
+          blocked={null}
+          onRewind={() => Promise.resolve()}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+    await vi.waitFor(() => expect(button("Rewind thread")).toBeTruthy());
+    expect(document.querySelector('[role="dialog"]')?.getAttribute("data-motion")).toBe("none");
+
+    dispose();
+    dispose = null;
+
+    dispose = render(
+      () => (
+        <RewindDialog
+          target={target}
+          sheet={false}
+          blocked={null}
+          onRewind={() => Promise.resolve()}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+    await vi.waitFor(() => expect(button("Rewind thread")).toBeTruthy());
+    expect(document.querySelector('[role="dialog"]')?.getAttribute("data-motion")).toBeNull();
+  });
 });

@@ -32,10 +32,12 @@ export function AlertGlyph(props: { size: number; strokeWidth?: number }) {
       stroke-width={props.strokeWidth ?? 2.6}
       stroke-linecap="round"
       stroke-linejoin="round"
+      class={styles.badgeGlyph}
       aria-hidden="true"
       data-alert-glyph=""
+      data-badge-emphasis="true"
     >
-      <circle cx="12" cy="12" r="10.5" fill="var(--warn)" />
+      <circle cx="12" cy="12" r="10.5" fill="var(--warn)" class={styles.badgeFill} />
       <line x1="12" x2="12" y1="7" y2="12.2" class={styles.badgeCutout} />
       <line x1="12" x2="12.01" y1="16.8" y2="16.8" class={styles.badgeCutout} />
     </svg>
@@ -52,14 +54,17 @@ export function UpdateGlyph(props: { size: number; tone: "accent" | "warn" }) {
       stroke-width="3.2"
       stroke-linecap="round"
       stroke-linejoin="round"
+      class={styles.badgeGlyph}
       aria-hidden="true"
       data-update-mark={props.tone}
+      data-badge-emphasis="true"
     >
       <circle
         cx="12"
         cy="12"
         r="10.5"
         fill={props.tone === "warn" ? "var(--warn)" : "var(--accent)"}
+        class={styles.badgeFill}
       />
       <path d="M12 16.5V7.5M8.2 11.2 12 7.4l3.8 3.8" class={styles.badgeCutout} />
     </svg>
@@ -76,13 +81,16 @@ export function WaitingGlyph(props: { size: number; tone?: "neutral" | "warn" | 
       stroke-width="3.1"
       stroke-linecap="round"
       stroke-linejoin="round"
+      class={styles.badgeGlyph}
       aria-hidden="true"
+      data-badge-emphasis={props.tone === "warn" ? "true" : undefined}
     >
       <circle
         cx="12"
         cy="12"
         r="10.5"
         fill={props.tone === "warn" ? "var(--warn)" : "var(--text-secondary)"}
+        class={styles.badgeFill}
       />
       <path d="M12 6.8v5.4l3.8 2.2" class={styles.badgeCutout} />
     </svg>
@@ -98,9 +106,11 @@ export function FailedGlyph(props: { size: number }) {
       fill="none"
       stroke-width="3.4"
       stroke-linecap="round"
+      class={styles.badgeGlyph}
       aria-hidden="true"
+      data-badge-emphasis="true"
     >
-      <circle cx="12" cy="12" r="10.5" fill="var(--danger)" />
+      <circle cx="12" cy="12" r="10.5" fill="var(--danger)" class={styles.badgeFill} />
       <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" class={styles.badgeCutout} />
     </svg>
   );

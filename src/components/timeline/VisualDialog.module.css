@@ -9,11 +9,9 @@
 }
 
 .body {
-  composes: thin from "../../styles/scroll.module.css";
+  composes: body from "../../styles/scroll.module.css";
   composes: focusPane from "../../styles/scroll.module.css";
   position: relative;
-  flex: 1;
-  min-height: 0;
   overflow-x: hidden;
   touch-action: pan-x pan-y;
   padding-bottom: var(--reading-safe-bottom);
@@ -26,11 +24,7 @@
 }
 
 .canvas {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  composes: focusFrame from "../../styles/scroll.module.css";
   overflow: hidden;
   padding-bottom: var(--reading-safe-bottom);
   background: var(--bg-raised);
@@ -44,6 +38,7 @@
 }
 
 .frame {
+  composes: focusPane from "../../styles/scroll.module.css";
   display: block;
   flex: 1;
   min-height: 0;

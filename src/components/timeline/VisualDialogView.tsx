@@ -34,6 +34,7 @@ import styles from "./VisualDialog.module.css";
 interface VisualDialogFrameProps {
   target: VisualDialogTarget;
   panelEl: Accessor<HTMLDivElement | undefined>;
+  onInteractiveChange?: (interactive: boolean) => void;
   onClose: () => void;
   onAddDraft: (text: string) => void;
 }
@@ -207,9 +208,16 @@ export default function VisualDialogView(props: VisualDialogFrameProps) {
   let bodyEl: HTMLDivElement | undefined;
 
   onSettled(() => {
-    if (entry() !== undefined) return;
+    const cached = entry();
+    if (cached !== undefined) {
+      if (cached !== null) props.onInteractiveChange?.(!cached.visual);
+      return;
+    }
     void visualDocs.fetchDoc(props.target.path, docLoad.signal, remoteSource()).then((next) => {
-      if (!docLoad.signal.aborted) setEntry(next);
+      if (!docLoad.signal.aborted) {
+        setEntry(next);
+        if (next !== null) props.onInteractiveChange?.(!next.visual);
+      }
     });
   });
 

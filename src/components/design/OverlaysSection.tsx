@@ -1448,7 +1448,13 @@ export function OverlaysSection() {
           >
             Remove project
           </Button>
-          <Button variant="secondary" size="md" onClick={() => setRewindTarget(REWIND_TARGET)}>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={(e) =>
+              setRewindTarget({ ...REWIND_TARGET, byKeyboard: isKeyboardActivation(e) })
+            }
+          >
             Rewind thread
           </Button>
         </div>

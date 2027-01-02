@@ -9,12 +9,58 @@
 }
 
 .row {
-  height: auto;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--gap-row);
+  width: 100%;
+  min-width: 0;
   min-height: 34px;
-  padding: 5px var(--pad-row-x);
+  padding: 5px calc(var(--pad-dialog-x) - var(--space-2));
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
   scroll-margin-block: 20px;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
   font-weight: 400;
+  text-align: left;
   color: var(--text-primary);
+  transition:
+    background var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+
+.row::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--row-hit-gap, var(--gap-list)) / -2) 0;
+  z-index: -1;
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (any-hover: hover) {
+  .row:hover:where(:not(:disabled, [aria-disabled="true"])) {
+    --row-muted: var(--text-muted-raised);
+    --surface-muted-ink: var(--text-muted-raised);
+    transition-duration: 0ms;
+  }
+
+  .row:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)) {
+    background: var(--bg-hover);
+  }
+}
+
+.row:active:not(:disabled, [aria-disabled="true"]) {
+  --row-muted: var(--text-secondary);
+  --surface-muted-ink: var(--text-secondary);
+  background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
 }
 
 .directory {

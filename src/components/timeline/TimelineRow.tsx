@@ -96,7 +96,7 @@ export interface TimelineRowProps {
   searchActive?: boolean;
   rewindModes?: readonly RewindMode[];
   rewindBlocked?: string | null;
-  onRewind?: ((item: UserItem, preview: string) => void) | undefined;
+  onRewind?: ((item: UserItem, preview: string, byKeyboard?: boolean) => void) | undefined;
   turnDiff?: TurnDiff | undefined;
   onReview?: ReviewTurn | undefined;
   forkDetail?: string | undefined;
@@ -110,7 +110,7 @@ export interface TimelineRowProps {
 type MessageMenuBuilder = (
   text: string,
   canFork: boolean,
-  rewind?: () => void,
+  rewind?: (byKeyboard?: boolean) => void,
 ) => readonly ContextMenuItem[];
 
 const userImageKey = (entry: { key: string }) => entry.key;
@@ -177,7 +177,7 @@ function UserMessageRow(props: MessageRowProps<UserItem>) {
       props.row.onRewind && props.row.rewindModes && canRewindTurn(item(), props.row.rewindModes),
     ),
   );
-  const runRewind = () => props.row.onRewind?.(item(), messageText());
+  const runRewind = (byKeyboard = false) => props.row.onRewind?.(item(), messageText(), byKeyboard);
   const rewind = createMemo(() => (canRewind() ? runRewind : undefined));
   const arrival = createArrival(untrack(() => props.row.arrival));
 

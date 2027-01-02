@@ -185,6 +185,7 @@ export interface VisualDialogTarget {
   path: string;
   hostId?: string | null;
   threadId?: string | null;
+  interactive?: boolean;
   readFile?: RenDaemonClient["readFile"] | null;
   returnFocus?: () => HTMLElement | null | undefined;
   byKeyboard?: boolean;

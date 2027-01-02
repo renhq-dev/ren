@@ -17,7 +17,7 @@ export type ContextMenuAction =
 
 export interface ContextMenuItem {
   action: ContextMenuAction;
-  run: () => void;
+  run: (byKeyboard?: boolean) => void;
   blocked?: string | null;
 }
 
@@ -143,7 +143,7 @@ export function suppressesNativeMenu({
 }
 
 interface GuardedAction {
-  run: () => void;
+  run: (byKeyboard?: boolean) => void;
   blocked?: string | null | undefined;
 }
 

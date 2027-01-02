@@ -9,6 +9,7 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { createSharedClock } from "../../lib/platform/clock";
 import { forkDetail, formatThreadActionError } from "../../lib/threads/threadActions";
 import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
@@ -23,7 +24,7 @@ interface TurnFooterProps {
   align?: "left" | "right";
   timestamp?: string | undefined;
   durationMs?: number | undefined;
-  onRewind?: (() => void) | undefined;
+  onRewind?: ((byKeyboard?: boolean) => void) | undefined;
   rewindBlocked?: string | null | undefined;
   reserveRewind?: boolean;
   onFork?: (() => Promise<void>) | undefined;
@@ -234,7 +235,7 @@ export function TurnFooter(props: TurnFooterProps) {
               data-tooltip={t("timeline.footer.rewindToHere")}
               data-tooltip-detail={props.rewindBlocked || undefined}
               data-tooltip-tone={props.rewindBlocked ? "warn" : undefined}
-              onClick={() => onRewind()()}
+              onClick={(e) => onRewind()(isKeyboardActivation(e))}
             >
               <RotateCcw size={14} strokeWidth={1.85} />
             </Button>

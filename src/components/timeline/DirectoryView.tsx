@@ -15,7 +15,6 @@ import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { FileName } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
-import split from "../ui/SplitDialog.module.css";
 import { MessagePane } from "../ui/EmptyPane";
 import styles from "./DirectoryView.module.css";
 
@@ -40,7 +39,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
   const directory = createMemo(() => props.entry.kind === "directory");
   return (
     <BaseButton
-      class={`${split.railRow} ${styles.row} ${directory() ? styles.directory : ""}`}
+      class={`${styles.row} ${directory() ? styles.directory : ""}`}
       data-entry={props.entry.name}
       data-tooltip={props.entry.name}
       data-tooltip-overflow="true"

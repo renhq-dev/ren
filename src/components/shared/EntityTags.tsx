@@ -29,6 +29,7 @@ import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Pill, type PillTone } from "../ui/Pill";
 import { StatusDot } from "../ui/StatusDot";
 import { FailedGlyph, WaitingGlyph, GlyphSlot } from "./StateGlyph";
+import stateGlyphStyles from "./StateGlyph.module.css";
 import hostTagStyles from "./HostTag.module.css";
 import hostGlyphStyles from "./HostGlyph.module.css";
 import accountTagStyles from "./AccountTag.module.css";
@@ -372,13 +373,18 @@ export function TerminalGlyph(props: { badge: boolean; size: number; class?: str
       stroke-width={stroke()}
       stroke-linecap="round"
       stroke-linejoin="round"
-      class={props.class}
+      class={`${stateGlyphStyles.terminalGlyph} ${props.class ?? ""}`}
       aria-hidden="true"
       data-terminal-active={props.badge ? "true" : undefined}
     >
-      <path d="m4 17 6-6-6-6" stroke={props.badge ? "var(--text-secondary)" : undefined} />
+      <path
+        d="m4 17 6-6-6-6"
+        class={props.badge ? stateGlyphStyles.terminalPrompt : undefined}
+        stroke={props.badge ? "var(--text-secondary)" : undefined}
+      />
       <path
         d="M12 19h8"
+        class={props.badge ? stateGlyphStyles.terminalCursor : undefined}
         stroke={props.badge ? "var(--accent)" : undefined}
         stroke-width={props.badge ? Number((stroke() + 0.55).toFixed(2)) : undefined}
       />

@@ -457,6 +457,7 @@ describe("FilePreviewDialog directories", () => {
       expect.any(Number),
     );
     expect(crumbs().map((el) => el.textContent)).toEqual(["evidence", "raw"]);
+    expect(crumbs().every((el) => el.querySelector('[translate="no"]') !== null)).toBe(true);
 
     escape();
     flushSync();

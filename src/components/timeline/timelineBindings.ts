@@ -210,11 +210,11 @@ export function createTimelineBindings(props: TimelineProps) {
   const rewindBlockedAt = (state: DaemonConnState) =>
     rewindBlockedReason(state, activity.working(), loadError() !== null);
 
-  const openRewind = (item: UserItem, preview: string) => {
+  const openRewind = (item: UserItem, preview: string, byKeyboard = false) => {
     const threadId = renderedThreadId();
     const messageId = item.messageId;
     if (!threadId || !messageId || !isActiveView()) return;
-    setRewindTarget({ threadId, messageId, item, preview, modes: rewindModes() });
+    setRewindTarget({ threadId, messageId, item, preview, modes: rewindModes(), byKeyboard });
   };
 
   const rewind = async (target: RewindTarget, mode: RewindMode) => {

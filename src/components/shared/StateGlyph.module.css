@@ -34,4 +34,38 @@
   .badgeCutout {
     stroke: var(--text-on-accent);
   }
+
+  @media (forced-colors: active) {
+    .badgeGlyph {
+      forced-color-adjust: none;
+    }
+
+    .badgeGlyph .badgeFill {
+      fill: var(--forced-indicator-fg, CanvasText);
+    }
+
+    .badgeGlyph .badgeCutout {
+      stroke: var(--forced-indicator-bg, Canvas);
+    }
+
+    .badgeGlyph[data-badge-emphasis="true"] .badgeFill {
+      fill: var(--forced-indicator-fg, Highlight);
+    }
+
+    .badgeGlyph[data-badge-emphasis="true"] .badgeCutout {
+      stroke: var(--forced-indicator-bg, HighlightText);
+    }
+
+    .terminalGlyph[data-terminal-active="true"] {
+      forced-color-adjust: none;
+    }
+
+    .terminalGlyph[data-terminal-active="true"] .terminalPrompt {
+      stroke: currentColor;
+    }
+
+    .terminalGlyph[data-terminal-active="true"] .terminalCursor {
+      stroke: var(--forced-indicator-fg, Highlight);
+    }
+  }
 }

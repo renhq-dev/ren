@@ -36,6 +36,7 @@ import {
 } from "../../lib/interaction/contextMenu";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { fileOriginFromDom, type LocalFileRef } from "../../lib/media/filePreview";
@@ -262,16 +263,17 @@ export function ContextMenuHost() {
                   class={rows.row}
                   disabled={Boolean(item().blocked)}
                   data-tooltip={item().blocked ?? undefined}
-                  onClick={() => {
+                  onClick={(e) => {
                     const entry = item();
                     if (!menu() || deferredClose.pending()) return;
+                    const byKeyboard = open().byKeyboard || isKeyboardActivation(e);
                     if (defersClose) {
                       const current = open();
                       deferredClose.handoff(() => {
                         committing = true;
                         try {
                           if (entry.action === "peek-thread") restoreMenuFocus(current);
-                          entry.run();
+                          entry.run(byKeyboard);
                         } finally {
                           committing = false;
                         }
@@ -279,7 +281,7 @@ export function ContextMenuHost() {
                       return;
                     }
                     close();
-                    entry.run();
+                    entry.run(byKeyboard);
                   }}
                 >
                   <span class={rows.rowLeft}>

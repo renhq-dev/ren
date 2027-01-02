@@ -41,26 +41,51 @@
 .toolbarActions {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex-shrink: 0;
   margin-left: auto;
   margin-right: calc(var(--dialog-corner-inset) - var(--pad-dialog-x));
   --icon-hit-w: 34px;
 }
 
-.wrapBtn {
-  color: var(--text-muted);
-}
+@layer primitives {
+  button.wrapBtn {
+    color: var(--text-muted);
+  }
 
-.wrapActive {
-  background: var(--bg-active);
-  color: var(--text-primary);
+  button.wrapActive {
+    background: var(--bg-active);
+    color: var(--text-primary);
+  }
+
+  @media (any-hover: hover) {
+    button.wrapActive:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--bg-surface-3);
+      color: var(--text-primary);
+    }
+  }
+
+  button.wrapActive:active:not(:disabled, [aria-disabled="true"]) {
+    background: var(--bg-surface-3);
+    color: var(--text-primary);
+  }
 }
 
 @media (forced-colors: active) {
   .wrapActive {
     outline: 1px solid Highlight;
     outline-offset: -1px;
+  }
+
+  .line[data-highlighted="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    box-shadow: inset 2px 0 0 HighlightText;
+    color: HighlightText;
+  }
+
+  .line[data-highlighted="true"] :is(.lineNumber, .lineText, .lineText span) {
+    color: HighlightText;
   }
 }
 

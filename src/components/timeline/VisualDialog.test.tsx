@@ -8,7 +8,8 @@ import { setSurface } from "../../lib/surface";
 import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 import type { VisualDialogTarget, VisualDraftRequest } from "../../lib/visuals/visualInteract";
-import { contentHostId } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
+import { asHostId, contentHostId } from "../../lib/daemon/hostRef";
 import { setVisualDialogHandler, setVisualDraftHandler } from "../../lib/visuals/visualInteract";
 import { visualDocs } from "../../lib/visuals/visualStore";
 import { VisualDialog } from "./VisualDialog";
@@ -809,5 +810,67 @@ it("keeps remote static visuals inline once readFile arrives instead of getting 
   } finally {
     peekSpy.mockRestore();
     fetchSpy.mockRestore();
+  }
+});
+
+it("shows remote HostTag in ReadingHeader meta and uses Play icon for interactive visuals", async () => {
+  const staticContent = document.createDocumentFragment();
+  staticContent.append("Static chart");
+  const peekSpy = vi.spyOn(visualDocs, "peek").mockImplementation((path) => {
+    if (path === "/v/static.html") {
+      return {
+        kind: "hit",
+        doc: { mode: "static", template: null, visual: { css: "", content: staticContent } },
+      };
+    }
+    if (path === "/v/interactive.html") {
+      return {
+        kind: "hit",
+        doc: { mode: "interactive", template: null, visual: null },
+      };
+    }
+    return { kind: "miss", doc: undefined };
+  });
+  const readFile = vi.fn(() => new Promise<never>(() => {}));
+  const [target, setTarget] = createSignal<VisualDialogTarget>({
+    title: "Spring playground",
+    path: "/v/interactive.html",
+    hostId: asHostId("srv_mini"),
+    readFile,
+  });
+
+  try {
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            hostLabel: (id) => (id === "srv_mini" ? "mini" : null),
+          }}
+        >
+          <VisualDialog target={target()} isMobile={false} onClose={() => {}} />
+        </HostRuntimeContext>
+      ),
+      host,
+    );
+    flushSync();
+
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("mini");
+    expect(dialog().querySelector("svg.lucide-play")).not.toBeNull();
+    expect(dialog().querySelector("svg.lucide-layout-panel-top")).toBeNull();
+
+    setTarget({
+      title: "Latency chart",
+      path: "/v/static.html",
+      hostId: null,
+    });
+    flushSync();
+
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
+    expect(dialog().querySelector("svg.lucide-layout-panel-top")).not.toBeNull();
+    expect(dialog().querySelector("svg.lucide-play")).toBeNull();
+  } finally {
+    peekSpy.mockRestore();
   }
 });

@@ -90,6 +90,7 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
       .slice(0, -1)
       .map((ancestor, level) => ({
         label: fileBaseName(ancestor.path),
+        noTranslate: true,
         onSelect: () => props.navigation.backTo(level),
       })),
   );
