@@ -333,4 +333,48 @@ describe("design workbench sections and URL state", () => {
     const shadowHost = host.querySelector<HTMLElement>("[data-visual-shadow]") ?? host;
     expect(shadowHost).toBeTruthy();
   });
+
+  it("isolates retry pending state per ImageErrorTile example while keeping the static retrying tile busy", async () => {
+    vi.useFakeTimers();
+    try {
+      dispose = render(() => <TimelineSection />, host);
+      const specimen = host.querySelector<HTMLElement>('[data-specimen="image-error-tiles"]')!;
+      const buttons = [...specimen.querySelectorAll<HTMLButtonElement>("button")];
+      expect(buttons).toHaveLength(6);
+
+      const staticRetryingIndex = 2;
+      const retryableIndices = [0, 1, 3, 4, 5];
+
+      const isBusy = (btn: HTMLButtonElement) => btn.getAttribute("aria-disabled") === "true";
+
+      expect(isBusy(buttons[staticRetryingIndex]!)).toBe(true);
+      expect(buttons[staticRetryingIndex]!.getAttribute("aria-busy")).toBe("true");
+      for (const idx of retryableIndices) {
+        expect(isBusy(buttons[idx]!)).toBe(false);
+      }
+
+      for (const activeIdx of retryableIndices) {
+        buttons[activeIdx]!.click();
+        flushSync();
+
+        for (const idx of retryableIndices) {
+          expect(isBusy(buttons[idx]!), `tile ${idx} when ${activeIdx} clicked`).toBe(
+            idx === activeIdx,
+          );
+        }
+        expect(isBusy(buttons[staticRetryingIndex]!)).toBe(true);
+        expect(buttons[staticRetryingIndex]!.getAttribute("aria-busy")).toBe("true");
+
+        await vi.advanceTimersByTimeAsync(600);
+        flushSync();
+
+        for (const idx of retryableIndices) {
+          expect(isBusy(buttons[idx]!), `tile ${idx} after settle`).toBe(false);
+        }
+        expect(isBusy(buttons[staticRetryingIndex]!)).toBe(true);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

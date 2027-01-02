@@ -4,7 +4,7 @@ import {
   wakeMessageId as workflowWakeMessageId,
   type WorkflowRun,
 } from "@ren/protocol/ren/workflows";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import composer from "../composer/Composer.module.css";
 import { ComposerAttachments } from "../composer/ComposerAttachments";
 import { PromptCard } from "../composer/PromptCard";
@@ -389,13 +389,35 @@ function VisualFrameSpecimens() {
   );
 }
 
+function RetryableImageErrorTile(props: {
+  layout: "tile" | "bar" | "compact" | "full";
+  bordered?: boolean | undefined;
+  detail?: string | null | undefined;
+}) {
+  const [retrying, setRetrying] = createSignal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(timer));
+  const triggerRetry = () => {
+    if (retrying()) return;
+    setRetrying(true);
+    timer = setTimeout(() => {
+      timer = undefined;
+      setRetrying(false);
+    }, 600);
+  };
+  return (
+    <ImageErrorTile
+      layout={props.layout}
+      bordered={Boolean(props.bordered)}
+      detail={props.detail ?? null}
+      retrying={retrying()}
+      onRetry={triggerRetry}
+    />
+  );
+}
+
 function ImageErrorTileSpecimens() {
   const copy = useCopy();
-  const [retrying, setRetrying] = createSignal(false);
-  const triggerRetry = () => {
-    setRetrying(true);
-    setTimeout(() => setRetrying(false), 600);
-  };
   return (
     <Specimen
       title="Image error tiles"
@@ -408,13 +430,13 @@ function ImageErrorTileSpecimens() {
           <div class={styles.imageErrorSlot}>
             <Caption>Tile (56×56)</Caption>
             <div class={styles.imageErrorTileBox}>
-              <ImageErrorTile layout="tile" retrying={retrying()} onRetry={triggerRetry} />
+              <RetryableImageErrorTile layout="tile" />
             </div>
           </div>
           <div class={styles.imageErrorSlot}>
             <Caption>Tile bordered</Caption>
             <div class={styles.imageErrorTileBorderedBox}>
-              <ImageErrorTile layout="tile" bordered onRetry={triggerRetry} />
+              <RetryableImageErrorTile layout="tile" bordered />
             </div>
           </div>
           <div class={styles.imageErrorSlot}>
@@ -426,23 +448,21 @@ function ImageErrorTileSpecimens() {
           <div class={styles.imageErrorSlot}>
             <Caption>Bar</Caption>
             <div class={styles.imageErrorBarBox}>
-              <ImageErrorTile layout="bar" onRetry={triggerRetry} />
+              <RetryableImageErrorTile layout="bar" />
             </div>
           </div>
           <div class={styles.imageErrorSlot}>
             <Caption>Compact</Caption>
             <div class={styles.imageErrorCompactBox}>
-              <ImageErrorTile layout="compact" onRetry={triggerRetry} />
+              <RetryableImageErrorTile layout="compact" />
             </div>
           </div>
           <div class={styles.imageErrorSlot}>
             <Caption>Full</Caption>
             <div class={styles.imageErrorFullBox}>
-              <ImageErrorTile
+              <RetryableImageErrorTile
                 layout="full"
                 detail={copy("ENOENT: no such file or directory", STRESS_PATH)}
-                retrying={retrying()}
-                onRetry={triggerRetry}
               />
             </div>
           </div>
