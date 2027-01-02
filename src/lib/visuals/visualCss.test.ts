@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cssValueIsSafe, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
+import {
+  collectConditionalOverflowRules,
+  cssValueIsSafe,
+  sanitizeInlineStyle,
+  sanitizeStylesheet,
+} from "./visualCss";
 import { isSafeCssUrl } from "./visualCssPolicy";
 
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
@@ -146,5 +151,29 @@ describe("visual stylesheet sanitizer", () => {
     expect(cssValueIsSafe(`url(${PNG})`)).toBe(false);
     expect(isSafeCssUrl(" \t#x", "fragment")).toBe(true);
     expect(isSafeCssUrl("data:font/woff2;base64,AA", "image")).toBe(false);
+  });
+
+  it("extracts selectors for conditional overflow rules and conditional custom properties", () => {
+    expect(
+      collectConditionalOverflowRules(
+        sanitizeStylesheet("@media (max-width: 480px){.grid{display:block}}"),
+      ),
+    ).toEqual({ selectors: [], hasConditionalVar: false });
+
+    expect(
+      collectConditionalOverflowRules(
+        sanitizeStylesheet(
+          "@media (max-width: 480px){.wrap{overflow-x:auto}} .card{@container (max-width: 480px){overflow-y:hidden}}",
+        ),
+      ),
+    ).toEqual({ selectors: [".wrap", ".card"], hasConditionalVar: false });
+
+    expect(
+      collectConditionalOverflowRules(
+        sanitizeStylesheet(
+          ".var-wrap{overflow-x:var(--mode)} @media (max-width: 480px){:root{--mode:auto}}",
+        ),
+      ),
+    ).toEqual({ selectors: [".var-wrap"], hasConditionalVar: true });
   });
 });

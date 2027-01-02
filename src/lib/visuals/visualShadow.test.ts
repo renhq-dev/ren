@@ -919,4 +919,128 @@ describe("visual Shadow DOM mount", () => {
       "hello",
     );
   });
+
+  it("tracks conditional container-query overflow targets across both breakpoint directions without full-tree style scans", () => {
+    let roCb: (() => void) | null = null;
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+      },
+    );
+
+    let narrow = false;
+    const csEls: Element[] = [];
+    const origCs = dom.window.getComputedStyle.bind(dom.window);
+    const csSpy = vi.spyOn(dom.window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      csEls.push(el);
+      if (el.id === "wrap") {
+        return { overflowX: narrow ? "auto" : "visible" } as CSSStyleDeclaration;
+      }
+      return origCs(el, pseudo);
+    });
+
+    const doc = dom.window.document;
+    const visual = sanitizeVisual(
+      page(
+        '<div id="wrap"><div style="width:600px">Wide</div></div><div id="plain">Plain</div><svg><rect width="10" height="10"/></svg>',
+        "<style>@media (max-width: 480px){#wrap{overflow-x:auto}}</style>",
+      ),
+      doc,
+    );
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+    const unmount = mountVisualShadow(host, visual);
+    const root = host.shadowRoot!;
+    const wrap = root.getElementById("wrap")!;
+    Object.defineProperty(wrap, "clientWidth", { configurable: true, get: () => 360 });
+    Object.defineProperty(wrap, "scrollWidth", { configurable: true, get: () => 600 });
+
+    expect(observed).toContain(wrap);
+    expect(observed).toContain(host);
+    expect(wrap.getAttribute("data-ren-scroll-region")).toBeNull();
+
+    csEls.length = 0;
+    csSpy.mockClear();
+    narrow = true;
+    roCb!();
+    expect(csEls).toEqual([wrap]);
+    expect([
+      wrap.getAttribute("tabindex"),
+      wrap.getAttribute("role"),
+      wrap.getAttribute("aria-label"),
+      wrap.getAttribute("data-ren-scroll-region"),
+    ]).toEqual(["0", "region", "Scrollable visual", "true"]);
+
+    csEls.length = 0;
+    narrow = false;
+    roCb!();
+    expect(csEls).toEqual([wrap]);
+    expect([
+      wrap.getAttribute("tabindex"),
+      wrap.getAttribute("role"),
+      wrap.getAttribute("aria-label"),
+      wrap.getAttribute("data-ren-scroll-region"),
+    ]).toEqual([null, null, null, null]);
+    unmount();
+  });
+
+  it("checks computed overflowX on mount for inline overflow-y and custom-property overflow without stylesheets", () => {
+    let roCb: (() => void) | null = null;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+
+    const origCs = dom.window.getComputedStyle.bind(dom.window);
+    const csSpy = vi.spyOn(dom.window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el.id === "clip-y" || el.id === "var-x") {
+        return { overflowX: "auto" } as CSSStyleDeclaration;
+      }
+      return origCs(el, pseudo);
+    });
+
+    const doc = dom.window.document;
+    const raw = parse(
+      '<!DOCTYPE html><html><body><div id="clip-y" style="overflow-y:hidden"><div style="width:600px">Y</div></div><div id="var-x" style="--mode:auto;overflow-x:var(--mode)"><div style="width:600px">V</div></div><div id="plain" style="color:red">P</div></body></html>',
+    );
+    const visual = sanitizeVisual(raw, doc);
+    expect(visual.css).toBe("");
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+    const unmount = mountVisualShadow(host, visual);
+    const root = host.shadowRoot!;
+    const clipY = root.getElementById("clip-y")!;
+    const varX = root.getElementById("var-x")!;
+    for (const el of [clipY, varX]) {
+      Object.defineProperty(el, "clientWidth", { configurable: true, get: () => 360 });
+      Object.defineProperty(el, "scrollWidth", { configurable: true, get: () => 600 });
+    }
+
+    csSpy.mockClear();
+    roCb!();
+    expect(csSpy).toHaveBeenCalledTimes(0);
+    for (const el of [clipY, varX]) {
+      expect([
+        el.getAttribute("tabindex"),
+        el.getAttribute("role"),
+        el.getAttribute("aria-label"),
+        el.getAttribute("data-ren-scroll-region"),
+      ]).toEqual(["0", "region", "Scrollable visual", "true"]);
+    }
+    unmount();
+  });
 });

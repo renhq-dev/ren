@@ -15,7 +15,12 @@ import { openExternalUrl } from "../links";
 import { MORE_CONTRAST_QUERY, prefersMoreContrast, subscribeMediaQuery } from "../platform/media";
 import { onSurfaceChange } from "../surface";
 import { splitVisualBridge, stripVisualBridge } from "./visualBridge";
-import { cssValueIsSafe, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
+import {
+  collectConditionalOverflowRules,
+  cssValueIsSafe,
+  sanitizeInlineStyle,
+  sanitizeStylesheet,
+} from "./visualCss";
 import { isSafeCssUrl, VISUAL_ROOT_CLASS } from "./visualCssPolicy";
 import type { ParsedVisual } from "./visualDocs";
 import { sanitizeVisualDraftText } from "./visualInteract";
@@ -278,6 +283,11 @@ function isDomDocument(doc: ParsedVisual): doc is Document {
   return "getElementsByTagName" in doc && typeof doc.getElementsByTagName === "function";
 }
 
+const INLINE_OVERFLOW_RE = /\boverflow(?:-x|-y|-inline|-block)?\s*:/i;
+const INLINE_OVERFLOW_VAR_RE = /\boverflow(?:-x|-y|-inline|-block)?\s*:[^;]*\bvar\s*\(/i;
+const HOST_ONLY_RE = /^:host(?:\([^)]*\))?$/i;
+const LEADING_HOST_RE = /^:host(?:\([^)]*\))?(?:\s*>\s*|\s+)?/i;
+
 function readInlineOverflow(el: Element): string {
   if (!("style" in el)) return "";
   const { style } = el;
@@ -286,6 +296,48 @@ function readInlineOverflow(el: Element): string {
     "overflowX" in style && typeof style.overflowX === "string" ? style.overflowX : "";
   if (overflowX) return overflowX;
   return "overflow" in style && typeof style.overflow === "string" ? style.overflow : "";
+}
+
+function hasInlineOverflowDecl(el: Element): boolean {
+  const raw = el.getAttribute("style");
+  return raw !== null && INLINE_OVERFLOW_RE.test(raw);
+}
+
+function hasInlineOverflowVar(el: Element): boolean {
+  const raw = el.getAttribute("style");
+  return raw !== null && INLINE_OVERFLOW_VAR_RE.test(raw);
+}
+
+function splitTopLevelCommas(selector: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (ch === "(" || ch === "[") depth++;
+    else if ((ch === ")" || ch === "]") && depth > 0) depth--;
+    else if (ch === "," && depth === 0) {
+      out.push(selector.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(selector.slice(start));
+  return out;
+}
+
+function normalizeShadowSelector(
+  selector: string,
+): { kind: "match"; selector: string } | { kind: "skip" } | { kind: "fallback" } {
+  if (!selector.includes(":host")) return { kind: "match", selector };
+  const parts: string[] = [];
+  for (const rawPart of splitTopLevelCommas(selector)) {
+    const trimmed = rawPart.trim();
+    if (!trimmed || HOST_ONLY_RE.test(trimmed)) continue;
+    const stripped = trimmed.replace(LEADING_HOST_RE, "").trim();
+    if (!stripped || stripped.includes(":host")) return { kind: "fallback" };
+    parts.push(stripped);
+  }
+  return parts.length > 0 ? { kind: "match", selector: parts.join(", ") } : { kind: "skip" };
 }
 
 function extractStrippedDocument(
@@ -467,6 +519,7 @@ export function mountVisualShadow(
   const isOverflowScrollable = (value: string | undefined): boolean =>
     value === "auto" || value === "scroll" || value === "overlay";
   const cssHasOverflow = /overflow/i.test(visual.css);
+  const conditionalOverflow = collectConditionalOverflowRules(visual.css);
   const isHorizontallyScrollable = (el: Element): boolean => {
     if (el === visualRoot || el.classList.contains(VISUAL_ROOT_CLASS)) return true;
     const rawInline = readInlineOverflow(el);
@@ -475,8 +528,21 @@ export function mountVisualShadow(
       if (isOverflowScrollable(inlineX)) return true;
     }
     if (!readComputed) return false;
-    if (!cssHasOverflow && el.localName !== "textarea" && el.localName !== "select") return false;
+    if (
+      !cssHasOverflow &&
+      el.localName !== "textarea" &&
+      el.localName !== "select" &&
+      !hasInlineOverflowDecl(el)
+    ) {
+      return false;
+    }
     return isOverflowScrollable(readComputed(el).overflowX);
+  };
+  const isDynamicOverflowScrollable = (el: Element): boolean => {
+    if (readComputed) return isOverflowScrollable(readComputed(el).overflowX);
+    const rawInline = readInlineOverflow(el);
+    if (!rawInline) return false;
+    return isOverflowScrollable(rawInline.trim().split(/\s+/)[0]?.toLowerCase());
   };
 
   interface ManagedScrollRegion {
@@ -486,7 +552,8 @@ export function mountVisualShadow(
   }
   const managed = new Map<Element, ManagedScrollRegion>();
   const observed = new Set<Element>();
-  let candidates: Element[] = [];
+  let fixedCandidates: Element[] = [];
+  let dynamicCandidates: Element[] = [];
   const restoreManaged = (el: Element, state: ManagedScrollRegion) => {
     if (state.addedTabIndex) el.removeAttribute("tabindex");
     if (state.addedRole) el.removeAttribute("role");
@@ -495,27 +562,63 @@ export function mountVisualShadow(
     managed.delete(el);
   };
   let ro: ResizeObserver | null = null;
+  const collectDynamicSet = (rootEl: Element): { set: Set<Element>; matchAllHtml: boolean } => {
+    const set = new Set<Element>();
+    let matchAllHtml = false;
+    for (const selector of conditionalOverflow.selectors) {
+      const normalized = normalizeShadowSelector(selector);
+      if (normalized.kind === "skip") continue;
+      if (normalized.kind === "fallback") {
+        matchAllHtml = true;
+        break;
+      }
+      try {
+        const matched = rootEl.querySelectorAll(normalized.selector);
+        for (let i = 0; i < matched.length; i++) {
+          const node = matched[i];
+          if (node?.namespaceURI === HTML_NS && node !== rootEl) set.add(node);
+        }
+      } catch {
+        matchAllHtml = true;
+        break;
+      }
+    }
+    return { set, matchAllHtml };
+  };
   const refreshCandidates = () => {
     if (!visualRoot) return;
-    const next: Element[] = [visualRoot];
+    const { set: dynamicSet, matchAllHtml } = collectDynamicSet(visualRoot);
+    const nextFixed: Element[] = [visualRoot];
     const htmlNodes = visualRoot.getElementsByTagNameNS(HTML_NS, "*");
     for (let i = 0; i < htmlNodes.length; i++) {
       const node = htmlNodes[i];
-      if (node && isHorizontallyScrollable(node)) next.push(node);
+      if (!node) continue;
+      if (
+        matchAllHtml ||
+        dynamicSet.has(node) ||
+        (conditionalOverflow.hasConditionalVar && hasInlineOverflowVar(node))
+      ) {
+        dynamicSet.add(node);
+        continue;
+      }
+      if (isHorizontallyScrollable(node)) nextFixed.push(node);
     }
-    candidates = next;
-    const candidateSet = new Set(candidates);
+    fixedCandidates = nextFixed;
+    dynamicCandidates = Array.from(dynamicSet);
+    const candidateSet = new Set<Element>([...fixedCandidates, ...dynamicCandidates]);
     for (const [el, state] of Array.from(managed.entries())) {
       if (!candidateSet.has(el) || !el.isConnected) restoreManaged(el, state);
     }
+    const observeSet = new Set<Element>(candidateSet);
+    if (dynamicCandidates.length > 0) observeSet.add(host);
     if (ro) {
       for (const el of Array.from(observed)) {
-        if (!candidateSet.has(el)) {
+        if (!observeSet.has(el)) {
           if (typeof ro.unobserve === "function") ro.unobserve(el);
           observed.delete(el);
         }
       }
-      for (const el of candidates) {
+      for (const el of observeSet) {
         if (!observed.has(el)) {
           ro.observe(el);
           observed.add(el);
@@ -528,7 +631,7 @@ export function mountVisualShadow(
     const disconnected: Element[] = [];
     const active: Element[] = [];
     const overflowing: boolean[] = [];
-    for (const el of candidates) {
+    for (const el of fixedCandidates) {
       if (!el.isConnected) {
         disconnected.push(el);
         continue;
@@ -536,6 +639,17 @@ export function mountVisualShadow(
       const clientWidth = el.clientWidth;
       active.push(el);
       overflowing.push(clientWidth > 0 && el.scrollWidth - clientWidth > 1);
+    }
+    for (const el of dynamicCandidates) {
+      if (!el.isConnected) {
+        disconnected.push(el);
+        continue;
+      }
+      const clientWidth = el.clientWidth;
+      const overflows =
+        clientWidth > 0 && el.scrollWidth - clientWidth > 1 && isDynamicOverflowScrollable(el);
+      active.push(el);
+      overflowing.push(overflows);
     }
     for (const el of disconnected) {
       const state = managed.get(el);
@@ -610,7 +724,8 @@ export function mountVisualShadow(
     ro?.disconnect();
     managed.clear();
     observed.clear();
-    candidates = [];
+    fixedCandidates = [];
+    dynamicCandidates = [];
     root.removeEventListener("click", onClick);
     root.removeEventListener("submit", onSubmit);
     root.removeEventListener("toggle", onToggle, true);

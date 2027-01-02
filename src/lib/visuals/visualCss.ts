@@ -372,3 +372,149 @@ export function sanitizeInlineStyle(css: string): string {
 export function cssValueIsSafe(value: string): boolean {
   return cssNodesAreSafe(parseComponents(tokenizeCss(value)), "fragment");
 }
+
+const OVERFLOW_PROPERTIES = new Set([
+  "overflow",
+  "overflow-x",
+  "overflow-y",
+  "overflow-inline",
+  "overflow-block",
+  "all",
+]);
+const CONDITION_AT_RULES = new Set(["container", "media"]);
+const HOST_ONLY_SELECTOR = /^:host(?:\([^)]*\))?$/i;
+
+export interface ConditionalOverflowRules {
+  readonly selectors: readonly string[];
+  readonly hasConditionalVar: boolean;
+}
+
+const EMPTY_CONDITIONAL_OVERFLOW: ConditionalOverflowRules = {
+  selectors: [],
+  hasConditionalVar: false,
+};
+
+function combineNestedSelector(parent: string | null, raw: string): string {
+  if (!parent) return raw;
+  if (HOST_ONLY_SELECTOR.test(parent.trim())) {
+    return raw.includes("&") ? raw.replaceAll("&", "").trim() : raw;
+  }
+  const wrappedParent = `:is(${parent})`;
+  return raw.includes("&") ? raw.replaceAll("&", wrappedParent) : `${wrappedParent} ${raw}`;
+}
+
+function hasVarFunction(nodes: readonly CssNode[]): boolean {
+  for (const node of nodes) {
+    if (node.t === "func") {
+      if (node.v.toLowerCase() === "var" || hasVarFunction(node.kids)) return true;
+    } else if (node.t === "block" && hasVarFunction(node.kids)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+interface OverflowScanState {
+  selectors: Set<string>;
+  varOverflowSelectors: Set<string>;
+  hasConditionalVar: boolean;
+}
+
+function recordOverflowDeclaration(
+  parts: CssNode[],
+  parentSelector: string | null,
+  inCondition: boolean,
+  state: OverflowScanState,
+): void {
+  const prop = parts[0];
+  if (prop?.t !== "ident") return;
+  if (inCondition && prop.v.startsWith("--")) {
+    state.hasConditionalVar = true;
+    return;
+  }
+  if (!parentSelector || !OVERFLOW_PROPERTIES.has(prop.v.toLowerCase())) return;
+  if (inCondition) {
+    state.selectors.add(parentSelector);
+  } else if (hasVarFunction(parts.slice(1))) {
+    state.varOverflowSelectors.add(parentSelector);
+  }
+}
+
+function scanOverflowBlock(
+  nodes: CssNode[],
+  parentSelector: string | null,
+  inCondition: boolean,
+  state: OverflowScanState,
+): void {
+  let i = 0;
+  while (i < nodes.length) {
+    const node = nodes[i];
+    if (!node) break;
+    if (node.t === "ws" || node.t === "cdo" || node.t === "cdc" || node.t === ";") {
+      i++;
+      continue;
+    }
+    if (node.t === "at") {
+      const end = atRuleEnd(nodes, i);
+      const name = node.v.toLowerCase();
+      const last = nodes[end - 1];
+      if (last?.t === "block" && last.open === "{" && GROUPING_AT_RULES.has(name)) {
+        scanOverflowBlock(
+          last.kids,
+          parentSelector,
+          inCondition || CONDITION_AT_RULES.has(name),
+          state,
+        );
+      }
+      i = end;
+      continue;
+    }
+    const custom = node.t === "ident" && node.v.startsWith("--");
+    let j = i;
+    let blockAt = -1;
+    while (j < nodes.length) {
+      const cur = nodes[j];
+      if (!cur || cur.t === ";") break;
+      if (!custom && cur.t === "block" && cur.open === "{") {
+        blockAt = j;
+        break;
+      }
+      j++;
+    }
+    if (blockAt >= 0) {
+      const block = nodes[blockAt];
+      if (block?.t === "block") {
+        const rawSelector = serializeNodes(trimCssWs(nodes.slice(i, blockAt)));
+        if (rawSelector) {
+          scanOverflowBlock(
+            block.kids,
+            combineNestedSelector(parentSelector, rawSelector),
+            inCondition,
+            state,
+          );
+        }
+      }
+      i = blockAt + 1;
+      continue;
+    }
+    recordOverflowDeclaration(trimCssWs(nodes.slice(i, j)), parentSelector, inCondition, state);
+    i = j + 1;
+  }
+}
+
+export function collectConditionalOverflowRules(css: string): ConditionalOverflowRules {
+  if (!/@(?:container|media)\b/i.test(css)) return EMPTY_CONDITIONAL_OVERFLOW;
+  const state: OverflowScanState = {
+    selectors: new Set<string>(),
+    varOverflowSelectors: new Set<string>(),
+    hasConditionalVar: false,
+  };
+  scanOverflowBlock(parseComponents(tokenizeCss(css)), null, false, state);
+  if (state.hasConditionalVar) {
+    for (const selector of state.varOverflowSelectors) state.selectors.add(selector);
+  }
+  return {
+    selectors: Array.from(state.selectors),
+    hasConditionalVar: state.hasConditionalVar,
+  };
+}
