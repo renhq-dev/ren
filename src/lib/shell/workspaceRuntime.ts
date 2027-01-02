@@ -327,7 +327,9 @@ export function createWorkspaceRuntime(core: CoreRuntime) {
         equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
       },
     );
-    createEffect(displayedTreeThreadIds, setTreeThreadIds);
+    createEffect(displayedTreeThreadIds, (ids) => {
+      setTreeThreadIds(ids);
+    });
 
     const presentedRelations = createThreadRelations({
       threadId: presentedId,
