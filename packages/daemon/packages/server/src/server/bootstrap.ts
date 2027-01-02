@@ -363,6 +363,7 @@ export interface RenDaemon {
   getListenTarget(): ListenTarget | null;
   getOwnerEndpoint(): string | undefined;
   getServerId(): string;
+  reconcileWorkspaces(): Promise<void>;
 }
 
 export interface RenDaemonDependencies {
@@ -904,7 +905,11 @@ async function assembleRenDaemon({
       );
       if (!hasActiveWorkspace) workspaceRuntimeStore.remove(cwd);
     }
-    if (mutation.kind === "remove" || (mutation.kind === "upsert" && !mutation.workspace?.archivedAt)) {
+    if (
+      mutation.kind === "remove" ||
+      mutation.kind === "archive" ||
+      (mutation.kind === "upsert" && !mutation.workspace?.archivedAt)
+    ) {
       notifyWorkspaceBackingChanged([mutation.workspaceId]);
     }
     if (mutation.kind === "archive" && mutation.workspace) {
@@ -1066,6 +1071,7 @@ async function assembleRenDaemon({
     workspaceGitService: dependencies.reconciliationCheckouts ?? workspaceGitService,
     onProjectUpdate: (update) => wsServer?.publishProjectUpdate(update),
     onWorkspacesChanged: async (workspaceIds) => {
+      notifyWorkspaceBackingChanged(workspaceIds);
       await fanOutReconciledWorkspaceUpdates({
         sessions: wsServer?.listSessions() ?? [],
         workspaceIds,
@@ -2109,6 +2115,7 @@ async function assembleRenDaemon({
     getListenTarget: () => boundListenTarget,
     getOwnerEndpoint: () => ownerListener?.endpoint,
     getServerId: () => serverId,
+    reconcileWorkspaces: () => workspaceReconciliation.reconcileNow(),
   };
 }
 

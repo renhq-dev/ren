@@ -54,31 +54,30 @@ export function createBoard(
   const behind = createMemo(() => cursor() < run().messageCount);
   const embeddedGoal = createMemo(() => inlineGoal(run()));
   const goal = createMemo(() => embeddedGoal() ?? fetchedGoal());
-  createEffect(
-    () =>
-      online() && embeddedGoal() === null
-        ? `${runId}\0${goalAttempt()}\0${String(run().worktreeAvailable)}`
-        : null,
-    (requestKey) => {
-      if (!requestKey) return undefined;
-      let active = true;
-      setGoalFailed(false);
-      setCheckedWorktree(null);
-      void untrack(() => store.getGoal(hostId, runId)).then(
-        (detail) => {
-          if (!active) return;
-          setFetchedGoal(detail.goal);
-          setCheckedWorktree(detail.worktreeAvailable ?? true);
-        },
-        () => {
-          if (active) setGoalFailed(true);
-        },
-      );
-      return () => {
-        active = false;
-      };
-    },
+  const goalRequestKey = createMemo(() =>
+    online() && embeddedGoal() === null
+      ? `${runId}\0${goalAttempt()}\0${String(run().worktreeAvailable)}`
+      : null,
   );
+  createEffect(goalRequestKey, (requestKey) => {
+    if (!requestKey) return undefined;
+    let active = true;
+    setGoalFailed(false);
+    setCheckedWorktree(null);
+    void untrack(() => store.getGoal(hostId, runId)).then(
+      (detail) => {
+        if (!active) return;
+        setFetchedGoal(detail.goal);
+        setCheckedWorktree(detail.worktreeAvailable ?? true);
+      },
+      () => {
+        if (active) setGoalFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  });
   createEffect(
     () => (online() && behind() ? { cursor: cursor(), retry: retry() } : null),
     (request) => {

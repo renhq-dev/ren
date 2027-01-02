@@ -518,3 +518,78 @@ it("keeps finished worktree Git actions unavailable on get-goal failure and reco
   flush();
   expect(store.gitTarget()).toMatchObject({ hostId: "mac", tab: "changes" });
 });
+
+it("avoids re-fetching goal on activity-only upserts and revalidates when worktree availability changes", async () => {
+  const { peer } = await mount(false, undefined, { worktreeAvailable: true });
+  const goalCalls = () => peer.invoke.mock.calls.filter((call) => call[1] === "get-goal").length;
+  await vi.waitFor(() => expect(goalCalls()).toBe(1));
+
+  const pushUpsert = (overrides: Record<string, unknown>) => {
+    peer.push({
+      type: "upsert",
+      run: {
+        id: "r",
+        originAgentId: "owner",
+        name: "migration",
+        status: "active",
+        worktree: "/repo",
+        worktreeAvailable: true,
+        branch: "feature",
+        baseCommit: "abc",
+        startedAt: new Date().toISOString(),
+        peers: [
+          {
+            agentId: "p",
+            name: "zinc",
+            status: "active",
+            activity: "working",
+            unreadCount: 0,
+            provider: "codex",
+            model: "gpt-5.4",
+          },
+        ],
+        claims: [],
+        signedOffCount: 0,
+        messageCount: 2,
+        commitCount: 0,
+        ...overrides,
+      },
+    });
+    flush();
+  };
+
+  pushUpsert({
+    peers: [
+      {
+        agentId: "p",
+        name: "zinc",
+        status: "active",
+        activity: "waiting",
+        unreadCount: 1,
+        provider: "codex",
+        model: "gpt-5.4",
+      },
+    ],
+  });
+  pushUpsert({
+    peers: [
+      {
+        agentId: "p",
+        name: "zinc",
+        status: "active",
+        activity: "working",
+        unreadCount: 2,
+        provider: "codex",
+        model: "gpt-5.4",
+      },
+    ],
+  });
+  pushUpsert({ commitCount: 1 });
+  expect(goalCalls()).toBe(1);
+
+  pushUpsert({ status: "finished", worktreeAvailable: false });
+  await vi.waitFor(() => expect(goalCalls()).toBe(2));
+
+  pushUpsert({ status: "finished", worktreeAvailable: true });
+  await vi.waitFor(() => expect(goalCalls()).toBe(3));
+});

@@ -507,6 +507,13 @@ it("updates subscribed coordinator worktreeAvailable after real child worktree a
     worktreeAvailable: true,
   });
 
+  await rm(childWorkspace.workspaceDirectory, { recursive: true, force: true });
+  expect(existsSync(childWorkspace.workspaceDirectory)).toBe(false);
+  await daemon.daemon.reconcileWorkspaces();
+  await expect
+    .poll(() => states.at(-1)?.find((entry) => entry.id === run.id)?.worktreeAvailable)
+    .toBe(false);
+
   unsubscribe();
   await subscription.release();
 }, 30000);
