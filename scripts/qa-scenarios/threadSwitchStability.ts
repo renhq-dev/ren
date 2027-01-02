@@ -100,6 +100,35 @@ export function assertOpacityTransitions(samples: OpacitySample[]) {
   }
 }
 
+interface TimelineGate {
+  __renQaTimelineResponses?: (() => void)[];
+}
+
+function installTimelineGate(heldId: string) {
+  const scope: typeof globalThis & TimelineGate = globalThis;
+  globalThis.WebSocket = class extends WebSocket {
+    constructor(...args: ConstructorParameters<typeof WebSocket>) {
+      super(...args);
+      this.addEventListener("message", (event: MessageEvent) => {
+        const buffered = scope.__renQaTimelineResponses;
+        if (
+          !buffered ||
+          typeof event.data !== "string" ||
+          !event.data.includes("fetch_agent_timeline_response")
+        )
+          return;
+        const { message } = JSON.parse(event.data) as {
+          message?: { type: string; payload: { agentId: string } };
+        };
+        if (message?.type !== "fetch_agent_timeline_response" || message.payload.agentId !== heldId)
+          return;
+        event.stopImmediatePropagation();
+        buffered.push(() => this.dispatchEvent(event));
+      });
+    }
+  };
+}
+
 function observeOpacity(scroll: Locator, heldThreadId: string) {
   return scroll.evaluateHandle((el, heldId) => {
     const win = el.ownerDocument.defaultView!;
@@ -178,14 +207,29 @@ function observeOpacity(scroll: Locator, heldThreadId: string) {
         }, timeoutMs);
         waiters.add(entry);
       });
+    const switchToHeld = async (threshold: number) => {
+      navigateTo(heldId);
+      await waitFor((opacity) => opacity < threshold);
+    };
     return {
       setPhase(next: string) {
         phase = next;
       },
-      async switchToHeld(threshold: number, redirectTo?: string) {
-        navigateTo(heldId);
-        await waitFor((opacity) => opacity < threshold);
-        if (redirectTo) navigateTo(redirectTo);
+      async redirectBelow(threshold: number, redirectTo: string) {
+        await switchToHeld(threshold);
+        navigateTo(redirectTo);
+      },
+      async landBelow(threshold: number) {
+        const scope: typeof globalThis & TimelineGate = globalThis;
+        const buffered: (() => void)[] = [];
+        scope.__renQaTimelineResponses = buffered;
+        try {
+          await switchToHeld(threshold);
+        } finally {
+          delete scope.__renQaTimelineResponses;
+        }
+        if (!buffered.length) throw new Error("missing timeline response at leaving threshold");
+        for (const deliver of buffered) deliver();
       },
       waitSettled() {
         return waitFor((opacity) => opacity > 0.99);
@@ -486,6 +530,7 @@ export const threadSwitchStabilityScenario: QaScenario = {
           completed.resolve();
       });
     });
+    await page.addInitScript(installTimelineGate, intl);
     await page.reload({ waitUntil: "load" });
     await waitForHidden(page.locator("#ren-boot-splash"));
     await select(true);
@@ -613,8 +658,8 @@ export const threadSwitchStabilityScenario: QaScenario = {
     const opacityProbe = await observeOpacity(scroll, intl);
     const setOpacityPhase = (phase: string) =>
       opacityProbe.evaluate((watch, label) => watch.setPhase(label), phase);
-    const switchToHeld = (threshold: number, redirectTo?: string) =>
-      opacityProbe.evaluate((watch, args) => watch.switchToHeld(args.threshold, args.redirectTo), {
+    const redirectBelow = (threshold: number, redirectTo: string) =>
+      opacityProbe.evaluate((watch, args) => watch.redirectBelow(args.threshold, args.redirectTo), {
         threshold,
         redirectTo,
       });
@@ -624,26 +669,24 @@ export const threadSwitchStabilityScenario: QaScenario = {
     try {
       holdThreadId = intl;
       await setOpacityPhase("dim-redirect");
-      await switchToHeld(0.88, heavy);
+      await redirectBelow(0.88, heavy);
       await waitForVisible(longRow);
       await waitOpacitySettled();
       await delay(350);
       await setOpacityPhase("idle");
       pending.length = 0;
 
-      holdThreadId = intl;
       await setOpacityPhase("leave-redirect");
-      await switchToHeld(0.54, overflow);
+      await redirectBelow(0.54, overflow);
       await waitForVisible(shortRow);
       await waitOpacitySettled();
       await delay(250);
       await setOpacityPhase("idle");
       pending.length = 0;
 
-      holdThreadId = intl;
+      holdThreadId = null;
       await setOpacityPhase("mid-leave-land");
-      await switchToHeld(0.54);
-      release();
+      await opacityProbe.evaluate((watch) => watch.landBelow(0.54));
       await waitForVisible(intlRow);
       await waitOpacitySettled();
       await delay(250);
