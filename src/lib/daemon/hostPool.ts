@@ -186,6 +186,18 @@ function createPeerChannel(
   };
 }
 
+type PeerInfoSource = {
+  daemon?: { getLastServerInfoMessage?: () => { hostname?: string | null } | null };
+  client?: { admin?: { getLastServerInfoMessage?: () => { hostname?: string | null } | null } };
+};
+
+function peerServerHostname(peer: PeerInfoSource | null | undefined): string | null {
+  const info =
+    peer?.daemon?.getLastServerInfoMessage?.() ?? peer?.client?.admin?.getLastServerInfoMessage?.();
+  const hostname = info?.hostname?.trim();
+  return hostname || null;
+}
+
 export function projectPeer(
   host: HostSummary | null,
   channel: PeerChannel | null,
@@ -203,6 +215,7 @@ export function projectPeer(
     link,
     route,
     sessionClient: channel?.client ?? null,
+    hostname: peerServerHostname(channel),
     generation: channel?.generation() ?? null,
     retryAt: retryDeadline(host),
     listsSettled: channel?.listsSettled() ?? false,
@@ -525,15 +538,25 @@ export function createHostPool(options: HostPoolOptions = {}) {
     return id ? readEpoch(id) : 0;
   };
 
+  const peerHostnameFor = (hostId: HostId): string | null => {
+    readEpoch(hostId);
+    const state = peers.get(hostId);
+    const peer = state?.kind === "active" ? state.peer : (state?.grace?.peer ?? null);
+    return peerServerHostname(peer);
+  };
+
   const hostInfoFor = (id: HostIdInput | null): HostInfo => {
     const primary = primaryHost();
     const hostId = relativeHost(id, primary?.serverId);
     const peer = hostId ? hostById().get(hostId) : null;
+    const hostname = hostId ? peerHostnameFor(hostId) : null;
     return {
       ...(hostId
         ? { isPrimary: false, hostId }
         : { isPrimary: true, hostId: primary?.serverId ? asHostId(primary.serverId) : null }),
-      label: peer ? hostDisplayLabel(peer) : hostId || primary?.label.trim() || primaryHostLabel(),
+      label: peer
+        ? hostDisplayLabel(hostname ? { ...peer, hostname } : peer)
+        : hostId || primary?.label.trim() || primaryHostLabel(),
       status: peer?.status ?? (hostId ? "offline" : "online"),
       enabled: peer?.enabled ?? true,
       nextRetryAt: peer?.nextRetryAt ?? null,
@@ -542,8 +565,11 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const hostRawTargetFor = (id: HostIdInput | null): string | null => {
     const hostId = relativeHost(id, primaryHost()?.serverId);
-    const peer = hostId ? hostById().get(hostId) : null;
-    return peer ? hostTargetDetail(peer) : null;
+    if (!hostId) return null;
+    const peer = hostById().get(hostId);
+    if (!peer) return null;
+    const hostname = peerHostnameFor(hostId);
+    return hostTargetDetail(hostname ? { ...peer, hostname } : peer);
   };
 
   const peerSnapshot = (input: HostIdInput | HostSummary, originConnected = true) => {
@@ -564,6 +590,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     if (online && !channel) attemptTick();
     return {
       ...facts,
+      hostname: id ? (peerHostnameFor(id) ?? facts.hostname) : facts.hostname,
       retryAt: online && state?.kind === "retrying" ? state.deadline : facts.retryAt,
       display: display ? { threads: display.threads, locations: display.locations } : null,
       epoch: id ? readEpoch(id) : 0,

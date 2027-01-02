@@ -531,8 +531,12 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     } catch (err) {
       const message = errorText(err, { fallback: t("settings.hosts.updateFailed") });
       if (listHidden()) {
+        const hostname = options.data().peerSnapshot?.(host).hostname;
         reportActionFailure(
-          t("settings.hosts.updateNamedFailed", { host: hostDisplayLabel(host), error: message }),
+          t("settings.hosts.updateNamedFailed", {
+            host: hostDisplayLabel(hostname ? { ...host, hostname } : host),
+            error: message,
+          }),
         );
       } else {
         setActionError(message);

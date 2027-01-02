@@ -5,8 +5,8 @@ import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
-import type { PeerSnapshot } from "./hostPool";
-import { hostDisplayLabel, type RegistrationIdInput } from "./hostRef";
+import type { HostPool, PeerSnapshot } from "./hostPool";
+import { hostDisplayLabel, relativeHost, type HostId, type RegistrationIdInput } from "./hostRef";
 
 export interface HostFact {
   id: string;
@@ -91,6 +91,57 @@ export function describeHostStatus(
         label: translator.t("locations.host.status.retryingIn", { countdown: retry }),
       }
     : { tone: "offline", label: translator.t("locations.host.status.offline") };
+}
+
+export function resolveHostStatus(
+  pool: Pick<HostPool, "hostInfoFor" | "hostById" | "peerSnapshot">,
+  connState: "connected" | "connecting" | "reconnecting" | "error",
+  id: HostId | null,
+  primaryHostId: HostId | null,
+  nowMs: () => number,
+  translator: Translator = i18n(),
+): HostStatusPresentation {
+  const remoteId = relativeHost(id, primaryHostId);
+  const originConnected = connState === "connected";
+  if (!remoteId) {
+    if (connState === "connecting" || connState === "reconnecting") {
+      return describeHostStatus(
+        { enabled: true, status: "connecting", nextRetryAt: null },
+        0,
+        translator,
+      );
+    }
+    if (connState === "error") {
+      return describeHostStatus(
+        { enabled: true, status: "offline", nextRetryAt: null },
+        0,
+        translator,
+      );
+    }
+    return describeHostStatus(
+      { enabled: true, status: "online", nextRetryAt: null },
+      0,
+      translator,
+    );
+  }
+  const info = pool.hostInfoFor(remoteId);
+  if (info.enabled && info.status === "online") {
+    const snapshot = pool.peerSnapshot(remoteId, originConnected);
+    if (!snapshot.route) {
+      return describeHostStatus(
+        { enabled: true, status: "connecting", nextRetryAt: null },
+        0,
+        translator,
+      );
+    }
+  }
+  const now = retryDeadline(info) !== null ? nowMs() : 0;
+  const status = describeHostStatus(info, now, translator);
+  if (status.tone === "error") {
+    const detail = describeHostError(pool.hostById().get(remoteId)?.error, translator);
+    if (detail) return { tone: "error", label: detail };
+  }
+  return status;
 }
 
 export function sortPeerHosts(hosts: readonly HostSummary[]): HostSummary[] {

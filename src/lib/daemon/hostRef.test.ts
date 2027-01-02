@@ -1,4 +1,5 @@
 import type { RenWorkspace } from "@ren/client";
+import { parseHostTarget } from "@ren/protocol/host-target";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   asHostId,
@@ -139,11 +140,23 @@ describe("hostRef tuple addressing", () => {
     ["ssh://ml@gpu-box:22", "gpu-box"],
     ["ssh ml@gpu-box", "gpu-box"],
     ["SSH   deploy@build-box.local", "build-box"],
+    [parseHostTarget("ssh://deploy@build-box").description, "build-box"],
+    [parseHostTarget("ssh://deploy@build-box:2222").description, "build-box"],
+    [parseHostTarget("ssh://deploy@build-box:2222?daemonPort=7777").description, "build-box"],
+    [parseHostTarget("unix:///tmp/ren.sock").description, "/tmp/ren.sock"],
+    [parseHostTarget("unix:///tmp/ren2.sock").description, "/tmp/ren2.sock"],
+    [parseHostTarget("pipe://\\\\.\\pipe\\ren-daemon").description, "ren-daemon"],
+    [parseHostTarget("pipe://\\\\.\\pipe\\ren-daemon-2").description, "ren-daemon-2"],
+    ["pipe://ren-box", "ren-box"],
+    ["custom://foo/bar", "custom://foo/bar"],
+    ["foo:bar/baz", "foo:bar/baz"],
     ["mini.local:6768", "mini"],
     ["10.0.0.5:6768", "10.0.0.5"],
     ["wss://[fd7a:115c:a1e0::1]:5173/ws", "fd7a:115c:a1e0::1"],
     ["buildbox", "buildbox"],
     ["wss://", "wss://"],
+    ["unix://", "unix://"],
+    ["pipe://", "pipe://"],
     ["  ", ""],
     [null, ""],
   ])("formats raw host target %j as %j", (raw, expected) => {
@@ -152,10 +165,17 @@ describe("hostRef tuple addressing", () => {
 
   it("exposes raw target detail only when hostDisplayLabel normalized targetDescription", () => {
     const tailscale = "wss://hectors-macbook-pro.tail7d459a.ts.net:5173";
+    const sshDaemon = parseHostTarget("ssh://deploy@build-box:2222?daemonPort=7777").description;
+    const unixTarget = parseHostTarget("unix:///tmp/ren.sock").description;
+    const pipeTarget = parseHostTarget("pipe://\\\\.\\pipe\\ren-daemon").description;
     expect(hostTargetDetail({ label: null, targetDescription: tailscale })).toBe(tailscale);
+    expect(hostTargetDetail({ label: null, targetDescription: sshDaemon })).toBe(sshDaemon);
+    expect(hostTargetDetail({ label: null, targetDescription: unixTarget })).toBe(unixTarget);
+    expect(hostTargetDetail({ label: null, targetDescription: pipeTarget })).toBe(pipeTarget);
     expect(hostTargetDetail({ label: "MacBook Pro", targetDescription: tailscale })).toBeNull();
     expect(hostTargetDetail({ hostname: "mbp", targetDescription: tailscale })).toBeNull();
     expect(hostTargetDetail({ label: null, targetDescription: "buildbox" })).toBeNull();
+    expect(hostTargetDetail({ label: null, targetDescription: "custom://foo/bar" })).toBeNull();
     expect(hostTargetDetail({ label: null, targetDescription: " " })).toBeNull();
   });
 

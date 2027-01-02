@@ -124,16 +124,50 @@ export function effectiveMultiHost(
   return Boolean(hostId || anchorHostId || multiHostActive);
 }
 
+const KNOWN_NETWORK_SCHEME_RE = /^(?:wss?|https?|tcp|ssh):\/\//i;
+const ANY_SCHEME_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+
 export function formatHostTargetLabel(raw: string | null | undefined): string {
   const trimmed = raw?.trim() ?? "";
   if (!trimmed) return "";
-  const withoutScheme = trimmed
-    .replace(/^ssh\s+/i, "")
-    .trim()
-    .replace(/^(?:wss?|https?|tcp|ssh):\/\//i, "");
-  const authority = withoutScheme.split(/[/?#]/, 1)[0] ?? "";
+  if (/^unix:\/\//i.test(trimmed)) {
+    const socketPath = trimmed.replace(/^unix:\/\//i, "").trim();
+    return socketPath || trimmed;
+  }
+  if (/^pipe:\/\//i.test(trimmed) || /^\\\\\.\\pipe\\/i.test(trimmed)) {
+    const pipeName = trimmed
+      .replace(/^pipe:\/\//i, "")
+      .replace(/^\\\\\.\\pipe\\/i, "")
+      .trim();
+    return pipeName || trimmed;
+  }
+  if (trimmed.startsWith("/") || trimmed.startsWith("~/")) {
+    return trimmed;
+  }
+  const isSshCommand = /^ssh\s+/i.test(trimmed);
+  const hasNetworkScheme = KNOWN_NETWORK_SCHEME_RE.test(trimmed);
+  if (!isSshCommand && !hasNetworkScheme && ANY_SCHEME_RE.test(trimmed)) {
+    return trimmed;
+  }
+  const stripped = (
+    isSshCommand
+      ? trimmed.replace(/^ssh\s+/i, "").trim()
+      : hasNetworkScheme
+        ? trimmed.replace(KNOWN_NETWORK_SCHEME_RE, "")
+        : trimmed
+  ).replace(/\s+\(daemon port \d+\)$/i, "");
+  const authority = stripped.split(/[/?#]/, 1)[0] ?? "";
   const at = authority.lastIndexOf("@");
   const hostPort = at >= 0 ? authority.slice(at + 1) : authority;
+  if (
+    !isSshCommand &&
+    !hasNetworkScheme &&
+    !hostPort.startsWith("[") &&
+    hostPort.includes(":") &&
+    !/^[^:]+:\d+$/.test(hostPort)
+  ) {
+    return trimmed;
+  }
   const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(hostPort);
   const host = (bracketed?.[1] ?? hostPort.replace(/:\d+$/, ""))
     .replace(/\.$/, "")

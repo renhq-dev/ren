@@ -186,7 +186,9 @@ function AddHostForm(
 function EditHostView(
   props: HostFormProps &
     AccessorValues<EditHostOptions, "host" | "hosts"> &
-    Pick<EditHostOptions, "onUpdateHost" | "onRemoveHost" | "onDone" | "onDiscardClose">,
+    Pick<EditHostOptions, "onUpdateHost" | "onRemoveHost" | "onDone" | "onDiscardClose"> & {
+      hostname?: string | null | undefined;
+    },
 ) {
   const ctrl = createEditHostController({
     host: () => props.host,
@@ -200,7 +202,8 @@ function EditHostView(
   });
 
   useTrailStep({
-    label: () => hostDisplayLabel(props.host),
+    label: () =>
+      hostDisplayLabel(props.hostname ? { ...props.host, hostname: props.hostname } : props.host),
     busy: ctrl.busy,
     confirming: ctrl.leaving.confirming,
     back: ctrl.leaving.back,
@@ -409,9 +412,11 @@ export default function HostsSettings(props: HostsSettingsProps) {
           {(registrationId) => {
             const initial = untrack(() => ctrl.findHost(registrationId));
             if (!initial) return null;
+            const currentHost = () => ctrl.findHost(registrationId) ?? initial;
             return (
               <EditHostView
-                host={ctrl.findHost(registrationId) ?? initial}
+                host={currentHost()}
+                hostname={props.data.peerSnapshot?.(currentHost()).hostname}
                 hosts={ctrl}
                 connected={props.connected}
                 onUpdateHost={props.data.onUpdateHost}
@@ -536,7 +541,13 @@ export default function HostsSettings(props: HostsSettingsProps) {
                             const isOnline = () => status().tone === "online";
                             const showWord = () => status().tone !== "disabled" && !note();
                             const update = createMemo(() => ctrl.peerUpdate(host()));
-                            const name = () => hostDisplayLabel(host());
+                            const name = () => {
+                              const current = host();
+                              const hostname = props.data.peerSnapshot?.(current).hostname;
+                              return hostDisplayLabel(
+                                hostname ? { ...current, hostname } : current,
+                              );
+                            };
                             const busy = () => ctrl.toggling().has(host().registrationId);
                             const enabled = () =>
                               ctrl.toggling().get(host().registrationId) ?? host().enabled;

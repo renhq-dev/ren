@@ -133,11 +133,25 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
     hostLabelFor: (hostId) => {
       if (!hostId) return pool.primaryHost()?.label ?? "Mac";
       const peer = pool.hostById().get(hostId);
-      return peer ? hostDisplayLabel(peer) : hostId;
+      if (!peer) return hostId;
+      const channel = pool.getChannel(hostId);
+      const hostname =
+        channel?.daemon?.getLastServerInfoMessage?.()?.hostname ??
+        channel?.client?.admin?.getLastServerInfoMessage?.()?.hostname ??
+        null;
+      return hostDisplayLabel(hostname ? { ...peer, hostname } : peer);
     },
     hostRawTargetFor: (hostId) => {
-      const peer = hostId ? pool.hostById().get(asHostId(hostId)) : null;
-      return peer ? hostTargetDetail(peer) : null;
+      if (!hostId) return null;
+      const id = asHostId(hostId);
+      const peer = pool.hostById().get(id);
+      if (!peer) return null;
+      const channel = pool.getChannel(id);
+      const hostname =
+        channel?.daemon?.getLastServerInfoMessage?.()?.hostname ??
+        channel?.client?.admin?.getLastServerInfoMessage?.()?.hostname ??
+        null;
+      return hostTargetDetail(hostname ? { ...peer, hostname } : peer);
     },
     hostInfoFor: (id): HostInfo => {
       const hostId = id ? asHostId(id) : null;

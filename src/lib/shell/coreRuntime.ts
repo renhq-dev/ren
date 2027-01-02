@@ -1,13 +1,7 @@
 import type { Thread } from "../daemon/domain";
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { type HostId, hostIdFromKey, relativeHost } from "../daemon/hostRef";
-import {
-  describeHostError,
-  describeHostStatus,
-  hasPendingRetryCountdown,
-  retryDeadline,
-  type HostStatusPresentation,
-} from "../daemon/hostsAdmin";
+import { type HostId, hostIdFromKey } from "../daemon/hostRef";
+import { hasPendingRetryCountdown, resolveHostStatus } from "../daemon/hostsAdmin";
 import { createInterval } from "../platform/clock";
 import { createConnectionLifecycle } from "../daemon/daemon";
 import { createConnectionConfigSync, primaryHostConfigStore } from "../daemon/hostConfigStore";
@@ -53,27 +47,8 @@ export function createCoreRuntime() {
     when: needsRetryTick,
     immediate: true,
   });
-  const hostStatus = (id: HostId | null): HostStatusPresentation => {
-    const remoteId = relativeHost(id, primaryHostId());
-    if (!remoteId) {
-      const conn = daemon.connState();
-      if (conn === "connecting" || conn === "reconnecting") {
-        return describeHostStatus({ enabled: true, status: "connecting", nextRetryAt: null }, 0);
-      }
-      if (conn === "error") {
-        return describeHostStatus({ enabled: true, status: "offline", nextRetryAt: null }, 0);
-      }
-      return describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0);
-    }
-    const info = daemon.hostPool.hostInfoFor(remoteId);
-    const now = retryDeadline(info) !== null ? retryNowMs() : 0;
-    const status = describeHostStatus(info, now);
-    if (status.tone === "error") {
-      const detail = describeHostError(daemon.hostPool.hostById().get(remoteId)?.error);
-      if (detail) return { tone: "error", label: detail };
-    }
-    return status;
-  };
+  const hostStatus = (id: HostId | null) =>
+    resolveHostStatus(daemon.hostPool, daemon.connState(), id, primaryHostId(), retryNowMs);
   const hostConnected = (id: HostId | null) =>
     daemon.connState() === "connected" && (!id || daemon.getClientForHost(id) !== null);
   const forkLocation = (thread: Thread) => {

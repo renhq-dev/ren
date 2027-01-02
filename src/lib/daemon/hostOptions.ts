@@ -52,14 +52,21 @@ export function buildHostOptions<T extends ListedHost>(input: {
   primaryOnline?: boolean;
   remoteHosts: readonly T[];
   isOnline?: (host: T) => boolean;
+  labelFor?: (host: T) => string;
 }): (HostOption & { peer?: T })[] {
-  const { primaryLabel, primaryOnline = true, remoteHosts, isOnline = () => true } = input;
+  const {
+    primaryLabel,
+    primaryOnline = true,
+    remoteHosts,
+    isOnline = () => true,
+    labelFor = (host: T) => hostDisplayLabel(host),
+  } = input;
   return [
     { value: PRIMARY_HOST_VALUE, label: primaryLabel, online: primaryOnline },
     ...remoteHosts.map((host) => ({
       value: host.serverId ?? `${REGISTRATION_PREFIX}${host.registrationId}`,
       peer: host,
-      label: hostDisplayLabel(host),
+      label: labelFor(host),
       online: !!host.serverId && isOnline(host),
     })),
   ];
@@ -79,6 +86,10 @@ export function poolHostOptions(
     primaryOnline: connected,
     remoteHosts,
     isOnline: (host) => pool.peerSnapshot(host, connected).route !== null,
+    labelFor: (host) => {
+      const hostname = pool.peerSnapshot(host, connected).hostname;
+      return hostDisplayLabel(hostname ? { ...host, hostname } : host);
+    },
   }).map((option) =>
     option.value === PRIMARY_HOST_VALUE ? option : { ...option, disabled: !option.online },
   );

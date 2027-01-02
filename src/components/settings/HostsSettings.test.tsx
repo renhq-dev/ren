@@ -1118,4 +1118,25 @@ describe("HostsSettings contract", () => {
     await settle();
     expect(rowIds()).toEqual(["reg_alpha", "reg_gpu", "reg_broken"]);
   });
+
+  it("uses connected peer daemon hostname for unlabeled rows while keeping the raw target subtitle", async () => {
+    const peer = fakeClient("0.22.0");
+    const unlabeled: HostSummary = {
+      ...PEER_ONLINE,
+      registrationId: "reg_unlabeled",
+      serverId: "srv_gpu",
+      label: null,
+      targetDescription: "tcp://10.0.0.5:6768",
+    };
+    const { setHosts } = mountHosts([unlabeled], { peer: peer.client });
+    await settle();
+
+    const row = container.querySelector<HTMLElement>('[data-host-row="reg_unlabeled"]')!;
+    expect(row.textContent).toContain("studio");
+    expect(row.textContent).toContain("tcp://10.0.0.5:6768");
+
+    setHosts([{ ...unlabeled, label: "Pinned Name" }]);
+    await settle();
+    expect(row.textContent).toContain("Pinned Name");
+  });
 });

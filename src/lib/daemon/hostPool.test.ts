@@ -24,7 +24,7 @@ import {
   type HostPoolOrigin,
   type RoutedHostChannel,
 } from "./hostPool";
-import { formatOfflineHostNotice, hasPendingRetryCountdown } from "./hostsAdmin";
+import { formatOfflineHostNotice, hasPendingRetryCountdown, resolveHostStatus } from "./hostsAdmin";
 import type { RenDaemonClient } from "./client";
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
@@ -96,7 +96,7 @@ function makeFakeOrigin() {
   return { origin, hostsSub };
 }
 
-function makeFakePeer() {
+function makeFakePeer(hostname?: string) {
   const agentsSub = makeFakeSub<{ entries: Array<{ agent: RenAgent }> }>();
   const workspacesSub = makeFakeSub<{ entries: RenWorkspace[] }>();
   const projectSubs: ReturnType<typeof makeFakeSub<unknown>>[] = [];
@@ -108,6 +108,7 @@ function makeFakePeer() {
     daemon: {
       observeAgents: () => agentsSub.sub,
       observeWorkspaces: () => workspacesSub.sub,
+      getLastServerInfoMessage: () => (hostname ? { hostname } : null),
       subscribeConnectionStatus: (l: (s: { status: string }) => void) => {
         statusListeners.add(l);
         return () => statusListeners.delete(l);
@@ -1440,6 +1441,171 @@ describe("createHostPool", () => {
         pool.detach();
         cleanup();
       }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("prefers custom label, then connected peer daemon hostname, then normalized target", async () => {
+    const { origin, hostsSub } = makeFakeOrigin();
+    const peer = makeFakePeer("build-mini");
+    const openChannel = vi.fn(async () => peer.routed);
+    const { pool, cleanup } = createRoot((dispose) => ({
+      pool: createHostPool({ openChannel }),
+      cleanup: dispose,
+    }));
+    const id = asHostId("srv_linux");
+    const unlabeled = makeHost({
+      label: null,
+      status: "offline",
+      targetDescription: "tcp://10.0.0.5:6768",
+    });
+
+    pool.attach(origin);
+    hostsSub.emitSnapshot({
+      self: { serverId: "srv_mac", label: "Mac Studio" },
+      hosts: [unlabeled],
+    });
+    flush();
+
+    expect(pool.hostLabelFor(id)).toBe("10.0.0.5");
+    expect(pool.hostRawTargetFor(id)).toBe("tcp://10.0.0.5:6768");
+    expect(poolHostOptions(pool, id, true)?.find((o) => o.value === id)?.label).toBe("10.0.0.5");
+
+    hostsSub.emitUpdate({
+      type: "hosts.changed",
+      payload: {
+        directory: {
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [{ ...unlabeled, status: "online" }],
+        },
+      },
+    });
+    await waitForUpdates();
+    flush();
+
+    expect(pool.hostLabelFor(id)).toBe("build-mini");
+    expect(pool.hostRawTargetFor(id)).toBeNull();
+    expect(pool.peerSnapshot(id).hostname).toBe("build-mini");
+    expect(poolHostOptions(pool, id, true)?.find((o) => o.value === id)?.label).toBe("build-mini");
+
+    hostsSub.emitUpdate({
+      type: "hosts.changed",
+      payload: {
+        directory: {
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [{ ...unlabeled, status: "online", label: "Custom Box" }],
+        },
+      },
+    });
+    flush();
+
+    expect(pool.hostLabelFor(id)).toBe("Custom Box");
+    expect(pool.hostRawTargetFor(id)).toBeNull();
+    expect(poolHostOptions(pool, id, true)?.find((o) => o.value === id)?.label).toBe("Custom Box");
+
+    pool.detach();
+    cleanup();
+  });
+
+  it("reports connecting when an enabled online peer loses its route and restores online on recovery", async () => {
+    vi.useFakeTimers();
+    try {
+      const { origin, hostsSub } = makeFakeOrigin();
+      const linux = makeFakePeer("linux-box");
+      const openChannel = vi.fn(async () => linux.routed);
+      const { pool, cleanup } = createRoot((dispose) => ({
+        pool: createHostPool({ openChannel, retryDelayMs: 100 }),
+        cleanup: dispose,
+      }));
+      const id = asHostId("srv_linux");
+      const selfId = asHostId("srv_mac");
+      const now = () => Date.now();
+      const self = { serverId: "srv_mac", label: "Mac Studio" };
+
+      pool.attach(origin);
+      hostsSub.emitSnapshot({ self, hosts: [makeHost()] });
+      await vi.advanceTimersByTimeAsync(0);
+      flush();
+
+      expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("online");
+
+      linux.setStatus("disconnected");
+      flush();
+      expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("connecting");
+
+      linux.setStatus("connected");
+      flush();
+      expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("online");
+
+      expect(resolveHostStatus(pool, "reconnecting", id, selfId, now).tone).toBe("connecting");
+      expect(resolveHostStatus(pool, "reconnecting", null, selfId, now).tone).toBe("connecting");
+      expect(resolveHostStatus(pool, "error", null, selfId, now).tone).toBe("offline");
+
+      hostsSub.emitUpdate({
+        type: "hosts.changed",
+        payload: {
+          directory: {
+            self,
+            hosts: [
+              makeHost({
+                status: "offline",
+                nextRetryAt: new Date(Date.now() + 12_000).toISOString(),
+              }),
+            ],
+          },
+        },
+      });
+      flush();
+      expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("retrying");
+
+      openChannel.mockRejectedValueOnce(new Error("route failed"));
+      hostsSub.emitUpdate({
+        type: "hosts.changed",
+        payload: { directory: { self, hosts: [makeHost({ status: "online" })] } },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      flush();
+      expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("connecting");
+
+      await vi.advanceTimersByTimeAsync(100);
+      flush();
+      expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("online");
+
+      hostsSub.emitUpdate({
+        type: "hosts.changed",
+        payload: {
+          directory: {
+            self,
+            hosts: [
+              makeHost({
+                status: "error",
+                error: { code: "auth_failed", message: "Authentication rejected." },
+              }),
+            ],
+          },
+        },
+      });
+      flush();
+      expect(resolveHostStatus(pool, "connected", id, selfId, now)).toEqual({
+        tone: "error",
+        label: "Authentication rejected.",
+      });
+
+      hostsSub.emitUpdate({
+        type: "hosts.changed",
+        payload: {
+          directory: {
+            self,
+            hosts: [makeHost({ status: "disabled", enabled: false })],
+          },
+        },
+      });
+      flush();
+      expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("disabled");
+
+      pool.detach();
+      cleanup();
     } finally {
       vi.useRealTimers();
     }
