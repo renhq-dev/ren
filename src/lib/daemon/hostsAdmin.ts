@@ -6,7 +6,14 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
 import type { HostPool, PeerSnapshot } from "./hostPool";
-import { hostDisplayLabel, relativeHost, type HostId, type RegistrationIdInput } from "./hostRef";
+import {
+  asHostId,
+  hostDisplayLabel,
+  relativeHost,
+  type HostId,
+  type RegistrationId,
+  type RegistrationIdInput,
+} from "./hostRef";
 
 export interface HostFact {
   id: string;
@@ -136,6 +143,35 @@ export function resolveHostStatus(
   const status = describeHostStatus(info, now, translator);
   if (status.tone === "error") {
     const detail = describeHostError(pool.hostById().get(remoteId)?.error, translator);
+    if (detail) return { tone: "error", label: detail };
+  }
+  return status;
+}
+
+export function resolveRegistrationStatus(
+  pool: Pick<HostPool, "hosts" | "hostInfoFor" | "hostById" | "peerSnapshot">,
+  connState: "connected" | "connecting" | "reconnecting" | "error",
+  registrationId: RegistrationId,
+  primaryHostId: HostId | null,
+  nowMs: () => number,
+  translator: Translator = i18n(),
+): HostStatusPresentation | undefined {
+  const host = pool.hosts().find((entry) => entry.registrationId === registrationId);
+  if (!host) return undefined;
+  if (host.serverId) {
+    return resolveHostStatus(
+      pool,
+      connState,
+      asHostId(host.serverId),
+      primaryHostId,
+      nowMs,
+      translator,
+    );
+  }
+  const now = retryDeadline(host) !== null ? nowMs() : 0;
+  const status = describeHostStatus(host, now, translator);
+  if (status.tone === "error") {
+    const detail = describeHostError(host.error, translator);
     if (detail) return { tone: "error", label: detail };
   }
   return status;

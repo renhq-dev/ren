@@ -1,8 +1,10 @@
 import { createMemo, createSignal, Show, useContext } from "solid-js";
 import Check from "@lucide/solid/icons/check";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
+import type { HostSummary } from "../../lib/daemon/domain";
 import { decodeHostValue } from "../../lib/daemon/hostOptions";
-import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import { describeHostStatus, type HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -72,12 +74,40 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
       : undefined,
   );
 
-  const statusForValue = (value: string, online: boolean) => {
+  const liveOptionsByValue = createMemo(() => {
+    const map = new Map<string, DraftHostPicker["options"][number]>();
+    if (!props.hostOnly) return map;
+    for (const opt of props.hostPicker?.options ?? []) map.set(opt.value, opt);
+    return map;
+  });
+  const toPeerStatus = (
+    peer: Partial<HostSummary> | undefined,
+  ): Pick<HostSummary, "enabled" | "status" | "nextRetryAt"> | null => {
+    if (!peer || typeof peer.enabled !== "boolean" || !peer.status) return null;
+    return {
+      enabled: peer.enabled,
+      status: peer.status,
+      nextRetryAt: peer.nextRetryAt ?? null,
+    };
+  };
+  const statusForOption = (
+    value: string,
+    online: boolean,
+    peer: Pick<HostSummary, "enabled" | "status" | "nextRetryAt"> | null,
+    nowMs: () => number,
+  ) => {
     const decoded = decodeHostValue(value);
-    const id =
-      decoded.kind === "host" ? decoded.hostId : decoded.kind === "primary" ? null : undefined;
-    const live = id !== undefined ? runtime.hostStatus(id) : undefined;
+    const live =
+      decoded.kind === "host"
+        ? runtime.hostStatus(decoded.hostId)
+        : decoded.kind === "unregistered"
+          ? runtime.registrationStatus(decoded.registrationId)
+          : runtime.hostStatus(null);
     if (live) return live;
+    if (peer?.enabled && peer.status === "online" && !online) {
+      return { tone: "connecting" as HostStatusTone, label: t("locations.host.status.connecting") };
+    }
+    if (peer) return describeHostStatus(peer, nowMs());
     return online
       ? { tone: "online" as HostStatusTone, label: t("locations.host.status.online") }
       : { tone: "offline" as HostStatusTone, label: t("locations.host.status.offline") };
@@ -87,9 +117,19 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
     <>
       <Show when={props.hostOnly && props.hostPicker}>
         {(hostPicker) => {
+          const activeOption = createMemo(() =>
+            hostPicker().options.find((opt) => opt.value === hostPicker().value),
+          );
+          const activePeer = createMemo(() => toPeerStatus(activeOption()?.peer));
+          const activeNow = createOfflineRetryClock(activePeer);
           const activeStatus = createMemo(() => {
-            const current = hostPicker().options.find((opt) => opt.value === hostPicker().value);
-            return statusForValue(hostPicker().value, current?.online ?? true);
+            const current = activeOption();
+            return statusForOption(
+              hostPicker().value,
+              current?.online ?? true,
+              activePeer(),
+              activeNow,
+            );
           });
           return (
             <Button
@@ -145,9 +185,15 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
               <Keyed each={stableOptions()} by={(opt) => opt.value}>
                 {(opt) => {
                   const active = () => hostPicker().value === opt().value;
+                  const liveOpt = () => liveOptionsByValue().get(opt().value) ?? opt();
                   const disabled = () =>
                     Boolean(opt().disabled) || !liveOptionValues().has(opt().value);
-                  const status = createMemo(() => statusForValue(opt().value, opt().online));
+                  const rowPeer = createMemo(() => toPeerStatus(liveOpt().peer));
+                  const rowNow = createOfflineRetryClock(rowPeer);
+                  const status = createMemo(() => {
+                    const current = liveOpt();
+                    return statusForOption(current.value, current.online, rowPeer(), rowNow);
+                  });
                   return (
                     <BaseButton
                       role="menuitemradio"

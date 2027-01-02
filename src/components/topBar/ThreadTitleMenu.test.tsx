@@ -251,6 +251,55 @@ describe("ThreadTitleMenu", () => {
     expect(fact.querySelector("[data-status-dot]")).toBeNull();
   });
 
+  it("keeps cross-host child and offline parent tags when parentTitle drops after outage grace without inventing a Back button", () => {
+    const [isMobile, setIsMobile] = createSignal(false);
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (hostId) => (hostId === "srv_bbx" ? "buildbox" : "Mac Mini"),
+            hostStatus: (hostId) =>
+              hostId === "srv_bbx"
+                ? { tone: "offline", label: "Offline" }
+                : { tone: "online", label: "Online" },
+          }}
+        >
+          <ThreadTitleMenu
+            thread={{ id: "local-child", status: "idle", title: "Local follow-up" } as Thread}
+            projectLabel="horizon-stream"
+            isSubagent
+            parentId="srv_bbx:parent-1"
+            parentTitle={null}
+            returnTarget={null}
+            isMobile={isMobile()}
+            sidebarState={DEFAULT_SIDEBAR_STATE}
+            actions={{} as ThreadActionHandlers}
+            onFindInThread={vi.fn()}
+            open={false}
+            onOpenChange={vi.fn()}
+          />
+        </HostRuntimeContext>
+      ),
+      root,
+    );
+
+    expect(root.querySelector("button[data-top-bar-back]")).toBeNull();
+    const desktopTags = [...root.querySelectorAll<HTMLElement>("[data-host-tag]")];
+    expect(desktopTags.map((el) => el.textContent)).toEqual(["Mac Mini", "buildbox"]);
+    expect(desktopTags[1]?.getAttribute("data-tone")).toBe("offline");
+    expect(desktopTags[1]?.hasAttribute("data-muted")).toBe(true);
+
+    setIsMobile(true);
+    flushSync();
+    const mobileTags = [...root.querySelectorAll<HTMLElement>("[data-host-tag]")];
+    expect(mobileTags.map((el) => el.textContent)).toEqual(["Mac Mini"]);
+    expect(mobileTags[0]?.getAttribute("data-size")).toBe("compact");
+  });
+
   it("integrates the leading back segment inside the unified pill and toggles cleanly", async () => {
     const [open, setOpen] = createSignal(false);
     const [returnTarget, setReturnTarget] = createSignal<{

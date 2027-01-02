@@ -1,7 +1,7 @@
 import { createContext, type Accessor } from "solid-js";
 import type { Thread } from "./daemon/domain";
 import type { RenDaemonClient } from "./daemon/daemon";
-import type { HostId } from "./daemon/hostRef";
+import type { HostId, RegistrationId } from "./daemon/hostRef";
 import type { HostStatusPresentation } from "./daemon/hostsAdmin";
 import type { ForkLocation } from "./threads/threadActions";
 
@@ -10,6 +10,7 @@ interface HostRuntime {
   multiHostActive: Accessor<boolean>;
   hostLabel: (id: HostId | null) => string | null;
   hostStatus: (id: HostId | null) => HostStatusPresentation | undefined;
+  registrationStatus: (id: RegistrationId) => HostStatusPresentation | undefined;
   hostRawTarget: (id: HostId | null) => string | null;
   hostConnected: (id: HostId | null) => boolean;
   fileReader: (id: HostId | null) => RenDaemonClient["readFile"] | null;
@@ -21,6 +22,7 @@ export const defaultHostRuntime: HostRuntime = {
   multiHostActive: () => false,
   hostLabel: () => null,
   hostStatus: () => undefined,
+  registrationStatus: () => undefined,
   hostRawTarget: () => null,
   hostConnected: () => true,
   fileReader: () => null,

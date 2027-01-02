@@ -496,8 +496,6 @@ export default function LocationPicker(
       draftWorktreeOptions={draftWorktreeOptions()}
       grouped={picker.grouped()}
       locationsTitle={locationsTitle()}
-      hostId={browseGroup()?.hostId ?? null}
-      hostLabel={browseGroup()?.label}
       browseId={browseId()}
       browseLabel={browseLabel()}
       browseChoice={browseChoice()}

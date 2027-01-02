@@ -61,19 +61,17 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   });
   const runtime = useContext(HostRuntimeContext);
   const threadHostId = createMemo(() => hostIdFromKey(props.thread.id));
-  const parentHostId = createMemo(() => {
-    if (!props.parentTitle) return null;
-    const parentKey =
-      props.parentId ?? (props.returnTarget?.source === "parent" ? props.returnTarget.id : null);
-    return parentKey ? hostIdFromKey(parentKey) : null;
-  });
-  const hasParentKey = createMemo(() =>
-    Boolean(
-      props.parentTitle &&
-      (props.parentId ?? (props.returnTarget?.source === "parent" ? props.returnTarget.id : null)),
-    ),
+  const parentKey = createMemo(
+    () =>
+      props.parentId ?? (props.returnTarget?.source === "parent" ? props.returnTarget.id : null),
   );
-  const isCrossHostChild = createMemo(() => hasParentKey() && threadHostId() !== parentHostId());
+  const parentHostId = createMemo(() => {
+    const key = parentKey();
+    return key ? hostIdFromKey(key) : null;
+  });
+  const isCrossHostChild = createMemo(
+    () => Boolean(parentKey()) && threadHostId() !== parentHostId(),
+  );
   const multiHost = createMemo(() =>
     effectiveMultiHost(threadHostId(), runtime.multiHostActive(), parentHostId()),
   );
@@ -86,8 +84,14 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   const hostStatusLabel = createMemo(
     () => hostStatus()?.label ?? t("locations.host.status.online"),
   );
+  const hasInlineCrossHostHeading = createMemo(
+    () => !props.isMobile && Boolean(props.parentTitle) && isCrossHostChild(),
+  );
   const showDesktopTrailingHost = createMemo(
-    () => !props.isMobile && showOwnHost() && !isCrossHostChild(),
+    () => !props.isMobile && showOwnHost() && !hasInlineCrossHostHeading(),
+  );
+  const showDesktopTrailingParentHost = createMemo(
+    () => !props.isMobile && isCrossHostChild() && !props.parentTitle,
   );
   const showMobileSubtitleHost = createMemo(
     () => Boolean(props.isMobile) && !props.parentTitle && showOwnHost(),
@@ -155,12 +159,14 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       </span>
     ),
     context: (children: JSX.Element) => (
-      <span class={styles.parentRow}>
+      <span
+        class={`${styles.parentRow} ${hasInlineCrossHostHeading() ? styles.parentRowCrossHost : ""}`}
+      >
         <Show when={props.isMobile && showOwnHost()}>
           <HostTag hostId={threadHostId()} size="compact" class={styles.inlineHost} />
         </Show>
         <span class={styles.parent}>{children}</span>
-        <Show when={!props.isMobile && isCrossHostChild()}>
+        <Show when={hasInlineCrossHostHeading()}>
           <HostTag hostId={parentHostId()} muted class={styles.inlineHost} />
         </Show>
       </span>
@@ -236,6 +242,9 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       trailing={
         <Show when={showDesktopTrailingHost()}>
           <HostTag hostId={threadHostId()} class={styles.trailingHost} />
+          <Show when={showDesktopTrailingParentHost()}>
+            <HostTag hostId={parentHostId()} muted class={styles.trailingHost} />
+          </Show>
         </Show>
       }
       trigger={

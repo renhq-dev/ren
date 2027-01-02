@@ -1,4 +1,5 @@
 import { asHostId, type HostId } from "../daemon/hostRef";
+import type { HostSummary } from "../daemon/domain";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { t } from "../i18n/runtime";
 import { createMemo, mapArray, type Accessor } from "solid-js";
@@ -12,11 +13,13 @@ import { buildNewThreadCatalog, type NewThreadCatalog } from "../locations/locat
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import { needsProjectCue } from "./firstRun";
 
+export type DraftHostOption = HostOption & { peer?: Partial<HostSummary> | undefined };
+
 export interface DraftHostPicker {
   value: string;
   label: string;
   isRemote: boolean;
-  options: readonly HostOption[];
+  options: readonly DraftHostOption[];
   onChange: (value: string) => void;
   catalogForHost: (id: HostId | null) => NewThreadCatalog;
   defaultsForHost: (id: HostId | null) => ProjectLocationDefaults | null;

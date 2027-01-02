@@ -13,7 +13,7 @@ import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { subscribePlugin } from "./pluginSubscription";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
-import { asHostId } from "./hostRef";
+import { asHostId, asRegistrationId } from "./hostRef";
 import { poolHostOptions } from "./hostOptions";
 import { createHostRouting } from "./hostRouting";
 import { getHostConfigStore } from "./hostConfigStore";
@@ -24,7 +24,12 @@ import {
   type HostPoolOrigin,
   type RoutedHostChannel,
 } from "./hostPool";
-import { formatOfflineHostNotice, hasPendingRetryCountdown, resolveHostStatus } from "./hostsAdmin";
+import {
+  formatOfflineHostNotice,
+  hasPendingRetryCountdown,
+  resolveHostStatus,
+  resolveRegistrationStatus,
+} from "./hostsAdmin";
 import type { RenDaemonClient } from "./client";
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
@@ -1603,6 +1608,29 @@ describe("createHostPool", () => {
       });
       flush();
       expect(resolveHostStatus(pool, "connected", id, selfId, now).tone).toBe("disabled");
+
+      const pendingRegId = asRegistrationId("reg_pending");
+      hostsSub.emitUpdate({
+        type: "hosts.changed",
+        payload: {
+          directory: {
+            self,
+            hosts: [
+              makeHost({
+                registrationId: pendingRegId,
+                serverId: null,
+                status: "offline",
+                nextRetryAt: new Date(Date.now() + 9_000).toISOString(),
+              }),
+            ],
+          },
+        },
+      });
+      flush();
+      expect(resolveRegistrationStatus(pool, "connected", pendingRegId, selfId, now)).toEqual({
+        tone: "retrying",
+        label: "Retrying in 9s",
+      });
 
       pool.detach();
       cleanup();

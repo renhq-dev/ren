@@ -707,7 +707,9 @@ describe("NewThreadLocationBar", () => {
       expect(remote!.hasAttribute("aria-current")).toBe(false);
       remote!.click();
       flush();
-      expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+      expect(picker()!.querySelector("[data-host-tag]")?.textContent ?? null).toBe(
+        isMobile ? "GPU Box" : null,
+      );
       expect(picker()!.textContent).not.toContain("·");
       expect(row("New worktree").textContent).toContain("trunk");
       expect(row("Main checkout").textContent).toContain("Default");
@@ -869,7 +871,13 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement).toBe(local);
     press("ArrowDown");
     expect(document.activeElement).toBe(remote);
-    expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    expect(picker()!.querySelector("[data-host-tag]")).toBeNull();
+    expect(
+      picker()!
+        .querySelector('[data-column="places"]')
+        ?.closest("[data-host-id]")
+        ?.getAttribute("data-host-id"),
+    ).toBe("srv_gpu");
     expect(picker()!.textContent).not.toContain("·");
     press("ArrowRight");
     expect(document.activeElement).toBe(row("New worktree"));
@@ -1883,6 +1891,74 @@ describe("NewThreadLocationBar", () => {
     trigger.click();
     flush();
     expect(menuLabels()).toEqual(["Mac Studio", "Alpha Box", "GPU Box"]);
+  });
+
+  it("shows live retry countdown for never-connected reg: peers in LocationPicker and LocationHostMenu", () => {
+    vi.useFakeTimers();
+    try {
+      const baseTime = Date.parse("2026-12-20T10:00:00.000Z");
+      vi.setSystemTime(baseTime);
+      const pendingPeer = {
+        registrationId: "reg_staging",
+        serverId: null,
+        label: "staging-gpu",
+        source: { id: "manual", key: "k-staging" },
+        metadata: {},
+        enabled: true,
+        status: "offline" as const,
+        targetDescription: "wss://staging-gpu.tail7d459a.ts.net:5173",
+        lastOnlineAt: null,
+        nextRetryAt: new Date(baseTime + 9000).toISOString(),
+        error: null,
+      };
+      const options = buildHostOptions({
+        primaryLabel: "Mac Studio",
+        remoteHosts: [pendingPeer],
+        isOnline: () => false,
+      }).map((option) => (option.online ? option : { ...option, disabled: true }));
+
+      mount(null, {
+        isMobile: false,
+        hostPicker: {
+          ...hosts(vi.fn()),
+          options,
+        },
+      });
+      openTarget();
+      const column = picker()!.querySelector('[data-column="projects"]')!;
+      expect(column.textContent).toContain("staging-gpu");
+      expect(column.textContent).toContain("Retrying in 9s");
+      expect(column.querySelector('circle[fill="var(--warn)"]')).not.toBeNull();
+
+      vi.advanceTimersByTime(3000);
+      flush();
+      expect(column.textContent).toContain("Retrying in 6s");
+
+      dispose?.();
+      dispose = null;
+      document.body.replaceChildren();
+
+      mount(null, {
+        isMobile: false,
+        hostOnly: true,
+        hostPicker: {
+          ...hosts(vi.fn()),
+          value: "__self__",
+          label: "Mac Studio",
+          isRemote: false,
+          options,
+        },
+      });
+      const hostTrigger = document.querySelector<HTMLButtonElement>("[data-host-picker]")!;
+      hostTrigger.click();
+      flush();
+      const rows = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+      expect(rows[1]?.textContent).toContain("staging-gpu");
+      expect(rows[1]?.textContent).toContain("Retrying in 6s");
+      expect(rows[1]?.querySelector('circle[fill="var(--warn)"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not recapture catalog when a peer connects on primary, and waits for initial remote catalog before freezing", () => {

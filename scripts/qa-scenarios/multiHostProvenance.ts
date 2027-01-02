@@ -144,10 +144,19 @@ export const multiHostProvenanceScenario: QaScenario = {
       exact: true,
     });
     await waitForVisible(title);
-    assertScenario(
-      (await title.locator("[data-host-tag]").count()) === 0,
-      "expected top header title to omit host tag",
-    );
+    await waitForVisible(title.locator("[data-host-tag]").getByText(primaryLabel, { exact: true }));
+    if (isMobile) {
+      assertScenario(
+        (await title.locator("[data-host-tag]").count()) === 1,
+        "expected phone cross-host child title to show only its own host tag",
+      );
+    } else {
+      await waitForVisible(title.locator("[data-host-tag]").getByText("buildbox", { exact: true }));
+      assertScenario(
+        (await title.locator("[data-host-tag]").count()) === 2,
+        "expected desktop cross-host child title to show both own and parent host tags",
+      );
+    }
     await waitForVisible(page.getByRole("button", { name: `Back to ${parentTitle} on buildbox` }));
     await title.click();
     const menu = page.getByRole("dialog", { name: "Thread menu" });

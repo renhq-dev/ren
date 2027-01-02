@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, Show, useContext } from "solid-js";
 import { locationKey, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_PROJECT_LOCATION, type ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
-import { HostGlyph, HostTag, LocationKindIcon } from "../shared/EntityTags";
+import { HostGlyph, LocationKindIcon } from "../shared/EntityTags";
 import { Pill } from "../ui/Pill";
 import { ProjectDefaultFooter } from "./ProjectDefaultFooter";
 import Star from "@lucide/solid/icons/star";
@@ -13,11 +13,17 @@ import ChevronRight from "@lucide/solid/icons/chevron-right";
 import GitBranch from "@lucide/solid/icons/git-branch";
 import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import Plus from "@lucide/solid/icons/plus";
-import { decodeHostValue, type HostOption } from "../../lib/daemon/hostOptions";
-import type { HostId } from "../../lib/daemon/hostRef";
+import { decodeHostValue } from "../../lib/daemon/hostOptions";
+import type { HostSummary } from "../../lib/daemon/domain";
+import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
+import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { attachRovingTabIndex } from "../../lib/interaction/rovingFocus";
-import { COLUMN_ROWS, type PickerGroup } from "../../lib/composer/locationTrigger";
+import {
+  COLUMN_ROWS,
+  type DraftHostOption,
+  type PickerGroup,
+} from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
@@ -255,7 +261,7 @@ interface LocationProjectsColumnProps {
   location: NewThreadLocation | null;
   projects: readonly HostProjects[];
   grouped: boolean;
-  offline: readonly HostOption[];
+  offline: readonly DraftHostOption[];
   browseChoice: ProjectChoice | null;
   onBrowse: (choice: ProjectChoice) => void;
   query: string;
@@ -473,18 +479,38 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
         <Keyed each={props.offline} by={(host) => host.value}>
           {(host) => {
             const runtime = useContext(HostRuntimeContext);
-            const hostId = createMemo(() => {
-              const decoded = decodeHostValue(host().value);
-              return decoded.kind === "host" ? decoded.hostId : null;
+            const peerSummary = createMemo<Pick<
+              HostSummary,
+              "enabled" | "status" | "nextRetryAt"
+            > | null>(() => {
+              const peer = host().peer;
+              if (!peer || typeof peer.enabled !== "boolean" || !peer.status) return null;
+              return {
+                enabled: peer.enabled,
+                status: peer.status,
+                nextRetryAt: peer.nextRetryAt ?? null,
+              };
             });
+            const fallbackNow = createOfflineRetryClock(peerSummary);
             const status = createMemo(() => {
-              const id = hostId();
-              return (
-                (id ? runtime.hostStatus(id) : undefined) ?? {
-                  tone: "offline" as const,
-                  label: t("locations.host.status.offline"),
-                }
-              );
+              const current = host();
+              const decoded = decodeHostValue(current.value);
+              const live =
+                decoded.kind === "host"
+                  ? runtime.hostStatus(decoded.hostId)
+                  : decoded.kind === "unregistered"
+                    ? runtime.registrationStatus(decoded.registrationId)
+                    : runtime.hostStatus(null);
+              if (live) return live;
+              const peer = peerSummary();
+              if (peer?.enabled && peer.status === "online" && !current.online) {
+                return {
+                  tone: "connecting" as const,
+                  label: t("locations.host.status.connecting"),
+                };
+              }
+              if (peer) return describeHostStatus(peer, fallbackNow());
+              return { tone: "offline" as const, label: t("locations.host.status.offline") };
             });
             return (
               <SectionHeader
@@ -518,8 +544,6 @@ interface LocationPlacesColumnProps {
   draftWorktreeOptions: NewWorktreeOptions | null;
   grouped: boolean;
   locationsTitle: string;
-  hostId?: HostId | null | undefined;
-  hostLabel: string | undefined;
   browseId: string | null;
   browseLabel: string;
   browseChoice: ProjectChoice | null;
@@ -692,14 +716,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
   return (
     <div class={styles.places} data-host-id={props.catalog.hostId ?? ""}>
       <Show when={props.mode === "popover" && props.grouped && props.browseChoice}>
-        <SectionHeader
-          class={`${styles.groupHeader} ${styles.placesHeader}`}
-          meta={
-            isSearching() && props.hostId ? (
-              <HostTag hostId={props.hostId} label={props.hostLabel} />
-            ) : undefined
-          }
-        >
+        <SectionHeader class={`${styles.groupHeader} ${styles.placesHeader}`}>
           <span translate="no" data-tooltip={props.locationsTitle} data-tooltip-overflow="true">
             <bdi>{props.locationsTitle}</bdi>
           </span>

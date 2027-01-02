@@ -1,7 +1,11 @@
 import type { Thread } from "../daemon/domain";
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { type HostId, hostIdFromKey } from "../daemon/hostRef";
-import { hasPendingRetryCountdown, resolveHostStatus } from "../daemon/hostsAdmin";
+import { type HostId, hostIdFromKey, type RegistrationId } from "../daemon/hostRef";
+import {
+  hasPendingRetryCountdown,
+  resolveHostStatus,
+  resolveRegistrationStatus,
+} from "../daemon/hostsAdmin";
 import { createInterval } from "../platform/clock";
 import { createConnectionLifecycle } from "../daemon/daemon";
 import { createConnectionConfigSync, primaryHostConfigStore } from "../daemon/hostConfigStore";
@@ -49,6 +53,8 @@ export function createCoreRuntime() {
   });
   const hostStatus = (id: HostId | null) =>
     resolveHostStatus(daemon.hostPool, daemon.connState(), id, primaryHostId(), retryNowMs);
+  const registrationStatus = (id: RegistrationId) =>
+    resolveRegistrationStatus(daemon.hostPool, daemon.connState(), id, primaryHostId(), retryNowMs);
   const hostConnected = (id: HostId | null) =>
     daemon.connState() === "connected" && (!id || daemon.getClientForHost(id) !== null);
   const forkLocation = (thread: Thread) => {
@@ -130,6 +136,7 @@ export function createCoreRuntime() {
       multiHostActive: daemon.hostPool.multiHostActive,
       hostLabel: daemon.hostPool.hostLabelFor,
       hostStatus,
+      registrationStatus,
       hostRawTarget: daemon.hostPool.hostRawTargetFor,
       hostConnected,
       fileReader: messageFileReader,
