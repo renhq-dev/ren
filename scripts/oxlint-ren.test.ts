@@ -1015,6 +1015,56 @@ const synthetic = [
 ].join("\n");
 
 cases(
+  "no-hot-handler-layout-read",
+  [
+    'el.addEventListener("pointermove", () => { requestAnimationFrame(() => { el.getBoundingClientRect(); }); });',
+    'el.addEventListener("pointerover", () => { setTimeout(() => { isElementOverflowing(el); }, 420); });',
+    'el.addEventListener("click", () => { el.getBoundingClientRect(); const h = el.offsetHeight; void h; });',
+    'const onMove = () => { const x = 1; void x; }; el.addEventListener("pointermove", onMove);',
+    "<div onScroll={() => { frames.replace(() => { void el.scrollHeight; }); }} />",
+    {
+      code: 'el.addEventListener("scroll", () => { void el.clientHeight; });',
+      options: ["owner"],
+    },
+  ],
+  [
+    {
+      code: 'el.addEventListener("pointerover", () => { isElementOverflowing(el); });',
+      errors: [/hot pointerover/],
+    },
+    {
+      code: 'el.addEventListener("pointermove", () => { el.getBoundingClientRect(); });',
+      errors: [/hot pointerover/],
+    },
+    {
+      code: 'el.addEventListener("touchmove", () => { void el.clientHeight; });',
+      errors: [/hot pointerover/],
+    },
+    {
+      code: 'el.addEventListener("wheel", () => { window.getComputedStyle(el); });',
+      errors: [/hot pointerover/],
+    },
+    {
+      code: 'const sync = () => { el.getClientRects(); }; el.addEventListener("scroll", sync);',
+      errors: [/hot pointerover/],
+    },
+    {
+      code: 'const check = () => nodes.some((n) => isElementOverflowing(n)); el.addEventListener("pointerover", check);',
+      errors: [/hot pointerover/],
+    },
+    {
+      code: "const onScroll = () => { const { scrollWidth, offsetWidth } = el; return scrollWidth + offsetWidth; }; export const V = () => <div onScroll={onScroll} />;",
+      errors: [/hot pointerover/, /hot pointerover/],
+    },
+    {
+      code: 'el.addEventListener("scroll", () => {});',
+      options: ["owner"],
+      errors: [/stale owner override/],
+    },
+  ],
+);
+
+cases(
   "input-semantics",
   [
     '<input type="text" name="host" enterkeyhint="done" />',

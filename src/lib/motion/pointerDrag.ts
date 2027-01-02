@@ -129,6 +129,7 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
   let scrollFrame = 0;
   let lastScrollTime = 0;
   let autoScrolling = false;
+  let autoScrolled = false;
   let phaseListeners: AbortController | undefined;
   let stopGhostClick: (() => void) | undefined;
 
@@ -151,6 +152,7 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     if (moveFrame) cancelAnimationFrame(moveFrame);
     if (scrollFrame) cancelAnimationFrame(scrollFrame);
     moveFrame = scrollFrame = lastScrollTime = 0;
+    autoScrolled = false;
   };
 
   const suppressClick = (untilRelease?: number) => {
@@ -213,6 +215,10 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
   const syncAutoScroll = (now?: number) => {
     if (now !== undefined) scrollFrame = 0;
     if (state?.phase !== "dragging") return;
+    if (now !== undefined && autoScrolled) {
+      autoScrolled = false;
+      evaluateHover();
+    }
     const scrollEl = options.getScrollEl?.();
     if (!scrollEl) return;
     const speed = computeAutoScrollVelocity(
@@ -249,7 +255,7 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     } finally {
       autoScrolling = false;
     }
-    evaluateHover();
+    autoScrolled = true;
     scrollFrame = requestAnimationFrame(syncAutoScroll);
   };
 
@@ -259,9 +265,9 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     if (state?.phase !== "dragging") return;
     ghostX = pointerX - state.offsetX;
     ghostY = pointerY - state.offsetY;
-    paintGhost();
     evaluateHover();
     syncAutoScroll();
+    paintGhost();
   };
 
   const endDrag = (reason: "drop" | "cancel" | "interrupt") => {
@@ -369,7 +375,7 @@ export function createPointerDragEngine<Item, Target>(options: PointerDragOption
     options.getScrollEl?.()?.addEventListener(
       "scroll",
       () => {
-        if (!autoScrolling) evaluateHover();
+        if (!autoScrolling && !moveFrame) moveFrame = requestAnimationFrame(flushMoveFrame);
       },
       { passive: true, signal },
     );

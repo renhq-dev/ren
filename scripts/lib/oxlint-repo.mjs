@@ -440,6 +440,208 @@ function imports(context) {
   };
 }
 
+const HOT_HANDLER_EVENTS = new Set(["pointerover", "pointermove", "touchmove", "wheel", "scroll"]);
+const HOT_HANDLER_JSX_ATTRS = new Set([
+  "onPointerOver",
+  "onPointerMove",
+  "onTouchMove",
+  "onWheel",
+  "onScroll",
+]);
+const HOT_LAYOUT_CALLS = new Set(["isElementOverflowing", "getComputedStyle"]);
+const HOT_LAYOUT_METHODS = new Set([
+  "getBoundingClientRect",
+  "getClientRects",
+  "isElementOverflowing",
+  "getComputedStyle",
+]);
+const HOT_LAYOUT_PROPS = new Set([
+  "offsetWidth",
+  "offsetHeight",
+  "scrollWidth",
+  "scrollHeight",
+  "clientWidth",
+  "clientHeight",
+]);
+const DEFERRED_CALLBACK_SCHEDULERS = new Set([
+  "requestAnimationFrame",
+  "setTimeout",
+  "queueMicrotask",
+]);
+const SYNC_ARRAY_CALLBACK_METHODS = new Set([
+  "forEach",
+  "map",
+  "filter",
+  "some",
+  "every",
+  "find",
+  "findIndex",
+  "flatMap",
+  "reduce",
+]);
+
+function isFnNode(node) {
+  return (
+    node != null &&
+    (node.type === "ArrowFunctionExpression" ||
+      node.type === "FunctionExpression" ||
+      node.type === "FunctionDeclaration")
+  );
+}
+
+function noHotHandlerLayoutRead(report) {
+  const message =
+    "Avoid synchronous layout reads inside hot pointerover/pointermove/touchmove/wheel/scroll handlers; defer to requestAnimationFrame, an open timer, or ResizeObserver borderBoxSize.";
+  const localFns = new Map();
+  const hotHandlers = [];
+
+  const addLocalFn = (name, fn) => {
+    const existing = localFns.get(name);
+    if (existing) existing.push(fn);
+    else localFns.set(name, [fn]);
+  };
+
+  const isDeferredSchedulerCall = (callNode) => {
+    const callee = unwrapChain(callNode.callee);
+    if (!callee) return false;
+    const name = globalName(callee);
+    if (name && DEFERRED_CALLBACK_SCHEDULERS.has(name)) return true;
+    return false;
+  };
+
+  const inspectHandlerNode = (raw, visited, reported) => {
+    const node = unwrapChain(raw);
+    if (!node || visited.has(node)) return;
+    if (node.type === "Identifier") {
+      visited.add(node);
+      for (const target of localFns.get(node.name) ?? []) {
+        inspectHandlerNode(target, visited, reported);
+      }
+      return;
+    }
+    if (!isFnNode(node) || !node.body) return;
+    visited.add(node);
+
+    const scan = (current) => {
+      if (!current || typeof current !== "object") return;
+      if (current !== node.body && isFnNode(current)) return;
+
+      if (current.type === "CallExpression") {
+        const callee = unwrapChain(current.callee);
+        if (callee) {
+          if (callee.type === "Identifier" && HOT_LAYOUT_CALLS.has(callee.name)) {
+            if (!reported.has(current)) {
+              reported.add(current);
+              report(current, message);
+            }
+          } else if (
+            callee.type === "MemberExpression" &&
+            HOT_LAYOUT_METHODS.has(memberName(callee))
+          ) {
+            if (!reported.has(current)) {
+              reported.add(current);
+              report(current, message);
+            }
+          } else if (callee.type === "Identifier" && localFns.has(callee.name)) {
+            for (const target of localFns.get(callee.name)) {
+              inspectHandlerNode(target, visited, reported);
+            }
+          }
+        }
+        if (isDeferredSchedulerCall(current)) return;
+        const isSyncArrayCall =
+          callee?.type === "MemberExpression" &&
+          SYNC_ARRAY_CALLBACK_METHODS.has(memberName(callee));
+        scan(current.callee);
+        for (const arg of current.arguments ?? []) {
+          const unwrapped = unwrapChain(arg);
+          if (isSyncArrayCall && isFnNode(unwrapped)) {
+            inspectHandlerNode(unwrapped, visited, reported);
+          } else {
+            scan(arg);
+          }
+        }
+        return;
+      }
+
+      if (current.type === "MemberExpression") {
+        const prop = memberName(current);
+        if (prop && HOT_LAYOUT_PROPS.has(prop) && !reported.has(current)) {
+          reported.add(current);
+          report(current, message);
+        }
+      }
+
+      if (current.type === "ObjectPattern") {
+        for (const prop of current.properties ?? []) {
+          if (prop?.type !== "Property") continue;
+          const key =
+            !prop.computed && prop.key?.type === "Identifier"
+              ? prop.key.name
+              : staticString(prop.key);
+          if (key && HOT_LAYOUT_PROPS.has(key) && !reported.has(prop)) {
+            reported.add(prop);
+            report(prop, message);
+          }
+        }
+      }
+
+      for (const [key, value] of Object.entries(current)) {
+        if (key === "parent" || key === "loc" || key === "range") continue;
+        if (Array.isArray(value)) {
+          for (const item of value) {
+            if (item && typeof item.type === "string") scan(item);
+          }
+        } else if (value && typeof value.type === "string") {
+          scan(value);
+        }
+      }
+    };
+
+    scan(node.body);
+  };
+
+  return {
+    FunctionDeclaration(node) {
+      if (node.id?.name) addLocalFn(node.id.name, node);
+    },
+    VariableDeclarator(node) {
+      if (node.id?.type === "Identifier" && node.init) {
+        const init = unwrapChain(node.init);
+        if (isFnNode(init)) addLocalFn(node.id.name, init);
+      }
+    },
+    CallExpression(node) {
+      const callee = unwrapChain(node.callee);
+      if (
+        callee &&
+        (callee.name ?? memberName(callee)) === "addEventListener" &&
+        HOT_HANDLER_EVENTS.has(staticString(node.arguments?.[0])) &&
+        node.arguments?.[1]
+      ) {
+        hotHandlers.push(node.arguments[1]);
+      }
+    },
+    JSXAttribute(node) {
+      const name = node.name?.type === "JSXIdentifier" ? node.name.name : null;
+      if (
+        name &&
+        HOT_HANDLER_JSX_ATTRS.has(name) &&
+        node.value?.type === "JSXExpressionContainer" &&
+        node.value.expression
+      ) {
+        hotHandlers.push(node.value.expression);
+      }
+    },
+    "Program:exit"() {
+      const reported = new Set();
+      for (const handler of hotHandlers) {
+        inspectHandlerNode(handler, new Set(), reported);
+      }
+    },
+  };
+}
+
 export const repoRules = {
   "no-label-selector": rule(noLabelSelector),
   "no-json-cast": castRule(
@@ -472,6 +674,7 @@ export const repoRules = {
   "no-definite-assignment": rule(definiteAssignment),
   "no-raw-resize-observer": ownedRule(rawResizeObserver),
   "no-root-style-write": ownedRule(noRootStyleWrite),
+  "no-hot-handler-layout-read": ownedRule(noHotHandlerLayoutRead),
   "no-component-effect": rule(componentEffect),
   "component-timers": rule(componentTimers),
   "no-edge-literals": ownedRule(edgeRoutes),

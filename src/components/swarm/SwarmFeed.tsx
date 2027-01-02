@@ -1,7 +1,8 @@
 import type { SwarmAttachment, SwarmMessage, SwarmPeer } from "@ren/protocol/ren/swarm";
 import File from "@lucide/solid/icons/file";
-import { createMemo, createSignal, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Show, Switch, untrack } from "solid-js";
 import type { HostId } from "../../lib/daemon/hostRef";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { formatRelativeTime, formatFullTimestamp } from "../../lib/timeFormat";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
@@ -178,6 +179,8 @@ function Message(props: FeedProps & { message: SwarmMessage }) {
 export function SwarmFeed(props: FeedProps) {
   const board = untrack(() => props.board);
   const fadeRef = scrollFadeRef({ observeMutations: true });
+  const scrollFrames = createAnimationFrames();
+  onCleanup(() => scrollFrames.cancel());
   let feed: HTMLDivElement | undefined;
   let following = true;
   bindObserver(
@@ -199,9 +202,11 @@ export function SwarmFeed(props: FeedProps) {
       role="region"
       aria-label={t("timeline.swarm.board")}
       tabindex={0}
-      onScroll={() => {
-        if (feed) following = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
-      }}
+      onScroll={() =>
+        scrollFrames.replace(() => {
+          if (feed) following = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 24;
+        })
+      }
     >
       <Show when={empty()}>
         <Show when={board.behind()} fallback={<MessagePane title={t("timeline.swarm.empty")} />}>

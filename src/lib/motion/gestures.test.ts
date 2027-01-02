@@ -1243,4 +1243,73 @@ describe("gestures", () => {
     fire(canvasButton, "pointerup", 356, 220, { pointerId: 2 });
     expect(fire(canvasButton, "click").defaultPrevented).toBe(true);
   });
+
+  it("reads ResizeObserver borderBoxSize passively for sheet, notice, and drawer without forcing layout reads", () => {
+    type BoxEntry = { borderBoxSize: { inlineSize: number; blockSize: number }[] };
+    const callbacks = new Map<FakeElement, (entries: BoxEntry[]) => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private cb: (entries: BoxEntry[]) => void;
+        constructor(cb: (entries: BoxEntry[]) => void) {
+          this.cb = cb;
+        }
+        observe(target: FakeElement) {
+          callbacks.set(target, this.cb);
+        }
+        disconnect() {}
+      },
+    );
+
+    const sheet = Object.assign(new FakeElement(), { isConnected: true });
+    sheet.dataset.state = "open";
+    const sheetOffset = vi.fn(() => 999);
+    Object.defineProperty(sheet, "offsetHeight", { get: sheetOffset });
+    const sheetBinding = bindBottomSheetDrag({ sheetEl: asEl(sheet), onDismiss: vi.fn() });
+
+    const notice = Object.assign(new FakeElement(), { isConnected: true });
+    const noticeOffset = vi.fn(() => 999);
+    Object.defineProperty(notice, "offsetHeight", { get: noticeOffset });
+    const stopNotice = bindFloatingNoticeDrag({ noticeEl: asEl(notice), onDismiss: vi.fn() });
+
+    const { aside, toggle } = mountDrawer();
+    const drawerOffset = vi.fn(() => 999);
+    Object.defineProperty(aside, "offsetWidth", { get: drawerOffset });
+    aside.computed.paddingLeft = "40px";
+    const style = vi.spyOn(window, "getComputedStyle");
+
+    try {
+      const boxEntry = (inlineSize: number, blockSize: number): BoxEntry[] => [
+        { borderBoxSize: [{ inlineSize, blockSize }] },
+      ];
+
+      callbacks.get(sheet)?.(boxEntry(390, 480));
+      sheet.dataset.state = "closed";
+      sheetBinding.syncOpen(false);
+      expect(sheet.anim.last()?.keyframes.at(-1)?.transform).toContain("480.0px");
+      expect(sheetOffset).not.toHaveBeenCalled();
+
+      callbacks.get(notice)?.(boxEntry(320, 64));
+      fire(notice, "pointerdown", 100, 100, { pointerId: 1 });
+      fire(notice, "pointermove", 100, 30, { pointerId: 1 });
+      vi.advanceTimersByTime(16);
+      fire(notice, "pointerup", 100, 30, { pointerId: 1 });
+      expect(noticeOffset).not.toHaveBeenCalled();
+
+      callbacks.get(aside)?.(boxEntry(360, 844));
+      const open1 = toggle();
+      expect(open1.keyframes[0]?.transform).toContain("-320.0px");
+      open1.finish();
+      const styleCalls = style.mock.calls.length;
+      callbacks.get(aside)?.(boxEntry(340, 844));
+      const close1 = toggle();
+      expect(close1.keyframes.at(-1)?.transform).toContain("-300.0px");
+      close1.finish();
+      expect(style.mock.calls.length).toBe(styleCalls);
+      expect(drawerOffset).not.toHaveBeenCalled();
+    } finally {
+      sheetBinding.dispose();
+      stopNotice();
+    }
+  });
 });

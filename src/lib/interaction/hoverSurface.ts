@@ -60,6 +60,33 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
   let stopActivePointer = () => {};
   let hoverListeners: AbortController | undefined;
   let mountedRoot: HTMLElement | undefined;
+  let boxCacheFrame = 0;
+  let bubbleBoxCached = false;
+  let cachedBubbleBox: ClipBox | null = null;
+  let cachedAnchorTarget: HTMLElement | null = null;
+  let cachedAnchorBox: ClipBox | null = null;
+
+  const invalidateBoxCache = () => {
+    if (boxCacheFrame) {
+      cancelAnimationFrame(boxCacheFrame);
+      boxCacheFrame = 0;
+    }
+    bubbleBoxCached = false;
+    cachedBubbleBox = null;
+    cachedAnchorTarget = null;
+    cachedAnchorBox = null;
+  };
+
+  const scheduleBoxCacheInvalidation = () => {
+    if (boxCacheFrame) return;
+    boxCacheFrame = requestAnimationFrame(() => {
+      boxCacheFrame = 0;
+      bubbleBoxCached = false;
+      cachedBubbleBox = null;
+      cachedAnchorTarget = null;
+      cachedAnchorBox = null;
+    });
+  };
 
   const clearScrollCooldown = () => {
     clearTimeout(scrollTimer);
@@ -68,6 +95,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
   };
 
   const markScrolling = () => {
+    invalidateBoxCache();
     scrolling = true;
     clearTimeout(scrollTimer);
     scrollTimer = window.setTimeout(() => {
@@ -76,18 +104,33 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
     }, SCROLL_COOLDOWN_MS);
   };
 
-  const anchorBox = (target: HTMLElement): ClipBox =>
-    options.anchorBox ? options.anchorBox(target) : target.getBoundingClientRect();
+  const readBubbleBox = (): ClipBox | null => {
+    if (bubbleBoxCached) return cachedBubbleBox;
+    cachedBubbleBox = options.bubbleBox();
+    bubbleBoxCached = true;
+    scheduleBoxCacheInvalidation();
+    return cachedBubbleBox;
+  };
+
+  const readAnchorBox = (target: HTMLElement): ClipBox => {
+    if (cachedAnchorTarget === target && cachedAnchorBox) return cachedAnchorBox;
+    cachedAnchorTarget = target;
+    cachedAnchorBox = options.anchorBox
+      ? options.anchorBox(target)
+      : target.getBoundingClientRect();
+    scheduleBoxCacheInvalidation();
+    return cachedAnchorBox;
+  };
 
   const isPointOverBubble = (point: PointerPoint): boolean => {
-    const box = options.bubbleBox();
+    const box = readBubbleBox();
     return box !== null && isPointInBox(point, box, 1);
   };
 
   const isPointInActiveSurface = (target: HTMLElement, point: PointerPoint): boolean => {
-    const box = options.bubbleBox();
+    const box = readBubbleBox();
     if (!box) return false;
-    return isPointInHoverBridge(point, anchorBox(target), box);
+    return isPointInHoverBridge(point, readAnchorBox(target), box);
   };
 
   const clearDeferred = () => {
@@ -123,10 +166,12 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
   };
 
   const stopPointerTracking = () => {
+    invalidateBoxCache();
     stopActivePointer();
   };
 
   const startPointerTracking = () => {
+    invalidateBoxCache();
     stopActivePointer();
     if (!hoverListeners) {
       const active = new AbortController();
@@ -174,6 +219,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
   };
 
   const dismiss = () => {
+    invalidateBoxCache();
     clearDeferred();
     void options.intent().dismiss();
   };

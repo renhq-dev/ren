@@ -23,6 +23,27 @@ export interface TooltipContent {
   overflowDetail: string | null;
 }
 
+const TOOLTIP_TARGET_SELECTOR = "[data-tooltip],[data-tooltip-dynamic]";
+const dynamicResolvers = new WeakMap<HTMLElement, () => TooltipContent | null>();
+
+export function registerTooltipResolver(
+  el: HTMLElement,
+  resolve: () => TooltipContent | null,
+): () => void {
+  dynamicResolvers.set(el, resolve);
+  el.setAttribute("data-tooltip-dynamic", "");
+  return () => {
+    if (dynamicResolvers.get(el) === resolve) {
+      dynamicResolvers.delete(el);
+      el.removeAttribute("data-tooltip-dynamic");
+    }
+  };
+}
+
+export function isDynamicTooltipTarget(el: Element): boolean {
+  return el instanceof HTMLElement && dynamicResolvers.has(el);
+}
+
 export interface TooltipAnchor extends ClipBox {
   width: number;
   height: number;
@@ -75,6 +96,13 @@ export function readTooltipContent(el: Element): TooltipContent | null {
 }
 
 export function resolveTooltipContent(el: HTMLElement): TooltipContent | null {
+  const dynamic = dynamicResolvers.get(el);
+  if (dynamic) {
+    if (el.getAttribute("aria-expanded") === "true" && el.hasAttribute("aria-haspopup")) {
+      return null;
+    }
+    return dynamic();
+  }
   const content = readTooltipContent(el);
   if (!content) return null;
   if (!content.overflowOnly && !content.overflowText && !content.overflowDetail) return content;
@@ -90,6 +118,20 @@ export function resolveTooltipContent(el: HTMLElement): TooltipContent | null {
         : content.text
       : content.detail);
   return { ...content, text, detail };
+}
+
+export function resolveTooltipTarget(
+  el: HTMLElement,
+): { target: HTMLElement; content: TooltipContent } | null {
+  let current: HTMLElement | null = el;
+  while (current) {
+    if (!current.closest(OPEN_POPUP_TRIGGER)) {
+      const content = resolveTooltipContent(current);
+      if (content) return { target: current, content };
+    }
+    current = current.parentElement?.closest<HTMLElement>(TOOLTIP_TARGET_SELECTOR) ?? null;
+  }
+  return null;
 }
 
 function isVisuallyHidden(style: CSSStyleDeclaration) {
@@ -150,24 +192,21 @@ export function isElementOverflowing(el: HTMLElement): boolean {
 const OPEN_POPUP_TRIGGER = '[aria-haspopup][aria-expanded="true"]';
 
 const isEligible = (el: HTMLElement): boolean => {
+  if (el.closest(OPEN_POPUP_TRIGGER)) return false;
+  if (dynamicResolvers.has(el)) return resolveTooltipContent(el) !== null;
   const content = readTooltipContent(el);
-  if (!content || el.closest(OPEN_POPUP_TRIGGER)) return false;
+  if (!content) return false;
   return !content.overflowOnly || isElementOverflowing(el);
 };
 
 export function findTooltipTarget(node: EventTarget | null): HTMLElement | null {
   if (!(node instanceof Element)) return null;
-  let current = node.closest<HTMLElement>("[data-tooltip]");
+  let current = node.closest<HTMLElement>(TOOLTIP_TARGET_SELECTOR);
   while (current) {
-    const content = readTooltipContent(current);
-    if (content && !current.closest(OPEN_POPUP_TRIGGER)) {
-      if (!content.overflowOnly) return current;
-      const outer = current.parentElement?.closest<HTMLElement>("[data-tooltip]") ?? null;
-      if (!outer || isElementOverflowing(current)) return current;
-      current = outer;
-      continue;
+    if (!current.closest(OPEN_POPUP_TRIGGER)) {
+      if (dynamicResolvers.has(current) || readTooltipContent(current)) return current;
     }
-    current = current.parentElement?.closest<HTMLElement>("[data-tooltip]") ?? null;
+    current = current.parentElement?.closest<HTMLElement>(TOOLTIP_TARGET_SELECTOR) ?? null;
   }
   return null;
 }

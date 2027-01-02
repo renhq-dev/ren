@@ -1,4 +1,4 @@
-import { createSignal, flush } from "solid-js";
+import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createArmConfirm } from "../../lib/interaction/confirm";
@@ -11,6 +11,7 @@ import {
 } from "../../lib/interaction/tooltip";
 import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "../../lib/motion/spring";
 import { bindOverlay } from "../../lib/interaction/overlay";
+import { createRowTooltip } from "../../lib/threads/rightSidebarView";
 import { Button } from "../ui/Button";
 import { LinkPreview } from "./LinkPreview";
 import { TooltipHost } from "./TooltipHost";
@@ -708,5 +709,149 @@ describe("TooltipHost", () => {
     } finally {
       stopPreview();
     }
+  });
+
+  it("defers overflow tooltip measurement off pointerover and falls back to outer tooltips", () => {
+    const outer = document.createElement("div");
+    outer.dataset.tooltip = "Outer tip";
+    outer.getBoundingClientRect = () => new DOMRect(120, 400, 120, 32);
+    const inner = document.createElement("span");
+    inner.dataset.tooltip = "Inner full label";
+    inner.dataset.tooltipOverflow = "true";
+    inner.getBoundingClientRect = () => new DOMRect(120, 400, 80, 20);
+    let innerScrollWidth = 80;
+    const scrollReads = vi.fn(() => innerScrollWidth);
+    const clientReads = vi.fn(() => 80);
+    Object.defineProperty(inner, "scrollWidth", { get: scrollReads, configurable: true });
+    Object.defineProperty(inner, "clientWidth", { get: clientReads, configurable: true });
+    outer.append(inner);
+    document.body.append(outer);
+
+    pointer("pointerover", inner, document.body);
+    flush();
+    expect(scrollReads).not.toHaveBeenCalled();
+    expect(clientReads).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS + 40);
+    flush();
+    expect(tip()?.textContent).toBe("Outer tip");
+
+    dismissActiveTooltips();
+    flush();
+    vi.advanceTimersByTime(TOOLTIP_EXIT_MS + 40);
+    flush();
+
+    scrollReads.mockClear();
+    clientReads.mockClear();
+    innerScrollWidth = 140;
+    pointer("pointerover", inner, document.body);
+    flush();
+    expect(scrollReads).not.toHaveBeenCalled();
+    expect(clientReads).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS + 40);
+    flush();
+    expect(tip()?.textContent).toBe("Inner full label");
+  });
+
+  it("resolves createRowTooltip dynamically on open with zero layout reads on pointerover", () => {
+    let clipped = false;
+    const scrollReads = vi.fn(() => (clipped ? 180 : 80));
+    const clientReads = vi.fn(() => 80);
+    const row = document.createElement("button");
+    row.getBoundingClientRect = () => new DOMRect(200, 400, 140, 28);
+    const label = document.createElement("span");
+    Object.defineProperty(label, "scrollWidth", { get: scrollReads, configurable: true });
+    Object.defineProperty(label, "clientWidth", { get: clientReads, configurable: true });
+    row.append(label);
+    document.body.append(row);
+
+    const stopRow = createRoot((disposeRoot) => {
+      const rowTip = createRowTooltip(
+        () => [label],
+        (isClipped) =>
+          isClipped
+            ? { text: "feature/very-long-branch", detail: "origin/main" }
+            : { text: "origin/main" },
+      );
+      rowTip.ref(row);
+      return disposeRoot;
+    });
+
+    try {
+      pointer("pointerover", row, document.body);
+      flush();
+      expect(scrollReads).not.toHaveBeenCalled();
+      expect(clientReads).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS + 40);
+      flush();
+      expect(tip()?.textContent).toBe("origin/main");
+
+      dismissActiveTooltips();
+      flush();
+      vi.advanceTimersByTime(TOOLTIP_EXIT_MS + 40);
+      flush();
+
+      clipped = true;
+      scrollReads.mockClear();
+      clientReads.mockClear();
+      pointer("pointerover", row, document.body);
+      flush();
+      expect(scrollReads).not.toHaveBeenCalled();
+      expect(clientReads).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(TOOLTIP_HOVER_DELAY_MS + 40);
+      flush();
+      expect(tip()?.textContent).toContain("feature/very-long-branch");
+      expect(tip()?.textContent).toContain("origin/main");
+    } finally {
+      stopRow();
+    }
+  });
+
+  it("caches bubble and anchor geometry across pointermove bursts within one animation frame", () => {
+    const btn = trigger("Copy", 400, 400);
+    openCold(btn);
+    const bubble = tip()!;
+    const bubbleRect = vi.fn(() => new DOMRect(360, 366, 120, 28));
+    const anchorRect = vi.fn(() => new DOMRect(400, 400, 40, 40));
+    bubble.getBoundingClientRect = bubbleRect;
+    btn.getBoundingClientRect = anchorRect;
+
+    btn.dispatchEvent(
+      new PointerEvent("pointerout", {
+        bubbles: true,
+        relatedTarget: document.body,
+        clientX: 420,
+        clientY: 396,
+        pointerType: "mouse",
+      }),
+    );
+
+    for (let i = 0; i < 5; i++) {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", {
+          bubbles: true,
+          clientX: 420 + i,
+          clientY: 392 - i,
+          pointerType: "mouse",
+        }),
+      );
+    }
+    expect(bubbleRect).toHaveBeenCalledTimes(1);
+    expect(anchorRect).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(16);
+    document.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        clientX: 425,
+        clientY: 386,
+        pointerType: "mouse",
+      }),
+    );
+    expect(bubbleRect).toHaveBeenCalledTimes(2);
+    expect(anchorRect).toHaveBeenCalledTimes(2);
   });
 });

@@ -366,6 +366,7 @@ export default defineConfig({
         "ren/no-visibility-listener": "error",
         "ren/no-raw-resize-observer": "error",
         "ren/no-root-style-write": "error",
+        "ren/no-hot-handler-layout-read": "error",
         "ren/no-edge-literals": "error",
         "ren/no-raw-composition": "error",
         "ren/shared-focusability": "error",
@@ -381,6 +382,16 @@ export default defineConfig({
     {
       files: ["src/lib/platform/viewport.ts"],
       rules: { "ren/no-root-style-write": ["error", "owner"] },
+    },
+    {
+      files: [
+        "src/lib/interaction/hoverSurface.ts",
+        "src/lib/motion/hoverGlide.ts",
+        "src/lib/motion/pointerDrag.ts",
+        "src/lib/motion/scrollAnchor.ts",
+        "src/lib/timeline/visibleLinePaint.ts",
+      ],
+      rules: { "ren/no-hot-handler-layout-read": ["error", "owner"] },
     },
     {
       files: [

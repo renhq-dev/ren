@@ -535,6 +535,7 @@ describe("createSidebarDragController state machine", () => {
     h.folderGroup.rect = { left: 8, right: 252, top: 46, bottom: 78, width: 244, height: 32 };
     folder2.rect = { left: 8, right: 252, top: 80, bottom: 112, width: 244, height: 32 };
     h.scrollEl.dispatchEvent(new Event("scroll"));
+    flushFrames();
     vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
     expect(h.expanded).toEqual(["folder:f2"]);
 
@@ -705,6 +706,45 @@ describe("createSidebarDragController state machine", () => {
     const pendingBefore = frames.length;
     expect(pendingBefore).toBe(0);
     dispatchPointer(win, "pointerup", 100, 200);
+    h.controller.dispose();
+  });
+
+  it("reads layout before writing scrollTop during auto-scroll without same-frame thrashing", () => {
+    const h = setupHarness();
+    const order: string[] = [];
+    let scrollTop = 0;
+    Object.defineProperty(h.scrollEl, "scrollTop", {
+      get: () => scrollTop,
+      set: (value: number) => {
+        order.push("write:scrollTop");
+        scrollTop = value;
+      },
+      configurable: true,
+    });
+    const origFolderRect = h.folderGroup.getBoundingClientRect.bind(h.folderGroup);
+    h.folderGroup.getBoundingClientRect = () => {
+      order.push("read:rect");
+      return origFolderRect();
+    };
+
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 390);
+    order.length = 0;
+    flushFrames();
+    const writeIdx = order.indexOf("write:scrollTop");
+    expect(writeIdx).toBeGreaterThan(-1);
+    expect(order.slice(writeIdx + 1)).not.toContain("read:rect");
+
+    order.length = 0;
+    vi.advanceTimersByTime(16);
+    flushFrames();
+    const nextRead = order.indexOf("read:rect");
+    const nextWrite = order.indexOf("write:scrollTop");
+    expect(nextRead).toBeGreaterThan(-1);
+    expect(nextWrite).toBeGreaterThan(nextRead);
+    expect(order.slice(nextWrite + 1)).not.toContain("read:rect");
+
+    dispatchPointer(win, "pointerup", 100, 390);
     h.controller.dispose();
   });
 });

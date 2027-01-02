@@ -409,4 +409,47 @@ describe("NewThreadCanvas", () => {
     removeBtn.click();
     expect(onRemoveFork).toHaveBeenCalledTimes(1);
   });
+
+  it("coalesces burst canvas scroll events into one animation frame lift measurement", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      if (id > 0 && id <= frames.length) frames[id - 1] = () => {};
+    });
+
+    const lifts: number[] = [];
+    const root = mount(false, false, { centered: true, onLift: (lift) => lifts.push(lift) });
+    flush();
+
+    const canvas = root.firstElementChild;
+    const slot = root.querySelector<HTMLElement>("[data-composer-slot]");
+    expect(canvas).not.toBeNull();
+    expect(slot).not.toBeNull();
+
+    let slotBottom = 528;
+    const canvasReads = vi.fn(() => new DOMRect(0, 0, 800, 900));
+    const slotReads = vi.fn(() => new DOMRect(0, slotBottom - 108, 600, 108));
+    canvas!.getBoundingClientRect = canvasReads;
+    slot!.getBoundingClientRect = slotReads;
+    const dummyRect = new DOMRect(0, 0, 1, 1);
+    slot!.getClientRects = () => Object.assign([dummyRect], { item: () => dummyRect });
+    lifts.length = 0;
+    frames.length = 0;
+
+    slotBottom = 500;
+    canvas!.dispatchEvent(new Event("scroll"));
+    slotBottom = 480;
+    canvas!.dispatchEvent(new Event("scroll"));
+    slotBottom = 460;
+    canvas!.dispatchEvent(new Event("scroll"));
+
+    expect(canvasReads).not.toHaveBeenCalled();
+    expect(slotReads).not.toHaveBeenCalled();
+    expect(frames.length).toBeGreaterThan(0);
+
+    for (const run of frames.splice(0)) run(16);
+    expect(canvasReads).toHaveBeenCalledTimes(1);
+    expect(slotReads).toHaveBeenCalledTimes(1);
+    expect(lifts).toEqual([440]);
+  });
 });

@@ -161,12 +161,29 @@ export function createComposerCanvas(props: ComposerCanvasOptions, ghostClass: s
   const bottomInset = createMemo(() => props.bottomInset);
   const centered = createMemo(() => Boolean(props.centered) && !props.noHarnesses);
   const canvasToken = ++activeCanvasToken;
-  const syncLift = () => {
+  let liftFrame = 0;
+
+  const cancelLiftFrame = () => {
+    if (!liftFrame) return;
+    cancelAnimationFrame(liftFrame);
+    liftFrame = 0;
+  };
+
+  const syncLiftNow = () => {
+    cancelLiftFrame();
     const anchor = untrack(centered)
       ? measureComposerAnchor(canvasEl, slotEl, untrack(bottomInset))
       : null;
     props.onAnchor?.(anchor);
     props.onLift?.(anchor?.lift ?? 0);
+  };
+
+  const syncLift = () => {
+    if (!untrack(centered) || liftFrame) return;
+    liftFrame = requestAnimationFrame(() => {
+      liftFrame = 0;
+      syncLiftNow();
+    });
   };
 
   const measure = () => {
@@ -177,7 +194,7 @@ export function createComposerCanvas(props: ComposerCanvasOptions, ghostClass: s
         slotEl.getBoundingClientRect().bottom - canvasEl.getBoundingClientRect().bottom,
       );
     }
-    syncLift();
+    syncLiftNow();
   };
 
   onCleanup(
@@ -205,6 +222,7 @@ export function createComposerCanvas(props: ComposerCanvasOptions, ghostClass: s
 
   createEffect(centered, (isCentered) => {
     if (!isCentered) {
+      cancelLiftFrame();
       props.onAnchor?.(null);
       props.onLift?.(0);
       return undefined;
@@ -229,6 +247,7 @@ export function createComposerCanvas(props: ComposerCanvasOptions, ghostClass: s
   untrack(() => props.exitRef?.(exit));
 
   onCleanup(() => {
+    cancelLiftFrame();
     props.exitRef?.(null);
     const clearAnchor = props.onAnchor;
     const clearLift = props.onLift;

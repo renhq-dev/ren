@@ -13,9 +13,10 @@ import {
   createTooltipMorph,
   findFocusTooltipTarget,
   findTooltipTarget,
+  isDynamicTooltipTarget,
   isModifierKey,
   placeTooltip,
-  resolveTooltipContent,
+  resolveTooltipTarget,
   shouldGlideTooltip,
   TOOLTIP_EXIT_MS,
   TOOLTIP_INSET,
@@ -179,7 +180,9 @@ export function createTooltipController() {
     ignorePointer: (e) => e.pointerType === "touch",
     findTarget: (node) => findTooltipTarget(node),
     findOutTarget: (node) =>
-      node instanceof Element ? node.closest<HTMLElement>("[data-tooltip]") : null,
+      node instanceof Element
+        ? node.closest<HTMLElement>("[data-tooltip], [data-tooltip-dynamic]")
+        : null,
     findFocusTarget: (node) => focusedTooltipTarget(node),
     onPointerOverPrecheck: (e, point, shown, isPointInActiveSurface) => {
       if (!isLinkPreviewTrigger(e.target)) return false;
@@ -204,19 +207,21 @@ export function createTooltipController() {
     },
   });
 
-  const refreshTarget = (target: HTMLElement) => {
-    if (!target.isConnected) {
+  const refreshTarget = (intentTarget: HTMLElement, anchorTarget: HTMLElement) => {
+    if (!intentTarget.isConnected || !anchorTarget.isConnected) {
       intent.dismiss();
       return;
     }
-    const next = resolveTooltipContent(target);
-    if (!next) {
+    const resolved = resolveTooltipTarget(intentTarget);
+    if (!resolved) {
       intent.dismiss();
       return;
     }
+    const { target, content: next } = resolved;
     const current = untrack(active);
-    if (!current || current.target !== target) return;
+    if (!current || current.target !== anchorTarget) return;
     if (
+      target !== anchorTarget ||
       current.content.text !== next.text ||
       current.content.detail !== next.detail ||
       current.content.tone !== next.tone ||
@@ -224,6 +229,7 @@ export function createTooltipController() {
     ) {
       setCached(next);
       setActive({ target, content: next, glide: null });
+      if (target !== anchorTarget) startTracking(intentTarget, target);
       return;
     }
     const rect = target.getBoundingClientRect();
@@ -245,21 +251,25 @@ export function createTooltipController() {
     }
   };
 
-  const startTracking = (target: HTMLElement) => {
+  const startTracking = (intentTarget: HTMLElement, anchorTarget: HTMLElement) => {
     stopTracking();
     const schedule = () => {
       if (!trackRaf) {
         trackRaf = requestAnimationFrame(() => {
           trackRaf = 0;
-          refreshTarget(target);
+          refreshTarget(intentTarget, anchorTarget);
         });
       }
     };
-    const attrObserver = new MutationObserver(() => refreshTarget(target));
-    attrObserver.observe(target, { attributes: true, attributeFilter: OBSERVED_ATTRS });
+    const attrObserver = new MutationObserver(() => refreshTarget(intentTarget, anchorTarget));
+    attrObserver.observe(anchorTarget, { attributes: true, attributeFilter: OBSERVED_ATTRS });
+    if (intentTarget !== anchorTarget) {
+      attrObserver.observe(intentTarget, { attributes: true, attributeFilter: OBSERVED_ATTRS });
+    }
 
     const scope =
-      target.closest<HTMLElement>("[role='dialog'], main, aside, header, footer") ?? document.body;
+      anchorTarget.closest<HTMLElement>("[role='dialog'], main, aside, header, footer") ??
+      document.body;
     const isOwnNode = (node: Node) =>
       positionerEl !== undefined && (node === positionerEl || positionerEl.contains(node));
     const isOwnTooltipMutation = (record: MutationRecord): boolean => {
@@ -274,7 +284,7 @@ export function createTooltipController() {
       );
     };
     const domObserver = new MutationObserver((records) => {
-      if (!target.isConnected) {
+      if (!intentTarget.isConnected || !anchorTarget.isConnected) {
         intent.dismiss();
         return;
       }
@@ -283,7 +293,11 @@ export function createTooltipController() {
     });
     domObserver.observe(scope, { childList: true, subtree: true });
 
-    const stopResize = observeSize([target], schedule, { immediate: false });
+    const stopResize = observeSize(
+      intentTarget === anchorTarget ? [anchorTarget] : [anchorTarget, intentTarget],
+      schedule,
+      { immediate: false },
+    );
     surface.startPointerTracking();
 
     stopTracking = () => {
@@ -331,15 +345,16 @@ export function createTooltipController() {
       if (surface.isScrolling()) return false;
       if (!navigating && !hasAnyHover()) return false;
       if (!target.isConnected) return false;
-      const content = resolveTooltipContent(target);
-      if (!content) return false;
+      const resolved = resolveTooltipTarget(target);
+      if (!resolved) return false;
+      const { target: anchorTarget, content } = resolved;
 
       const savedState = handoffState;
       clearHandoff();
       clearDescribedBy();
-      restoreDescribedBy = addDescribedBy(target, tooltipId);
+      restoreDescribedBy = addDescribedBy(anchorTarget, tooltipId);
       const el = untrack(panel);
-      const glides = shouldGlideTooltip(anchorPos, target.getBoundingClientRect(), {
+      const glides = shouldGlideTooltip(anchorPos, anchorTarget.getBoundingClientRect(), {
         warm: immediate,
         finePointer: hasFinePointer(),
         reducedMotion: prefersReducedMotion(),
@@ -348,8 +363,8 @@ export function createTooltipController() {
       setInstant(immediate && !glide);
       setInstantExit(false);
       setCached(content);
-      setActive({ target, content, glide });
-      startTracking(target);
+      setActive({ target: anchorTarget, content, glide });
+      startTracking(target, anchorTarget);
       return true;
     },
     close,
@@ -363,7 +378,9 @@ export function createTooltipController() {
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
     allowWarm: (target) =>
-      target.dataset.tooltipOverflow !== "true" && target.dataset.tooltipNoWarm !== "true",
+      target.dataset.tooltipOverflow !== "true" &&
+      target.dataset.tooltipNoWarm !== "true" &&
+      !isDynamicTooltipTarget(target),
   });
 
   createEffect(

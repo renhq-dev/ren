@@ -23,6 +23,69 @@ export const NOTICE_OVERSHOOT_LIMIT_PX = 48;
 
 const DRAWER_OPEN_RATIO = 0.3;
 
+interface ObservedExtentOptions {
+  el: HTMLElement;
+  axis: "inline" | "block";
+  readInset?: () => number;
+  compute: (size: number, inset: number) => number;
+  invalidateOnWindowResize?: boolean;
+}
+
+function createObservedExtent(options: ObservedExtentOptions) {
+  const { el, axis, readInset, compute, invalidateOnWindowResize = false } = options;
+  let extent = 0;
+  let valid = false;
+  let inset: number | null = null;
+
+  const currentInset = () => {
+    if (!readInset) return 0;
+    inset ??= readInset();
+    return inset;
+  };
+
+  const apply = (size: number) => {
+    extent = compute(size, currentInset());
+    valid = size > 0;
+    return extent;
+  };
+
+  const invalidate = () => {
+    valid = false;
+    inset = null;
+  };
+
+  const onResize = (entries?: readonly ResizeObserverEntry[]) => {
+    const entry = entries?.[0];
+    const box = entry?.borderBoxSize ? entry.borderBoxSize[0] : undefined;
+    const size = axis === "inline" ? box?.inlineSize : box?.blockSize;
+    if (typeof size === "number" && size > 0) {
+      apply(size);
+      return;
+    }
+    const contentSize = axis === "inline" ? entry?.contentRect.width : entry?.contentRect.height;
+    if (typeof contentSize === "number" && contentSize > 0) {
+      apply(axis === "inline" ? el.offsetWidth : el.offsetHeight);
+      return;
+    }
+    if (!entry) invalidate();
+  };
+
+  const stopResize = observeSize([el], onResize, { box: "border-box", immediate: false });
+  if (invalidateOnWindowResize) window.addEventListener("resize", invalidate);
+
+  return {
+    read: () => {
+      if (valid) return extent;
+      const raw = axis === "inline" ? el.offsetWidth : el.offsetHeight;
+      return apply(raw);
+    },
+    dispose: () => {
+      stopResize();
+      if (invalidateOnWindowResize) window.removeEventListener("resize", invalidate);
+    },
+  };
+}
+
 export interface BottomSheetDragOptions extends Pick<AxisDrag, "onCatch"> {
   sheetEl: HTMLElement;
   scrimEl?: HTMLElement | undefined;
@@ -62,21 +125,14 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions) {
   const resolveScrimEl = getScrimEl ?? (() => scrimEl);
   const isOpen = options.isOpen ?? (() => sheetEl.dataset.state === "open");
   let shownOpen = untrack(isOpen);
-  let measured = 0;
-  const measure = () =>
-    (measured = visibleExtent(
-      sheetEl.offsetHeight,
-      -readPx(window.getComputedStyle(sheetEl).marginBottom),
-      360,
-    ));
-  const height = () => measured || measure();
-  const stopResize = observeSize(
-    [sheetEl],
-    ([entry] = []) => {
-      if (entry?.contentRect.height) measure();
-    },
-    { box: "border-box", immediate: false },
-  );
+  const extent = createObservedExtent({
+    el: sheetEl,
+    axis: "block",
+    readInset: () => -readPx(window.getComputedStyle(sheetEl).marginBottom),
+    compute: (size, inset) => visibleExtent(size, inset, 360),
+    invalidateOnWindowResize: true,
+  });
+  const height = () => extent.read();
   const isCatching = () =>
     isDismissing?.() ||
     (control.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed"));
@@ -89,7 +145,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions) {
     lockRatio: 1.2,
     scrollBoundary: sheetEl,
     start: (flightPosition) => {
-      measure();
+      height();
       return flightPosition ?? Math.max(0, readLiveTranslate(sheetEl).y);
     },
     applied,
@@ -151,7 +207,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions) {
   };
 
   const dispose = () => {
-    stopResize();
+    extent.dispose();
     control.dispose();
   };
   return { syncOpen, dispose };
@@ -189,7 +245,6 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
     onSettle,
   } = options;
   let width = 300;
-  let widthValid = false;
   let shownOpen = untrack(isOpen);
 
   const applied = (x: number) =>
@@ -207,37 +262,16 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
     scrimEl.style.pointerEvents = held ? (progress > 0.01 ? "auto" : "none") : "";
   };
 
-  const invalidateWidth = () => {
-    widthValid = false;
-  };
-  const syncWidthFromEntries = (entries?: readonly ResizeObserverEntry[]) => {
-    const fullWidth = entries?.[0]?.borderBoxSize[0]?.inlineSize;
-    if (typeof fullWidth === "number" && fullWidth > 0) {
-      width = visibleExtent(
-        fullWidth,
-        readPx(window.getComputedStyle(asideEl).paddingLeft),
-        Math.min(window.innerWidth * 0.82, 320),
-      );
-      widthValid = true;
-      return;
-    }
-    widthValid = false;
-  };
-  const stopResize = observeSize([asideEl], syncWidthFromEntries, {
-    box: "border-box",
-    immediate: false,
+  const extent = createObservedExtent({
+    el: asideEl,
+    axis: "inline",
+    readInset: () => readPx(window.getComputedStyle(asideEl).paddingLeft),
+    compute: (size, inset) => visibleExtent(size, inset, Math.min(window.innerWidth * 0.82, 320)),
+    invalidateOnWindowResize: true,
   });
-  window.addEventListener("resize", invalidateWidth);
 
   const ensureWidth = () => {
-    if (widthValid) return;
-    const fullWidth = asideEl.offsetWidth;
-    width = visibleExtent(
-      fullWidth,
-      readPx(window.getComputedStyle(asideEl).paddingLeft),
-      Math.min(window.innerWidth * 0.82, 320),
-    );
-    widthValid = fullWidth > 0;
+    width = extent.read();
   };
 
   const start = (fromClosed: boolean) => {
@@ -342,8 +376,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
   };
 
   const dispose = () => {
-    stopResize();
-    window.removeEventListener("resize", invalidateWidth);
+    extent.dispose();
     if (!untrack(isDrawer)) control.stop();
     control.dispose();
   };
@@ -358,9 +391,12 @@ interface FloatingNoticeDragOptions {
 
 export function bindFloatingNoticeDrag(options: FloatingNoticeDragOptions): () => void {
   const { noticeEl, onDismiss, canDismiss } = options;
-  let measured = 0;
-  const measure = () => (measured = Math.max(48, noticeEl.offsetHeight + 16));
-  const distance = () => measured || measure();
+  const extent = createObservedExtent({
+    el: noticeEl,
+    axis: "block",
+    compute: (size) => Math.max(48, size + 16),
+  });
+  const distance = () => extent.read();
   const applied = (y: number) => (y > 0 ? rubberband(y, NOTICE_OVERSHOOT_LIMIT_PX) : y);
 
   const drag: AxisDrag = {
@@ -370,7 +406,7 @@ export function bindFloatingNoticeDrag(options: FloatingNoticeDragOptions): () =
     bidirectional: true,
     scrollBoundary: noticeEl,
     start: (flightPosition) => {
-      measure();
+      distance();
       return flightPosition ?? Math.min(0, readLiveTranslate(noticeEl).y);
     },
     applied,
@@ -385,10 +421,14 @@ export function bindFloatingNoticeDrag(options: FloatingNoticeDragOptions): () =
     onComplete: onDismiss,
   };
 
-  return bindAxisDrag({
+  const control = bindAxisDrag({
     hostEl: noticeEl,
     panelEl: noticeEl,
     getScrimEl: () => undefined,
     begin: () => ((canDismiss?.() ?? true) && !hasActiveSelection() ? drag : null),
-  }).dispose;
+  });
+  return () => {
+    extent.dispose();
+    control.dispose();
+  };
 }

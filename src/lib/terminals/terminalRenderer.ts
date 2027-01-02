@@ -440,10 +440,12 @@ function scrollLines(term: Terminal, lines: number, at: Touch): void {
 export function bindTouchScroll(term: Terminal, host: HTMLElement): () => void {
   let lastY: number | null = null;
   let scrolling = false;
+  let hostHeight = 0;
 
   const onStart = (e: TouchEvent) => {
     lastY = e.touches.length === 1 ? (e.touches[0]?.clientY ?? null) : null;
     scrolling = false;
+    hostHeight = lastY !== null ? host.clientHeight : 0;
   };
   const onMove = (e: TouchEvent) => {
     if (lastY === null) return;
@@ -451,7 +453,7 @@ export function bindTouchScroll(term: Terminal, host: HTMLElement): () => void {
     if (!touch) return;
     const distance = lastY - touch.clientY;
     if (!scrolling && Math.abs(distance) < TOUCH_SCROLL_SLOP_PX) return;
-    const height = host.clientHeight;
+    const height = hostHeight;
     const rows = term.rows;
     if (height <= 0 || rows <= 0 || !Number.isFinite(height) || !Number.isFinite(rows)) return;
     scrolling = true;
