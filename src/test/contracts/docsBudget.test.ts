@@ -1,6 +1,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { BUNDLED_THIRD_PARTY, ESBUILT_THIRD_PARTY } from "../../../scripts/pack.mjs";
 import { nextHeadingSlug } from "../../lib/media/headingSlug";
 
 function withoutFences(text: string) {
@@ -50,6 +51,19 @@ const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
   .map((file) => file.replace(/\\/g, "/"))
   .sort((a, b) => a.localeCompare(b));
 
+const TOP_LEVEL_DOCS = globSync("docs/*.md", { cwd: ROOT })
+  .map((file) => file.replace(/\\/g, "/"))
+  .sort((a, b) => a.localeCompare(b));
+
+const AGENT_GUIDES = globSync("**/AGENTS.md", {
+  cwd: ROOT,
+  exclude: (entry) => ["node_modules", "dist", ".git", "target"].includes(path.basename(entry)),
+})
+  .map((file) => file.replace(/\\/g, "/"))
+  .sort((a, b) => a.localeCompare(b));
+
+const UNBUDGETED_TOP_LEVEL_DOCS = new Set(["docs/UPSTREAM_WORKAROUNDS.md"]);
+
 const REQUIRED_DOC_PATHS = [
   "docs/DESIGN_SYSTEM.md",
   "docs/TERMINOLOGY.md",
@@ -72,10 +86,23 @@ const LINKED_DOCS = [
   "CONTRIBUTING.md",
   "scripts/sim/README.md",
 ];
-const REPO_PATH = /^(?:src|src-tauri|server|scripts|docs|public|packages\/daemon)\/[\w./@+-]+$/;
+const EVERGREEN_DOCS = LINKED_DOCS.filter((relPath) => relPath !== "packages/daemon/UPSTREAM.md");
+const REPO_PATH =
+  /^(?:src|src-tauri|server|scripts|docs|public|packages\/daemon|\.github|\.githooks|packaging)\/[\w./@+-]+$/;
 const DAEMON_RELATIVE_PATH = /^(?:src|server|scripts|docs)\//;
 const WORKAROUNDS = "docs/UPSTREAM_WORKAROUNDS.md";
 const WORKAROUND_FIELDS = ["Symptom", "Upstream", "Workaround", "Files", "Guard", "Removable when"];
+const EVERGREEN_PATTERNS: readonly [label: string, pattern: RegExp][] = [
+  ["date", /\b20\d{2}-\d{2}-\d{2}\b/g],
+  [
+    "date",
+    /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}\b/g,
+  ],
+  ["PR link", /github\.com\/[^)\s]+\/pull\/\d+/gi],
+  ["PR reference", /\bPR\s+#\d+\b/g],
+  ["commit link", /github\.com\/[^)\s]+\/commit\/[0-9a-f]{7,40}\b/gi],
+  ["wave history", /\bwave\s+\d+\b/gi],
+];
 
 const readDoc = (relPath: string) => {
   const full = path.join(ROOT, relPath);
@@ -201,6 +228,27 @@ function findMissingPackageScripts(
   return missing;
 }
 
+function findMissingDependencyWorkarounds(markdown: string, names: readonly string[]): string[] {
+  const entries = withoutFences(markdown)
+    .split(/^(?=#{1,3} )/m)
+    .filter((section) => section.startsWith("### "))
+    .join("");
+  return names.filter((name) => !entries.includes(`\`${name}`));
+}
+
+function findEvergreenDocProblems(docs: ReadonlyMap<string, string>): string[] {
+  const problems: string[] = [];
+  for (const [relPath, markdown] of docs) {
+    const searchable = stripInlineCode(withoutFences(markdown));
+    for (const [label, pattern] of EVERGREEN_PATTERNS) {
+      for (const match of searchable.matchAll(pattern)) {
+        problems.push(`${relPath}: ${label} ${match[0]}`);
+      }
+    }
+  }
+  return problems;
+}
+
 const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
 
 describe("doc budget and anti-drift contracts", () => {
@@ -215,11 +263,24 @@ describe("doc budget and anti-drift contracts", () => {
     }
   });
 
-  it("budgets every design guide and limits their combined size", () => {
+  it("budgets every top-level doc, agent guide, and design guide and limits design total size", () => {
+    const required = new Set<string>(REQUIRED_DOC_PATHS);
+    expect(TOP_LEVEL_DOCS.length).toBeGreaterThan(0);
+    expect(TOP_LEVEL_DOCS.filter((doc) => !required.has(doc))).toEqual([]);
+    expect(
+      TOP_LEVEL_DOCS.filter(
+        (doc) => !UNBUDGETED_TOP_LEVEL_DOCS.has(doc) && !Object.hasOwn(DOC_BYTE_CEILINGS, doc),
+      ),
+    ).toEqual([]);
+    expect(AGENT_GUIDES.length).toBeGreaterThan(0);
+    expect(AGENT_GUIDES.filter((guide) => !Object.hasOwn(DOC_BYTE_CEILINGS, guide))).toEqual([]);
+    expect(AGENT_GUIDES.filter((guide) => guide !== "AGENTS.md" && !required.has(guide))).toEqual(
+      [],
+    );
     let total = 0;
     for (const guide of DESIGN_SYSTEM_GUIDES) {
       expect(Object.hasOwn(DOC_BYTE_CEILINGS, guide), guide).toBe(true);
-      total += byteLength(repoDocs.get(guide)!);
+      total += byteLength(repoDocs.get(guide) ?? "");
     }
     expect(total).toBeLessThanOrEqual(DESIGN_GUIDES_TOTAL_BYTES);
   });
@@ -249,17 +310,53 @@ describe("doc budget and anti-drift contracts", () => {
     ).toEqual(["Gap: missing Upstream", "Gap: missing Removable when", "Gap: no file src/gone.ts"]);
   });
 
-  it("has a workaround entry for every patched or extended dependency", () => {
+  it("has a workaround entry for every patched, extended, or repackaged dependency", () => {
     const patched = workspaceKeys("patchedDependencies");
     const extended = workspaceKeys("packageExtensions");
+    const repackaged = [...BUNDLED_THIRD_PARTY, ...Object.keys(ESBUILT_THIRD_PARTY)];
     expect(patched.length).toBeGreaterThan(0);
     expect(extended.length).toBeGreaterThan(0);
-    const names = [...patched, ...extended].map((key) => key.replace(/(?!^)@[^@]*$/, ""));
-    const entries = withoutFences(readDoc(WORKAROUNDS))
-      .split(/^(?=#{1,3} )/m)
-      .filter((section) => section.startsWith("### "))
-      .join("");
-    expect(names.filter((name) => !entries.includes(`\`${name}`))).toEqual([]);
+    expect(repackaged.length).toBeGreaterThan(0);
+    const names = [...patched, ...extended, ...repackaged].map((key) =>
+      key.replace(/(?!^)@[^@]*$/, ""),
+    );
+    const markdown = readDoc(WORKAROUNDS);
+    expect(findMissingDependencyWorkarounds(markdown, names)).toEqual([]);
+    expect(
+      findMissingDependencyWorkarounds("### Only one\n- **Symptom:** `pkg-a` breaks.\n", [
+        "pkg-a",
+        "pkg-b",
+      ]),
+    ).toEqual(["pkg-b"]);
+  });
+
+  it("keeps operational docs evergreen without dates, PR links, commit links, or wave history", () => {
+    const evergreen = new Map(
+      EVERGREEN_DOCS.map((relPath) => [relPath, repoDocs.get(relPath) ?? ""]),
+    );
+    expect(findEvergreenDocProblems(evergreen)).toEqual([]);
+
+    const synthetic = new Map<string, string>([
+      [
+        "docs/a.md",
+        [
+          "Updated 2026-03-14 and March 14, 2026 in Wave 4.",
+          "See https://github.com/renhq-dev/ren/pull/42, PR #99, and https://github.com/renhq-dev/ren/commit/abcdef1.",
+          "Allowed: `2026-03-14` inline, https://github.com/org/repo/issues/329 upstream issue.",
+          "```md",
+          "2026-03-14 PR #12 Wave 2",
+          "```",
+        ].join("\n"),
+      ],
+    ]);
+    expect(findEvergreenDocProblems(synthetic)).toEqual([
+      "docs/a.md: date 2026-03-14",
+      "docs/a.md: date March 14, 2026",
+      "docs/a.md: PR link github.com/renhq-dev/ren/pull/42",
+      "docs/a.md: PR reference PR #99",
+      "docs/a.md: commit link github.com/renhq-dev/ren/commit/abcdef1",
+      "docs/a.md: wave history Wave 4",
+    ]);
   });
 
   it("points only at source paths, test files, and relative links that exist", () => {
@@ -273,7 +370,7 @@ describe("doc budget and anti-drift contracts", () => {
       ).map((file) => path.basename(file)),
     );
     const dead = LINKED_DOCS.flatMap((relPath) => {
-      const text = withoutFences(repoDocs.get(relPath)!);
+      const text = withoutFences(repoDocs.get(relPath) ?? "");
       const missingTests = codeSpans(text)
         .filter((span) => /^[\w./-]+\.test\.tsx?$/.test(span))
         .filter((span) => !tests.has(path.basename(span)));
