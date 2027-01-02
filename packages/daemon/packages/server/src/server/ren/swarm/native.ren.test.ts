@@ -291,3 +291,75 @@ it("auto-archives background peer threads after all peers sign off", async () =>
     })
     .toBe(true);
 }, 30000);
+
+it("preserves coordinator error attention across restart with completed idle nudge receipt", async () => {
+  const { thread, run, tool } = await start();
+  const [first, second] = run.peers.map((peer) => peer.agentId);
+  if (!first || !second) throw new Error("Missing peers");
+
+  const visible = async () => (await client.fetchAgents()).entries.map(({ agent }) => agent);
+  await expect
+    .poll(visible, { timeout: 10000 })
+    .toMatchObject([{ id: thread.id, requiresAttention: true, attentionReason: "error" }]);
+  const beforeRestart = await tool(thread.id, "swarm_status", { runId: run.id });
+  expect(beforeRestart.structuredContent).toMatchObject({
+    peers: [
+      { agentId: first, activity: "idle", idleNudgedAt: expect.any(String) },
+      { agentId: second, activity: "idle", idleNudgedAt: expect.any(String) },
+    ],
+  });
+  const countUserMessages = async (agentId: string) =>
+    (await client.fetchAgentTimeline(agentId)).entries.filter(
+      (entry) => entry.item.type === "user_message",
+    ).length;
+  const firstMessagesBefore = await countUserMessages(first);
+  expect(firstMessagesBefore).toBe(1);
+
+  await close();
+  await open();
+  expect(await visible()).toMatchObject([
+    { id: thread.id, requiresAttention: true, attentionReason: "error" },
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  expect(await countUserMessages(first)).toBe(firstMessagesBefore);
+  expect(await visible()).toMatchObject([
+    { id: thread.id, requiresAttention: true, attentionReason: "error" },
+  ]);
+}, 30000);
+
+it("does not auto-nudge a peer cancelled via cancel_agent before its first nudge", async () => {
+  const { thread, run, tool } = await start();
+  await client.invokePluginRpc("ren-swarm", "stop", { runId: run.id });
+
+  const held = await tool(thread.id, "start_swarm", {
+    name: "cancel-test",
+    goal: "Wait until interrupted",
+    peers: [{ name: "alpha" }, { name: "beta" }],
+  });
+  expect(held.isError, JSON.stringify(held.content)).not.toBe(true);
+  const heldRun = SwarmRunSchema.parse(held.structuredContent);
+  const [alpha] = heldRun.peers.map((peer) => peer.agentId);
+  if (!alpha) throw new Error("Missing peer");
+
+  const visible = async () => (await client.fetchAgents()).entries.map(({ agent }) => agent);
+  const countUserMessages = async (agentId: string) =>
+    (await client.fetchAgentTimeline(agentId)).entries.filter(
+      (entry) => entry.item.type === "user_message",
+    ).length;
+
+  await waitForAgentState(client, alpha, (agent) => agent.status === "running", 5000);
+  const alphaMessagesBefore = await countUserMessages(alpha);
+  await tool(thread.id, "cancel_agent", { agentId: alpha });
+  await waitForAgentState(client, alpha, (agent) => agent.status === "idle", 5000);
+
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  expect(await countUserMessages(alpha)).toBe(alphaMessagesBefore);
+  expect(
+    (await tool(thread.id, "swarm_status", { runId: heldRun.id })).structuredContent,
+  ).toMatchObject({
+    peers: [{ agentId: alpha, activity: "idle", cancelledAt: expect.any(String) }, {}],
+  });
+  expect(await visible()).toMatchObject([
+    { id: thread.id, requiresAttention: true, attentionReason: "error" },
+  ]);
+}, 30000);

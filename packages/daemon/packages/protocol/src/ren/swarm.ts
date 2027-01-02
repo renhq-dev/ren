@@ -92,6 +92,8 @@ export const SwarmPeerSchema = z.object({
   activity: z.enum(["needs_input", "failed", "working", "waiting", "idle"]).optional(),
   lastActivityAt: z.string().optional(),
   stalledSince: z.string().optional(),
+  idleNudgedAt: z.string().optional(),
+  cancelledAt: z.string().optional(),
   summary: z.string().optional(),
   lastReadId: Count,
   lastReadAt: z.string(),

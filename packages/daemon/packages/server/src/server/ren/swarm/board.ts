@@ -114,6 +114,25 @@ export function createBoard(
     return { messages, unread: peer.unreadCount };
   }
 
+  function readAll(run: SwarmRun, peer: SwarmPeer) {
+    const messages: SwarmMessage[] = [];
+    let cursor: number | null = peer.lastReadId;
+    while (cursor !== null) {
+      const page = store.messages(run.id, cursor, 50, peer.name);
+      messages.push(...page.messages);
+      cursor = page.nextCursor;
+    }
+    const timestamp = now();
+    peer.lastReadId = run.messageCount;
+    peer.lastReadAt = timestamp;
+    peer.lastActivityAt = timestamp;
+    delete peer.stalledSince;
+    peer.unreadCount = 0;
+    store.save(run);
+    changed(run);
+    return { messages, unread: peer.unreadCount };
+  }
+
   function wait(
     run: SwarmRun,
     peer: SwarmPeer,
@@ -145,7 +164,7 @@ export function createBoard(
           cleanup();
           try {
             const result =
-              closed || timedOut ? { messages: [], unread: peer.unreadCount } : read(run, peer);
+              closed || timedOut ? { messages: [], unread: peer.unreadCount } : readAll(run, peer);
             resolve({ ...result, closed, timedOut });
           } catch (error) {
             reject(error instanceof Error ? error : new Error(String(error)));
@@ -331,6 +350,7 @@ export function createBoard(
     peer.status = "signed_off";
     delete peer.activity;
     delete peer.stalledSince;
+    delete peer.cancelledAt;
     peer.summary = summary;
     release(run, peer);
     if (++run.signedOffCount === run.peers.length) {

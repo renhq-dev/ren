@@ -64,8 +64,8 @@ export function createSwarmService(
   const queues = new Map<string, SerialQueue>();
   const listeners = new Set<() => void>();
   const launching = new Set<string>();
-  const idleNudged = new Set<string>();
   const escalatedIdle = new Set<string>();
+  const pendingStop = new Set<string>();
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const archiveTimers = new Set<ReturnType<typeof setTimeout>>();
   let staleTimer: ReturnType<typeof setInterval> | undefined;
@@ -177,14 +177,15 @@ export function createSwarmService(
     if (!match || disposed || launching.has(id)) return;
     if (activity(id) !== "idle") return;
     const { run, peer } = match;
-    if (idleNudged.has(id)) {
+    if (peer.cancelledAt || peer.idleNudgedAt) {
       if (!escalatedIdle.has(id)) {
         escalatedIdle.add(id);
         changed(run);
       }
       return;
     }
-    idleNudged.add(id);
+    peer.idleNudgedAt = now();
+    store.save(run);
     const unreadNote = peer.unreadCount
       ? `You have ${peer.unreadCount} unread board message${peer.unreadCount === 1 ? "" : "s"}. `
       : "";
@@ -194,12 +195,30 @@ export function createSwarmService(
         messageId: `swarm:${run.id}:idle-nudge:${id}`,
         activeTurnBehavior: "steer",
       });
+      if (!isDisposed() && binding(id) && activity(id) === "idle") {
+        scheduleIdleCheck(id);
+      }
     } catch {
       if (!isDisposed() && binding(id)?.peer.activity === "idle") {
         escalatedIdle.add(id);
         changed(run);
       }
     }
+  }
+
+  function handleStoppedPeer(id: string) {
+    const match = binding(id);
+    if (!match || disposed) return;
+    const { run, peer } = match;
+    clearIdleTimer(id);
+    const currentActivity = activity(id);
+    if (currentActivity !== "idle") pendingStop.add(id);
+    else pendingStop.delete(id);
+    peer.cancelledAt = now();
+    delete peer.stalledSince;
+    escalatedIdle.add(id);
+    store.save(run);
+    changed(run);
   }
 
   function scheduleIdleCheck(id: string) {
@@ -218,8 +237,8 @@ export function createSwarmService(
     } else if (active.delete(run.id)) {
       for (const p of run.peers) {
         clearIdleTimer(p.agentId);
-        idleNudged.delete(p.agentId);
         escalatedIdle.delete(p.agentId);
+        pendingStop.delete(p.agentId);
         launching.delete(p.agentId);
       }
       syncStaleTimer();
@@ -266,10 +285,27 @@ export function createSwarmService(
       dirty = true;
     }
     if (value === "idle") {
-      if (!launching.has(id)) scheduleIdleCheck(id);
+      pendingStop.delete(id);
+      if (peer.cancelledAt) {
+        clearIdleTimer(id);
+        if (!escalatedIdle.has(id)) {
+          escalatedIdle.add(id);
+          dirty = true;
+        }
+      } else if (!launching.has(id) && !escalatedIdle.has(id)) {
+        scheduleIdleCheck(id);
+      }
     } else {
       clearIdleTimer(id);
-      if (escalatedIdle.delete(id)) dirty = true;
+      const settlingStop = pendingStop.has(id) && (value === "working" || value === "waiting");
+      if (!settlingStop) {
+        pendingStop.delete(id);
+        if (peer.cancelledAt) {
+          delete peer.cancelledAt;
+          dirty = true;
+        }
+        if (escalatedIdle.delete(id)) dirty = true;
+      }
     }
     if (peer.activity !== value) {
       peer.activity = value;
@@ -281,14 +317,22 @@ export function createSwarmService(
   }
 
   const unsubscribe = host.onThreadStateChanged(refreshActivity);
+  const unsubscribeStop = host.onThreadStopped?.(handleStoppedPeer) ?? (() => undefined);
 
   function track(run: SwarmRun) {
     active.set(run.id, run);
     if (!queues.has(run.worktree)) queues.set(run.worktree, createSerialQueue());
     board.prune(run);
     for (const p of run.peers) {
-      if (p.status === "active" && p.activity === "idle" && !launching.has(p.agentId))
+      if (
+        p.status === "active" &&
+        p.activity === "idle" &&
+        !launching.has(p.agentId) &&
+        !p.cancelledAt &&
+        !escalatedIdle.has(p.agentId)
+      ) {
         scheduleIdleCheck(p.agentId);
+      }
     }
     changed(run);
   }
@@ -352,6 +396,7 @@ export function createSwarmService(
         p.status = "stopped";
         delete p.activity;
         delete p.stalledSince;
+        delete p.cancelledAt;
       }
       store.save(run);
       changed(run);
@@ -488,6 +533,19 @@ export function createSwarmService(
     }
   }
 
+  function projectRun(saved: SwarmRun): SwarmRun {
+    const live = active.get(saved.id);
+    if (!live) return saved;
+    return {
+      ...live,
+      peers: live.peers.map((p) => {
+        if (p.status !== "active") return p;
+        const latest = newerTimestamp(p.lastActivityAt, host.peerLastActivityAt?.(p.agentId));
+        return latest && latest !== p.lastActivityAt ? { ...p, lastActivityAt: latest } : p;
+      }),
+    };
+  }
+
   for (const run of store.list(undefined, "active")) {
     for (const peer of run.peers) {
       if (peer.status === "active") {
@@ -496,6 +554,9 @@ export function createSwarmService(
           newerTimestamp(peer.lastActivityAt, peer.lastReadAt),
           host.peerLastActivityAt?.(peer.agentId) ?? run.startedAt,
         );
+        if (peer.activity === "idle" && (peer.idleNudgedAt || peer.cancelledAt)) {
+          escalatedIdle.add(peer.agentId);
+        }
       }
     }
     store.save(run);
@@ -511,9 +572,9 @@ export function createSwarmService(
     board,
     peer,
     isPeer: (id: string) => !!binding(id),
-    status: (id: string, origin: string) => store.get(id, origin),
+    status: (id: string, origin: string) => projectRun(store.get(id, origin)),
     summary(id: string, origin: string) {
-      const run = store.get(id, origin);
+      const run = projectRun(store.get(id, origin));
       return {
         ...run,
         elapsedSec: Math.floor(
@@ -542,7 +603,7 @@ export function createSwarmService(
       store.get(runId);
       return store.messages(runId, cursor, limit);
     },
-    list: (agentId?: string) => store.list(agentId),
+    list: (agentId?: string) => store.list(agentId).map(projectRun),
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -566,6 +627,7 @@ export function createSwarmService(
       for (const timer of archiveTimers) clearTimeout(timer);
       archiveTimers.clear();
       unsubscribe();
+      unsubscribeStop();
       listeners.clear();
       retries.dispose();
       await Promise.all(Array.from(queues.values(), (queue) => queue(async () => {})));

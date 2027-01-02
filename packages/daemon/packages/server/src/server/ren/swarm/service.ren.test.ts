@@ -30,6 +30,7 @@ const ren = {
   agents: { ref: () => ({ send, cancel, archive }) },
 } as unknown as RenApi;
 const stateListeners = new Set<(id: string) => void>();
+const stopListeners = new Set<(id: string) => void>();
 const host: SwarmHost = {
   profiles: () => [],
   canUseTools: () => true,
@@ -53,6 +54,12 @@ const host: SwarmHost = {
     stateListeners.add(listener);
     return () => {
       stateListeners.delete(listener);
+    };
+  },
+  onThreadStopped: (listener) => {
+    stopListeners.add(listener);
+    return () => {
+      stopListeners.delete(listener);
     };
   },
   onThreadDeleted: () => () => undefined,
@@ -540,6 +547,145 @@ it("gates swarm_done on unread user notes while allowing unread peer chat", asyn
     signedOffCount: 1,
   });
   expect(service.isPeer(one)).toBe(false);
+});
+
+it("persists idle nudge across restart and escalates even if a nudge does not wake the peer", async () => {
+  vi.useFakeTimers();
+  await service.dispose();
+  const activities = new Map<string, "working" | "idle">();
+  const peerActivitySpy = vi
+    .spyOn(host, "peerActivity")
+    .mockImplementation((id) => activities.get(id) ?? "working");
+  try {
+    service = open({ idleGraceMs: 500 });
+    const run = await service.start("origin", goal);
+    const p1 = run.peers.at(0)!.agentId;
+    send.mockClear();
+    vi.mocked(host.setBackgroundWork).mockClear();
+
+    activities.set(p1, "idle");
+    for (const listener of stateListeners) listener(p1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(service.status(run.id, "origin").peers[0]?.idleNudgedAt).toBeTruthy();
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(host.setBackgroundWork).mock.calls.at(-1)?.[0]).toMatchObject({
+      id: run.id,
+      attentionReason: "error",
+    });
+
+    await service.dispose();
+    send.mockClear();
+    vi.mocked(host.setBackgroundWork).mockClear();
+    service = open({ idleGraceMs: 500 });
+    expect(host.setBackgroundWork).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: run.id,
+        attentionReason: "error",
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    peerActivitySpy.mockRestore();
+  }
+});
+
+it("does not auto-nudge an explicitly cancelled peer and keeps coordinator attention until resumed", async () => {
+  vi.useFakeTimers();
+  await service.dispose();
+  const activities = new Map<string, "working" | "idle">();
+  const peerActivitySpy = vi
+    .spyOn(host, "peerActivity")
+    .mockImplementation((id) => activities.get(id) ?? "working");
+  try {
+    service = open({ idleGraceMs: 500 });
+    const run = await service.start("origin", goal);
+    const p1 = run.peers.at(0)!.agentId;
+    send.mockClear();
+    vi.mocked(host.setBackgroundWork).mockClear();
+
+    for (const listener of stopListeners) listener(p1);
+    for (const listener of stateListeners) listener(p1);
+    activities.set(p1, "idle");
+    for (const listener of stateListeners) listener(p1);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(send).not.toHaveBeenCalled();
+    expect(service.status(run.id, "origin").peers[0]).toMatchObject({
+      activity: "idle",
+      cancelledAt: expect.any(String),
+    });
+    expect(vi.mocked(host.setBackgroundWork).mock.calls.at(-1)?.[0]).toMatchObject({
+      id: run.id,
+      attentionReason: "error",
+    });
+
+    await service.dispose();
+    send.mockClear();
+    vi.mocked(host.setBackgroundWork).mockClear();
+    service = open({ idleGraceMs: 500 });
+    expect(host.setBackgroundWork).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: run.id,
+        attentionReason: "error",
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(send).not.toHaveBeenCalled();
+
+    activities.set(p1, "working");
+    for (const listener of stateListeners) listener(p1);
+    expect(service.status(run.id, "origin").peers[0]?.cancelledAt).toBeUndefined();
+    expect(vi.mocked(host.setBackgroundWork).mock.calls.at(-1)?.[0]).toMatchObject({
+      id: run.id,
+      attentionReason: undefined,
+    });
+  } finally {
+    peerActivitySpy.mockRestore();
+  }
+});
+
+it("returns all unread messages beyond 50 on substantive swarm_wait wake while keeping swarm_read paged", async () => {
+  for (let index = 0; index < 55; index += 1) {
+    service.board.claim(...service.peer(two), { paths: [`src/f-${index}.ts`] });
+  }
+  const pending = wait(one);
+  service.note(runId, "final user note");
+  const result = await pending;
+  expect(result).toMatchObject({
+    closed: false,
+    timedOut: false,
+    unread: 0,
+  });
+  expect(result.messages).toHaveLength(56);
+  expect(result.messages.at(-1)).toMatchObject({ kind: "user", body: "final user note" });
+
+  read(two);
+  for (let index = 0; index < 55; index += 1) {
+    service.board.claim(...service.peer(one), { paths: [`src/g-${index}.ts`] });
+  }
+  const page = read(two);
+  expect(page.messages).toHaveLength(50);
+  expect(page.unread).toBe(5);
+});
+
+it("projects live host lastActivityAt into status, summary and list without board writes", async () => {
+  const advanced = new Date(Date.now() + 120_000).toISOString();
+  const lastActivitySpy = vi
+    .spyOn(host, "peerLastActivityAt")
+    .mockImplementation((id) => (id === one ? advanced : undefined));
+  try {
+    expect(service.status(runId, "origin").peers[0]?.lastActivityAt).toBe(advanced);
+    expect(service.summary(runId, "origin").peers[0]?.lastActivityAt).toBe(advanced);
+    expect(service.list("origin")[0]?.peers[0]?.lastActivityAt).toBe(advanced);
+    expect(() => service.status(runId, "wrong-origin")).toThrow("Unknown swarm");
+    expect(() => service.summary(runId, "wrong-origin")).toThrow("Unknown swarm");
+  } finally {
+    lastActivitySpy.mockRestore();
+  }
 });
 
 it("resolves a peer profile against the workspace provider and inherits the other peer's model", async () => {

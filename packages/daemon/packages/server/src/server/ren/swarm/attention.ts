@@ -7,6 +7,7 @@ export interface SwarmActivityHost {
   peerActivity(id: string): NonNullable<SwarmPeer["activity"]>;
   peerLastActivityAt?(id: string): string | undefined;
   onThreadStateChanged(listener: (id: string) => void): () => void;
+  onThreadStopped?(listener: (id: string) => void): () => void;
 }
 
 export function swarmActivityHost(input: {
@@ -38,6 +39,7 @@ export function swarmActivityHost(input: {
         },
         { replayState: false },
       ),
+    onThreadStopped: (listener) => input.agentManager().onStop(listener),
   };
 }
 
