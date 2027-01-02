@@ -1628,3 +1628,91 @@ it("saves the original script result in workflow_history so compacted display it
     },
   });
 });
+
+it("does not archive a shared builder when stopping a duplicate overlapping resume", async () => {
+  const { service, client, start, finish } = fixture();
+  let releaseFix!: () => void;
+  let fixStarted!: () => void;
+  const fixRunning = new Promise<void>((resolve) => {
+    fixStarted = resolve;
+  });
+  const fixGate = new Promise<{ status: string; lastMessage: string }>((resolve) => {
+    releaseFix = () => resolve({ status: "idle", lastMessage: "fixed" });
+  });
+  client.waitForFinish
+    .mockResolvedValueOnce({ status: "idle", lastMessage: "built" })
+    .mockRejectedValueOnce(new Error("fix failed"))
+    .mockImplementationOnce(() => {
+      fixStarted();
+      return fixGate;
+    });
+  const script =
+    header +
+    `
+    await agent("build", { session: "builder" });
+    return await agent("fix", { session: "builder" });
+  `;
+  const first = await finish(await start({ script }));
+  expect(first.status).toBe("failed");
+  const builderId = first.calls[0]?.childThreadId;
+  expect(builderId).toBeTruthy();
+
+  client.archiveAgent.mockClear();
+  const retry1 = await service.resume(first.id);
+  await fixRunning;
+
+  const duplicate = await service.resume(first.id);
+  const stoppedDup = service.stop(duplicate.runId, "caller");
+  expect(stoppedDup.status).toBe("stopped");
+  expect(client.archiveAgent).not.toHaveBeenCalledWith(builderId);
+  expect(service.status(retry1.runId, "caller").status).toBe("running");
+
+  releaseFix();
+  const completed = await finish(retry1.runId);
+  expect(completed.status).toBe("succeeded");
+  expect(completed.result).toBe("fixed");
+  expect(client.archiveAgent).toHaveBeenCalledWith(builderId);
+});
+
+it("preserves field path and cause for invalid dynamic worker options in parallel", async () => {
+  const { start, finish } = fixture();
+  const badSchema = await finish(
+    await start({
+      script:
+        header +
+        `
+      const replies = await parallel([() => agent("x", args)]);
+      if (replies.includes(null)) throw new Error("Mandatory review failed");
+      return replies;
+    `,
+      args: { schema: [] },
+    }),
+  );
+  expect(badSchema.status).toBe("failed");
+  expect(badSchema.calls).toEqual([]);
+  expect(badSchema.error).toContain("INVALID_WORKER_OPTIONS");
+  expect(badSchema.error).toContain("schema:");
+  expect(badSchema.errorSummary).toContain("Mandatory review failed");
+  expect(badSchema.errorSummary).toContain("schema:");
+  expect(badSchema.errorSummary).not.toContain("([)");
+
+  const longLabel = await finish(
+    await start({
+      script:
+        header +
+        `
+      const replies = await parallel([() => agent("x", args)]);
+      if (replies.includes(null)) throw new Error("Mandatory review failed");
+      return replies;
+    `,
+      args: { label: "a".repeat(121) },
+    }),
+  );
+  expect(longLabel.status).toBe("failed");
+  expect(longLabel.calls).toEqual([]);
+  expect(longLabel.error).toContain("INVALID_WORKER_OPTIONS");
+  expect(longLabel.error).toContain("label:");
+  expect(longLabel.error).toContain("120");
+  expect(longLabel.errorSummary).toContain("label:");
+  expect(longLabel.errorSummary).toContain("120");
+});

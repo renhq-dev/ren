@@ -148,9 +148,14 @@ export function createService(
     host.removeBackgroundWork(key(run));
     notify();
     if (!disposed) {
+      const protectedWorkers = new Set<string>();
+      for (const other of active.values()) {
+        for (const id of collectWorkerIds(other.run)) protectedWorkers.add(id);
+      }
       const toArchive = collectWorkerIds(run).filter(
         (id) =>
           !current.archivedWorkers.has(id) &&
+          !protectedWorkers.has(id) &&
           (status === "succeeded" || !current.resumableSessions.has(id)),
       );
       for (const id of toArchive) current.archivedWorkers.add(id);

@@ -70,7 +70,14 @@ export function validator(schema: Record<string, unknown>) {
 }
 
 export async function resolveWorker(host: AgentSelectionHost, origin: Origin, raw: unknown) {
-  const opts = WorkerOptions.parse(raw);
+  const parsed = WorkerOptions.safeParse(raw);
+  if (!parsed.success) {
+    const summary = parsed.error.issues
+      .map((issue) => `${issue.path.length ? `${issue.path.join(".")}: ` : ""}${issue.message}`)
+      .join("; ");
+    throw new RunError("INVALID_WORKER_OPTIONS", summary || "Invalid worker options");
+  }
+  const opts = parsed.data;
   const explicit =
     opts.provider || opts.model || opts.modeId || opts.thinkingOptionId || opts.options;
   if (explicit && (opts.profileId || !opts.provider || !opts.model))

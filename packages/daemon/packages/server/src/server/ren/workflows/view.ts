@@ -91,7 +91,9 @@ export function compact(run: WorkflowRun) {
 }
 
 function cleanFirstLine(value: string, max: number) {
-  return text(value.split("\n")[0]?.replace(/^Error:\s*/, ""), max);
+  const first = text(value.split("\n")[0]?.replace(/^Error:\s*/, ""), max);
+  if (first && !/^[[{]$/.test(first)) return first;
+  return text(value.replace(/\s+/g, " ").replace(/^Error:\s*/, ""), max);
 }
 
 function failedCallDetails(
