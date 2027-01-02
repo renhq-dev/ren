@@ -322,4 +322,35 @@ describe("visualDocs cache & multi-host loading", () => {
     expect(analyze).toHaveBeenCalledTimes(1);
     expect(analyze.mock.calls[0]?.[2]).toBe(raw);
   });
+
+  it("proves themeStyleEnd in one parse and rejects forged surface-probe and base breakouts", () => {
+    const parseSpy = vi.spyOn(DomParserCtor.prototype, "parseFromString");
+    try {
+      const themed = injectVisualBridge(
+        '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1a1f26}</style></head><body><p>ok</p></body></html>',
+        "tok-once",
+      );
+      const template = prepareVisualDoc(themed, CSP, "tok-once");
+      expect(template?.themeStyleEnd).toBeGreaterThan(0);
+      expect(parseSpy).toHaveBeenCalledTimes(1);
+
+      const breakout = injectVisualBridge(
+        '<!DOCTYPE html><html><head><style id="ren-visual-theme"></style><style id="ren-visual-surface"></style></head><body><div a="<style id=\'ren-visual-theme\'></style>"><base href="https://evil.test/"></div></body></html>',
+        "tok-breakout",
+      );
+      expect(prepareVisualDoc(breakout, CSP, "tok-breakout")).toBeNull();
+
+      const colliding = injectVisualBridge(
+        '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1a1f26}</style></head><body><p>ren-visual-surface-probe</p></body></html>',
+        "tok-collide",
+      );
+      const collidedTemplate = prepareVisualDoc(colliding, CSP, "tok-collide");
+      expect(collidedTemplate?.themeStyleEnd).toBeGreaterThan(0);
+      expect(
+        instantiateVisualDoc(collidedTemplate!, "tok-collide-2", { "--bg": "#0f1217" }),
+      ).toContain('<style id="ren-visual-surface">:root{--bg:#0f1217;}</style>');
+    } finally {
+      parseSpy.mockRestore();
+    }
+  });
 });

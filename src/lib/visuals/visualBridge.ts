@@ -19,7 +19,14 @@ export function injectVisualBridge(rawHtml: string, token: string): string {
     : `${rawHtml}${bridge}`;
 }
 
-export function stripVisualBridge(html: string, token: string): string | null {
+interface StrippedVisualBridge {
+  stripped: string;
+  scriptBody: string;
+  fitBody: string | null;
+  needle: string;
+}
+
+export function splitVisualBridge(html: string, token: string): StrippedVisualBridge | null {
   if (!token) return null;
   const needle = `var T="${token}"`;
   const at = html.indexOf(needle);
@@ -27,11 +34,24 @@ export function stripVisualBridge(html: string, token: string): string | null {
   const open = html.lastIndexOf(BRIDGE_OPEN, at);
   const close = html.indexOf("</script>", at);
   if (open < 0 || close < 0 || html.slice(open + BRIDGE_OPEN.length, at).includes("<")) return null;
+  const scriptBody = html.slice(open + BRIDGE_OPEN.length, close);
   let start = open;
+  let fitBody: string | null = null;
   if (html.slice(0, open).endsWith("</style>")) {
     const fit = html.lastIndexOf(FIT_OPEN, open);
-    if (fit >= 0 && !html.slice(fit + FIT_OPEN.length, open - "</style>".length).includes("<"))
+    if (fit >= 0 && !html.slice(fit + FIT_OPEN.length, open - "</style>".length).includes("<")) {
       start = fit;
+      fitBody = html.slice(fit + FIT_OPEN.length, open - "</style>".length);
+    }
   }
-  return `${html.slice(0, start)}${html.slice(close + "</script>".length)}`;
+  return {
+    stripped: `${html.slice(0, start)}${html.slice(close + "</script>".length)}`,
+    scriptBody,
+    fitBody,
+    needle,
+  };
+}
+
+export function stripVisualBridge(html: string, token: string): string | null {
+  return splitVisualBridge(html, token)?.stripped ?? null;
 }

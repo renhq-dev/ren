@@ -44,25 +44,31 @@ const HTML_SPACE = " \t\n\f\r";
 const SANDBOX_DIRECTIVE = /^sandbox(?:\s|$)/i;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const NOSCRIPT = /<noscript/i;
+const THEME_STYLE_HINT = /ren-visual-theme/i;
+const SURFACE_PROBE_PREFIX = "ren-visual-surface-probe";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 interface ParsedElement {
   localName: string;
+  namespaceURI?: string | null;
+  textContent?: string | null;
   previousElementSibling?: ParsedElement | null;
   getAttribute(name: string): string | null;
   getAttributeNS?(namespace: string | null, localName: string): string | null;
   hasAttribute?(name: string): boolean;
   hasAttributeNS?(namespace: string | null, localName: string): boolean;
+  remove?(): void;
 }
 
-interface ParsedVisual {
+export interface ParsedVisual {
   compatMode: string;
   head: { firstElementChild: ParsedElement | null } | null;
   querySelector(selector: string): ParsedElement | null;
   querySelectorAll(selector: string): Iterable<ParsedElement>;
 }
 
-type HtmlParser = new () => { parseFromString(html: string, type: "text/html"): ParsedVisual };
+type HtmlParserInstance = { parseFromString(html: string, type: "text/html"): ParsedVisual };
+type HtmlParser = new () => HtmlParserInstance;
 
 interface VisualDocTemplate {
   html: string;
@@ -213,11 +219,58 @@ export function prepareVisualDoc(
   return prepareVisualSource(html, csp, fetchToken)?.template ?? null;
 }
 
+function chooseSurfaceProbeId(html: string): string | null {
+  if (!html.includes(SURFACE_PROBE_PREFIX)) return SURFACE_PROBE_PREFIX;
+  for (let i = 1; i <= 16; i++) {
+    const candidate = `${SURFACE_PROBE_PREFIX}-${i}`;
+    if (!html.includes(candidate)) return candidate;
+  }
+  return null;
+}
+
+function withSurfaceProbe(html: string, at: number, id: string): string {
+  const probed = `${html.slice(0, at)}<style id="${id}"></style>${html.slice(at)}`;
+  return probed;
+}
+
+function probeThemeStyleOnce(
+  parser: HtmlParserInstance,
+  prepared: string,
+  policy: string,
+  needle: string,
+  candidateEnds: readonly number[],
+  probeId: string,
+): { template: VisualDocTemplate | null; doc: ParsedVisual } | "miss" | "unsafe" {
+  const probeSelector = `style#${probeId}`;
+  for (const candidateEnd of candidateEnds) {
+    const probed = withSurfaceProbe(prepared, candidateEnd, probeId);
+    const probedDoc = parser.parseFromString(probed, "text/html");
+    const probeStyle = probedDoc.querySelector(probeSelector);
+    const prev = probeStyle?.previousElementSibling;
+    if (
+      probeStyle?.textContent !== "" ||
+      prev?.localName !== "style" ||
+      prev.namespaceURI !== probeStyle.namespaceURI ||
+      prev.getAttribute("id") !== "ren-visual-theme"
+    ) {
+      continue;
+    }
+    if (!parsedVisualIsSafe(probedDoc, policy)) return "unsafe";
+    const absoluteLinks = hasOnlyAbsoluteLinks(probedDoc);
+    probeStyle.remove?.();
+    return {
+      template: absoluteLinks ? { html: prepared, needle, themeStyleEnd: candidateEnd } : null,
+      doc: probedDoc,
+    };
+  }
+  return "miss";
+}
+
 function prepareVisualSource(
   html: string,
   csp: string | null,
   fetchToken: string,
-): { template: VisualDocTemplate | null } | null {
+): { template: VisualDocTemplate | null; doc: ParsedVisual } | null {
   const needle = bridgeNeedle(fetchToken);
   if (html.split(needle).length !== 2 || NOSCRIPT.test(html)) return null;
   const policy = metaPolicy(csp);
@@ -228,16 +281,30 @@ function prepareVisualSource(
   const Parser = (globalThis as { DOMParser?: HtmlParser }).DOMParser;
   if (typeof Parser !== "function") return null;
   const parser = new Parser();
+
+  const needleAt = prepared.indexOf(needle);
+  const candidateEnds = THEME_STYLE_HINT.test(prepared)
+    ? findThemeStyleEnds(prepared).filter((end) => end <= needleAt)
+    : [];
+  const probeId = candidateEnds.length > 0 ? chooseSurfaceProbeId(prepared) : null;
+  if (probeId) {
+    const probed = probeThemeStyleOnce(parser, prepared, policy, needle, candidateEnds, probeId);
+    if (probed === "unsafe") return null;
+    if (probed !== "miss") return probed;
+  }
+
   const parsedDoc = parser.parseFromString(prepared, "text/html");
   if (!parsedVisualIsSafe(parsedDoc, policy)) return null;
-  if (!hasOnlyAbsoluteLinks(parsedDoc)) return { template: null };
+  if (!hasOnlyAbsoluteLinks(parsedDoc)) return { template: null, doc: parsedDoc };
 
   let themeStyleEnd: number | null = null;
-  if (parsedDoc.querySelector("style#ren-visual-theme")) {
-    const needleAt = prepared.indexOf(needle);
-    for (const candidateEnd of findThemeStyleEnds(prepared)) {
-      if (candidateEnd > needleAt) break;
-      const probed = `${prepared.slice(0, candidateEnd)}<style id="ren-visual-surface"></style>${prepared.slice(candidateEnd)}`;
+  if (
+    probeId === null &&
+    candidateEnds.length > 0 &&
+    parsedDoc.querySelector("style#ren-visual-theme")
+  ) {
+    for (const candidateEnd of candidateEnds) {
+      const probed = withSurfaceProbe(prepared, candidateEnd, "ren-visual-surface");
       const probedDoc = parser.parseFromString(probed, "text/html");
       const probeStyle = probedDoc.querySelector("style#ren-visual-surface");
       const prev = probeStyle?.previousElementSibling;
@@ -252,7 +319,7 @@ function prepareVisualSource(
       }
     }
   }
-  return { template: { html: prepared, needle, themeStyleEnd } };
+  return { template: { html: prepared, needle, themeStyleEnd }, doc: parsedDoc };
 }
 
 export function instantiateVisualDoc(
@@ -275,7 +342,12 @@ type Request = (
   init: { signal: AbortSignal },
 ) => Promise<Pick<Response, "ok" | "headers" | "text">>;
 
-type Analyze<A> = (html: string, fetchToken: string, strippedHtml?: string | null) => A;
+type Analyze<A> = (
+  html: string,
+  fetchToken: string,
+  strippedHtml?: string | null,
+  parsedDoc?: ParsedVisual | null,
+) => A;
 
 export type VisualDocEntry<A> = A & { template: VisualDocTemplate | null };
 
@@ -345,8 +417,8 @@ export function createVisualDocs<A extends object>(
       }
       const source = prepareVisualSource(html, csp, fetchToken);
       if (!source) return null;
-      const { template } = source;
-      const doc = { ...analyze(html, fetchToken, stripped), template };
+      const { template, doc: parsedDoc } = source;
+      const doc = { ...analyze(html, fetchToken, stripped, parsedDoc), template };
       if (!template && remote && !("visual" in doc && doc.visual)) return null;
       const bytes = (template ? template.html.length + template.needle.length : html.length) * 2;
       return { doc, bytes };

@@ -707,4 +707,216 @@ describe("visual Shadow DOM mount", () => {
       addSpy.mockRestore();
     }
   });
+
+  it("skips non-HTML nodes on mount, avoids getComputedStyle during resize, and batches reads before writes", () => {
+    let roCb: (() => void) | null = null;
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          roCb = cb;
+        }
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+      },
+    );
+
+    const csEls: Element[] = [];
+    const origCs = dom.window.getComputedStyle.bind(dom.window);
+    const csSpy = vi.spyOn(dom.window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      csEls.push(el);
+      if (el.id === "a" || el.id === "b") {
+        return { overflowX: "auto" } as CSSStyleDeclaration;
+      }
+      return origCs(el, pseudo);
+    });
+
+    const rects = Array.from(
+      { length: 40 },
+      (_, i) => `<rect x="${i}" y="0" width="10" height="10"/>`,
+    ).join("");
+    const doc = dom.window.document;
+    const visual = sanitizeVisual(
+      page(
+        `<div id="a">Wide A</div><div id="b">Wide B</div><svg>${rects}</svg><math><mi>x</mi></math>`,
+        "<style>#a,#b{overflow-x:auto}</style>",
+      ),
+      doc,
+    );
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+    const unmount = mountVisualShadow(host, visual);
+    const root = host.shadowRoot!;
+    const visualRoot = root.querySelector<HTMLElement>(".ren-visual-root")!;
+    const a = root.getElementById("a")!;
+    const b = root.getElementById("b")!;
+
+    expect(csEls.every((el) => el.namespaceURI === "http://www.w3.org/1999/xhtml")).toBe(true);
+    expect(observed).toEqual([visualRoot, a, b]);
+
+    csSpy.mockClear();
+    const ops: string[] = [];
+    let aScroll = 800;
+    let bScroll = 900;
+    for (const [name, el, getScroll] of [
+      ["root", visualRoot, () => 400],
+      ["a", a, () => aScroll],
+      ["b", b, () => bScroll],
+    ] as const) {
+      Object.defineProperty(el, "clientWidth", {
+        configurable: true,
+        get: () => {
+          ops.push(`read:${name}`);
+          return 400;
+        },
+      });
+      Object.defineProperty(el, "scrollWidth", {
+        configurable: true,
+        get: () => {
+          ops.push(`read:${name}`);
+          return getScroll();
+        },
+      });
+      const origSetAttr = el.setAttribute.bind(el);
+      el.setAttribute = (attr: string, value: string) => {
+        ops.push(`write:${name}:${attr}`);
+        origSetAttr(attr, value);
+      };
+    }
+
+    roCb!();
+    expect(csSpy).toHaveBeenCalledTimes(0);
+    expect(a.getAttribute("data-ren-scroll-region")).toBe("true");
+    expect(b.getAttribute("data-ren-scroll-region")).toBe("true");
+    const firstWrite = ops.findIndex((op) => op.startsWith("write:"));
+    const lastRead = ops.findLastIndex((op) => op.startsWith("read:"));
+    expect(firstWrite).toBeGreaterThan(lastRead);
+
+    aScroll = 400;
+    bScroll = 400;
+    roCb!();
+    expect(csSpy).toHaveBeenCalledTimes(0);
+    expect(a.getAttribute("data-ren-scroll-region")).toBeNull();
+    expect(b.getAttribute("data-ren-scroll-region")).toBeNull();
+    unmount();
+  });
+
+  it("refreshes scrollable candidates when a details disclosure toggles", () => {
+    const observed: Element[] = [];
+    const unobserved: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(el: Element) {
+          observed.push(el);
+        }
+        unobserve(el: Element) {
+          unobserved.push(el);
+        }
+        disconnect() {}
+      },
+    );
+
+    const origCs = dom.window.getComputedStyle.bind(dom.window);
+    let detailsOpen = false;
+    vi.spyOn(dom.window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (el.id === "inner") {
+        return { overflowX: detailsOpen ? "auto" : "visible" } as CSSStyleDeclaration;
+      }
+      return origCs(el, pseudo);
+    });
+
+    const doc = dom.window.document;
+    const visual = sanitizeVisual(
+      page(
+        '<details id="d"><summary>Table</summary><div id="inner">Wide</div></details>',
+        "<style>details[open] #inner{overflow-x:auto}</style>",
+      ),
+      doc,
+    );
+    const host = doc.createElement("div");
+    doc.body.appendChild(host);
+    const unmount = mountVisualShadow(host, visual);
+    const root = host.shadowRoot!;
+    const details = root.getElementById("d")!;
+    const inner = root.getElementById("inner")!;
+    Object.defineProperty(inner, "clientWidth", { configurable: true, get: () => 300 });
+    Object.defineProperty(inner, "scrollWidth", { configurable: true, get: () => 700 });
+
+    expect(observed).not.toContain(inner);
+    expect(inner.getAttribute("data-ren-scroll-region")).toBeNull();
+
+    detailsOpen = true;
+    details.setAttribute("open", "");
+    details.dispatchEvent(new dom.window.Event("toggle"));
+    expect(observed).toContain(inner);
+    expect(inner.getAttribute("data-ren-scroll-region")).toBe("true");
+    expect(inner.getAttribute("tabindex")).toBe("0");
+
+    detailsOpen = false;
+    details.removeAttribute("open");
+    details.dispatchEvent(new dom.window.Event("toggle"));
+    expect(unobserved).toContain(inner);
+    expect(inner.getAttribute("data-ren-scroll-region")).toBeNull();
+    expect(inner.getAttribute("tabindex")).toBeNull();
+    unmount();
+  });
+
+  it("parses themed visuals once through visualDocs while preserving forged-bridge, head-handler, and rawtext defenses", async () => {
+    vi.stubGlobal("DOMParser", dom.window.DOMParser);
+    vi.stubGlobal("document", dom.window.document);
+    const parseSpy = vi.spyOn(dom.window.DOMParser.prototype, "parseFromString");
+    const csp =
+      "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'";
+
+    const loadDoc = async (raw: string) => {
+      parseSpy.mockClear();
+      const request = vi.fn(async (url: string) => {
+        const token = new URL(url, "http://ren.test").searchParams.get("token") ?? "";
+        const bridge = `<style id="ren-visual-fit">html,body{max-width:none!important}</style><script id="ren-visual-bridge">(function(){var T="${token}";})();</script>`;
+        return {
+          ok: true,
+          headers: new Headers({ "Content-Security-Policy": csp }),
+          text: async () =>
+            raw.includes("</body>")
+              ? raw.replace("</body>", `${bridge}</body>`)
+              : `${raw}${bridge}`,
+        };
+      });
+      const docs = createVisualDocs(4, request, analyzeVisual);
+      const entry = await docs.fetchDoc("/v/chart.html");
+      return { entry, parseCalls: parseSpy.mock.calls.length };
+    };
+
+    const themed = await loadDoc(
+      '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1b1f22}</style></head><body><p>Chart</p></body></html>',
+    );
+    expect(themed.parseCalls).toBe(1);
+    expect(themed.entry?.mode).toBe("static");
+    expect(themed.entry?.visual?.content.textContent).toBe("Chart");
+    expect(themed.entry?.template?.themeStyleEnd).toBeGreaterThan(0);
+
+    const forged = await loadDoc(
+      '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1b1f22}</style></head><body><script id="ren-visual-bridge">evil()</script><p>x</p></body></html>',
+    );
+    expect(forged.entry?.mode).toBe("interactive");
+    expect(forged.entry?.visual).toBeNull();
+
+    const headHandler = await loadDoc(
+      '<!DOCTYPE html><html><head onload="alert(1)"><style id="ren-visual-theme">:root{--bg:#1b1f22}</style></head><body><p>x</p></body></html>',
+    );
+    expect(headHandler.entry?.mode).toBe("interactive");
+    expect(headHandler.entry?.visual).toBeNull();
+
+    const unclosedTextarea = await loadDoc(
+      '<!DOCTYPE html><html><head><style id="ren-visual-theme">:root{--bg:#1b1f22}</style></head><body><textarea>hello',
+    );
+    expect(unclosedTextarea.entry?.mode).toBe("static");
+    expect(unclosedTextarea.entry?.visual?.content.querySelector("textarea")?.textContent).toBe(
+      "hello",
+    );
+  });
 });

@@ -14,9 +14,10 @@ import { t } from "../i18n/runtime";
 import { openExternalUrl } from "../links";
 import { MORE_CONTRAST_QUERY, prefersMoreContrast, subscribeMediaQuery } from "../platform/media";
 import { onSurfaceChange } from "../surface";
-import { stripVisualBridge } from "./visualBridge";
+import { splitVisualBridge, stripVisualBridge } from "./visualBridge";
 import { cssValueIsSafe, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
 import { isSafeCssUrl, VISUAL_ROOT_CLASS } from "./visualCssPolicy";
+import type { ParsedVisual } from "./visualDocs";
 import { sanitizeVisualDraftText } from "./visualInteract";
 import {
   ARIA_OR_DATA_ATTR,
@@ -49,31 +50,37 @@ const CSS_SCAN =
   /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:-webkit-)?(?:image-set|cross-fade)\(|(?:-moz-)?element\(|(?:src|image|expression)\(|url\(\s*(?:"((?:[^"\\]|\\.)*)"\s*|'((?:[^'\\]|\\.)*)'\s*|([^)\s]+)\s*)?\)|url\(/gi;
 
 export function detectVisualMode(doc: Document): VisualMode {
-  for (const meta of Array.from(doc.querySelectorAll("meta[name]"))) {
-    const name = meta.getAttribute("name")?.trim().toLowerCase();
-    const content = meta.getAttribute("content")?.trim().toLowerCase();
-    if (name === "ren-visual-mode" && content === "interactive") return "interactive";
-  }
-  for (const script of Array.from(doc.querySelectorAll("script"))) {
-    if (script.namespaceURI === HTML_NS && BOOTSTRAP_SCRIPTS.has(script.getAttribute("id") ?? "")) {
-      continue;
+  const nodes = doc.getElementsByTagName("*");
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes[i];
+    if (!el) continue;
+    const tag = el.localName;
+    if (tag === "meta") {
+      const name = el.getAttribute("name")?.trim().toLowerCase();
+      const content = el.getAttribute("content")?.trim().toLowerCase();
+      if (name === "ren-visual-mode" && content === "interactive") return "interactive";
+    } else if (tag === "script") {
+      if (!(el.namespaceURI === HTML_NS && BOOTSTRAP_SCRIPTS.has(el.getAttribute("id") ?? ""))) {
+        const type = (el.getAttribute("type") ?? "").trim().toLowerCase();
+        if (!DATA_SCRIPT_TYPES.has(type)) return "interactive";
+      }
+    } else if (tag === "canvas") {
+      return "interactive";
     }
-    const type = (script.getAttribute("type") ?? "").trim().toLowerCase();
-    if (!DATA_SCRIPT_TYPES.has(type)) return "interactive";
-  }
-  if (doc.querySelector("canvas")) return "interactive";
-  for (const el of Array.from(doc.querySelectorAll("*"))) {
     let attrName: string | null = null;
     let begin: string | null = null;
     let end: string | null = null;
-    for (const attr of Array.from(el.attributes)) {
+    const attrs = el.attributes;
+    for (let j = 0; j < attrs.length; j++) {
+      const attr = attrs[j];
+      if (!attr) continue;
       const lower = attr.name.toLowerCase();
       if (lower.startsWith("on")) return "interactive";
       if (lower === "attributename") attrName = attr.value;
       else if (lower === "begin") begin = attr.value;
       else if (lower === "end") end = attr.value;
     }
-    if (isInteractiveSvgAnimation(el.localName, attrName, begin, end)) {
+    if (isInteractiveSvgAnimation(tag, attrName, begin, end)) {
       return "interactive";
     }
   }
@@ -265,10 +272,79 @@ export function sanitizeVisual(source: Document, target: Document): SanitizedVis
   return { css, ...(themeEnd !== undefined ? { themeEnd } : {}), content };
 }
 
+const REPARSE_TRIGGERS = /<head[\s/]|<frameset\b/i;
+
+function isDomDocument(doc: ParsedVisual): doc is Document {
+  return "getElementsByTagName" in doc && typeof doc.getElementsByTagName === "function";
+}
+
+function readInlineOverflow(el: Element): string {
+  if (!("style" in el)) return "";
+  const { style } = el;
+  if (!style || typeof style !== "object") return "";
+  const overflowX =
+    "overflowX" in style && typeof style.overflowX === "string" ? style.overflowX : "";
+  if (overflowX) return overflowX;
+  return "overflow" in style && typeof style.overflow === "string" ? style.overflow : "";
+}
+
+function extractStrippedDocument(
+  parsedDoc: ParsedVisual,
+  html: string,
+  fetchToken: string,
+  stripped: string,
+): Document | null {
+  if (!isDomDocument(parsedDoc) || REPARSE_TRIGGERS.test(stripped)) return null;
+  const parts = splitVisualBridge(html, fetchToken);
+  if (!parts || parts.stripped !== stripped) return null;
+  let bridgeScript: Element | null = null;
+  for (const script of Array.from(parsedDoc.querySelectorAll("script#ren-visual-bridge"))) {
+    if (
+      script.namespaceURI === HTML_NS &&
+      script.attributes.length === 1 &&
+      script.getAttribute("id") === "ren-visual-bridge" &&
+      script.textContent === parts.scriptBody &&
+      script.textContent.includes(parts.needle)
+    ) {
+      if (bridgeScript) return null;
+      bridgeScript = script;
+    }
+  }
+  if (!bridgeScript) return null;
+  let fitStyle: Element | null = null;
+  if (parts.fitBody !== null) {
+    const prev = bridgeScript.previousElementSibling;
+    if (
+      prev?.localName !== "style" ||
+      prev.namespaceURI !== HTML_NS ||
+      prev.attributes.length !== 1 ||
+      prev.getAttribute("id") !== "ren-visual-fit" ||
+      prev.textContent !== parts.fitBody ||
+      prev.nextSibling !== bridgeScript
+    ) {
+      return null;
+    }
+    fitStyle = prev;
+  }
+  const cspMeta = parsedDoc.head.firstElementChild;
+  if (
+    cspMeta?.localName !== "meta" ||
+    cspMeta.namespaceURI !== HTML_NS ||
+    cspMeta.getAttribute("http-equiv")?.toLowerCase() !== "content-security-policy"
+  ) {
+    return null;
+  }
+  cspMeta.remove();
+  fitStyle?.remove();
+  bridgeScript.remove();
+  return parsedDoc;
+}
+
 export function analyzeVisual(
   html: string,
   fetchToken: string,
   preStripped?: string | null,
+  parsedDoc?: ParsedVisual | null,
 ): VisualAnalysis {
   const stripped = preStripped !== undefined ? preStripped : stripVisualBridge(html, fetchToken);
   const Parser = (globalThis as { DOMParser?: typeof DOMParser }).DOMParser;
@@ -276,7 +352,9 @@ export function analyzeVisual(
     return { mode: "interactive", visual: null };
   }
   try {
-    const doc = new Parser().parseFromString(stripped, "text/html");
+    const doc =
+      (parsedDoc ? extractStrippedDocument(parsedDoc, html, fetchToken, stripped) : null) ??
+      new Parser().parseFromString(stripped, "text/html");
     const mode = detectVisualMode(doc);
     return { mode, visual: mode === "static" ? sanitizeVisual(doc, document) : null };
   } catch {
@@ -386,14 +464,19 @@ export function mountVisualShadow(
       : typeof getComputedStyle === "function"
         ? (el: Element) => getComputedStyle(el)
         : null;
-  const isHorizontallyScrollable = (el: HTMLElement): boolean => {
-    if (el === visualRoot) return true;
-    const style = (el as { style?: CSSStyleDeclaration }).style;
-    const inlineX = style?.overflowX || style?.overflow;
-    if (inlineX === "auto" || inlineX === "scroll" || inlineX === "overlay") return true;
+  const isOverflowScrollable = (value: string | undefined): boolean =>
+    value === "auto" || value === "scroll" || value === "overlay";
+  const cssHasOverflow = /overflow/i.test(visual.css);
+  const isHorizontallyScrollable = (el: Element): boolean => {
+    if (el === visualRoot || el.classList.contains(VISUAL_ROOT_CLASS)) return true;
+    const rawInline = readInlineOverflow(el);
+    if (rawInline) {
+      const inlineX = rawInline.trim().split(/\s+/)[0]?.toLowerCase();
+      if (isOverflowScrollable(inlineX)) return true;
+    }
     if (!readComputed) return false;
-    const ox = readComputed(el).overflowX;
-    return ox === "auto" || ox === "scroll" || ox === "overlay";
+    if (!cssHasOverflow && el.localName !== "textarea" && el.localName !== "select") return false;
+    return isOverflowScrollable(readComputed(el).overflowX);
   };
 
   interface ManagedScrollRegion {
@@ -401,54 +484,89 @@ export function mountVisualShadow(
     addedRole: boolean;
     addedLabel: boolean;
   }
-  const managed = new Map<HTMLElement, ManagedScrollRegion>();
-  const observed = new Set<HTMLElement>();
-  const restoreManaged = (el: HTMLElement, state: ManagedScrollRegion) => {
+  const managed = new Map<Element, ManagedScrollRegion>();
+  const observed = new Set<Element>();
+  let candidates: Element[] = [];
+  const restoreManaged = (el: Element, state: ManagedScrollRegion) => {
     if (state.addedTabIndex) el.removeAttribute("tabindex");
     if (state.addedRole) el.removeAttribute("role");
     if (state.addedLabel) el.removeAttribute("aria-label");
     el.removeAttribute("data-ren-scroll-region");
     managed.delete(el);
   };
-  const syncElementOverflow = (el: HTMLElement) => {
-    const overflows =
-      el.clientWidth > 0 && el.scrollWidth - el.clientWidth > 1 && isHorizontallyScrollable(el);
-    const existing = managed.get(el);
-    if (overflows) {
-      if (existing) return;
-      const addedTabIndex = !el.hasAttribute("tabindex");
-      const addedRole = !el.hasAttribute("role");
-      const addedLabel = !el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby");
-      if (addedTabIndex) el.setAttribute("tabindex", "0");
-      if (addedRole) el.setAttribute("role", "region");
-      if (addedLabel) el.setAttribute("aria-label", t("timeline.visual.scrollableRegion"));
-      el.setAttribute("data-ren-scroll-region", "true");
-      managed.set(el, { addedTabIndex, addedRole, addedLabel });
-    } else if (existing) {
-      restoreManaged(el, existing);
-    }
-  };
-
   let ro: ResizeObserver | null = null;
-  const syncOverflow = () => {
+  const refreshCandidates = () => {
     if (!visualRoot) return;
-    const candidates: HTMLElement[] = [visualRoot];
-    for (const node of Array.from(visualRoot.querySelectorAll<HTMLElement>("*"))) {
-      if (isHorizontallyScrollable(node)) candidates.push(node);
+    const next: Element[] = [visualRoot];
+    const htmlNodes = visualRoot.getElementsByTagNameNS(HTML_NS, "*");
+    for (let i = 0; i < htmlNodes.length; i++) {
+      const node = htmlNodes[i];
+      if (node && isHorizontallyScrollable(node)) next.push(node);
     }
+    candidates = next;
     const candidateSet = new Set(candidates);
     for (const [el, state] of Array.from(managed.entries())) {
       if (!candidateSet.has(el) || !el.isConnected) restoreManaged(el, state);
     }
-    for (const el of candidates) {
-      if (ro && !observed.has(el)) {
-        ro.observe(el);
-        observed.add(el);
+    if (ro) {
+      for (const el of Array.from(observed)) {
+        if (!candidateSet.has(el)) {
+          if (typeof ro.unobserve === "function") ro.unobserve(el);
+          observed.delete(el);
+        }
       }
-      syncElementOverflow(el);
+      for (const el of candidates) {
+        if (!observed.has(el)) {
+          ro.observe(el);
+          observed.add(el);
+        }
+      }
     }
   };
+  const syncOverflow = () => {
+    if (!visualRoot) return;
+    const disconnected: Element[] = [];
+    const active: Element[] = [];
+    const overflowing: boolean[] = [];
+    for (const el of candidates) {
+      if (!el.isConnected) {
+        disconnected.push(el);
+        continue;
+      }
+      const clientWidth = el.clientWidth;
+      active.push(el);
+      overflowing.push(clientWidth > 0 && el.scrollWidth - clientWidth > 1);
+    }
+    for (const el of disconnected) {
+      const state = managed.get(el);
+      if (state) restoreManaged(el, state);
+    }
+    for (let i = 0; i < active.length; i++) {
+      const el = active[i];
+      if (!el) continue;
+      const overflows = overflowing[i] === true;
+      const existing = managed.get(el);
+      if (overflows) {
+        if (existing) continue;
+        const addedTabIndex = !el.hasAttribute("tabindex");
+        const addedRole = !el.hasAttribute("role");
+        const addedLabel = !el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby");
+        if (addedTabIndex) el.setAttribute("tabindex", "0");
+        if (addedRole) el.setAttribute("role", "region");
+        if (addedLabel) el.setAttribute("aria-label", t("timeline.visual.scrollableRegion"));
+        el.setAttribute("data-ren-scroll-region", "true");
+        managed.set(el, { addedTabIndex, addedRole, addedLabel });
+      } else if (existing) {
+        restoreManaged(el, existing);
+      }
+    }
+  };
+  const onToggle = () => {
+    refreshCandidates();
+    syncOverflow();
+  };
   ro = visualRoot && RO ? new RO(syncOverflow) : null;
+  refreshCandidates();
   syncOverflow();
 
   const onClick = (event: Event) => {
@@ -484,7 +602,7 @@ export function mountVisualShadow(
   const onSubmit = (event: Event) => event.preventDefault();
   root.addEventListener("click", onClick);
   root.addEventListener("submit", onSubmit);
-  root.addEventListener("toggle", syncOverflow, true);
+  root.addEventListener("toggle", onToggle, true);
   return () => {
     surfaceMo?.disconnect();
     offSurface?.();
@@ -492,9 +610,10 @@ export function mountVisualShadow(
     ro?.disconnect();
     managed.clear();
     observed.clear();
+    candidates = [];
     root.removeEventListener("click", onClick);
     root.removeEventListener("submit", onSubmit);
-    root.removeEventListener("toggle", syncOverflow, true);
+    root.removeEventListener("toggle", onToggle, true);
     root.replaceChildren();
   };
 }
