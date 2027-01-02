@@ -1260,4 +1260,108 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(footer().textContent).not.toContain("Ready");
     expect(retryBtn.disabled).toBe(true);
   });
+
+  it("exposes usage windows as accessible meters and offers a refresh recovery action when empty", () => {
+    const onRefreshAll = vi.fn();
+    const m = mount(null, undefined, REPORTS);
+    m.trigger.click();
+    flushSync();
+    const meters = document.querySelectorAll('[role="dialog"] [role="meter"]');
+    expect(meters.length).toBeGreaterThanOrEqual(2);
+    expect(meters[0]!.getAttribute("aria-valuemin")).toBe("0");
+    expect(meters[0]!.getAttribute("aria-valuemax")).toBe("100");
+    expect(meters[0]!.getAttribute("aria-valuenow")).toBe("0");
+
+    const singleWarn = report("grok", "Grok", 24, {
+      report: {
+        status: "available",
+        windows: [
+          {
+            id: "weekly",
+            label: "Weekly",
+            usedPct: 76,
+            remainingPct: 24,
+            resetsAt: null,
+            tone: "warning",
+          },
+        ],
+      },
+    });
+    const warnHost = document.createElement("div");
+    document.body.append(warnHost);
+    disposers.push(
+      render(
+        () => (
+          <UsageMenu
+            reports={[singleWarn]}
+            antigravityKeyView={null}
+            loaded
+            refreshingAll={false}
+            refreshingIds={new Set<string>()}
+            error={null}
+            nowMs={Date.parse("2026-12-18T12:00:00Z")}
+            isMobile={false}
+            leftSidebarVisible
+            onEnsureFresh={() => {}}
+            onRefreshAll={() => {}}
+            onRefreshReport={() => {}}
+            onOpenHarness={() => {}}
+            pins={undefined}
+            order={undefined}
+            hidden={[]}
+            onTogglePin={() => {}}
+            onMoveReport={() => {}}
+            onToggleHidden={() => {}}
+          />
+        ),
+        warnHost,
+      ),
+    );
+    warnHost.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!.click();
+    flushSync();
+    const warnHeaderPct = [...document.querySelectorAll('[role="dialog"] span')].find(
+      (el) => el.textContent === "24%",
+    );
+    expect(warnHeaderPct?.querySelector("svg")).not.toBeNull();
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(
+        () => (
+          <UsageMenu
+            reports={[]}
+            antigravityKeyView={null}
+            loaded
+            refreshingAll={false}
+            refreshingIds={new Set<string>()}
+            error={null}
+            nowMs={Date.parse("2026-12-18T12:00:00Z")}
+            isMobile={false}
+            leftSidebarVisible
+            onEnsureFresh={() => {}}
+            onRefreshAll={onRefreshAll}
+            onRefreshReport={() => {}}
+            onOpenHarness={() => {}}
+            pins={undefined}
+            order={undefined}
+            hidden={[]}
+            onTogglePin={() => {}}
+            onMoveReport={() => {}}
+            onToggleHidden={() => {}}
+          />
+        ),
+        host,
+      ),
+    );
+    const emptyTrigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
+    emptyTrigger.click();
+    flushSync();
+    const refreshBtn = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((el) => el.textContent === "Refresh");
+    expect(refreshBtn).toBeDefined();
+    refreshBtn!.click();
+    expect(onRefreshAll).toHaveBeenCalledTimes(1);
+  });
 });

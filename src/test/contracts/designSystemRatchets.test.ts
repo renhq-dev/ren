@@ -237,15 +237,25 @@ function findUnalignedFileListDiffCountsOffenders(sources: ReadonlyMap<string, s
 }
 
 const BIDI_TITLE_SLOTS: Readonly<Record<string, readonly string[]>> = {
-  "src/components/topBar/ThreadTitleMenu.tsx": ["title", "titleOut"],
+  "src/components/topBar/ThreadTitleMenu.tsx": ["title", "titleOut", "project"],
   "src/components/sidebar/ThreadListRow.tsx": ["name", "nameOut"],
   "src/components/sidebar/ThreadListFolder.tsx": ["folderName"],
   "src/components/sidebar/ThreadListDragOverlay.tsx": ["dragGhostName", "folderName"],
   "src/components/sidebar/SwitcherResults.tsx": ["title"],
   "src/components/sidebar/SwitcherHistory.tsx": ["historyTitle"],
   "src/components/rightSidebar/ActivityRows.tsx": ["navLabel"],
+  "src/components/rightSidebar/RightSidebarContent.tsx": ["metaVal"],
+  "src/components/rightSidebar/SwarmSection.tsx": ["summaryTitle", "name"],
   "src/components/settings/schedules/SchedulesSettings.tsx": ["rowTitle"],
   "src/components/settings/ProfileList.tsx": ["name"],
+  "src/components/ui/DialogHeader.tsx": ["crumbLabel"],
+  "src/components/ui/Select.tsx": ["value", "optionLabel"],
+  "src/components/shared/EntityTags.tsx": ["text", "label"],
+  "src/components/composer/MentionPopover.tsx": ["title"],
+  "src/components/composer/NewThreadCanvas.tsx": ["forkSource"],
+  "src/components/composer/LocationPickerViews.tsx": ["rowTitle"],
+  "src/components/composer/LocationHostMenu.tsx": ["selectorLabel", "rowLabel"],
+  "src/components/terminals/TerminalLocationMenu.tsx": ["rowLabel"],
 };
 
 function classRefsInAttr(attr: AstNode | undefined): Set<string> {
@@ -271,7 +281,7 @@ function elementIsIsolated(el: AstNode): boolean {
     isNode(open) &&
     isNode(open.name) &&
     open.name.type === "JSXIdentifier" &&
-    open.name.name === "bdi"
+    (open.name.name === "bdi" || open.name.name === "MiddleTruncate")
   ) {
     return true;
   }
@@ -296,9 +306,12 @@ function elementIsIsolated(el: AstNode): boolean {
   return hasBdiChild;
 }
 
-function findUnisolatedTitleOffenders(sources: ReadonlyMap<string, string>): string[] {
+function findUnisolatedTitleOffenders(
+  sources: ReadonlyMap<string, string>,
+  slotsByFile: Readonly<Record<string, readonly string[]>> = BIDI_TITLE_SLOTS,
+): string[] {
   const offenders: string[] = [];
-  for (const [file, slots] of Object.entries(BIDI_TITLE_SLOTS)) {
+  for (const [file, slots] of Object.entries(slotsByFile)) {
     const code = sources.get(file);
     if (!code) {
       offenders.push(`${file} missing`);
@@ -354,6 +367,43 @@ describe("design system ratchets", () => {
     expect(
       findUnisolatedTitleOffenders(tsxSources),
       "Wrap dynamic thread, folder, schedule, and profile titles in <bdi> so mixed RTL/CJK strings cannot reorder adjacent chrome",
+    ).toEqual([]);
+  });
+
+  it("uses semantic headings for SplitDialog rail titles, names focusable SwarmFeed scrollers, and routes offline Settings panes through OfflinePane", () => {
+    const divRailTitles: string[] = [];
+    for (const [file, code] of tsxSources) {
+      if (!file.startsWith("src/components/") || file.startsWith("src/components/design/"))
+        continue;
+      if (!code.includes("railTitle")) continue;
+      forEachOpening(parseTsModule(file, code).program, (node) => {
+        if (!isNode(node.name) || node.name.type !== "JSXIdentifier" || node.name.name !== "div")
+          return;
+        if (classRefsInAttr(jsxAttributes(node).get("class")).has("railTitle")) {
+          divRailTitles.push(file);
+        }
+      });
+    }
+    expect(divRailTitles, "Render SplitDialog .railTitle with <h2> instead of <div>").toEqual([]);
+
+    const swarmFeed = tsxSources.get("src/components/swarm/SwarmFeed.tsx") ?? "";
+    expect(swarmFeed).toContain('role="region"');
+    expect(swarmFeed).toContain("aria-label=");
+
+    const bareOfflinePanes: string[] = [];
+    for (const [file, code] of tsxSources) {
+      if (
+        !file.startsWith("src/components/settings/") ||
+        file === "src/components/settings/SettingsParts.tsx"
+      )
+        continue;
+      if (code.includes('<MessagePane title={t("errors.common.notConnected")}')) {
+        bareOfflinePanes.push(file);
+      }
+    }
+    expect(
+      bareOfflinePanes,
+      "Use <OfflinePane /> from SettingsParts.tsx instead of bare <MessagePane title={t('errors.common.notConnected')} />",
     ).toEqual([]);
   });
 
@@ -706,6 +756,17 @@ describe("design system ratchets", () => {
             "export const I = () => <><span class={styles.name}><bdi>{p().name}</bdi></span><span class={styles.name}>{ghost().name}</span></>;",
           ],
         ]),
+        {
+          "src/components/topBar/ThreadTitleMenu.tsx": ["title", "titleOut"],
+          "src/components/sidebar/ThreadListRow.tsx": ["name", "nameOut"],
+          "src/components/sidebar/ThreadListFolder.tsx": ["folderName"],
+          "src/components/sidebar/ThreadListDragOverlay.tsx": ["dragGhostName", "folderName"],
+          "src/components/sidebar/SwitcherResults.tsx": ["title"],
+          "src/components/sidebar/SwitcherHistory.tsx": ["historyTitle"],
+          "src/components/rightSidebar/ActivityRows.tsx": ["navLabel"],
+          "src/components/settings/schedules/SchedulesSettings.tsx": ["rowTitle"],
+          "src/components/settings/ProfileList.tsx": ["name"],
+        },
       ),
     ).toEqual([
       "src/components/topBar/ThreadTitleMenu.tsx unisolated .titleOut",

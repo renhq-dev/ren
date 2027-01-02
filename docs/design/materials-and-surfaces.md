@@ -6,7 +6,7 @@ Use [color roles](../DESIGN_SYSTEM.md#color-and-signals) and inspect `/?design&s
 
 Light comes from above. Reserve top glints for raised surfaces. Keep grouped cards lighter than split panes and opaque sheets. Recess code with a darker fill, inset shadow and quiet border. Keep earlier messages grounded so they don't compete with selection.
 
-On Black, shadows disappear and strong borders turn the layout into a wireframe. Leave shell, canvas and media black. Lift dialogs above the rail with fill alone. Apply `#ren-visual-theme` when presenting a visual so saved content follows the current surface.
+On Black, shadows disappear and strong borders turn the layout into a wireframe. Leave shell, canvas and media black. Lift dialogs above the rail with fill alone. Apply `#ren-visual-theme` on Black and high-contrast modes so visuals follow the active surface and `--hairline`.
 
 ## Glass and edges
 
@@ -14,8 +14,8 @@ Judge the composited result. Floating overlays should sit above the composer wit
 
 Use one glass layer per surface. Choose `glassMicro` for tips and previews, `glassPill` for compact floating controls, `glassBar` for the composer and `glassSmoked` for menus, notices, search, queue and split rails.
 
-- Give each seam one owner. Use neutral strokes on opaque surfaces and alpha rims over variable backgrounds. Separate nested cards with tone. Check rims at higher contrast with transparency on and off.
-- Keep structural hairlines quiet. Strengthen control edges on interaction. Keep essential unchecked strokes visible even on glass. Outline media because inset shadows disappear beneath images.
+- Give each seam one owner. Use neutral strokes on opaque surfaces and alpha rims over variable backgrounds. Separate nested cards with tone. Check rims at higher contrast with transparency on and off. Keep composited `--on-glass-*` inks and tinted-surface inks (`--*-tint-ink`, `--*-muted-ink`) at AA contrast.
+- Keep structural hairlines quiet. Strengthen control edges on interaction. Keep essential unchecked strokes and scrollbar thumbs at 3:1 non-text contrast, and keep context meter arcs clearly legible against both surface and track. Outline media with `--media-ring` because inset shadows disappear beneath images.
 - Fade scrolling content across the full width above the thread and below the composer. Keep the status bar and home indicator clear with an opaque safe-area fade. Phone header controls share the band. Drafts without a bar keep floating pills.
 
 ## macOS vibrancy
@@ -26,7 +26,7 @@ The shell paints a [native wash](../UPSTREAM_WORKAROUNDS.md#native-vibrancy-wash
 
 Use `--scrollbar-thumb` on both surfaces. Leave mirror layers transparent. Avoid transitioning scrollbar color in WebKit.
 
-In forced colors restore native choice controls and explicit edges where fills and shadows disappear. Pair Highlight with HighlightText even on inherited indicators. Use Mark and MarkText for search hits. Give the current hit a dashed underline as well as Highlight because system palettes can map both fills to one color.
+In forced colors restore native choice controls and explicit edges on every high-contrast surface and divider where fills and shadows disappear. Pair Highlight with HighlightText even on inherited indicators, and set `forced-color-adjust: none` with `Highlight` on meter fills. Use Mark and MarkText for search hits. Give the current hit a dashed underline as well as Highlight because system palettes can map both fills to one color.
 
 ## Media
 

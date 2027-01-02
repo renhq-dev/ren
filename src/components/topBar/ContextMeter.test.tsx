@@ -74,13 +74,18 @@ describe("ContextMeter", () => {
     expect(
       meter.dialog()!.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow"),
     ).toBe("78");
+    expect(meter.dialog()!.querySelector("svg")).not.toBeNull();
     expect(meter.dialog()!.textContent).not.toContain("Near limit");
     meter.setUsage(used(93));
     flush();
     expect(
       meter.dialog()!.querySelector('[role="progressbar"]')!.getAttribute("aria-valuenow"),
     ).toBe("93");
+    expect(meter.dialog()!.querySelector("svg")).not.toBeNull();
     expect(meter.dialog()!.textContent).toContain("Near limit");
+    meter.setUsage(used(42));
+    flush();
+    expect(meter.dialog()!.querySelector("svg")).toBeNull();
   });
 
   it.each([

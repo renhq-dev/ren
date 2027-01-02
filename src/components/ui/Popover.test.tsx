@@ -1209,4 +1209,60 @@ describe("Popover contract", () => {
     const defaultPanel = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(defaultPanel.getAttribute("data-pointer-open")).toBeNull();
   });
+
+  it("portals inside an enclosing dialog for portal='dialog' and into document.body for boolean portal", async () => {
+    const [openDialog, setOpenDialog] = createSignal(false);
+    const [openBody, setOpenBody] = createSignal(false);
+    let dialogEl!: HTMLDivElement;
+    let triggerDialog!: HTMLButtonElement;
+    let triggerBody!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <div ref={(el) => (dialogEl = el)} role="dialog" aria-modal="true">
+          <button
+            type="button"
+            ref={(el) => (triggerDialog = el)}
+            onClick={() => setOpenDialog(true)}
+          >
+            Modal menu
+          </button>
+          <Popover
+            when={openDialog()}
+            anchor={() => triggerDialog}
+            place={place}
+            portal="dialog"
+            onClose={() => setOpenDialog(false)}
+          >
+            {() => <div role="menu">Inside</div>}
+          </Popover>
+          <button type="button" ref={(el) => (triggerBody = el)} onClick={() => setOpenBody(true)}>
+            Drawer menu
+          </button>
+          <Popover
+            when={openBody()}
+            anchor={() => triggerBody}
+            place={place}
+            portal
+            onClose={() => setOpenBody(false)}
+          >
+            {() => <div role="menu">Body</div>}
+          </Popover>
+        </div>
+      ),
+      document.body,
+    );
+    triggerDialog.click();
+    flush();
+    const modalPanel = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(dialogEl.contains(modalPanel)).toBe(true);
+    setOpenDialog(false);
+    flush();
+    await exit();
+
+    triggerBody.click();
+    flush();
+    const bodyPanel = document.querySelector<HTMLElement>("[data-popover]")!;
+    expect(dialogEl.contains(bodyPanel)).toBe(false);
+    expect(document.body.contains(bodyPanel)).toBe(true);
+  });
 });

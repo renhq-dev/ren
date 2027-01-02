@@ -381,6 +381,9 @@ const REDUCED_TRANSPARENCY_GLASS_PAIRS: readonly (readonly [fg: string, bg: stri
   ["--on-glass-text-muted", "--glass-rail-bg"],
   ["--on-glass-text-muted", "--on-glass-active"],
   ["--on-glass-text-muted-raised", "--glass-smoked-bg"],
+  ["--on-glass-text-placeholder", "--glass-bar-bg"],
+  ["--on-glass-text-placeholder", "--glass-smoked-bg"],
+  ["--on-glass-text-placeholder", "--bg-control"],
 ];
 
 const CONTROL_STROKE_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
@@ -389,6 +392,7 @@ const CONTROL_STROKE_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
   ["--border-control", "--bg-raised"],
   ["--border-control", "--bg-dialog-canvas"],
   ["--border-control", "--bg-group-card"],
+  ["--border-control", "--bg-control"],
   ["--ring", "--bg-surface"],
   ["--ring", "--bg-canvas"],
   ["--ring", "--bg-raised"],
@@ -404,6 +408,7 @@ const SCROLLBAR_THUMB_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
   ["--scrollbar-thumb", "--bg-raised"],
   ["--scrollbar-thumb", "--bg-dialog-canvas"],
   ["--scrollbar-thumb", "--bg-group-card"],
+  ["--scrollbar-thumb", "--bg-control"],
 ];
 
 const REDUCED_TRANSPARENCY_SCROLLBAR_PAIRS: readonly (readonly [fg: string, bg: string])[] = [
@@ -614,6 +619,60 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     ).toHaveLength(1);
   });
 
+  it("clears WCAG AA (>= 4.5:1) for composited translucent on-glass text and tinted-surface ink pairs", () => {
+    const glassModes = ALL_MODES.filter((mode) => !mode.reducedTransparency);
+    for (const mode of glassModes) {
+      const tokens = resolveTokenMap(TOKEN_RULES, mode);
+      const canvas = resolveOpaqueHex("--bg-canvas", tokens);
+      const glassBgs = ["--glass-bar-bg", "--glass-smoked-bg", "--glass-pill-bg"].map(
+        (name) => [name, compositeOverHex(name, canvas, tokens)] as const,
+      );
+      for (const [glassName, glassHex] of glassBgs) {
+        for (const fg of [
+          "--on-glass-text-placeholder",
+          "--on-glass-text-muted",
+          "--on-glass-text-muted-raised",
+        ]) {
+          const fgHex = compositeOverHex(fg, glassHex, tokens);
+          expect(
+            contrastRatioHex(fgHex, glassHex),
+            `${mode.name} ${fg} (${fgHex}) on ${glassName} (${glassHex})`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      const smoked = compositeOverHex("--glass-smoked-bg", canvas, tokens);
+      for (const layer of ["--on-glass-surface", "--on-glass-control", "--on-glass-active"]) {
+        const layerHex = compositeOverHex(layer, smoked, tokens);
+        for (const fg of ["--on-glass-text-muted", "--on-glass-text-muted-raised"]) {
+          const fgHex = compositeOverHex(fg, layerHex, tokens);
+          expect(
+            contrastRatioHex(fgHex, layerHex),
+            `${mode.name} ${fg} (${fgHex}) on ${layer} (${layerHex})`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+
+    for (const mode of ALL_MODES) {
+      const tokens = resolveTokenMap(TOKEN_RULES, mode);
+      const checks: readonly (readonly [string, string, string])[] = [
+        ["--accent-tint-ink", "--accent-tint", "--bg-raised"],
+        ["--accent-muted-ink", "--accent-tint", "--bg-group-card"],
+        ["--success-muted-ink", "--success-tint", "--bg-group-card"],
+        ["--warn-muted-ink", "--warn-soft", "--bg-canvas"],
+        ["--warn-muted-ink", "--warn-tint", "--bg-group-card"],
+      ];
+      for (const [ink, wash, base] of checks) {
+        const bgHex = compositeOverHex(wash, resolveOpaqueHex(base, tokens), tokens);
+        const fgHex = resolveOpaqueHex(ink, tokens);
+        expect(
+          contrastRatioHex(fgHex, bgHex),
+          `${mode.name} ${ink} (${fgHex}) on ${wash}/${base} (${bgHex})`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it("keeps diff signs and text legible over stacked washes and marks", () => {
     for (const mode of ALL_MODES) {
       const tokens = resolveTokenMap(TOKEN_RULES, mode);
@@ -643,6 +702,57 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     expect(
       findContrastFailures(TOKEN_RULES, reducedModes, REDUCED_TRANSPARENCY_SCROLLBAR_PAIRS, 3),
     ).toEqual([]);
+
+    for (const mode of ALL_MODES) {
+      const tokens = resolveTokenMap(TOKEN_RULES, mode);
+      const normalArc = resolveOpaqueHex("--text-muted", tokens);
+      const warnArc = resolveOpaqueHex("--warn", tokens);
+      const dangerArc = resolveOpaqueHex("--danger", tokens);
+      for (const surface of ["--bg-surface", "--bg-canvas"]) {
+        const base = resolveOpaqueHex(surface, tokens);
+        const trackHex = compositeOverHex("--context-ring-track", base, tokens);
+        expect(
+          contrastRatioHex(normalArc, base),
+          `${mode.name} context arc (${normalArc}) on ${surface} (${base})`,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatioHex(normalArc, trackHex),
+          `${mode.name} context arc (${normalArc}) vs track (${trackHex})`,
+        ).toBeGreaterThanOrEqual(2.5);
+        expect(
+          contrastRatioHex(warnArc, trackHex),
+          `${mode.name} warn arc (${warnArc}) vs track (${trackHex})`,
+        ).toBeGreaterThanOrEqual(3);
+        const dangerBg = compositeOverHex("--danger-soft", base, tokens);
+        const dangerTrack = compositeOverHex("--context-ring-track-danger", dangerBg, tokens);
+        expect(
+          contrastRatioHex(dangerArc, dangerBg),
+          `${mode.name} danger arc (${dangerArc}) on danger-soft/${surface} (${dangerBg})`,
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatioHex(dangerArc, dangerTrack),
+          `${mode.name} danger arc (${dangerArc}) vs danger track (${dangerTrack})`,
+        ).toBeGreaterThanOrEqual(2.5);
+      }
+    }
+
+    const p3Decls = new Map(
+      TOKEN_RULES.filter(
+        (r) => r.selector === ":root" && r.context.includes("@media (color-gamut: p3)"),
+      ).flatMap((r) => r.entries),
+    );
+    for (const token of [
+      "--accent",
+      "--accent-text",
+      "--accent-sky",
+      "--ring",
+      "--success",
+      "--warn",
+      "--danger",
+      "--danger-text",
+    ]) {
+      expect(p3Decls.get(token), `Provide P3 OKLCH override for ${token}`).toMatch(/^oklch\(/);
+    }
 
     for (const surface of ["slate", "amoled"] as const) {
       const base = resolveTokenMap(TOKEN_RULES, {

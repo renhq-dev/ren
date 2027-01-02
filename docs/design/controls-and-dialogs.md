@@ -39,13 +39,14 @@ Promote creation on empty screens. Keep retry secondary. If setup is blocked, na
 - Keep introductions and cross-links outside cards (`EditorialSplitCard` `asideFooter` for split cards). Let the card own insets, separators and hover fill, and keep trailing `.state` values vertically centered beside chevrons as direct `.row` siblings. Give long paths a full row. Keep a single fact inline and a schedule prompt above its facts without a label.
 - Use `HeaderAddButton` for user-created objects. Keep it visible offline and a peer ghost `xs` icon button on phones. Add catalog choices and subsection entries from the card's last row.
 - Put labels above fields and help below, associated through `aria-describedby`. Only live previews belong beside a label. Side labels save height in the compact location picker.
-- Preserve correction for natural language. Disable correction, completion and spelling for technical values, credentials, secret replies and search. Match the return key to the action. The composer inserts a newline.
+- Preserve correction for natural language. Disable correction, completion and spelling for technical values, credentials, secret replies and search. Set explicit `type`, `name`, `enterkeyhint` and password `autocomplete` on text inputs. Match the return key to the action. The composer inserts a newline.
+- Use `OfflinePane` for offline Settings views and pair warning or danger meter percentages with a non-color status icon (`TriangleExclamationPoint` or `CircleExclamationPoint`). Hide empty `ChoiceRow` card bodies.
 - Switches and pickers apply immediately. Loose fields reveal Discard and Save only when dirty. Object editors keep a footer and guard unsaved edits on Cancel.
 - During reorder, keep the row slot and hover fill fixed. Move content and hairline together so the card corners stay put. Pair the drag handle with step controls.
 
 ## Dialogs and navigation
 
-- Put at most two actions in the header, centered vertically even alongside two lines. Keep the top inset wider than the side inset. Put contextual actions in or below the card. In a pinned footer put destruction on the left, Cancel and primary on the right.
+- Put at most two actions in the header, centered vertically even alongside two lines and matched to `--dialog-close-size` when sitting beside close. Keep the top inset wider than the side inset. Put contextual actions in or below the card. In a pinned footer put destruction on the left, Cancel and primary on the right.
 - Give reading views a quiet header and consistent height. Vary width by content. Match recessed code and raised visuals in the timeline. Use larger titles for actions, places and split views.
 - Give the home indicator clearance once. `DialogFooter` absorbs `--sheet-safe-bottom`. Scrollers above footers, keybars and peek prompts stop at the hairline. Only bottommost scrollers add the inset to inner scroll padding. Collapse it when the keyboard opens.
 - Use `NameDialog` for naming. Associate a failed save with the field and reserve `aria-invalid` for validation. Keep technical detail selectable in `DiagnosticBlock`. Use danger only for standalone errors.

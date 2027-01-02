@@ -169,6 +169,30 @@ describe("visualDocs cache & multi-host loading", () => {
       await docs.load("/shared/notes.txt", "tok-bad", undefined, { hostId: "srv_gpu", readFile }),
     ).toBeNull();
 
+    const transientRead = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({
+        kind: "text",
+        bytes: new TextEncoder().encode(
+          "<!DOCTYPE html><html><body><p>Recovered</p></body></html>",
+        ),
+      });
+    const remoteSource = { hostId: "srv_gpu", readFile: transientRead };
+    expect(await docs.load("/shared/flaky.html", "tok-1", undefined, remoteSource)).toBeNull();
+    expect(await docs.load("/shared/flaky.html", "tok-2", undefined, remoteSource)).toBeNull();
+    expect(transientRead).toHaveBeenCalledTimes(1);
+    const recovered = await docs.load(
+      "/shared/flaky.html",
+      "tok-3",
+      undefined,
+      remoteSource,
+      null,
+      true,
+    );
+    expect(transientRead).toHaveBeenCalledTimes(2);
+    expect(recovered?.includes("<p>Recovered</p>")).toBe(true);
+
     const sized = createVisualDocs(48, server(), noAnalysis, 2000);
     await sized.load("/v/a.html", "t");
     await sized.load("/v/b.html", "t");

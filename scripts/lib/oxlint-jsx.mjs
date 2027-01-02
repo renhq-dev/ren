@@ -447,6 +447,32 @@ export const jsxRules = {
   "reactive-roving": rule(rovingRef),
   "collapse-toggle": rule(collapseToggle),
   "component-motion": rule(motion),
+  "input-semantics": opening((tag, attrs) => {
+    if (tag !== "input") return null;
+    const typeBranches = attrStringBranches(attrs.get("type"));
+    const nonText = new Set(["file", "checkbox", "radio", "hidden"]);
+    if (
+      attrs.has("checked") ||
+      (!typeBranches.dynamic &&
+        typeBranches.literals.length > 0 &&
+        typeBranches.literals.every((v) => nonText.has(v)))
+    ) {
+      return null;
+    }
+    if (!attrs.has("type")) {
+      return 'Set an explicit type attribute (e.g. type="text", "url", "search", or "password") on <input>.';
+    }
+    if (!attrs.has("name")) {
+      return "Set a name attribute on text-entry <input> controls.";
+    }
+    if (!attrs.has("enterkeyhint")) {
+      return 'Set enterkeyhint (e.g. "done", "send", "search", or "next") on text-entry <input> controls.';
+    }
+    if (typeBranches.literals.includes("password") && !attrs.has("autocomplete")) {
+      return 'Set autocomplete (e.g. "new-password" or "off") on password <input> controls.';
+    }
+    return null;
+  }),
   "untranslated-code": opening((tag, attrs, node) => {
     if (tag !== "code") return null;
     for (let parent = node.parent; parent; parent = parent.parent) {

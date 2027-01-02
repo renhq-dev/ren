@@ -846,6 +846,23 @@ const synthetic = [
 ].join("\n");
 
 cases(
+  "input-semantics",
+  [
+    '<input type="text" name="host" enterkeyhint="done" />',
+    '<input type="password" name="key" enterkeyhint="done" autocomplete="new-password" />',
+    '<input type="checkbox" />',
+    "<input type={kind} checked={on} />",
+    '<input type="file" />',
+  ],
+  [
+    '<input name="host" enterkeyhint="done" />',
+    '<input type="text" enterkeyhint="done" />',
+    '<input type="text" name="host" />',
+    '<input type="password" name="key" enterkeyhint="done" />',
+  ],
+);
+
+cases(
   "untranslated-code",
   ['<code translate="no"/>'],
   [{ code: synthetic, errors: lines([4, 7], /translate/) }],

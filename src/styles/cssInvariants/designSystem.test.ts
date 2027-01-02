@@ -1184,6 +1184,8 @@ const SEAMLESS_LIST_ROW_BRIDGES: ReadonlyArray<{ file: string; needle: string }>
     file: "src/components/ui/SettingsList.module.css",
     needle: ".list > :is(button, a).row::after",
   },
+  { file: "src/components/timeline/SwarmRow.module.css", needle: ".details > .commit::after" },
+  { file: "src/components/composer/QueueBar.module.css", needle: ".deckHit::after" },
 ];
 
 function hasGeneratedContent(decls: ReadonlyMap<string, string>): boolean {
@@ -1681,6 +1683,177 @@ describe("design system CSS guardrails", () => {
       findFlowInflatingTouchLinkOffenders(RULES),
       "Use ::before 44px hit expansion on .peerLink so mobile byline-to-body spacing stays compact",
     ).toEqual([]);
+  });
+
+  it("enforces forced-colors parity, media framing rings, superellipse corner-shape, hit targets, control sizing, prose measure, and tabular numerals", () => {
+    const hcFiles = new Set(
+      RULES.filter(
+        (r) =>
+          r.file.endsWith(".module.css") &&
+          !r.file.startsWith("src/components/design/") &&
+          r.context.some((c) => c.includes("prefers-contrast: more")),
+      ).map((r) => r.file),
+    );
+    const fcFiles = new Set(
+      RULES.filter((r) => r.context.some((c) => c.includes("forced-colors: active"))).map(
+        (r) => r.file,
+      ),
+    );
+    expect(
+      [...hcFiles].filter((file) => !fcFiles.has(file)),
+      "Pair @media (prefers-contrast: more) border-reveal CSS modules with @media (forced-colors: active) fallbacks",
+    ).toEqual([]);
+
+    for (const [file, requiredFills] of [
+      [
+        "src/components/topBar/ContextMeter.module.css",
+        [
+          [".fill", "Highlight"],
+          ['.details[data-tone="warn"] .fill', "Highlight"],
+          ['.details[data-tone="danger"] .fill', "Highlight"],
+        ],
+      ],
+      [
+        "src/components/sidebar/UsageMenu.module.css",
+        [
+          [".fill", "Highlight"],
+          [".warning .fill", "Highlight"],
+          [".danger .fill", "Highlight"],
+          [".windowRow.rowHidden .fill", "GrayText"],
+        ],
+      ],
+    ] as const) {
+      const baseFill = RULES.find(
+        (r) =>
+          r.file === file &&
+          r.context.some((c) => c.includes("forced-colors: active")) &&
+          splitSelectorList(r.selector).includes(".fill"),
+      );
+      expect(baseFill?.decls.get("forced-color-adjust"), `${file} .fill`).toBe("none");
+      for (const [fillSel, expectedBg] of requiredFills) {
+        const fcFill = RULES.find(
+          (r) =>
+            r.file === file &&
+            r.context.some((c) => c.includes("forced-colors: active")) &&
+            splitSelectorList(r.selector).includes(fillSel),
+        );
+        expect(fcFill?.decls.get("background"), `${file} ${fillSel}`).toBe(expectedBg);
+      }
+    }
+
+    const mediaRingChecks: readonly (readonly [string, string])[] = [
+      ["src/components/media/MediaViewer.module.css", ".img"],
+      ["src/components/swarm/SwarmDialog.module.css", ".preview"],
+      ["src/components/shared/FileChip.module.css", ".thumb"],
+    ];
+    for (const [file, sel] of mediaRingChecks) {
+      const hasRing = RULES.some(
+        (r) =>
+          r.file === file &&
+          splitSelectorList(r.selector).includes(sel) &&
+          r.entries.some(([, val]) => val.includes("var(--media-ring)")),
+      );
+      expect(hasRing, `Add var(--media-ring) framing to ${file} ${sel}`).toBe(true);
+    }
+
+    const filesWithCornerShape = new Set(
+      RULES.filter((r) => r.decls.has("corner-shape")).map((r) => r.file),
+    );
+    const compensatedRe = /var\(--radius-(?:sm|md|lg|xl|bubble|composer)\b/;
+    const missingCornerShape = RULES.filter(
+      (r) =>
+        r.file.endsWith(".module.css") &&
+        !r.file.startsWith("src/components/design/") &&
+        compensatedRe.test(r.decls.get("border-radius") ?? "") &&
+        !r.decls.has("corner-shape") &&
+        !filesWithCornerShape.has(r.file),
+    ).map(label);
+    expect(
+      missingCornerShape,
+      "Pair superellipse-compensated --radius-(sm|md|lg|xl|bubble|composer) with corner-shape: var(--corner-shape, round)",
+    ).toEqual([]);
+
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/Switch.module.css" &&
+          splitSelectorList(r.selector).includes(".switch::before") &&
+          r.decls.get("position") === "absolute",
+      ),
+      "Keep desktop Switch .switch::before vertical hit-target expansion",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/MiddleTruncate.module.css" &&
+          splitSelectorList(r.selector).includes(".root") &&
+          r.decls.get("unicode-bidi") === "isolate",
+      ),
+      "Keep unicode-bidi: isolate on MiddleTruncate .root",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/Switch.module.css" &&
+          r.selector.includes(":active") &&
+          r.decls.has("transform"),
+      ),
+      "Keep tactile :active press feedback on Switch",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/ArmedButton.module.css" &&
+          r.selector.includes(".compact::before") &&
+          Boolean(r.decls.get("inset")?.includes("--icon-hit-w")),
+      ),
+      "Honor var(--icon-hit-w) on ArmedButton .compact::before",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/ui/ChoiceRow.module.css" &&
+          r.selector.includes(".cardBody:has(> :only-child:empty)") &&
+          r.decls.get("display") === "none",
+      ),
+      "Hide empty ChoiceRow .cardBody shells",
+    ).toBe(true);
+    for (const [file, sel] of [
+      ["src/components/swarm/SwarmDialog.module.css", ".stop"],
+      ["src/components/git/BranchPill.module.css", ".branch"],
+    ] as const) {
+      const matchesCloseSize = RULES.some(
+        (r) =>
+          r.file === file &&
+          splitSelectorList(r.selector).includes(sel) &&
+          r.decls.get("height") === "var(--dialog-close-size)",
+      );
+      expect(matchesCloseSize, `Match ${file} ${sel} height to var(--dialog-close-size)`).toBe(
+        true,
+      );
+    }
+
+    const disclosureTransition = RULES.find(
+      (r) =>
+        r.file === "src/components/ui/DisclosureChevron.module.css" &&
+        splitSelectorList(r.selector).includes(".chevron"),
+    )?.decls.get("transition");
+    expect(disclosureTransition).toContain("color");
+
+    for (const [file, sel] of [
+      ["src/components/ui/Button.module.css", ".button"],
+      ["src/components/ui/SectionHeader.module.css", ".meta"],
+      ["src/components/ui/MenuRows.module.css", ".rowMeta"],
+      ["src/components/rightSidebar/RightSidebar.module.css", ".threadMeta"],
+    ] as const) {
+      const hasTabular = RULES.some(
+        (r) =>
+          r.file === file &&
+          splitSelectorList(r.selector).includes(sel) &&
+          r.decls.get("font-variant-numeric") === "tabular-nums",
+      );
+      expect(hasTabular, `Keep font-variant-numeric: tabular-nums on ${file} ${sel}`).toBe(true);
+    }
   });
 
   it("scans a non-empty set of CSS sources and parsed rules", () => {

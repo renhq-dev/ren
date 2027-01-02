@@ -8,5 +8,5 @@ Check these at the [browser floor](../ARCHITECTURE.md#browser-support). Track [e
 - **Sheets.** Include `--sheet-overshoot` in height, maximum height and bottom padding overrides. Hold inline `transition: none` after releasing a drag until the spring finishes.
 - **Flicker.** A CSS opacity transition under a Web Animation can flash through when the animation ends. Give opacity one owner.
 - **Clipboard.** Pass a pending `ClipboardItem` during the tap with `copyPendingText`. Separate copy and download taps. Try the native iOS clipboard first to avoid the paste bubble.
-- **Built CSS.** Inspect emitted CSS after changing prefixes or targets. The minifier rewrites declarations.
+- **Built CSS.** Inspect emitted CSS after changing prefixes or targets. The minifier rewrites declarations. Pair `-webkit-user-select` before `user-select` and `-webkit-touch-callout: default` on selectable text. Route top safe-area insets through `--safe-top` and subtract `--safe-bottom` in fixed menu heights.
 - **Resize.** Chrome ignores `::-webkit-resizer` with `scrollbar-color` set. Paint a grip over the corner.

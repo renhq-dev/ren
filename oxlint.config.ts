@@ -422,6 +422,7 @@ export default defineConfig({
       rules: {
         "ren/armed-button": "error",
         "ren/component-motion": "error",
+        "ren/input-semantics": "error",
         "ren/untranslated-code": "error",
       },
     },

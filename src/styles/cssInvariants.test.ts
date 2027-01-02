@@ -1511,7 +1511,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).toEqual(["src/styles/layout.module.css"]);
   });
 
-  it("pairs -webkit-backdrop-filter and -webkit-mask-image directly before their standard twins", () => {
+  it("pairs -webkit-backdrop-filter, -webkit-mask-image, and -webkit-user-select before their standard twins, pairs touch-callout with selectable text, and protects buttons and safe-area tokens", () => {
     const backdrop = findWebkitTwinOrderOffenders(
       RULES,
       "-webkit-backdrop-filter",
@@ -1534,6 +1534,53 @@ describe("CSS browser, minifier, and perf invariants", () => {
     expect(
       masks.offenders,
       "Declare -webkit-mask-image immediately before mask-image with the exact same value",
+    ).toEqual([]);
+
+    const userSelect = findWebkitTwinOrderOffenders(RULES, "-webkit-user-select", "user-select");
+    expect(userSelect.checked).toBeGreaterThan(0);
+    expect(
+      userSelect.offenders,
+      "Declare -webkit-user-select immediately before user-select with the exact same value",
+    ).toEqual([]);
+
+    const missingTouchCallout = RULES.filter(
+      (r) =>
+        r.file.endsWith(".module.css") &&
+        r.decls.get("user-select") === "text" &&
+        r.decls.get("-webkit-touch-callout") !== "default",
+    ).map(label);
+    expect(
+      missingTouchCallout,
+      "Pair user-select: text in CSS modules with -webkit-touch-callout: default so iOS Safari long-press copy stays enabled",
+    ).toEqual([]);
+
+    const buttonReset = RULES.find(
+      (r) => r.file === "src/styles/reset.css" && r.selector === "button",
+    );
+    expect(buttonReset?.decls.get("-webkit-user-select")).toBe("none");
+    expect(buttonReset?.decls.get("user-select")).toBe("none");
+    expect(buttonReset?.decls.get("-webkit-touch-callout")).toBe("none");
+
+    const rawSafeTop = RULES.filter(
+      (r) =>
+        r.file !== "src/styles/base.css" &&
+        r.entries.some(([, val]) => /env\(\s*safe-area-inset-top\b/.test(val)),
+    ).map(label);
+    expect(
+      rawSafeTop,
+      "Use var(--safe-top) instead of raw env(safe-area-inset-top) outside src/styles/base.css",
+    ).toEqual([]);
+
+    const menuHeightWithoutBottomSafe = RULES.filter(
+      (r) =>
+        (r.file === "src/components/shell/ContextMenu.module.css" ||
+          r.file === "src/components/sidebar/ThreadList.module.css") &&
+        Boolean(r.decls.get("max-height")?.includes("var(--safe-top)")) &&
+        !r.decls.get("max-height")?.includes("var(--safe-bottom)"),
+    ).map(label);
+    expect(
+      menuHeightWithoutBottomSafe,
+      "Subtract var(--safe-bottom) alongside var(--safe-top) in fixed menu max-height calculations",
     ).toEqual([]);
   });
 
