@@ -1,12 +1,22 @@
+import type { SwarmRun } from "@ren/protocol/ren/swarm";
 import { PluginFeaturesContext } from "../../lib/pluginFeatures";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Check from "@lucide/solid/icons/check";
 import GitBranch from "@lucide/solid/icons/git-branch";
 import Network from "@lucide/solid/icons/network";
-import { createMemo, createUniqueId, Match, Show, Switch, useContext } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
-import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
+import { hostIdFromKey, rawIdFromKey, type HostId } from "../../lib/daemon/hostRef";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -23,6 +33,13 @@ import row from "./TimelineRow.module.css";
 import styles from "./SwarmRow.module.css";
 
 type Reference = { thread: string | null; id: string };
+type WorktreeCheck =
+  | { kind: "checking"; seq: number; host: HostId | null; runId: string }
+  | { kind: "unavailable"; host: HostId | null; runId: string; run: SwarmRun };
+
+function hasInlineGoal(run: SwarmRun) {
+  return "goal" in run && typeof run.goal === "string";
+}
 
 function useRun(props: Reference) {
   const store = useContext(PluginFeaturesContext).swarms;
@@ -88,14 +105,29 @@ export default function SwarmRow(
   const terminal = createMemo(() => (run()?.status === "active" ? undefined : run()));
   const pending = createMemo(() => Boolean(store?.pending(host())));
   const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
+  const [worktreeCheck, setWorktreeCheck] = createSignal<WorktreeCheck | null>(null);
+  let checkSeq = 0;
+  onCleanup(() => {
+    checkSeq += 1;
+  });
+  const activeWorktreeCheck = createMemo(() => {
+    const state = worktreeCheck();
+    const current = terminal();
+    if (!state || !current) return null;
+    if (state.host !== host() || state.runId !== current.id) return null;
+    if (state.kind === "unavailable" && state.run !== current) return null;
+    return state;
+  });
   const gitBlocked = useBlockedAction(host, () => store?.available(host()));
-  const gitUnavailable = createMemo(
-    () =>
-      gitBlocked() ??
-      (terminal()?.worktreeAvailable === false
-        ? t("timeline.swarm.worktreeUnavailable")
-        : undefined),
-  );
+  const gitUnavailable = createMemo(() => {
+    const blocked = gitBlocked();
+    if (blocked) return blocked;
+    if (terminal()?.worktreeAvailable === false) return t("timeline.swarm.worktreeUnavailable");
+    const check = activeWorktreeCheck();
+    if (check?.kind === "checking") return t("timeline.swarm.checkingWorktree");
+    if (check?.kind === "unavailable") return t("timeline.swarm.worktreeUnavailable");
+    return undefined;
+  });
   const bodyId = createUniqueId();
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     const owner = thread();
@@ -103,8 +135,43 @@ export default function SwarmRow(
   };
   const git = (trigger: HTMLElement, sha: string | null = null) => {
     const current = terminal();
-    if (current && !gitUnavailable())
-      store?.setGitTarget({ hostId: host(), run: current, trigger, tab: "commits", sha });
+    if (!current || !store || gitUnavailable()) return;
+    const targetHost = host();
+    if (hasInlineGoal(current)) {
+      store.setGitTarget({ hostId: targetHost, run: current, trigger, tab: "commits", sha });
+      return;
+    }
+    const seq = ++checkSeq;
+    setWorktreeCheck({ kind: "checking", seq, host: targetHost, runId: current.id });
+    void store.getGoal(targetHost, current.id).then(
+      (detail) => {
+        if (seq !== checkSeq) return;
+        const latest = terminal();
+        if (host() !== targetHost || !latest || latest.id !== current.id) {
+          setWorktreeCheck((prev) => (prev?.kind === "checking" && prev.seq === seq ? null : prev));
+          return;
+        }
+        if (detail.worktreeAvailable === false) {
+          setWorktreeCheck({
+            kind: "unavailable",
+            host: targetHost,
+            runId: current.id,
+            run: latest,
+          });
+          return;
+        }
+        setWorktreeCheck((prev) => (prev?.kind === "checking" && prev.seq === seq ? null : prev));
+        if (latest.worktreeAvailable === false || gitBlocked() || !store.available(targetHost)) {
+          return;
+        }
+        store.setGitTarget({ hostId: targetHost, run: latest, trigger, tab: "commits", sha });
+      },
+      () => {
+        if (seq === checkSeq) {
+          setWorktreeCheck((prev) => (prev?.kind === "checking" && prev.seq === seq ? null : prev));
+        }
+      },
+    );
   };
   const outcome = createMemo(() => {
     const current = terminal();

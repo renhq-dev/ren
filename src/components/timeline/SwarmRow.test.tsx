@@ -22,7 +22,10 @@ afterEach(() => {
 
 it("opens the remote board from a launch and routes terminal highlights to that worktree", async () => {
   stubMatchMedia();
-  const peer = fakePluginClient();
+  const peer = fakePluginClient(async (_plugin, method) => {
+    if (method === "get-goal") return { goal: "Fix stream", worktreeAvailable: true };
+    return {};
+  });
   const [connected, setConnected] = createSignal(true);
   const launch = makeToolItem("launch", {
     name: "mcp__ren__start_swarm",
@@ -110,11 +113,14 @@ it("opens the remote board from a launch and routes terminal highlights to that 
   expect(commit.dataset.hostId).toBe("mac");
   commit.click();
   flush();
-  expect(store.gitTarget()).toMatchObject({
-    hostId: "mac",
-    run: { worktree: "/remote/tree" },
-    tab: "commits",
-    sha: "abcdef012345",
+  await vi.waitFor(() => {
+    flush();
+    expect(store.gitTarget()).toMatchObject({
+      hostId: "mac",
+      run: { worktree: "/remote/tree" },
+      tab: "commits",
+      sha: "abcdef012345",
+    });
   });
   store.setGitTarget(null);
   const actions = Array.from(
@@ -188,15 +194,150 @@ it("opens the remote board from a launch and routes terminal highlights to that 
   expect(commit.getAttribute("aria-disabled")).toBeNull();
   commit.click();
   flush();
-  expect(store.gitTarget()).toMatchObject({
-    hostId: "mac",
-    run: { worktree: "/remote/tree", worktreeAvailable: true },
-    tab: "commits",
-    sha: "abcdef012345",
+  await vi.waitFor(() => {
+    flush();
+    expect(store.gitTarget()).toMatchObject({
+      hostId: "mac",
+      run: { worktree: "/remote/tree", worktreeAvailable: true },
+      tab: "commits",
+      sha: "abcdef012345",
+    });
   });
 
   peer.push({ runs: [] });
   flush();
   expect(button("[data-swarm-id] > button").disabled).toBe(true);
   expect(button("[data-swarm-id] > button").querySelectorAll("svg")).toHaveLength(1);
+});
+
+it("checks owning host availability before opening Git from recap actions and keeps Git closed on pending, false, or error", async () => {
+  stubMatchMedia();
+  type GoalResponse = { goal: string; worktreeAvailable: boolean };
+  const pendingChecks: Array<{
+    resolve: (value: GoalResponse) => void;
+    reject: (error: Error) => void;
+  }> = [];
+  const peer = fakePluginClient(async (_plugin, method) => {
+    if (method === "get-goal") {
+      return new Promise<GoalResponse>((resolve, reject) => {
+        pendingChecks.push({ resolve, reject });
+      });
+    }
+    return {};
+  });
+  const wake = {
+    type: "user_message" as const,
+    key: "wake",
+    messageId: wakeMessageId("r"),
+    text: "raw terminal wake",
+  };
+  let store!: ReturnType<typeof createSwarmStore>;
+  const mount = () => {
+    dispose?.();
+    document.body.replaceChildren();
+    dispose = render(() => {
+      store = createSwarmStore({
+        hosts: () => [{ serverId: "mac", client: peer.client }],
+        primaryHostId: () => "home",
+      });
+      return (
+        <HostRuntimeContext value={{ ...defaultHostRuntime, hostConnected: () => true }}>
+          <PluginFeaturesContext value={{ ...defaultPluginFeatures, swarms: store }}>
+            <TimelineRow item={wake} threadId="mac:owner" hostId="mac" />
+          </PluginFeaturesContext>
+        </HostRuntimeContext>
+      );
+    }, document.body);
+    flush();
+    peer.push({
+      runs: [
+        {
+          id: "r",
+          originAgentId: "owner",
+          name: "test-run",
+          worktree: "/remote/tree",
+          worktreeAvailable: true,
+          branch: "test/branch",
+          status: "finished",
+          peers: [],
+          signedOffCount: 0,
+          commitCount: 1,
+          recentCommits: [{ sha: "abcdef012345", shortSha: "abcdef0", subject: "Fix stream" }],
+        },
+      ],
+    });
+    flush();
+    document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    flush();
+    const commit = document.querySelector<HTMLButtonElement>("button:has(code)")!;
+    const git = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[data-timeline-key="wake"] button'),
+    ).at(-2)!;
+    return { commit, git };
+  };
+
+  const first = mount();
+  first.commit.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+  expect(peer.invoke).toHaveBeenCalledWith("ren-swarm", "get-goal", { runId: "r" });
+  expect(first.commit.getAttribute("aria-disabled")).toBe("true");
+  expect(first.commit.dataset.tooltip).toBe(t("timeline.swarm.checkingWorktree"));
+  expect(first.git.getAttribute("aria-disabled")).toBe("true");
+  first.git.click();
+  flush();
+  expect(pendingChecks).toHaveLength(1);
+  expect(store.gitTarget()).toBeNull();
+
+  pendingChecks.shift()!.resolve({ goal: "Fix stream", worktreeAvailable: false });
+  await vi.waitFor(() => {
+    flush();
+    expect(first.commit.dataset.tooltip).toBe(t("timeline.swarm.worktreeUnavailable"));
+  });
+  expect(store.gitTarget()).toBeNull();
+  expect(first.git.getAttribute("aria-disabled")).toBe("true");
+  expect(first.git.dataset.tooltip).toBe(t("timeline.swarm.worktreeUnavailable"));
+  first.git.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+
+  const second = mount();
+  second.git.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+  expect(pendingChecks).toHaveLength(1);
+  pendingChecks.shift()!.resolve({ goal: "Fix stream", worktreeAvailable: false });
+  await vi.waitFor(() => {
+    flush();
+    expect(second.git.dataset.tooltip).toBe(t("timeline.swarm.worktreeUnavailable"));
+  });
+  expect(store.gitTarget()).toBeNull();
+  second.commit.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+
+  const third = mount();
+  third.commit.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+  pendingChecks.shift()!.reject(new Error("Host unreachable"));
+  await vi.waitFor(() => {
+    flush();
+    expect(third.commit.getAttribute("aria-disabled")).toBeNull();
+  });
+  expect(store.gitTarget()).toBeNull();
+
+  third.commit.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+  pendingChecks.shift()!.resolve({ goal: "Fix stream", worktreeAvailable: true });
+  await vi.waitFor(() => {
+    flush();
+    expect(store.gitTarget()).toMatchObject({
+      hostId: "mac",
+      run: { worktree: "/remote/tree", worktreeAvailable: true },
+      tab: "commits",
+      sha: "abcdef012345",
+    });
+  });
 });
