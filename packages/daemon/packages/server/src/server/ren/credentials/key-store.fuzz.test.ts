@@ -179,7 +179,7 @@ describe("credentials key store fuzzing", () => {
                       }
                     }
                   },
-                  (err) => {
+                  (err: unknown) => {
                     const msg = err instanceof Error ? err.message : String(err);
                     const inspected = inspect(err, { depth: 4 });
                     assertInvariant(!msg.includes(secret), ctx, `error leaked secret: ${msg}`);
@@ -213,7 +213,7 @@ describe("credentials key store fuzzing", () => {
                       `inconsistent setMode result: ${JSON.stringify(res)}`,
                     );
                   },
-                  (err) => {
+                  (err: unknown) => {
                     const msg = err instanceof Error ? err.message : String(err);
                     assertInvariant(
                       msg === "Save an API key first.",

@@ -189,7 +189,7 @@ describe("sidebar store stateful fuzzing", () => {
                     assertInvariant(!shouldFail, ctx, "expected mutate failure");
                     if (shouldChange) committedWrites += 1;
                   },
-                  (err) => {
+                  (err: unknown) => {
                     assertInvariant(shouldFail, ctx, `unexpected mutate failure: ${String(err)}`);
                   },
                 ),

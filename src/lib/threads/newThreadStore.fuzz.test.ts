@@ -635,10 +635,11 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               ctx,
               `allowed reuse with blank pendingThreadId`,
             );
+            const reusedId = pendingThreadId ?? "";
             assertInvariant(
-              !(pendingThreadId! in Object.prototype) &&
-                pendingThreadId !== "__proto__" &&
-                pendingThreadId !== "prototype" &&
+              !(reusedId in Object.prototype) &&
+                reusedId !== "__proto__" &&
+                reusedId !== "prototype" &&
                 !(rawId in Object.prototype) &&
                 rawId !== "__proto__" &&
                 rawId !== "prototype",

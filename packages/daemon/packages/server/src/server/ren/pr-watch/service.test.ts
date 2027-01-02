@@ -514,7 +514,7 @@ describe("watch service", () => {
       const abort = new AbortController();
       const creating = service
         .create({ agentId: "t1", prs: [URL], wakeOn: ["after_merge"] }, abort.signal)
-        .catch((error: Error) => error);
+        .catch((error: unknown) => error);
       await learning.promise;
       if (mode === "abort") abort.abort();
       else threadActive = false;

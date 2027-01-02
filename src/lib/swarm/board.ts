@@ -47,7 +47,7 @@ export function createBoard(
           if (!active) return;
           setMessages((prev) => [...prev, ...page.messages]);
         },
-        (err) => {
+        (err: unknown) => {
           if (active) setFailure(daemonErrorText(err));
         },
       );

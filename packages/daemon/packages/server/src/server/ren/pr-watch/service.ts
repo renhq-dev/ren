@@ -58,7 +58,7 @@ export function createWatchService(deps: WatchServiceDeps) {
     if (isDisposed()) return Promise.resolve();
     state = prune(state, now());
     const snapshot = state;
-    return enqueueSave(() => deps.storage.save(snapshot)).catch((error) =>
+    return enqueueSave(() => deps.storage.save(snapshot)).catch((error: unknown) =>
       log("Couldn't save watches", error),
     );
   };

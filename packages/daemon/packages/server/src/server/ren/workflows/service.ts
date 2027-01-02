@@ -357,7 +357,7 @@ export function createService(
         run.display = display(result);
         end(run, "succeeded");
       })
-      .catch((error) => end(run, "failed", errorText(error)));
+      .catch((error: unknown) => end(run, "failed", errorText(error)));
     return WorkflowLaunchSchema.parse({ ...run, runId: run.id });
   }
 

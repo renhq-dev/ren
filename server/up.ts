@@ -118,7 +118,7 @@ export async function syncApp(
   }
   const assetDirs = await fsp
     .readdir(assets, { recursive: true, withFileTypes: true })
-    .catch((err) => {
+    .catch((err: unknown) => {
       if (isEnoent(err)) return [];
       throw err;
     });

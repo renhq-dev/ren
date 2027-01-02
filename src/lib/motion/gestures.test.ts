@@ -107,35 +107,6 @@ class FakeElement extends PhasedTarget {
   }
 }
 describe("gestures", () => {
-  it("computes rubberband, dismiss thresholds, axis classification, and transforms", () => {
-    expect([
-      rubberband(0, 120),
-      Math.abs(rubberband(-100_000, SHEET_OVERSHOOT_LIMIT_PX)) < SHEET_OVERSHOOT_LIMIT_PX,
-      rubberband(100_000, DRAWER_OVERSHOOT_LIMIT_PX) < DRAWER_OVERSHOOT_LIMIT_PX,
-    ]).toEqual([0, true, true]);
-    expect(invertRubberband(rubberband(140, 220), 220)).toBeCloseTo(140, 5);
-    expect(invertRubberband(rubberband(-95, 220), 220)).toBeCloseTo(-95, 5);
-    expect(rubberbandSlope(0, 220)).toBeCloseTo(0.55, 6);
-    expect(rubberbandSlope(220, 220)).toBeLessThan(0.55);
-    expect([visibleExtent(420, 100, 300), visibleExtent(90, 130, 360)]).toEqual([320, 1]);
-    expect([
-      releaseCompletes(160, 400, 0),
-      releaseCompletes(14, 400, 3000),
-      releaseCompletes(180, 400, -120),
-      releaseCompletes(180, 400, -340),
-      releaseCompletes(180, 400, -360),
-      releaseCompletes(96, 320, 0, 0.3),
-      releaseCompletes(95, 320, 0, 0.3),
-    ]).toEqual([true, false, true, true, false, true, false]);
-    expect([
-      classifyAxisDrag(9, 0, 1.2),
-      classifyAxisDrag(10, 0, 1.2),
-      classifyAxisDrag(-10, 0, 1.2),
-      classifyAxisDrag(12, -10, 1.2),
-    ]).toEqual(["pending", "commit", "abort", "commit"]);
-    expect(parseTranslate("matrix(1, 0, 0, 1, -140, 24.5)")).toEqual({ x: -140, y: 24.5 });
-  });
-
   let win: PhasedTarget;
   let doc: PhasedTarget & { hidden: boolean };
   let unbind = () => {};
@@ -175,6 +146,35 @@ describe("gestures", () => {
     unbind();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("computes rubberband, dismiss thresholds, axis classification, and transforms", () => {
+    expect([
+      rubberband(0, 120),
+      Math.abs(rubberband(-100_000, SHEET_OVERSHOOT_LIMIT_PX)) < SHEET_OVERSHOOT_LIMIT_PX,
+      rubberband(100_000, DRAWER_OVERSHOOT_LIMIT_PX) < DRAWER_OVERSHOOT_LIMIT_PX,
+    ]).toEqual([0, true, true]);
+    expect(invertRubberband(rubberband(140, 220), 220)).toBeCloseTo(140, 5);
+    expect(invertRubberband(rubberband(-95, 220), 220)).toBeCloseTo(-95, 5);
+    expect(rubberbandSlope(0, 220)).toBeCloseTo(0.55, 6);
+    expect(rubberbandSlope(220, 220)).toBeLessThan(0.55);
+    expect([visibleExtent(420, 100, 300), visibleExtent(90, 130, 360)]).toEqual([320, 1]);
+    expect([
+      releaseCompletes(160, 400, 0),
+      releaseCompletes(14, 400, 3000),
+      releaseCompletes(180, 400, -120),
+      releaseCompletes(180, 400, -340),
+      releaseCompletes(180, 400, -360),
+      releaseCompletes(96, 320, 0, 0.3),
+      releaseCompletes(95, 320, 0, 0.3),
+    ]).toEqual([true, false, true, true, false, true, false]);
+    expect([
+      classifyAxisDrag(9, 0, 1.2),
+      classifyAxisDrag(10, 0, 1.2),
+      classifyAxisDrag(-10, 0, 1.2),
+      classifyAxisDrag(12, -10, 1.2),
+    ]).toEqual(["pending", "commit", "abort", "commit"]);
+    expect(parseTranslate("matrix(1, 0, 0, 1, -140, 24.5)")).toEqual({ x: -140, y: 24.5 });
   });
 
   const fire = (

@@ -145,8 +145,10 @@ it("restores the last durable controller across cancelled attachments and restar
       await peer.releaseController(previous);
       previous = null;
     }
-    const binding = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
+    const binding = await readFile(file, "utf8").catch((error: unknown) => {
+      if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) {
+        throw error;
+      }
       return undefined;
     });
     expect(binding === undefined ? undefined : JSON.parse(binding)).toEqual(

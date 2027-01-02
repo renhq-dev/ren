@@ -83,7 +83,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
     const target = file();
     const reportError = onError();
     reportError(null);
-    void openLocalPath(target, reveal).catch((err) => {
+    void openLocalPath(target, reveal).catch((err: unknown) => {
       if (disposed || untrack(file).path !== target.path) return;
       reportError(err instanceof Error ? err.message : t("ui.fileActions.openFailed"));
     });

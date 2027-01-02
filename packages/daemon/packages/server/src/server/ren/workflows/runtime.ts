@@ -91,7 +91,7 @@ export async function executeScript(
             .agent(request)
             .then(
               (value) => reply({ value }),
-              (error) => reply({ error: errorText(error) }),
+              (error: unknown) => reply({ error: errorText(error) }),
             )
             .catch(reject);
         }

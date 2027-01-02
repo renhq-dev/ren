@@ -905,7 +905,7 @@ it.each([0x5e11, 0x5e12, 0x5e13, 0x5e14])(
               (receipt) => {
                 receipts.set(messageId, receipt.messageId);
               },
-              (error) => {
+              (error: unknown) => {
                 receipts.set(messageId, error);
               },
             ),

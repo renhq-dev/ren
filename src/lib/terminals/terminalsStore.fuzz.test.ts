@@ -505,16 +505,14 @@ describe("createTerminalsStore lifecycle state-machine fuzz", () => {
               if (rng.bool(0.6)) {
                 trace.push(`snap(${target.prefix},${n})`);
                 target.emitSnapshot(makeTerms(target.prefix, n));
-                flushSync();
               } else if (rng.bool(0.75)) {
                 trace.push(`upd(${target.prefix},${n})`);
                 target.emitUpdate(makeTerms(target.prefix, n));
-                flushSync();
               } else {
                 trace.push(`listErr(${target.prefix})`);
                 target.emitError(new Error(`list fail ${step}`));
-                flushSync();
               }
+              flushSync();
             } else if (roll < 42) {
               trace.push("retryList");
               store.retryList();

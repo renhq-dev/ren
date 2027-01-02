@@ -137,7 +137,7 @@ export function createDraftFork(options: {
         if (seq !== forkRefreshSeq) return;
         installForkAttachment(sourceTitle, ref, attachment, portable);
       },
-      (err) => {
+      (err: unknown) => {
         if (seq !== forkRefreshSeq) return;
         fail(errorText(err, { fallback: i18n().t("composer.fork.refreshError") }));
       },

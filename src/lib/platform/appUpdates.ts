@@ -263,7 +263,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     const seq = nativeActionSeq;
     dispatchNative({ type: "start-check" });
     try {
-      return await triggerNativeCheck().catch((err) => ({
+      return await triggerNativeCheck().catch((err: unknown) => ({
         status: "error" as const,
         message: errorText(err, { fallback: pt("platform.updates.checkNativeFailed") }),
       }));

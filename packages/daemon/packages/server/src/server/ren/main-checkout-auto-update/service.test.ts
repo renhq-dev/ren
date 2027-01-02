@@ -70,8 +70,6 @@ beforeAll(() => {
   git(main, "fetch", "-q");
 });
 
-afterAll(() => rmSync(template, { recursive: true, force: true }));
-
 beforeEach(() => {
   cpSync(template, useRoot("ren-main-checkout-"), { recursive: true });
   git(writer, "remote", "set-url", "origin", origin);
@@ -79,6 +77,8 @@ beforeEach(() => {
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+afterAll(() => rmSync(template, { recursive: true, force: true }));
 
 function setup(overrides: Partial<MainCheckoutAutoUpdateOptions> = {}) {
   const onUpdated = vi.fn();

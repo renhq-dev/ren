@@ -94,7 +94,7 @@ export function createPrWatch(host: PrWatchHost): PrWatch {
     const started = service.start().then(() => {
       if (!disposed) tracker.sync();
     });
-    started.catch((error) => {
+    started.catch((error: unknown) => {
       if (!disposed) console.error("[ren-pr-watch] Couldn't load watches", error);
     });
     running = async () => {
@@ -110,7 +110,7 @@ export function createPrWatch(host: PrWatchHost): PrWatch {
     const stopListeningForDeletes = host.onThreadDeleted((threadId) => {
       started
         .then(() => service.deleteForAgent(threadId))
-        .catch((error) => {
+        .catch((error: unknown) => {
           if (!disposed) console.error("[ren-pr-watch] Couldn't delete a thread's watches", error);
         });
     });

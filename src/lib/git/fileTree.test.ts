@@ -442,7 +442,7 @@ describe("createTreeCollapseState", () => {
     expect(fileKeys[2]).toBe(fileNodeKey("src/a.ts#1"));
     expect(new Set(fileKeys).size).toBe(3);
     expect(resolveTreeTabbableKey(visible, null, "src/a.ts#1", [])).toBe(fileNodeKey("src/a.ts#1"));
-    for (const key of fileKeys) expect(key.includes("\0")).toBe(false);
+    for (const key of fileKeys) expect(key).not.toContain("\0");
 
     const protoTree = buildFileTree([
       { path: "__proto__/constructor/toString" },

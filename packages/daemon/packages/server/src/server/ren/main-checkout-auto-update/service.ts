@@ -152,7 +152,8 @@ async function hasGitOperation(gitDir: string): Promise<boolean> {
     GIT_OPERATION_MARKERS.map((marker) =>
       lstat(path.join(gitDir, marker)).then(
         () => true,
-        (error: NodeJS.ErrnoException) => error.code !== "ENOENT",
+        (error: unknown) =>
+          !(error && typeof error === "object" && "code" in error && error.code === "ENOENT"),
       ),
     ),
   );
@@ -351,7 +352,7 @@ export function subscribeMainCheckoutAutoUpdate(
 ): () => void {
   const agentStateById = new Map<string, { lifecycle: ManagedAgent["lifecycle"]; cwd: string }>();
   const trigger = (cwd: string) => {
-    void autoUpdate.afterAgentIdle(cwd).catch((error) => {
+    void autoUpdate.afterAgentIdle(cwd).catch((error: unknown) => {
       logger.warn({ err: error, cwd }, "Couldn't fast-forward main checkout");
     });
   };

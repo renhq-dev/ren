@@ -29,7 +29,7 @@ async function antigravityCredentials(open: CredentialOpen): Promise<LaunchCrede
   if (open.wrapped) return null;
   const { mode, key } = await readStoredKey("antigravity");
   if (mode !== "key" || !key) return null;
-  await useGeminiForApiKey().catch((error) =>
+  await useGeminiForApiKey().catch((error: unknown) =>
     console.error("[ren-credentials] Couldn't prepare Antigravity's API key settings:", error),
   );
   return { env: { GEMINI_API_KEY: key }, args: ["--cli_dir_name", ANTIGRAVITY_API_CLI_DIR] };

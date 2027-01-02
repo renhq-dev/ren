@@ -135,9 +135,11 @@ it.each([true, false])(
     } as unknown as RenApi;
     const spec = await resolveWorker(host, origin, { schema: { type: "integer" } });
     const output = workers.run(ren, "child", "prompt", spec, signal);
-    expect(await output.catch((error: Error) => error.message)).toEqual(
-      success ? 3 : "Invalid workflow result: data must be integer",
-    );
+    expect(
+      await output.catch((error: unknown) =>
+        error instanceof Error ? error.message : String(error),
+      ),
+    ).toEqual(success ? 3 : "Invalid workflow result: data must be integer");
     expect(turns).toBe(3);
     expect(workers.tools("child")).toBeUndefined();
   },

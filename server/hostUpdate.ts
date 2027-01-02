@@ -195,7 +195,7 @@ export function createHostUpdate(options: HostOptions) {
     const work =
       pending?.state === "applying"
         ? null
-        : await options.work(target).catch((error) => {
+        : await options.work(target).catch((error: unknown) => {
             if (pending) return null;
             throw error;
           });

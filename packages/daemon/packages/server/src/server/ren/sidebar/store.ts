@@ -36,8 +36,8 @@ export function createSidebarStore(file: string) {
   const enqueue = createSerialQueue();
 
   const read = async () => {
-    const text = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return "";
+    const text = await readFile(file, "utf8").catch((error: unknown) => {
+      if (isRecord(error) && error.code === "ENOENT") return "";
       throw error;
     });
     const raw: unknown = text.trim() ? JSON.parse(text) : {};

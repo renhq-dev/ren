@@ -452,7 +452,7 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
           };
           pendingOps.push(op);
           totalOps++;
-          return deferred.promise.catch((err) => {
+          return deferred.promise.catch((err: unknown) => {
             throw err instanceof Error ? err : new Error(failMessage);
           });
         };

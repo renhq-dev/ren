@@ -204,7 +204,7 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
   };
 
   return {
-    ready: open().catch((err) => {
+    ready: open().catch((err: unknown) => {
       void stop();
       throw new MicrophoneError(err);
     }),

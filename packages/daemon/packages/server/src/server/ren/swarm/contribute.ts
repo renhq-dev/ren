@@ -37,7 +37,7 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
       (id) =>
         void runs
           .delete(id)
-          .catch((error) => console.error("[ren-swarm] Could not delete runs", error)),
+          .catch((error: unknown) => console.error("[ren-swarm] Could not delete runs", error)),
     );
     handleRenRpcs(server, SWARM_PLUGIN_ID, {
       stop: ({ runId }) => runs.stop(runId),

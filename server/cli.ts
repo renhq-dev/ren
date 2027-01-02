@@ -147,7 +147,7 @@ function holdUp(
     };
     process.on("SIGINT", onSignal);
     process.on("SIGTERM", onSignal);
-    void updates?.start(() => finish(EX_TEMPFAIL)).catch((error) => io.err(String(error)));
+    void updates?.start(() => finish(EX_TEMPFAIL)).catch((error: unknown) => io.err(String(error)));
     if (layout.mode === "package") {
       unwatch = watchForUpgrade(path.join(layout.root, "package.json"), layout.version, (next) => {
         if (updates?.ownsUpgrade(next)) return;
