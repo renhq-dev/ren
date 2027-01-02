@@ -203,7 +203,7 @@ button.railRowMain::after {
   margin-right: 4px;
 }
 
-@media (any-hover: hover) {
+@media (any-hover: hover) and (min-width: 768px) {
   .railRowName {
     -webkit-mask-image: linear-gradient(to left, #000, #000);
     mask-image: linear-gradient(to left, #000, #000);
@@ -655,12 +655,6 @@ button.railRowMain::after {
     content: "";
     position: absolute;
     inset: calc(50% - 22px) 0;
-  }
-}
-
-@media (max-width: 767px) and (any-hover: hover) {
-  .railRowWrap.railRowTwoLine .railClose:not(.railCloseArmed) {
-    top: 50%;
   }
 }
 

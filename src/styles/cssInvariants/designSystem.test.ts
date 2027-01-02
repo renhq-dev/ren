@@ -790,7 +790,7 @@ const RIGHT_RAIL_OVERLAY_TARGETS = [
   {
     file: "src/components/terminals/TerminalDialog.module.css",
     selector: ".railRowWrap .railClose:not(.railCloseArmed)",
-    context: "@media (any-hover: hover)",
+    context: "@media (any-hover: hover) and (min-width: 768px)",
   },
 ] as const;
 
