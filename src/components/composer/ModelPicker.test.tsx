@@ -6,7 +6,7 @@ import { must } from "../../test/assert";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { ModelPicker } from "./ModelPicker";
-import { stubMatchMedia } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 import { makeModel } from "../../test/builders";
 
 let dispose: (() => void) | null = null;
@@ -186,6 +186,42 @@ describe("ModelPicker contract", () => {
     expect(firstOpt.getAttribute("aria-selected")).not.toBe("true");
     firstOpt.click();
     expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
+  });
+
+  it("updates the model tooltip after resize delivery and cancels pending work on disposal", () => {
+    const frames = stubFrames();
+    const observers = new Map<HTMLElement, () => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly notify: () => void;
+        constructor(callback: (entries: ResizeObserverEntry[]) => void) {
+          this.notify = () => callback([]);
+        }
+        observe(el: HTMLElement) {
+          observers.set(el, this.notify);
+        }
+        disconnect() {}
+      },
+    );
+    mount({ open: false });
+    const trigger = document.querySelector<HTMLElement>('[data-picker-trigger="model"]')!;
+    const [label, notify] = must(
+      [...observers].find(([el]) => trigger.contains(el)),
+      "model label",
+    );
+    label.style.display = "none";
+    notify();
+    notify();
+    flush();
+    expect(trigger.dataset.tooltip).toBe("Claude");
+    expect(frames.pending()).toBe(1);
+    frames.flush();
+    expect(trigger.dataset.tooltip).toBe("Opus");
+    notify();
+    dispose?.();
+    dispose = null;
+    expect(frames.pending()).toBe(0);
   });
 
   it("keeps visible account details out of the trigger tooltip and prioritizes pending status", () => {

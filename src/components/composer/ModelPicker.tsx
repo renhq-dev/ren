@@ -5,6 +5,7 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { Keyed } from "../../lib/keyed";
 import { observeSize } from "../../lib/motion/observeSize";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import {
   formatHarnessLabel,
   resolveModelBrand,
@@ -203,21 +204,24 @@ export function ModelPicker(props: ModelPickerProps) {
   const hiddenOrClipped = (el: HTMLElement | null) =>
     Boolean(el && (getComputedStyle(el).display === "none" || isElementOverflowing(el)));
 
+  const triggerFrames = createAnimationFrames();
   bindObserver(
     () => [activeLabel(), harnessLabel(), showHarnessPrefix(), activeAccountTag()],
     () => {
+      triggerFrames.cancel();
       const harness = triggerEl.querySelector<HTMLElement>(`.${styles.triggerHarnessTag}`);
       const label = triggerEl.querySelector<HTMLElement>(`.${styles.triggerLabel}`);
       const account = triggerEl.querySelector<HTMLElement>("[data-account-tag]");
+      const measure = () => {
+        setTriggerHidden({
+          harness: hiddenOrClipped(harness),
+          label: hiddenOrClipped(label),
+          account: hiddenOrClipped(account),
+        });
+      };
       return observeSize(
         [label, harness, account].filter((el) => el !== null),
-        () => {
-          setTriggerHidden({
-            harness: hiddenOrClipped(harness),
-            label: hiddenOrClipped(label),
-            account: hiddenOrClipped(account),
-          });
-        },
+        (entries) => (entries ? triggerFrames.replace(measure) : measure()),
       );
     },
   );
