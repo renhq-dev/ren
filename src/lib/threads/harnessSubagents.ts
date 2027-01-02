@@ -916,20 +916,20 @@ export function createHarnessSubagentStore(options: {
 
   let prevThreadIds = new Set<string>();
   createEffect(threadsById, (listed) => {
-    let removedAny = false;
+    const removedIds: string[] = [];
     for (const id of prevThreadIds) {
       if (!listed.has(id)) {
-        removedAny = true;
+        removedIds.push(id);
         requested.delete(id);
         pendingThreadDeltas.delete(id);
       }
     }
     prevThreadIds = new Set(listed.keys());
-    if (!removedAny) return;
+    if (removedIds.length === 0) return;
     setByThread((prev) => {
       let next: Map<string, readonly HarnessSubagentInfo[]> | undefined;
-      for (const id of prev.keys()) {
-        if (listed.has(id)) continue;
+      for (const id of removedIds) {
+        if (!prev.has(id)) continue;
         next ??= new Map(prev);
         next.delete(id);
       }
@@ -937,8 +937,8 @@ export function createHarnessSubagentStore(options: {
     });
     setRunningByThread((prev) => {
       let next: Map<string, ReadonlySet<string>> | undefined;
-      for (const id of prev.keys()) {
-        if (listed.has(id)) continue;
+      for (const id of removedIds) {
+        if (!prev.has(id)) continue;
         next ??= new Map(prev);
         next.delete(id);
       }

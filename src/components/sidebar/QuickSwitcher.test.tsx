@@ -2157,4 +2157,125 @@ describe("QuickSwitcher search", () => {
       disposeStore();
     }
   });
+
+  it("appends a delayed exact subagent match even when 50 weaker matches already fill the pinned list and keeps Enter on the selected row", async () => {
+    const frames = stubFrames();
+    let resolveBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
+    const subagent = (
+      id: string,
+      title: string,
+      status: HarnessSubagentInfo["status"],
+    ): HarnessSubagentInfo => ({
+      id,
+      harnessId: "claude",
+      model: null,
+      title,
+      subtitle: null,
+      status,
+      cwd: null,
+      createdAt: "2026-12-14T06:00:00.000Z",
+    });
+    const threads = [
+      makeThread("a", { title: "Primary work", updatedAt: "2026-12-14T20:00:00.000Z" }),
+      ...Array.from({ length: 50 }, (_, index) =>
+        makeThread(`t${index}`, {
+          title: `Audit ${index}`,
+          updatedAt: `2026-12-14T19:${String(59 - index).padStart(2, "0")}:00.000Z`,
+        }),
+      ),
+    ];
+    const client = fakeRoutedClient({
+      listHarnessSubagents: async () => [],
+      listRunningHarnessSubagents: async () => new Map(),
+      listHarnessSubagentsBatch: () =>
+        new Promise<ReadonlyMap<string, HarnessSubagentInfo[]> | null>((resolve) => {
+          resolveBatch = resolve;
+        }),
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    });
+
+    const { store, disposeStore } = createRoot((disposeStore) => ({
+      disposeStore,
+      store: createHarnessSubagentStore({
+        client: () => client,
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => threads,
+        activeThreadId: () => "a",
+        reconnect: vi.fn(),
+      }),
+    }));
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      store.setAllThreadsRequired(true);
+      const onSelect = vi.fn();
+      const sections = buildSidebarSections(threads, [], DEFAULT_SIDEBAR_STATE);
+      const catalog = buildNewThreadCatalog([], [], threads);
+      const { input, type } = await mountSwitcher({
+        currentThreadId: "a",
+        onSelect,
+        get items() {
+          return {
+            sections,
+            threadFolders: {},
+            catalog,
+            terminals: [],
+            hasRightSidebarContent: false,
+            hasGit: false,
+            currentThreadId: "a",
+            harnessSubagentsFor: store.forThread,
+          };
+        },
+        get hydratedSubagents() {
+          return store.switcherHydratedSubagents();
+        },
+      });
+
+      type("audit");
+      flushSync();
+      for (let i = 0; i < 6; i++) frames.flush();
+      const listId = document.querySelector<HTMLElement>('[role="listbox"]')?.id ?? "";
+      const optionKeys = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].map((el) =>
+          el.id.slice(listId.length + 1),
+        );
+      const expectedPinned = Array.from({ length: 50 }, (_, index) => `thread:t${index}`);
+      expect(optionKeys()).toEqual(expectedPinned);
+
+      input.focus();
+      for (let i = 0; i < 3; i++) {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+        );
+        flushSync();
+      }
+      const activeBefore = input.getAttribute("aria-activedescendant");
+      expect(activeBefore).toContain("thread:t3");
+
+      resolveBatch(
+        new Map([
+          [
+            "t0",
+            [
+              subagent("s-exact", "Audit", "completed"),
+              subagent("s-weak", "Summary notes", "completed"),
+            ],
+          ],
+        ]),
+      );
+      await vi.waitFor(() => {
+        expect(optionKeys()).toEqual([...expectedPinned, "harness:t0:s-exact"]);
+      });
+      expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:t3" }), true);
+    } finally {
+      disposeStore();
+    }
+  });
 });

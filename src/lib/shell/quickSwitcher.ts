@@ -997,9 +997,24 @@ export function incorporateHydratedQuickSwitcherSubagents(options: {
   if (existingIndex >= 0) {
     const existingGroup = groups[existingIndex];
     if (!existingGroup) return { groups, consideredKeys: updatedConsidered };
-    const remaining = MAX_RESULTS - existingGroup.items.length;
-    if (remaining <= 0) return { groups, consideredKeys: updatedConsidered };
-    const additions = scored.slice(0, remaining).map((entry) => entry.item);
+    const candidateKeys = new Set(scored.map((entry) => entry.item.key));
+    const combined: { item: QuickSwitcherItem; score: number }[] = [];
+    for (const item of existingGroup.items) {
+      const score = scoreItem(item, phrase, tokens, tokenPoints);
+      if (score !== null) combined.push({ item, score });
+    }
+    for (const entry of scored) combined.push(entry);
+    combined.sort((a, b) => a.score - b.score || compareTied(a.item, b.item));
+    const qualifyingKeys = new Set<string>();
+    const limit = combined.length < MAX_RESULTS ? combined.length : MAX_RESULTS;
+    for (let i = 0; i < limit; i++) {
+      const entry = combined[i];
+      if (entry && candidateKeys.has(entry.item.key)) qualifyingKeys.add(entry.item.key);
+    }
+    if (qualifyingKeys.size === 0) return { groups, consideredKeys: updatedConsidered };
+    const additions = scored
+      .filter((entry) => qualifyingKeys.has(entry.item.key))
+      .map((entry) => entry.item);
     return {
       groups: groups.map((group, index) =>
         index === existingIndex ? { ...group, items: [...group.items, ...additions] } : group,

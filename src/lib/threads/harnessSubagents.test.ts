@@ -1066,6 +1066,58 @@ describe("createHarnessSubagentStore", () => {
     ).toBeNull();
   });
 
+  it("preserves peer running summaries arriving before peer thread lists settle when an unrelated primary thread is removed", async () => {
+    const primaryList = vi.fn(async () => [] as HarnessSubagentInfo[]);
+    const peerList = vi.fn(async () => [] as HarnessSubagentInfo[]);
+    const primaryClient: HarnessSubagentHostClient = {
+      listHarnessSubagents: primaryList,
+      listRunningHarnessSubagents: async () => new Map(),
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    };
+    const peerClient: HarnessSubagentHostClient = {
+      listHarnessSubagents: peerList,
+      listRunningHarnessSubagents: async () => new Map([["bg", new Set(["s-peer"])]]),
+      subscribeHarnessSubagents: () => ({ ready: Promise.resolve(), release: vi.fn() }),
+    };
+
+    const [threads, setThreads] = createSignal([makeThread("p1"), makeThread("p-drop")]);
+    const [peerChannels, setPeerChannels] = createSignal<readonly HarnessSubagentPeerChannel[]>([]);
+
+    const { store, dispose } = createRoot((dispose) => ({
+      dispose,
+      store: createHarnessSubagentStore({
+        client: () => null,
+        primaryClient: () => primaryClient,
+        peerChannels,
+        primaryHostId: () => asHostId("srv_primary"),
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads,
+        activeThreadId: () => "p1",
+        reconnect: vi.fn(),
+      }),
+    }));
+
+    try {
+      await flush();
+      setPeerChannels([{ hostId: asHostId("srv_peer"), client: peerClient }]);
+      await flush();
+      expect(store.subscription("srv_peer:bg")).toBe("ready");
+
+      setThreads([makeThread("p1")]);
+      await flush();
+
+      setThreads([makeThread("p1"), makeThread("srv_peer:bg")]);
+      await flush();
+
+      expect(store.subscription("srv_peer:bg")).toBe("ready");
+      expect([...store.runningThreadIds()]).toEqual(["srv_peer:bg"]);
+      expect(peerList).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+
   it("tracks snapshot-hydrated subagent ids while switcher hydration is active and clears them on close", async () => {
     let applyUpdate!: (event: HarnessSubagentUpdate) => void;
     let resolveBatch!: (value: ReadonlyMap<string, HarnessSubagentInfo[]> | null) => void;
