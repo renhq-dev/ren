@@ -36,7 +36,7 @@ export function ComposerTransferBar(props: ComposerTransferBarProps) {
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="xs"
           class={styles.choose}
           onClick={props.onChoose}
         >

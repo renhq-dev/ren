@@ -36,18 +36,26 @@ describe("Button, ButtonLink, and InlineAction", () => {
     expect(svg.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("appends an external mark on external text Buttons", () => {
+  it("appends an external mark on external text Buttons and supports xs text size", () => {
     dispose = render(
       () => (
-        <Button variant="secondary" size="sm" external>
-          What's new
-        </Button>
+        <>
+          <Button variant="secondary" size="sm" external>
+            What's new
+          </Button>
+          <Button variant="ghost" size="xs" external>
+            Choose
+          </Button>
+        </>
       ),
       host,
     );
-    const btn = must(host.querySelector<HTMLButtonElement>("button") ?? undefined, "btn");
-    const svg = must(btn.querySelector("svg") ?? undefined, "external icon");
-    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    const buttons = host.querySelectorAll<HTMLButtonElement>("button");
+    expect(buttons.length).toBe(2);
+    for (const btn of buttons) {
+      const svg = must(btn.querySelector("svg") ?? undefined, "external icon");
+      expect(svg.getAttribute("aria-hidden")).toBe("true");
+    }
   });
 
   it("preserves focusability and blocks clicks on disabled InlineAction with data-tooltip", () => {

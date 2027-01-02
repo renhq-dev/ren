@@ -9,8 +9,8 @@ import styles from "./Button.module.css";
 
 export type ButtonVariant = "ghost" | "secondary" | "primary" | "danger";
 export type ButtonTone = "accent" | "warn" | "danger";
-export type ButtonSize = "sm" | "md" | "lg";
-export type IconButtonSize = "xs" | ButtonSize;
+export type ButtonSize = "xs" | "sm" | "md" | "lg";
+export type IconButtonSize = ButtonSize;
 
 export interface ButtonProps extends BaseButtonProps {
   variant?: ButtonVariant | undefined;
@@ -44,11 +44,12 @@ const TONE_CLASSES: Record<ButtonTone, string | undefined> = {
   danger: styles.toneDanger,
 };
 
-function ExternalMark(props: { size: IconButtonSize }) {
+function ExternalMark(props: { size: ButtonSize }) {
+  const compact = () => props.size === "xs" || props.size === "sm";
   return (
     <ExternalLink
-      size={props.size === "sm" ? 12 : 14}
-      strokeWidth={props.size === "sm" ? 2 : 1.85}
+      size={compact() ? 12 : 14}
+      strokeWidth={compact() ? 2 : 1.85}
       aria-hidden="true"
     />
   );

@@ -198,7 +198,7 @@
   grid-template-columns: var(--sidebar-icon-slot) minmax(0, 1fr);
   gap: var(--gap-list) var(--gap-row);
   align-items: center;
-  padding: var(--space-2) var(--pad-row-x);
+  padding: var(--space-2) var(--bg-card-pad-x, calc(var(--pad-row-x) - 1px));
   border-radius: inherit;
   corner-shape: inherit;
   transition: background-color var(--dur-press) var(--ease-out);

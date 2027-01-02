@@ -59,6 +59,7 @@ const PRESSABLE =
 export interface VirtualAnchor {
   element: HTMLElement;
   rect: () => Box;
+  observe?: ((schedule: () => void) => () => void) | undefined;
 }
 
 export interface PopoverProps<T> extends OverlayProps<T> {
@@ -195,6 +196,7 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
   observeRow();
   const rowChanges = new MutationObserver(observeRow);
   if (row) rowChanges.observe(row, { childList: true });
+  const stopAnchor = anchor.observe?.(schedule);
 
   const vv = window.visualViewport;
   window.addEventListener("resize", schedule);
@@ -203,6 +205,7 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
   vv?.addEventListener("scroll", schedule);
   return () => {
     cancelAnimationFrame(raf);
+    stopAnchor?.();
     rowChanges.disconnect();
     resizes();
     window.removeEventListener("resize", schedule);

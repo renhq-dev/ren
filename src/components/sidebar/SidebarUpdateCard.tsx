@@ -476,7 +476,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                 <div class={styles.whatsNewActions}>
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="xs"
                     class={styles.whatsNewView}
                     onClick={(e) => onOpenWhatsNew()?.(e.currentTarget)}
                   >

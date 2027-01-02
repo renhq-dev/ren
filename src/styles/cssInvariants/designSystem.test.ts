@@ -1313,7 +1313,8 @@ function findIconPressScaleOffenders(rules: readonly Rule[]): string[] {
     const m = v?.match(/^(\d+(?:\.\d+)?)px$/);
     return m ? Number(m[1]) : null;
   };
-  const iconTargets = new Map<string, Set<string>>();
+  const PRESS_TOKEN_RE = /var\(\s*--press-(?:control|badge)\s*\)/;
+  const rulesByFile = new Map<string, Rule[]>();
   for (const r of rules) {
     if (
       !r.file.endsWith(".module.css") ||
@@ -1322,32 +1323,60 @@ function findIconPressScaleOffenders(rules: readonly Rule[]): string[] {
       r.file === "src/components/ui/Switch.module.css"
     )
       continue;
-    if (r.decls.get("border-radius") !== "var(--radius-full)") continue;
-    if (r.decls.has("--button-radius")) continue;
-    const w = parsePx(r.decls.get("width"));
-    const h = parsePx(r.decls.get("height"));
-    if (w === null || h === null || w < 20 || w > 36 || h < 20 || h > 36 || w !== h) continue;
-    const set = iconTargets.get(r.file) ?? new Set<string>();
-    for (const sel of parseSelectors(r.selector)) {
-      if (hasPseudoElement(subjectCompound(sel))) continue;
-      for (const cls of subjectClasses(sel)) set.add(cls);
-    }
-    if (set.size > 0) iconTargets.set(r.file, set);
+    const list = rulesByFile.get(r.file) ?? [];
+    list.push(r);
+    rulesByFile.set(r.file, list);
   }
   const offenders: string[] = [];
-  for (const [file, classes] of iconTargets) {
-    const fileRules = rules.filter((r) => r.file === file);
-    for (const cls of classes) {
+  for (const [file, fileRules] of rulesByFile) {
+    const baseDecls = new Map<string, Map<string, string>>();
+    for (const r of fileRules) {
+      if (r.context.some((c) => c.startsWith("@media"))) continue;
+      for (const sel of parseSelectors(r.selector)) {
+        const text = sel.toString();
+        if (
+          hasPseudoElement(subjectCompound(sel)) ||
+          selectorHasPseudo(text, ":active") ||
+          selectorHasPseudo(text, ":hover") ||
+          selectorHasPseudo(text, ":focus") ||
+          selectorHasPseudo(text, ":disabled")
+        )
+          continue;
+        for (const cls of subjectClasses(sel)) {
+          const decls = baseDecls.get(cls) ?? new Map<string, string>();
+          for (const [prop, val] of r.entries) decls.set(prop, val);
+          baseDecls.set(cls, decls);
+        }
+      }
+    }
+    const allClasses = [...baseDecls.keys()];
+    for (const cls of allClasses) {
+      const own = baseDecls.get(cls)!;
+      const bases = allClasses.filter(
+        (other) =>
+          other !== cls && cls.startsWith(other) && /[A-Z_-]/.test(cls[other.length] ?? ""),
+      );
+      const merged = new Map<string, string>();
+      for (const base of bases) {
+        for (const [prop, val] of baseDecls.get(base)!) merged.set(prop, val);
+      }
+      for (const [prop, val] of own) merged.set(prop, val);
+      if (merged.get("border-radius") !== "var(--radius-full)") continue;
+      if (merged.has("--button-radius")) continue;
+      const w = parsePx(merged.get("width"));
+      const h = parsePx(merged.get("height"));
+      if (w === null || h === null || w < 20 || w > 36 || h < 20 || h > 36 || w !== h) continue;
+      const matchClasses = new Set([cls, ...bases]);
       const activeRules = fileRules.filter((r) =>
         parseSelectors(r.selector).some(
           (sel) =>
             !hasPseudoElement(subjectCompound(sel)) &&
-            subjectClasses(sel).includes(cls) &&
+            subjectClasses(sel).some((c) => matchClasses.has(c)) &&
             selectorHasPseudo(sel.toString(), ":active"),
         ),
       );
       if (activeRules.length === 0) continue;
-      if (!activeRules.some((r) => r.decls.has("transform"))) {
+      if (!activeRules.some((r) => PRESS_TOKEN_RE.test(r.decls.get("transform") ?? ""))) {
         offenders.push(`${file} ${cls}:active missing transform: var(--press-control)`);
       }
     }
@@ -2097,9 +2126,37 @@ describe("design system CSS guardrails", () => {
           r.file === "src/components/rightSidebar/RightSidebar.module.css" &&
           splitSelectorList(r.selector).includes(".bgCard") &&
           Boolean(r.decls.get("grid-template-columns")?.includes("var(--sidebar-icon-slot)")) &&
-          Boolean((r.decls.get("gap") ?? r.decls.get("column-gap"))?.includes("var(--gap-row)")),
+          Boolean((r.decls.get("gap") ?? r.decls.get("column-gap"))?.includes("var(--gap-row)")) &&
+          r.decls.get("--bg-card-pad-x") === "calc(var(--pad-row-x) - 1px)",
       ),
-      "Align RightSidebar .bgCard on var(--sidebar-icon-slot) and var(--gap-row)",
+      "Align RightSidebar .bgCard on var(--sidebar-icon-slot), var(--gap-row), and border-aware inset",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/rightSidebar/Workflow.module.css" &&
+          splitSelectorList(r.selector).includes(".summary") &&
+          Boolean(r.decls.get("grid-template-columns")?.includes("var(--sidebar-icon-slot)")) &&
+          Boolean((r.decls.get("gap") ?? r.decls.get("column-gap"))?.includes("var(--gap-row)")) &&
+          Boolean(r.decls.get("padding")?.includes("var(--bg-card-pad-x")),
+      ),
+      "Align Workflow/Swarm .summary on var(--sidebar-icon-slot), var(--gap-row), and border-aware inset",
+    ).toBe(true);
+    expect(
+      RULES.some(
+        (r) =>
+          r.file === "src/components/rightSidebar/SwarmSection.module.css" &&
+          splitSelectorList(r.selector).includes(".line") &&
+          Boolean(r.decls.get("grid-template-columns")?.includes("var(--sidebar-icon-slot)")) &&
+          Boolean((r.decls.get("gap") ?? r.decls.get("column-gap"))?.includes("var(--gap-row)")),
+      ) &&
+        RULES.some(
+          (r) =>
+            r.file === "src/components/rightSidebar/SwarmSection.module.css" &&
+            splitSelectorList(r.selector).includes(".link") &&
+            Boolean(r.decls.get("padding")?.includes("calc(var(--pad-row-x) - 1px)")),
+        ),
+      "Align Swarm peer .line/.link on var(--sidebar-icon-slot), var(--gap-row), and border-aware inset",
     ).toBe(true);
     expect(
       RULES.some(
@@ -2645,10 +2702,20 @@ describe("design system CSS detector non-vacuity", () => {
       findIconPressScaleOffenders(
         parseRules(
           f,
-          ".bad { width: 26px; height: 26px; border-radius: var(--radius-full); } .bad:active { background: var(--bg-active); } .ok { width: 26px; height: 26px; border-radius: var(--radius-full); } .ok:active { transform: var(--press-control); }",
+          [
+            ".bad { width: 26px; height: 26px; border-radius: var(--radius-full); } .bad:active { background: var(--bg-active); }",
+            ".none { width: 26px; height: 26px; border-radius: var(--radius-full); } .none:active { transform: none; }",
+            ".clear { height: 26px; border-radius: var(--radius-full); } .clearIcon { width: 26px; } .clear:active { background: var(--bg-active); }",
+            ".fixedClear { height: 26px; border-radius: var(--radius-full); } .fixedClearIcon { width: 26px; } .fixedClear:active { background: var(--bg-active); } .fixedClearIcon:active { transform: var(--press-control); }",
+            ".ok { width: 26px; height: 26px; border-radius: var(--radius-full); } .ok:active { transform: var(--press-control); }",
+          ].join(" "),
         ),
       ),
-    ).toEqual([`${f} .bad:active missing transform: var(--press-control)`]);
+    ).toEqual([
+      `${f} .bad:active missing transform: var(--press-control)`,
+      `${f} .none:active missing transform: var(--press-control)`,
+      `${f} .clearIcon:active missing transform: var(--press-control)`,
+    ]);
 
     expect(
       findUnusedModuleCustomPropertyOffenders(

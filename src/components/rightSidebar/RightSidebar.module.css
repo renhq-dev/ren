@@ -400,10 +400,11 @@
 }
 
 .bgCard {
+  --bg-card-pad-x: calc(var(--pad-row-x) - 1px);
   display: grid;
   grid-template-columns: var(--sidebar-icon-slot) minmax(0, 1fr);
   gap: var(--gap-list) var(--gap-row);
-  padding: var(--space-2) calc(var(--pad-row-x) - 1px);
+  padding: var(--space-2) var(--bg-card-pad-x);
   border: 1px solid transparent;
   border-radius: var(--right-sidebar-row-radius, var(--radius-lg));
   corner-shape: var(--corner-shape, round);
@@ -420,8 +421,9 @@
 }
 
 [data-waiting-menu] .bgCard {
+  --bg-card-pad-x: var(--pad-row-x);
   flex-shrink: 0;
-  padding: 6px var(--pad-row-x);
+  padding: 6px var(--bg-card-pad-x);
   border: none;
   background: transparent;
 }

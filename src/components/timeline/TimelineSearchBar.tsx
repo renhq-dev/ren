@@ -112,7 +112,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                 >
                   <Button
                     ref={retryRef}
-                    size="sm"
+                    size="xs"
                     variant="ghost"
                     class={styles.retryBtn}
                     aria-describedby={errorReason() ? statusId : undefined}

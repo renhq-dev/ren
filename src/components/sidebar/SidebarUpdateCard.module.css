@@ -276,7 +276,6 @@
 
 .whatsNewView {
   --button-pad-x: var(--space-2);
-  height: 26px;
   color: var(--accent-text);
 }
 

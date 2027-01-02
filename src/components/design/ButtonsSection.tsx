@@ -49,7 +49,7 @@ import styles from "./ButtonsSection.module.css";
 
 const VARIANTS: readonly ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
 const TONES: readonly ButtonTone[] = ["accent", "warn"];
-const SIZES: readonly ButtonSize[] = ["sm", "md", "lg"];
+const SIZES: readonly ButtonSize[] = ["xs", "sm", "md", "lg"];
 const ICON_BUTTON_SIZES: readonly IconButtonSize[] = ["xs", "sm", "md", "lg"];
 const LABELS: Record<ButtonVariant, string> = {
   primary: "Save",
@@ -333,7 +333,7 @@ export function ButtonsSection() {
       <Specimen
         title="Variant and size"
         source="variant size"
-        note="Text buttons: sm 28px, md 32px, lg 38px (icon buttons also have xs 26px). Text buttons size to their resting label. Through md they are rounded rectangles; lg, phone, and glass ones are capsules."
+        note="Text and icon buttons share xs 26px, sm 28px, md 32px, lg 38px. Text buttons size to their resting label. Through md they are rounded rectangles; lg, phone, and glass ones are capsules."
         wide
       >
         <div class={styles.matrix}>

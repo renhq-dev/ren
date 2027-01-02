@@ -229,16 +229,20 @@ function Run(props: SectionProps & { run: SwarmRun }) {
             data-tooltip-overflow-text={current().unreadCount ? run().name : undefined}
             data-tooltip-no-warm="true"
           >
-            <Network size={15} strokeWidth={1.85} aria-hidden="true" />
+            <span class={styles.linkIcon} aria-hidden="true">
+              <Network size={15} strokeWidth={1.85} aria-hidden="true" />
+            </span>
             <span class={styles.name} translate="no">
               <bdi>{run().name}</bdi>
             </span>
-            <span>
-              {current().unreadCount
-                ? t("timeline.swarm.unread", { count: current().unreadCount })
-                : t("timeline.swarm.open")}
+            <span class={styles.linkMeta}>
+              <span>
+                {current().unreadCount
+                  ? t("timeline.swarm.unread", { count: current().unreadCount })
+                  : t("timeline.swarm.open")}
+              </span>
+              <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
             </span>
-            <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
           </BaseButton>
         </section>
       )}

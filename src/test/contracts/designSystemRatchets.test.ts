@@ -435,6 +435,91 @@ function findRawAlertBannerOffenders(sources: ReadonlyMap<string, string>): stri
   return offenders;
 }
 
+const ROW_CONTAINERS = new Set([
+  "div",
+  "span",
+  "header",
+  "footer",
+  "nav",
+  "section",
+  "form",
+  "search",
+  "menu",
+  "fieldset",
+]);
+const FLOW_WRAPPERS = new Set(["Show", "Switch", "Match", "For", "Keyed"]);
+
+function collectDirectRowButtons(children: readonly unknown[], out: string[]) {
+  for (const child of children) {
+    if (!isNode(child)) continue;
+    if (child.type === "JSXFragment" && Array.isArray(child.children)) {
+      collectDirectRowButtons(child.children, out);
+      continue;
+    }
+    if (child.type !== "JSXElement" || !isNode(child.openingElement)) continue;
+    const tag = child.openingElement.name;
+    if (!isNode(tag) || tag.type !== "JSXIdentifier" || typeof tag.name !== "string") continue;
+    if (tag.name === "Button") {
+      const sizeAttr = jsxAttributes(child.openingElement).get("size");
+      if (!sizeAttr) {
+        out.push("md");
+      } else if (
+        isNode(sizeAttr) &&
+        sizeAttr.type === "JSXAttribute" &&
+        isNode(sizeAttr.value) &&
+        sizeAttr.value.type === "Literal" &&
+        typeof sizeAttr.value.value === "string"
+      ) {
+        out.push(sizeAttr.value.value);
+      }
+      continue;
+    }
+    if (FLOW_WRAPPERS.has(tag.name)) {
+      const fallback = jsxAttributes(child.openingElement).get("fallback");
+      if (isNode(fallback) && fallback.type === "JSXAttribute" && isNode(fallback.value)) {
+        const expr =
+          fallback.value.type === "JSXExpressionContainer" ? fallback.value.expression : null;
+        if (expr) collectDirectRowButtons([expr], out);
+      }
+      if (Array.isArray(child.children)) collectDirectRowButtons(child.children, out);
+    }
+  }
+}
+
+function findSameRowButtonSizeMismatchOffenders(sources: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of sources) {
+    if (
+      !file.startsWith("src/components/") ||
+      file.startsWith("src/components/design/") ||
+      file.startsWith("src/components/ui/")
+    )
+      continue;
+    if (!code.includes("<Button")) continue;
+    walk(parseTsModule(file, code).program, (node) => {
+      if (node.type !== "JSXElement" || !isNode(node.openingElement)) return;
+      const tag = node.openingElement.name;
+      if (
+        !isNode(tag) ||
+        tag.type !== "JSXIdentifier" ||
+        typeof tag.name !== "string" ||
+        !ROW_CONTAINERS.has(tag.name)
+      )
+        return;
+      const sizes: string[] = [];
+      if (Array.isArray(node.children)) collectDirectRowButtons(node.children, sizes);
+      if (sizes.length < 2 || !sizes.includes("xs")) return;
+      const others = [...new Set(sizes.filter((s) => s !== "xs"))].sort();
+      if (others.length > 0) {
+        offenders.push(
+          `${file} mixes Button size="xs" with ${others.map((s) => `size="${s}"`).join(", ")}`,
+        );
+      }
+    });
+  }
+  return offenders;
+}
+
 describe("design system ratchets", () => {
   const srcFiles = filesUnder("src");
   const shippedSrc = srcFiles.filter(isShipped);
@@ -482,6 +567,13 @@ describe("design system ratchets", () => {
     expect(
       findRawAlertBannerOffenders(tsxSources),
       "Use <ErrorBanner>, <Callout>, or <MessagePane error> instead of raw <div role='alert'> with buttons",
+    ).toEqual([]);
+  });
+
+  it("keeps same-row Buttons matched when pairing text and xs icon controls", () => {
+    expect(
+      findSameRowButtonSizeMismatchOffenders(tsxSources),
+      'Match sibling Button heights in the same row using size="xs" instead of mixing size="sm" beside size="xs" icon controls',
     ).toEqual([]);
   });
 
@@ -932,6 +1024,28 @@ describe("design system ratchets", () => {
         ]),
       ),
     ).toEqual(["src/components/a/Bad.tsx"]);
+
+    expect(
+      findSameRowButtonSizeMismatchOffenders(
+        new Map([
+          [
+            "src/components/a/BadTransfer.tsx",
+            'export const A = () => <div><Show when={ok()}><Button size="sm">Choose</Button></Show><Button size="xs" icon /></div>;',
+          ],
+          [
+            "src/components/a/BadSearch.tsx",
+            'export const B = () => <div><Show when={err()} fallback={<Button size="xs" icon />}><Button size="sm">Retry</Button></Show><Button size="xs" icon /></div>;',
+          ],
+          [
+            "src/components/a/OkRow.tsx",
+            'export const C = () => <div><Show when={err()} fallback={<Button size="xs" icon />}><Button size="xs">Retry</Button></Show><Button size="xs" icon /></div>;',
+          ],
+        ]),
+      ),
+    ).toEqual([
+      'src/components/a/BadTransfer.tsx mixes Button size="xs" with size="sm"',
+      'src/components/a/BadSearch.tsx mixes Button size="xs" with size="sm"',
+    ]);
   });
 
   it("catches misaligned loaders and accepts centered wrappers", () => {

@@ -14,7 +14,13 @@ import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daem
 import { stubFrames } from "../../test/domStubs";
 import { setLocale, t } from "../../lib/i18n/runtime";
 import { TestComposer as Composer } from "../../test/TestComposer";
-import { composerAnchorRect, type ComposerHandle, type ComposerProps } from "./Composer";
+import {
+  composerAnchorRect,
+  observeComposerAnchor,
+  type ComposerHandle,
+  type ComposerProps,
+} from "./Composer";
+import { Popover } from "../ui/Popover";
 import { placeMentions } from "./SuggestionPopover";
 
 let dispose: (() => void) | null = null;
@@ -1951,6 +1957,15 @@ describe("Composer", () => {
       height: 190,
     });
 
+    queueZone.getBoundingClientRect = () => new DOMRect(100, 668, 600, 74);
+    queueSurface.getBoundingClientRect = () => new DOMRect(100, 680, 600, 62);
+    expect(composerAnchorRect(card)).toEqual({
+      left: 100,
+      top: 668,
+      width: 600,
+      height: 182,
+    });
+
     queueZone.remove();
     expect(composerAnchorRect(card)).toEqual({
       left: 100,
@@ -1988,5 +2003,77 @@ describe("Composer", () => {
     });
     expect(tight.bottom).toBeUndefined();
     expect(tight.maxHeight).toBe(149);
+  });
+
+  it("repositions an open suggestion popover live on queue insertion, collapsed peek, and dispatch", async () => {
+    const frames = stubFrames();
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    host = document.createElement("div");
+    document.body.append(host);
+
+    const column = document.createElement("div");
+    const card = document.createElement("form");
+    card.getBoundingClientRect = () => new DOMRect(100, 750, 600, 100);
+    Object.defineProperty(card, "clientLeft", { configurable: true, value: 1 });
+    Object.defineProperty(card, "clientTop", { configurable: true, value: 1 });
+    Object.defineProperty(card, "clientWidth", { configurable: true, value: 598 });
+    Object.defineProperty(card, "clientHeight", { configurable: true, value: 98 });
+
+    const inputWrap = document.createElement("div");
+    const textarea = document.createElement("textarea");
+    inputWrap.append(textarea);
+    card.append(inputWrap);
+    column.append(card);
+    host.append(column);
+
+    dispose = render(
+      () => (
+        <Popover
+          when={true}
+          anchor={() => ({
+            element: textarea,
+            rect: () => composerAnchorRect(card),
+            observe: (schedule) => observeComposerAnchor(card, schedule),
+          })}
+          place={placeMentions}
+          motion="none"
+          onClose={() => {}}
+        >
+          {() => <div>Suggestion</div>}
+        </Popover>
+      ),
+      card,
+    );
+    flush();
+
+    const panel = must(card.querySelector<HTMLElement>("[data-popover]") ?? undefined, "popover");
+    Object.defineProperty(panel, "offsetParent", { configurable: true, value: card });
+    Object.defineProperty(panel, "offsetWidth", { configurable: true, value: 600 });
+    Object.defineProperty(panel, "offsetHeight", { configurable: true, value: 140 });
+    expect(panel.style.bottom).toBe("");
+
+    const queueZone = document.createElement("div");
+    queueZone.getBoundingClientRect = () => new DOMRect(100, 680, 600, 62);
+    const queueSurface = document.createElement("div");
+    queueSurface.setAttribute("data-queue-surface", "");
+    queueSurface.getBoundingClientRect = () => new DOMRect(100, 680, 600, 62);
+    queueZone.append(queueSurface);
+    column.insertBefore(queueZone, card);
+    await Promise.resolve();
+    frames.flush();
+    expect(panel.style.bottom).toBe("177px");
+
+    queueZone.getBoundingClientRect = () => new DOMRect(100, 668, 600, 74);
+    queueZone.setAttribute("data-peek-count", "2");
+    await Promise.resolve();
+    frames.flush();
+    expect(panel.style.bottom).toBe("189px");
+
+    queueZone.setAttribute("data-queue-empty", "true");
+    await Promise.resolve();
+    frames.flush();
+    expect(panel.style.bottom).toBe("");
   });
 });

@@ -105,6 +105,7 @@ interface ComposerInputProps extends DraftContent {
   transcribing: boolean;
   listening: boolean;
   anchorRect: () => Box;
+  observeAnchor?: ((schedule: () => void) => () => void) | undefined;
   readSentPrompts: ReadSentPrompts;
   onCommit: (text: string, mentions: DraftMentionBinding[]) => void;
   onFiles: (files: File[]) => void;
@@ -368,6 +369,7 @@ export function ComposerInput(props: ComposerInputProps) {
     textareaEl && {
       element: textareaEl,
       rect: anchorRect(),
+      observe: props.observeAnchor,
     };
 
   const readSentPrompts = createMemo(() => props.readSentPrompts);

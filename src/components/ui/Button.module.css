@@ -85,6 +85,11 @@
     cursor: progress;
   }
 
+  .xs {
+    height: 26px;
+    padding: 0 var(--button-pad-x, 9px);
+  }
+
   .sm {
     height: 28px;
     padding: 0 var(--button-pad-x, 12px);
@@ -101,6 +106,7 @@
   }
 
   @media (min-width: 768px) {
+    .xs:where(:not(.icon)),
     .sm:where(:not(.icon)) {
       border-radius: var(--button-radius, var(--radius-sm));
       corner-shape: var(--button-corner, var(--corner-shape, round));
@@ -152,11 +158,11 @@
       transform: translate(-50%, var(--icon-hit-ty, -50%));
     }
 
-    .sm:not(.icon) {
+    :where(.xs, .sm):not(.icon) {
       position: relative;
     }
 
-    .sm:not(.icon)::before {
+    :where(.xs, .sm):not(.icon)::before {
       content: "";
       position: absolute;
       top: 50%;

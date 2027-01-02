@@ -33,6 +33,7 @@ import { ComposerPopoverContext } from "./Picker";
 import { PromptCard } from "./PromptCard";
 import { QueueBar } from "./QueueBar";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
+import { observeSize } from "../../lib/motion/observeSize";
 import { ownedRef } from "../../lib/ownedRef";
 import styles from "./Composer.module.css";
 
@@ -58,10 +59,16 @@ export function composerAnchorRect(card: HTMLElement | undefined): Box {
   for (let el = card.previousElementSibling; el; el = el.previousElementSibling) {
     if (!(el instanceof HTMLElement)) continue;
     if (el.hasAttribute("data-queue-empty")) continue;
-    const target = el.querySelector<HTMLElement>("[data-queue-surface]") ?? el;
-    const box = target.getBoundingClientRect();
-    if (box.height > 0 && box.width > 0) {
-      top = Math.min(top, box.top);
+    const outer = el.getBoundingClientRect();
+    if (outer.height > 0 && outer.width > 0) {
+      top = Math.min(top, outer.top);
+    }
+    const surface = el.querySelector<HTMLElement>("[data-queue-surface]");
+    if (surface) {
+      const surfaceBox = surface.getBoundingClientRect();
+      if (surfaceBox.height > 0 && surfaceBox.width > 0) {
+        top = Math.min(top, surfaceBox.top);
+      }
     }
   }
   return {
@@ -69,6 +76,74 @@ export function composerAnchorRect(card: HTMLElement | undefined): Box {
     top,
     width: rect.width,
     height: rect.bottom - top,
+  };
+}
+
+export function observeComposerAnchor(
+  card: HTMLElement | undefined,
+  schedule: () => void,
+): () => void {
+  const column = card?.parentElement;
+  if (!card || !column) return () => {};
+  const resizes = observeSize([], schedule, { immediate: false });
+  const observed = new Set<Element>();
+  const siblingMutators = new Map<HTMLElement, MutationObserver>();
+
+  const sync = () => {
+    const next = new Set<Element>([column, card]);
+    const siblings = new Set<HTMLElement>();
+    for (let el = card.previousElementSibling; el; el = el.previousElementSibling) {
+      if (!(el instanceof HTMLElement)) continue;
+      siblings.add(el);
+      next.add(el);
+      const surface = el.querySelector<HTMLElement>("[data-queue-surface]");
+      if (surface) next.add(surface);
+    }
+    for (const el of observed) {
+      if (!next.has(el)) {
+        resizes.unobserve(el);
+        observed.delete(el);
+      }
+    }
+    for (const el of next) {
+      if (!observed.has(el)) {
+        resizes.observe(el);
+        observed.add(el);
+      }
+    }
+    for (const [el, observer] of siblingMutators) {
+      if (!siblings.has(el)) {
+        observer.disconnect();
+        siblingMutators.delete(el);
+      }
+    }
+    for (const el of siblings) {
+      if (!siblingMutators.has(el)) {
+        const observer = new MutationObserver(() => {
+          sync();
+          schedule();
+        });
+        observer.observe(el, {
+          childList: true,
+          attributes: true,
+          attributeFilter: ["data-queue-empty", "data-expanded", "data-peek-count"],
+        });
+        siblingMutators.set(el, observer);
+      }
+    }
+  };
+
+  sync();
+  const columnMutations = new MutationObserver(() => {
+    sync();
+    schedule();
+  });
+  columnMutations.observe(column, { childList: true });
+  return () => {
+    columnMutations.disconnect();
+    for (const observer of siblingMutators.values()) observer.disconnect();
+    siblingMutators.clear();
+    resizes();
   };
 }
 
@@ -277,6 +352,7 @@ export function Composer(props: ComposerProps) {
                   transcribing={dictation.transcribing()}
                   listening={dictation.listening()}
                   anchorRect={() => composerAnchorRect(ctrl.refs.card)}
+                  observeAnchor={(schedule) => observeComposerAnchor(ctrl.refs.card, schedule)}
                   readSentPrompts={props.readSentPrompts}
                   onCommit={ctrl.drafts.commitText}
                   onFiles={ctrl.drafts.addFiles}

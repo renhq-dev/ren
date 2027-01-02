@@ -49,8 +49,6 @@
 
 .choose {
   composes: focusGhost from "./composerControls.module.css";
-  --button-pad-x: 9px;
-  height: 26px;
   flex-shrink: 0;
   color: var(--warn);
 }
