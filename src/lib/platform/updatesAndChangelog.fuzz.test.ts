@@ -717,6 +717,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
 
           const classified = classifyManualCheckResult({
             nextState: active[0] ?? bundleState,
+            remoteHostUpdate: rng.bool(0.25),
             hostError: rng.bool(0.25) ? "HTTP 502" : null,
             releaseFailed: rng.bool(0.25),
             nativeFailed: rng.bool(0.25),

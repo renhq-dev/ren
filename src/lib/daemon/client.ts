@@ -592,7 +592,24 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       }
       return merged;
     },
-    listRunningHarnessSubagents: () => deps.primary.listRunningHarnessSubagents(),
+    listRunningHarnessSubagents: async () => {
+      const primaryId = deps.resolvePrimaryHostId();
+      const hosts = [{ hostId: null, client: deps.primary }, ...deps.listPeerClients()];
+      const results = await Promise.all(
+        hosts.map(async ({ hostId, client }) => ({
+          hostId,
+          summary: await client.listRunningHarnessSubagents(),
+        })),
+      );
+      const merged = new Map<string, ReadonlySet<string>>();
+      for (const { hostId, summary } of results) {
+        if (summary === null) return null;
+        for (const [parentId, ids] of summary) {
+          merged.set(toHostKey(hostId, parentId, primaryId), ids);
+        }
+      }
+      return merged;
+    },
     subscribeHarnessSubagents: (handler, onTimeline, lifecycle) => {
       const primarySub = deps.primary.subscribeHarnessSubagents(handler, onTimeline, lifecycle);
       const primaryId = deps.resolvePrimaryHostId();

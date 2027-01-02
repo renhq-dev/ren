@@ -109,7 +109,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const deliveryBlocked = createMemo(
     () =>
       offline() ||
-      dictation().active() ||
+      dictation().busy() ||
       props.isSending ||
       drafts().reading() ||
       drafts().uploading(),
@@ -142,7 +142,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   };
 
   return (
-    <div ref={(el) => props.toolbarRef(el)} class={styles.toolbar} inert={dictation().active()}>
+    <div ref={(el) => props.toolbarRef(el)} class={styles.toolbar} inert={dictation().busy()}>
       <div class={styles.leftActions}>
         <input
           ref={(el) => {

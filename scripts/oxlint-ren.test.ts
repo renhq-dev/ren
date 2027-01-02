@@ -511,6 +511,19 @@ cases(
   ],
 );
 cases(
+  "no-label-selector",
+  [
+    'node.closest("[data-dialog-breadcrumb]")',
+    'el.matches("[aria-label]")',
+    'el.querySelector(`[aria-label="${CSS.escape(label)}"]`)',
+  ],
+  [
+    `node?.closest('[aria-label="Breadcrumb"]')`,
+    "root.querySelectorAll(`button[aria-label=Close]`)",
+    'node.matches("[aria-label^=Open]")',
+  ],
+);
+cases(
   "shared-focusability",
   ["canTakeFocus(el)", { code: "function isFocusableTarget() {}", options: ["handoff"] }],
   [

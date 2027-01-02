@@ -13,6 +13,8 @@ import {
 } from "../platform/hostUpdates";
 import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
 
+const STATUS_TIMEOUT_MS = 5000;
+
 function offer(status: FleetStatus) {
   if (status.ownerKind === "checkout") return null;
   const latest = readReleaseVersion(status.latestVersion);
@@ -61,7 +63,7 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
   observeHosts(entries, ({ key: id, client }, current) => {
     let status: FleetStatus | undefined;
     let sending = false;
-    let reading = false;
+    let reading: Promise<FleetStatus | null> | null = null;
     let sequence = 0;
     let error: string | null = null;
     const live = () =>
@@ -96,12 +98,14 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
       if (!Object.hasOwn(next, "ownerKind")) return null;
       return next;
     };
-    const refresh = async () => {
-      if (sending || reading || !live()) return null;
+    const refreshStatus = async () => {
       const token = ++sequence;
-      reading = true;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), STATUS_TIMEOUT_MS);
+      });
       try {
-        const next = await read();
+        const next = await Promise.race([read(), deadline]);
         if (token !== sequence || !next || !live()) return null;
         if (next.pending?.requestedAt !== status?.pending?.requestedAt) error = null;
         status = next;
@@ -114,8 +118,14 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
         }
         return null;
       } finally {
-        reading = false;
+        clearTimeout(timer);
+        reading = null;
       }
+    };
+    const refresh = () => {
+      if (sending || !live()) return Promise.resolve(null);
+      reading ??= refreshStatus();
+      return reading;
     };
     const act = async (request: FleetUpdateRequest, version: string) => {
       if (!live() || sending || !status?.canSelfUpdate || offer(status) !== version) return;
@@ -155,13 +165,12 @@ export function createFleetUpdates(pool: PluginHosts): FleetUpdates {
   });
   const refresh = (offersOnly = false) => {
     const self = primary();
-    let local;
-    for (const [id, read] of readers) {
-      if (offersOnly && !row(id)) continue;
-      if (id === self) local = read();
-      else void read();
-    }
-    return local;
+    const checks = [...readers].filter(([id]) => !offersOnly || row(id));
+    if (!checks.length) return undefined;
+    const primaryIndex = checks.findIndex(([id]) => id === self);
+    return Promise.all(checks.map(([, read]) => read())).then(
+      (results) => results[primaryIndex] ?? null,
+    );
   };
   createInterval(() => {
     if (document.visibilityState === "visible") void refresh();

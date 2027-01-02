@@ -1,4 +1,5 @@
-import { createMemo, createSignal, lazy, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, lazy, Match, Show, Switch, untrack } from "solid-js";
+import { bindObserver } from "../../lib/interaction/reactive";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -136,13 +137,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     }
   };
   const dictationConfig = getDictationConfigStore();
-  const entry = untrack(() => props.entryPage);
-  const [page, setPage] = createSignal<GeneralPage>(entry ?? "list");
-  if (entry) {
-    onSettled(() => {
+  const [page, setPage] = createSignal<GeneralPage>(untrack(() => props.entryPage) ?? "list");
+  bindObserver(
+    () => props.entryPage,
+    (entry) => {
+      setPage(entry);
       props.onEntryPageShown();
-    });
-  }
+    },
+  );
   let viewEl: HTMLDivElement | undefined;
 
   const dictationLabel = createMemo(() => {

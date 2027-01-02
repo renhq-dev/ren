@@ -1,4 +1,5 @@
 import { createSignal, flush as flushSolid } from "solid-js";
+import { defaultHostRuntime, HostRuntimeContext } from "../../lib/hostRuntime";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SchedulesClient } from "../../lib/daemon/client";
@@ -94,15 +95,19 @@ function mount() {
   const overlays = createAppOverlayStore();
   dispose = render(
     () => (
-      <HeartbeatDialog
-        target={overlays.heartbeat()}
-        getClientForHost={getClientForHost}
-        bgItems={items}
-        isMobile={false}
-        byKeyboard={overlays.heartbeatByKeyboard()}
-        getReturnFocusEl={overlays.heartbeatReturnFocus}
-        onClose={overlays.closeHeartbeat}
-      />
+      <HostRuntimeContext
+        value={{ ...defaultHostRuntime, hostLabel: (id) => (id === "peer" ? "Build box" : null) }}
+      >
+        <HeartbeatDialog
+          target={overlays.heartbeat()}
+          getClientForHost={getClientForHost}
+          bgItems={items}
+          isMobile={false}
+          byKeyboard={overlays.heartbeatByKeyboard()}
+          getReturnFocusEl={overlays.heartbeatReturnFocus}
+          onClose={overlays.closeHeartbeat}
+        />
+      </HostRuntimeContext>
     ),
     host,
   );
@@ -154,6 +159,7 @@ describe("HeartbeatDialog", () => {
     ctx.open();
     flushSolid();
     expect(dialog()?.textContent).toContain(target.title);
+    expect(dialog()?.querySelector("[data-host-tag]")?.textContent).toBe("Build box");
     expect(dialog()?.querySelector('[role="status"]')).toBeNull();
     await vi.advanceTimersByTimeAsync(PANE_LOADING_DELAY_MS + 1);
     expect(dialog()?.querySelector('[aria-label="Loading heartbeat"]')).toBeTruthy();

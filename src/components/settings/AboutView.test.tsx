@@ -1,6 +1,8 @@
-import { flush as flushSync } from "solid-js";
+import { createRoot, flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { createFleetUpdates } from "../../lib/daemon/fleetUpdates";
 import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
 import { initI18n } from "../../lib/i18n/runtime";
 import {
@@ -318,6 +320,36 @@ describe("AboutView", () => {
     await vi.waitFor(() => expect(status()?.textContent).toContain("Up to date"));
     expect(alert()).toBeNull();
     expect(checkBtn.dataset.status).toBe("up-to-date");
+    expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
+  });
+
+  it("offers Hosts in About when only a peer has an update", async () => {
+    const peer = fakePluginClient(async () => ({
+      ownerKind: "npm",
+      currentVersion: "0.0.1",
+      latestVersion: "0.0.2",
+      pending: null,
+      canSelfUpdate: false,
+    }));
+    const store = createRoot((stop) => {
+      onTestFinished(stop);
+      return createAppUpdatesStore({
+        current: CURRENT,
+        shell: IOS,
+        autoCheck: false,
+        fetchManifest: async () => CURRENT,
+        fetchRelease: async () => published(CURRENT.appVersion),
+        fleet: createFleetUpdates({
+          hosts: () => [{ serverId: "peer", client: peer.client }],
+          primaryHostId: () => "mac",
+        }),
+      });
+    });
+    const { button, onOpenHosts, onShowUpdateInSidebar } = mountAbout({ store });
+    button("Check for updates").click();
+    await vi.waitFor(() => expect(button("Open Hosts")).toBeDefined());
+    button("Open Hosts").click();
+    expect(onOpenHosts).toHaveBeenCalledOnce();
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
 

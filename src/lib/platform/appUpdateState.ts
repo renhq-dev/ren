@@ -479,6 +479,7 @@ type ClassifiedManualCheck =
 
 export function classifyManualCheckResult(input: {
   nextState: AppUpdateState;
+  remoteHostUpdate: boolean;
   hostError: string | null;
   releaseFailed: boolean;
   nativeFailed: boolean;
@@ -511,7 +512,7 @@ export function classifyManualCheckResult(input: {
   if (input.releaseFailed) {
     return { outcome: "error", title: pt("platform.updates.npmUnreachable"), detail: null };
   }
-  if (Object.hasOwn(NOTICE_FIELD, input.nextState)) {
+  if (input.remoteHostUpdate || Object.hasOwn(NOTICE_FIELD, input.nextState)) {
     return { outcome: "offered" };
   }
   return { outcome: "up-to-date" };

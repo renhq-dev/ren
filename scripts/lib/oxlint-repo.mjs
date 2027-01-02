@@ -286,6 +286,25 @@ function composition(context) {
   };
 }
 
+function noLabelSelector(context) {
+  return {
+    CallExpression(node) {
+      if (
+        !["closest", "matches", "querySelector", "querySelectorAll"].includes(
+          memberName(node.callee),
+        )
+      )
+        return;
+      const selector = staticString(node.arguments[0]);
+      if (selector && /\[\s*aria-label\s*[*^$~|]?=\s*["']?[a-z]/i.test(selector))
+        context.report({
+          node,
+          message: "Use a structural selector instead of matching a translated aria-label.",
+        });
+    },
+  };
+}
+
 function focusability(context) {
   function inspect(node) {
     const name = node.id?.name;
@@ -345,6 +364,7 @@ function imports(context) {
 }
 
 export const repoRules = {
+  "no-label-selector": rule(noLabelSelector),
   "no-json-cast": castRule(
     (expr) =>
       expr.type === "CallExpression" &&

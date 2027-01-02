@@ -202,9 +202,10 @@ export function createComposerDictation(
     input.onError(null);
     byKeyboard = viaKeyboard;
     haptic("record");
-    const draft = input.draft();
     if (existing) {
-      void existing.dictation.start(existing.createDictationAnchor(targetKey, draft, selection));
+      void existing.dictation.start(
+        existing.createDictationAnchor(targetKey, input.draft(), selection),
+      );
       return;
     }
     const epoch = ++startEpoch;
@@ -245,7 +246,8 @@ export function createComposerDictation(
       ) {
         return;
       }
-      void rt.dictation.start(rt.createDictationAnchor(targetKey, draft, selection));
+      const range = input.field()?.selection();
+      if (range) void rt.dictation.start(rt.createDictationAnchor(targetKey, input.draft(), range));
     });
   };
 
@@ -290,6 +292,7 @@ export function createComposerDictation(
     phase,
     active,
     pending,
+    busy: () => pending() || active(),
     transcribing,
     ready,
     preview,

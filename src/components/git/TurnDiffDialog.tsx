@@ -1,8 +1,10 @@
 import { createSignal, lazy, Show } from "solid-js";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { ownedRef } from "../../lib/ownedRef";
 import type { TurnDiffTarget } from "../../lib/timeline/turnDiff";
+import { HostTag } from "../shared/EntityTags";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { SplitDialog } from "../ui/SplitDialog";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -87,6 +89,11 @@ export function TurnDiffDialog(props: TurnDiffDialogProps) {
                 <DialogHeader
                   title={t("timeline.turnDiff.title")}
                   class={gitDialogStyles.header}
+                  meta={
+                    <Show when={depth() === 0 && target().hostId}>
+                      {(id) => <HostTag size="compact" hostId={asHostId(id())} />}
+                    </Show>
+                  }
                   closeLabel={t("timeline.turnDiff.close")}
                   onClose={() => props.onClose()}
                 />
@@ -100,6 +107,11 @@ export function TurnDiffDialog(props: TurnDiffDialogProps) {
                   title={t("timeline.turnDiff.title")}
                   closeLabel={t("timeline.turnDiff.close")}
                   class={split.paneHeader}
+                  meta={
+                    <Show when={target().hostId}>
+                      {(id) => <HostTag hostId={asHostId(id())} />}
+                    </Show>
+                  }
                   onClose={() => props.onClose()}
                 />
               </div>

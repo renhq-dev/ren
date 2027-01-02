@@ -441,7 +441,9 @@ export default function AppDialogs(props: AppDialogsProps = {}) {
             harnessSubagents.forThread(parentThreadId).find((s) => s.id === subagentId) ?? null,
           clientFor: (parentThreadId) => daemon.getClientForThread(parentThreadId),
           cwdFor: (parentThreadId) =>
-            daemon.threads().find((t) => t.id === parentThreadId)?.cwd ?? selectedCwd(),
+            daemon.threads().find((t) => t.id === parentThreadId)?.cwd ??
+            threadLookup.get(parentThreadId)?.cwd ??
+            selectedCwd(),
           subscriptionFor: (parentThreadId) => harnessSubagents.subscription(parentThreadId),
           onTimeline: harnessSubagents.onTimeline,
           onRecover: harnessSubagents.recover,

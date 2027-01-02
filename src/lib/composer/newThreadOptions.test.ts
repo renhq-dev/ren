@@ -207,6 +207,16 @@ describe("createDraftOptions", () => {
     expect(withLive.draft.reserving()).toBe(true);
   });
 
+  it("settles while the draft peer is connecting and resumes loading when it connects", async () => {
+    const { draft, requests, switchHost, switchClient } = setup(claude, () => true);
+    switchHost("connecting", false);
+    expect([draft.settled(), draft.ready(), draft.reserving()]).toEqual([true, false, false]);
+    switchClient(true);
+    expect(draft.settled()).toBe(false);
+    await must(requests.at(-1)).settle({ controls: [toggle("fast")] });
+    expect([draft.settled(), draft.ready()]).toEqual([true, true]);
+  });
+
   it("keeps same-peer controls read-only across a lost client and discards stale replies", async () => {
     const { draft, requests, setEpoch, switchClient, keys, options } = setup();
     const defaults = { fast: true };

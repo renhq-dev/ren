@@ -284,7 +284,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions) {
     );
     if (!signal.aborted && seq === releaseSeq) {
       const primary = force ? fleet?.refresh() : undefined;
-      await hostUpdates?.refresh(primary);
+      await Promise.all([primary, hostUpdates?.refresh(primary)]);
     }
     return () => {
       if (force) manualReleasePending--;
@@ -597,6 +597,7 @@ export function createManualUpdateCheck(
     if (runSeq !== seq) return null;
     const classified = classifyManualCheckResult({
       nextState,
+      remoteHostUpdate: store.remoteHostUpdate(),
       hostError: store.error(),
       releaseFailed: store.releaseFailed(),
       nativeFailed: store.nativeFailed(),

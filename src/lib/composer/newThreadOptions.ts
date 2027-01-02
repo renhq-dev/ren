@@ -55,7 +55,7 @@ export function createDraftOptions(input: {
     const current = scope();
     return current?.[1] ? JSON.stringify(current) : null;
   });
-  const connected = createMemo(() => input.connState() === "connected");
+  const connected = createMemo(() => input.connState() === "connected" && Boolean(input.client()));
   const generation = createMemo(
     (
       prev: { hostId: string | null; first: number; latest: number } = {

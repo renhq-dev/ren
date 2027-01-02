@@ -207,7 +207,7 @@ export function Composer(props: ComposerProps) {
     return id && reply?.threadId === id ? reply : null;
   });
   const prediction = createMemo<string | null>(() => {
-    if (dictation.pending()) return null;
+    if (dictation.busy()) return null;
     const reply = predictionReply();
     return predictionFor(reply, props.promptPredictions?.forThread(reply?.threadId ?? null));
   });
@@ -310,7 +310,7 @@ export function Composer(props: ComposerProps) {
             ref={(el) => {
               ctrl.refs.card = el;
             }}
-            class={`${styles.card} ${ctrl.inputLocked() || dictation.active() ? styles.cardDisabled : ""} ${
+            class={`${styles.card} ${ctrl.inputLocked() || dictation.busy() ? styles.cardDisabled : ""} ${
               ctrl.fileDrop.active() ? styles.cardDropActive : ""
             }`}
             data-dictation={dictation.active() ? dictation.phase() : undefined}
@@ -334,7 +334,7 @@ export function Composer(props: ComposerProps) {
                   {(view) => (
                     <ComposerTransferBar
                       view={view()}
-                      inert={dictation.active()}
+                      inert={dictation.busy()}
                       onCancel={ctrl.cancelSwitch}
                       onChoose={ctrl.choosePermissions}
                     />
@@ -359,7 +359,7 @@ export function Composer(props: ComposerProps) {
                   skills={ctrl.skills}
                   creating={ctrl.inputLocked()}
                   recording={dictation.active()}
-                  held={ctrl.held()}
+                  held={ctrl.held() || dictation.pending()}
                   canQueue={ctrl.canQueue()}
                   menuOpen={ctrl.isMenuOpen()}
                   placeholder={composerPlaceholder(
@@ -389,7 +389,7 @@ export function Composer(props: ComposerProps) {
                     profileInstructions={newThread()?.instructions}
                     profileInstructionsSource={newThread()?.instructionsSource}
                     instructions={draftInstructions()}
-                    removable={!ctrl.inputLocked()}
+                    removable={!ctrl.inputLocked() && !dictation.busy()}
                     onRemoveImage={ctrl.drafts.dropImage}
                     onRemoveAttachment={ctrl.drafts.dropAttachment}
                     onClearProfileInstructions={() => newThread()?.onClearProfileInstructions()}

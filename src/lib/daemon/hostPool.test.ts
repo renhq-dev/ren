@@ -1655,10 +1655,12 @@ describe("createRoutedRenDaemonClient", () => {
     let resolvePeerReady!: () => void;
     const primary = {
       sendMessage: primarySend,
+      listRunningHarnessSubagents: async () => new Map([["same", new Set(["local"])]]),
       subscribeHarnessSubagents: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })),
     } as unknown as RenDaemonClient;
     const peer = {
       sendMessage: peerSend,
+      listRunningHarnessSubagents: async () => new Map([["same", new Set(["remote"])]]),
       fetchThread: peerFetch,
       fetchThreadPrompts: peerPrompts,
       subscribeHarnessSubagents: vi.fn(() => ({
@@ -1673,6 +1675,12 @@ describe("createRoutedRenDaemonClient", () => {
       primaryContext: vi.fn(),
     }).createRoutedClient(primary);
 
+    expect(await routed.listRunningHarnessSubagents()).toEqual(
+      new Map([
+        ["same", new Set(["local"])],
+        ["srv_gpu:same", new Set(["remote"])],
+      ]),
+    );
     await routed.sendMessage("local_1", "hello");
     await routed.sendMessage("srv_gpu:remote_2", "run");
     await routed.fetchThreadPrompts({ threadId: "srv_gpu:remote_2", beforeSeq: 10 });

@@ -6,6 +6,7 @@ import {
   type HeartbeatSource,
   type HeartbeatTarget,
 } from "../../lib/threads/heartbeatDialog";
+import { HostTag } from "../shared/EntityTags";
 import { StatusDot } from "../ui/StatusDot";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { Pill } from "../ui/Pill";
@@ -62,21 +63,26 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
                 <ReadingHeader
                   title={item.title}
                   meta={
-                    hasStatus() ? (
-                      <Show
-                        when={store.finished()}
-                        fallback={
-                          <Pill size="xs" tone="accent">
-                            <StatusDot pulse="live" />
-                            {t("settings.schedules.liveBadge")}
+                    <>
+                      <Show when={hasStatus()}>
+                        <Show
+                          when={store.finished()}
+                          fallback={
+                            <Pill size="xs" tone="accent">
+                              <StatusDot pulse="live" />
+                              {t("settings.schedules.liveBadge")}
+                            </Pill>
+                          }
+                        >
+                          <Pill size="xs" tone="neutral">
+                            {t("schedules.state.finished")}
                           </Pill>
-                        }
-                      >
-                        <Pill size="xs" tone="neutral">
-                          {t("schedules.state.finished")}
-                        </Pill>
+                        </Show>
                       </Show>
-                    ) : undefined
+                      <Show when={hostIdFromKey(item.threadId)}>
+                        {(id) => <HostTag hostId={id()} />}
+                      </Show>
+                    </>
                   }
                   closeLabel={t("common.actions.close")}
                   onClose={() => close()()}

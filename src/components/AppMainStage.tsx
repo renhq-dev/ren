@@ -137,7 +137,7 @@ export function AppMainStage() {
     };
   });
   const draftScope = {
-    draft: () => (workspace.newThread.newThreadOpen() ? workspace.newThread.composerDraft() : null),
+    draft: workspace.newThread.composerDraft,
     client: workspace.newThread.hostScope.client,
     hostId: workspace.newThread.hostScope.hostId,
     clientEpoch: workspace.newThread.hostScope.epoch,

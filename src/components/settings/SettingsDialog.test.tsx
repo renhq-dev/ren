@@ -1,3 +1,4 @@
+import { setLocale } from "../../lib/i18n/runtime";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { createRoot, createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
@@ -580,6 +581,15 @@ describe("SettingsDialog", () => {
 
     await step(() => settings.openSettings({ tab: "profiles", page: "new-profile" }));
     expect([crumbs(), title(), settings.entryPage()]).toEqual([["Profiles"], "New profile", null]);
+    await step(() => back().click());
+    expect(title()).toBe("Profiles");
+    await step(() => settings.openSettings({ tab: "profiles", page: "new-profile" }));
+    expect([title(), settings.entryPage()]).toEqual(["New profile", null]);
+    await step(() => settings.openSettings({ tab: "general", page: "dictation" }));
+    await step(() => back().click());
+    expect(title()).toBe("General");
+    await step(() => settings.openSettings({ tab: "general", page: "dictation" }));
+    expect([title(), settings.entryPage()]).toEqual(["Voice dictation", null]);
     expect(errors).toEqual([]);
   });
 
@@ -752,6 +762,19 @@ describe("SettingsDialog", () => {
       dispose = null;
     }
     expect(errors).toEqual([]);
+  });
+
+  it("keeps focus on the parent breadcrumb across localized breakpoint changes", async () => {
+    await setLocale("ja");
+    try {
+      const { setMobile } = await open(false, { tab: "profiles", page: "new-profile" });
+      expect(back().closest("nav")?.getAttribute("aria-label")).not.toBe("Breadcrumb");
+      back().focus();
+      await step(() => setMobile(true));
+      expect(document.activeElement).toBe(back());
+    } finally {
+      await setLocale("en");
+    }
   });
 
   it("steps back one level on a phone, preserves drafts across breakpoints, and returns to index on Discard", async () => {

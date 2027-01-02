@@ -135,8 +135,10 @@ export function selectThreadIdsWithRunningSubagents(
 
 const NO_HARNESS_SUBAGENTS: HarnessSubagentInfo[] = [];
 
+type TrackedThread = { id: string; status?: Thread["status"] };
+
 export function selectHarnessSubagents(
-  thread: Pick<Thread, "id" | "status"> | null | undefined,
+  thread: TrackedThread | null | undefined,
   byThread: HarnessSubagentsByThread,
 ): readonly HarnessSubagentInfo[] {
   const subs = thread && byThread.get(thread.id);
@@ -394,10 +396,15 @@ export function createHarnessSubagentStore(options: {
   const pendingThreadDeltas = new Map<string, HarnessSubagentUpdate[]>();
   const controllers = new Map<HostId | null, HostController>();
 
-  const threadsById = createMemo(() => {
-    const map = new Map<string, Pick<Thread, "id" | "status">>();
+  const trackedThreads = createMemo(() => {
+    const map = new Map<string, TrackedThread>();
     for (const thread of options.threads()) {
       if (!map.has(thread.id)) map.set(thread.id, thread);
+    }
+    const extraId = options.extraThreadId?.();
+    if (extraId && !map.has(extraId)) map.set(extraId, { id: extraId });
+    for (const id of options.extraThreadIds?.() ?? NO_THREAD_IDS) {
+      if (!map.has(id)) map.set(id, { id });
     }
     return map;
   });
@@ -406,7 +413,7 @@ export function createHarnessSubagentStore(options: {
     perHostMode ? hostIdFromKey(threadId) : null;
 
   const requiredThreadIdsForHost = (targetHostId: string | null): string[] => {
-    const listed = untrack(threadsById);
+    const listed = untrack(trackedThreads);
     const seen = new Set<string>();
     const ids: string[] = [];
     const add = (id: string | null) => {
@@ -427,7 +434,7 @@ export function createHarnessSubagentStore(options: {
 
   const trackedThreadIdsForHost = (targetHostId: string | null): string[] => {
     const required = new Set(requiredThreadIdsForHost(targetHostId));
-    return untrack(options.threads)
+    return [...untrack(trackedThreads).values()]
       .filter(
         (a) =>
           hostIdFromKey(a.id) === targetHostId && (a.status !== "closed" || required.has(a.id)),
@@ -701,7 +708,11 @@ export function createHarnessSubagentStore(options: {
         pendingRestoreSummary = undefined;
         summaryRetry.reset();
         setHostMode(hostId, "summary");
-        setRunningByThread((prev) => replaceRunningForHost(prev, hostId, scopedSummary, deltas));
+        setRunningByThread((prev) =>
+          perHostMode
+            ? replaceRunningForHost(prev, hostId, scopedSummary, deltas)
+            : deltas.reduce<RunningSubagentIdsByThread>(applyRunningDelta, scopedSummary),
+        );
       } catch (err) {
         if (!isLatest()) return;
         if (isUnsupportedDaemonRequest(err)) {
@@ -763,7 +774,7 @@ export function createHarnessSubagentStore(options: {
         setRunningByThread((prev) => applyRunningDelta(prev, update));
         const threadId = update.parentThreadId;
         pendingThreadDeltas.get(threadId)?.push(update);
-        if (untrack(threadsById).has(threadId) || pendingThreadDeltas.has(threadId)) {
+        if (untrack(trackedThreads).has(threadId) || pendingThreadDeltas.has(threadId)) {
           setByThread((prev) =>
             replaceThreadSubagents(
               prev,
@@ -942,7 +953,7 @@ export function createHarnessSubagentStore(options: {
   }
 
   let prevThreadIds = new Set<string>();
-  createEffect(threadsById, (listed) => {
+  createEffect(trackedThreads, (listed) => {
     const removedIds: string[] = [];
     for (const id of prevThreadIds) {
       if (!listed.has(id)) {
@@ -989,7 +1000,7 @@ export function createHarnessSubagentStore(options: {
       const ready = readyHosts();
       if (ready.size === 0) return null;
       const modes = hostModes();
-      const listed = threadsById();
+      const listed = trackedThreads();
       const activeId = options.activeThreadId();
       const extraId = options.extraThreadId?.() ?? null;
       const extraIds = options.extraThreadIds?.() ?? NO_THREAD_IDS;
@@ -1057,7 +1068,7 @@ export function createHarnessSubagentStore(options: {
   return {
     forThread: (threadId: string | null): readonly HarnessSubagentInfo[] =>
       selectHarnessSubagents(
-        threadId !== null ? threadsById().get(threadId) : undefined,
+        threadId !== null ? trackedThreads().get(threadId) : undefined,
         byThread(),
       ),
     runningThreadIds,

@@ -1,4 +1,5 @@
 import { createSignal, flush } from "solid-js";
+import { defaultHostRuntime, HostRuntimeContext } from "../../lib/hostRuntime";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -67,17 +68,24 @@ function mountDialog(opts: {
   };
   const disposeRender = render(
     () => (
-      <WorktreeSetupDialog
-        open={open()}
-        setup={setup}
-        worktreeName={opts.worktreeName ?? "goofy-ostrich"}
-        hostId={"hostId" in opts ? opts.hostId : "host-remote-1"}
-        remote={opts.remote}
-        isMobile={false}
-        byKeyboard
-        getReturnFocusEl={() => opener}
-        onClose={() => setOpen(false)}
-      />
+      <HostRuntimeContext
+        value={{
+          ...defaultHostRuntime,
+          hostLabel: (id) => (id === "remote-box" ? "Build box" : null),
+        }}
+      >
+        <WorktreeSetupDialog
+          open={open()}
+          setup={setup}
+          worktreeName={opts.worktreeName ?? "goofy-ostrich"}
+          hostId={"hostId" in opts ? opts.hostId : "host-remote-1"}
+          remote={opts.remote}
+          isMobile={false}
+          byKeyboard
+          getReturnFocusEl={() => opener}
+          onClose={() => setOpen(false)}
+        />
+      </HostRuntimeContext>
     ),
     host,
   );
@@ -138,6 +146,7 @@ describe("WorktreeSetupDialog", () => {
     const el = dialog()!;
     expect(el).not.toBeNull();
     expect(el.getAttribute("data-host-id")).toBe("remote-box");
+    expect(dialog()?.querySelector("[data-host-tag]")?.textContent).toBe("Build box");
     expect(el.textContent).toContain("Worktree setup failed");
     expect(el.textContent).toContain("goofy-ostrich");
     expect(el.textContent).toContain("Exit 1");

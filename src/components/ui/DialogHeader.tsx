@@ -132,7 +132,11 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
           }
         >
           <div class={twoLine() ? styles.titles : styles.contents}>
-            <nav class={styles.trail} aria-label={t("ui.dialogHeader.breadcrumbAriaLabel")}>
+            <nav
+              data-dialog-breadcrumb=""
+              class={styles.trail}
+              aria-label={t("ui.dialogHeader.breadcrumbAriaLabel")}
+            >
               <For keyed={false} each={props.trail}>
                 {(crumb, index) => {
                   const isParent = () => index === (props.trail?.length ?? 0) - 1;

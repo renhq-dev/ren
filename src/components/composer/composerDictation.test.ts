@@ -137,6 +137,23 @@ function setup(draft: { text: string; mentions: DraftMentionBinding[] }, caret: 
 }
 
 describe("createComposerDictation", () => {
+  it("anchors a cold start to the current field and committed draft after loading", async () => {
+    const draft = { text: "old", mentions: [] };
+    const { dictation, field } = setup(draft, 0);
+    dictation.toggle();
+    flush();
+    expect(dictation.busy()).toBe(true);
+    draft.text = "new text";
+    field.selection = () => ({ start: 4, end: 8 });
+    await vi.waitFor(() =>
+      expect(fake.start).toHaveBeenCalledExactlyOnceWith({
+        targetKey: "a",
+        text: "new text",
+        range: { start: 4, end: 8 },
+      }),
+    );
+  });
+
   it("splices a transcript for the current session across the anchored mention", async () => {
     const text = "ping @Alpha now";
     const t = setup({ text, mentions: [{ start: 5, end: 11, label: "Alpha", threadId: "a1" }] }, 7);

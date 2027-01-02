@@ -364,7 +364,7 @@ describe("createComposerSettings contract", () => {
         threadId: () => "a",
         draft: () => (draftPresented() ? draftSource : null),
         draftScope: () => ({
-          draft: () => (draftOpen() ? draftSource : null),
+          draft: () => (draftOpen() || draftPresented() ? draftSource : null),
           client: () => client as never,
           hostId: () => null,
           clientEpoch: () => 1,
@@ -405,6 +405,9 @@ describe("createComposerSettings contract", () => {
     const callsAfterEnter = listControls.mock.calls.length;
 
     setDraftOpen(false);
+    flush();
+    expect(settings.harnessOptions().map((option) => option.key)).toEqual(["fast_mode"]);
+    expect(settings.optionsSettled()).toBe(true);
     setDraftPresented(false);
     flush();
     expect(listControls.mock.calls.length).toBe(callsAfterEnter);

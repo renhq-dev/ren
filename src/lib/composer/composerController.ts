@@ -130,7 +130,7 @@ export interface ComposerDictationInput {
 }
 
 interface DictationControls {
-  active: () => boolean;
+  busy: () => boolean;
   notice: () => string | null;
   dismissNotice: () => boolean;
 }
@@ -286,8 +286,29 @@ export function createComposerController<D extends DictationControls>(
   );
   const promptDisabled = createMemo(() => isOffline() || !client() || isSending());
   const hasComposer = createMemo(() => isDraftMode() || Boolean(threadId()));
+  const dictation = createDictation({
+    client: () => props.dictationClient,
+    sessionKey,
+    locked: inputLocked,
+    held,
+    offline: () => props.connState !== "connected",
+    draft: () => ({ text: drafts.text(), mentions: drafts.mentions() }),
+    skills: skills.skills,
+    field: () => refs.field,
+    toolbar: () => refs.toolbar,
+    dictationBar: () => refs.dictationBar,
+    onStart: () => refs.field?.closeSuggestions(),
+    onError: drafts.setComposerError,
+  });
+
   const fileDrop = createFileDrop({
-    blocked: () => held() || !hasComposer() || inputLocked() || isCreating() || isModalOpen(),
+    blocked: () =>
+      held() ||
+      dictation.busy() ||
+      !hasComposer() ||
+      inputLocked() ||
+      isCreating() ||
+      isModalOpen(),
     onFiles: drafts.addFiles,
     resetKey: sessionKey,
   });
@@ -323,7 +344,13 @@ export function createComposerController<D extends DictationControls>(
     const models = hasModels();
     const permissions = hasPermissions();
     const reasoning = hasReasoning();
-    if (!prev || prev.key !== key || closesOptionsMenu(prev.menu, prev.mode, mode)) return null;
+    if (
+      dictation.busy() ||
+      !prev ||
+      prev.key !== key ||
+      closesOptionsMenu(prev.menu, prev.mode, mode)
+    )
+      return null;
     if (
       (prev.menu === "permissions" && !permissions) ||
       (prev.menu === "reasoning" && !reasoning) ||
@@ -343,24 +370,6 @@ export function createComposerController<D extends DictationControls>(
       refs.field?.closeSuggestions();
     },
   );
-  const dictation = createDictation({
-    client: () => props.dictationClient,
-    sessionKey,
-    locked: inputLocked,
-    held,
-    offline: () => props.connState !== "connected",
-    draft: () => ({ text: drafts.text(), mentions: drafts.mentions() }),
-    skills: skills.skills,
-    field: () => refs.field,
-    toolbar: () => refs.toolbar,
-    dictationBar: () => refs.dictationBar,
-    onStart: () => {
-      setPicker(null);
-      refs.field?.closeSuggestions();
-    },
-    onError: drafts.setComposerError,
-  });
-
   const blockWhileHeld = (e: Event) => {
     if (!held()) return;
     e.preventDefault();
@@ -422,7 +431,7 @@ export function createComposerController<D extends DictationControls>(
   );
 
   const submit = async (mode: DeliveryMode, byKeyboard = false) => {
-    if (held() || dictation.active() || inputLocked()) return;
+    if (held() || dictation.busy() || inputLocked()) return;
     const draft = newThread();
     if (draft) {
       if (isOffline() || !client() || drafts.reading()) return;
@@ -485,7 +494,7 @@ export function createComposerController<D extends DictationControls>(
       inputLocked() ||
       isOffline() ||
       isCreating() ||
-      dictation.active() ||
+      dictation.busy() ||
       threadId() !== targetId ||
       Boolean(thread()?.archivedAt)
     ) {
@@ -562,7 +571,7 @@ export function createComposerController<D extends DictationControls>(
   };
 
   const cardHandlers = createComposerCardHandlers({
-    isDictating: dictation.active,
+    isDictating: dictation.busy,
     isMenuOpen,
     shouldReturnFocusToInput: () => returnFocusToInput,
     getTextarea: () => refs.field?.element(),

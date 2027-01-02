@@ -365,6 +365,7 @@ export default defineConfig({
         "ren/no-edge-literals": "error",
         "ren/no-raw-composition": "error",
         "ren/shared-focusability": "error",
+        "ren/no-label-selector": "error",
         "ren/no-host-cast": "error",
         "ren/no-host-tag": "error",
       },

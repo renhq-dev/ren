@@ -1,5 +1,5 @@
 import { createMemo, Show } from "solid-js";
-import type { HostIdInput } from "../../lib/daemon/hostRef";
+import { asHostId, type HostIdInput } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   blockRepeatedEnter,
@@ -15,6 +15,7 @@ import {
 } from "../../lib/locations/worktreeSetup";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
+import { HostTag } from "../shared/EntityTags";
 import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import { Button } from "../ui/Button";
 import { DiagnosticBlock } from "../ui/Callout";
@@ -119,7 +120,12 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
             <ReadingHeader
               title={state().title}
               subtitle={name() || undefined}
-              meta={statusMeta(status(), state)}
+              meta={
+                <>
+                  {statusMeta(status(), state)}
+                  <Show when={props.hostId}>{(id) => <HostTag hostId={asHostId(id())} />}</Show>
+                </>
+              }
               closeLabel={t("thread.worktreeSetup.closeLabel")}
               onClose={() => onClose()()}
             />

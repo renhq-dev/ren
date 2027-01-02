@@ -1,5 +1,7 @@
 import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { createFleetUpdates } from "../daemon/fleetUpdates";
 import * as notes from "../i18n/whats-new/loader";
 import { setLocale } from "../i18n/runtime";
 import type { BundleManifest } from "../platform/bundleManifest";
@@ -39,14 +41,33 @@ function setup({
   settingsOpen = false,
   trigger = null,
   booted = false,
-}: { booted?: boolean; settingsOpen?: boolean; trigger?: HTMLElement | null } = {}) {
+  peerUpdate = false,
+}: {
+  peerUpdate?: boolean;
+  booted?: boolean;
+  settingsOpen?: boolean;
+  trigger?: HTMLElement | null;
+} = {}) {
   const openOverlay = vi.fn();
   const closeMobileLeftSidebar = vi.fn();
   const openSettings = vi.fn();
   const openLeftSidebar = vi.fn();
   const lifecycle = createRoot((stop) => {
     dispose = stop;
+    const peer = fakePluginClient(async () => ({
+      ownerKind: "npm",
+      currentVersion: "0.2.0",
+      latestVersion: CURRENT.appVersion,
+      pending: null,
+      canSelfUpdate: false,
+    }));
     return createAppUpdateLifecycle({
+      ...(peerUpdate && {
+        fleet: createFleetUpdates({
+          hosts: () => [{ serverId: "peer", client: peer.client }],
+          primaryHostId: () => "mac",
+        }),
+      }),
       current: CURRENT,
       version: "0.3.0",
       whatsNew: META,
@@ -93,6 +114,7 @@ describe("createAppUpdateLifecycle", () => {
   describe("Quick Switcher update checks", () => {
     async function check({
       manifest = CURRENT,
+      peerUpdate = false,
       latestVersion = "0.4.0",
       settingsOpen = false,
     } = {}) {
@@ -104,7 +126,7 @@ describe("createAppUpdateLifecycle", () => {
             : manifest,
         ),
       );
-      const { lifecycle, openSettings, openLeftSidebar } = setup({ settingsOpen });
+      const { lifecycle, openSettings, openLeftSidebar } = setup({ settingsOpen, peerUpdate });
 
       lifecycle.checkForUpdates(true);
       flush();
@@ -118,6 +140,15 @@ describe("createAppUpdateLifecycle", () => {
 
     it("opens Hosts for a remote host update alone", async () => {
       const { openSettings } = await check();
+      expect(openSettings).toHaveBeenCalledExactlyOnceWith("hosts");
+    });
+
+    it("opens Hosts when only a peer is behind", async () => {
+      const { appUpdates, openSettings } = await check({
+        latestVersion: CURRENT.appVersion,
+        peerUpdate: true,
+      });
+      expect(appUpdates.serverUpdateVersion()).toBeNull();
       expect(openSettings).toHaveBeenCalledExactlyOnceWith("hosts");
     });
 

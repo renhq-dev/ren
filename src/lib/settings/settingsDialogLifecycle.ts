@@ -89,7 +89,7 @@ export function bindSettingsDialogFocus(options: SettingsDialogFocusOptions): vo
     () => {
       focused = document.activeElement;
       crumbFocused =
-        !!focused?.closest('[aria-label="Breadcrumb"]') && !!options.header()?.contains(focused);
+        !!focused?.closest("[data-dialog-breadcrumb]") && !!options.header()?.contains(focused);
     },
     { defer: true },
   );

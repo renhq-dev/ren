@@ -723,8 +723,9 @@ describe("createHarnessSubagentStore", () => {
     });
   });
 
-  it("keeps the parent of a peeked harness subagent focused and refetched on reconnect", async () => {
+  it("keeps the parent of a peeked unlisted harness subagent focused and refetched on reconnect", async () => {
     let lifecycle!: Lifecycle;
+    const emit = vi.fn<(event: HarnessSubagentUpdate) => void>();
     const list = vi.fn(async (id: string) => [sub(`${id}-sub`, "running")]);
     const listBatch = vi.fn(
       async (ids: readonly string[]) =>
@@ -741,7 +742,12 @@ describe("createHarnessSubagentStore", () => {
       listHarnessSubagents: list,
       listHarnessSubagentsBatch: listBatch,
       listRunningHarnessSubagents: listRunning,
-      subscribeHarnessSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => {
+      subscribeHarnessSubagents: (
+        apply: (event: HarnessSubagentUpdate) => void,
+        _timeline: unknown,
+        events: Lifecycle,
+      ) => {
+        emit.mockImplementation(apply);
         lifecycle = events;
         return { ready: Promise.resolve(), release: vi.fn() };
       },
@@ -754,7 +760,7 @@ describe("createHarnessSubagentStore", () => {
         client: () => client,
         clientEpoch: () => 1,
         connState,
-        threads: () => [makeThread("a"), makeThread("b")],
+        threads: () => [makeThread("a")],
         activeThreadId: () => "a",
         extraThreadId: () => peek.presentedTargetId(),
         reconnect: vi.fn(),
@@ -768,6 +774,10 @@ describe("createHarnessSubagentStore", () => {
       expect(peek.presentedTargetId()).toBe("b");
       expect(store.forThread("b").map((s) => s.id)).toEqual(["b-sub"]);
 
+      emit({ kind: "upsert", parentThreadId: "b", subagent: sub("b-sub", "completed") });
+      await flush();
+      expect(store.forThread("b")[0]?.status).toBe("completed");
+      expect(store.runningThreadIds().has("b")).toBe(false);
       list.mockClear();
       listBatch.mockClear();
       setConnState("reconnecting");
@@ -777,6 +787,15 @@ describe("createHarnessSubagentStore", () => {
       await flush();
 
       expect(listBatch.mock.calls).toEqual([[["a", "b"]]]);
+      expect(store.forThread("b").map((s) => s.id)).toEqual(["b-sub"]);
+      peek.close();
+      await flush();
+      emit({ kind: "upsert", parentThreadId: "b", subagent: sub("late", "running") });
+      await flush();
+      expect(store.forThread("b")).toEqual([]);
+      peek.peek("b");
+      await flush();
+      expect(list).toHaveBeenCalledExactlyOnceWith("b");
       expect(store.forThread("b").map((s) => s.id)).toEqual(["b-sub"]);
       dispose();
     });

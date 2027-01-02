@@ -873,8 +873,13 @@ describe("Composer", () => {
     textarea.focus();
     expect(el.querySelector("[data-suggested-reply]")?.textContent).toContain("Ship it");
 
-    handle!.toggleDictation();
+    const composer = must<ComposerHandle>(handle ?? undefined);
+    expect(composer.canAppendDraft(thread.id)).toBe(true);
+    composer.toggleDictation();
     flush();
+    expect(textarea.readOnly).toBe(true);
+    expect(composer.appendDraft(thread.id, "late")).toBe(false);
+    expect(el.querySelector('button[type="submit"]')?.closest("[inert]")).toBeTruthy();
     expect(el.querySelector("[data-suggested-reply]")).toBeNull();
 
     const escapeEvent = new KeyboardEvent("keydown", {
@@ -887,6 +892,8 @@ describe("Composer", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(getUserMedia).not.toHaveBeenCalled();
+    expect(textarea.readOnly).toBe(false);
+    expect(composer.canAppendDraft(thread.id)).toBe(true);
     expect(el.querySelector("[data-suggested-reply]")?.textContent).toContain("Ship it");
   });
 
