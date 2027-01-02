@@ -261,12 +261,25 @@ function CodeView(
   const truncated = () => view().end - view().start < lineCount();
   const digits = () => String(view().end).length;
   const rawMaxCols = createMemo(() => maxTextColumns(props.text, view().start, view().end, 4));
+  const selectionKey = createMemo(
+    () => ({
+      identity: fileIdentity(),
+      start: view().start,
+      end: view().end,
+      text: props.text,
+    }),
+    {
+      equals: (a, b) =>
+        a.identity === b.identity && a.start === b.start && a.end === b.end && a.text === b.text,
+    },
+  );
   const virtual = createVirtualLineScroller({
     items: shownLines,
     enabled: () => !props.wrap,
     paddingTop: CODE_PADDING_TOP_PX,
     paddingBottom: CODE_PADDING_BOTTOM_PX,
     maxCols: rawMaxCols,
+    selectionKey,
   });
 
   let pendingWrapAnchor: VisibleLineAnchor | null = null;
@@ -433,7 +446,10 @@ function CodeView(
             >
               {(win) => (
                 <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
-                  <div style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}>
+                  <div
+                    ref={virtual.rowsRef}
+                    style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}
+                  >
                     <For keyed={false} each={virtual.visibleItems()}>
                       {renderLine}
                     </For>

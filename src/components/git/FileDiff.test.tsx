@@ -269,4 +269,54 @@ describe("FileDiff contract", () => {
     expect(topAgain?.getAttribute("translate")).toBe("no");
     expect(topAgain?.querySelector("mark")?.textContent).toBe("old_0");
   });
+
+  it("preserves native selection across overlapping virtual scroll shifts and clears it when scrolled out of range", () => {
+    const file = diffFile(
+      "src/select.ts",
+      Array.from({ length: 3000 }, (_, i) => ({
+        type: "context" as const,
+        content: `line_${i + 1} value_${i + 1}`,
+      })),
+    );
+    dispose = render(
+      () => <FileDiff path={file.path} file={file} loading={false} fallback="Empty" />,
+      host,
+    );
+    const region = host.querySelector<HTMLElement>('[role="region"]')!;
+    Object.defineProperty(region, "clientHeight", { value: 800, configurable: true });
+    region.scrollTop = 10_000;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+
+    const findRow = (label: string) =>
+      Array.from(region.querySelectorAll<HTMLDivElement>("[data-kind]")).find((el) =>
+        el.textContent?.includes(label),
+      )!;
+    const row535 = findRow("line_535 ");
+    const row537 = findRow("line_537 ");
+    expect(row535).toBeDefined();
+    expect(row537).toBeDefined();
+
+    const sel = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(row535.lastChild!, 0);
+    range.setEnd(row537.lastChild!, "line_537 value_537".length);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const beforeText = sel.toString();
+    expect(beforeText).toContain("line_535 value_535");
+    expect(beforeText).toContain("line_536 value_536");
+    expect(beforeText).toContain("line_537 value_537");
+
+    region.scrollTop = 10_640;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+    expect(sel.toString()).toBe(beforeText);
+
+    region.scrollTop = 30_000;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+    expect(sel.rangeCount).toBe(0);
+    expect(sel.toString()).toBe("");
+  });
 });

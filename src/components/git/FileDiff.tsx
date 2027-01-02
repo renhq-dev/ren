@@ -162,6 +162,7 @@ export function FileDiff(props: FileDiffProps) {
                   <div class={styles.lines}>
                     <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
                       <div
+                        ref={virtual.rowsRef}
                         class={styles.rows}
                         style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}
                       >

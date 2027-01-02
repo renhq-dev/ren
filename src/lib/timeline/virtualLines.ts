@@ -328,6 +328,213 @@ type VirtualLayout =
   | { readonly kind: "uniform"; readonly count: number; readonly totalHeightPx: number }
   | { readonly kind: "variable"; readonly offsets: Float64Array; readonly totalHeightPx: number };
 
+type CapturedSelectionEndpoint =
+  | { readonly kind: "row"; readonly rowIndex: number; readonly charOffset: number }
+  | { readonly kind: "external"; readonly node: Node; readonly offset: number };
+
+interface CapturedVirtualSelection {
+  readonly key: unknown;
+  readonly anchor: CapturedSelectionEndpoint;
+  readonly focus: CapturedSelectionEndpoint;
+}
+
+function captureRowCharOffset(rowEl: Element, targetNode: Node, targetOffset: number): number {
+  let chars = 0;
+  const walk = (node: Node): boolean => {
+    if (node.nodeType === 3) {
+      const len = (node.nodeValue ?? "").length;
+      if (node === targetNode) {
+        chars += Math.max(0, Math.min(targetOffset, len));
+        return true;
+      }
+      chars += len;
+      return false;
+    }
+    if (!(node instanceof Element)) return false;
+    if (node !== rowEl && node.getAttribute("aria-hidden") === "true") {
+      return node === targetNode || node.contains(targetNode);
+    }
+    const children = node.childNodes;
+    if (node === targetNode) {
+      const limit = Math.max(0, Math.min(targetOffset, children.length));
+      for (let i = 0; i < limit; i++) {
+        const child = children[i];
+        if (child && walk(child)) return true;
+      }
+      return true;
+    }
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      if (child && walk(child)) return true;
+    }
+    return false;
+  };
+  walk(rowEl);
+  return chars;
+}
+
+function resolveRowCharOffset(rowEl: Element, targetChars: number): { node: Node; offset: number } {
+  const state: {
+    remaining: number;
+    lastText: Node | null;
+    lastTextLen: number;
+    fallbackContainer: Element;
+  } = {
+    remaining: Math.max(0, targetChars),
+    lastText: null,
+    lastTextLen: 0,
+    fallbackContainer: rowEl,
+  };
+
+  const walk = (node: Node): { node: Node; offset: number } | null => {
+    if (node.nodeType === 3) {
+      const len = (node.nodeValue ?? "").length;
+      if (state.remaining <= len) return { node, offset: state.remaining };
+      state.remaining -= len;
+      state.lastText = node;
+      state.lastTextLen = len;
+      return null;
+    }
+    if (!(node instanceof Element)) return null;
+    if (node !== rowEl && node.getAttribute("aria-hidden") === "true") return null;
+    if (node !== rowEl && state.fallbackContainer === rowEl) state.fallbackContainer = node;
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      const hit = walk(child);
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  const exact = walk(rowEl);
+  if (exact) return exact;
+  if (state.lastText) return { node: state.lastText, offset: state.lastTextLen };
+  return { node: state.fallbackContainer, offset: state.fallbackContainer.childNodes.length };
+}
+
+function captureSelectionEndpoint(
+  rowsEl: HTMLDivElement,
+  winStart: number,
+  node: Node,
+  offset: number,
+): CapturedSelectionEndpoint | null {
+  if (node === rowsEl) {
+    const count = rowsEl.children.length;
+    if (count === 0) return null;
+    if (offset >= count) {
+      const last = rowsEl.children[count - 1];
+      if (!last) return null;
+      return {
+        kind: "row",
+        rowIndex: winStart + count - 1,
+        charOffset: captureRowCharOffset(last, last, last.childNodes.length),
+      };
+    }
+    return { kind: "row", rowIndex: winStart + Math.max(0, offset), charOffset: 0 };
+  }
+  if (!rowsEl.contains(node)) return { kind: "external", node, offset };
+  let current: Node | null = node;
+  while (current && current.parentNode !== rowsEl) current = current.parentNode;
+  if (!(current instanceof Element)) return null;
+  let slotIndex = 0;
+  for (let prev = current.previousElementSibling; prev; prev = prev.previousElementSibling) {
+    slotIndex++;
+  }
+  return {
+    kind: "row",
+    rowIndex: winStart + slotIndex,
+    charOffset: captureRowCharOffset(current, node, offset),
+  };
+}
+
+function captureVirtualSelection(
+  rowsEl: HTMLDivElement | undefined,
+  win: VirtualWindow | null,
+  key: unknown,
+): CapturedVirtualSelection | null {
+  if (!rowsEl || !rowsEl.isConnected || !win) return null;
+  const selection = rowsEl.ownerDocument.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+  if (!anchorNode || !focusNode) return null;
+  if (!rowsEl.contains(anchorNode) && !rowsEl.contains(focusNode)) return null;
+  const anchor = captureSelectionEndpoint(rowsEl, win.start, anchorNode, anchorOffset);
+  const focus = captureSelectionEndpoint(rowsEl, win.start, focusNode, focusOffset);
+  if (!anchor || !focus) return null;
+  return { key, anchor, focus };
+}
+
+function resolveSelectionEndpoint(
+  rowsEl: HTMLDivElement,
+  win: VirtualWindow,
+  endpoint: CapturedSelectionEndpoint,
+): { node: Node; offset: number } | null {
+  if (endpoint.kind === "external") {
+    return endpoint.node.isConnected ? { node: endpoint.node, offset: endpoint.offset } : null;
+  }
+  const slotIndex = endpoint.rowIndex - win.start;
+  if (slotIndex < 0 || slotIndex >= rowsEl.children.length) return null;
+  const rowEl = rowsEl.children[slotIndex];
+  return rowEl ? resolveRowCharOffset(rowEl, endpoint.charOffset) : null;
+}
+
+function applySelectionEndpoints(
+  doc: Document,
+  selection: Selection,
+  anchor: { node: Node; offset: number },
+  focus: { node: Node; offset: number },
+): void {
+  if (typeof selection.setBaseAndExtent === "function") {
+    selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+    return;
+  }
+  let start = anchor;
+  let end = focus;
+  if (anchor.node === focus.node) {
+    if (anchor.offset > focus.offset) {
+      start = focus;
+      end = anchor;
+    }
+  } else if (
+    (anchor.node.compareDocumentPosition(focus.node) & Node.DOCUMENT_POSITION_PRECEDING) !==
+    0
+  ) {
+    start = focus;
+    end = anchor;
+  }
+  const range = doc.createRange();
+  range.setStart(start.node, start.offset);
+  range.setEnd(end.node, end.offset);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+function restoreVirtualSelection(
+  rowsEl: HTMLDivElement | undefined,
+  win: VirtualWindow | null,
+  currentKey: unknown,
+  saved: CapturedVirtualSelection,
+): void {
+  const doc = rowsEl?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+  const selection = doc?.getSelection();
+  if (!doc || !selection) return;
+  if (rowsEl && rowsEl.isConnected && win && saved.key === currentKey) {
+    const anchor = resolveSelectionEndpoint(rowsEl, win, saved.anchor);
+    const focus = resolveSelectionEndpoint(rowsEl, win, saved.focus);
+    if (anchor && focus) {
+      applySelectionEndpoints(doc, selection, anchor, focus);
+      return;
+    }
+  }
+  if (
+    selection.rangeCount > 0 &&
+    rowsEl &&
+    ((selection.anchorNode !== null && rowsEl.contains(selection.anchorNode)) ||
+      (selection.focusNode !== null && rowsEl.contains(selection.focusNode)))
+  ) {
+    selection.removeAllRanges();
+  }
+}
+
 export function createVirtualLineScroller<T>(options: {
   items: Accessor<readonly T[]>;
   resetKey?: Accessor<unknown>;
@@ -337,13 +544,19 @@ export function createVirtualLineScroller<T>(options: {
   paddingBottom?: number;
   lineCols?: (item: T) => number;
   maxCols?: Accessor<number>;
+  selectionKey?: Accessor<unknown>;
 }) {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewportHeight, setViewportHeight] = createSignal(0);
   const fallbackPadding = options.paddingTop + (options.paddingBottom ?? 0);
   let verticalPadding = fallbackPadding;
   let scrollerEl: HTMLDivElement | undefined;
+  let rowsEl: HTMLDivElement | undefined;
   let fadeHandle: ScrollFadeHandle | null = null;
+  let committedWindow: VirtualWindow | null = null;
+  let committedItems: readonly T[] | null = null;
+  let committedSelectionKey: unknown = undefined;
+  let pendingSelection: CapturedVirtualSelection | null = null;
 
   const syncVerticalPadding = (el: HTMLDivElement) => {
     const outer = readElementVerticalPadding(el);
@@ -415,9 +628,20 @@ export function createVirtualLineScroller<T>(options: {
     },
   );
   const window = createMemo(() => windowState()?.win ?? null, { equals: sameVirtualWindow });
+  const selectionKey = createMemo(() =>
+    options.selectionKey ? options.selectionKey() : options.items(),
+  );
   const visibleItems = createMemo(() => {
     const win = window();
     const list = options.items();
+    const nextKey = untrack(selectionKey);
+    if (
+      pendingSelection === null &&
+      committedWindow !== null &&
+      (committedWindow !== win || committedItems !== list || committedSelectionKey !== nextKey)
+    ) {
+      pendingSelection = captureVirtualSelection(rowsEl, committedWindow, committedSelectionKey);
+    }
     return win ? list.slice(win.start, win.end) : list;
   });
   const maxCols = createMemo(() => {
@@ -462,6 +686,18 @@ export function createVirtualLineScroller<T>(options: {
     fadeHandle?.stop();
     fadeHandle = null;
   });
+
+  createEffect(
+    () => [window(), options.items(), selectionKey()] as const,
+    ([win, list, key]) => {
+      const saved = pendingSelection;
+      pendingSelection = null;
+      committedWindow = win;
+      committedItems = list;
+      committedSelectionKey = key;
+      if (saved) restoreVirtualSelection(rowsEl, win, key, saved);
+    },
+  );
 
   createEffect(
     () => [layout(), virtualized() ? null : options.items()] as const,
@@ -509,6 +745,9 @@ export function createVirtualLineScroller<T>(options: {
   return {
     ref: (el: HTMLDivElement) => {
       scrollerEl = el;
+    },
+    rowsRef: (el: HTMLDivElement) => {
+      rowsEl = el;
     },
     element: () => scrollerEl,
     virtualized,

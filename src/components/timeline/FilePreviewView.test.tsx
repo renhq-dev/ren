@@ -325,6 +325,90 @@ describe("FilePreviewView CodeView DOM stability", () => {
       forgetPreview(previewCacheKey(path, null));
     }
   });
+
+  it("preserves native selection across overlapping virtual scroll shifts and clears it when scrolled out of range", async () => {
+    const path = "/Users/me/select-virtual.ts";
+    const text = Array.from({ length: 3000 }, (_, i) => `const row_${i + 1} = ${i + 1};`).join(
+      "\n",
+    );
+    cachePreview(previewCacheKey(path, null), { text, size: text.length });
+    const readFile = vi.fn(() => new Promise<never>(() => {}));
+    try {
+      dispose = render(
+        () => (
+          <FilePreviewView
+            target={{ path, line: null, endLine: null, origin: LOCAL_FILE_ORIGIN }}
+            readFile={readFile}
+            listDirectory={null}
+            connected
+            onOpen={() => {}}
+            onOpenMediaViewer={() => {}}
+            onListing={() => {}}
+          />
+        ),
+        host,
+      );
+      const scroller = host.querySelector<HTMLElement>(
+        '[aria-label="select-virtual.ts contents"]',
+      )!;
+      Object.defineProperty(scroller, "clientHeight", { value: 800, configurable: true });
+      scroller.scrollTop = 10_000;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+
+      await vi.waitFor(() =>
+        expect(
+          scroller.querySelector('[data-line="535"]')?.lastElementChild?.querySelectorAll("span")
+            .length ?? 0,
+        ).toBeGreaterThan(0),
+      );
+
+      const row535 = scroller.querySelector<HTMLDivElement>('[data-line="535"]')!;
+      const row537 = scroller.querySelector<HTMLDivElement>('[data-line="537"]')!;
+      const sel = window.getSelection()!;
+      const range = document.createRange();
+      range.setStart(row535.lastElementChild!, 0);
+      range.setEnd(row537.lastElementChild!, row537.lastElementChild!.childNodes.length);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const beforeText = sel.toString();
+      expect(beforeText).toContain("const row_535 = 535;");
+      expect(beforeText).toContain("const row_536 = 536;");
+      expect(beforeText).toContain("const row_537 = 537;");
+
+      scroller.scrollTop = 10_640;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+      expect(sel.toString()).toBe(beforeText);
+
+      const shifted537 = scroller.querySelector<HTMLDivElement>('[data-line="537"]')!;
+      const shifted535 = scroller.querySelector<HTMLDivElement>('[data-line="535"]')!;
+      sel.setBaseAndExtent(
+        shifted537.lastElementChild!,
+        shifted537.lastElementChild!.childNodes.length,
+        shifted535.lastElementChild!,
+        0,
+      );
+      scroller.scrollTop = 10_000;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+      expect(sel.toString()).toBe(beforeText);
+      expect(sel.anchorNode?.parentElement?.closest("[data-line]")?.getAttribute("data-line")).toBe(
+        "537",
+      );
+      expect(sel.focusNode?.parentElement?.closest("[data-line]")?.getAttribute("data-line")).toBe(
+        "535",
+      );
+
+      scroller.scrollTop = 30_000;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+      expect(sel.rangeCount).toBe(0);
+      expect(sel.toString()).toBe("");
+    } finally {
+      forgetPreview(previewCacheKey(path, null));
+    }
+  });
 });
 
 function setVideoMetrics(
