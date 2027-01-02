@@ -24,6 +24,8 @@ const FLAG_START = 1;
 const FLAG_END = 2;
 const FLAG_ENCODED = 4;
 const VALID_FLAGS_MASK = FLAG_START | FLAG_END | FLAG_ENCODED;
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 
 /**
  * Deterministic codec selection: picks the first server-advertised codec ID
@@ -98,11 +100,26 @@ export class FrameTransport {
     frame: TransportFrame,
     options: { waitForDrain?: boolean; byteLength?: number } = {},
   ): Promise<void> {
-    const byteLength = options.byteLength ?? frameByteLength(frame);
+    const codec = this.codec;
+    let preencoded: Uint8Array | undefined;
+    let byteLength: number;
+    if (options.byteLength !== undefined) {
+      byteLength = options.byteLength;
+    } else if (
+      !this.closed &&
+      codec !== undefined &&
+      typeof frame === "string" &&
+      frame.length >= this.minCompressBytes &&
+      frame.length * 3 <= this.maxMessageBytes
+    ) {
+      preencoded = UTF8_ENCODER.encode(frame);
+      byteLength = preencoded.byteLength;
+    } else {
+      byteLength = frameByteLength(frame);
+    }
     if (byteLength > this.maxMessageBytes) throw new Error("Logical message too large");
     if (this.closed) throw new Error("Transport closed");
     const canChunk = this.enabled && this.io.supportsDrain !== false;
-    const codec = this.codec;
     const shouldEncode =
       codec !== undefined && byteLength >= this.minCompressBytes && !routesEncodedFrame(frame);
     const willChunkRaw = !shouldEncode && canChunk && byteLength > this.io.frameBytes;
@@ -114,7 +131,8 @@ export class FrameTransport {
         needsBarrier = true;
         const bytes =
           rawBytes ??
-          (typeof rawFrame === "string" ? new TextEncoder().encode(rawFrame) : rawFrame);
+          preencoded ??
+          (typeof rawFrame === "string" ? UTF8_ENCODER.encode(rawFrame) : rawFrame);
         return this.sendChunks(bytes, typeof rawFrame === "string", false);
       }
       return this.io.send(rawFrame, options.waitForDrain === true);
@@ -154,7 +172,7 @@ export class FrameTransport {
         });
       }
       const isText = typeof frame === "string";
-      const rawBytes = isText ? new TextEncoder().encode(frame) : frame;
+      const rawBytes = isText ? (preencoded ?? UTF8_ENCODER.encode(frame)) : frame;
       const encodedOrPromise = codec.encode(rawBytes);
       if (isPromiseLike(encodedOrPromise)) {
         needsBarrier = true;
@@ -247,6 +265,15 @@ export class FrameTransport {
 
   receive(frame: TransportFrame): void | Promise<void> {
     if (this.closed) return;
+    if (this.receiveQueue === undefined && (typeof frame === "string" || frame[0] !== OPCODE)) {
+      if (this.assembly) {
+        this.close();
+        throw this.toProtocolError(new Error("Interrupted chunked message"));
+      }
+      this.io.onActivity?.();
+      this.io.deliver(frame);
+      return;
+    }
     let assembled: AssembledFrame | undefined;
     try {
       assembled = this.assemble(frame);
@@ -371,7 +398,7 @@ export class FrameTransport {
     if (decoded.byteLength > this.maxMessageBytes) {
       throw new Error(`Decoded frame exceeded max size (${this.maxMessageBytes} bytes)`);
     }
-    return kind === 0 ? new TextDecoder("utf-8", { fatal: true }).decode(decoded) : decoded;
+    return kind === 0 ? UTF8_DECODER.decode(decoded) : decoded;
   }
 
   private toProtocolError(error: unknown): FrameTransportProtocolError {
@@ -468,7 +495,7 @@ export class FrameTransport {
       return { encoded: true, kind: assembledKind, data: data.slice(), wireBytes: data.byteLength };
     }
     const decodedFrame: TransportFrame =
-      assembledKind === 0 ? new TextDecoder("utf-8", { fatal: true }).decode(data) : data.slice();
+      assembledKind === 0 ? UTF8_DECODER.decode(data) : data.slice();
     return { encoded: false, frame: decodedFrame, wireBytes: data.byteLength };
   }
 
@@ -512,6 +539,7 @@ function isPromiseLike<T>(value: T | Promise<T>): value is Promise<T> {
 
 function frameByteLength(frame: TransportFrame): number {
   if (typeof frame !== "string") return frame.byteLength;
+  if (typeof Buffer === "function") return Buffer.byteLength(frame, "utf8");
   let bytes = 0;
   for (let index = 0; index < frame.length; index++) {
     const code = frame.charCodeAt(index);

@@ -4451,18 +4451,22 @@ export class VoiceAssistantWebSocketServer {
       activeConnection?.connectionLogger ?? pendingConnection?.connectionLogger ?? this.logger;
 
     try {
-      const buffer = bufferFromWsData(data);
-      const binaryHandled = this.maybeHandleBinaryFrame({
-        ws,
-        buffer,
-        activeConnection,
-        log,
-      });
-      if (binaryHandled) {
-        return;
+      let parsed: unknown;
+      if (typeof data === "string" && data.charCodeAt(0) === 0x7b) {
+        parsed = JSON.parse(data);
+      } else {
+        const buffer = bufferFromWsData(data);
+        const binaryHandled = this.maybeHandleBinaryFrame({
+          ws,
+          buffer,
+          activeConnection,
+          log,
+        });
+        if (binaryHandled) {
+          return;
+        }
+        parsed = JSON.parse(buffer.toString());
       }
-
-      const parsed = JSON.parse(buffer.toString());
       const parsedMessage = safeParseSkippingUnknownVariants(WSInboundMessageSchema, parsed);
       if (!parsedMessage.success) {
         this.handleInvalidInboundMessage({
