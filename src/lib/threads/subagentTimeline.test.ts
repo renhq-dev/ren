@@ -462,4 +462,39 @@ describe("subagentTimeline loader & helpers", () => {
       dispose();
     });
   });
+
+  it("does not refetch when an unrelated dependency recomputes the same ready subscription status", async () => {
+    const fetch = vi.fn<Fetch>(async () => page([reply(1, "steady")]));
+    await createRoot(async (dispose) => {
+      const [unrelatedTick, setUnrelatedTick] = createSignal(0);
+      const [status, setStatus] = createSignal<HarnessSubagentSubscription>("ready");
+      const timeline = createSubagentTimeline({
+        client: () => ({ fetchHarnessSubagentTimeline: fetch }),
+        subscription: () => {
+          unrelatedTick();
+          return status();
+        },
+        recover: () => {},
+        parentThreadId: () => "p",
+        subagentId: () => "a",
+        onTimeline: () => () => {},
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(timeline()?.state().loaded).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      setUnrelatedTick(1);
+      await vi.advanceTimersByTimeAsync(0);
+      setUnrelatedTick(2);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      setStatus("pending");
+      flush();
+      setStatus("ready");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      dispose();
+    });
+  });
 });

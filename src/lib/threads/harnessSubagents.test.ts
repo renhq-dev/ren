@@ -1171,6 +1171,196 @@ describe("createHarnessSubagentStore", () => {
     }
   });
 
+  it("keeps an open primary subagent timeline free of refetches across peer connect and disconnect", async () => {
+    const primaryClient: HarnessSubagentHostClient = {
+      listHarnessSubagents: vi.fn(async () => [sub("s-primary", "running")]),
+      listRunningHarnessSubagents: vi.fn(async () => new Map([["p1", new Set(["s-primary"])]])),
+      subscribeHarnessSubagents: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })),
+    };
+    const peerClient: HarnessSubagentHostClient = {
+      listHarnessSubagents: vi.fn(async () => []),
+      listRunningHarnessSubagents: vi.fn(async () => new Map()),
+      subscribeHarnessSubagents: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })),
+    };
+    const fetchTimeline = vi.fn(async (parentAgentId: string, subagentId: string) => ({
+      requestId: "r",
+      parentAgentId,
+      subagentId,
+      provider: "claude",
+      direction: "tail" as const,
+      epoch: "e1",
+      startCursor: { epoch: "e1", seq: 1 },
+      endCursor: null,
+      reset: false,
+      staleCursor: false,
+      gap: false,
+      window: { minSeq: 1, maxSeq: 1, nextSeq: 2 },
+      hasOlder: false,
+      hasNewer: false,
+      rows: [
+        {
+          item: { type: "assistant_message" as const, text: "primary row" },
+          timestamp: "2026-12-14T06:00:00.000Z",
+          seq: 1,
+          seqStart: 1,
+          seqEnd: 1,
+        },
+      ],
+      error: null,
+    }));
+
+    const [peerChannels, setPeerChannels] = createSignal<readonly HarnessSubagentPeerChannel[]>([]);
+    const [timelineClient, setTimelineClient] = createSignal({
+      fetchHarnessSubagentTimeline: fetchTimeline,
+    });
+
+    const { store, timeline, dispose } = createRoot((dispose) => {
+      const store = createHarnessSubagentStore({
+        client: () => null,
+        primaryClient: () => primaryClient,
+        peerChannels,
+        primaryHostId: () => asHostId("srv_primary"),
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => [makeThread("p1"), makeThread("srv_peer:bg")],
+        activeThreadId: () => "p1",
+        reconnect: vi.fn(),
+      });
+      const timeline = createSubagentTimeline({
+        client: timelineClient,
+        subscription: () => store.subscription("p1"),
+        recover: store.recover,
+        parentThreadId: () => "p1",
+        subagentId: () => "s-primary",
+        onTimeline: store.onTimeline,
+      });
+      return { store, timeline, dispose };
+    });
+
+    try {
+      await flush();
+      expect(store.subscription("p1")).toBe("ready");
+      expect(timeline()?.state().loaded).toBe(true);
+      expect(fetchTimeline).toHaveBeenCalledTimes(1);
+
+      setPeerChannels([{ hostId: asHostId("srv_peer"), client: peerClient }]);
+      await flush();
+      expect(store.subscription("srv_peer:bg")).toBe("ready");
+      expect(fetchTimeline).toHaveBeenCalledTimes(1);
+
+      setPeerChannels([]);
+      await flush();
+      expect(store.subscription("srv_peer:bg")).toBe("pending");
+      expect(fetchTimeline).toHaveBeenCalledTimes(1);
+
+      setTimelineClient({ fetchHarnessSubagentTimeline: fetchTimeline });
+      await flush();
+      expect(fetchTimeline).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("keeps peer timelines usable when primary running summary rejects and recovers the primary summary independently", async () => {
+    vi.useFakeTimers();
+    let failPrimarySummary = true;
+    const primarySubscribe = vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() }));
+    const primaryListRunning = vi.fn(async () => {
+      if (failPrimarySummary) throw new Error("primary summary timeout");
+      return new Map([["p-bg", new Set(["s-p-bg"])]]);
+    });
+    const peerSubscribe = vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() }));
+    const peerListRunning = vi.fn(async () => new Map([["bg", new Set(["s-peer"])]]));
+    const peerList = vi.fn(async () => [sub("s-peer", "running")]);
+    const primaryClient: HarnessSubagentHostClient = {
+      listHarnessSubagents: vi.fn(async () => []),
+      listRunningHarnessSubagents: primaryListRunning,
+      subscribeHarnessSubagents: primarySubscribe,
+    };
+    const peerClient: HarnessSubagentHostClient = {
+      listHarnessSubagents: peerList,
+      listRunningHarnessSubagents: peerListRunning,
+      subscribeHarnessSubagents: peerSubscribe,
+    };
+    const fetchTimeline = vi.fn(async (parentAgentId: string, subagentId: string) => ({
+      requestId: "r",
+      parentAgentId,
+      subagentId,
+      provider: "claude",
+      direction: "tail" as const,
+      epoch: "e1",
+      startCursor: { epoch: "e1", seq: 1 },
+      endCursor: null,
+      reset: false,
+      staleCursor: false,
+      gap: false,
+      window: { minSeq: 1, maxSeq: 1, nextSeq: 2 },
+      hasOlder: false,
+      hasNewer: false,
+      rows: [
+        {
+          item: { type: "assistant_message" as const, text: "peer output" },
+          timestamp: "2026-12-14T06:00:00.000Z",
+          seq: 1,
+          seqStart: 1,
+          seqEnd: 1,
+        },
+      ],
+      error: null,
+    }));
+
+    const [extraId, setExtraId] = createSignal<string | null>(null);
+    const { store, timeline, dispose } = createRoot((dispose) => {
+      const store = createHarnessSubagentStore({
+        client: () => null,
+        primaryClient: () => primaryClient,
+        peerChannels: () => [{ hostId: asHostId("srv_peer"), client: peerClient }],
+        primaryHostId: () => asHostId("srv_primary"),
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        threads: () => [makeThread("p1"), makeThread("p-bg"), makeThread("srv_peer:bg")],
+        activeThreadId: () => "p1",
+        extraThreadId: extraId,
+        reconnect: vi.fn(),
+      });
+      const timeline = createSubagentTimeline({
+        client: () => ({ fetchHarnessSubagentTimeline: fetchTimeline }),
+        subscription: () => store.subscription("srv_peer:bg"),
+        recover: store.recover,
+        parentThreadId: () => "srv_peer:bg",
+        subagentId: () => (extraId() === "srv_peer:bg" ? "s-peer" : null),
+        onTimeline: store.onTimeline,
+      });
+      return { store, timeline, dispose };
+    });
+
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(primaryListRunning).toHaveBeenCalledTimes(1);
+      expect(store.subscription("p1")).toBe("ready");
+      expect(store.subscription("srv_peer:bg")).toBe("ready");
+      expect([...store.runningThreadIds()]).toEqual(["srv_peer:bg"]);
+
+      setExtraId("srv_peer:bg");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.forThread("srv_peer:bg").map((item) => item.id)).toEqual(["s-peer"]);
+      expect(fetchTimeline).toHaveBeenCalledTimes(1);
+      expect(timeline()?.state().loaded).toBe(true);
+      expect(timeline()?.state().error).toBeNull();
+
+      failPrimarySummary = false;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(primaryListRunning).toHaveBeenCalledTimes(2);
+      expect(peerListRunning).toHaveBeenCalledTimes(1);
+      expect(primarySubscribe).toHaveBeenCalledTimes(1);
+      expect(peerSubscribe).toHaveBeenCalledTimes(1);
+      expect([...store.runningThreadIds()].sort()).toEqual(["p-bg", "srv_peer:bg"]);
+    } finally {
+      dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("compacts raw Claude slugs and brand-prefixed labels for narrow sidebar rows", () => {
     expect(formatCompactSubagentModelLabel("claude-opus-4-6")).toBe("Opus 4.6");
     expect(formatCompactSubagentModelLabel("claude-opus-4-6-extended-context-preview")).toBe(

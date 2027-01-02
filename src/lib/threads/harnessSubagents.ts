@@ -23,6 +23,7 @@ import {
 } from "../harnesses/models";
 import type { TimelineItem } from "../timeline/timeline";
 import { isUnsupportedDaemonRequest } from "../daemon/client";
+import { createCatalogRetry } from "../daemon/catalogRetry";
 import type {
   DaemonConnState,
   HarnessSubagentInfo,
@@ -227,7 +228,7 @@ export type HarnessSubagentStore = ReturnType<typeof createHarnessSubagentStore>
 
 const NO_THREAD_IDS: readonly string[] = [];
 
-type HostSummaryMode = "pending" | "summary" | "legacy";
+type HostSummaryMode = "pending" | "summary" | "legacy" | "failed";
 
 interface HostBinding {
   hostId: HostId | null;
@@ -250,6 +251,7 @@ interface HostController {
   hostId: HostId | null;
   binding: HostBinding;
   active: () => boolean;
+  retrySummary: () => boolean;
   dispose: (updateSignals?: boolean) => void;
 }
 
@@ -641,7 +643,13 @@ export function createHarnessSubagentStore(options: {
     let active = true;
     let pendingSummaryDeltas: HarnessSubagentUpdate[] | null = null;
     let summarySeq = 0;
+    let summaryFailed = false;
+    let pendingRestoreSummary: { restoredHostId: HostId | null } | undefined;
     const { hostId } = binding;
+    const summaryRetry = createCatalogRetry(() => {
+      if (!active) return;
+      void loadRunningSummary(pendingRestoreSummary);
+    });
 
     const scopeId = (rawId: string): string =>
       hostId === null
@@ -660,6 +668,9 @@ export function createHarnessSubagentStore(options: {
 
     const loadRunningSummary = async (restoreOptions?: { restoredHostId: HostId | null }) => {
       const applyLegacyFallback = () => {
+        summaryFailed = false;
+        pendingRestoreSummary = undefined;
+        summaryRetry.reset();
         setHostMode(hostId, "legacy");
         if (!restoreOptions) return;
         const remaining = trackedThreadIdsForHost(restoreOptions.restoredHostId).filter(
@@ -671,6 +682,7 @@ export function createHarnessSubagentStore(options: {
         if (active) applyLegacyFallback();
         return;
       }
+      summaryFailed = false;
       const seq = ++summarySeq;
       const deltas: HarnessSubagentUpdate[] = [];
       pendingSummaryDeltas = deltas;
@@ -686,6 +698,8 @@ export function createHarnessSubagentStore(options: {
         for (const [rawParentId, subIds] of rawSummary) {
           if (subIds.size > 0) scopedSummary.set(scopeId(rawParentId), subIds);
         }
+        pendingRestoreSummary = undefined;
+        summaryRetry.reset();
         setHostMode(hostId, "summary");
         setRunningByThread((prev) => replaceRunningForHost(prev, hostId, scopedSummary, deltas));
       } catch (err) {
@@ -694,7 +708,10 @@ export function createHarnessSubagentStore(options: {
           applyLegacyFallback();
           return;
         }
-        markFailed(hostId);
+        summaryFailed = true;
+        pendingRestoreSummary = restoreOptions;
+        setHostMode(hostId, "failed");
+        summaryRetry.schedule();
       } finally {
         if (pendingSummaryDeltas === deltas) pendingSummaryDeltas = null;
       }
@@ -704,10 +721,19 @@ export function createHarnessSubagentStore(options: {
       hostId,
       binding,
       active: () => active,
+      retrySummary: () => {
+        if (!active || !summaryFailed) return false;
+        summaryRetry.reset();
+        void loadRunningSummary(pendingRestoreSummary);
+        return true;
+      },
       dispose: (updateSignals = true) => {
         if (!active) return;
         active = false;
+        summaryFailed = false;
+        pendingRestoreSummary = undefined;
         pendingSummaryDeltas = null;
+        summaryRetry.reset();
         if (controllers.get(hostId) === controller) controllers.delete(hostId);
         subscription.release();
         if (updateSignals) {
@@ -762,6 +788,7 @@ export function createHarnessSubagentStore(options: {
             const focused = requiredThreadIdsForHost(restoredHostId);
             clearHostThreadCache(restoredHostId, new Set(focused));
             resyncThreads(focused, controller);
+            summaryRetry.reset();
             void loadRunningSummary({ restoredHostId });
           }
           markRestored(restoredHostId);
@@ -949,7 +976,8 @@ export function createHarnessSubagentStore(options: {
   const subscription = (threadId: string | null): HarnessSubagentSubscription => {
     const hostId = hostIdFromKey(threadId);
     const failed = failedHosts();
-    if (failed.has(null) || failed.has(hostId) || options.connState() === "error") return "failed";
+    const hostFailed = perHostMode ? failed.has(hostId) : failed.has(null) || failed.has(hostId);
+    if (hostFailed || options.connState() === "error") return "failed";
     const controllerKey = perHostMode ? hostId : null;
     if (!readyHosts().has(controllerKey)) return "pending";
     const restored = restoredHosts();
@@ -1037,8 +1065,19 @@ export function createHarnessSubagentStore(options: {
     setAllThreadsRequired,
     switcherHydratedSubagents,
     recover: () => {
-      if (options.connState() === "error") options.reconnect();
-      else setAttempt((n) => n + 1);
+      if (options.connState() === "error") {
+        options.reconnect();
+        return;
+      }
+      if (untrack(failedHosts).size > 0) {
+        setAttempt((n) => n + 1);
+        return;
+      }
+      let retriedSummary = false;
+      for (const controller of controllers.values()) {
+        if (controller.retrySummary()) retriedSummary = true;
+      }
+      if (!retriedSummary) setAttempt((n) => n + 1);
     },
     onTimeline: (handler: (event: HarnessSubagentTimelineEvent) => void): (() => void) => {
       timelineHandlers.add(handler);

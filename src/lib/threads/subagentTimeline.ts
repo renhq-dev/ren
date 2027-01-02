@@ -342,6 +342,7 @@ export function createSubagentTimeline(options: {
   const parentThreadId = createMemo(options.parentThreadId);
   const subagentId = createMemo(options.subagentId);
   const client = createMemo(options.client);
+  const subscription = createMemo(options.subscription);
   const active = createMemo(() => {
     const threadId = parentThreadId();
     const id = subagentId();
@@ -350,7 +351,7 @@ export function createSubagentTimeline(options: {
     const [state, setState] = createSignal(INITIAL_SUBAGENT_TIMELINE);
     const liveState = createMemo(() => {
       const current = state();
-      return options.subscription() === "failed"
+      return subscription() === "failed"
         ? { ...current, error: describeLoadError(current.loaded) }
         : current;
     });
@@ -368,7 +369,7 @@ export function createSubagentTimeline(options: {
       state: () => frozen ?? liveState(),
       refresh: () => {
         if (frozen) return;
-        if (options.subscription() === "failed") options.recover();
+        if (subscription() === "failed") options.recover();
         else void loader.refresh();
       },
       loadOlder: async (commit) => {
@@ -403,7 +404,7 @@ export function createSubagentTimeline(options: {
   createEffect(
     () => {
       const session = active();
-      return session && options.subscription() === "ready" ? { session, client: client() } : null;
+      return session && subscription() === "ready" ? { session, client: client() } : null;
     },
     (target) => {
       if (target) void target.session.loader.refresh();
