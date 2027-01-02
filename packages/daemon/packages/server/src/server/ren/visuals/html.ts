@@ -2,11 +2,15 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { extname } from "node:path";
 import {
   DATA_SCRIPT_TYPES,
-  HTML_NS,
   isInteractiveSvgAnimation,
   type VisualMode,
 } from "@ren/protocol/ren/visual-policy";
-import { defaultTreeAdapter, parse, type DefaultTreeAdapterTypes } from "parse5";
+import {
+  defaultTreeAdapter,
+  html as parse5Html,
+  parse,
+  type DefaultTreeAdapterTypes,
+} from "parse5";
 import {
   type AssetRefs,
   checkAssetRef,
@@ -79,6 +83,12 @@ function isHtmlElement(node: HtmlNode): node is HtmlElement {
   return "tagName" in node;
 }
 
+function isHtmlTemplate(node: HtmlElement): node is HtmlTemplate {
+  return (
+    node.tagName === "template" && node.namespaceURI === parse5Html.NS.HTML && "content" in node
+  );
+}
+
 function isDocumentType(node: HtmlNode): node is HtmlDocumentType {
   return node.nodeName === "#documentType";
 }
@@ -90,8 +100,8 @@ function* iterElements(root: HtmlNode, includeTemplates: boolean): IterableItera
     if (!node) break;
     if (isHtmlElement(node)) {
       yield node;
-      if (includeTemplates && node.tagName === "template" && node.namespaceURI === HTML_NS) {
-        stack.push((node as HtmlTemplate).content);
+      if (includeTemplates && isHtmlTemplate(node)) {
+        stack.push(node.content);
       }
     }
     if ("childNodes" in node) {
@@ -216,7 +226,7 @@ async function inlineLocalImagesFromDoc(
 ): Promise<string> {
   const candidates: { start: number; end: number; value: string }[] = [];
   for (const el of iterElements(doc, true)) {
-    if (el.tagName !== "img" || el.namespaceURI !== HTML_NS) continue;
+    if (el.tagName !== "img" || el.namespaceURI !== parse5Html.NS.HTML) continue;
     const src = el.attrs.find((attr) => !attr.prefix && attr.name === "src");
     const loc = el.sourceCodeLocation?.attrs?.src;
     if (!src || !loc) continue;
@@ -258,7 +268,7 @@ function attrValue(el: HtmlElement, name: string): string | null {
 }
 
 function isBootstrap(el: HtmlElement): boolean {
-  if (el.namespaceURI !== HTML_NS) return false;
+  if (el.namespaceURI !== parse5Html.NS.HTML) return false;
   const id = el.attrs.find((attr) => !attr.prefix && attr.name === "id")?.value.trim() ?? "";
   return (
     (el.tagName === "style" && id === "ren-visual-theme") ||
@@ -310,7 +320,7 @@ function findThemeInsertionOffsets(doc: DefaultTreeAdapterTypes.Document): {
     }
   }
   for (const el of iterElements(doc, false)) {
-    if (el.namespaceURI !== HTML_NS) continue;
+    if (el.namespaceURI !== parse5Html.NS.HTML) continue;
     const startTag = el.sourceCodeLocation?.startTag;
     if (!startTag) continue;
     if (el.tagName === "head" && headEnd === null) headEnd = startTag.endOffset;

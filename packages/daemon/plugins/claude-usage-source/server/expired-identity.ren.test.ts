@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { UsageInput } from "../shared/input.js";
 import { discover, fetchUsage } from "./usage.js";
 
 const PROFILE_URL = "https://api.anthropic.com/api/oauth/profile";
@@ -69,7 +68,9 @@ describe("claude expired credential identity", () => {
         },
       },
     ]);
-    expect(await fetchUsage(accounts[0]!.input as UsageInput, network, lookup)).toEqual({
+    const [first] = accounts;
+    if (!first) throw new Error("expected discovered account");
+    expect(await fetchUsage(first.input, network, lookup)).toEqual({
       status: "unavailable",
       problem: {
         kind: "expired",
@@ -95,8 +96,9 @@ describe("claude expired credential identity", () => {
 
     const calls: string[] = [];
     const api: typeof fetch = async (url) => {
-      calls.push(String(url));
-      if (String(url) === PROFILE_URL) {
+      const target = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      calls.push(target);
+      if (target === PROFILE_URL) {
         return jsonResponse({
           account: { uuid: "acct-known", email: "known@example.test" },
           organization: { uuid: "org-known" },
@@ -156,7 +158,8 @@ describe("claude expired credential identity", () => {
         claudeAiOauth: { accessToken: "known-expired-token-2", expiresAt: now + 3_600_000 },
       }),
     );
-    const refreshedReport = await fetchUsage(expiredKnown!.input as UsageInput, api, lookup);
+    if (!expiredKnown) throw new Error("expected discovered account");
+    const refreshedReport = await fetchUsage(expiredKnown.input, api, lookup);
     expect(refreshedReport.status).toBe("available");
     expect(calls).toEqual([PROFILE_URL, USAGE_URL]);
   });

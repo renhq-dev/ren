@@ -2,7 +2,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UsageScope } from "@ren/plugin/server/usage";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import { createCodexKeyringLogins } from "./keyring-login.js";
 import { discover, fetchUsage, type CodexLookup } from "./usage.js";
 import { inputSchema } from "../shared/input.js";
@@ -94,8 +94,10 @@ function writeAuthFile(token: string, accountId = "acct-1", targetPath = authPat
 async function events(
   folder = root,
 ): Promise<Array<{ kind: string; args?: string[]; home?: string; params?: unknown }>> {
-  const log = await readFile(join(folder, "starts.log"), "utf8").catch((error) => {
-    if (error.code === "ENOENT") return "";
+  const log = await readFile(join(folder, "starts.log"), "utf8").catch((error: unknown) => {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      return "";
+    }
     throw error;
   });
   return log
@@ -136,7 +138,7 @@ function bearerHeader(init?: RequestInit): string | null {
   return record["Authorization"] ?? record["authorization"] ?? null;
 }
 
-test("refreshes auth.json through codex app-server on 401 and retries usage once", async () => {
+it("refreshes auth.json through codex app-server on 401 and retries usage once", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({
     writeAuth: {
@@ -146,7 +148,7 @@ test("refreshes auth.json through codex app-server on 401 and retries usage once
   });
   const codexLookup = lookup();
   const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account!.input);
+  const input = inputSchema.parse(account.input);
   const seenAuth: Array<string | null> = [];
 
   const report = await fetchUsage(
@@ -173,7 +175,7 @@ test("refreshes auth.json through codex app-server on 401 and retries usage once
   ]);
 });
 
-test("still retries when account/read errors after writing refreshed auth.json", async () => {
+it("still retries when account/read errors after writing refreshed auth.json", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({
     writeAuth: {
@@ -186,7 +188,7 @@ test("still retries when account/read errors after writing refreshed auth.json",
   const [account] = await discover(sessionScope(), codexLookup);
 
   const report = await fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async (_url, init) =>
       bearerHeader(init) === "Bearer fresh-after-error"
         ? Response.json(USAGE_OK_PAYLOAD)
@@ -197,13 +199,13 @@ test("still retries when account/read errors after writing refreshed auth.json",
   expect(report).toMatchObject({ status: "available", planLabel: "pro" });
 });
 
-test("reuses an auth.json already refreshed on disk without spawning codex", async () => {
+it("reuses an auth.json already refreshed on disk without spawning codex", async () => {
   await writeAuthFile("stale-token");
   const codexLookup = lookup();
   const [account] = await discover(sessionScope(), codexLookup);
 
   const report = await fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async (_url, init) => {
       if (bearerHeader(init) === "Bearer stale-token") {
         await writeAuthFile("disk-refreshed-token");
@@ -218,7 +220,7 @@ test("reuses an auth.json already refreshed on disk without spawning codex", asy
   expect(await events()).toEqual([]);
 });
 
-test("keeps an explicit launch over a subsequent global discovery without a launch", async () => {
+it("keeps an explicit launch over a subsequent global discovery without a launch", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({
     writeAuth: {
@@ -231,7 +233,7 @@ test("keeps an explicit launch over a subsequent global discovery without a laun
   await discover({ kind: "global" }, codexLookup);
 
   const report = await fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async (_url, init) =>
       bearerHeader(init) === "Bearer explicit-fresh"
         ? Response.json(USAGE_OK_PAYLOAD)
@@ -243,7 +245,7 @@ test("keeps an explicit launch over a subsequent global discovery without a laun
   expect((await events()).filter((item) => item.kind === "start")).toHaveLength(1);
 });
 
-test("coalesces concurrent 401 refreshes for the same auth.json into one app-server run", async () => {
+it("coalesces concurrent 401 refreshes for the same auth.json into one app-server run", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({
     delayMs: 150,
@@ -254,7 +256,7 @@ test("coalesces concurrent 401 refreshes for the same auth.json into one app-ser
   });
   const codexLookup = lookup();
   const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account!.input);
+  const input = inputSchema.parse(account.input);
   const api: typeof fetch = async (_url, init) =>
     bearerHeader(init) === "Bearer shared-fresh"
       ? Response.json(USAGE_OK_PAYLOAD)
@@ -270,11 +272,11 @@ test("coalesces concurrent 401 refreshes for the same auth.json into one app-ser
   expect((await events()).filter((item) => item.kind === "start")).toHaveLength(1);
 });
 
-test("does not spawn codex on 403 or for non-codex stores", async () => {
+it("does not spawn codex on 403 or for non-codex stores", async () => {
   await writeAuthFile("stale-token");
   const codexLookup = lookup();
   const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account!.input);
+  const input = inputSchema.parse(account.input);
 
   expect(
     await fetchUsage(input, async () => new Response(null, { status: 403 }), codexLookup),
@@ -303,11 +305,11 @@ test("does not spawn codex on 403 or for non-codex stores", async () => {
   expect(await events()).toEqual([]);
 });
 
-test("returns unavailable 401 without looping when refresh leaves token unchanged, fails, or still 401s", async () => {
+it("returns unavailable 401 without looping when refresh leaves token unchanged, fails, or still 401s", async () => {
   await writeAuthFile("stale-token");
   const codexLookup = lookup();
   const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account!.input);
+  const input = inputSchema.parse(account.input);
   let calls = 0;
 
   expect(
@@ -355,7 +357,7 @@ test("returns unavailable 401 without looping when refresh leaves token unchange
   );
   expect(
     await fetchUsage(
-      inputSchema.parse(missingAccount!.input),
+      inputSchema.parse(missingAccount.input),
       async () => new Response(null, { status: 401 }),
       missingLookup,
     ),
@@ -365,7 +367,7 @@ test("returns unavailable 401 without looping when refresh leaves token unchange
   });
 });
 
-test("falls back to unavailable 401 when refresh times out", async () => {
+it("falls back to unavailable 401 when refresh times out", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({ hang: true });
   const deadline = new AbortController();
@@ -373,7 +375,7 @@ test("falls back to unavailable 401 when refresh times out", async () => {
   const [account] = await discover(sessionScope(), codexLookup);
 
   const pending = fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async () => new Response(null, { status: 401 }),
     codexLookup,
   );
@@ -386,7 +388,7 @@ test("falls back to unavailable 401 when refresh times out", async () => {
   });
 });
 
-test("rejects refreshed credentials belonging to a different ChatGPT account", async () => {
+it("rejects refreshed credentials belonging to a different ChatGPT account", async () => {
   await writeAuthFile("stale-token", "acct-1");
   await writeScenario({
     writeAuth: {
@@ -399,21 +401,21 @@ test("rejects refreshed credentials belonging to a different ChatGPT account", a
 
   await expect(
     fetchUsage(
-      inputSchema.parse(account!.input),
+      inputSchema.parse(account.input),
       async () => new Response(null, { status: 401 }),
       codexLookup,
     ),
   ).rejects.toThrow("another account");
 });
 
-test("offline discovery with auth.json never spawns codex", async () => {
+it("offline discovery with auth.json never spawns codex", async () => {
   await writeAuthFile("stale-token");
   const accounts = await discover(sessionScope({ offline: true }), lookup());
   expect(accounts).toHaveLength(1);
   expect(await events()).toEqual([]);
 });
 
-test("skips app-server refresh and returns 401 when the shared fetch budget is nearly spent", async () => {
+it("skips app-server refresh and returns 401 when the shared fetch budget is nearly spent", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({
     writeAuth: {
@@ -429,7 +431,7 @@ test("skips app-server refresh and returns 401 when the shared fetch budget is n
   const [account] = await discover(sessionScope(), codexLookup);
 
   const report = await fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async () => {
       clock += 14_500;
       return new Response(null, { status: 401 });
@@ -444,7 +446,7 @@ test("skips app-server refresh and returns 401 when the shared fetch budget is n
   expect(await events()).toEqual([]);
 });
 
-test("aborts a hung refresh inside the shared fetch budget and returns the original 401", async () => {
+it("aborts a hung refresh inside the shared fetch budget and returns the original 401", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({ hang: true });
   let clock = 1_000;
@@ -456,7 +458,7 @@ test("aborts a hung refresh inside the shared fetch budget and returns the origi
 
   const started = Date.now();
   const report = await fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async () => {
       clock += 13_850;
       return new Response(null, { status: 401 });
@@ -471,7 +473,7 @@ test("aborts a hung refresh inside the shared fetch budget and returns the origi
   expect(Date.now() - started).toBeLessThan(5_000);
 });
 
-test("returns the original 401 when the retry times out against the remaining fetch budget", async () => {
+it("returns the original 401 when the retry times out against the remaining fetch budget", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({
     writeAuth: {
@@ -500,16 +502,19 @@ test("returns the original 401 when the retry times out against the remaining fe
 
   const started = Date.now();
   const report = await fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async (_url, init) => {
       if (bearerHeader(init) === "Bearer stale-token") {
         clock += 13_000;
         return new Response(null, { status: 401 });
       }
-      return await new Promise<Response>((_resolve, reject) => {
+      return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener(
           "abort",
-          () => reject(init.signal?.reason ?? new Error("aborted")),
+          () =>
+            reject(
+              init.signal?.reason instanceof Error ? init.signal.reason : new Error("aborted"),
+            ),
           { once: true },
         );
       });
@@ -524,7 +529,7 @@ test("returns the original 401 when the retry times out against the remaining fe
   expect(Date.now() - started).toBeLessThan(3_000);
 });
 
-test("returns the original 401 when the retry body read stalls past the remaining fetch budget", async () => {
+it("returns the original 401 when the retry body read stalls past the remaining fetch budget", async () => {
   await writeAuthFile("stale-token");
   await writeScenario({
     writeAuth: {
@@ -553,7 +558,7 @@ test("returns the original 401 when the retry body read stalls past the remainin
 
   const started = Date.now();
   const report = await fetchUsage(
-    inputSchema.parse(account!.input),
+    inputSchema.parse(account.input),
     async (_url, init) => {
       if (bearerHeader(init) === "Bearer stale-token") {
         clock += 13_000;

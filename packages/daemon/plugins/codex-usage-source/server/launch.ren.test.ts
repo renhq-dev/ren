@@ -1,8 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, it } from "vitest";
 import { createTempDir } from "../../../packages/server/src/test-utils/temp-dir.js";
 import { discoverWithStatus } from "./usage.js";
 
-test("Codex diagnostics respect removed launch variables and explicit environment-key providers", async () => {
+it("Codex diagnostics respect removed launch variables and explicit environment-key providers", async () => {
   const home = await createTempDir("codex-diagnostics-");
   const launch = { command: "codex", args: [], env: { HOME: home } };
   const signedOut = await discoverWithStatus(
