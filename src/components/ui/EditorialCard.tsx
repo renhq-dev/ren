@@ -48,6 +48,7 @@ export function EditorialSplitCard(props: EditorialSplitCardProps) {
   return (
     <section
       class={`${styles.card} ${styles.split} ${props.class ?? ""}`}
+      data-editorial-card=""
       data-tone={props.tone ?? "neutral"}
       aria-labelledby={titleId}
     >
@@ -108,6 +109,7 @@ export function EditorialCompactCard(props: EditorialCompactCardProps) {
   return (
     <section
       class={`${styles.card} ${styles.compact} ${props.class ?? ""}`}
+      data-editorial-card=""
       data-tone={props.tone ?? "neutral"}
       aria-labelledby={titleId}
     >

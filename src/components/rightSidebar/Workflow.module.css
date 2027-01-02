@@ -505,10 +505,16 @@
   gap: var(--gap-row);
 }
 
-.workers .worker[data-tone="running"]:not([data-offline] *) {
-  color: var(--text-primary);
-  background: var(--bg-hover);
-  --surface-muted-ink: var(--text-muted-raised);
+.run[data-offline] {
+  --worker-running-ink: var(--text-secondary);
+  --worker-running-bg: transparent;
+  --worker-running-muted: var(--surface-muted-ink);
+}
+
+.workers .worker[data-tone="running"] {
+  color: var(--worker-running-ink, var(--text-primary));
+  background: var(--worker-running-bg, var(--bg-hover));
+  --surface-muted-ink: var(--worker-running-muted, var(--text-muted-raised));
 }
 
 .worker[data-tone="running"] .label {

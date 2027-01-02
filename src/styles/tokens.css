@@ -47,6 +47,11 @@
   inherits: false;
 }
 
+@property --global-notice-clear {
+  syntax: "*";
+  inherits: false;
+}
+
 :root {
   color-scheme: dark;
 

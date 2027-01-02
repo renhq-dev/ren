@@ -48,11 +48,8 @@
   .row:hover:where(:not(:disabled, [aria-disabled="true"])) {
     --row-muted: var(--text-muted-raised);
     --surface-muted-ink: var(--text-muted-raised);
+    background: var(--row-hover-bg, var(--bg-hover));
     transition-duration: 0ms;
-  }
-
-  .row:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)) {
-    background: var(--bg-hover);
   }
 }
 

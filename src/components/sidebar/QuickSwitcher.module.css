@@ -128,9 +128,9 @@
     --surface-muted-ink: var(--text-muted-raised);
   }
 
-  .row:hover:not(:disabled, [aria-disabled="true"]):where(:not([data-hover-glide] *)) {
-    background: var(--bg-hover);
-    transition-duration: 0ms;
+  .row:hover:not(:disabled, [aria-disabled="true"], .rowActive) {
+    background: var(--row-hover-bg, var(--bg-hover));
+    transition-duration: var(--row-hover-dur, 0ms);
   }
 }
 

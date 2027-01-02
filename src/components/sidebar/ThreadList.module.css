@@ -101,8 +101,8 @@
     color: var(--text-primary);
   }
 
-  .rowWrap:hover:where(:not([data-hover-glide] *)) {
-    background: var(--bg-hover);
+  .rowWrap:hover:not(.rowWrapMenuOpen, .rowWrapActive) {
+    background: var(--row-hover-bg, var(--bg-hover));
   }
 
   .rowWrapActive:hover {
@@ -455,8 +455,8 @@
     color: var(--text-primary);
   }
 
-  .folderWrap:hover:where(:not([data-hover-glide] *)) {
-    background: var(--bg-hover);
+  .folderWrap:hover:not(.rowWrapMenuOpen) {
+    background: var(--row-hover-bg, var(--bg-hover));
   }
 }
 

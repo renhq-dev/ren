@@ -359,8 +359,8 @@
     pointer-events: none;
   }
 
-  .rowWrap:hover:where(:not([data-hover-glide] *)) > .row:not([aria-current="true"]) {
-    background: var(--bg-hover);
+  .rowWrap:hover > .row:not([aria-current="true"]) {
+    background: var(--row-hover-bg, var(--bg-hover));
   }
 
   .rowWrap .rowActionQuiet[aria-pressed="true"],

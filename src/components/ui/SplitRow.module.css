@@ -57,11 +57,9 @@
   }
 
   @media (any-hover: hover) {
-    .row:where(:not([data-hover-glide] *)):has(
-        > .open:hover:not(:disabled, [aria-disabled="true"])
-      ) {
-      background: var(--bg-control);
-      transition-duration: 0ms;
+    .row:has(> .open:hover:not(:disabled, [aria-disabled="true"])) {
+      background: var(--row-hover-bg, var(--bg-control));
+      transition-duration: var(--row-hover-dur, 0ms);
     }
   }
 

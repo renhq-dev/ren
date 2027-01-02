@@ -53,9 +53,9 @@
       --surface-muted-ink: var(--text-muted-raised);
     }
 
-    .row:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)) {
-      background: var(--bg-hover);
-      transition-duration: 0ms;
+    .row:hover:where(:not(:disabled, [aria-disabled="true"], .rowActive, .rowDanger)) {
+      background: var(--row-hover-bg, var(--bg-hover));
+      transition-duration: var(--row-hover-dur, 0ms);
     }
   }
 
@@ -102,10 +102,10 @@
   }
 
   @media (any-hover: hover) {
-    .rowDanger:hover:where(:not([data-hover-glide] *)) {
+    .rowDanger:hover {
       background: var(--danger-soft);
       color: var(--danger-text);
-      transition-duration: 0ms;
+      transition-duration: var(--row-hover-dur, 0ms);
     }
   }
 

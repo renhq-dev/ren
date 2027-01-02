@@ -1468,6 +1468,13 @@ const HOT_STATE_SUBTREE_ATTRS = new Set([
   "data-popover-exiting",
   "data-exiting",
   "data-catchable",
+  "data-glide",
+  "data-panel-glide",
+  "data-swiping",
+  "data-gliding",
+  "data-hover-glide",
+  "data-rail-gliding",
+  "data-keyboard-flying",
 ]);
 const BOOT_GLASS_STATE_FILES = new Set([
   "src/components/ui/MicroGlass.module.css",
@@ -1477,7 +1484,7 @@ const BOOT_GLASS_STATE_FILES = new Set([
 ]);
 const BOOT_GLASS_STATE_ATTRS = new Set(["data-state", "data-motion"]);
 const ROOT_RUNTIME_STATE_ATTRS = new Set(["data-window-active", "data-keyboard-open"]);
-const BARE_HOT_TAGS = new Set(["button", "div", "span", "svg"]);
+const BARE_HOT_TAGS = new Set(["button", "div", "span", "svg", "a", "li", "p", "label", "input"]);
 
 function isConcreteCompound(compound: readonly SelectorPartNode[]): boolean {
   return compound.some((part) => {
@@ -1567,13 +1574,18 @@ function findHotPathInvalidatorOffenders(rules: readonly Rule[]): string[] {
       }
 
       for (const ancestor of ancestors) {
-        const hotAttr =
-          compoundHasAttrIn(ancestor, HOT_STATE_SUBTREE_ATTRS) ??
-          (BOOT_GLASS_STATE_FILES.has(r.file)
-            ? compoundHasAttrIn(ancestor, BOOT_GLASS_STATE_ATTRS)
-            : null);
-        if (hotAttr && isFeatureless) {
-          offenders.push(`${r.file}:${r.line} [${hotAttr}] -> featureless subject`);
+        const hotAttr = compoundHasAttrIn(ancestor, HOT_STATE_SUBTREE_ATTRS);
+        if (hotAttr && (isFeatureless || bareHotTag)) {
+          offenders.push(
+            `${r.file}:${r.line} [${hotAttr}] -> ${isFeatureless ? "featureless subject" : `bare <${bareHotTag}>`}`,
+          );
+          break;
+        }
+        const bootAttr = BOOT_GLASS_STATE_FILES.has(r.file)
+          ? compoundHasAttrIn(ancestor, BOOT_GLASS_STATE_ATTRS)
+          : null;
+        if (bootAttr && isFeatureless) {
+          offenders.push(`${r.file}:${r.line} [${bootAttr}] -> featureless subject`);
           break;
         }
       }
@@ -1606,6 +1618,25 @@ function compoundHasHasPseudo(parts: readonly SelectorPartNode[]): boolean {
   return false;
 }
 
+function selectorHasUniversalInsideHas(sel: SelectorNode): boolean {
+  let found = false;
+  const walk = (node: SelectorNode, inHas: boolean): void => {
+    for (const part of node.nodes) {
+      if (found) return;
+      if (inHas && part.type === "universal") {
+        found = true;
+        return;
+      }
+      const isHas = part.type === "pseudo" && part.value?.toLowerCase() === ":has";
+      for (const inner of part.nodes ?? []) {
+        walk(inner, inHas || isHas);
+      }
+    }
+  };
+  walk(sel, false);
+  return found;
+}
+
 function findHasUniversalOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   for (const r of rules) {
@@ -1615,11 +1646,18 @@ function findHasUniversalOffenders(rules: readonly Rule[]): string[] {
       const compounds = selectorCompounds(sel);
       const subject = compounds.at(-1) ?? [];
       const ancestors = compounds.slice(0, -1);
-      if (!isFeaturelessCompound(subject)) continue;
-      if (ancestors.some(compoundHasHasPseudo)) {
-        offenders.push(`${r.file}:${r.line} :has(...) -> featureless subject: ${selStr}`);
-      } else if (compoundHasHasPseudo(subject)) {
-        offenders.push(`${r.file}:${r.line} bare :has(...) featureless subject: ${selStr}`);
+      if (isFeaturelessCompound(subject)) {
+        if (ancestors.some(compoundHasHasPseudo)) {
+          offenders.push(`${r.file}:${r.line} :has(...) -> featureless subject: ${selStr}`);
+          continue;
+        }
+        if (compoundHasHasPseudo(subject)) {
+          offenders.push(`${r.file}:${r.line} bare :has(...) featureless subject: ${selStr}`);
+          continue;
+        }
+      }
+      if (selectorHasUniversalInsideHas(sel)) {
+        offenders.push(`${r.file}:${r.line} :has(...) universal wildcard: ${selStr}`);
       }
     }
   }
@@ -1702,6 +1740,27 @@ function findSiblingUniversalOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+function selectorHasStatefulFeaturelessChain(sel: SelectorNode): boolean {
+  const compounds = selectorCompounds(sel);
+  if (compounds.length >= 2) {
+    const subject = compounds.at(-1) ?? [];
+    const ancestors = compounds.slice(0, -1);
+    if (isFeaturelessCompound(subject) && ancestors.some(hasStatefulFeature)) {
+      return true;
+    }
+  }
+  for (const compound of compounds) {
+    for (const part of compound) {
+      if (part.type !== "pseudo") continue;
+      const pseudo = part.value?.toLowerCase();
+      if (pseudo === ":not" || pseudo === ":where" || pseudo === ":is") {
+        if ((part.nodes ?? []).some(selectorHasStatefulFeaturelessChain)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 function findStatefulWholeSubtreeSubjectOffenders(
   rules: readonly Rule[],
   allowlist: ReadonlySet<string>,
@@ -1712,11 +1771,7 @@ function findStatefulWholeSubtreeSubjectOffenders(
     if (r.file.startsWith("src/components/design/")) continue;
     const matchedSelectors: string[] = [];
     for (const sel of resolveRuleSelectors(r)) {
-      const compounds = selectorCompounds(sel);
-      if (compounds.length < 2) continue;
-      const subject = compounds.at(-1) ?? [];
-      const ancestors = compounds.slice(0, -1);
-      if (isFeaturelessCompound(subject) && ancestors.some(hasStatefulFeature)) {
+      if (selectorHasStatefulFeaturelessChain(sel)) {
         matchedSelectors.push(sel.toString().trim());
       }
     }
@@ -2307,12 +2362,31 @@ describe("CSS browser, minifier, and perf invariants", () => {
       `Reset --edge-fade-bottom-bg: none on .list in ${THREAD_LIST_CSS}`,
     ).toBe("none");
 
+    const RIGHT_SIDEBAR_CSS = "src/components/rightSidebar/RightSidebar.module.css";
+    const SETTINGS_LIST_CSS = "src/components/ui/SettingsList.module.css";
+    for (const [file, sel] of [
+      [RIGHT_SIDEBAR_CSS, ".root"],
+      [SETTINGS_LIST_CSS, ".list"],
+    ] as const) {
+      for (const name of ["--vv-height", "--vv-top", "--root-height", "--safe-bottom"] as const) {
+        expect(
+          decl(file, sel, name),
+          `Reset ${name}: 0px on ${sel} in ${file} so subtree rows never recalc on virtual keyboard updates`,
+        ).toBe("0px");
+      }
+      expect(
+        decl(file, sel, "--edge-fade-bottom-bg"),
+        `Reset --edge-fade-bottom-bg: none on ${sel} in ${file}`,
+      ).toBe("none");
+    }
+
     for (const prop of [
       "--timeline-notice-height",
       "--timeline-notice-inset",
       "--timeline-height",
       "--timeline-pad-top",
       "--timeline-notice-limit",
+      "--global-notice-clear",
     ]) {
       const rule = RULES.find((r) => r.file === TOKENS && r.selector === `@property ${prop}`);
       expect(
@@ -2783,7 +2857,7 @@ const view = <>
       findHotPathInvalidatorOffenders([
         ...parseRules(
           "s/hot.module.css",
-          '.btn:hover > :last-child { color: red; } .btn:hover > svg { color: red; } .btn:hover > .icon { color: red; } .btn:hover > :global(.ren-icon) { color: red; } .main[data-main-glide] > * { will-change: transform; } .main[data-main-glide] > [data-track] { will-change: transform; } :root[data-window-active="false"] .bar button { color: gray; } :root[data-window-active="false"] .bar [data-chrome-button] { color: gray; } :global(:root[data-keyboard-open="true"]) .bar div { opacity: 0; } :global(:root[data-keyboard-open="true"]) .bar .pane { opacity: 0; }\n.btn:hover {\n  & > span { color: red; }\n}\n:root[data-window-active="false"] button {\n  &:hover { color: gray; }\n}',
+          '.btn:hover > :last-child { color: red; } .btn:hover > svg { color: red; } .btn:hover > .icon { color: red; } .btn:hover > :global(.ren-icon) { color: red; } .main[data-main-glide] > * { will-change: transform; } .main[data-main-glide] > [data-track] { will-change: transform; } [data-hover-glide] a { color: red; } [data-glide] label { color: red; } [data-swiping] input { color: red; } [data-keyboard-flying] li { color: red; } [data-panel-glide] p { color: red; } [data-rail-gliding] button { color: red; } [data-gliding] .ok { color: red; } :root[data-window-active="false"] .bar button { color: gray; } :root[data-window-active="false"] .bar [data-chrome-button] { color: gray; } :global(:root[data-keyboard-open="true"]) .bar div { opacity: 0; } :global(:root[data-keyboard-open="true"]) .bar .pane { opacity: 0; }\n.btn:hover {\n  & > span { color: red; }\n}\n:root[data-window-active="false"] button {\n  &:hover { color: gray; }\n}',
         ),
         ...parseRules(
           "src/components/ui/MicroGlass.module.css",
@@ -2794,6 +2868,12 @@ const view = <>
       "s/hot.module.css:1 :hover -> featureless subject",
       "s/hot.module.css:1 :hover -> bare <svg>",
       "s/hot.module.css:1 [data-main-glide] -> featureless subject",
+      "s/hot.module.css:1 [data-hover-glide] -> bare <a>",
+      "s/hot.module.css:1 [data-glide] -> bare <label>",
+      "s/hot.module.css:1 [data-swiping] -> bare <input>",
+      "s/hot.module.css:1 [data-keyboard-flying] -> bare <li>",
+      "s/hot.module.css:1 [data-panel-glide] -> bare <p>",
+      "s/hot.module.css:1 [data-rail-gliding] -> bare <button>",
       "s/hot.module.css:1 [data-window-active] -> bare <button>",
       "s/hot.module.css:1 [data-keyboard-open] -> bare <div>",
       "s/hot.module.css:3 :hover -> bare <span>",
@@ -2805,7 +2885,7 @@ const view = <>
       findHasUniversalOffenders(
         parseRules(
           "s/has.module.css",
-          ".bar:has(:focus-visible) > * { opacity: 1; }\n.header :has(> button + button) { gap: 4px; }\n.bar:has(:focus-visible) > :global(.ren-thread-link) { opacity: 1; }\n.bar:has(:focus-visible) > .btn { opacity: 1; }\n.fileBar:has(:focus-visible) {\n  & > * { pointer-events: auto; }\n}\n.header {\n  :has(> button + button) {\n    @media (min-width: 768px) { gap: 4px; }\n  }\n}",
+          ".bar:has(:focus-visible) > * { opacity: 1; }\n.header :has(> button + button) { gap: 4px; }\n.bar:has(:focus-visible) > :global(.ren-thread-link) { opacity: 1; }\n.bar:has(:focus-visible) > .btn { opacity: 1; }\n.fileBar:has(:focus-visible) {\n  & > * { pointer-events: auto; }\n}\n.header {\n  :has(> button + button) {\n    @media (min-width: 768px) { gap: 4px; }\n  }\n}\n.below:has(> *) { min-height: 120px; }\n.canvas:has(> .below > *)::before { flex: 0; }\n.frame:has(> .edgeFade > * > .focusPane:focus-visible)::after { content: ''; }\n.below:has(> [data-editorial-card]) { min-height: 120px; }",
         ),
       ),
     ).toEqual([
@@ -2813,6 +2893,9 @@ const view = <>
       "s/has.module.css:2 bare :has(...) featureless subject: .header :has(> button + button)",
       "s/has.module.css:6 :has(...) -> featureless subject: .fileBar:has(:focus-visible) > *",
       "s/has.module.css:10 bare :has(...) featureless subject: .header :has(> button + button)",
+      "s/has.module.css:13 :has(...) universal wildcard: .below:has(> *)",
+      "s/has.module.css:14 :has(...) universal wildcard: .canvas:has(> .below > *)::before",
+      "s/has.module.css:15 :has(...) universal wildcard: .frame:has(> .edgeFade > * > .focusPane:focus-visible)::after",
     ]);
 
     expect(
@@ -2844,7 +2927,7 @@ const view = <>
 
     const statefulRules = parseRules(
       "s/stateful.module.css",
-      ".rail[data-ready] > .tab > * { opacity: 0; }\n:global([data-self-host]) .content > :not(.header) { grid-column: 2; }\n.rail[data-ready] > .tab > :global(.ren-thread-link) { opacity: 0; }\n.rail[data-ready] > .tab > :global(*) { opacity: 0; }\n.ok[data-ready] > .label { opacity: 0; }\n[data-allowed] > :focus-visible { outline: none; }\n.rail[data-ready] {\n  & > .tab.active > * { opacity: 0; }\n}\n.rail[data-ready] > .tab.active > * {\n  @media (forced-colors: none) { opacity: 0; }\n}\n.canvas:not([data-centered]) .below > :last-child { margin-bottom: 20px; }\n.canvas:not([data-centered]) .below > * {\n  &:last-child { margin-bottom: 20px; }\n}",
+      ".rail[data-ready] > .tab > * { opacity: 0; }\n:global([data-self-host]) .content > :not(.header) { grid-column: 2; }\n.rail[data-ready] > .tab > :global(.ren-thread-link) { opacity: 0; }\n.rail[data-ready] > .tab > :global(*) { opacity: 0; }\n.ok[data-ready] > .label { opacity: 0; }\n[data-allowed] > :focus-visible { outline: none; }\n.rail[data-ready] {\n  & > .tab.active > * { opacity: 0; }\n}\n.rail[data-ready] > .tab.active > * {\n  @media (forced-colors: none) { opacity: 0; }\n}\n.canvas:not([data-centered]) .below > :last-child { margin-bottom: 20px; }\n.canvas:not([data-centered]) .below > * {\n  &:last-child { margin-bottom: 20px; }\n}\n.row:hover:where(:not([data-hover-glide] *)) { background: red; }\n.worker:not([data-offline] *) { color: red; }\n.card:is([data-waiting-menu] *) { border: 0; }\n.row:not([data-active]) { color: gray; }",
     );
     expect(
       findStatefulWholeSubtreeSubjectOffenders(
@@ -2860,6 +2943,9 @@ const view = <>
         "s/stateful.module.css:11 stateful ancestor -> featureless subject: .rail[data-ready] > .tab.active > *",
         "s/stateful.module.css:13 stateful ancestor -> featureless subject: .canvas:not([data-centered]) .below > :last-child",
         "s/stateful.module.css:15 stateful ancestor -> featureless subject: .canvas:not([data-centered]) .below > *:last-child",
+        "s/stateful.module.css:17 stateful ancestor -> featureless subject: .row:hover:where(:not([data-hover-glide] *))",
+        "s/stateful.module.css:18 stateful ancestor -> featureless subject: .worker:not([data-offline] *)",
+        "s/stateful.module.css:19 stateful ancestor -> featureless subject: .card:is([data-waiting-menu] *)",
       ],
       stale: ["s/stale.css .old"],
     });

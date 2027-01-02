@@ -7,6 +7,7 @@ import { ownedRef } from "../../lib/ownedRef";
 import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { bindObserver } from "../../lib/interaction/reactive";
+import { registerGlobalNoticeClearanceTarget } from "../../lib/interaction/noticeClearance";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import {
@@ -146,7 +147,17 @@ export function LeftSidebar() {
         </div>
       </div>
 
-      <div ref={setScrollFrameEl} class={styles.paneScrollFrame}>
+      <div
+        ref={ownedRef<HTMLDivElement>((el) => {
+          setScrollFrameEl(el);
+          const stopClear = registerGlobalNoticeClearanceTarget(el);
+          return () => {
+            stopClear();
+            setScrollFrameEl((prev) => (prev === el ? undefined : prev));
+          };
+        })}
+        class={styles.paneScrollFrame}
+      >
         <div
           ref={(el) => {
             setScrollEl(el);

@@ -21,6 +21,7 @@ import {
 import { bindBottomSheetDrag, type BottomSheetDragOptions } from "../../lib/motion/gestures";
 import { hasAnyHover, prefersReducedMotion } from "../../lib/platform/media";
 import { ownedRef } from "../../lib/ownedRef";
+import { registerGlobalNoticeClearanceTarget } from "../../lib/interaction/noticeClearance";
 import { glassSheen, glassSheenRef } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { createOpenSession } from "../../lib/interaction/openSession";
@@ -428,7 +429,11 @@ export function Dialog<T>(props: DialogProps<T>) {
         <div
           ref={ownedRef<HTMLDivElement>((el) => {
             setHost(el);
-            return () => setHost(undefined);
+            const stopClear = registerGlobalNoticeClearanceTarget(el);
+            return () => {
+              stopClear();
+              setHost(undefined);
+            };
           })}
           class={`${styles.host} ${props.sheet ? styles.hostSheet : ""}`}
           data-state={state()}

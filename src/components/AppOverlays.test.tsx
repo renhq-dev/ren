@@ -7,6 +7,7 @@ import { initI18n } from "../lib/i18n/runtime";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import { PRESENCE_EXIT_MS } from "../lib/motion/presence";
 import type { ReleaseMetadata } from "../lib/platform/changelog";
+import { registerGlobalNoticeClearanceTarget } from "../lib/interaction/noticeClearance";
 import {
   createAppNotices,
   createGlobalNoticeClearance,
@@ -672,7 +673,11 @@ describe("AppOverlays", () => {
       y: 0,
       toJSON: () => ({}),
     }));
-    document.body.appendChild(el);
+    const drawerFrame = document.createElement("div");
+    const dialogHost = document.createElement("div");
+    document.body.append(el, drawerFrame, dialogHost);
+    const stopDrawer = registerGlobalNoticeClearanceTarget(drawerFrame);
+    let stopDialog: (() => void) | null = null;
 
     try {
       const [visible, setVisible] = createSignal(true);
@@ -681,17 +686,24 @@ describe("AppOverlays", () => {
       flush();
 
       expect(observe).toHaveBeenCalledWith(el, { box: "border-box" });
-      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("64px");
+      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("");
+      expect(drawerFrame.style.getPropertyValue("--global-notice-clear")).toBe("64px");
+
+      stopDialog = registerGlobalNoticeClearanceTarget(dialogHost);
+      expect(dialogHost.style.getPropertyValue("--global-notice-clear")).toBe("64px");
 
       height = 88;
       for (const cb of resizeCallbacks) cb();
-      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("64px");
+      expect(drawerFrame.style.getPropertyValue("--global-notice-clear")).toBe("64px");
+      expect(dialogHost.style.getPropertyValue("--global-notice-clear")).toBe("64px");
       expect(frames.size).toBe(1);
 
       const pending = [...frames.values()];
       frames.clear();
       for (const cb of pending) cb(16);
-      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("96px");
+      expect(drawerFrame.style.getPropertyValue("--global-notice-clear")).toBe("96px");
+      expect(dialogHost.style.getPropertyValue("--global-notice-clear")).toBe("96px");
+      expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("");
 
       height = 104;
       for (const cb of resizeCallbacks) cb();
@@ -700,10 +712,15 @@ describe("AppOverlays", () => {
       flush();
       expect(frames.size).toBe(0);
       expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(drawerFrame.style.getPropertyValue("--global-notice-clear")).toBe("");
+      expect(dialogHost.style.getPropertyValue("--global-notice-clear")).toBe("");
       expect(document.documentElement.style.getPropertyValue("--global-notice-clear")).toBe("");
     } finally {
+      stopDialog?.();
+      stopDrawer();
       el.remove();
-      document.documentElement.style.removeProperty("--global-notice-clear");
+      drawerFrame.remove();
+      dialogHost.remove();
     }
   });
 

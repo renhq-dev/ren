@@ -1,12 +1,14 @@
 @layer primitives {
   :where([data-hover-glide]) {
+    --row-hover-bg: transparent;
+    --row-hover-surface: var(--bg-surface);
+    --row-hover-dur: var(--dur-press);
     position: relative;
     isolation: isolate;
   }
 
-  :where([data-hover-glide]) > :where(:not([data-hover-glide-plane])) {
-    position: relative;
-    z-index: var(--z-raised);
+  :where([data-hover-glide="cursor"]) {
+    --row-hover-dur: 0s;
   }
 
   .plane {
@@ -14,7 +16,7 @@
     position: absolute;
     top: 0;
     left: 0;
-    z-index: 0;
+    z-index: -1;
     border-radius: var(--radius-lg);
     corner-shape: var(--corner-shape, round);
     background-color: var(--hover-glide-bg, var(--bg-hover));

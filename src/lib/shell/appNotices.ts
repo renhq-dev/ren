@@ -3,6 +3,7 @@ import type { DaemonConnState } from "../daemon/daemon";
 import { probeUnreachable } from "../daemon/reachability";
 import { t } from "../i18n/runtime";
 import type { ModalOfflineMeta, OverlayOfflineNotice } from "../interaction/overlay";
+import { setGlobalNoticeClearance } from "../interaction/noticeClearance";
 import { createPresenceValue } from "../motion/presence";
 import { observeSize } from "../motion/observeSize";
 import { ownedRef } from "../ownedRef";
@@ -70,15 +71,8 @@ export function resolveOpenHostsReturnFocus(
 
 export function createGlobalNoticeClearance(visible: Accessor<boolean>): (el: HTMLElement) => void {
   const [element, setElement] = createSignal<HTMLElement>();
-  let current = "";
   const write = (next: string) => {
-    if (next === current) return;
-    current = next;
-    if (next) {
-      document.documentElement.style.setProperty("--global-notice-clear", next);
-    } else {
-      document.documentElement.style.removeProperty("--global-notice-clear");
-    }
+    setGlobalNoticeClearance(next);
   };
 
   createEffect(

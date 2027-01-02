@@ -1,5 +1,10 @@
 @layer primitives {
   .list {
+    --vv-height: 0px;
+    --vv-top: 0px;
+    --root-height: 0px;
+    --safe-bottom: 0px;
+    --edge-fade-bottom-bg: none;
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
@@ -186,13 +191,9 @@
   }
 
   @media (any-hover: hover) {
-    .groupCard
-      > :is(button, a).row:where(:not([data-hover-glide] *)):hover:not(
-        :disabled,
-        [aria-disabled="true"]
-      ) {
-      background: var(--bg-control);
-      transition-duration: 0ms;
+    .groupCard > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--row-hover-bg, var(--bg-control));
+      transition-duration: var(--row-hover-dur, 0ms);
     }
 
     .groupCard > :is(button, a).row:hover:not(:disabled, [aria-disabled="true"]),

@@ -138,6 +138,83 @@ function rawResizeObserver(report) {
   };
 }
 
+const ROOT_DOC_PROPS = new Set(["documentElement", "body"]);
+const ROOT_STYLE_WRITE_METHODS = new Set(["setProperty", "removeProperty"]);
+
+function unwrapChain(node) {
+  let cur = unwrapExpr(node);
+  while (cur?.type === "ChainExpression") cur = unwrapExpr(cur.expression);
+  return cur;
+}
+
+function isGlobalDocument(node) {
+  const expr = unwrapChain(node);
+  return expr != null && globalName(expr) === "document";
+}
+
+function isRootElementExpr(node, rootEls) {
+  const expr = unwrapChain(node);
+  if (!expr) return false;
+  if (expr.type === "Identifier") return rootEls.has(expr.name);
+  if (expr.type === "MemberExpression") {
+    return isGlobalDocument(expr.object) && ROOT_DOC_PROPS.has(memberName(expr));
+  }
+  return false;
+}
+
+function isRootStyleExpr(node, rootEls, rootStyles) {
+  const expr = unwrapChain(node);
+  if (!expr) return false;
+  if (expr.type === "Identifier") return rootStyles.has(expr.name);
+  if (expr.type === "MemberExpression") {
+    return memberName(expr) === "style" && isRootElementExpr(expr.object, rootEls);
+  }
+  return false;
+}
+
+function noRootStyleWrite(report) {
+  const message =
+    "Do not write inline styles on document.documentElement or document.body outside src/lib/platform/viewport.ts; scope custom properties to consumer containers.";
+  const rootEls = new Set();
+  const rootStyles = new Set();
+  return {
+    VariableDeclarator(node) {
+      if (!node.init) return;
+      if (node.id?.type === "Identifier") {
+        if (isRootElementExpr(node.init, rootEls)) rootEls.add(node.id.name);
+        else if (isRootStyleExpr(node.init, rootEls, rootStyles)) rootStyles.add(node.id.name);
+        return;
+      }
+      if (node.id?.type === "ObjectPattern") {
+        const initIsDoc = isGlobalDocument(node.init);
+        const initIsRootEl = isRootElementExpr(node.init, rootEls);
+        for (const prop of node.id.properties) {
+          if (prop.type !== "Property") continue;
+          const key =
+            !prop.computed && prop.key?.type === "Identifier"
+              ? prop.key.name
+              : staticString(prop.key);
+          const local = bindingIdentifierName(prop.value);
+          if (!local) continue;
+          if (initIsDoc && ROOT_DOC_PROPS.has(key)) rootEls.add(local);
+          else if (initIsRootEl && key === "style") rootStyles.add(local);
+        }
+      }
+    },
+    CallExpression(node) {
+      const callee = unwrapChain(node.callee);
+      if (callee?.type !== "MemberExpression") return;
+      if (!ROOT_STYLE_WRITE_METHODS.has(memberName(callee))) return;
+      if (isRootStyleExpr(callee.object, rootEls, rootStyles)) report(node, message);
+    },
+    AssignmentExpression(node) {
+      const left = unwrapChain(node.left);
+      if (left?.type !== "MemberExpression") return;
+      if (isRootStyleExpr(left.object, rootEls, rootStyles)) report(node, message);
+    },
+  };
+}
+
 function componentEffect(context) {
   const message =
     "Do not call raw createEffect in feature components; use audited primitives in src/lib/interaction/reactive.ts, src/lib/settings/hostResource.ts, or a controller in src/lib/.";
@@ -394,6 +471,7 @@ export const repoRules = {
   ),
   "no-definite-assignment": rule(definiteAssignment),
   "no-raw-resize-observer": ownedRule(rawResizeObserver),
+  "no-root-style-write": ownedRule(noRootStyleWrite),
   "no-component-effect": rule(componentEffect),
   "component-timers": rule(componentTimers),
   "no-edge-literals": ownedRule(edgeRoutes),

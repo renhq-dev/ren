@@ -321,9 +321,9 @@
 }
 
 @media (any-hover: hover) {
-  button.run:where(:not([data-hover-glide] *)):hover {
-    background: var(--bg-control);
-    transition-duration: 0ms;
+  button.run:hover {
+    background: var(--row-hover-bg, var(--bg-control));
+    transition-duration: var(--row-hover-dur, 0ms);
   }
 
   button.run:hover :is(.runSnippet:not(.runSnippetFailed), .runDuration) {

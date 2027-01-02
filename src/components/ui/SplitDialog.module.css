@@ -301,11 +301,11 @@
       transition-duration: 0ms;
     }
 
-    .railRow:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)),
+    .railRow:hover:where(:not(:disabled, [aria-disabled="true"], .railRowActive)),
     .railRowWrap:hover:where(
-        :not(:has(> :first-child:is(:disabled, [aria-disabled="true"]))):not([data-hover-glide] *)
+        :not(.railRowActive):not(:has(> :first-child:is(:disabled, [aria-disabled="true"])))
       ) {
-      background: var(--bg-hover);
+      background: var(--row-hover-bg, var(--bg-hover));
     }
   }
 

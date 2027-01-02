@@ -1,4 +1,9 @@
 .root {
+  --vv-height: 0px;
+  --vv-top: 0px;
+  --root-height: 0px;
+  --safe-bottom: 0px;
+  --edge-fade-bottom-bg: none;
   --right-sidebar-row-radius: var(--radius-lg);
   display: flex;
   flex-direction: column;
@@ -422,6 +427,9 @@
 
 [data-waiting-menu] .bgCard {
   --bg-card-pad-x: var(--pad-row-x);
+  --bg-pr-hover-bg: var(--row-hover-bg, var(--bg-hover));
+  --bg-pr-hover-border: transparent;
+  --bg-pr-hover-dur: var(--row-hover-dur, 0ms);
   flex-shrink: 0;
   padding: 6px var(--bg-card-pad-x);
   border: none;
@@ -445,8 +453,8 @@
     opacity: 1;
   }
 
-  [data-waiting-menu] .bgCard:has(:enabled, a[href]):hover:where(:not([data-hover-glide] *)) {
-    background: var(--bg-hover);
+  [data-waiting-menu] .bgCard:has(:enabled, a[href]):hover {
+    background: var(--row-hover-bg, var(--bg-hover));
   }
 }
 
@@ -517,8 +525,8 @@
 }
 
 @media (any-hover: hover) {
-  .navRow:hover:not(:disabled, [aria-disabled="true"]):where(:not([data-hover-glide] *)) {
-    background: var(--bg-hover);
+  .navRow:hover:not(:disabled, [aria-disabled="true"], .navRowActive) {
+    background: var(--row-hover-bg, var(--bg-hover));
   }
 }
 
@@ -948,10 +956,10 @@
 }
 
 @media (any-hover: hover) {
-  .bgPrCard:has(.bgPrLink:hover):where(:not([data-waiting-menu] *)) {
-    background: var(--bg-hover);
-    border-color: var(--border-default);
-    transition-duration: 0ms;
+  .bgPrCard:has(.bgPrLink:hover) {
+    background: var(--bg-pr-hover-bg, var(--bg-hover));
+    border-color: var(--bg-pr-hover-border, var(--border-default));
+    transition-duration: var(--bg-pr-hover-dur, 0ms);
   }
 
   .bgPrCard:has(.bgPrLink:hover) .bgMeta {

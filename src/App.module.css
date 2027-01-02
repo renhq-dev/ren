@@ -966,7 +966,7 @@
     justify-content: center;
   }
 
-  .topBar[data-title] :is(.barStart, .barEnd) button {
+  .topBar[data-title] :is(.barStart, .barEnd) [data-chrome-button] {
     color: var(--on-glass-text-pill);
   }
 

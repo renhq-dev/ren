@@ -289,6 +289,9 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
     "src/components/feature/BadEffect.tsx":
       'import { createEffect as fx } from "solid-js"; fx(() => value(), () => {});',
     "src/lib/badResize.ts": "export const ro = new ResizeObserver(() => {});",
+    "src/lib/badRootStyle.ts": 'document.documentElement.style.setProperty("--x", "1px");',
+    "src/lib/platform/viewport.ts":
+      'const vvTarget = document.body; vvTarget.style.setProperty("--vv-height", "100px");',
   };
   for (const [file, code] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
@@ -334,6 +337,7 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
       "server/definite.ts ren(no-definite-assignment)",
       "src/components/feature/BadEffect.tsx ren(no-component-effect)",
       "src/lib/badResize.ts ren(no-raw-resize-observer)",
+      "src/lib/badRootStyle.ts ren(no-root-style-write)",
     ].sort(),
   );
 });
@@ -430,6 +434,33 @@ cases(
     "new window.ResizeObserver(sync);",
     'new globalThis["ResizeObserver"](sync);',
     { code: "observeSize([el], sync);", options: ["owner"], errors: [/stale/] },
+  ],
+);
+cases(
+  "no-root-style-write",
+  [
+    'el.style.setProperty("--x", "1px");',
+    'el.style.removeProperty("--x");',
+    'document.documentElement.style.getPropertyValue("--x");',
+    'document.body.style.getPropertyValue("--vv-height");',
+    'const root = document.documentElement; root.style.getPropertyValue("--x");',
+    {
+      code: 'const vvTarget = document.body; vvTarget.style.setProperty("--vv-height", "100px");',
+      options: ["owner"],
+    },
+  ],
+  [
+    'document.documentElement.style.setProperty("--x", "1px");',
+    'document.documentElement.style.removeProperty("--x");',
+    'document.body.style.setProperty("--vv-height", "100px");',
+    'document.body.style.removeProperty("--vv-height");',
+    'window.document.documentElement.style.setProperty("--x", "1px");',
+    'document.documentElement?.style.setProperty("--x", "1px");',
+    'const root = document.documentElement; root.style.setProperty("--x", "1px");',
+    'const bodyStyle = document.body.style; bodyStyle.removeProperty("--x");',
+    'const { documentElement: root } = document; root.style.setProperty("--x", "1px");',
+    'document.body.style.overflow = "hidden";',
+    { code: 'el.style.setProperty("--x", "1px");', options: ["owner"], errors: [/stale/] },
   ],
 );
 cases(

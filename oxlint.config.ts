@@ -362,6 +362,7 @@ export default defineConfig({
         "ren/no-online-listener": "error",
         "ren/no-visibility-listener": "error",
         "ren/no-raw-resize-observer": "error",
+        "ren/no-root-style-write": "error",
         "ren/no-edge-literals": "error",
         "ren/no-raw-composition": "error",
         "ren/shared-focusability": "error",
@@ -373,6 +374,10 @@ export default defineConfig({
     {
       files: ["src/lib/motion/observeSize.ts"],
       rules: { "ren/no-raw-resize-observer": ["error", "owner"] },
+    },
+    {
+      files: ["src/lib/platform/viewport.ts"],
+      rules: { "ren/no-root-style-write": ["error", "owner"] },
     },
     {
       files: [

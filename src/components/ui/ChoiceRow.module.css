@@ -41,10 +41,6 @@
     border-color: var(--border-strong);
   }
 
-  .card[data-hover-glide-row]:not(:active) {
-    background: transparent;
-  }
-
   .cardGroup {
     position: relative;
     min-width: 0;
@@ -88,14 +84,29 @@
   }
 
   @media (any-hover: hover) {
-    .row:hover:not(:has(:disabled, [aria-disabled="true"])):where(:not([data-hover-glide] *)) {
-      background: var(--bg-hover);
-      transition-duration: 0ms;
+    .row:not(.card):hover:not(:has(:disabled, [aria-disabled="true"])) {
+      background: var(--row-hover-bg, var(--bg-hover));
+      transition-duration: var(--row-hover-dur, 0ms);
+    }
+
+    .row.card:hover:where(
+        :not(
+          :has(:disabled, [aria-disabled="true"]),
+          :has(> .indicatorSlot > .indicator:checked),
+          [data-selected]
+        )
+      ) {
+      background: var(--row-hover-surface, var(--bg-hover));
+      transition-duration: var(--row-hover-dur, 0ms);
     }
 
     .row:hover:not(:has(:disabled, [aria-disabled="true"])) {
       --surface-muted-ink: var(--text-muted-raised);
     }
+  }
+
+  .card[data-hover-glide-row]:not(:active) {
+    background: transparent;
   }
 
   .row:active:not(:has(:disabled, [aria-disabled="true"])) {

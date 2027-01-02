@@ -1,14 +1,10 @@
 .wrap {
+  composes: focusPaneWrap from "../../styles/scroll.module.css";
   --timeline-notice-inset: clamp(
     0px,
     var(--timeline-notice-height, 0px),
     var(--timeline-height, 100%) - var(--timeline-notice-limit)
   );
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 
 .wrap:not([data-embedded]),
