@@ -125,7 +125,11 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
     <span
       ref={(el) => {
         lineEl = el;
-        renderCodeLineDom(el, untrack(() => props.tokens), untrack(() => props.isDiff));
+        renderCodeLineDom(
+          el,
+          untrack(() => props.tokens),
+          untrack(() => props.isDiff),
+        );
       }}
       class={styles.line}
       data-arrive={arrival?.fading() ? "materialize" : undefined}

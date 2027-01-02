@@ -160,7 +160,8 @@ class NoHtmlTokenEmitter implements Emitter {
 
   __addSublanguage(emitter: Emitter, name: string): void {
     const rec = asRecord(emitter);
-    const node = rec && (isScopeNode(rec.root) ? rec.root : isScopeNode(rec.rootNode) ? rec.rootNode : null);
+    const node =
+      rec && (isScopeNode(rec.root) ? rec.root : isScopeNode(rec.rootNode) ? rec.rootNode : null);
     if (!node) return;
     if (name) node.scope = `language:${name}`;
     this.stack[this.stack.length - 1]?.children.push(node);
