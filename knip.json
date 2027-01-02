@@ -18,7 +18,11 @@
         "server/**/*.ts!",
         "scripts/**/*.{mjs,ts}!"
       ],
+      "ignore": [
+        "scripts/fuzz/*.spec.ts"
+      ],
       "ignoreDependencies": [
+        "@antithesishq/bombadil",
         "@ren/cli"
       ]
     },

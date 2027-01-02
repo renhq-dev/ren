@@ -23,7 +23,7 @@
     "noUncheckedSideEffectImports": true,
     "skipLibCheck": true
   },
-  "include": ["src"],
+  "include": ["src", "scripts/fuzz/ren.spec.ts"],
   "exclude": [
     "src/lib/i18n/pseudo.test.ts",
     "src/test/ast.ts",

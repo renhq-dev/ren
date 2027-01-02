@@ -38,5 +38,5 @@
     "src/components/settings/settingsBoundary.test.ts",
     "src/components/shell/TooltipHost.test.ts"
   ],
-  "exclude": []
+  "exclude": ["scripts/fuzz/**/*.spec.ts"]
 }

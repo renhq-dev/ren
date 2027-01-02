@@ -1,0 +1,89 @@
+name: Fuzz UI
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Bombadil fuzz duration per matrix slice (e.g. 90s, 3m)
+        required: false
+        default: 90s
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fuzz-web
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  fuzz:
+    needs: build
+    name: fuzz (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: default-built
+            args: --preset default --built --viewport desktop
+          - name: default-mobile
+            args: --preset default --built --viewport phone
+          - name: live-built
+            args: --preset live --built
+          - name: stress-built
+            args: --preset stress --built
+          - name: swarm-built
+            args: --preset swarm --built
+          - name: multi-host-built
+            args: --preset multi-host --built
+          - name: empty-ready
+            args: --preset empty --state ready --built
+          - name: default-dev
+            args: --preset default
+          - name: live-dev
+            args: --preset live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: fuzz-web
+          path: dist
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-headless-shell-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright-core install chromium-headless-shell
+      - env:
+          FUZZ_DURATION: ${{ inputs.duration || '90s' }}
+        run: pnpm run fuzz:ui -- ${{ matrix.args }} --duration "$FUZZ_DURATION" --out ".artifacts/fuzz-ui/${{ matrix.name }}"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fuzz-ui-traces-${{ matrix.name }}
+          path: .artifacts/fuzz-ui/${{ matrix.name }}
+          if-no-files-found: ignore
+          retention-days: 7

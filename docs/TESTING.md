@@ -20,9 +20,10 @@ After `pnpm install` build the daemon as shown below. Iterate with `pnpm vitest 
 
 `pnpm run verify` builds the daemon, runs static checks and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, Node, DOM and accessibility tests. Neither runs the full scripts or daemon suites. Check [Vitest project selection](../vitest.config.ts) before filtering. Most script tests, including `qaWebkit.test.ts`, belong to Node.
 
-See [Check](../.github/workflows/check.yml) and [Rust](../.github/workflows/rust.yml) for triggers. To reproduce individual jobs locally use the verified build.
+See [Check](../.github/workflows/check.yml), [Rust](../.github/workflows/rust.yml) and [Fuzz UI](../.github/workflows/fuzz-ui.yml) for triggers. To reproduce individual jobs locally use the verified build.
 
 - `pnpm run check:stability -- --built` exercises delayed startup and thread-to-draft switches in Chrome. Append `--browser webkit` to compare.
+- `pnpm run fuzz:ui -- --preset default --built` runs exploratory Bombadil UI fuzzing against the sandbox (`scripts/fuzz/ren.spec.ts`); omit `--built` for Vite dev Solid diagnostics.
 - `pnpm run a11y -- --built --concurrency 2` uses installed Chrome or `CHROME_PATH`.
 - CI splits `server providers` and `e2e` into three shards each. Select one with `pnpm run test:daemon e2e --shard 1/3`. The default local run covers protocol, client, plugin, server and CLI.
 
