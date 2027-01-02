@@ -274,6 +274,12 @@
   corner-shape: inherit;
   overflow: hidden;
   cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.thumbVideoTrigger:active:not(:disabled, [aria-disabled="true"]) {
+  transform: var(--press-control);
+  transition-duration: var(--dur-press-in);
 }
 
 .thumbFallback:focus-visible,

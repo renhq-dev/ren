@@ -94,13 +94,27 @@
 }
 
 .card[data-tone="warn"] {
+  --surface-muted-ink: var(--warn-muted-ink);
   border-color: var(--warn-border);
   background: var(--warn-soft);
 }
 
 .card[data-tone="danger"] {
+  --surface-muted-ink: var(--danger-text);
   border-color: var(--danger-border);
   background: var(--danger-soft);
+}
+
+.card[data-tone="warn"] .detail,
+.card[data-tone="warn"] .progress,
+.card[data-tone="warn"] .dismiss {
+  color: var(--surface-muted-ink);
+}
+
+.card[data-tone="danger"] .detail,
+.card[data-tone="danger"] .progress,
+.card[data-tone="danger"] .dismiss {
+  color: var(--danger-text);
 }
 
 .header {
@@ -140,6 +154,7 @@
 .detail {
   margin: 0;
   color: var(--text-secondary);
+  line-height: var(--text-sm-prose-leading);
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
@@ -152,6 +167,7 @@
 .error {
   margin: 0;
   color: var(--danger-text);
+  line-height: var(--text-sm-prose-leading);
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
@@ -164,7 +180,7 @@
   min-width: 0;
   padding: 3px 3px 3px var(--space-2);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   corner-shape: var(--corner-shape, round);
   background: var(--bg-surface);
 }
@@ -281,13 +297,13 @@
 @media (max-width: 767px) {
   .card {
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-3) var(--space-3);
+    padding: var(--space-3);
     border-radius: var(--radius-lg);
   }
 
   .whatsNewCard {
-    align-items: center;
-    padding: var(--space-2) var(--space-3);
+    align-items: flex-start;
+    padding: var(--space-3);
   }
 
   .whatsNewMain {
@@ -300,7 +316,7 @@
   }
 
   .header {
-    align-items: center;
+    align-items: flex-start;
     min-height: 40px;
   }
 
@@ -318,6 +334,6 @@
   }
 
   .actions {
-    row-gap: var(--space-4);
+    row-gap: var(--space-2);
   }
 }

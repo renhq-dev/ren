@@ -124,6 +124,7 @@
   letter-spacing: var(--text-prose-h3-tracking);
   font-weight: 600;
   color: var(--text-primary);
+  text-wrap: balance;
 }
 
 .whatsNewDate {
@@ -148,6 +149,7 @@
 .paseoCredit {
   margin: 0;
   min-width: 0;
+  max-width: var(--measure-ui);
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: var(--text-sm-prose-leading);

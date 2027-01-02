@@ -142,6 +142,12 @@
   border-radius: inherit;
   corner-shape: inherit;
   cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out);
+}
+
+.userVideoTrigger:active:not(:disabled, [aria-disabled="true"]) {
+  transform: var(--press-control);
+  transition-duration: var(--dur-press-in);
 }
 
 .userVideoTrigger:focus-visible {
@@ -515,6 +521,12 @@
 }
 
 @media (forced-colors: active) {
+  .rule::before,
+  .rule::after {
+    background: transparent;
+    border-top: 1px solid CanvasText;
+  }
+
   .ruleForkLink {
     color: LinkText;
   }
@@ -656,9 +668,10 @@
 .videoCaption {
   min-width: 0;
   font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
+  line-height: var(--text-sm-prose-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
+  text-wrap: pretty;
   overflow-wrap: anywhere;
 }
 
@@ -1007,6 +1020,7 @@
   position: relative;
   -webkit-user-select: text;
   user-select: text;
+  -webkit-touch-callout: default;
 }
 
 [data-persistent] .threadMessageMain {

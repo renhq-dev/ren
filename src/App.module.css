@@ -23,6 +23,7 @@
   padding: 0 var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
   background: var(--bg-raised);
   color: var(--text-primary);
   font-size: var(--text-sm);
@@ -642,6 +643,13 @@
 
 :root[data-vibrancy-active="true"]:not([data-fullscreen="true"]) .glideDivider {
   background: var(--on-glass-border-subtle);
+}
+
+@media (forced-colors: active) {
+  .glideDivider {
+    background: transparent;
+    border-left: 1px solid CanvasText;
+  }
 }
 
 .glideDividerLeft {

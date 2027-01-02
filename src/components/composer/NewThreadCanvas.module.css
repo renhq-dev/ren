@@ -256,6 +256,7 @@
 .forkActionMeasure {
   visibility: hidden;
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 

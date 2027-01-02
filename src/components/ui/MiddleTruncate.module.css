@@ -10,6 +10,7 @@
     min-width: 0;
     overflow: hidden;
     white-space: pre;
+    unicode-bidi: isolate;
   }
 
   .start {

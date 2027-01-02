@@ -218,6 +218,7 @@
     letter-spacing: var(--text-base-tracking);
     font-weight: 600;
     color: var(--text-primary);
+    text-wrap: balance;
   }
 
   .railNav {

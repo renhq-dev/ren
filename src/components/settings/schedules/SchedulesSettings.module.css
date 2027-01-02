@@ -168,7 +168,9 @@
 }
 
 .promptText {
+  max-width: var(--measure-ui);
   color: var(--text-primary);
+  line-height: var(--text-sm-prose-leading);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-wrap: pretty;

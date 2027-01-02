@@ -46,6 +46,9 @@ button {
   padding: 0;
   letter-spacing: inherit;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 p,

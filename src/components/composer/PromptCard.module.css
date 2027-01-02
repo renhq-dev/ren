@@ -84,6 +84,7 @@
   grid-column: 2;
   min-width: 0;
   color: var(--text-secondary);
+  line-height: var(--text-sm-prose-leading);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -99,6 +100,18 @@
   background: var(--bg-surface);
   border: 1px solid transparent;
   overflow: hidden;
+}
+
+@media (prefers-contrast: more) {
+  .codeFrame {
+    border-color: var(--border-default);
+  }
+}
+
+@media (forced-colors: active) {
+  .codeFrame {
+    border-color: CanvasText;
+  }
 }
 
 .code,
@@ -175,6 +188,7 @@
   padding: 0 var(--pad-row-x) 6px;
   font-weight: 500;
   color: var(--text-primary);
+  line-height: var(--text-sm-prose-leading);
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }

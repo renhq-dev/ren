@@ -123,20 +123,27 @@
 }
 
 .accountRowSetup {
+  --surface-muted-ink: var(--accent-muted-ink);
   background: var(--accent-tint);
 }
 
 .accountRowSuccess {
+  --surface-muted-ink: var(--success-muted-ink);
   background: var(--success-tint);
 }
 
 .accountRowWarn {
+  --surface-muted-ink: var(--warn-muted-ink);
   background: var(--warn-tint);
 }
 
 @media (max-width: 767px) {
   .accountTrail {
     gap: var(--space-5);
+  }
+
+  .advanced {
+    min-height: 44px;
   }
 }
 

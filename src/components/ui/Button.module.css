@@ -10,6 +10,7 @@
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     flex-shrink: 0;
     transition:

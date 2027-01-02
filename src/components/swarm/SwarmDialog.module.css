@@ -43,23 +43,21 @@
   text-overflow: ellipsis;
 }
 .stop {
-  min-width: 32px;
-  height: 32px;
+  min-width: var(--dialog-close-size);
+  height: var(--dialog-close-size);
 }
 .region[hidden] {
   display: none;
 }
 .rail,
 .feed {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  composes: body from "../../styles/scroll.module.css";
   padding: var(--space-4) var(--pad-dialog-x);
   color: var(--text-secondary);
   font-size: var(--text-sm);
   line-height: var(--text-sm-prose-leading);
   letter-spacing: var(--text-sm-tracking);
+  touch-action: pan-y;
 }
 .rail {
   padding: var(--space-4) var(--space-2) calc(var(--space-4) + var(--sheet-safe-bottom, 0px));
@@ -147,12 +145,17 @@
   letter-spacing: var(--text-sm-tracking);
   font-size: var(--text-sm);
   color: var(--text-secondary);
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 .goal[aria-expanded="true"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 33%;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 .phone .goal {
   min-height: 44px;
@@ -235,6 +238,13 @@
 .morePaths {
   flex: none;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-xs);
+}
+.morePaths:active,
+.morePaths:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .event .path {
   color: var(--text-secondary);
@@ -246,6 +256,7 @@
   background: var(--bg-group-card);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
   width: fit-content;
   max-width: 100%;
   margin-top: var(--space-2);
@@ -259,6 +270,8 @@
   corner-shape: var(--corner-shape, round);
   overflow: hidden;
   background: var(--bg-media);
+  outline: 1px solid var(--media-ring);
+  outline-offset: -1px;
 }
 .preview img {
   width: 100%;
@@ -266,9 +279,14 @@
   object-fit: cover;
 }
 @media (any-hover: hover) {
-  .peerLink:hover {
+  .peerLink:hover,
+  .morePaths:hover {
     text-decoration: underline;
     text-underline-offset: 2px;
+  }
+  .goal:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-primary);
+    background: var(--bg-hover);
   }
   .row:hover:not(:disabled, [aria-disabled="true"]),
   .attachment:hover {
@@ -276,8 +294,10 @@
     background: var(--bg-hover);
   }
 }
+.goal:active:not(:disabled, [aria-disabled="true"]),
 .row:active:not(:disabled, [aria-disabled="true"]),
 .attachment:active {
+  color: var(--text-primary);
   background: var(--bg-active);
 }
 .composer {

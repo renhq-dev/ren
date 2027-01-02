@@ -5,6 +5,7 @@
   flex-direction: column;
   gap: var(--gap-list);
   padding: var(--space-2) var(--space-2) calc(var(--space-2) + var(--reading-safe-bottom));
+  touch-action: pan-y;
 }
 
 .row {

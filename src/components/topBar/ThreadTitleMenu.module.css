@@ -151,7 +151,6 @@
 
 .chevron {
   color: var(--text-muted);
-  transition: opacity var(--dur-press) var(--ease-out);
 }
 
 @media (any-hover: hover) {

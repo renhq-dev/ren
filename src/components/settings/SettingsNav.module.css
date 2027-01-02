@@ -104,6 +104,7 @@
   gap: var(--gap-inline);
   padding: 0 var(--pad-row-x);
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
   white-space: nowrap;
 }
 

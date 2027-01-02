@@ -206,13 +206,17 @@
 }
 
 .setupCard[data-tone="warn"] {
+  --surface-muted-ink: var(--warn-muted-ink);
   border-color: var(--warn-border);
   background: var(--warn-soft);
+  color: var(--surface-muted-ink);
 }
 
 .setupCard[data-tone="danger"] {
+  --surface-muted-ink: var(--danger-text);
   border-color: var(--danger-border);
   background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 .setupCardHeader {
@@ -707,6 +711,7 @@
 .threadMeta {
   max-width: 66%;
   gap: var(--gap-inline);
+  font-variant-numeric: tabular-nums;
 }
 
 .threadMeta > * {
@@ -849,11 +854,11 @@
 
   .setupCard {
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-3) var(--space-3);
+    padding: var(--space-3);
   }
 
   .setupCardHeader {
-    align-items: center;
+    align-items: flex-start;
     min-height: 40px;
   }
 

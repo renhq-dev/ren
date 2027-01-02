@@ -445,6 +445,9 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 }
 
 .windowPct {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   flex-shrink: 0;
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
@@ -453,6 +456,10 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
   white-space: nowrap;
+}
+
+.windowToneIcon {
+  flex-shrink: 0;
 }
 
 .warning .windowPct,
@@ -469,7 +476,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   position: relative;
   height: 4px;
   margin-bottom: 2px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-2xs);
   background: var(--bg-control);
   transition: opacity var(--dur-press) var(--ease-out);
 }
@@ -482,7 +489,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   width: 100%;
   height: 100%;
   background: var(--accent);
-  clip-path: inset(0 var(--fill-inset, 100%) 0 0 round var(--radius-full));
+  clip-path: inset(0 var(--fill-inset, 100%) 0 0);
   transition: clip-path var(--dur-popover) var(--ease-out);
 }
 
@@ -529,6 +536,28 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 }
 
 @media (forced-colors: active) {
+  .track {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .fill,
+  .warning .fill,
+  .danger .fill {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .windowRow.rowHidden .track {
+    border-color: GrayText;
+    background: Canvas;
+  }
+
+  .windowRow.rowHidden .fill {
+    background: GrayText;
+  }
+
   .paceTick {
     forced-color-adjust: none;
   }
@@ -710,6 +739,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -784,6 +814,7 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
 
 .unresolvedName {
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -841,12 +872,13 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   letter-spacing: var(--text-sm-tracking);
   font-weight: 500;
   color: var(--warn);
+  text-wrap: balance;
 }
 
 .unresolvedDetail {
   margin: 0;
   font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
+  line-height: var(--text-sm-prose-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted-raised);
   text-wrap: pretty;

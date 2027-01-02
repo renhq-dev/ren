@@ -1,4 +1,5 @@
-import { createEffect } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
+import { MORE_CONTRAST_QUERY, prefersMoreContrast, subscribeMediaQuery } from "../platform/media";
 import { surface } from "../surface";
 import { readBlackVisualThemeVars } from "./visualTheme";
 import type { RenDaemonClient } from "../daemon/daemon";
@@ -377,16 +378,19 @@ export function bindVisualFrameTheme(input: {
   frame: () => Window | null | undefined;
 }) {
   const { frameToken, trusted, frame } = input;
+  const [moreContrast, setMoreContrast] = createSignal(prefersMoreContrast());
+  onCleanup(subscribeMediaQuery(MORE_CONTRAST_QUERY, setMoreContrast));
   createEffect(
-    () => (trusted() ? surface() : null),
-    (nextSurface) => {
-      if (nextSurface === null) return;
+    () => (trusted() ? ([surface(), moreContrast()] as const) : null),
+    (next) => {
+      if (next === null) return;
+      const [nextSurface, highContrast] = next;
       frame()?.postMessage(
         {
           type: "ren-visual:surface",
           token: frameToken,
           surface: nextSurface,
-          vars: nextSurface === "amoled" ? readBlackVisualThemeVars(document) : null,
+          vars: readBlackVisualThemeVars(document, { highContrast }),
         },
         "*",
       );

@@ -204,6 +204,12 @@
   transition: background-color var(--dur-press) var(--ease-out);
 }
 
+.deckHit::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--gap-inline) / -2 - 1px) -1px;
+}
+
 .deckHit:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;

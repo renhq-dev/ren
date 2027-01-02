@@ -27,6 +27,12 @@
     }
   }
 
+  @media (forced-colors: active) {
+    .userBubble {
+      border-color: CanvasText;
+    }
+  }
+
   .userText {
     white-space: pre-wrap;
     overflow-wrap: anywhere;

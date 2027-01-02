@@ -91,6 +91,7 @@
 
 .lineText {
   min-width: 0;
+  line-height: var(--text-sm-prose-leading);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -117,6 +118,7 @@
   flex-direction: column;
   gap: var(--gap-list);
   min-width: 0;
+  line-height: var(--text-sm-prose-leading);
   text-wrap: pretty;
 }
 

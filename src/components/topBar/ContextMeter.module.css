@@ -95,7 +95,7 @@
 }
 
 .trigger[data-tone="danger"] .track {
-  stroke: var(--danger-border);
+  stroke: var(--context-ring-track-danger);
 }
 
 .trigger[data-tone="danger"] .arc {
@@ -168,8 +168,15 @@
 }
 
 .value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.valueIcon {
+  flex-shrink: 0;
 }
 
 .header {
@@ -191,14 +198,14 @@
 
 .bar {
   height: 4px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-2xs);
   background: var(--bg-control);
   overflow: hidden;
 }
 
 .fill {
   height: 100%;
-  border-radius: inherit;
+  border-radius: 0;
   background: var(--on-glass-text-muted);
 }
 
@@ -229,7 +236,24 @@
     stroke: CanvasText;
   }
 
+  .trigger[data-tone="warn"] {
+    border: 1px dashed CanvasText;
+  }
+
   .trigger[data-tone="danger"] {
     border: 1px solid CanvasText;
+  }
+
+  .bar {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .fill,
+  .details[data-tone="warn"] .fill,
+  .details[data-tone="danger"] .fill {
+    forced-color-adjust: none;
+    background: Highlight;
   }
 }

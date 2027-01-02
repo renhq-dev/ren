@@ -143,8 +143,8 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  user-select: none;
   -webkit-user-select: none;
+  user-select: none;
 }
 
 .line[data-highlighted="true"] .lineNumber {

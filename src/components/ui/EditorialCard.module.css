@@ -64,7 +64,7 @@
     align-items: flex-start;
     gap: var(--space-4);
     min-width: 0;
-    padding: var(--space-3) var(--space-3) var(--space-4);
+    padding: var(--space-4);
   }
 
   .asideColumn {
@@ -226,7 +226,9 @@
 
   .meta {
     min-width: 0;
+    max-width: var(--measure-ui);
     color: var(--text-muted-raised);
+    line-height: var(--text-sm-prose-leading);
     font-variant-numeric: tabular-nums;
     text-wrap: pretty;
     overflow-wrap: anywhere;
@@ -239,10 +241,19 @@
 
   .status {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-2);
     min-width: 0;
     max-width: 100%;
+  }
+
+  .status > :first-child {
+    align-self: start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 1lh;
   }
 
   .statusLabel {
@@ -272,7 +283,7 @@
   }
 
   .pointIcon {
-    margin-top: calc((var(--text-sm) * var(--text-sm-leading) - 16px) / 2);
+    composes: firstLineIcon from "../../styles/layout.module.css";
     color: var(--text-muted-raised);
   }
 
@@ -291,14 +302,16 @@
   }
 
   .pointDetail {
+    max-width: var(--measure-ui);
     color: var(--text-muted-raised);
+    line-height: var(--text-sm-prose-leading);
     text-wrap: pretty;
   }
 
   .stepsBlock {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-width: 0;
   }
 
@@ -321,6 +334,8 @@
     display: grid;
     grid-template-columns: 2ch minmax(0, 1fr);
     column-gap: var(--space-2);
+    max-width: var(--measure-ui);
+    line-height: var(--text-sm-prose-leading);
     text-wrap: pretty;
     counter-increment: step;
   }
@@ -417,6 +432,17 @@
     .footer,
     .compact > .body > .list {
       border-top: 1px solid var(--border-subtle);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .aside {
+      border-color: CanvasText;
+    }
+
+    .footer,
+    .compact > .body > .list {
+      border-top: 1px solid CanvasText;
     }
   }
 

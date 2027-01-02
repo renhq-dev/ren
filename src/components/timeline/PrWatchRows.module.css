@@ -21,8 +21,9 @@
   color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  user-select: text;
   -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .author {
@@ -86,6 +87,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 

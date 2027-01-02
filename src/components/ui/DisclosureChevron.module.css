@@ -2,6 +2,7 @@
   .chevron {
     flex-shrink: 0;
     transition:
+      color var(--dur-press) var(--ease-out),
       opacity var(--dur-press) var(--ease-out),
       transform var(--dur-press) var(--ease-out);
   }
@@ -42,7 +43,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     .chevron {
-      transition: opacity var(--dur-press) var(--ease-out);
+      transition:
+        color var(--dur-press) var(--ease-out),
+        opacity var(--dur-press) var(--ease-out);
     }
   }
 }

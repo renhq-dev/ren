@@ -152,6 +152,7 @@
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .fileMeta:empty {
@@ -258,6 +259,7 @@
   gap: var(--space-3);
   max-width: 50%;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -385,6 +387,7 @@
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 

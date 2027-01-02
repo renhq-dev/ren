@@ -283,9 +283,6 @@
 .summaryChevron {
   flex-shrink: 0;
   color: var(--text-muted);
-  transition:
-    color var(--dur-press) var(--ease-out),
-    transform var(--dur-press) var(--ease-out);
 }
 
 .run[data-open="true"] .summaryChevron {
@@ -300,6 +297,7 @@
   gap: var(--space-2);
   min-height: 19px;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -407,7 +405,6 @@
 
   .summary:has(.summaryToggle:hover) .summaryChevron {
     color: var(--text-primary);
-    transition-duration: 0ms, var(--dur-press);
   }
 }
 
@@ -551,6 +548,10 @@
   background: var(--bg-active);
 }
 
+.rawToggle:active:not(:disabled, [aria-disabled="true"]) {
+  color: var(--text-primary);
+}
+
 .body,
 .items,
 .content,
@@ -564,8 +565,9 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
   overflow-wrap: anywhere;
-  user-select: text;
   -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
   color: var(--text-secondary);
 }
 
@@ -661,6 +663,7 @@
 }
 
 .json {
+  composes: thin from "../../styles/scroll.module.css";
   font-family: var(--font-mono);
   margin: 0;
   padding: var(--space-2) var(--space-3);
@@ -669,8 +672,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 20rem;
-  overflow: auto;
+  overflow-x: auto;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
   background: var(--bg-card-soft);
   color: var(--text-secondary);
 }

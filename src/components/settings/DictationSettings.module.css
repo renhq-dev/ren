@@ -72,6 +72,10 @@
   margin-bottom: calc(-1 * var(--space-1));
 }
 
+.modelsToggle {
+  font-variant-numeric: tabular-nums;
+}
+
 .advanced {
   margin-block: calc(-1 * var(--space-2));
 }

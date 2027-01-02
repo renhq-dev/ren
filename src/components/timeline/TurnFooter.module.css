@@ -71,8 +71,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
+  line-height: var(--text-sm-prose-leading);
   letter-spacing: var(--text-sm-tracking);
+  text-wrap: pretty;
   color: var(--danger-text);
   padding: 0 4px;
 }

@@ -121,7 +121,7 @@ button.triggerPending:not(:focus-visible) {
 
 .profileDesc {
   font-size: var(--text-sm);
-  line-height: var(--text-sm-leading);
+  line-height: var(--text-sm-prose-leading);
   letter-spacing: var(--text-sm-tracking);
   color: var(--row-muted, var(--text-muted));
   margin-top: 1px;
@@ -129,6 +129,7 @@ button.triggerPending:not(:focus-visible) {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
+  text-wrap: pretty;
   overflow-wrap: anywhere;
   overflow: hidden;
 }

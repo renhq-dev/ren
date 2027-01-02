@@ -21,10 +21,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: var(--space-5);
+  column-gap: var(--space-4);
   row-gap: var(--space-2);
   margin: 0 0 var(--space-6);
-  padding: 10px 14px;
+  padding: var(--space-3) var(--space-4);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);

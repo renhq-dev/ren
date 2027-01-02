@@ -12,6 +12,7 @@ import {
 } from "@ren/protocol/ren/visual-policy";
 import { t } from "../i18n/runtime";
 import { openExternalUrl } from "../links";
+import { MORE_CONTRAST_QUERY, prefersMoreContrast, subscribeMediaQuery } from "../platform/media";
 import { onSurfaceChange } from "../surface";
 import { stripVisualBridge } from "./visualBridge";
 import { cssValueIsSafe, sanitizeInlineStyle, sanitizeStylesheet } from "./visualCss";
@@ -340,10 +341,16 @@ export function mountVisualShadow(
   const base = doc.createElement("style");
   base.textContent = BASE_SHADOW_CSS;
   const sheet = doc.createElement("style");
+  const win = doc.defaultView;
   const syncSurface = () => {
     const blackCss =
       visual.themeEnd !== undefined
-        ? formatVisualThemeCss(":host", readBlackVisualThemeVars(doc))
+        ? formatVisualThemeCss(
+            ":host",
+            readBlackVisualThemeVars(doc, {
+              highContrast: prefersMoreContrast(win ?? undefined),
+            }),
+          )
         : null;
     sheet.textContent =
       blackCss && visual.themeEnd !== undefined
@@ -354,7 +361,6 @@ export function mountVisualShadow(
   root.replaceChildren(base, sheet, visual.content.cloneNode(true));
 
   const visualRoot = root.querySelector<HTMLElement>(`.${VISUAL_ROOT_CLASS}`);
-  const win = doc.defaultView;
   const MO =
     (win as { MutationObserver?: typeof MutationObserver } | null)?.MutationObserver ??
     (typeof MutationObserver !== "undefined" ? MutationObserver : undefined);
@@ -367,6 +373,10 @@ export function mountVisualShadow(
     });
   }
   const offSurface = visual.themeEnd !== undefined ? onSurfaceChange(syncSurface) : null;
+  const offContrast =
+    visual.themeEnd !== undefined
+      ? subscribeMediaQuery(MORE_CONTRAST_QUERY, syncSurface, win ? { host: win } : undefined)
+      : null;
   const RO =
     (win as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver ??
     (typeof ResizeObserver !== "undefined" ? ResizeObserver : undefined);
@@ -478,6 +488,7 @@ export function mountVisualShadow(
   return () => {
     surfaceMo?.disconnect();
     offSurface?.();
+    offContrast?.();
     ro?.disconnect();
     managed.clear();
     observed.clear();

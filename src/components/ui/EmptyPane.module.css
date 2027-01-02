@@ -273,6 +273,7 @@
   }
 
   .inlineDetail {
+    line-height: var(--text-sm-prose-leading);
     text-wrap: pretty;
   }
 

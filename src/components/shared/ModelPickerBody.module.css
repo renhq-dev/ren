@@ -44,6 +44,7 @@
 
   .body .search > div {
     border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
   }
 
   .list {

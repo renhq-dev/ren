@@ -69,4 +69,11 @@
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);
   }
+
+  @media (forced-colors: active) {
+    .divider {
+      background: transparent;
+      border-top: 1px solid CanvasText;
+    }
+  }
 }

@@ -43,11 +43,12 @@
   --border-default: #2c323c;
   --border-strong: #3f4651;
   --border-control: #6e7a8e;
-  --scrollbar-thumb: #667183;
+  --scrollbar-thumb: #697587;
   --border-card: color-mix(in srgb, var(--border-default) 32%, transparent);
   --border-divider: color-mix(in srgb, var(--border-subtle) 78%, transparent);
   --crumb-slash: color-mix(in srgb, var(--text-muted) 65%, transparent);
-  --context-ring-track: color-mix(in srgb, var(--text-muted) 48%, transparent);
+  --context-ring-track: color-mix(in srgb, var(--text-muted) 36%, transparent);
+  --context-ring-track-danger: color-mix(in srgb, var(--danger) 28%, transparent);
   --code-card-border: var(--border-subtle);
 
   --accent: #7db1f2;
@@ -56,6 +57,8 @@
   --accent-text: #adcff8;
   --accent-sky: #7ac7ff;
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  --accent-tint-ink: color-mix(in srgb, var(--accent) 30%, var(--text-primary));
+  --accent-muted-ink: color-mix(in srgb, var(--accent) 26%, var(--text-secondary));
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-soft-hover: color-mix(in srgb, var(--accent) 20%, transparent);
   --accent-soft-active: color-mix(in srgb, var(--accent) 26%, transparent);
@@ -76,12 +79,14 @@
   --success-soft-active: color-mix(in srgb, var(--success) 26%, transparent);
   --success-border: color-mix(in srgb, var(--success) 24%, transparent);
   --success-tint: color-mix(in srgb, var(--success) 9%, transparent);
+  --success-muted-ink: color-mix(in srgb, var(--success) 24%, var(--text-secondary));
   --warn: #d4ae6a;
   --warn-soft: color-mix(in srgb, var(--warn) 14%, transparent);
   --warn-soft-hover: color-mix(in srgb, var(--warn) 20%, transparent);
   --warn-soft-active: color-mix(in srgb, var(--warn) 26%, transparent);
   --warn-border: color-mix(in srgb, var(--warn) 24%, transparent);
   --warn-tint: color-mix(in srgb, var(--warn) 9%, transparent);
+  --warn-muted-ink: color-mix(in srgb, var(--warn) 34%, var(--text-secondary));
   --danger: #e48896;
   --danger-hover: #ec9aa6;
   --danger-active: #d97887;
@@ -226,7 +231,8 @@
   --glass-sheen-peak: 255, 255, 255;
   --glass-sheen-tail: 170, 205, 255;
   --glass-bevel: inset 0 1px 0 rgba(232, 242, 255, 0.035);
-  --glass-bevel-bar-focus: var(--glass-bevel), inset 0 0 0 1px rgba(125, 177, 242, 0.16);
+  --glass-bevel-bar-focus:
+    var(--glass-bevel), inset 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
   --media-ring: rgba(255, 255, 255, 0.09);
   --media-ring-hover: rgba(255, 255, 255, 0.18);
   --media-stage-max-h: 420px;
@@ -276,9 +282,9 @@
   --on-glass-border-control: rgba(215, 232, 255, 0.44);
   --on-glass-text-secondary: rgba(248, 250, 255, 0.66);
   --on-glass-text-pill: rgba(248, 250, 255, 0.78);
-  --on-glass-text-muted: rgba(248, 250, 255, 0.53);
-  --on-glass-text-muted-raised: rgba(248, 250, 255, 0.6);
-  --on-glass-text-placeholder: rgba(248, 250, 255, 0.43);
+  --on-glass-text-muted: rgba(248, 250, 255, 0.57);
+  --on-glass-text-muted-raised: rgba(248, 250, 255, 0.62);
+  --on-glass-text-placeholder: rgba(248, 250, 255, 0.52);
 
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --shadow-rgb: 4, 8, 14;
@@ -323,6 +329,7 @@
   --left-w: 260px;
   --right-w: 280px;
   --column-max-w: 640px;
+  --measure-ui: 60ch;
   --optical-center-top: 47;
   --optical-center-bottom: 53;
 
@@ -428,8 +435,8 @@
   --border-subtle: #161a21;
   --border-default: #232933;
   --border-strong: #343d49;
-  --border-control: #5e6a7e;
-  --scrollbar-thumb: #5c687b;
+  --border-control: #626e82;
+  --scrollbar-thumb: #616d80;
   --border-card: color-mix(in srgb, var(--border-default) 36%, transparent);
   --border-divider: color-mix(in srgb, var(--border-subtle) 74%, transparent);
   --code-card-border: var(--border-subtle);
@@ -480,7 +487,7 @@
   --on-glass-border-default: rgba(215, 232, 255, 0.085);
   --on-glass-border-strong: rgba(215, 232, 255, 0.12);
   --on-glass-border-control: var(--border-control);
-  --on-glass-text-placeholder: rgba(248, 250, 255, 0.48);
+  --on-glass-text-placeholder: rgba(248, 250, 255, 0.5);
 
   --edge-fade-top-bg: linear-gradient(
     to bottom,
@@ -600,7 +607,7 @@
     --on-glass-text-pill: var(--text-secondary);
     --on-glass-text-muted: var(--text-muted-raised);
     --on-glass-text-muted-raised: var(--text-muted-raised);
-    --on-glass-text-placeholder: var(--text-placeholder);
+    --on-glass-text-placeholder: #8991a0;
     --shadow-row-edge: none;
     --media-ring: var(--border-default);
     --media-ring-hover: var(--border-strong);
@@ -640,7 +647,7 @@
     --on-glass-border-strong: var(--border-strong);
     --on-glass-border-control: var(--border-control);
     --on-glass-text-muted: var(--text-muted);
-    --on-glass-text-placeholder: #7e8695;
+    --on-glass-text-placeholder: #808897;
     --glass-danger-bg: #261115;
     --window-edge: var(--border-default);
     --edge-fade-top-bg: linear-gradient(
@@ -670,7 +677,8 @@
     --border-card: var(--border-strong);
     --border-divider: var(--border-subtle);
     --crumb-slash: var(--text-muted);
-    --context-ring-track: color-mix(in srgb, var(--text-muted) 72%, transparent);
+    --context-ring-track: color-mix(in srgb, var(--text-muted) 48%, transparent);
+    --context-ring-track-danger: color-mix(in srgb, var(--danger) 38%, transparent);
     --code-card-border: var(--border-default);
     --accent-border-strong: var(--accent);
     --glass-rim-micro: linear-gradient(
@@ -763,11 +771,15 @@
     --accent: oklch(0.75 0.132 254.5);
     --accent-hover: oklch(0.79 0.11 254.5);
     --accent-active: oklch(0.705 0.142 254.3);
+    --accent-text: oklch(0.844 0.08 254.5);
+    --accent-sky: oklch(0.805 0.135 242);
+    --ring: oklch(0.665 0.125 254.5);
     --success: oklch(0.722 0.112 171.3);
     --warn: oklch(0.77 0.115 81.1);
     --danger: oklch(0.728 0.134 10.5);
     --danger-hover: oklch(0.771 0.12 10.1);
     --danger-active: oklch(0.684 0.142 10.9);
+    --danger-text: oklch(0.845 0.078 10.5);
   }
 }
 

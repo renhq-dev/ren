@@ -2,6 +2,7 @@
   .noticeText {
     composes: thin focusRegion from "../../styles/scroll.module.css";
     min-width: 0;
+    line-height: var(--text-sm-prose-leading);
     overflow-wrap: anywhere;
     touch-action: pan-y;
     max-height: 96px;
@@ -20,14 +21,14 @@
   .floating {
     --button-border: 0;
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--space-2);
     max-width: min(520px, 100%);
     min-height: 38px;
-    padding: 5px 12px;
+    padding: 8px 12px;
     font-family: var(--font-sans);
     font-size: var(--text-sm);
-    line-height: var(--text-sm-leading);
+    line-height: var(--text-sm-prose-leading);
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-primary);
   }
@@ -43,14 +44,24 @@
   .floatingContent {
     composes: content from "./FloatingGlass.module.css";
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: inherit;
+  }
+
+  .floating:not(.floatingInline) .floatingContent > :first-child:not(.noticeText) {
+    align-self: start;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 1lh;
   }
 
   .floating:not(.floatingInline) .noticeText {
     padding: 3px 5px;
     margin: -3px -5px;
     border-radius: var(--radius-sm);
+    corner-shape: var(--corner-shape, round);
   }
 
   .floating:has(.noticeAction),
@@ -60,17 +71,20 @@
 
   .floatingInline {
     composes: pill from "./FloatingGlass.module.css";
+    align-items: center;
     min-width: 0;
     max-width: 100%;
     height: var(--bar-button);
     padding: 0 14px;
+    line-height: var(--text-sm-leading);
   }
 
-  .floatingInline:has(.noticeAction) {
-    padding-right: var(--space-2);
+  .floatingInline .floatingContent {
+    align-items: center;
   }
 
   .floatingInline .noticeText {
+    line-height: var(--text-sm-leading);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

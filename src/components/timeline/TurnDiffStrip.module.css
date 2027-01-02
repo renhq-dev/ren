@@ -31,6 +31,7 @@
   min-height: 32px;
   padding-inline: var(--pad-row-x);
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape, round);
   color: var(--text-primary);
   text-align: start;
 }
@@ -60,7 +61,8 @@
   padding: var(--space-1);
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-surface);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+  corner-shape: inherit;
 }
 
 .file {

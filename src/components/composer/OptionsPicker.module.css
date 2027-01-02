@@ -144,3 +144,11 @@
   font-weight: 500;
   color: var(--text-muted);
 }
+
+@media (forced-colors: active) {
+  .select:not(:first-child)::before,
+  .select:not(:last-child):not(:has(+ [data-hover-glide-plane]))::after {
+    background: transparent;
+    border-top: 1px solid CanvasText;
+  }
+}

@@ -48,6 +48,12 @@
     }
   }
 
+  @media (forced-colors: active) {
+    .footer {
+      border-top: 1px solid CanvasText;
+    }
+  }
+
   .hint {
     grid-column: 1 / -1;
     display: flex;

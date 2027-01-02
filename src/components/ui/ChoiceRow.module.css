@@ -6,7 +6,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
     gap: var(--gap-row);
-    padding: var(--space-2) var(--pad-row-x);
+    padding: var(--gap-row) var(--pad-row-x);
     border: 1px solid transparent;
     border-radius: var(--radius-lg);
     corner-shape: var(--corner-shape, round);
@@ -82,7 +82,8 @@
     border-top: 1px solid var(--border-subtle);
   }
 
-  .cardBody:empty {
+  .cardBody:empty,
+  .cardBody:has(> :only-child:empty) {
     display: none;
   }
 

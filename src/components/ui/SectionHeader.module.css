@@ -49,6 +49,7 @@
     min-width: 0;
     max-width: 50%;
     font-weight: 400;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

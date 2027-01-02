@@ -430,7 +430,9 @@ export function createVisualDocs<A extends object>(
     signal?: AbortSignal,
     remote?: RemoteVisualSource | null,
     themeVars?: VisualThemeVars | null,
-  ): Promise<string | null> => instance(await fetchDoc(path, signal, remote), token, themeVars);
+    force = false,
+  ): Promise<string | null> =>
+    instance(await fetchDoc(path, signal, remote, force), token, themeVars);
 
   return {
     peek,

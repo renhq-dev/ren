@@ -27,7 +27,7 @@
     .compact::before {
       content: "";
       position: absolute;
-      inset: calc(50% - 22px) min(0px, calc(50% - 22px));
+      inset: calc(50% - 22px) min(0px, calc(50% - var(--icon-hit-w, 44px) / 2));
     }
   }
 

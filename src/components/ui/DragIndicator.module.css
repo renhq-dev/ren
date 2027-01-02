@@ -39,4 +39,12 @@
     color: var(--text-primary);
     will-change: transform;
   }
+
+  @media (forced-colors: active) {
+    .dropLine,
+    .dropLine::before {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+  }
 }

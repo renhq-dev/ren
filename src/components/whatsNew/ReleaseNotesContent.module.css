@@ -75,6 +75,7 @@
     letter-spacing: var(--text-sm-tracking);
     font-weight: 500;
     color: var(--text-muted);
+    text-wrap: balance;
   }
 
   .root .notes ul {

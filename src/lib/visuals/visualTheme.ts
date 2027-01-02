@@ -88,30 +88,38 @@ function readGlobalComputedStyle(el: SurfaceRootElement): StyleLookup | null {
 
 function readComputedFromDocument<E extends SurfaceRootElement>(
   target: SurfaceDocumentLike<E>,
-): StyleLookup | null {
+  highContrast: boolean,
+): { computed: StyleLookup; amoled: boolean } | null {
   const root = target.documentElement;
-  if (!root || root.dataset?.surface !== "amoled") return null;
+  if (!root) return null;
+  const amoled = root.dataset?.surface === "amoled";
+  if (!amoled && !highContrast) return null;
   const view = target.defaultView;
-  return typeof view?.getComputedStyle === "function"
-    ? view.getComputedStyle(root)
-    : readGlobalComputedStyle(root);
+  const computed =
+    typeof view?.getComputedStyle === "function"
+      ? view.getComputedStyle(root)
+      : readGlobalComputedStyle(root);
+  return computed ? { computed, amoled } : null;
 }
 
 export function readBlackVisualThemeVars<E extends SurfaceRootElement>(
   doc?: SurfaceDocumentLike<E> | null,
+  options?: { highContrast?: boolean },
 ): VisualThemeVars | null {
   const target = doc ?? null;
-  const computed = target
-    ? readComputedFromDocument(target)
+  const highContrast = Boolean(options?.highContrast);
+  const resolved = target
+    ? readComputedFromDocument(target, highContrast)
     : (() => {
         const globalDoc = readGlobalDocument();
-        return globalDoc ? readComputedFromDocument(globalDoc) : null;
+        return globalDoc ? readComputedFromDocument(globalDoc, highContrast) : null;
       })();
-  if (!computed) return null;
+  if (!resolved) return null;
   const out: VisualThemeVars = {};
   let count = 0;
   for (const [visualVar, appToken] of VISUAL_THEME_TOKEN_MAP) {
-    const raw = computed.getPropertyValue(appToken).trim();
+    if (!resolved.amoled && visualVar !== "--hairline") continue;
+    const raw = resolved.computed.getPropertyValue(appToken).trim();
     if (!HEX_COLOR_RE.test(raw)) continue;
     out[visualVar] = raw;
     count++;

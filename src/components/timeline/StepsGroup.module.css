@@ -327,7 +327,7 @@
 }
 
 .result {
-  color: var(--text-placeholder);
+  color: var(--text-muted);
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }

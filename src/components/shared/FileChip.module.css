@@ -104,6 +104,8 @@
     overflow: hidden;
     flex-shrink: 0;
     background: var(--bg-surface);
+    outline: 1px solid var(--media-ring);
+    outline-offset: -1px;
   }
 
   .thumb > img {

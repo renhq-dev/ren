@@ -9,7 +9,7 @@
   border-radius: calc(var(--radius-composer) - 1px) calc(var(--radius-composer) - 1px) 0 0;
   corner-shape: var(--corner-shape, round);
   background: var(--accent-tint);
-  color: var(--text-secondary);
+  color: var(--accent-tint-ink);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);

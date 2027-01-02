@@ -376,6 +376,7 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
     border-radius: var(--radius-lg);
+    corner-shape: var(--corner-shape, round);
   }
 
   .prose :global(.ren-file-link):has(img, [data-md-image-host])::before,

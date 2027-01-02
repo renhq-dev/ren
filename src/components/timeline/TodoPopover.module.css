@@ -50,8 +50,9 @@
   padding: var(--space-1) var(--pad-row-x);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
-  user-select: text;
   -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .mark {

@@ -62,6 +62,7 @@
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-primary);
+    text-wrap: balance;
   }
 
   .detail {

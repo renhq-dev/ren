@@ -24,6 +24,10 @@
   margin: 0;
 }
 
+.statusMeta {
+  font-variant-numeric: tabular-nums;
+}
+
 .link {
   text-decoration: none;
 }

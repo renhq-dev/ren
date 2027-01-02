@@ -408,9 +408,12 @@
     object-fit: contain;
     border-radius: var(--radius-md);
     corner-shape: var(--corner-shape, round);
+    outline: 1px solid var(--media-ring);
+    outline-offset: -1px;
     transform-origin: center center;
     will-change: transform;
     pointer-events: none;
+    -webkit-user-select: none;
     user-select: none;
     -webkit-user-drag: none;
   }

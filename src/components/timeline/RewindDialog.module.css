@@ -58,6 +58,7 @@
 
 .scopeDescription {
   color: var(--text-muted);
+  line-height: var(--text-sm-prose-leading);
   text-wrap: pretty;
 }
 

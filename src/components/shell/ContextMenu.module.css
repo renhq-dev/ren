@@ -11,6 +11,6 @@
     width: max-content;
     min-width: 184px;
     max-width: min(280px, calc(100vw - 16px));
-    max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - 24px);
+    max-height: calc(var(--vv-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 24px);
   }
 }

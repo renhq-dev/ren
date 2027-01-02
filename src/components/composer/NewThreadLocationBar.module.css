@@ -218,6 +218,7 @@
 
 .topBar .search {
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
 }
 
 .columns {
