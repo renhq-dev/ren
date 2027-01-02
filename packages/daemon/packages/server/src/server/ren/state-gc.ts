@@ -22,6 +22,8 @@ const DEFAULT_STATE_GC_INTERVAL_MS = 6 * 60 * 60 * 1_000;
 const DEFAULT_TIMELINE_BATCH_LIMIT = 500;
 const DEFAULT_TIMELINE_SCAN_LIMIT = 500;
 const TIMELINE_SCAN_PAGE_SIZE = 64;
+const STATE_GC_META_TABLE = "ren_state_gc_meta";
+const TIMELINE_CURSOR_META_KEY = "timeline_cursor";
 const DEFAULT_SWARM_RUN_LIMIT = 100;
 const DEFAULT_SWARM_SCAN_LIMIT = 400;
 const DEFAULT_SWARM_ENTRY_LIMIT = 500;
@@ -2167,10 +2169,80 @@ function runWorkflowGcStep(
   }
 }
 
+function parsePersistedTimelineCursor(raw: string): TimelineCompactionCursor | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
+    const { scopeId, seqStart } = parsed;
+    if (
+      typeof scopeId !== "number" ||
+      !Number.isSafeInteger(scopeId) ||
+      typeof seqStart !== "number" ||
+      !Number.isSafeInteger(seqStart)
+    ) {
+      return null;
+    }
+    return { scopeId, seqStart };
+  } catch {
+    return null;
+  }
+}
+
+function loadPersistedTimelineCursor(
+  database: DaemonDatabase,
+  logger: Pick<Logger, "warn">,
+): TimelineCompactionCursor | null {
+  try {
+    const row = database.read((sql) => {
+      if (!tableExists(sql, STATE_GC_META_TABLE)) return undefined;
+      return sql.get<{ value: string }>(
+        `SELECT value FROM ${STATE_GC_META_TABLE} WHERE key = ? LIMIT 1`,
+        TIMELINE_CURSOR_META_KEY,
+      );
+    });
+    if (!row || typeof row.value !== "string") return null;
+    return parsePersistedTimelineCursor(row.value);
+  } catch (error) {
+    logger.warn({ err: error }, "State GC failed to load persisted timeline cursor");
+    return null;
+  }
+}
+
+function savePersistedTimelineCursor(
+  database: DaemonDatabase,
+  cursor: TimelineCompactionCursor | null,
+  logger: Pick<Logger, "warn">,
+): void {
+  try {
+    if (cursor === null) {
+      const hasTable = database.read((sql) => tableExists(sql, STATE_GC_META_TABLE));
+      if (!hasTable) return;
+      database.write((sql) => {
+        sql.run(`DELETE FROM ${STATE_GC_META_TABLE} WHERE key = ?`, TIMELINE_CURSOR_META_KEY);
+      });
+      return;
+    }
+    database.write((sql) => {
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS ${STATE_GC_META_TABLE} (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+      );
+      sql.run(
+        `INSERT INTO ${STATE_GC_META_TABLE} (key, value) VALUES (?, ?) ` +
+          "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        TIMELINE_CURSOR_META_KEY,
+        JSON.stringify({ scopeId: cursor.scopeId, seqStart: cursor.seqStart }),
+      );
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "State GC failed to persist timeline cursor");
+  }
+}
+
 function runTimelineGcStep(
   options: StateGcOptions,
   nowMs: number,
   cursorState?: StateGcCursorState,
+  persistCursor = false,
 ): TimelineCompactionResult {
   try {
     const timeline = pruneArchivedTimelineToolCalls(options.database, {
@@ -2187,6 +2259,9 @@ function runTimelineGcStep(
       ...(cursorState ? { after: cursorState.timelineCursor } : {}),
     });
     if (cursorState) cursorState.timelineCursor = timeline.nextCursor;
+    if (persistCursor) {
+      savePersistedTimelineCursor(options.database, timeline.nextCursor, options.logger);
+    }
     return timeline;
   } catch (error) {
     options.logger.warn({ err: error }, "State GC failed to compact archived timeline rows");
@@ -2262,6 +2337,7 @@ function createStateGcCursorState(): StateGcCursorState {
 export function runStateGcPass(
   options: StateGcOptions,
   cursorState?: StateGcCursorState,
+  persistTimelineCursor = false,
 ): StateGcPassResult {
   const nowMs = options.now?.() ?? Date.now();
   let handoffsRemoved = 0;
@@ -2273,7 +2349,7 @@ export function runStateGcPass(
     }
   }
 
-  const timeline = runTimelineGcStep(options, nowMs, cursorState);
+  const timeline = runTimelineGcStep(options, nowMs, cursorState, persistTimelineCursor);
   const refState: { value: ActiveReferenceScanResult | null } = { value: null };
   const getActiveRefs = (): ActiveReferenceScanResult => {
     if (!refState.value) {
@@ -2328,6 +2404,7 @@ export function runStateGcPass(
 
 export function createStateGc(options: StateGcOptions) {
   let stopped = false;
+  let timelineCursorHydrated = false;
   let cancelInitial: (() => void) | null = null;
   let cancelSchedule: (() => void) | null = null;
   const cursorState = createStateGcCursorState();
@@ -2350,7 +2427,11 @@ export function createStateGc(options: StateGcOptions) {
 
   const runNow = (): StateGcPassResult | null => {
     if (stopped) return null;
-    return runStateGcPass(options, cursorState);
+    if (!timelineCursorHydrated) {
+      timelineCursorHydrated = true;
+      cursorState.timelineCursor = loadPersistedTimelineCursor(options.database, options.logger);
+    }
+    return runStateGcPass(options, cursorState, true);
   };
 
   return {

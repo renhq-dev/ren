@@ -3128,4 +3128,201 @@ describe("createStateGc & runStateGcPass", () => {
     earlyStopGc.stop();
     expect(cancelledBeforeFire).toBe(true);
   });
+
+  it("persists the timeline cursor across daemon restarts, rechecks archive eligibility on resume, and clears it on sweep completion", async () => {
+    const dir = await makeTempDir("ren-state-gc-restart-cursor-");
+    const renHome = path.join(dir, "daemon");
+    mkdirSync(renHome, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const agedArchivedAt = new Date(BASE_NOW - 20 * DAY_MS).toISOString();
+    const smallBatch: Array<{ item: ToolCallTimelineItem }> = Array.from(
+      { length: 200 },
+      (_, i) => ({
+        item: {
+          type: "tool_call",
+          callId: `small-${i}`,
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: { type: "shell", command: "true", output: "ok", exitCode: 0 },
+        },
+      }),
+    );
+
+    for (let t = 0; t < 42; t += 1) {
+      const id = `aged-prefix-${t}`;
+      await storage.upsert(makeAgentRecord({ id, archivedAt: agedArchivedAt }));
+      timeline.create({ agentId: id }, { epoch: `e-${id}` });
+      if (t === 0) {
+        timeline.append({ agentId: id }, smallBatch.slice(0, 150));
+      } else if (t === 20) {
+        timeline.append({ agentId: id }, [
+          ...smallBatch.slice(0, 50),
+          {
+            item: {
+              type: "tool_call",
+              callId: "restored-mid-oversized",
+              name: "shell",
+              status: "completed",
+              error: null,
+              detail: {
+                type: "shell",
+                command: "cat restored.log",
+                output: "r".repeat(12_288),
+                exitCode: 0,
+              },
+            },
+          },
+          ...smallBatch.slice(51),
+        ]);
+      } else {
+        timeline.append({ agentId: id }, smallBatch);
+      }
+    }
+
+    const tailId = "aged-tail-oversized";
+    await storage.upsert(makeAgentRecord({ id: tailId, archivedAt: agedArchivedAt }));
+    timeline.create({ agentId: tailId }, { epoch: "e-tail" });
+    timeline.append({ agentId: tailId }, [
+      {
+        item: {
+          type: "tool_call",
+          callId: "tail-big",
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "shell",
+            command: "cat big.log",
+            output: "z".repeat(12_288),
+            exitCode: 0,
+          },
+        },
+      },
+    ]);
+
+    const readPersistedCursor = (): TimelineCompactionCursor | null => {
+      const row = db.read((sql) => {
+        const exists =
+          sql.get(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ren_state_gc_meta'",
+          ) !== undefined;
+        if (!exists) return undefined;
+        return sql.get<{ value: string }>(
+          "SELECT value FROM ren_state_gc_meta WHERE key = 'timeline_cursor'",
+        );
+      });
+      if (!row) return null;
+      const parsed: unknown = JSON.parse(row.value);
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !("scopeId" in parsed) ||
+        !("seqStart" in parsed) ||
+        typeof parsed.scopeId !== "number" ||
+        typeof parsed.seqStart !== "number"
+      ) {
+        return null;
+      }
+      return { scopeId: parsed.scopeId, seqStart: parsed.seqStart };
+    };
+
+    const runRestartCycle = (): TimelineCompactionCursor | null => {
+      const scheduled: { initial: (() => void) | null } = { initial: null };
+      const gc = createStateGc({
+        database: db,
+        renHome,
+        logger: silentLogger,
+        now: () => BASE_NOW,
+        scheduleInitial: (tick) => {
+          scheduled.initial = tick;
+          return () => undefined;
+        },
+        schedule: () => () => undefined,
+      });
+      gc.start();
+      expect(scheduled.initial).not.toBeNull();
+      scheduled.initial?.();
+      gc.stop();
+      return readPersistedCursor();
+    };
+
+    const cursor1 = runRestartCycle();
+    expect(cursor1).not.toBeNull();
+
+    const cursor2 = runRestartCycle();
+    expect(cursor2).not.toBeNull();
+    expect(cursor2?.scopeId ?? 0).toBeGreaterThan(cursor1?.scopeId ?? 0);
+    expect(cursor2?.seqStart ?? Number.MAX_SAFE_INTEGER).toBeLessThan(Number.MAX_SAFE_INTEGER);
+
+    await storage.upsert(makeAgentRecord({ id: "aged-prefix-20", archivedAt: null }));
+
+    const cursor3 = runRestartCycle();
+    expect(cursor3).not.toBeNull();
+    expect(cursor3?.scopeId ?? 0).toBeGreaterThan(cursor2?.scopeId ?? 0);
+
+    const cursor4 = runRestartCycle();
+    expect(cursor4).not.toBeNull();
+
+    const cursor5 = runRestartCycle();
+    expect(cursor5).toBeNull();
+
+    const restoredPage = timeline.fetch(
+      { agentId: "aged-prefix-20" },
+      { direction: "tail", limit: 205 },
+    );
+    const restoredBig = restoredPage.rows.find(
+      (r) => r.item.type === "tool_call" && r.item.callId === "restored-mid-oversized",
+    );
+    expect(
+      restoredBig?.item.type === "tool_call" &&
+        restoredBig.item.detail.type === "shell" &&
+        restoredBig.item.detail.output?.length,
+    ).toBe(12_288);
+
+    const tailPage = timeline.fetch({ agentId: tailId }, { direction: "tail", limit: 10 });
+    const tailRow = tailPage.rows.find(
+      (r) => r.item.type === "tool_call" && r.item.callId === "tail-big",
+    );
+    const tailOutput =
+      tailRow?.item.type === "tool_call" && tailRow.item.detail.type === "shell"
+        ? (tailRow.item.detail.output ?? "")
+        : "";
+    expect(tailOutput).toContain("…[truncated");
+    expect(Buffer.byteLength(tailOutput, "utf8")).toBeLessThan(4096);
+
+    timeline.append({ agentId: "aged-prefix-0" }, [
+      {
+        item: {
+          type: "tool_call",
+          callId: "new-head-big",
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "shell",
+            command: "cat new.log",
+            output: "n".repeat(12_288),
+            exitCode: 0,
+          },
+        },
+      },
+    ]);
+    const cursor6 = runRestartCycle();
+    expect(cursor6).not.toBeNull();
+    const headPage = timeline.fetch({ agentId: "aged-prefix-0" }, { direction: "tail", limit: 5 });
+    const headRow = headPage.rows.find(
+      (r) => r.item.type === "tool_call" && r.item.callId === "new-head-big",
+    );
+    expect(
+      headRow?.item.type === "tool_call" &&
+        headRow.item.detail.type === "shell" &&
+        headRow.item.detail.output,
+    ).toContain("…[truncated");
+  });
 });
