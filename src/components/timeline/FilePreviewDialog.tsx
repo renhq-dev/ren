@@ -19,7 +19,7 @@ import {
 } from "../../lib/media/previewNavigation";
 import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reactive";
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
 import { HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
@@ -31,7 +31,10 @@ import { Tabs, type TabItem } from "../ui/Tabs";
 import styles from "./FilePreviewDialog.module.css";
 import type { DirectoryListing, FilePreviewViewProps } from "./FilePreviewView";
 
-const FilePreviewView = lazy(() => import("./FilePreviewView"));
+const FilePreviewView = lazy(async () => {
+  const [mod] = await Promise.all([import("./FilePreviewView"), ensureI18nNamespaces(["git"])]);
+  return mod;
+});
 
 interface FilePreviewDialogProps extends Pick<
   FilePreviewViewProps,

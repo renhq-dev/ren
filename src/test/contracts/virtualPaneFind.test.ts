@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isBootCatalogKey } from "../../lib/i18n/namespaces.ts";
 import { isNode, parseTsModule, walk } from "../ast";
 import { collectModuleSpecifiers, resolveViteOrWorkspace } from "./lib/importGraph";
 import { filesUnder, isShipped, read } from "./lib/sources";
@@ -113,13 +114,36 @@ describe("virtualized code/diff pane find contract", () => {
     expect(missingFind).toEqual([]);
   });
 
-  it("keeps codePaneFind and CodePaneFindBar out of the initial boot and AppShell static closures", () => {
+  it("keeps codePaneFind, CodePaneFindBar, and pane-find catalog keys out of the initial boot and AppShell static closures", () => {
     const startup = new Set([
       ...staticClosure("src/index.tsx"),
       ...staticClosure("src/components/AppShell.tsx"),
     ]);
     expect(startup).not.toContain("src/lib/timeline/codePaneFind.ts");
     expect(startup).not.toContain("src/components/timeline/CodePaneFindBar.tsx");
+    expect(startup).not.toContain("src/components/timeline/codePaneFind.css");
     expect(startup).not.toContain("src/lib/timeline/virtualLines.ts");
+
+    const enTimeline = JSON.parse(read("src/lib/i18n/catalogs/en/timeline.json")) as Record<
+      string,
+      unknown
+    >;
+    const enGit = JSON.parse(read("src/lib/i18n/catalogs/en/git.json")) as Record<string, unknown>;
+    const findKeys = [
+      "git.file.findInputLabel",
+      "git.file.findPlaceholder",
+      "git.file.findRegionLabel",
+      "git.diff.findInputLabel",
+      "git.diff.findPlaceholder",
+      "git.diff.findRegionLabel",
+    ] as const;
+
+    for (const key of findKeys) {
+      expect(enGit[key]).toBeTruthy();
+      expect(isBootCatalogKey("git", key)).toBe(false);
+    }
+    for (const key of Object.keys(enTimeline)) {
+      expect(key).not.toMatch(/^timeline\.preview\.find/);
+    }
   });
 });

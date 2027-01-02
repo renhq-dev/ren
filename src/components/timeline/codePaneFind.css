@@ -1,0 +1,22 @@
+::highlight(ren-pane-search) {
+  background-color: var(--bg-selection);
+}
+
+::highlight(ren-pane-search-active) {
+  background-color: var(--accent);
+  color: var(--bg-surface);
+}
+
+@media (forced-colors: active) {
+  ::highlight(ren-pane-search) {
+    background-color: Mark;
+    color: MarkText;
+  }
+
+  ::highlight(ren-pane-search-active) {
+    background-color: Highlight;
+    color: HighlightText;
+    text-decoration: underline dashed;
+    text-decoration-thickness: 2px;
+  }
+}

@@ -10,6 +10,7 @@ import { ownedRef } from "../../lib/ownedRef";
 import type { CodePaneFindController } from "../../lib/timeline/codePaneFind";
 import { Button } from "../ui/Button";
 import { SearchField } from "../ui/SearchField";
+import "./codePaneFind.css";
 import styles from "./TimelineSearchBar.module.css";
 
 export interface CodePaneFindBarProps {
@@ -47,6 +48,17 @@ export function CodePaneFindBar(props: CodePaneFindBarProps) {
       <search
         ref={ownedRef(find.bindBar)}
         class={styles.wrap}
+        style={
+          find.dockBottom()
+            ? {
+                top: "auto",
+                bottom:
+                  "calc(var(--space-2) + max(var(--sheet-safe-bottom, 0px), var(--reading-safe-bottom, 0px)))",
+                "padding-top": "0px",
+              }
+            : undefined
+        }
+        data-dock={find.dockBottom() ? "bottom" : undefined}
         aria-label={props.regionLabel}
         inert={presence.exiting()}
       >

@@ -519,6 +519,9 @@ export interface PlainMessageArgs {
   "git.diff.regionAria": never;
   "git.diff.regionForPathAria": { readonly path: string };
   "git.diff.renamedPath": { readonly from: string; readonly to: string };
+  "git.file.findInputLabel": never;
+  "git.file.findPlaceholder": never;
+  "git.file.findRegionLabel": never;
   "git.fileTree.directoryCountSr": { readonly files: string };
   "git.nav.tabCountAria": { readonly count: string; readonly label: string };
   "git.order.bucket.core": never;
@@ -2218,9 +2221,6 @@ export interface PlainMessageArgs {
   "timeline.preview.fileContents": { readonly name: string };
   "timeline.preview.fileLoadErrorTitle": never;
   "timeline.preview.fileMissingTitle": never;
-  "timeline.preview.findInputLabel": never;
-  "timeline.preview.findPlaceholder": never;
-  "timeline.preview.findRegionLabel": never;
   "timeline.preview.lineRangeMultiple": { readonly range: string };
   "timeline.preview.lineRangeSingle": { readonly range: string };
   "timeline.preview.loadError": never;

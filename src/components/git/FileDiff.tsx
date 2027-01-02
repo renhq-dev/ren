@@ -136,7 +136,11 @@ export function FileDiff(props: FileDiffProps) {
             "--diff-line-h": `${LINE_HEIGHT_PX}px`,
             "--diff-meta-h": `${DIFF_META_HEIGHT_PX}px`,
             ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
-            ...(find.open() ? { "scroll-padding-top": "64px" } : {}),
+            ...(find.open()
+              ? find.dockBottom()
+                ? { "scroll-padding-bottom": "64px" }
+                : { "scroll-padding-top": "64px" }
+              : {}),
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           tabindex={0}

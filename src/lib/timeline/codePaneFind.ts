@@ -18,13 +18,13 @@ import {
   type OverlayCloseReason,
 } from "../interaction/overlay";
 
-const MATCH_HIGHLIGHT = "ren-search";
-const ACTIVE_HIGHLIGHT = "ren-search-active";
+export const PANE_MATCH_HIGHLIGHT = "ren-pane-search";
+export const PANE_ACTIVE_HIGHLIGHT = "ren-pane-search-active";
 const PRINTABLE_ASCII = /^[\x20-\x7e]$/;
-const MAX_PAINTED_RANGES = 2000;
-const NON_VIRTUAL_OVERSCAN = 30;
+const VIEWPORT_ROW_BUFFER = 2;
 const REVEAL_GAP_PX = 16;
 const DEFAULT_BAR_CLEARANCE_PX = 64;
+const DEFAULT_BAR_FOOTPRINT_PX = 56;
 const HORIZONTAL_MARGIN_PX = 24;
 
 export interface PreparedPaneLines {
@@ -37,6 +37,17 @@ export interface CodePaneMatches {
   readonly rows: Int32Array;
   readonly starts: Int32Array;
   readonly ends: Int32Array;
+}
+
+interface ActiveSelection {
+  readonly matches: CodePaneMatches;
+  readonly index: number;
+}
+
+interface RevealRequest {
+  readonly id: number;
+  readonly matches: CodePaneMatches;
+  readonly index: number;
 }
 
 const EMPTY_INT32 = new Int32Array(0);
@@ -170,18 +181,8 @@ export function collectRowMatchRanges(options: {
   activeIndex: number;
   outRanges: Range[];
   byMatchIndex?: Map<number, Range>;
-  maxRanges: number;
 }): Range | undefined {
-  const {
-    firstChild,
-    matches,
-    matchFrom,
-    matchTo,
-    activeIndex,
-    outRanges,
-    byMatchIndex,
-    maxRanges,
-  } = options;
+  const { firstChild, matches, matchFrom, matchTo, activeIndex, outRanges, byMatchIndex } = options;
   if (!firstChild || matchFrom >= matchTo) return undefined;
   const doc = firstChild.ownerDocument;
   if (!doc) return undefined;
@@ -194,14 +195,12 @@ export function collectRowMatchRanges(options: {
 
   const emitRange = (endNode: Node, endOffset: number) => {
     if (openStartNode === null) return;
-    const isActive = cursor === activeIndex;
-    if (!isActive && outRanges.length >= maxRanges) return;
     const range = doc.createRange();
     range.setStart(openStartNode, openStartOffset);
     range.setEnd(endNode, endOffset);
     outRanges.push(range);
     byMatchIndex?.set(cursor, range);
-    if (isActive) activeRange = range;
+    if (cursor === activeIndex) activeRange = range;
   };
 
   const visitText = (node: Node, text: string) => {
@@ -259,11 +258,6 @@ interface AppliedPaneHighlights {
 }
 
 const highlightStack: PaneHighlightLayer[] = [];
-let savedExternalHighlights: {
-  readonly highlights: HighlightRegistry;
-  readonly match: Highlight | undefined;
-  readonly active: Highlight | undefined;
-} | null = null;
 let appliedHighlights: AppliedPaneHighlights | null = null;
 
 function highlightRegistry(): HighlightRegistry | null {
@@ -277,8 +271,8 @@ function applyTopPaneLayer(highlights: HighlightRegistry, layer: PaneHighlightLa
     appliedHighlights?.highlights === highlights &&
     appliedHighlights.owner === owner &&
     appliedHighlights.ranges === ranges &&
-    highlights.get(MATCH_HIGHLIGHT) === appliedHighlights.matchHighlight &&
-    highlights.get(ACTIVE_HIGHLIGHT) === appliedHighlights.activeHighlight
+    highlights.get(PANE_MATCH_HIGHLIGHT) === appliedHighlights.matchHighlight &&
+    highlights.get(PANE_ACTIVE_HIGHLIGHT) === appliedHighlights.activeHighlight
   ) {
     if (appliedHighlights.active === active) return;
     if (appliedHighlights.active) {
@@ -304,8 +298,8 @@ function applyTopPaneLayer(highlights: HighlightRegistry, layer: PaneHighlightLa
     else matchHighlight.add(range);
   }
   const activeHighlight = active ? new Highlight(active) : new Highlight();
-  highlights.set(MATCH_HIGHLIGHT, matchHighlight);
-  highlights.set(ACTIVE_HIGHLIGHT, activeHighlight);
+  highlights.set(PANE_MATCH_HIGHLIGHT, matchHighlight);
+  highlights.set(PANE_ACTIVE_HIGHLIGHT, activeHighlight);
   appliedHighlights = {
     highlights,
     owner,
@@ -324,13 +318,6 @@ export function paintPaneHighlights(
 ): void {
   const highlights = highlightRegistry();
   if (!highlights) return;
-  if (highlightStack.length === 0) {
-    savedExternalHighlights = {
-      highlights,
-      match: highlights.get(MATCH_HIGHLIGHT),
-      active: highlights.get(ACTIVE_HIGHLIGHT),
-    };
-  }
   const existing = highlightStack.find((layer) => layer.owner === owner);
   if (existing) {
     existing.ranges = ranges;
@@ -350,10 +337,7 @@ export function clearPaneHighlights(owner: symbol): void {
   highlightStack.splice(index, 1);
   const highlights = highlightRegistry();
   if (!highlights) {
-    if (highlightStack.length === 0) {
-      savedExternalHighlights = null;
-      appliedHighlights = null;
-    }
+    if (highlightStack.length === 0) appliedHighlights = null;
     return;
   }
   const top = highlightStack.at(-1);
@@ -361,26 +345,9 @@ export function clearPaneHighlights(owner: symbol): void {
     applyTopPaneLayer(highlights, top);
     return;
   }
-  const saved = savedExternalHighlights;
-  const current = appliedHighlights;
-  savedExternalHighlights = null;
   appliedHighlights = null;
-  const ownsMatch = !current || highlights.get(MATCH_HIGHLIGHT) === current.matchHighlight;
-  const ownsActive = !current || highlights.get(ACTIVE_HIGHLIGHT) === current.activeHighlight;
-  if (ownsMatch) {
-    if (saved?.highlights === highlights && saved.match) {
-      highlights.set(MATCH_HIGHLIGHT, saved.match);
-    } else {
-      highlights.delete(MATCH_HIGHLIGHT);
-    }
-  }
-  if (ownsActive) {
-    if (saved?.highlights === highlights && saved.active) {
-      highlights.set(ACTIVE_HIGHLIGHT, saved.active);
-    } else {
-      highlights.delete(ACTIVE_HIGHLIGHT);
-    }
-  }
+  highlights.delete(PANE_MATCH_HIGHLIGHT);
+  highlights.delete(PANE_ACTIVE_HIGHLIGHT);
 }
 
 function isFindShortcut(e: KeyboardEvent): boolean {
@@ -401,21 +368,60 @@ function offsetInScroller(el: Element, scroller: HTMLElement): number {
   return y;
 }
 
-function findVisibleNonVirtualWindow(
+function findVisibleVirtualRange(
   scroller: HTMLElement,
-  rowCount: number,
-  rowElementAt: (index: number) => Element | null,
+  absWinStart: number,
+  absWinEnd: number,
+  rowOffset: (absRow: number) => { top: number; height: number } | null,
 ): { start: number; end: number } {
-  if (rowCount <= 0) return { start: 0, end: 0 };
+  if (absWinEnd <= absWinStart) return { start: absWinStart, end: absWinStart };
+  const vh = scroller.clientHeight;
+  if (vh <= 0) return { start: absWinStart, end: absWinEnd };
+  const viewTop = scroller.scrollTop;
+  const viewBottom = viewTop + vh;
+
+  let low = absWinStart;
+  let high = absWinEnd - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    const box = rowOffset(mid);
+    if (box && box.top + box.height <= viewTop) low = mid + 1;
+    else high = mid;
+  }
+  const firstVisible = low;
+
+  low = firstVisible;
+  high = absWinEnd - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    const box = rowOffset(mid);
+    if (box && box.top < viewBottom) low = mid;
+    else high = mid - 1;
+  }
+  const lastVisible = low;
+
+  return {
+    start: Math.max(absWinStart, firstVisible - VIEWPORT_ROW_BUFFER),
+    end: Math.min(absWinEnd, lastVisible + 1 + VIEWPORT_ROW_BUFFER),
+  };
+}
+
+function findVisibleNonVirtualRange(
+  scroller: HTMLElement,
+  windowStart: number,
+  windowEnd: number,
+  rowElementAt: (absRow: number) => Element | null,
+): { start: number; end: number } {
+  if (windowEnd <= windowStart) return { start: windowStart, end: windowStart };
   const scrollerRect = scroller.getBoundingClientRect();
   if (scrollerRect.height <= 0 && scrollerRect.width <= 0) {
-    return { start: 0, end: rowCount };
+    return { start: windowStart, end: windowEnd };
   }
   const viewTop = scrollerRect.top;
   const viewBottom = scrollerRect.bottom;
 
-  let low = 0;
-  let high = rowCount - 1;
+  let low = windowStart;
+  let high = windowEnd - 1;
   while (low < high) {
     const mid = (low + high) >> 1;
     const el = rowElementAt(mid);
@@ -425,7 +431,7 @@ function findVisibleNonVirtualWindow(
   const firstVisible = low;
 
   low = firstVisible;
-  high = rowCount - 1;
+  high = windowEnd - 1;
   while (low < high) {
     const mid = (low + high + 1) >> 1;
     const el = rowElementAt(mid);
@@ -435,8 +441,8 @@ function findVisibleNonVirtualWindow(
   const lastVisible = low;
 
   return {
-    start: Math.max(0, firstVisible - NON_VIRTUAL_OVERSCAN),
-    end: Math.min(rowCount, lastVisible + 1 + NON_VIRTUAL_OVERSCAN),
+    start: Math.max(windowStart, firstVisible - VIEWPORT_ROW_BUFFER),
+    end: Math.min(windowEnd, lastVisible + 1 + VIEWPORT_ROW_BUFFER),
   };
 }
 
@@ -444,6 +450,7 @@ function isElementVisibleInScroller(
   el: HTMLElement,
   scroller: HTMLElement,
   topClearance: number,
+  bottomClearance: number,
 ): boolean {
   if (!scroller.contains(el)) return true;
   const scrollerRect = scroller.getBoundingClientRect();
@@ -451,7 +458,7 @@ function isElementVisibleInScroller(
   const rect = el.getBoundingClientRect();
   if (rect.height <= 0 || rect.width <= 0) return false;
   const visibleTop = scrollerRect.top + topClearance;
-  const visibleBottom = scrollerRect.bottom;
+  const visibleBottom = scrollerRect.bottom - bottomClearance;
   return (
     rect.bottom > visibleTop &&
     rect.top < visibleBottom &&
@@ -464,13 +471,16 @@ export interface CodePaneFindOptions {
   active?: Accessor<boolean>;
   resetKey: Accessor<unknown>;
   lines: Accessor<readonly (string | null)[]>;
+  rowWindowStart?: Accessor<number>;
+  rowWindowEnd?: Accessor<number>;
+  ensureRowInWindow?: (absRow: number) => boolean;
   scrollerEl: () => HTMLDivElement | undefined;
   virtualized: Accessor<boolean>;
   virtualWindow: Accessor<{ start: number; end: number } | null>;
-  rowOffset: (index: number) => { top: number; height: number } | null;
+  rowOffset: (absRow: number) => { top: number; height: number } | null;
   scrollTo: (top: number) => void;
-  rowElementAt: (index: number) => Element | null;
-  rowContentFirstChild: (rowEl: Element, index: number) => ChildNode | null;
+  rowElementAt: (absRow: number) => Element | null;
+  rowContentFirstChild: (rowEl: Element, absRow: number) => ChildNode | null;
   domVersion?: Accessor<unknown>;
   wrap?: Accessor<boolean>;
 }
@@ -479,6 +489,7 @@ export interface CodePaneFindController {
   readonly open: Accessor<boolean>;
   readonly query: Accessor<string>;
   readonly motion: Accessor<"none" | undefined>;
+  readonly dockBottom: Accessor<boolean>;
   readonly total: Accessor<number>;
   readonly activeIndex: Accessor<number>;
   readonly status: Accessor<string>;
@@ -496,8 +507,10 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
   const isActive = options.active ?? (() => true);
   const [open, setOpen] = createSignal(false);
   const [query, setQuerySignal] = createSignal("");
-  const [activeIndex, setActiveIndex] = createSignal(-1);
+  const [activeSelection, setActiveSelection] = createSignal<ActiveSelection | null>(null);
+  const [revealRequest, setRevealRequest] = createSignal<RevealRequest | null>(null);
   const [motion, setMotion] = createSignal<"none" | undefined>(undefined);
+  const [dockBottom, setDockBottom] = createSignal(false);
   const [repaintTick, setRepaintTick] = createSignal(0);
 
   let barEl: HTMLElement | undefined;
@@ -505,14 +518,17 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
   let previousFocus: HTMLElement | null = null;
   let anchorRow = 0;
   let anchorStart: number | undefined = undefined;
-  let pendingReveal = false;
+  let revealSeq = 0;
+  let consumedRevealId = 0;
   let repaintScheduled = false;
+  let scrollFrame = 0;
   let focusFrame = 0;
   let disposed = false;
   let cachedPaint: {
     readonly matches: CodePaneMatches;
     readonly visStart: number;
     readonly visEnd: number;
+    readonly windowStart: number;
     readonly domVersion: unknown;
     readonly wrap: boolean | undefined;
     readonly tick: number;
@@ -530,6 +546,16 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     return findPaneMatches(preparedLines(), query());
   });
 
+  const activeIndex = createMemo(() => {
+    const current = matches();
+    if (current.count === 0) return -1;
+    const picked = activeSelection();
+    if (picked?.matches === current && picked.index >= 0 && picked.index < current.count) {
+      return picked.index;
+    }
+    return findNearestMatchIndex(current, anchorRow, anchorStart);
+  });
+
   const total = () => matches().count;
   const canStep = () => total() > 0;
   const status = createMemo(() => {
@@ -542,23 +568,31 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     return t("timeline.search.matchPosition", { position, total: count });
   });
 
-  const measureBarClearance = (scroller: HTMLElement): number => {
-    if (!barEl) return DEFAULT_BAR_CLEARANCE_PX;
-    const barRect = barEl.getBoundingClientRect();
-    if (barRect.height <= 0) return DEFAULT_BAR_CLEARANCE_PX;
-    const scrollerRect = scroller.getBoundingClientRect();
-    return Math.max(0, barRect.bottom - scrollerRect.top) + REVEAL_GAP_PX;
+  const readWindowBounds = (): { start: number; end: number } => {
+    const rawCount = untrack(preparedLines).raw.length;
+    const start = options.rowWindowStart ? untrack(options.rowWindowStart) : 0;
+    const end = options.rowWindowEnd ? untrack(options.rowWindowEnd) : rawCount;
+    return { start, end };
   };
+
+  const measureBarFootprint = (): number => {
+    if (!barEl) return DEFAULT_BAR_FOOTPRINT_PX;
+    const height = barEl.getBoundingClientRect().height;
+    return height > 0 ? Math.ceil(height) + 8 : DEFAULT_BAR_FOOTPRINT_PX;
+  };
+
+  const measureTopClearance = (): number => measureBarFootprint() + REVEAL_GAP_PX;
 
   const currentTopVisibleRow = (): number => {
     const scroller = options.scrollerEl();
-    if (!scroller || scroller.scrollTop <= 0) return 0;
-    const clearance = measureBarClearance(scroller);
+    const { start: winStart, end: winEnd } = readWindowBounds();
+    if (!scroller || scroller.scrollTop <= 0) return winStart;
+    if (winEnd <= winStart) return winStart;
+    const clearance = measureTopClearance();
     if (untrack(options.virtualized)) {
       const targetY = scroller.scrollTop + clearance;
-      const rawCount = untrack(preparedLines).raw.length;
-      let low = 0;
-      let high = Math.max(0, rawCount - 1);
+      let low = winStart;
+      let high = winEnd - 1;
       while (low < high) {
         const mid = (low + high) >> 1;
         const box = options.rowOffset(mid);
@@ -567,13 +601,11 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       }
       return low;
     }
-    const rawCount = untrack(preparedLines).raw.length;
-    if (rawCount <= 0) return 0;
     const scrollerRect = scroller.getBoundingClientRect();
-    if (scrollerRect.height <= 0) return 0;
+    if (scrollerRect.height <= 0) return winStart;
     const viewTop = scrollerRect.top + clearance;
-    let low = 0;
-    let high = rawCount - 1;
+    let low = winStart;
+    let high = winEnd - 1;
     while (low < high) {
       const mid = (low + high) >> 1;
       const el = options.rowElementAt(mid);
@@ -583,20 +615,53 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     return low;
   };
 
-  const scrollVirtualToRow = (rowIndex: number) => {
+  const updateDockPlacement = (range: Range | undefined, rowIndex: number) => {
     const scroller = options.scrollerEl();
     if (!scroller) return;
+    const footprint = measureBarFootprint();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const rangeRect =
+      range && typeof range.getBoundingClientRect === "function"
+        ? range.getBoundingClientRect()
+        : null;
+    if (rangeRect && (rangeRect.height > 0 || rangeRect.width > 0) && scrollerRect.height > 0) {
+      const overlapsTop = rangeRect.top < scrollerRect.top + footprint;
+      const safeAtBottom =
+        rangeRect.bottom < scrollerRect.bottom - footprint || scrollerRect.height > footprint * 2;
+      setDockBottom(overlapsTop && safeAtBottom);
+      return;
+    }
+    if (scroller.scrollTop > 0) {
+      setDockBottom(false);
+      return;
+    }
+    const box = untrack(options.virtualized) ? options.rowOffset(rowIndex) : null;
+    if (box) {
+      setDockBottom(box.top < footprint);
+      return;
+    }
+    const rowEl = options.rowElementAt(rowIndex);
+    if (rowEl instanceof HTMLElement) {
+      setDockBottom(offsetInScroller(rowEl, scroller) < footprint);
+    }
+  };
+
+  const scrollVirtualToRow = (rowIndex: number): boolean => {
+    const scroller = options.scrollerEl();
+    if (!scroller) return false;
     const box = options.rowOffset(rowIndex);
-    if (!box) return;
-    const clearance = measureBarClearance(scroller);
+    if (!box) return false;
+    const clearance = measureTopClearance();
     const vh = scroller.clientHeight || 600;
     const bandTop = scroller.scrollTop + clearance;
     const bandBottom = scroller.scrollTop + vh - REVEAL_GAP_PX;
-    if (box.top >= bandTop && box.top + box.height <= bandBottom) return;
+    if (box.top >= bandTop && box.top + box.height <= bandBottom) return false;
     const clearHeight = Math.max(0, vh - clearance - REVEAL_GAP_PX);
     const desired = Math.max(0, (clearHeight - box.height) * 0.35);
     const targetTop = Math.max(0, Math.round(box.top - clearance - desired));
+    if (targetTop === scroller.scrollTop) return false;
     options.scrollTo(targetTop);
+    return true;
   };
 
   const revealNonVirtualVertical = (
@@ -641,7 +706,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     const scroller = options.scrollerEl();
     if (!scroller) return false;
     const scrollerRect = scroller.getBoundingClientRect();
-    const clearance = measureBarClearance(scroller);
+    const clearance = measureTopClearance();
     const isVirt = untrack(options.virtualized);
     const rangeRect =
       range && typeof range.getBoundingClientRect === "function"
@@ -659,26 +724,34 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
           rowIndex,
         );
 
+    const postRangeRect =
+      range && typeof range.getBoundingClientRect === "function"
+        ? range.getBoundingClientRect()
+        : rangeRect;
+    const hasPostRect = Boolean(
+      postRangeRect && (postRangeRect.height > 0 || postRangeRect.width > 0),
+    );
     if (
-      hasRangeRect &&
-      rangeRect &&
+      hasPostRect &&
+      postRangeRect &&
       scrollerRect.width > 0 &&
       scroller.scrollWidth > scroller.clientWidth
     ) {
       const leftEdge = scrollerRect.left + HORIZONTAL_MARGIN_PX;
       const rightEdge = scrollerRect.right - HORIZONTAL_MARGIN_PX;
-      if (rangeRect.left < leftEdge || rangeRect.right > rightEdge) {
+      if (postRangeRect.left < leftEdge || postRangeRect.right > rightEdge) {
         const targetLeft = Math.max(
           0,
           Math.round(
             scroller.scrollLeft +
-              (rangeRect.left - scrollerRect.left) -
-              Math.max(0, scrollerRect.width - rangeRect.width) * 0.35,
+              (postRangeRect.left - scrollerRect.left) -
+              Math.max(0, scrollerRect.width - postRangeRect.width) * 0.35,
           ),
         );
         scroller.scrollLeft = targetLeft;
       }
     }
+    updateDockPlacement(range, rowIndex);
     return scrolledVertically;
   };
 
@@ -704,17 +777,19 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     clearPaneHighlights(owner);
     setOpen(false);
     setQuerySignal("");
-    setActiveIndex(-1);
+    setActiveSelection(null);
+    setRevealRequest(null);
+    setDockBottom(false);
     anchorRow = 0;
     anchorStart = undefined;
-    pendingReveal = false;
   };
 
   const close = (reason: OverlayCloseReason) => {
     if (!untrack(open)) return;
     const restores = focusIsInside() || document.activeElement === document.body;
     const scroller = options.scrollerEl();
-    const clearance = scroller ? measureBarClearance(scroller) : DEFAULT_BAR_CLEARANCE_PX;
+    const dockedBottom = untrack(dockBottom);
+    const clearance = scroller ? measureTopClearance() : DEFAULT_BAR_CLEARANCE_PX;
     const saved = previousFocus;
     previousFocus = null;
     resetClosed();
@@ -725,7 +800,13 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       saved &&
       savedInScope &&
       canTakeFocus(saved) &&
-      (!scroller || isElementVisibleInScroller(saved, scroller, clearance))
+      (!scroller ||
+        isElementVisibleInScroller(
+          saved,
+          scroller,
+          dockedBottom ? 0 : clearance,
+          dockedBottom ? clearance : 0,
+        ))
     ) {
       saved.focus({ preventScroll: true });
     } else if (scroller && canTakeFocus(scroller)) {
@@ -745,6 +826,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     anchorRow = currentTopVisibleRow();
     anchorStart = undefined;
     setMotion("none");
+    setDockBottom(false);
     setOpen(true);
     cancelAnimationFrame(focusFrame);
     focusFrame = requestAnimationFrame(() => {
@@ -762,6 +844,14 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     setQuerySignal(next);
   };
 
+  const issueReveal = (targetMatches: CodePaneMatches, targetIndex: number) => {
+    setRevealRequest({
+      id: ++revealSeq,
+      matches: targetMatches,
+      index: targetIndex,
+    });
+  };
+
   const step = (delta: 1 | -1) => {
     const currentMatches = untrack(matches);
     const count = currentMatches.count;
@@ -776,11 +866,8 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     const row = currentMatches.rows[nextIdx] ?? 0;
     anchorRow = row;
     anchorStart = currentMatches.starts[nextIdx];
-    pendingReveal = true;
-    setActiveIndex(nextIdx);
-    if (untrack(options.virtualized)) {
-      scrollVirtualToRow(row);
-    }
+    setActiveSelection({ matches: currentMatches, index: nextIdx });
+    issueReveal(currentMatches, nextIdx);
   };
 
   const scheduleRepaint = () => {
@@ -792,23 +879,110 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     });
   };
 
+  const scheduleScrollRepaint = () => {
+    if (disposed || scrollFrame !== 0 || !untrack(open)) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      if (!disposed && untrack(open)) setRepaintTick((n) => n + 1);
+    });
+  };
+
   createEffect(
     () => [open(), matches()] as const,
     ([isOpen, currentMatches]) => {
       if (!isOpen || currentMatches.count === 0) {
-        setActiveIndex(-1);
-        pendingReveal = false;
+        setActiveSelection(null);
+        setRevealRequest(null);
+        setDockBottom(false);
         return;
       }
       const nextIdx = findNearestMatchIndex(currentMatches, anchorRow, anchorStart);
-      const nextRow = currentMatches.rows[nextIdx] ?? 0;
-      pendingReveal = true;
-      setActiveIndex(nextIdx);
-      if (untrack(options.virtualized)) {
-        scrollVirtualToRow(nextRow);
-      }
+      setActiveSelection({ matches: currentMatches, index: nextIdx });
+      issueReveal(currentMatches, nextIdx);
     },
   );
+
+  const buildVisiblePaint = (
+    currentMatches: CodePaneMatches,
+    currentActive: number,
+    visible: { start: number; end: number },
+    winStart: number,
+    domVer: unknown,
+    wrapVal: boolean | undefined,
+    tick: number,
+  ): { ranges: Range[]; activeRange: Range | undefined } => {
+    if (
+      cachedPaint?.matches === currentMatches &&
+      cachedPaint.visStart === visible.start &&
+      cachedPaint.visEnd === visible.end &&
+      cachedPaint.windowStart === winStart &&
+      cachedPaint.domVersion === domVer &&
+      cachedPaint.wrap === wrapVal &&
+      cachedPaint.tick === tick &&
+      (currentActive < 0 || cachedPaint.byMatchIndex.has(currentActive))
+    ) {
+      return {
+        ranges: cachedPaint.ranges,
+        activeRange: currentActive >= 0 ? cachedPaint.byMatchIndex.get(currentActive) : undefined,
+      };
+    }
+
+    const startMatch = lowerBoundMatchRow(currentMatches, visible.start);
+    const endMatch = lowerBoundMatchRow(currentMatches, visible.end);
+    const ranges: Range[] = [];
+    const byMatchIndex = new Map<number, Range>();
+    let activeRange: Range | undefined;
+
+    let cursor = startMatch;
+    while (cursor < endMatch) {
+      const row = currentMatches.rows[cursor] ?? 0;
+      let rowEnd = cursor + 1;
+      while (rowEnd < endMatch && currentMatches.rows[rowEnd] === row) rowEnd++;
+      const rowEl = options.rowElementAt(row);
+      if (rowEl) {
+        const found = collectRowMatchRanges({
+          firstChild: options.rowContentFirstChild(rowEl, row),
+          matches: currentMatches,
+          matchFrom: cursor,
+          matchTo: rowEnd,
+          activeIndex: currentActive,
+          outRanges: ranges,
+          byMatchIndex,
+        });
+        if (found) activeRange = found;
+      }
+      cursor = rowEnd;
+    }
+
+    if (!activeRange && currentActive >= 0 && currentActive < currentMatches.count) {
+      const activeRow = currentMatches.rows[currentActive] ?? 0;
+      const rowEl = options.rowElementAt(activeRow);
+      if (rowEl) {
+        activeRange = collectRowMatchRanges({
+          firstChild: options.rowContentFirstChild(rowEl, activeRow),
+          matches: currentMatches,
+          matchFrom: currentActive,
+          matchTo: currentActive + 1,
+          activeIndex: currentActive,
+          outRanges: ranges,
+          byMatchIndex,
+        });
+      }
+    }
+
+    cachedPaint = {
+      matches: currentMatches,
+      visStart: visible.start,
+      visEnd: visible.end,
+      windowStart: winStart,
+      domVersion: domVer,
+      wrap: wrapVal,
+      tick,
+      ranges,
+      byMatchIndex,
+    };
+    return { ranges, activeRange };
+  };
 
   createEffect(
     () =>
@@ -816,109 +990,90 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
         open(),
         matches(),
         activeIndex(),
+        revealRequest(),
         options.virtualWindow(),
+        options.rowWindowStart?.(),
+        options.rowWindowEnd?.(),
         options.domVersion?.(),
         options.wrap?.(),
         repaintTick(),
       ] as const,
-    ([isOpen, currentMatches, currentActive, win, domVer, wrapVal, tick]) => {
+    ([
+      isOpen,
+      currentMatches,
+      currentActive,
+      pendingReq,
+      win,
+      windowStartProp,
+      windowEndProp,
+      domVer,
+      wrapVal,
+      tick,
+    ]) => {
       if (!isOpen || currentMatches.count === 0) {
         cachedPaint = null;
         clearPaneHighlights(owner);
-        pendingReveal = false;
+        setDockBottom(false);
         return;
       }
       const scroller = options.scrollerEl();
-      const rowCount = untrack(preparedLines).raw.length;
-      if (!scroller || rowCount === 0) {
+      const rawCount = untrack(preparedLines).raw.length;
+      if (!scroller || rawCount === 0) {
         cachedPaint = null;
         clearPaneHighlights(owner);
         return;
       }
-      const visible = win
-        ? { start: win.start, end: win.end }
-        : findVisibleNonVirtualWindow(scroller, rowCount, options.rowElementAt);
 
-      let ranges: Range[];
-      let activeRange: Range | undefined;
-      if (
-        cachedPaint?.matches === currentMatches &&
-        cachedPaint.visStart === visible.start &&
-        cachedPaint.visEnd === visible.end &&
-        cachedPaint.domVersion === domVer &&
-        cachedPaint.wrap === wrapVal &&
-        cachedPaint.tick === tick &&
-        (currentActive < 0 || cachedPaint.byMatchIndex.has(currentActive))
-      ) {
-        ranges = cachedPaint.ranges;
-        activeRange = currentActive >= 0 ? cachedPaint.byMatchIndex.get(currentActive) : undefined;
-      } else {
-        const startMatch = lowerBoundMatchRow(currentMatches, visible.start);
-        const endMatch = lowerBoundMatchRow(currentMatches, visible.end);
-        ranges = [];
-        const byMatchIndex = new Map<number, Range>();
+      const winStart = windowStartProp ?? 0;
+      const winEnd = windowEndProp ?? rawCount;
+      const matchingReq =
+        pendingReq &&
+        pendingReq.id !== consumedRevealId &&
+        pendingReq.matches === currentMatches &&
+        pendingReq.index === currentActive
+          ? pendingReq
+          : null;
 
-        let cursor = startMatch;
-        while (cursor < endMatch) {
-          const row = currentMatches.rows[cursor] ?? 0;
-          let rowEnd = cursor + 1;
-          while (rowEnd < endMatch && currentMatches.rows[rowEnd] === row) rowEnd++;
-          const rowEl = options.rowElementAt(row);
-          if (rowEl) {
-            const found = collectRowMatchRanges({
-              firstChild: options.rowContentFirstChild(rowEl, row),
-              matches: currentMatches,
-              matchFrom: cursor,
-              matchTo: rowEnd,
-              activeIndex: currentActive,
-              outRanges: ranges,
-              byMatchIndex,
-              maxRanges: MAX_PAINTED_RANGES,
-            });
-            if (found) activeRange = found;
-          }
-          cursor = rowEnd;
-        }
-
-        if (!activeRange && currentActive >= 0 && currentActive < currentMatches.count) {
-          const activeRow = currentMatches.rows[currentActive] ?? 0;
-          const rowEl = options.rowElementAt(activeRow);
-          if (rowEl) {
-            activeRange = collectRowMatchRanges({
-              firstChild: options.rowContentFirstChild(rowEl, activeRow),
-              matches: currentMatches,
-              matchFrom: currentActive,
-              matchTo: currentActive + 1,
-              activeIndex: currentActive,
-              outRanges: ranges,
-              byMatchIndex,
-              maxRanges: MAX_PAINTED_RANGES,
-            });
+      if (matchingReq && currentActive >= 0 && currentActive < currentMatches.count) {
+        const activeRow = currentMatches.rows[currentActive] ?? 0;
+        if (options.ensureRowInWindow?.(activeRow)) return;
+        if (win && activeRow >= winStart && activeRow < winEnd) {
+          const scrolled = scrollVirtualToRow(activeRow);
+          if (scrolled && (activeRow < winStart + win.start || activeRow >= winStart + win.end)) {
+            return;
           }
         }
-
-        cachedPaint = {
-          matches: currentMatches,
-          visStart: visible.start,
-          visEnd: visible.end,
-          domVersion: domVer,
-          wrap: wrapVal,
-          tick,
-          ranges,
-          byMatchIndex,
-        };
       }
 
+      const visible = win
+        ? findVisibleVirtualRange(
+            scroller,
+            winStart + win.start,
+            Math.min(winEnd, winStart + win.end),
+            options.rowOffset,
+          )
+        : findVisibleNonVirtualRange(scroller, winStart, winEnd, options.rowElementAt);
+
+      const { ranges, activeRange } = buildVisiblePaint(
+        currentMatches,
+        currentActive,
+        visible,
+        winStart,
+        domVer,
+        wrapVal,
+        tick,
+      );
       paintPaneHighlights(owner, ranges, activeRange);
 
-      if (pendingReveal && currentActive >= 0 && currentActive < currentMatches.count) {
-        const activeRow = currentMatches.rows[currentActive] ?? 0;
-        if (!win || (activeRow >= win.start && activeRow < win.end)) {
-          pendingReveal = false;
-          if (revealRangeInScroller(activeRange, activeRow)) {
-            scheduleRepaint();
-          }
-        }
+      if (!matchingReq || currentActive < 0 || currentActive >= currentMatches.count) return;
+      const activeRow = currentMatches.rows[currentActive] ?? 0;
+      const mounted = win
+        ? activeRow >= winStart + win.start && activeRow < winStart + win.end
+        : activeRow >= winStart && activeRow < winEnd;
+      if (!mounted) return;
+      consumedRevealId = matchingReq.id;
+      if (revealRangeInScroller(activeRange, activeRow)) {
+        scheduleRepaint();
       }
     },
   );
@@ -928,29 +1083,27 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
       options.wrap,
       () => {
         if (!untrack(open)) return;
-        const idx = untrack(activeIndex);
         const currentMatches = untrack(matches);
+        const idx = untrack(activeIndex);
         if (idx < 0 || idx >= currentMatches.count) return;
-        const row = currentMatches.rows[idx] ?? 0;
-        pendingReveal = true;
-        if (untrack(options.virtualized)) scrollVirtualToRow(row);
-        scheduleRepaint();
+        issueReveal(currentMatches, idx);
       },
       { defer: true },
     );
   }
 
-  createEffect(
-    () => [open(), !options.virtualized()] as const,
-    ([isOpen, nonVirt]) => {
-      if (!isOpen || !nonVirt) return undefined;
-      const scroller = options.scrollerEl();
-      if (!scroller) return undefined;
-      const onScroll = () => scheduleRepaint();
-      scroller.addEventListener("scroll", onScroll, { passive: true });
-      return () => scroller.removeEventListener("scroll", onScroll);
-    },
-  );
+  createEffect(open, (isOpen) => {
+    if (!isOpen) return undefined;
+    const scroller = options.scrollerEl();
+    if (!scroller) return undefined;
+    const onScroll = () => scheduleScrollRepaint();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
+    };
+  });
 
   createEffect(open, (isOpen) => {
     if (!isOpen) return undefined;
@@ -1007,6 +1160,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
   onCleanup(() => {
     disposed = true;
     cancelAnimationFrame(focusFrame);
+    cancelAnimationFrame(scrollFrame);
     clearPaneHighlights(owner);
   });
 
@@ -1014,6 +1168,7 @@ export function createCodePaneFind(options: CodePaneFindOptions): CodePaneFindCo
     open,
     query,
     motion,
+    dockBottom,
     total,
     activeIndex,
     status,

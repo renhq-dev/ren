@@ -114,6 +114,9 @@
       }
     }
   },
+  "git.file.findInputLabel": "Find in file",
+  "git.file.findPlaceholder": "Find in file…",
+  "git.file.findRegionLabel": "Search this file",
   "git.diff.renamedPath": {
     "message": "{from} → {to}",
     "description": "Tooltip showing a renamed file's previous and current paths",

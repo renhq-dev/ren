@@ -57,7 +57,7 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
-import { bindObserver } from "../../lib/interaction/reactive";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { formatBytes } from "../../lib/composer/queue";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
@@ -259,17 +259,6 @@ function CodeView(
   const wrapLabel = createMemo(() =>
     props.wrap ? t("timeline.preview.unwrapLines") : t("timeline.preview.wrapLines"),
   );
-  const view = createMemo(() => previewWindow(lineCount(), props.target), {
-    equals: (a, b) => a.start === b.start && a.end === b.end,
-  });
-  const shown = createMemo(() => lines().slice(view().start, view().end));
-  const shownLines = createMemo<PreviewLineEntry[]>(() => {
-    const currentView = view();
-    return shown().map((tokens, i) => ({
-      lineNumber: windowLineNumber(currentView, i),
-      tokens,
-    }));
-  });
   const range = createMemo(() => clampLineRange(props.target, lineCount()), {
     equals: sameLineRange,
   });
@@ -278,6 +267,27 @@ function CodeView(
   );
   const viewTarget = createMemo(() => ({ identity: fileIdentity(), range: range() }), {
     equals: (a, b) => a.identity === b.identity && sameLineRange(a.range, b.range),
+  });
+  const [windowAnchorLine, setWindowAnchorLine] = createKeyedSignal<number | null, unknown>(
+    viewTarget,
+    () => null,
+  );
+  const view = createMemo(
+    () => {
+      const anchor = windowAnchorLine();
+      return anchor !== null
+        ? previewWindow(lineCount(), { line: anchor, endLine: anchor })
+        : previewWindow(lineCount(), props.target);
+    },
+    { equals: (a, b) => a.start === b.start && a.end === b.end },
+  );
+  const shown = createMemo(() => lines().slice(view().start, view().end));
+  const shownLines = createMemo<PreviewLineEntry[]>(() => {
+    const currentView = view();
+    return shown().map((tokens, i) => ({
+      lineNumber: windowLineNumber(currentView, i),
+      tokens,
+    }));
   });
   const truncated = () => view().end - view().start < lineCount();
   const digits = () => String(view().end).length;
@@ -311,16 +321,26 @@ function CodeView(
 
   const find = createCodePaneFind({
     resetKey: fileIdentity,
-    lines: () => splitCodeLines(props.text, view().start, view().end),
+    lines: () => splitCodeLines(props.text, 0, lineCount()),
+    rowWindowStart: () => view().start,
+    rowWindowEnd: () => view().end,
+    ensureRowInWindow: (absRow) => {
+      const current = untrack(view);
+      if (absRow >= current.start && absRow < current.end) return false;
+      setWindowAnchorLine(absRow + 1);
+      return true;
+    },
     scrollerEl: virtual.element,
     virtualized: virtual.virtualized,
     virtualWindow: virtual.window,
-    rowOffset: virtual.rowOffset,
+    rowOffset: (absRow) => virtual.rowOffset(absRow - untrack(view).start),
     scrollTo: virtual.scrollTo,
-    rowElementAt: (index) => {
+    rowElementAt: (absRow) => {
+      const local = absRow - untrack(view).start;
+      if (local < 0) return null;
       const win = untrack(virtual.window);
-      if (win) return virtual.rowsElement()?.children[index - win.start] ?? null;
-      return codeEl?.children[index] ?? null;
+      if (win) return virtual.rowsElement()?.children[local - win.start] ?? null;
+      return codeEl?.children[local] ?? null;
     },
     rowContentFirstChild: (rowEl) => rowEl.lastElementChild?.firstChild ?? null,
     domVersion: shownLines,
@@ -505,9 +525,9 @@ function CodeView(
       <div class={styles.scrollerFrame}>
         <CodePaneFindBar
           find={find}
-          regionLabel={t("timeline.preview.findRegionLabel")}
-          inputLabel={t("timeline.preview.findInputLabel")}
-          placeholder={t("timeline.preview.findPlaceholder")}
+          regionLabel={t("git.file.findRegionLabel")}
+          inputLabel={t("git.file.findInputLabel")}
+          placeholder={t("git.file.findPlaceholder")}
         />
         <div
           ref={virtual.ref}
@@ -516,7 +536,11 @@ function CodeView(
             "--line-h": `${LINE_HEIGHT_PX}px`,
             "--gutter": `${digits()}ch`,
             ...(virtual.virtualized() ? { "--max-cols": String(virtual.maxCols()) } : {}),
-            ...(find.open() ? { "scroll-padding-top": "64px" } : {}),
+            ...(find.open()
+              ? find.dockBottom()
+                ? { "scroll-padding-bottom": "64px" }
+                : { "scroll-padding-top": "64px" }
+              : {}),
           }}
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           data-wrap={props.wrap ? "true" : undefined}

@@ -478,7 +478,7 @@ describe("FileDiff contract", () => {
     expect(status.textContent).toBe("3 of 3");
     expect(region.scrollTop).toBeGreaterThan(8000);
     expect(region.textContent).toContain("return targetAlpha + 1;");
-    expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+    expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
 
     setFile(makeLargeDiff("src/second.ts"));
     flushSync();

@@ -1074,14 +1074,25 @@ describe("FilePreviewDialog in-pane Cmd+F find", () => {
       return `const line_${i + 1} = ${i + 1};`;
     });
     const text = lines.join("\n");
-    const listDirectory = vi.fn(async () => ({
-      entries: [{ name: "big.ts", kind: "file" as const, size: text.length, modifiedAt: "" }],
+    const listDirectory: NonNullable<DialogProps["listDirectory"]> = vi.fn(async (cwd) => ({
+      path: cwd,
+      entries: [
+        {
+          name: "big.ts",
+          path: filePath,
+          kind: "file" as const,
+          size: text.length,
+          modifiedAt: "",
+        },
+      ],
     }));
-    const readFile = vi.fn(async () => ({
+    const readFile: NonNullable<DialogProps["readFile"]> = vi.fn(async (cwd) => ({
       kind: "text" as const,
+      path: cwd,
       bytes: new TextEncoder().encode(text),
       mime: "text/plain",
       size: text.length,
+      modifiedAt: "",
     }));
     const onClose = vi.fn();
 
@@ -1104,8 +1115,8 @@ describe("FilePreviewDialog in-pane Cmd+F find", () => {
               origin: LOCAL_FILE_ORIGIN,
             }}
             isMobile={false}
-            readFile={readFile as unknown as DialogProps["readFile"]}
-            listDirectory={listDirectory as unknown as DialogProps["listDirectory"]}
+            readFile={readFile}
+            listDirectory={listDirectory}
             connected
             onOpenMediaViewer={() => {}}
             onClose={onClose}
@@ -1150,7 +1161,7 @@ describe("FilePreviewDialog in-pane Cmd+F find", () => {
 
       const status = document.querySelector<HTMLElement>('search [role="status"]')!;
       expect(status.textContent).toBe("1 of 3");
-      expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+      expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
 
       input.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
@@ -1159,7 +1170,7 @@ describe("FilePreviewDialog in-pane Cmd+F find", () => {
       expect(status.textContent).toBe("2 of 3");
       expect(scroller.scrollTop).toBeGreaterThan(15_000);
       expect(scroller.querySelector('[data-line="821"]')).not.toBeNull();
-      expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+      expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
 
       input.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
@@ -1189,7 +1200,7 @@ describe("FilePreviewDialog in-pane Cmd+F find", () => {
       flushSync();
       expect(scroller.getAttribute("data-virtualized")).toBeNull();
       expect(scroller.getAttribute("data-wrap")).toBe("true");
-      expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+      expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
 
       input.focus();
       document.dispatchEvent(
@@ -1202,10 +1213,101 @@ describe("FilePreviewDialog in-pane Cmd+F find", () => {
       expect(document.activeElement).toBe(wrapBtn);
       expect(highlightMap.get("ren-search")).toBe(externalMatch);
       expect(highlightMap.get("ren-search-active")).toBe(externalActive);
+      expect(highlightMap.has("ren-pane-search")).toBe(false);
+      expect(highlightMap.has("ren-pane-search-active")).toBe(false);
     } finally {
       if (offsetParentDesc) {
         Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParentDesc);
       }
+      forgetPreview(previewCacheKey(filePath, null));
+    }
+  });
+
+  it("searches full loaded files past the 5,000-line previewWindow cap and shifts the rendered window in both directions", async () => {
+    class FakeHighlight extends Set<AbstractRange> {
+      constructor(...initial: AbstractRange[]) {
+        super(initial);
+      }
+    }
+    const highlightMap = new Map<string, FakeHighlight>();
+    vi.stubGlobal("Highlight", FakeHighlight);
+    vi.stubGlobal("CSS", { escape: (v: string) => v, highlights: highlightMap });
+
+    const filePath = "/Users/me/huge-6000.ts";
+    const lines = Array.from({ length: 5300 }, (_, i) => {
+      if (i === 9) return "const boundaryNeedle = 10;";
+      if (i === 5199) return "const boundaryNeedle = 5200;";
+      return `const pad_${i + 1} = ${i + 1};`;
+    });
+    const text = lines.join("\n");
+    const readFile: NonNullable<DialogProps["readFile"]> = vi.fn(async (cwd) => ({
+      kind: "text" as const,
+      path: cwd,
+      bytes: new TextEncoder().encode(text),
+      mime: "text/plain",
+      size: text.length,
+      modifiedAt: "",
+    }));
+
+    try {
+      dispose = render(
+        () => (
+          <FilePreviewDialog
+            target={{ path: filePath, line: 5250, endLine: 5250, origin: LOCAL_FILE_ORIGIN }}
+            isMobile={false}
+            readFile={readFile}
+            listDirectory={null}
+            connected
+            onOpenMediaViewer={() => {}}
+            onClose={() => {}}
+          />
+        ),
+        host,
+      );
+
+      await vi.waitFor(() =>
+        expect(document.querySelector('[aria-label="huge-6000.ts contents"]')).not.toBeNull(),
+      );
+      const scroller = document.querySelector<HTMLElement>('[aria-label="huge-6000.ts contents"]')!;
+      Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
+      expect(document.querySelector("p")?.textContent).toBe("Showing lines 301–5,300 of 5,300");
+
+      triggerFind();
+      flushSync();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+      const input = document.querySelector<HTMLInputElement>('input[aria-label="Find in file"]')!;
+      const status = document.querySelector<HTMLElement>('search [role="status"]')!;
+      input.value = "boundaryNeedle";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+
+      expect(status.textContent).toBe("1 of 2");
+      expect(scroller.querySelector('[data-line="10"]')).not.toBeNull();
+      expect(document.querySelector("p")?.textContent).toBe("Showing lines 1–5,000 of 5,300");
+      expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(status.textContent).toBe("2 of 2");
+      expect(scroller.querySelector('[data-line="5200"]')).not.toBeNull();
+      expect(document.querySelector("p")?.textContent).toBe("Showing lines 301–5,300 of 5,300");
+      expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
+
+      const wrapBtn = document.querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')!;
+      wrapBtn.click();
+      flushSync();
+      expect(scroller.getAttribute("data-virtualized")).toBeNull();
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+      flushSync();
+      expect(status.textContent).toBe("1 of 2");
+      expect(scroller.querySelector('[data-line="10"]')).not.toBeNull();
+      expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
+    } finally {
       forgetPreview(previewCacheKey(filePath, null));
     }
   });

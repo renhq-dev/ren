@@ -368,7 +368,7 @@ describe("TurnDiffDialog", () => {
     expect(status.textContent).toBe("2 of 2");
     expect(scroller.scrollTop).toBeGreaterThan(10_000);
     expect(scroller.textContent).toContain("turnMatch_590");
-    expect(highlightMap.get("ren-search-active")?.size).toBe(1);
+    expect(highlightMap.get("ren-pane-search-active")?.size).toBe(1);
 
     escape();
     flushSync();
