@@ -9,6 +9,7 @@ import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { Button } from "../ui/Button";
 import { SearchField } from "../ui/SearchField";
 import styles from "./TimelineSearchBar.module.css";
+import { isSearchError } from "../../lib/timeline/timelineSearch";
 import {
   createTimelineSearchBar,
   type TimelineSearchBarProps,
@@ -69,7 +70,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
             >
               <span
                 id={statusId}
-                class={`${styles.status} ${bar.state().phase === "error" ? styles.statusError : ""}`}
+                class={`${styles.status} ${isSearchError(bar.state()) ? styles.statusError : ""}`}
                 role="status"
                 data-tooltip={status() || undefined}
                 data-tooltip-detail={errorDetail()}

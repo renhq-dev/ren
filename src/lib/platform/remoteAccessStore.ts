@@ -18,40 +18,56 @@ interface RemoteAccessStoreOptions {
   onWake?: WakeSource;
 }
 
-function unwrapRemoteAccessResult<T>(result: EdgeCallResult<T>): T | string {
-  if (result.ok) return result.data;
-  if (result.kind === "network") return pt("platform.remoteAccess.unreachable");
+type UnwrappedRemoteAccess<T> = { ok: true; data: T } | { ok: false; error: string };
+
+function unwrapRemoteAccessResult<T>(result: EdgeCallResult<T>): UnwrappedRemoteAccess<T> {
+  if (result.ok) return { ok: true, data: result.data };
+  if (result.kind === "network")
+    return { ok: false, error: pt("platform.remoteAccess.unreachable") };
   if (result.kind === "http") {
-    if (result.status === 404 || result.status === 405) return pt("platform.remoteAccess.outdated");
-    if (result.errorCode) {
-      return errorText({
-        code: result.errorCode,
-        ...(result.errorParams ? { params: result.errorParams } : {}),
-        error: result.errorMessage ?? result.text.trim(),
-      });
+    if (result.status === 404 || result.status === 405) {
+      return { ok: false, error: pt("platform.remoteAccess.outdated") };
     }
-    return (
-      result.errorMessage ??
-      pt("platform.remoteAccess.httpStatus", { status: String(result.status) })
-    );
+    if (result.errorCode) {
+      return {
+        ok: false,
+        error: errorText({
+          code: result.errorCode,
+          ...(result.errorParams ? { params: result.errorParams } : {}),
+          error: result.errorMessage ?? result.text.trim(),
+        }),
+      };
+    }
+    return {
+      ok: false,
+      error:
+        result.errorMessage ??
+        pt("platform.remoteAccess.httpStatus", { status: String(result.status) }),
+    };
   }
-  return pt("platform.remoteAccess.outdated");
+  return { ok: false, error: pt("platform.remoteAccess.outdated") };
+}
+
+interface ActionFailure {
+  message: string;
+  adminUrl: string | null;
 }
 
 export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}) {
   const fetcher = options.fetch;
   const [status, setStatus] = createSignal<RemoteAccessStatus | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
-  const [actionError, setActionError] = createSignal<string | null>(null);
-  const [adminUrl, setAdminUrl] = createSignal<string | null>(null);
+  const [actionFailure, setActionFailure] = createSignal<ActionFailure | null>(null);
   const [pending, setPending] = createSignal<RemoteAccessAction | null>(null);
   let seq = 0;
   let activePending: RemoteAccessAction | null = null;
   let latestStatus: RemoteAccessStatus | null = null;
 
+  const actionError = () => actionFailure()?.message ?? null;
+  const adminUrl = () => actionFailure()?.adminUrl ?? null;
+
   const dismissError = () => {
-    setActionError(null);
-    setAdminUrl(null);
+    setActionFailure(null);
   };
 
   const load = async () => {
@@ -66,13 +82,13 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}) 
       }),
     );
     if (current !== seq) return;
-    if (typeof result === "string") {
-      setLoadError(result);
+    if (!result.ok) {
+      setLoadError(result.error);
       return;
     }
-    if (result.state !== latestStatus?.state) dismissError();
-    latestStatus = result;
-    setStatus(result);
+    if (result.data.state !== latestStatus?.state) dismissError();
+    latestStatus = result.data;
+    setStatus(result.data);
     setLoadError(null);
   };
 
@@ -94,17 +110,18 @@ export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}) 
     activePending = null;
     setPending(null);
     if (current !== seq) return;
-    if (typeof result === "string") {
+    if (!result.ok) {
       latestStatus = null;
       setStatus(null);
-      setLoadError(result);
+      setLoadError(result.error);
       return;
     }
-    latestStatus = result.status;
-    setStatus(result.status);
+    latestStatus = result.data.status;
+    setStatus(result.data.status);
     setLoadError(null);
-    setActionError(result.error);
-    setAdminUrl(result.adminUrl);
+    setActionFailure(
+      result.data.error ? { message: result.data.error, adminUrl: result.data.adminUrl } : null,
+    );
   };
 
   const refresh = () => void load();

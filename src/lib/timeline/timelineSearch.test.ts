@@ -18,6 +18,8 @@ import {
   resolveRevealTop,
   retainMatch,
   retryStep,
+  searchActiveOf,
+  searchResultsOf,
   SEARCH_DEBOUNCE_MS,
   SEARCH_LIVE_REFRESH_MS,
   stepMatch,
@@ -203,23 +205,18 @@ describe("search helpers", () => {
         phase: "ready",
         results,
         active: { seq: 5, occurrence: 0 },
-        error: null,
       }),
     ).toBe("3 of 12+");
-    expect(formatMatchStatus({ phase: "ready", results, active: null, error: null })).toBe(
-      "No matches",
-    );
+    expect(formatMatchStatus({ phase: "ready", results, active: null })).toBe("No matches");
     expect(
       formatMatchStatus({
-        phase: "error",
+        phase: "load-error",
         results,
         active: { seq: 5, occurrence: 0 },
-        error: null,
+        error: "",
       }),
     ).toBe("Couldn't load match");
-    expect(formatMatchStatus({ phase: "error", results: null, active: null, error: null })).toBe(
-      "Search failed",
-    );
+    expect(formatMatchStatus({ phase: "search-error", error: "" })).toBe("Search failed");
 
     const viewport = { top: 100, bottom: 500 };
     expect(resolveRevealTop({ top: 100, bottom: 120 }, viewport, 50)).toBeNull();
@@ -305,7 +302,7 @@ describe("createTimelineSearch", () => {
     await settle();
     must(answers[0])(page([at(1)]));
     await settle();
-    expect(search.state().results).toMatchObject({ query: "new", locations: [at(5)] });
+    expect(searchResultsOf(search.state())).toMatchObject({ query: "new", locations: [at(5)] });
 
     const other = setup();
     const otherAns: ((value: ReturnType<typeof page>) => void)[] = [];
@@ -314,7 +311,7 @@ describe("createTimelineSearch", () => {
     other.setAgent("b");
     must(otherAns[0])(page([at(1)]));
     await settle();
-    expect(other.search.state().results).toBeNull();
+    expect(searchResultsOf(other.search.state())).toBeNull();
   });
 
   it("handles unloaded match cancellation, load errors, and rendered count updates", async () => {
@@ -365,7 +362,10 @@ describe("createTimelineSearch", () => {
     setLocations([at(9, 5)]);
     search.refreshLive();
     await vi.advanceTimersByTimeAsync(SEARCH_LIVE_REFRESH_MS);
-    expect([search.state().active, status()]).toEqual([{ seq: 9, occurrence: 1 }, "2 of 5"]);
+    expect([searchActiveOf(search.state()), status()]).toEqual([
+      { seq: 9, occurrence: 1 },
+      "2 of 5",
+    ]);
 
     stopScroll.mockClear();
     search.suspend();
@@ -414,7 +414,7 @@ describe("createTimelineSearch", () => {
     search.setQuery("needle");
     flushSync();
     await settle();
-    expect([scrolled.at(-1), status(), search.state().results?.locations.length]).toEqual([
+    expect([scrolled.at(-1), status(), searchResultsOf(search.state())?.locations.length]).toEqual([
       { seq: 500, occurrence: 0 },
       "1 of 1,501",
       1500,
@@ -426,8 +426,8 @@ describe("createTimelineSearch", () => {
     await settle();
     expect([
       search.state().phase,
-      search.state().active,
-      search.state().results?.locations,
+      searchActiveOf(search.state()),
+      searchResultsOf(search.state())?.locations,
     ]).toEqual(["ready", null, []]);
   });
 });

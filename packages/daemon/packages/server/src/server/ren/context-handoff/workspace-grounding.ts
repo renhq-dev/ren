@@ -41,20 +41,18 @@ export function isWorkspaceGrounded(workspace: WorkspaceGrounding | null | undef
   return workspace?.kind === "git_ready" && !workspace.timedOut;
 }
 
-interface GitCmdResult {
-  readonly ok: boolean;
-  readonly stdout: string;
-  readonly timedOut: boolean;
-  readonly bufferExceeded: boolean;
-}
+type GitCmdResult =
+  | { readonly kind: "ok"; readonly stdout: string }
+  | { readonly kind: "timed_out" }
+  | { readonly kind: "buffer_exceeded" }
+  | { readonly kind: "failed" };
 
 async function runGit(
   cwd: string,
   args: readonly string[],
   timeoutMs: number,
 ): Promise<GitCmdResult> {
-  const timeout = { ok: false, stdout: "", timedOut: true, bufferExceeded: false };
-  if (timeoutMs <= 0) return timeout;
+  if (timeoutMs <= 0) return { kind: "timed_out" };
   const signal = AbortSignal.timeout(timeoutMs);
   try {
     const result = await raceAbort(
@@ -67,17 +65,11 @@ async function runGit(
       }),
       signal,
     );
-    if (!result) return timeout;
-    const { stdout, truncated } = result;
-    return {
-      ok: !truncated,
-      stdout: truncated ? "" : stdout,
-      timedOut: false,
-      bufferExceeded: truncated,
-    };
+    if (!result) return { kind: "timed_out" };
+    return result.truncated ? { kind: "buffer_exceeded" } : { kind: "ok", stdout: result.stdout };
   } catch (error) {
     const timedOut = signal.aborted || (error instanceof Error && /timed out/i.test(error.message));
-    return { ok: false, stdout: "", timedOut, bufferExceeded: false };
+    return { kind: timedOut ? "timed_out" : "failed" };
   }
 }
 
@@ -127,7 +119,9 @@ export async function captureWorkspaceGrounding(input: {
     Math.max(0, Math.floor(totalBudgetMs - (performance.now() - startedAt)));
 
   const rootRes = await runGit(cwd, ["rev-parse", "--show-toplevel"], remainingMs());
-  if (!rootRes.ok) return rootRes.timedOut ? { kind: "timed_out", captureMs: elapsed() } : null;
+  if (rootRes.kind !== "ok") {
+    return rootRes.kind === "timed_out" ? { kind: "timed_out", captureMs: elapsed() } : null;
+  }
 
   const [branchRes, headRes, statusRes] = await Promise.all([
     runGit(cwd, ["rev-parse", "--abbrev-ref", "HEAD"], remainingMs()),
@@ -135,15 +129,18 @@ export async function captureWorkspaceGrounding(input: {
     runGit(cwd, ["status", "--porcelain=v1", "-z"], remainingMs()),
   ]);
 
-  let timedOut = branchRes.timedOut || headRes.timedOut || statusRes.timedOut;
-  const branch = branchRes.stdout.trim();
-  const headSha = headRes.stdout.trim() || null;
+  let timedOut =
+    branchRes.kind === "timed_out" ||
+    headRes.kind === "timed_out" ||
+    statusRes.kind === "timed_out";
+  const branch = branchRes.kind === "ok" ? branchRes.stdout.trim() : "";
+  const headSha = headRes.kind === "ok" ? headRes.stdout.trim() || null : null;
   const refs = {
     repoRoot: rootRes.stdout.trim() || null,
     branch: branch === "HEAD" ? "(detached)" : branch || null,
     headSha,
   };
-  if (!statusRes.ok) {
+  if (statusRes.kind !== "ok") {
     return { kind: "git_status_unavailable", ...refs, captureMs: elapsed(), timedOut };
   }
 
@@ -162,8 +159,11 @@ export async function captureWorkspaceGrounding(input: {
       ["diff", headSha ? "HEAD" : "--cached", "--no-color", option],
       remainingMs(),
     );
-    timedOut ||= result.timedOut;
-    truncated ||= result.bufferExceeded;
+    if (result.kind !== "ok") {
+      if (result.kind === "timed_out") timedOut = true;
+      else if (result.kind === "buffer_exceeded") truncated = true;
+      return "";
+    }
     const text = result.stdout.trim();
     if (text.length <= limit) return text;
     truncated = true;

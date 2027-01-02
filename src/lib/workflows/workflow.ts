@@ -23,12 +23,17 @@ function workflowActivePhase(run: WorkflowRun) {
   );
 }
 
-export interface WorkflowSummaryStage {
-  prefix?: string | undefined;
-  stage?: string | undefined;
-  tone?: string | undefined;
-  fallback?: string | undefined;
-}
+type WorkflowStageTone = WorkflowRun["status"] | WorkflowRun["phases"][number]["status"];
+
+export type WorkflowSummaryStage =
+  | {
+      kind: "stage";
+      prefix?: string | undefined;
+      stage: string;
+      tone: WorkflowStageTone;
+    }
+  | { kind: "prefix"; prefix: string }
+  | { kind: "fallback"; fallback: string };
 
 export function workflowSummaryStage(run: WorkflowRun): WorkflowSummaryStage {
   const active = workflowActivePhase(run);
@@ -38,10 +43,11 @@ export function workflowSummaryStage(run: WorkflowRun): WorkflowSummaryStage {
   const distinctStage =
     stageTitle && stageTitle.toLowerCase() !== run.name.toLowerCase() ? stageTitle : undefined;
   const tone = active?.status ?? run.status;
-  if (titled && distinctStage) return { prefix: run.name, stage: distinctStage, tone };
-  if (distinctStage) return { stage: distinctStage, tone };
-  if (titled) return { prefix: run.name };
-  return { fallback: t(`timeline.workflow.statusSentence.${run.status}`) };
+  if (titled && distinctStage)
+    return { kind: "stage", prefix: run.name, stage: distinctStage, tone };
+  if (distinctStage) return { kind: "stage", stage: distinctStage, tone };
+  if (titled) return { kind: "prefix", prefix: run.name };
+  return { kind: "fallback", fallback: t(`timeline.workflow.statusSentence.${run.status}`) };
 }
 
 export function workflowRunningWorkerCount(run: WorkflowRun) {

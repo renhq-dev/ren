@@ -76,13 +76,10 @@ function needsUpdate(err: unknown): boolean {
   return err instanceof SetupCommandError && err.code === "native_update_required";
 }
 
-type ManagedStep = HostPhase | "confirm" | "approval" | "failed" | "done";
-export type ManagedScreen = {
-  kind: "managed";
-  operation: HostAction;
-  step: ManagedStep;
-  error?: string;
-};
+type ManagedActiveStep = HostPhase | "confirm" | "approval" | "done";
+export type ManagedScreen =
+  | { kind: "managed"; operation: HostAction; step: ManagedActiveStep }
+  | { kind: "managed"; operation: HostAction; step: "failed"; error: string };
 
 function settingsScreen(): ManagedScreen | null {
   switch (new URLSearchParams(window.location.search).get("host") ?? "") {
@@ -122,14 +119,13 @@ export function createLocalStartup() {
     if (err instanceof SetupCommandError && err.code === "host_available") {
       setScreen({ kind: "managedChoice" });
       if (useLocal) queueMicrotask(() => void manage("install"));
-    } else if (
-      err instanceof SetupCommandError &&
-      (err.code === "host_approval" || err.code === "host_stopped")
-    ) {
+    } else if (err instanceof SetupCommandError && err.code === "host_approval") {
+      setScreen({ kind: "managed", operation: "install", step: "approval" });
+    } else if (err instanceof SetupCommandError && err.code === "host_stopped") {
       setScreen({
         kind: "managed",
         operation: "install",
-        step: err.code === "host_approval" ? "approval" : "failed",
+        step: "failed",
         error: t("platform.host.stopped"),
       });
     } else if (err instanceof SetupCommandError && err.code === "host_existing") {
@@ -195,7 +191,8 @@ export function createLocalStartup() {
   const updateRequired = createMemo(() => screen()?.kind === "update");
   const manage = async (action: HostAction, settings = false) => {
     if (busy() && !settings) return;
-    const show = (step: ManagedStep) => setScreen({ kind: "managed", operation: action, step });
+    const show = (step: ManagedActiveStep) =>
+      setScreen({ kind: "managed", operation: action, step });
     setBusy(true);
     if (!settings) show("checking");
     try {

@@ -365,15 +365,18 @@ export function QueueBar(props: QueueBarProps) {
                                     ),
                                   );
                                   const brokenKey = () => `${item().id}:${att().key}`;
+                                  const imageSrc = createMemo(() => {
+                                    const current = meta();
+                                    return current.kind === "image" ? current.imageSrc : undefined;
+                                  });
+                                  const videoSrc = createMemo(() => {
+                                    const current = meta();
+                                    return current.kind === "video" ? current.videoSrc : undefined;
+                                  });
                                   const showThumb = createMemo(
-                                    () =>
-                                      meta().kind === "image" &&
-                                      Boolean(meta().imageSrc) &&
-                                      !ctrl.brokenImages()[brokenKey()],
+                                    () => Boolean(imageSrc()) && !ctrl.brokenImages()[brokenKey()],
                                   );
-                                  const showVideo = createMemo(
-                                    () => meta().kind === "video" && Boolean(meta().videoSrc),
-                                  );
+                                  const showVideo = createMemo(() => Boolean(videoSrc()));
                                   const localVideoPath = createMemo(() => {
                                     const raw = att().attachment;
                                     return !isRemoteHostKey(props.threadId) &&
@@ -415,7 +418,7 @@ export function QueueBar(props: QueueBarProps) {
                                               </span>
                                             }
                                             aria-label={videoPlayLabel(meta().label)}
-                                            data-media-viewer-video-src={meta().videoSrc}
+                                            data-media-viewer-video-src={videoSrc()}
                                             data-media-viewer-video-label={meta().label}
                                             data-media-viewer-video-path={localVideoPath()}
                                             data-tooltip={meta().sizeLabel ?? meta().label}
@@ -437,7 +440,7 @@ export function QueueBar(props: QueueBarProps) {
                                         label={meta().label}
                                         thumb={
                                           <img
-                                            src={meta().imageSrc}
+                                            src={imageSrc()}
                                             alt={meta().label}
                                             data-zoomable="true"
                                             decoding="async"

@@ -5,7 +5,7 @@ import { field, parseJson } from "./json.ts";
 import { CliError, parsePort, type CliContext, type Env, type Layout } from "./layout.ts";
 import { run, sleep } from "./process.ts";
 
-export type DaemonState = "running" | "stopped" | "not_ready" | "unreachable";
+type DaemonState = "running" | "stopped" | "not_ready" | "unreachable";
 
 export interface DaemonStatus {
   state: DaemonState;

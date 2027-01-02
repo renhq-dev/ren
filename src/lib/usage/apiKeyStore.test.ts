@@ -167,8 +167,9 @@ describe("apiKeyStore", () => {
     fail.refreshThread.mockRejectedValueOnce(new Error("gone"));
     await settle();
     await fail.store.continueThread({ threadId: "a", turnKey: "t1", after: null });
+    const failCont = fail.store.continuation("a");
     expect([
-      fail.store.continuation("a")?.error,
+      failCont?.kind === "error" ? failCont.error : null,
       fail.server.mode,
       fail.sendText.mock.calls.length,
     ]).toEqual(["gone", "key", 0]);
@@ -179,7 +180,7 @@ describe("apiKeyStore", () => {
     await settle();
     const first = dedupe.store.continueThread({ threadId: "a", turnKey: "turn-1", after: null });
     await settle();
-    expect(dedupe.store.continuation("a")).toEqual({ turnKey: "turn-1", busy: true, error: null });
+    expect(dedupe.store.continuation("a")).toEqual({ kind: "busy", turnKey: "turn-1" });
     await dedupe.store.continueThread({ threadId: "a", turnKey: "turn-1-remounted", after: null });
     dedupeGate.resolve();
     await first;

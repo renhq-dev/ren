@@ -48,11 +48,9 @@ interface ContinueRequest {
   after: string | null;
 }
 
-interface ContinuationState {
-  turnKey: string;
-  busy: boolean;
-  error: string | null;
-}
+type ContinuationState =
+  | { kind: "busy"; turnKey: string }
+  | { kind: "error"; turnKey: string; error: string };
 
 interface ModeSwitchPlan {
   restart: number;
@@ -138,19 +136,24 @@ function createApiKeyStore<T extends ApiKeyThread>(
     | { method: "mode"; mode: HarnessKeyMode };
 
   const invokeCredential = (client: { admin: DaemonRpcClient }, req: CredentialCall) => {
-    if (req.method === "view")
-      return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "view", { harness: spec.harness });
-    if (req.method === "remove")
-      return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "remove", { harness: spec.harness });
-    if (req.method === "save")
-      return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "save", {
-        harness: spec.harness,
-        apiKey: req.apiKey,
-      });
-    return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "mode", {
-      harness: spec.harness,
-      mode: req.mode,
-    });
+    switch (req.method) {
+      case "view":
+        return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "view", { harness: spec.harness });
+      case "remove":
+        return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "remove", {
+          harness: spec.harness,
+        });
+      case "save":
+        return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "save", {
+          harness: spec.harness,
+          apiKey: req.apiKey,
+        });
+      case "mode":
+        return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "mode", {
+          harness: spec.harness,
+          mode: req.mode,
+        });
+    }
   };
 
   const callCredentialRpc = async <R>(
@@ -223,7 +226,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
       else next.delete(threadId);
       return next;
     });
-  const continuing = (threadId: string) => continuations().get(threadId)?.busy === true;
+  const continuing = (threadId: string) => continuations().get(threadId)?.kind === "busy";
 
   const exclusive = <R>(run: () => Promise<R>): Promise<R> => {
     setRunning((n) => n + 1);
@@ -403,7 +406,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
     assertEligibleContinue(request.threadId);
     if (continuing(request.threadId)) return;
     const epoch = currentEpoch();
-    setContinuation(request.threadId, { turnKey: request.turnKey, busy: true, error: null });
+    setContinuation(request.threadId, { kind: "busy", turnKey: request.turnKey });
     try {
       const ready = await exclusive(() => continueOnKey(request, epoch));
       if (!ready || epoch !== currentEpoch()) return;
@@ -412,8 +415,8 @@ function createApiKeyStore<T extends ApiKeyThread>(
     } catch (err) {
       if (epoch === currentEpoch()) {
         setContinuation(request.threadId, {
+          kind: "error",
           turnKey: request.turnKey,
-          busy: false,
           error: errorText(err, { fallback: t("usage.apiKey.continueFailed") }),
         });
       }
@@ -514,7 +517,7 @@ export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel
     planSeq += 1;
     pendingEpoch = null;
     setPending(null);
-    return store.switchMode(target).catch((err) => {
+    return store.switchMode(target).catch((err: unknown) => {
       if (readEpoch() !== expectedEpoch) return;
       setError(
         errorText(err, {
@@ -587,7 +590,7 @@ export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel
       pendingEpoch = null;
       setPending(null);
       setError(null);
-      void store.retrySwitch().catch((err) => {
+      void store.retrySwitch().catch((err: unknown) => {
         if (readEpoch() !== reqEpoch) return;
         setError(errorText(err, { fallback: t("usage.apiKey.restartFailedFallback") }));
       });

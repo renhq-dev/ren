@@ -16,13 +16,24 @@ export type QueueAttachment = NonNullable<ThreadQueueItem["attachments"]>[number
 
 export type QueueAttachmentKind = "image" | "video" | "file" | "text";
 
-interface QueueAttachmentDisplay {
-  kind: QueueAttachmentKind;
-  label: string;
-  sizeLabel?: string | undefined;
-  imageSrc?: string | undefined;
-  videoSrc?: string | undefined;
-}
+type QueueAttachmentDisplay =
+  | {
+      kind: "image";
+      label: string;
+      sizeLabel?: string | undefined;
+      imageSrc?: string | undefined;
+    }
+  | {
+      kind: "video";
+      label: string;
+      sizeLabel?: string | undefined;
+      videoSrc?: string | undefined;
+    }
+  | {
+      kind: "file" | "text";
+      label: string;
+      sizeLabel?: string | undefined;
+    };
 
 export function isImageQueueAttachment(att: QueueAttachment): boolean {
   return (

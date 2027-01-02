@@ -147,14 +147,15 @@ function calendarDayUtcMs(ms: number, timeZone?: string): number {
   return Date.UTC(year, month - 1, day);
 }
 
-interface UsageResetParts {
-  readonly kind: "today" | "weekday" | "date";
+type UsageResetParts = {
   readonly time: string;
-  readonly weekday?: string;
-  readonly monthDay?: string;
   readonly diffMs: number;
   readonly translator: Translator;
-}
+} & (
+  | { readonly kind: "today" }
+  | { readonly kind: "weekday"; readonly weekday: string }
+  | { readonly kind: "date"; readonly monthDay: string }
+);
 
 function computeUsageResetParts(
   resetsAt: string | null | undefined,
@@ -210,17 +211,25 @@ export function formatUsageReset(
   const { translator } = parts;
   let label: string;
   let compact: string;
-  if (parts.kind === "today") {
-    label = translator.t("usage.reset.atTime", { time: parts.time });
-    compact = parts.time;
-  } else if (parts.kind === "weekday") {
-    const weekday = parts.weekday ?? "";
-    label = translator.t("usage.reset.weekdayAtTime", { weekday, time: parts.time });
-    compact = translator.t("usage.reset.compactWeekdayTime", { weekday, time: parts.time });
-  } else {
-    const date = parts.monthDay ?? "";
-    label = translator.t("usage.reset.dateAtTime", { date, time: parts.time });
-    compact = date;
+  switch (parts.kind) {
+    case "today":
+      label = translator.t("usage.reset.atTime", { time: parts.time });
+      compact = parts.time;
+      break;
+    case "weekday":
+      label = translator.t("usage.reset.weekdayAtTime", {
+        weekday: parts.weekday,
+        time: parts.time,
+      });
+      compact = translator.t("usage.reset.compactWeekdayTime", {
+        weekday: parts.weekday,
+        time: parts.time,
+      });
+      break;
+    case "date":
+      label = translator.t("usage.reset.dateAtTime", { date: parts.monthDay, time: parts.time });
+      compact = parts.monthDay;
+      break;
   }
 
   const tooltip =
@@ -246,19 +255,20 @@ export function formatUsageResetPhrase(
   const parts = computeUsageResetParts(resetsAt, nowMs, options);
   if (!parts) return null;
   const { translator } = parts;
-  if (parts.kind === "today") {
-    return translator.t("usage.reset.phrase.atTime", { time: parts.time });
+  switch (parts.kind) {
+    case "today":
+      return translator.t("usage.reset.phrase.atTime", { time: parts.time });
+    case "weekday":
+      return translator.t("usage.reset.phrase.weekdayAtTime", {
+        weekday: parts.weekday,
+        time: parts.time,
+      });
+    case "date":
+      return translator.t("usage.reset.phrase.dateAtTime", {
+        date: parts.monthDay,
+        time: parts.time,
+      });
   }
-  if (parts.kind === "weekday") {
-    return translator.t("usage.reset.phrase.weekdayAtTime", {
-      weekday: parts.weekday ?? "",
-      time: parts.time,
-    });
-  }
-  return translator.t("usage.reset.phrase.dateAtTime", {
-    date: parts.monthDay ?? "",
-    time: parts.time,
-  });
 }
 
 export function resolveWindowPace(

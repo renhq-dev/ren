@@ -32,18 +32,27 @@ export function ManagedSetup(props: {
     return t("settings.hosts.useThisMac");
   });
   const text = createMemo(() => {
-    const phase = step();
-    if (phase === "confirm")
-      return action() === "tools"
-        ? t("platform.host.toolsDetail")
-        : t("platform.host.switchDetail");
-    if (phase === "approval") return t("platform.host.approvalDetail");
-    if (phase === "done") return t("platform.host.installedDetail");
-    if (phase === "failed") return props.screen.error ?? t("platform.host.stopped");
-    if (phase === "checking") return t("platform.host.checking");
-    if (phase === "downloading") return t("platform.host.downloading");
-    if (phase === "verifying") return t("platform.host.verifying");
-    return t("platform.host.starting");
+    const screen = props.screen;
+    switch (screen.step) {
+      case "confirm":
+        return action() === "tools"
+          ? t("platform.host.toolsDetail")
+          : t("platform.host.switchDetail");
+      case "approval":
+        return t("platform.host.approvalDetail");
+      case "done":
+        return t("platform.host.installedDetail");
+      case "failed":
+        return screen.error;
+      case "checking":
+        return t("platform.host.checking");
+      case "downloading":
+        return t("platform.host.downloading");
+      case "verifying":
+        return t("platform.host.verifying");
+      case "starting":
+        return t("platform.host.starting");
+    }
   });
   const done = createMemo(() => step() === "done");
   const label = createMemo(() =>

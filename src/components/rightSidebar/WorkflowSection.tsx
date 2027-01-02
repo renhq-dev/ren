@@ -69,14 +69,34 @@ function Run(
   const onExpand = createMemo(() => props.onExpand);
   const primaryTitle = createMemo(() => workflowTitle(run()) ?? run().name);
   const summaryStage = createMemo(() => workflowSummaryStage(run()));
-  const stagePrefix = createMemo(() => summaryStage().prefix);
-  const stageName = createMemo(() => summaryStage().stage);
-  const stageFallback = createMemo(() => summaryStage().fallback);
+  const stagePrefix = createMemo(() => {
+    const current = summaryStage();
+    return current.kind === "fallback" ? undefined : current.prefix;
+  });
+  const stageName = createMemo(() => {
+    const current = summaryStage();
+    return current.kind === "stage" ? current.stage : undefined;
+  });
+  const stageTone = createMemo(() => {
+    const current = summaryStage();
+    return current.kind === "stage" ? current.tone : undefined;
+  });
+  const stageFallback = createMemo(() => {
+    const current = summaryStage();
+    return current.kind === "fallback" ? current.fallback : undefined;
+  });
   const stageText = createMemo(() => {
-    const prefix = stagePrefix();
-    const stage = stageName();
-    if (prefix && stage) return t("timeline.workflow.stageTrail", { name: prefix, stage });
-    return stage ?? prefix ?? stageFallback() ?? "";
+    const current = summaryStage();
+    switch (current.kind) {
+      case "stage":
+        return current.prefix
+          ? t("timeline.workflow.stageTrail", { name: current.prefix, stage: current.stage })
+          : current.stage;
+      case "prefix":
+        return current.prefix;
+      case "fallback":
+        return current.fallback;
+    }
   });
   const parallelRunning = createMemo(() => workflowRunningWorkerCount(run()));
   const showParallelCount = createMemo(() => running() && parallelRunning() > 1);
@@ -210,7 +230,7 @@ function Run(
             }}
             class={styles.summaryStage}
             tabindex={!expandable() && stageText() ? 0 : undefined}
-            data-tone={summaryStage().tone}
+            data-tone={stageTone()}
             translate={stageFallback() ? undefined : "no"}
             data-tooltip={!expandable() && stageText() ? stageText() : undefined}
             data-tooltip-overflow={!expandable() && stageText() ? "true" : undefined}

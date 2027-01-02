@@ -22,21 +22,20 @@ export interface SearchMatch {
   occurrence: number;
 }
 
-interface SearchResults {
+export interface SearchResults {
   query: string;
   epoch: string;
   locations: readonly SearchLocation[];
   truncated: boolean;
 }
 
-type SearchPhase = "idle" | "searching" | "loading" | "ready" | "error";
-
-interface SearchState {
-  phase: SearchPhase;
-  results: SearchResults | null;
-  active: SearchMatch | null;
-  error: string | null;
-}
+type SearchState =
+  | { phase: "idle" }
+  | { phase: "searching"; results: SearchResults | null; active: SearchMatch | null }
+  | { phase: "loading"; results: SearchResults; active: SearchMatch }
+  | { phase: "ready"; results: SearchResults; active: SearchMatch | null }
+  | { phase: "search-error"; error: string }
+  | { phase: "load-error"; results: SearchResults; active: SearchMatch; error: string };
 
 interface TextPoint {
   chunk: number;
@@ -68,7 +67,7 @@ interface TimelineSearchOptions {
   view: SearchView;
 }
 
-const IDLE: SearchState = { phase: "idle", results: null, active: null, error: null };
+const IDLE: SearchState = { phase: "idle" };
 
 const ROLE_ITEM_TYPE = { user: "user_message", assistant: "assistant_message" } as const;
 
@@ -317,28 +316,46 @@ export function applyRenderedCounts(
     : next;
 }
 
-export function canRetrySearch({
-  phase,
-  results,
-}: Pick<SearchState, "phase" | "results">): boolean {
-  return phase === "error" && !results;
+export function isSearchError(state: SearchState): boolean {
+  return state.phase === "search-error" || state.phase === "load-error";
 }
 
-export function formatMatchStatus({ phase, results, active }: SearchState): string {
-  if (phase === "error") {
-    return results ? t("timeline.search.couldNotLoadMatch") : t("timeline.search.searchFailed");
+export function searchResultsOf(state: SearchState): SearchResults | null {
+  return state.phase === "idle" || state.phase === "search-error" ? null : state.results;
+}
+
+export function searchActiveOf(state: SearchState): SearchMatch | null {
+  return state.phase === "idle" || state.phase === "search-error" ? null : state.active;
+}
+
+export function canRetrySearch(state: SearchState): boolean {
+  return state.phase === "search-error";
+}
+
+export function formatMatchStatus(state: SearchState): string {
+  switch (state.phase) {
+    case "idle":
+    case "searching":
+      return "";
+    case "search-error":
+      return t("timeline.search.searchFailed");
+    case "load-error":
+      return t("timeline.search.couldNotLoadMatch");
+    case "loading":
+    case "ready": {
+      const { results, active } = state;
+      if (!active) return t("timeline.search.noMatches");
+      let total = 0;
+      let position = 0;
+      for (const { seq, count } of results.locations) {
+        if (seq === active.seq) position = total + active.occurrence + 1;
+        total += count;
+      }
+      return results.truncated
+        ? t("timeline.search.matchPositionMore", { position, total })
+        : t("timeline.search.matchPosition", { position, total });
+    }
   }
-  if (!results || phase === "searching") return "";
-  if (!active) return t("timeline.search.noMatches");
-  let total = 0;
-  let position = 0;
-  for (const { seq, count } of results.locations) {
-    if (seq === active.seq) position = total + active.occurrence + 1;
-    total += count;
-  }
-  return results.truncated
-    ? t("timeline.search.matchPositionMore", { position, total })
-    : t("timeline.search.matchPosition", { position, total });
 }
 
 export function resolveRevealTop(
@@ -366,7 +383,12 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
   let suspended = false;
   let pending: { anchorSeq: number | null; step?: 1 | -1 } | null = null;
 
-  const patch = (next: Partial<SearchState>) => setState((prev) => ({ ...prev, ...next }));
+  const beginSearching = () =>
+    setState((prev) => ({
+      phase: "searching",
+      results: prev.phase === "idle" || prev.phase === "search-error" ? null : prev.results,
+      active: prev.phase === "idle" || prev.phase === "search-error" ? null : prev.active,
+    }));
 
   const invalidate = () => {
     clearTimeout(timer);
@@ -420,12 +442,12 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
       if (ready !== true) {
         const active = { seq, occurrence };
         const loadingResults = currentResults();
-        setState({ phase: "loading", results: loadingResults, active, error: null });
+        setState({ phase: "loading", results: loadingResults, active });
         const loaded = await ready;
         if (!isCurrent()) return;
         if (!loaded) {
           const error = t("timeline.search.matchLoadFailed");
-          setState({ phase: "error", results: loadingResults, active, error });
+          setState({ phase: "load-error", results: loadingResults, active, error });
           return;
         }
       }
@@ -439,7 +461,6 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
           phase: "ready",
           results: currentResults(),
           active: { seq, occurrence: settled },
-          error: null,
         });
         scrollTo(settled);
         return;
@@ -451,7 +472,7 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
       occurrence = delta > 0 ? 0 : (nextLoc?.count ?? 1) - 1;
     }
     pending = null;
-    setState({ phase: "ready", results: currentResults(), active: null, error: null });
+    setState({ phase: "ready", results: currentResults(), active: null });
   };
 
   const scheduleLiveRefresh = () => {
@@ -480,7 +501,7 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
     const live = liveVersion;
     const before = untrack(state);
     fetchingRun = runId;
-    if (!refreshing) patch({ phase: "searching", error: null });
+    if (!refreshing) beginSearching();
     let results: SearchResults | null;
     try {
       results = await collectSearchResults(
@@ -496,8 +517,7 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
         return;
       }
       pending = null;
-      const error = errorText(err);
-      setState({ ...IDLE, phase: "error", error });
+      setState({ phase: "search-error", error: errorText(err) });
       return;
     }
     if (!results || !isCurrent()) return;
@@ -509,8 +529,15 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
     searchedVersion = version;
     searchedLive = live;
     const { locations } = results;
-    const current = (refreshing && untrack(state).active) || before.active;
-    const previous = before.results?.locations.find(({ seq }) => seq === current?.seq);
+    const latest = untrack(state);
+    const latestActive =
+      latest.phase === "idle" || latest.phase === "search-error" ? null : latest.active;
+    const beforeActive =
+      before.phase === "idle" || before.phase === "search-error" ? null : before.active;
+    const beforeResults =
+      before.phase === "idle" || before.phase === "search-error" ? null : before.results;
+    const current = (refreshing && latestActive) || beforeActive;
+    const previous = beforeResults?.locations.find(({ seq }) => seq === current?.seq);
     if (refreshing) {
       let nextResults = results;
       let nextLocations = locations;
@@ -527,7 +554,7 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
       const active = current
         ? retainMatch(nextLocations, current)
         : nearestMatch(nextLocations, view.anchorSeq());
-      setState({ phase: "ready", results: nextResults, active, error: null });
+      setState({ phase: "ready", results: nextResults, active });
     } else {
       pending ??= { anchorSeq: current?.seq ?? view.anchorSeq() };
       const { anchorSeq, step } = pending;
@@ -573,19 +600,20 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
         setState(IDLE);
         return;
       }
-      patch({ phase: "searching", error: null });
+      beginSearching();
       timer = setTimeout(() => void run(false), SEARCH_DEBOUNCE_MS);
     },
     retry() {
       if (canRetrySearch(untrack(state))) void run(false);
     },
     step(delta: 1 | -1) {
-      const { phase, results, active } = untrack(state);
-      if (canRetrySearch({ phase, results })) {
+      const current = untrack(state);
+      if (current.phase === "search-error") {
         void run(false);
         return;
       }
-      if (phase === "searching" || !results || !active) return;
+      if (current.phase === "idle" || current.phase === "searching" || !current.active) return;
+      const { results, active } = current;
       const { isCurrent } = beginRun();
       const next = stepMatch(results.locations, active, delta);
       pending = next && { anchorSeq: next.seq, step: delta };
@@ -597,11 +625,16 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
       scheduleLiveRefresh();
     },
     reconcile(counts: ReadonlyMap<number, number>) {
-      const { phase, results, active } = untrack(state);
-      if (phase !== "ready" || !results) return;
+      const current = untrack(state);
+      if (current.phase !== "ready") return;
+      const { results, active } = current;
       const locations = applyRenderedCounts(results.locations, counts);
       if (locations === results.locations) return;
-      patch({ results: { ...results, locations }, active: retainMatch(locations, active) });
+      setState({
+        phase: "ready",
+        results: { ...results, locations },
+        active: retainMatch(locations, active),
+      });
     },
   };
 }

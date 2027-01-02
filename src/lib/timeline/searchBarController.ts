@@ -87,9 +87,12 @@ export function createTimelineSearchBar(props: TimelineSearchBarProps) {
     () => props.motion === "none",
   );
   const status = createMemo(() => formatMatchStatus(bar.state()));
-  const errorReason = createMemo(() =>
-    bar.state().phase === "error" ? bar.state().error?.trim() || null : null,
-  );
+  const errorReason = createMemo(() => {
+    const current = bar.state();
+    return current.phase === "search-error" || current.phase === "load-error"
+      ? current.error.trim() || null
+      : null;
+  });
   const statusText = createMemo(() => {
     const base = status();
     const reason = errorReason();
@@ -103,8 +106,18 @@ export function createTimelineSearchBar(props: TimelineSearchBarProps) {
     return reason && reason !== status() ? truncateText(reason, 120) : undefined;
   });
   const canRetry = createMemo(() => canRetrySearch(bar.state()));
-  const busy = () => ["searching", "loading"].includes(bar.state().phase);
-  const canStep = () => bar.state().active !== null && bar.state().phase !== "searching";
+  const busy = () => {
+    const phase = bar.state().phase;
+    return phase === "searching" || phase === "loading";
+  };
+  const canStep = () => {
+    const current = bar.state();
+    return (
+      current.phase === "loading" ||
+      current.phase === "load-error" ||
+      (current.phase === "ready" && current.active !== null)
+    );
+  };
   let barEl: HTMLElement | undefined;
   let inputEl: HTMLInputElement | undefined;
   let retryBtnEl: HTMLButtonElement | undefined;

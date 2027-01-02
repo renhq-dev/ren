@@ -18,7 +18,9 @@ import {
   createTimelineSearch,
   findLocationItem,
   resolveRevealTop,
-  type TimelineSearch,
+  searchActiveOf,
+  searchResultsOf,
+  type SearchResults,
 } from "../../lib/timeline/timelineSearch";
 import type { TimelineSession } from "../../lib/timeline/timelineSession";
 import type { TimelineBlock } from "../../lib/timeline/turns";
@@ -26,8 +28,6 @@ import type { TimelineBlock } from "../../lib/timeline/turns";
 const SEARCH_MAX_RANGES = 4000;
 const SEARCH_REPAINT_MS = 120;
 const SEARCH_REVEAL_GAP_PX = 16;
-
-type SearchResults = NonNullable<ReturnType<TimelineSearch["state"]>["results"]>;
 
 interface TimelineSearchViewOptions {
   scrollEl: () => HTMLDivElement | undefined;
@@ -161,7 +161,9 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   };
 
   const paintSearch = () => {
-    const { results, active } = search.state();
+    const currentState = search.state();
+    const results = searchResultsOf(currentState);
+    const active = searchActiveOf(currentState);
     if (!options.open() || !results) {
       searchPaint = null;
       setActiveSearchKey(undefined);
@@ -172,12 +174,12 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
       const ranges = collectSearchRanges(results, active?.seq);
       search.reconcile(new Map(Array.from(ranges, ([seq, { length }]) => [seq, length])));
       searchPaint = {
-        results: untrack(search.state).results,
+        results: searchResultsOf(untrack(search.state)),
         ranges,
         allRanges: Array.from(ranges.values()).flat(),
       };
     }
-    const current = untrack(search.state).active;
+    const current = searchActiveOf(untrack(search.state));
     const range = current ? searchPaint.ranges.get(current.seq)?.[current.occurrence] : undefined;
     const node = range?.startContainer;
     const el = node instanceof HTMLElement ? node : node?.parentElement;

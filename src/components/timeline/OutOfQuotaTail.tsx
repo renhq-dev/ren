@@ -20,9 +20,12 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
             hasKey={activeStore()?.view()?.hasKey ?? false}
             nowMs={nowMs()}
             connected={deps.connected()}
-            busy={Boolean(activeStore()?.busy() && !continuation()?.busy)}
-            continuing={continuation()?.busy ?? false}
-            error={continuation()?.error ?? null}
+            busy={Boolean(activeStore()?.busy() && continuation()?.kind !== "busy")}
+            continuing={continuation()?.kind === "busy"}
+            error={(() => {
+              const current = continuation();
+              return current?.kind === "error" ? current.error : null;
+            })()}
             onSaveKey={(apiKey) => activeStore()?.saveKey(apiKey) ?? Promise.resolve()}
             onContinue={continueOnKey}
             onWait={() => wait(shown().turnKey)}

@@ -144,6 +144,11 @@ function VideoThumb(props: {
   const tooltipDetail = () =>
     isUpload() ? (slow() ? uploadLabel() : uploadSize()) : meta()?.sizeLabel;
 
+  const videoSrc = createMemo(() => {
+    const current = meta();
+    return !isUpload() && current?.kind === "video" ? current.videoSrc : undefined;
+  });
+
   return (
     <div
       class={styles.thumbWrap}
@@ -151,7 +156,7 @@ function VideoThumb(props: {
       aria-busy={isUpload() ? "true" : undefined}
     >
       <Show
-        when={!isUpload() && meta()?.videoSrc}
+        when={videoSrc()}
         fallback={
           <div
             class={styles.thumbFallback}
@@ -367,8 +372,12 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                 const meta = createMemo(() =>
                   describeQueueAttachment(entry().attachment, Boolean(props.remote)),
                 );
+                const imageSrc = createMemo(() => {
+                  const current = meta();
+                  return current.kind === "image" ? current.imageSrc : undefined;
+                });
                 const [broken, setBroken] = createSignal(false);
-                const showImage = createMemo(() => Boolean(meta().imageSrc && !broken()));
+                const showImage = createMemo(() => Boolean(imageSrc() && !broken()));
                 return (
                   <div class={styles.thumbWrap} data-enter={enter ? "true" : undefined}>
                     <Show
@@ -393,7 +402,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                         data-tooltip-detail={meta().sizeLabel}
                       >
                         <img
-                          src={meta().imageSrc}
+                          src={imageSrc()}
                           alt={meta().label}
                           class={styles.thumb}
                           data-zoomable="true"

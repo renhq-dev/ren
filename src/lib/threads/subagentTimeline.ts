@@ -30,7 +30,7 @@ type FetchSubagentPage = (
 
 type SubagentPage = Awaited<ReturnType<FetchSubagentPage>>;
 
-export type SubagentOlderState = "exhausted" | "idle" | "loading" | "failed";
+type SubagentOlderState = "exhausted" | "idle" | "loading" | "failed";
 
 export interface SubagentTimelineState {
   items: readonly TimelineItem[];

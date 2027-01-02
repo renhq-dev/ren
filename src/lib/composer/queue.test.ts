@@ -73,10 +73,15 @@ describe("queue helpers", () => {
   });
 
   it("describes attachments, blocks remote image paths from hitting /local-image, and merges/extracts images", () => {
-    expect(describeQueueAttachment(IMG).imageSrc).toBe(
-      "/local-image?path=%2FUsers%2Fdev%2F.ren-daemon%2Fuploads%2Fscreenshot.png",
-    );
-    expect(describeQueueAttachment(IMG, true).imageSrc).toBeUndefined();
+    expect(describeQueueAttachment(IMG)).toMatchObject({
+      kind: "image",
+      imageSrc: "/local-image?path=%2FUsers%2Fdev%2F.ren-daemon%2Fuploads%2Fscreenshot.png",
+    });
+    expect(describeQueueAttachment(IMG, true)).toEqual({
+      kind: "image",
+      label: "screenshot.png",
+      sizeLabel: "24 KB",
+    });
     expect([
       isVideoQueueAttachment(VID),
       isVideoQueueAttachment(IMG),
@@ -88,13 +93,16 @@ describe("queue helpers", () => {
       sizeLabel: "2.0 MB",
       videoSrc: "/local-video?path=%2FUsers%2Fdev%2F.ren-daemon%2Fuploads%2Frecording.mp4",
     });
-    expect(describeQueueAttachment(VID, true).videoSrc).toBeUndefined();
-    expect(describeQueueAttachment(PDF)).toMatchObject({
+    expect(describeQueueAttachment(VID, true)).toEqual({
+      kind: "video",
+      label: "recording.mp4",
+      sizeLabel: "2.0 MB",
+    });
+    expect(describeQueueAttachment(PDF)).toEqual({
       kind: "file",
       label: "spec.pdf",
       sizeLabel: "1.5 MB",
     });
-    expect(describeQueueAttachment(PDF).imageSrc).toBeUndefined();
     expect([formatBytes(0), formatBytes(-1)]).toEqual(["0 B", undefined]);
     expect(
       describeQueueAttachment({
