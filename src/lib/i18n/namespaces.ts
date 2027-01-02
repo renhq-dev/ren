@@ -37,7 +37,6 @@ export const BOOT_SHARED_KEYS: Readonly<Record<LazyI18nNamespace, readonly strin
     "settings.nav.general",
     "settings.nav.harnesses",
     "settings.nav.hostOffline",
-    "settings.nav.hostOnline",
     "settings.nav.hosts",
     "settings.nav.instructions",
     "settings.nav.profiles",
