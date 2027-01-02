@@ -370,11 +370,26 @@ describe("file links & thread links", () => {
       expect(scoped).toContain('<th scope="row">R</th>');
       expect(scoped).toContain("<th>X</th>");
       expect(scoped).toContain("<td>D</td>");
-      expect(scoped).toContain("<div>N</div>");
+      expect(scoped).toContain('<div class="ren-html-block">N</div>');
       expect(scoped).not.toContain('scope="bad"');
       expect(scoped).not.toContain('<form scope="col">');
       expect(scoped).not.toContain("onclick");
       expect(scoped).not.toContain("data-evil");
+
+      const htmlBlocks = renderMarkdownBlocks(
+        ["<div>First block</div>", "", "Following paragraph"].join("\n"),
+      );
+      expect(htmlBlocks).toEqual([
+        '<div class="ren-html-block">First block</div>',
+        "<p>Following paragraph</p>\n",
+      ]);
+
+      const consecutiveDivs = renderMarkdownBlocks(
+        ['<div class="note"><span>A</span><div>Inner</div></div>', "<div>Second</div>"].join("\n"),
+      );
+      expect(consecutiveDivs).toEqual([
+        '<div class="note ren-html-block"><span>A</span><div>Inner</div></div>\n<div class="ren-html-block">Second</div>',
+      ]);
     } finally {
       clearMarkdownCache();
       vi.unstubAllGlobals();

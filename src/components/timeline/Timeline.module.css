@@ -59,7 +59,7 @@
 }
 
 .embeddedState > * {
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 
 .scroll {
@@ -225,7 +225,7 @@
 .jumpBtn[data-state="open"] {
   opacity: 1;
   transform: none;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 
 @media (prefers-reduced-motion: reduce) {

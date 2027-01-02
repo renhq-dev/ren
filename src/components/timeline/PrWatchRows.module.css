@@ -72,7 +72,7 @@
 .queuedTitle {
   flex: 0 1 auto;
   min-width: min(120px, 50%);
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

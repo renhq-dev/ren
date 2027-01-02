@@ -51,7 +51,8 @@
     --md-block: var(--md-quote-block);
   }
 
-  .prose :where(p, ul, ol, pre, blockquote, table, details, dl, :global(.ren-table-wrap)) {
+  .prose :where(p, ul, ol, pre, blockquote, table, details, dl, :global(.ren-table-wrap)),
+  .prose > :where(.block) > :where(:global(.ren-html-block)) {
     margin-bottom: var(--md-block);
   }
 

@@ -10,7 +10,7 @@
   color: var(--text-muted);
 }
 .queued .clip {
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 .receipt.line {
   width: 100%;

@@ -14,7 +14,7 @@
 .row[data-state="open"] {
   opacity: 1;
   transform: none;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 
 .row > button {

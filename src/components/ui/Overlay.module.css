@@ -96,7 +96,7 @@
 
   .popover[data-state="open"] {
     transform: translateY(0) scale(1);
-    pointer-events: auto;
+    pointer-events: var(--overlay-pe, auto);
     -webkit-app-region: no-drag;
     app-region: no-drag;
     transition: transform var(--dur-popover) var(--ease-out);

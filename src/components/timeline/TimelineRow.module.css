@@ -862,7 +862,7 @@
   position: relative;
   z-index: 1;
   font-weight: 500;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 
 @media (max-width: 767px) {
@@ -951,7 +951,7 @@
 .threadMessageTime {
   position: relative;
   z-index: 1;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -984,7 +984,7 @@
   position: relative;
   z-index: 1;
   flex-shrink: 0;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 
 .threadMessageInlineAction:has(> [data-workflow-badge]) {
@@ -1014,7 +1014,7 @@
 [data-persistent]:is([data-open], :not([data-expandable])) .threadMessagePreview {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
   position: relative;
   -webkit-user-select: text;
   user-select: text;

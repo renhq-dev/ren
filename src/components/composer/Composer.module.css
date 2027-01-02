@@ -83,7 +83,7 @@
 
 :where(.column > *) {
   flex-shrink: 0;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 
 .card {
@@ -731,7 +731,7 @@
   margin-left: auto;
   margin-right: calc(-1 * var(--icon-btn-outset-xs));
   color: var(--text-muted);
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
   -webkit-tap-highlight-color: transparent;
 }
 

@@ -321,6 +321,7 @@ function createBaseMarkdownRenderer(): Renderer {
 }
 
 const LIST_CODE_CLASS = "ren-list-code";
+const HTML_BLOCK_CLASS = "ren-html-block";
 const TASK_ITEM_CLASS = "ren-task";
 const BLOCK_FIRST_ITEM_CLASS = "ren-block-first";
 const ITEM_TEXT_TOKENS = new Set(["text", "paragraph", "checkbox"]);
@@ -682,12 +683,21 @@ function postProcessFragment(fragment: DocumentFragment): void {
   }
 }
 
+function markHtmlBlockDivs(parent: ParentNode): void {
+  for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
+    if (child.tagName === "DIV" && !child.classList.contains("ren-table-wrap")) {
+      child.classList.add(HTML_BLOCK_CLASS);
+    }
+  }
+}
+
 function sanitizeHtml(rawHtml: string): string {
   const inst = getPurify();
   if (!inst) return rawHtml;
   const fragment = inst.purify.sanitize(rawHtml, BATCH_SANITIZE_CONFIG);
   if (!fragment) return "";
   postProcessFragment(fragment);
+  markHtmlBlockDivs(fragment);
   const host = fragment.ownerDocument.createElement("div");
   host.append(fragment);
   return host.innerHTML;
@@ -700,7 +710,10 @@ function sanitizeHtmlBlocks(rawBlocks: readonly string[]): string[] {
     const fragment = inst.purify.sanitize(wrapped, BATCH_SANITIZE_CONFIG);
     if (fragment?.children.length === rawBlocks.length) {
       postProcessFragment(fragment);
-      return Array.from(fragment.children, (el) => el.innerHTML);
+      return Array.from(fragment.children, (el) => {
+        markHtmlBlockDivs(el);
+        return el.innerHTML;
+      });
     }
   }
   return rawBlocks.map(sanitizeHtml);

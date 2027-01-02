@@ -1578,6 +1578,32 @@ function findHotPathInvalidatorOffenders(rules: readonly Rule[]): string[] {
   return offenders;
 }
 
+const TOP_LEVEL_POINTER_EVENTS_FILES = new Set([
+  "src/App.module.css",
+  "src/components/topBar/TopChrome.module.css",
+  "src/components/topBar/ThreadTitleMenu.module.css",
+  "src/components/sidebar/ThreadList.module.css",
+  "src/components/media/MediaViewer.module.css",
+  "src/components/ui/Overlay.module.css",
+]);
+
+function findRawOverlayPointerEventsAutoOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.file.startsWith("src/components/design/")) continue;
+    const pe = r.decls.get("pointer-events");
+    if (pe !== "auto") continue;
+    if (TOP_LEVEL_POINTER_EVENTS_FILES.has(r.file)) {
+      if (r.file === "src/components/ui/Overlay.module.css" && r.selector.includes(".popover")) {
+        offenders.push(`${label(r)} pointer-events: auto (use var(--overlay-pe, auto))`);
+      }
+      continue;
+    }
+    offenders.push(`${label(r)} pointer-events: auto (use var(--overlay-pe, auto))`);
+  }
+  return offenders;
+}
+
 describe("CSS browser, minifier, and perf invariants", () => {
   it("writes the phone breakpoint and touch sizes only as the shared media query", () => {
     expect(
@@ -2004,6 +2030,13 @@ describe("CSS browser, minifier, and perf invariants", () => {
     expect(
       findHotPathInvalidatorOffenders(RULES),
       "Use a concrete class or data attribute instead of featureless (*, :last-child) or bare-tag (button/div/span/svg) subjects under :hover, hot state attributes, or [data-window-active]",
+    ).toEqual([]);
+  });
+
+  it("routes reusable component pointer-events: auto rules through --overlay-pe so exiting overlays stay non-interactive without universal selectors", () => {
+    expect(
+      findRawOverlayPointerEventsAutoOffenders(RULES),
+      "Use pointer-events: var(--overlay-pe, auto) on reusable components so exiting popovers/dialogs/sheets block clicks without universal * selectors",
     ).toEqual([]);
   });
 
@@ -2461,6 +2494,22 @@ const view = <>
       "s/hot.module.css:1 [data-main-glide] -> featureless subject",
       "s/hot.module.css:1 [data-window-active] -> bare <button>",
       "src/components/ui/MicroGlass.module.css:1 [data-state] -> featureless subject",
+    ]);
+
+    expect(
+      findRawOverlayPointerEventsAutoOffenders([
+        ...parseRules(
+          "src/components/composer/PromptCard.module.css",
+          '.card[data-state="open"] { pointer-events: auto; } .ok { pointer-events: var(--overlay-pe, auto); }',
+        ),
+        ...parseRules(
+          "src/components/ui/Overlay.module.css",
+          '.popover[data-state="open"] { pointer-events: auto; } .sheet[data-catchable="true"] { pointer-events: auto; }',
+        ),
+      ]),
+    ).toEqual([
+      'src/components/composer/PromptCard.module.css:1 .card[data-state="open"] pointer-events: auto (use var(--overlay-pe, auto))',
+      'src/components/ui/Overlay.module.css:1 .popover[data-state="open"] pointer-events: auto (use var(--overlay-pe, auto))',
     ]);
   });
 });
