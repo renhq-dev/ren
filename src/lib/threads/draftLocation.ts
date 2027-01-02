@@ -51,17 +51,20 @@ function sameRows<T>(a: readonly T[], b: readonly T[]) {
   return a === b || (a.length === b.length && a.every((item, index) => item === b[index]));
 }
 
+const EMPTY_PEER_MAP: ReadonlyMap<HostId, never[]> = new Map();
+
 function partitionPeers<T extends { id: HostKeyInput }>(rows: Accessor<readonly T[]>) {
-  return createMemo(() => {
-    const groups = new Map<HostId, T[]>();
+  return createMemo<ReadonlyMap<HostId, readonly T[]>>(() => {
+    let groups: Map<HostId, T[]> | undefined;
     for (const row of rows()) {
       const hostId = hostIdFromKey(row.id);
       if (!hostId) continue;
+      groups ??= new Map<HostId, T[]>();
       const group = groups.get(hostId);
       if (group) group.push(row);
       else groups.set(hostId, [row]);
     }
-    return groups;
+    return groups ?? EMPTY_PEER_MAP;
   });
 }
 

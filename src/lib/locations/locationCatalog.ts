@@ -1,6 +1,6 @@
 import type { Thread, Project, Location } from "../daemon/domain";
 import { parseHostKey } from "../daemon/hostRef";
-import { readParentThreadId } from "../daemon/threads";
+import { compareIsoDesc, readParentThreadId } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { normalizePosixPath, shortDisplayPath } from "../links";
@@ -44,17 +44,21 @@ export interface NewThreadCatalog {
   projectById: ReadonlyMap<string, CatalogProject>;
 }
 
+const LABEL_COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
+
 export function normalizeFsPath(raw: string | null | undefined): string {
   return normalizePosixPath(raw);
 }
 
-export function isSameOrDescendantPath(candidatePath: string, parentPath: string): boolean {
-  const c = normalizeFsPath(candidatePath);
-  const p = normalizeFsPath(parentPath);
+function isSameOrDescendantNormalized(c: string, p: string): boolean {
   if (!c || !p) return false;
   if (c === p) return true;
   if (p === "/") return c.startsWith("/");
-  return c.startsWith(`${p}/`);
+  return c.length > p.length && c.charCodeAt(p.length) === 47 && c.startsWith(p);
+}
+
+export function isSameOrDescendantPath(candidatePath: string, parentPath: string): boolean {
+  return isSameOrDescendantNormalized(normalizeFsPath(candidatePath), normalizeFsPath(parentPath));
 }
 
 function resolveLocationBranchLabel(location: Location, projectLabel: string): string {
@@ -75,9 +79,29 @@ function hasProject<T extends { projectId: string | null }>(
   return location.projectId !== null;
 }
 
-function isSubagentOnlyLocation(location: Location, threadsAtLocation: readonly Thread[]): boolean {
-  if (threadsAtLocation.length === 0) return false;
-  return threadsAtLocation.every((a) => readParentThreadId(a, location) !== null);
+function summarizeLocationThreads(
+  location: Location,
+  locThreads: readonly Thread[] | undefined,
+): { subagentOnly: boolean; latestAt: string; latestTitle: string } {
+  let latestAt = location.createdAt ?? "";
+  let latestTitle = "";
+  let latestThreadAt = "";
+  if (!locThreads || locThreads.length === 0) {
+    return { subagentOnly: false, latestAt, latestTitle };
+  }
+  let topLevelCount = 0;
+  for (const a of locThreads) {
+    if (readParentThreadId(a, location) !== null) continue;
+    topLevelCount++;
+    const ts = a.updatedAt;
+    if (ts > latestAt) latestAt = ts;
+    const title = a.title?.trim();
+    if (title && ts >= latestThreadAt) {
+      latestThreadAt = ts;
+      latestTitle = title;
+    }
+  }
+  return { subagentOnly: topLevelCount === 0, latestAt, latestTitle };
 }
 
 export function buildNewThreadCatalog(
@@ -87,23 +111,32 @@ export function buildNewThreadCatalog(
   hostId?: string | null,
   loaded?: boolean,
 ): NewThreadCatalog {
-  const visibleThreads = threads.filter((a) => !a.archivedAt);
   const threadsByLocation = new Map<string, Thread[]>();
-  for (const a of visibleThreads) {
-    if (!a.workspaceId) continue;
+  for (const a of threads) {
+    if (a.archivedAt || !a.workspaceId) continue;
     const list = threadsByLocation.get(a.workspaceId);
     if (list) list.push(a);
     else threadsByLocation.set(a.workspaceId, [a]);
   }
 
-  const worktreeDirsByOtherProject = locations
-    .filter((w) => w.workspaceKind === "worktree" && Boolean(normalizeFsPath(w.workspaceDirectory)))
-    .map((w) => ({ projectId: w.projectId, dir: normalizeFsPath(w.workspaceDirectory) }));
-
-  const visibleLocations = locations.filter(
-    (w): w is ProjectLocation =>
-      hasProject(w) && !isSubagentOnlyLocation(w, threadsByLocation.get(w.id) ?? []),
-  );
+  const worktreeDirsByOtherProject: { projectId: string | null; dir: string }[] = [];
+  const visibleLocations: { location: ProjectLocation; latestAt: string; latestTitle: string }[] =
+    [];
+  for (const w of locations) {
+    if (w.workspaceKind === "worktree") {
+      const dir = normalizeFsPath(w.workspaceDirectory);
+      if (dir) worktreeDirsByOtherProject.push({ projectId: w.projectId, dir });
+    }
+    if (!hasProject(w)) continue;
+    const summary = summarizeLocationThreads(w, threadsByLocation.get(w.id));
+    if (!summary.subagentOnly) {
+      visibleLocations.push({
+        location: w,
+        latestAt: summary.latestAt,
+        latestTitle: summary.latestTitle,
+      });
+    }
+  }
 
   const projectMap = new Map<string, CatalogProject>();
   for (const p of projects) {
@@ -115,7 +148,7 @@ export function buildNewThreadCatalog(
       defaultBaseBranch: p.projectDefaultBaseBranch ?? null,
     });
   }
-  for (const w of visibleLocations) {
+  for (const { location: w } of visibleLocations) {
     if (!projectMap.has(w.projectId)) {
       projectMap.set(w.projectId, {
         projectId: w.projectId,
@@ -128,34 +161,22 @@ export function buildNewThreadCatalog(
   }
 
   const isAliasOrNestedProject = (proj: CatalogProject): boolean => {
-    if (!proj.rootPath) return false;
-    return worktreeDirsByOtherProject.some(
-      (entry) =>
-        entry.projectId !== proj.projectId && isSameOrDescendantPath(proj.rootPath, entry.dir),
-    );
+    const root = proj.rootPath;
+    if (!root) return false;
+    for (const entry of worktreeDirsByOtherProject) {
+      if (entry.projectId !== proj.projectId && isSameOrDescendantNormalized(root, entry.dir)) {
+        return true;
+      }
+    }
+    return false;
   };
 
   const locationsByProject = new Map<string, CatalogLocation[]>();
   const locationById = new Map<string, CatalogLocation>();
 
-  for (const w of visibleLocations) {
+  for (const { location: w, latestAt, latestTitle } of visibleLocations) {
     const proj = projectMap.get(w.projectId);
     const projectLabel = proj?.label || w.projectDisplayName || w.name || w.projectId;
-    const topLevelThreads = (threadsByLocation.get(w.id) ?? []).filter(
-      (a) => readParentThreadId(a, w) === null,
-    );
-    let latestAt = w.createdAt ?? "";
-    let latestTitle = "";
-    let latestThreadAt = "";
-    for (const a of topLevelThreads) {
-      const ts = a.updatedAt;
-      if (ts > latestAt) latestAt = ts;
-      const title = a.title?.trim();
-      if (title && ts >= latestThreadAt) {
-        latestThreadAt = ts;
-        latestTitle = title;
-      }
-    }
     const locationLabel = resolveLocationBranchLabel(w, projectLabel);
     const entry: CatalogLocation = {
       location: w,
@@ -175,19 +196,26 @@ export function buildNewThreadCatalog(
 
   const activeGroups: CatalogProjectGroup[] = [];
   const dormantProjects: CatalogProject[] = [];
+  const ownProjects: CatalogProject[] = [];
+  const allProjects: CatalogProject[] = [];
 
   const compareIds = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
   for (const proj of projectMap.values()) {
-    const projectLocations = (locationsByProject.get(proj.projectId) ?? []).toSorted((a, b) => {
-      if (a.latestAt !== b.latestAt) return b.latestAt.localeCompare(a.latestAt);
-      return (
-        a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
-        compareIds(a.location.id, b.location.id)
-      );
-    });
+    allProjects.push(proj);
+    const aliasOrNested = isAliasOrNestedProject(proj);
+    if (!aliasOrNested) ownProjects.push(proj);
+    const rawLocations = locationsByProject.get(proj.projectId);
+    const projectLocations = rawLocations
+      ? rawLocations.toSorted((a, b) => {
+          if (a.latestAt !== b.latestAt) return compareIsoDesc(a.latestAt, b.latestAt);
+          return (
+            LABEL_COLLATOR.compare(a.label, b.label) || compareIds(a.location.id, b.location.id)
+          );
+        })
+      : [];
 
-    if (projectLocations.length > 0 && !isAliasOrNestedProject(proj)) {
+    if (projectLocations.length > 0 && !aliasOrNested) {
       activeGroups.push({
         projectId: proj.projectId,
         label: proj.label,
@@ -202,20 +230,13 @@ export function buildNewThreadCatalog(
   activeGroups.sort((a, b) => {
     const aLatest = a.locations[0]?.latestAt ?? "";
     const bLatest = b.locations[0]?.latestAt ?? "";
-    if (aLatest !== bLatest) return bLatest.localeCompare(aLatest);
-    return (
-      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
-      compareIds(a.projectId, b.projectId)
-    );
+    if (aLatest !== bLatest) return compareIsoDesc(aLatest, bLatest);
+    return LABEL_COLLATOR.compare(a.label, b.label) || compareIds(a.projectId, b.projectId);
   });
   dormantProjects.sort(
-    (a, b) =>
-      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
-      compareIds(a.projectId, b.projectId),
+    (a, b) => LABEL_COLLATOR.compare(a.label, b.label) || compareIds(a.projectId, b.projectId),
   );
 
-  const allProjects = [...projectMap.values()];
-  const ownProjects = allProjects.filter((proj) => !isAliasOrNestedProject(proj));
   const candidates = ownProjects.length > 0 ? ownProjects : allProjects;
 
   return {
