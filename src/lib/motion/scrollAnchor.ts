@@ -460,6 +460,36 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (!deferForTouch()) navigateTo(maxScrollTop(measure()), smooth, "glide");
   };
 
+  const handleRevealScroll = (scrollTop: number, distance: number) => {
+    if (state.kind !== "reveal") return;
+    if (Math.abs(scrollTop - state.top) <= STICK_EPSILON_PX) {
+      clearSmooth();
+      if (interactiveObscured === null && distance <= STICK_EPSILON_PX && !gesture.active) {
+        enterFollow();
+        report(0);
+        return;
+      }
+    }
+    report(distance);
+  };
+
+  const handleGlideScroll = (
+    glide: Extract<SmoothMotion, { kind: "glide" }>,
+    scrollTop: number,
+    deltaTop: number,
+    distance: number,
+  ) => {
+    if (deltaTop > 0) clearGlideEndTimer();
+    if (distance <= STICK_EPSILON_PX) {
+      clearSmooth();
+      enterFollow();
+      report(0);
+    } else if (scrollTop >= glide.top - STICK_EPSILON_PX) {
+      clearSmooth();
+      chaseBottom();
+    } else report(distance);
+  };
+
   const onScroll = () => {
     compensateReadingResize();
     const cur = measure();
@@ -474,15 +504,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const hasIntent = gesture.active || now < intentUntil;
 
     if (state.kind === "reveal") {
-      if (Math.abs(cur.scrollTop - state.top) <= STICK_EPSILON_PX) {
-        clearSmooth();
-        if (interactiveObscured === null && distance <= STICK_EPSILON_PX && !gesture.active) {
-          enterFollow();
-          report(0);
-          return;
-        }
-      }
-      report(distance);
+      handleRevealScroll(cur.scrollTop, distance);
       return;
     }
 
@@ -512,15 +534,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
     const glide = activeGlide();
     if (glide) {
-      if (deltaTop > 0) clearGlideEndTimer();
-      if (distance <= STICK_EPSILON_PX) {
-        clearSmooth();
-        enterFollow();
-        report(0);
-      } else if (cur.scrollTop >= glide.top - STICK_EPSILON_PX) {
-        clearSmooth();
-        chaseBottom();
-      } else report(distance);
+      handleGlideScroll(glide, cur.scrollTop, deltaTop, distance);
       return;
     }
 
