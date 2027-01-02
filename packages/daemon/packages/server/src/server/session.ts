@@ -1,4 +1,5 @@
 // New session subsystems live under `session/<domain>/`, not in this file.
+import { resolveProfileUsage, targetUsageResolver } from "./agent/tools/usage-projection.js";
 import {
   findCheckoutWorkspace,
   listCheckoutCandidates,
@@ -34,6 +35,7 @@ import {
 } from "./authentication/index.js";
 import type {
   SessionEventSubscription,
+  ProfileUsage,
   UsageReportEntry,
   CreateAgentRequestMessage,
 } from "@ren/protocol/messages";
@@ -617,6 +619,7 @@ export interface SessionOptions {
     ): () => void;
     invokePluginRpc: import("./plugins/index.js").PluginService["invokePluginRpc"];
     subscribePluginRpc: import("./plugins/index.js").PluginService["subscribePluginRpc"];
+    resolveTargetUsageReports?: import("./plugins/index.js").PluginService["resolveTargetUsageReports"];
     listUsageReports(options?: {
       forceRefresh?: boolean;
       reportIds?: string[];
@@ -3423,15 +3426,28 @@ export class Session {
         return this.agentConfigSession.handleSetAgentThinkingRequest(msg);
       case "agent.config.apply.request":
         return this.agentConfigSession.handleAgentConfigApplyRequest(msg);
-      case "get_daemon_config_request":
-        this.emit({
-          type: "get_daemon_config_response",
-          payload: {
-            requestId: msg.requestId,
-            config: this.daemonConfigStore.get(),
-          },
-        });
-        return undefined;
+      case "get_daemon_config_request": {
+        const config = this.daemonConfigStore.get();
+        const send = (profileUsage?: ProfileUsage) =>
+          this.emit({
+            type: "get_daemon_config_response",
+            payload: { requestId: msg.requestId, config, ...(profileUsage && { profileUsage }) },
+          });
+        if (
+          !msg.includeProfileUsage ||
+          config.usage?.enabled === false ||
+          !this.pluginRuntime?.resolveTargetUsageReports
+        ) {
+          send();
+          return undefined;
+        }
+        const resolve = targetUsageResolver(
+          this.providerSnapshotManager,
+          this.pluginRuntime.resolveTargetUsageReports.bind(this.pluginRuntime),
+          this.sessionLogger,
+        );
+        return resolveProfileUsage(config.agentProfiles ?? [], resolve, this.sessionLogger).then(send);
+      }
       case "set_daemon_config_request":
         return this.daemonConfigStore
           .patch((current) => {

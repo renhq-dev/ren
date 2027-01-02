@@ -264,6 +264,8 @@ it("validates remote operation inputs before dispatch, including extra keys and 
     sendPrompt: { ...agent, prompt: "hello", files: ["/tmp/file"] },
     getActivity: { ...agent, afterSeq: 0, beforeSeq: 1 },
     listAgents: { limit: 100, includeArchived: false },
+    listModels: { provider: "codex" },
+    inspectProvider: { provider: "codex/model", cwd: "~/repo", settings: { modeId: "auto" } },
     listWorkspaces: { projectId: "p", limit: 1 },
     inspectWorkspace: workspace,
     archiveWorkspace: { ...workspace, force: true },

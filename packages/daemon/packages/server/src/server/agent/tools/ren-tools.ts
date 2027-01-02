@@ -34,24 +34,29 @@ import type { JsonValue } from "@ren/protocol/agent-types";
 import { HostDirectorySchema } from "@ren/protocol/hosts";
 import { resolveWorkspaceIsolation } from "@ren/protocol/workspace-isolation";
 import { ensureValidJson } from "../../json-utils.js";
-import { CompactUsageReportSchema, projectCompactUsageReport } from "./usage-projection.js";
-import type { TargetUsageReport } from "../../plugins/usage-sources/index.js";
+import {
+  projectProfiles,
+  resolveProfileUsage,
+  type ResolveTargetUsageReports,
+} from "./usage-projection.js";
+import { inspectProvider, toProviderSummary } from "../../ren/provider-discovery.js";
+import { inspectProviderInputSchema } from "../../ren/host-operation-inputs.js";
 import { fetchLocalAgentActivity } from "../../ren/context-handoff/index.js";
 import { applyRecordPatch } from "../../record-patch.js";
 import type { Logger } from "pino";
 
-import type { AgentMode, AgentProvider, AgentSessionConfig } from "../agent-sdk-types.js";
+import type { AgentProvider, AgentSessionConfig } from "../agent-sdk-types.js";
 import type { AgentManager, ManagedAgent } from "../agent-manager.js";
 import {
   AgentActiveTurnBehaviorSchema,
   AgentMessageDispositionSchema,
   AgentProfileSchema,
+  CompactUsageReportSchema,
   type UploadedFileAttachment,
 } from "@ren/protocol/messages";
 import type { DaemonConfigStore } from "../../daemon-config-store.js";
 import { normalizeDaemonToolGroups, type ResolvedDaemonToolsConfig } from "../../tools-config.js";
 import { BUILTIN_TOOL_METADATA, type BuiltInToolName } from "./tool-metadata.js";
-import { featuresFromControls } from "@ren/protocol/option-controls";
 import {
   AgentFeatureSchema,
   AgentPermissionRequestPayloadSchema,
@@ -160,9 +165,7 @@ import { offersBuiltinTool } from "../ren-tool-policy.js";
 import { createAgentCallerPolicy } from "../agent-caller-policy.js";
 
 export interface RenToolHostDependencies {
-  resolveTargetUsageReports?: (
-    targets: { provider: string; model?: string }[],
-  ) => Promise<TargetUsageReport[][]>;
+  resolveTargetUsageReports?: ResolveTargetUsageReports;
   agentMessages?: () => AgentMessageDelivery;
   agentSubscriptions?: () => AgentSubscriptions;
   serverId?: string;
@@ -240,16 +243,6 @@ export interface RenToolHostDependencies {
    */
   callerAgentId?: string;
   logger: Logger;
-}
-
-interface ProviderSummary {
-  id: AgentProvider;
-  label: string;
-  description: string;
-  enabled: boolean;
-  modes: AgentMode[];
-  status: string;
-  error?: string;
 }
 
 const FULL_AGENT_UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -412,26 +405,6 @@ function resolveWorkspaceWorktreeTarget(input: WorkspaceWorktreeOptions): Worksp
         },
       };
   }
-}
-
-function toProviderSummary(entry: {
-  provider: AgentProvider;
-  label?: string;
-  description?: string;
-  enabled: boolean;
-  modes?: AgentMode[];
-  status: string;
-  error?: string;
-}): ProviderSummary {
-  return {
-    id: entry.provider,
-    label: entry.label ?? entry.provider,
-    description: entry.description ?? "",
-    enabled: entry.enabled,
-    modes: entry.modes ?? [],
-    status: entry.status === "ready" ? "available" : entry.status,
-    ...(entry.error ? { error: entry.error } : {}),
-  };
 }
 
 function resolveScheduleProviderAndModel(params: {
@@ -839,10 +812,10 @@ function createToolCatalog(
       guidance: createAgentGuidance(shouldSubscribe),
     };
   }
-  const localHostOperations = new Map<string, HostOperation>();
+  const localHostOperations = new Map<BuiltInToolName, HostOperation>();
   const tools = new Map<string, RenToolDefinition>();
   const builtinNames = new Set<string>();
-  const hostTools = new Map([
+  const hostTools = new Map<BuiltInToolName, keyof HostOperations>([
     ["create_agent", "createAgent"],
     ["create_workspace", "createWorkspace"],
     ["list_workspaces", "listWorkspaces"],
@@ -855,7 +828,16 @@ function createToolCatalog(
     ["get_agent_status", "getStatus"],
     ["get_agent_activity", "getActivity"],
     ["list_agents", "listAgents"],
-  ] as const satisfies ReadonlyArray<readonly [string, keyof HostOperations]>);
+    ["list_profiles", "listProfiles"],
+    ["list_providers", "listProviders"],
+    ["list_models", "listModels"],
+    ["inspect_provider", "inspectProvider"],
+  ]);
+  const localOperation = (name: BuiltInToolName): HostOperation => (args, context) => {
+    const handler = localHostOperations.get(name);
+    if (!handler) throw new Error(`Tool ${name} is not registered`);
+    return handler(args, context);
+  };
   const hostResolver = createHostResolver({
     serverId: localServerId,
     renHome: options.renHome,
@@ -872,22 +854,22 @@ function createToolCatalog(
       return options.hosts();
     },
     local: {
-      createAgent: (args, context) => localHostOperations.get("create_agent")!(args, context),
-      createWorkspace: (args, context) =>
-        localHostOperations.get("create_workspace")!(args, context),
-      listWorkspaces: (args, context) => localHostOperations.get("list_workspaces")!(args, context),
-      inspectWorkspace: (args, context) =>
-        localHostOperations.get("inspect_workspace")!(args, context),
-      updateWorkspace: (args, context) =>
-        localHostOperations.get("update_workspace")!(args, context),
-      archiveWorkspace: (args, context) =>
-        localHostOperations.get("archive_workspace")!(args, context),
-      archiveAgent: (args, context) => localHostOperations.get("archive_agent")!(args, context),
-      cancelAgent: (args, context) => localHostOperations.get("cancel_agent")!(args, context),
-      sendPrompt: (args, context) => localHostOperations.get("send_agent_prompt")!(args, context),
-      getStatus: (args, context) => localHostOperations.get("get_agent_status")!(args, context),
-      getActivity: (args, context) => localHostOperations.get("get_agent_activity")!(args, context),
-      listAgents: (args, context) => localHostOperations.get("list_agents")!(args, context),
+      createAgent: localOperation("create_agent"),
+      createWorkspace: localOperation("create_workspace"),
+      listWorkspaces: localOperation("list_workspaces"),
+      inspectWorkspace: localOperation("inspect_workspace"),
+      updateWorkspace: localOperation("update_workspace"),
+      archiveWorkspace: localOperation("archive_workspace"),
+      archiveAgent: localOperation("archive_agent"),
+      cancelAgent: localOperation("cancel_agent"),
+      sendPrompt: localOperation("send_agent_prompt"),
+      getStatus: localOperation("get_agent_status"),
+      getActivity: localOperation("get_agent_activity"),
+      listAgents: localOperation("list_agents"),
+      listProfiles: localOperation("list_profiles"),
+      listProviders: localOperation("list_providers"),
+      listModels: localOperation("list_models"),
+      inspectProvider: localOperation("inspect_provider"),
     },
   });
   const toolsConfig: ResolvedDaemonToolsConfig = options.toolsConfig ?? {
@@ -905,7 +887,7 @@ function createToolCatalog(
     if (!offersBuiltinTool(name, { scope, toolsConfig, policy: options.renToolPolicy })) {
       return;
     }
-    const operation = hostTools.get(name as Parameters<typeof hostTools.get>[0]);
+    const operation = hostTools.get(name);
     if (operation) {
       localHostOperations.set(name, handler);
       const original = config.inputSchema;
@@ -964,7 +946,13 @@ function createToolCatalog(
           hostResolver.use(serverId, (host) => host[operation](input, operationContext));
         if (
           destination === localServerId &&
-          (name === "archive_workspace" || name === "archive_agent" || name === "cancel_agent")
+          (name === "archive_workspace" ||
+            name === "archive_agent" ||
+            name === "cancel_agent" ||
+            name === "list_profiles" ||
+            name === "list_providers" ||
+            name === "list_models" ||
+            name === "inspect_provider")
         ) {
           return execute();
         }
@@ -1316,22 +1304,6 @@ function createToolCatalog(
       },
       { message: "provider must use the <provider>/<model> format" },
     );
-  const ProviderOrProviderModelInputSchema = AgentProviderEnum.trim()
-    .min(1, "provider is required")
-    .refine(
-      (value) => {
-        if (!value.includes("/")) {
-          return true;
-        }
-        try {
-          resolveRequiredProviderModel(value);
-          return true;
-        } catch {
-          return false;
-        }
-      },
-      { message: "provider must be a provider ID or use the <provider>/<model> format" },
-    );
   const UpdateAgentSettingsInputSchema = z
     .object({
       modeId: z.string().optional().describe("Session mode ID."),
@@ -1345,17 +1317,6 @@ function createToolCatalog(
         .record(z.string(), z.unknown())
         .optional()
         .describe('Provider-specific feature values, for example { service_tier: "fast" } for Codex.'),
-    })
-    .strict();
-  const InspectProviderSettingsInputSchema = z
-    .object({
-      modeId: z.string().optional().describe("Draft session mode ID."),
-      model: z.string().optional().describe("Draft model ID."),
-      thinkingOptionId: z.string().optional().describe("Draft thinking option ID."),
-      features: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe("Draft provider feature values."),
     })
     .strict();
   const commonCreateAgentFields = {
@@ -1455,18 +1416,6 @@ function createToolCatalog(
   };
   const sendAgentPromptInputSchema =
     scope === "agent" ? agentToAgentSendAgentPromptInputSchema : topLevelSendAgentPromptInputSchema;
-  const inspectProviderInputSchema = {
-    provider: ProviderOrProviderModelInputSchema.describe(
-      "Provider ID, optionally followed by a model ID in the <provider>/<model> format.",
-    ),
-    cwd: z
-      .string()
-      .optional()
-      .describe("Working directory used to resolve provider feature availability."),
-    settings: InspectProviderSettingsInputSchema.optional().describe(
-      "Draft provider settings used to compute available features.",
-    ),
-  };
   type AgentToAgentCreateAgentArgs = z.infer<typeof agentToAgentCreateAgentArgsSchema>;
   type TopLevelCreateAgentArgs = z.infer<typeof canonicalTopLevelCreateAgentArgsSchema>;
 
@@ -3579,29 +3528,14 @@ function createToolCatalog(
       },
     },
     async () => {
-      const profiles = daemonConfigStore?.get().agentProfiles ?? [];
-      let output: {
-        usage?: Record<string, z.infer<typeof CompactUsageReportSchema>>;
-        profiles: typeof profiles;
-      } = { profiles };
-      if (options.resolveTargetUsageReports && profiles.length) {
-        try {
-          const reports = await options.resolveTargetUsageReports(
-            profiles.map(({ provider, model }) => ({ provider, model })),
-          );
-          const usage: Record<string, z.infer<typeof CompactUsageReportSchema>> = {};
-          const matched = profiles.map((profile, index) => {
-            const entries = reports[index] ?? [];
-            for (const entry of entries) usage[entry.id] = projectCompactUsageReport(entry);
-            return entries.length
-              ? Object.assign({}, profile, { usageReportIds: entries.map((entry) => entry.id) })
-              : profile;
-          });
-          if (Object.keys(usage).length) output = { usage, profiles: matched };
-        } catch (error) {
-          childLogger.warn({ err: error }, "Failed to resolve profile usage");
-        }
-      }
+      const config = daemonConfigStore?.get();
+      const profiles = config?.agentProfiles ?? [];
+      const usage = await resolveProfileUsage(
+        profiles,
+        config?.usage?.enabled === false ? undefined : options.resolveTargetUsageReports,
+        childLogger,
+      );
+      const output = projectProfiles(profiles, usage);
       return {
         content: [],
         structuredContent: ensureValidJson(JSON.parse(JSON.stringify(output))),
@@ -3615,7 +3549,7 @@ function createToolCatalog(
       title: "Inspect provider",
       description:
         "Inspect compact provider capabilities for orchestration, including modes and draft feature settings. Use list_models for the full model list.",
-      inputSchema: inspectProviderInputSchema,
+      inputSchema: inspectProviderInputSchema.shape,
       outputSchema: {
         provider: AgentProviderEnum,
         label: z.string().nullable().optional(),
@@ -3628,46 +3562,13 @@ function createToolCatalog(
       },
     },
     async ({ provider, cwd, settings }) => {
-      const resolvedProviderModel = resolveScheduleProviderAndModel({
-        provider,
-        defaultProvider: provider,
-      });
-      const providerId = resolvedProviderModel.provider;
-      const resolvedCwd = resolveScopedCwd(cwd, { required: true });
-      const entry = await providerSnapshotManager.getProvider({
-        cwd: resolvedCwd,
-        provider: providerId,
-        wait: true,
-      });
-      const summary = toProviderSummary(entry);
-      if (!entry.enabled) {
-        throw new RenToolInputError(`Provider '${providerId}' is disabled`);
-      }
-      if (entry.status !== "ready") {
-        throw new RenToolInputError(entry.error ?? `Provider '${providerId}' is unavailable`);
-      }
-      const selectedModel = settings?.model ?? resolvedProviderModel.model;
-      const { controls, options: effectiveOptions } = await agentManager.listDraftControls({
-        provider: providerId,
-        cwd: resolvedCwd,
-        ...(settings?.modeId ? { modeId: settings.modeId } : {}),
-        ...(selectedModel ? { model: selectedModel } : {}),
-        ...(settings?.thinkingOptionId ? { thinkingOptionId: settings.thinkingOptionId } : {}),
-        ...(settings?.features ? { providerOptions: settings.features } : {}),
-      });
-      return {
-        content: [],
-        structuredContent: ensureValidJson({
-          provider: providerId,
-          label: summary.label,
-          description: summary.description,
-          enabled: summary.enabled,
-          status: summary.status,
-          modes: summary.modes,
-          selectedModel: selectedModel ?? null,
-          features: featuresFromControls({ controls, options: effectiveOptions }),
-        }),
-      };
+      const output = await inspectProvider(
+        { provider, cwd: resolveScopedCwd(cwd, { required: true }), settings },
+        (id, directory) =>
+          providerSnapshotManager.getProvider({ provider: id, cwd: directory, wait: true }),
+        (draft) => agentManager.listDraftControls(draft),
+      );
+      return { content: [], structuredContent: ensureValidJson(output) };
     },
   );
 

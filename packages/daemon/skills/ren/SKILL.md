@@ -9,7 +9,7 @@ ren is a remote daemon that manages coding agents and terminals. Control it thro
 
 Call `list_hosts` to discover the calling daemon (`self`) and its registered destinations (`hosts`). Use a destination's `serverId` for tool calls; labels are display names.
 
-`create_workspace`, `list_workspaces`, `inspect_workspace`, `update_workspace`, `archive_workspace`, `create_agent`, `archive_agent`, `cancel_agent`, `send_agent_prompt`, `subscribe_agent`, `unsubscribe_agent`, `get_agent_status`, `get_agent_activity`, and `list_agents` accept `serverId`. Omit it for the calling daemon. Other MCP tools operate on the calling daemon.
+`create_workspace`, `list_workspaces`, `inspect_workspace`, `update_workspace`, `archive_workspace`, `create_agent`, `archive_agent`, `cancel_agent`, `send_agent_prompt`, `subscribe_agent`, `unsubscribe_agent`, `get_agent_status`, `get_agent_activity`, `list_agents`, `list_profiles`, `list_providers`, `list_models` and `inspect_provider` accept `serverId`. Omit it for the calling daemon. Other MCP tools operate on the calling daemon.
 
 Keep an agent's `{ serverId, agentId }` together. For example, call `send_agent_prompt` with:
 
@@ -99,6 +99,8 @@ Omit absent values. Do not remember a selected profile or infer drift later; a p
 If no profiles are configured, or the user asks for a provider or model no profile covers, use the provider discovery tools below rather than guessing, and tell the user. When profiles exist but none fits the work, report that instead of improvising a launch configuration.
 
 The full list from `list_models` can be large. Use it only when you need model IDs or thinking options.
+
+For remote launches, pass the same `serverId` to discovery tools and `create_agent`. The optional `cwd` for remote `inspect_provider` belongs to the destination and defaults to its home directory.
 
 Only set feature IDs returned by `inspect_provider`. For Codex fast mode, look for `service_tier` and pass `settings: { features: { "service_tier": "fast" } }` to `create_agent` or `update_agent`.
 

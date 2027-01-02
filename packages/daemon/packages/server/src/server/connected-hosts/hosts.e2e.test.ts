@@ -4,9 +4,9 @@ import { randomBytes } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { z } from "zod";
 import pino from "pino";
-import type { AgentPromptInput } from "../agent/agent-sdk-types.js";
+import type { AgentPromptInput, AgentSessionConfig } from "../agent/agent-sdk-types.js";
 import { renderPromptAttachmentAsText } from "../agent/prompt-attachments.js";
-import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
+import { createTestAgentClient, createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { buildCli } from "../../../../cli/scripts/build.mjs";
@@ -346,6 +346,179 @@ test("routed APIs receive archive warnings, so a non-forced archive keeps a non-
   expect(forced.archivedAt).toBeTruthy();
   await remote.dispose();
 });
+
+test(
+  "MCP discovery uses the selected host for profiles, usage, providers, models and controls",
+  { timeout: 30000 },
+  async () => {
+    const a = await daemon({ agentProfiles: [{ id: "a", name: "Local", provider: "claude" }] });
+    const codex = createTestAgentClient("codex");
+    const drafts: AgentSessionConfig[] = [];
+    codex.fetchCatalog = async () => ({
+      models: [{ provider: "codex", id: "peer-model", label: "Peer" }],
+      modes: [{ id: "peer-mode", label: "Peer mode" }],
+    });
+    codex.listControls = async (config) => {
+      drafts.push(config);
+      return {
+        controls: [{ type: "toggle", key: "fast", label: "Fast" }],
+        options: config.providerOptions ?? {},
+      };
+    };
+    const profiles = [
+      { id: "b", name: "Remote", provider: "codex", model: "peer-model", notes: "Peer only" },
+      { id: "other", name: "Other", provider: "codex", model: "other-model" },
+    ];
+    const b = await daemon({
+      agentClients: { codex },
+      agentProfiles: profiles,
+      pluginsEnabled: true,
+    });
+    const { client } = await api(b);
+    const directory = join(b.workDir, "profile-usage");
+    await mkdir(directory);
+    await writeFile(
+      join(directory, "ren-plugin.json"),
+      JSON.stringify({
+        id: "profile-usage",
+        requirements: { ren: `>=${resolveDaemonVersion(import.meta.url)}` },
+      }),
+    );
+    await writeFile(
+      join(directory, "index.server.ts"),
+      `
+import { z } from "zod";
+export default function contribute(server) {
+  server.registerUsageSource({
+    id: "quota", label: "Quota", provider: "codex", input: z.object({}),
+    discover: async (scope) => scope.kind === "session" && scope.model === "peer-model"
+      ? [{ key: "account", input: {} }] : [],
+    fetch: async () => ({ status: "available", windows: [{ id: "weekly", label: "Weekly", usedPct: 12 }] }),
+  });
+  return () => {};
+}`,
+    );
+    await client.installDirectoryPlugin(directory);
+    const { ren } = await api(a);
+    const { registrationId } = await ren.hosts.add({ connection: `127.0.0.1:${b.port}` });
+    const serverId = (await online(ren)).hosts[0]?.serverId;
+    if (!serverId) throw new Error("Missing peer");
+    const workspace = await ren.workspaces.create({
+      source: { kind: "directory", path: a.workDir },
+    });
+    const caller = await workspace.agents.create({
+      config: { provider: "claude/haiku" },
+      title: "Caller",
+    });
+    const mcp = new Client({ name: "discovery", version: "1" });
+    cleanup.push(() => mcp.close());
+    await mcp.connect(mcpTransport(a, caller.id));
+    const call = (name: string, args: Record<string, unknown>) =>
+      mcp.callTool({ name, arguments: args });
+    const tools = [
+      ["list_profiles", {}, { profiles: [{ id: "a" }] }],
+      [
+        "list_providers",
+        {},
+        { providers: expect.arrayContaining([expect.objectContaining({ id: "claude" })]) },
+      ],
+      [
+        "list_models",
+        { provider: "codex" },
+        { models: [{ id: "gpt-5.4-mini" }, { id: "gpt-5.4" }] },
+      ],
+      [
+        "inspect_provider",
+        { provider: "codex/gpt-5.4" },
+        { selectedModel: "gpt-5.4", features: [{ id: "test_feature" }] },
+      ],
+    ] as const;
+    for (const [name, args, expected] of tools) {
+      const local = await call(name, args);
+      expect(local.structuredContent).toMatchObject(expected);
+      expect(local.structuredContent).not.toHaveProperty("serverId");
+      expect(
+        (await call(name, { ...args, serverId: a.daemon.getServerId() })).structuredContent,
+      ).toEqual(local.structuredContent);
+    }
+    expect((await call("list_profiles", { serverId })).structuredContent).toMatchObject({
+      serverId,
+      profiles: [{ ...profiles[0], usageReportIds: ["quota:account"] }, profiles[1]],
+      usage: { "quota:account": { status: "available", windows: [{ usedPct: 12 }] } },
+    });
+    await client.patchDaemonConfig({ usage: { enabled: false } });
+    expect((await call("list_profiles", { serverId })).structuredContent).toEqual({
+      serverId,
+      profiles,
+    });
+    expect((await call("list_providers", { serverId })).structuredContent).toMatchObject({
+      serverId,
+      providers: expect.arrayContaining([
+        expect.objectContaining({
+          id: "codex",
+          status: "available",
+          modes: [expect.objectContaining({ id: "peer-mode" })],
+        }),
+      ]),
+    });
+    expect(
+      (await call("list_models", { serverId, provider: "codex" })).structuredContent,
+    ).toMatchObject({
+      serverId,
+      provider: "codex",
+      models: [{ id: "peer-model" }],
+    });
+    const settings = {
+      modeId: "peer-mode",
+      model: "peer-model",
+      thinkingOptionId: "high",
+      features: { fast: true },
+    };
+    expect(
+      (await call("inspect_provider", { serverId, provider: "codex/other", settings }))
+        .structuredContent,
+    ).toMatchObject({
+      serverId,
+      provider: "codex",
+      selectedModel: "peer-model",
+      status: "available",
+      modes: [{ id: "peer-mode" }],
+      features: [{ id: "fast", value: true }],
+    });
+    expect(drafts).toMatchObject([
+      {
+        cwd: process.env.HOME,
+        model: "peer-model",
+        modeId: "peer-mode",
+        thinkingOptionId: "high",
+        providerOptions: { fast: true },
+      },
+    ]);
+    const explicit = await call("inspect_provider", {
+      serverId,
+      provider: "codex/peer-model",
+      cwd: b.workDir,
+    });
+    expect(explicit.structuredContent).toMatchObject({ serverId, selectedModel: "peer-model" });
+    expect(drafts.at(-1)?.cwd).toBe(b.workDir);
+    for (const name of ["inspect_provider", "list_models"]) {
+      expect(await call(name, { serverId, provider: "nonexistent" })).toMatchObject({
+        isError: true,
+        structuredContent: { serverId, error: expect.stringContaining("nonexistent") },
+      });
+    }
+    await ren.hosts.update(registrationId, { connection: "127.0.0.1:1" });
+    for (const code of ["host_offline", "host_unknown"]) {
+      if (code === "host_unknown") await ren.hosts.remove(registrationId);
+      for (const [name, args] of tools) {
+        expect(await call(name, { ...args, serverId })).toMatchObject({
+          isError: true,
+          structuredContent: { serverId, code, error: expect.any(String) },
+        });
+      }
+    }
+  },
+);
 
 async function cleanupHosts() {
   const a = await daemon();

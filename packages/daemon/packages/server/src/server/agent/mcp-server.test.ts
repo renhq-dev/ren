@@ -7658,6 +7658,23 @@ describe("agent profile listing MCP tool", () => {
     });
   });
 
+  it("keeps configured profiles when target usage lookup fails", async () => {
+    const { agentManager, agentStorage } = createTestDeps();
+    const profiles = [{ id: "p", name: "Profile", provider: "claude", model: "a" }];
+    const server = await createAgentMcpServer({
+      agentManager,
+      agentStorage,
+      providerSnapshotManager: createOpenCodeManager().manager,
+      daemonConfigStore: daemonConfigStoreStub(profiles),
+      logger,
+      resolveTargetUsageReports: async () => {
+        throw new Error("Usage unavailable");
+      },
+    });
+    const response = await registeredTool(server, "list_profiles").handler({});
+    expect(response.structuredContent).toEqual({ profiles });
+  });
+
   it("returns configured profiles, including systemPrompt and notes", async () => {
     const { agentManager, agentStorage } = createTestDeps();
     const profiles: AgentProfile[] = [

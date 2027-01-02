@@ -28,6 +28,8 @@ import {
   toWorkspaceMcpInspectPayload,
   toWorkspaceMcpListItem,
 } from "../discovery-projections.js";
+import { projectProfiles } from "../tools/usage-projection.js";
+import { inspectProvider, toProviderSummary } from "../../ren/provider-discovery.js";
 import { remoteInput } from "../../ren/host-operation-inputs.js";
 import { messageFilesSchema, readMessageFiles, storeMessageFiles } from "../../ren/message-files.js";
 import { AgentLabelsInputSchema } from "../../ren/label-keys.js";
@@ -101,6 +103,10 @@ export interface HostOperations {
   getStatus: HostOperation;
   getActivity: HostOperation;
   listAgents: HostOperation;
+  listProfiles: HostOperation;
+  listProviders: HostOperation;
+  listModels: HostOperation;
+  inspectProvider: HostOperation;
 }
 /** Connection authority at the host boundary, independent of child lifecycle. */
 export class HostObservationError extends Error {
@@ -574,6 +580,42 @@ export function createHostResolver(input: {
             const parsed = remoteInput.listAgents(args);
 
             return result(await fetchRemoteAgentsDirect(client, parsed));
+          },
+          async listProfiles() {
+            const { config, profileUsage } = await client.getDaemonConfig(undefined, {
+              includeProfileUsage: true,
+            });
+            return result(projectProfiles(config.agentProfiles ?? [], profileUsage));
+          },
+          async listProviders() {
+            const { entries } = await client.getProvidersSnapshot({ waitFor: "all" });
+            return result({ providers: entries.map(toProviderSummary) });
+          },
+          async listModels(args) {
+            const { provider } = remoteInput.listModels(args);
+            const { models, error } = await client.listProviderModels(provider);
+            if (error || !models) {
+              throw new RenToolInputError(error ?? `No models returned for ${provider}`);
+            }
+            return result({ provider, models });
+          },
+          async inspectProvider(args) {
+            const parsed = remoteInput.inspectProvider(args);
+            const output = await inspectProvider(
+              { ...parsed, cwd: parsed.cwd?.trim() || "~" },
+              async (provider, cwd) => {
+                const { entries } = await client.getProvidersSnapshot({ cwd, waitFor: { provider } });
+                return entries.find((entry) => entry.provider === provider);
+              },
+              async (draft) => {
+                const { controls, options, error } = await client.listProviderControls(draft);
+                if (error || !controls) {
+                  throw new RenToolInputError(error ?? `No controls returned for ${draft.provider}`);
+                }
+                return { controls, options };
+              },
+            );
+            return result(output);
           },
           async listWorkspaces(args) {
             const parsed = remoteInput.listWorkspaces(args);

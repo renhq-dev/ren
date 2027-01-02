@@ -1694,6 +1694,7 @@ export const PluginRpcSubscribeRequestSchema = z.object({
 
 export const GetDaemonConfigRequestMessageSchema = z.object({
   type: z.literal("get_daemon_config_request"),
+  includeProfileUsage: z.boolean().optional(),
   requestId: z.string(),
 });
 
@@ -1839,6 +1840,7 @@ export const ListProviderModesRequestMessageSchema = z.object({
 
 export const GetProvidersSnapshotRequestMessageSchema = z.object({
   type: z.literal("get_providers_snapshot_request"),
+  waitFor: z.union([z.literal("all"), z.object({ provider: AgentProviderSchema })]).optional(),
   cwd: z.string().optional(),
   // COMPAT(compactProviderSnapshots): old daemons ignore this field and return a full snapshot.
   ifNoneMatch: z.string().optional(),
@@ -4582,16 +4584,6 @@ export const WaitForFinishResponseMessageSchema = z.object({
   }),
 });
 
-export const GetDaemonConfigResponseMessageSchema = z.object({
-  type: z.literal("get_daemon_config_response"),
-  payload: z
-    .object({
-      requestId: z.string(),
-      config: MutableDaemonConfigSchema,
-    })
-    .passthrough(),
-});
-
 const ExtraListenerStatusSchema = z.object({
   address: z.string(),
   state: z.enum(["waiting", "listening"]),
@@ -5254,6 +5246,51 @@ export const UsageProblemSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("no_quota"), detail: z.string() }),
 ]);
+const WindowSchema = ProviderUsageWindowSchema.omit({
+  shortLabel: true,
+  summary: true,
+  durationSeconds: true,
+  tone: true,
+});
+const BalanceSchema = ProviderUsageBalanceSchema.omit({ shortLabel: true, tone: true });
+const DetailSchema = ProviderUsageDetailSchema.omit({ tone: true });
+export const CompactUsageReportSchema = z.object({
+  sourceId: z.string(),
+  sourceLabel: z.string(),
+  account: z.string().optional(),
+  refresh: z.enum(["automatic", "manual"]).optional(),
+  status: z.enum(["pending", "available", "not_fetched", "unavailable", "error"]),
+  fetchedAt: z.string().optional(),
+  successfulAt: z.string().optional(),
+  lastSuccessfulAt: z.string().optional(),
+  stale: z.boolean().optional(),
+  planLabel: z.string().optional(),
+  observedAt: z.string().optional(),
+  error: z.string().optional(),
+  retryAt: z.string().optional(),
+  problem: UsageProblemSchema.optional(),
+  windows: z.array(WindowSchema).optional(),
+  balances: z.array(BalanceSchema).optional(),
+  details: z.array(DetailSchema).optional(),
+});
+
+const ProfileUsageSchema = z.object({
+  usage: z.record(z.string(), CompactUsageReportSchema),
+  usageReportIds: z.array(z.array(z.string())),
+});
+export type ProfileUsage = z.infer<typeof ProfileUsageSchema>;
+
+export const GetDaemonConfigResponseMessageSchema = z.object({
+  type: z.literal("get_daemon_config_response"),
+  payload: z
+    .object({
+      requestId: z.string(),
+      config: MutableDaemonConfigSchema,
+      profileUsage: ProfileUsageSchema.optional(),
+    })
+    .passthrough(),
+});
+
 const AvailableUsageReportSchema = z.object({
   status: z.literal("available"),
   planLabel: z.string().optional(),

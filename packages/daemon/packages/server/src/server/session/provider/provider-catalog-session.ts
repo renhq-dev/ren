@@ -390,6 +390,15 @@ export class ProviderCatalogSession {
     msg: Extract<SessionInboundMessage, { type: "get_providers_snapshot_request" }>,
   ): Promise<void> {
     const cwd = msg.cwd?.trim() ? resolveSnapshotCwd(expandTilde(msg.cwd)) : undefined;
+    if (msg.waitFor === "all") {
+      await this.providerSnapshotManager.listProviders({ cwd, wait: true });
+    } else if (msg.waitFor) {
+      await this.providerSnapshotManager.getProvider({
+        cwd,
+        provider: msg.waitFor.provider,
+        wait: true,
+      });
+    }
     const snapshot = this.providerSnapshotManager.getSnapshot(cwd);
     this.host.emit({
       type: "get_providers_snapshot_response",

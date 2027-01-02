@@ -1,6 +1,7 @@
 import { AgentActiveTurnBehaviorSchema } from "@ren/protocol/messages";
 import { z } from "zod";
-import { AgentStatusEnum } from "../agent/mcp-shared.js";
+import { parseProviderModel } from "@ren/protocol/provider-model";
+import { AgentProviderEnum, AgentStatusEnum } from "../agent/mcp-shared.js";
 import { RenToolInputError } from "../agent/tools/types.js";
 import { AgentLabelsInputSchema } from "./label-keys.js";
 import { messageFilesSchema } from "./message-files.js";
@@ -26,7 +27,38 @@ function parser<T>(schema: z.ZodType<T>) {
   };
 }
 
+const InspectProviderSettingsInputSchema = z
+  .object({
+    modeId: z.string().optional().describe("Draft session mode ID."),
+    model: z.string().optional().describe("Draft model ID."),
+    thinkingOptionId: z.string().optional().describe("Draft thinking option ID."),
+    features: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe("Draft provider feature values."),
+  })
+  .strict();
+export const inspectProviderInputSchema = z.strictObject({
+  provider: AgentProviderEnum.trim()
+    .min(1, "provider is required")
+    .refine((value) => !value.includes("/") || Boolean(parseProviderModel(value)?.model), {
+      error: "provider must be a provider ID or use the <provider>/<model> format",
+    })
+    .describe("Provider ID, optionally followed by a model ID in the <provider>/<model> format."),
+  cwd: z
+    .string()
+    .optional()
+    .describe(
+      "Working directory on the destination host. Defaults to the peer home for remote calls.",
+    ),
+  settings: InspectProviderSettingsInputSchema.optional().describe(
+    "Draft provider settings used to compute available features.",
+  ),
+});
+
 export const remoteInput = {
+  inspectProvider: parser(inspectProviderInputSchema),
+  listModels: parser(z.strictObject({ provider: AgentProviderEnum })),
   agent: parser(agent),
   sendPrompt: parser(
     agent.extend({

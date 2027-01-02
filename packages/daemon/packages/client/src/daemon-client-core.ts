@@ -5834,6 +5834,7 @@ export class DaemonClientCore {
 
   async getProvidersSnapshot(options?: {
     cwd?: string;
+    waitFor?: "all" | { provider: AgentProvider };
     ifNoneMatch?: string;
     /** Hashes of snapshot bodies the caller holds; the daemon omits a body it names. */
     knownHashes?: string[];
@@ -5845,6 +5846,7 @@ export class DaemonClientCore {
 
   private requestProvidersSnapshot(options?: {
     cwd?: string;
+    waitFor?: "all" | { provider: AgentProvider };
     ifNoneMatch?: string;
     knownHashes?: string[];
     requestId?: string;
@@ -5854,6 +5856,7 @@ export class DaemonClientCore {
       message: {
         type: "get_providers_snapshot_request",
         cwd: options?.cwd,
+        waitFor: options?.waitFor,
         ifNoneMatch: options?.ifNoneMatch,
         knownHashes: options?.knownHashes,
       },
@@ -5863,11 +5866,13 @@ export class DaemonClientCore {
 
   async getDaemonConfig(
     requestId?: string,
-  ): Promise<{ requestId: string; config: MutableDaemonConfig }> {
+    options?: { includeProfileUsage?: boolean },
+  ): Promise<GetDaemonConfigResponse["payload"]> {
     return this.sendCorrelatedSessionRequest({
       requestId,
       message: {
         type: "get_daemon_config_request",
+        includeProfileUsage: options?.includeProfileUsage,
       },
       responseType: "get_daemon_config_response",
     });

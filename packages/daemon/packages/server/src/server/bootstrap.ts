@@ -1,3 +1,4 @@
+import { targetUsageResolver } from "./agent/tools/usage-projection.js";
 import { createRealpathAwarePathMatcher } from "../utils/path.js";
 import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
 import { prepareStartup } from "./agent/restart-recovery/index.js";
@@ -1529,16 +1530,11 @@ async function assembleRenDaemon({
     scheduleService,
     providerSnapshotManager,
     daemonConfigStore,
-    resolveTargetUsageReports: async (targets) => {
-      if (daemonConfigStore.get().usage?.enabled === false) return targets.map(() => []);
-      const scopes = targets.map((target) =>
-        providerSnapshotManager.resolveTargetUsageScope(target).catch((err) => {
-          logger.warn({ err, provider: target.provider }, "Failed to resolve target usage scope");
-          return null;
-        }),
-      );
-      return pluginRuntime.resolveTargetUsageReports(scopes, { maxWaitMs: 1500 });
-    },
+    resolveTargetUsageReports: targetUsageResolver(
+      providerSnapshotManager,
+      pluginRuntime.resolveTargetUsageReports.bind(pluginRuntime),
+      logger,
+    ),
     github,
     workspaceGitService,
     projectConfigStore,
