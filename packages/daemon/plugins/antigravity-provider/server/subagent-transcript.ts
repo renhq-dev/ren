@@ -211,6 +211,15 @@ export class JsonlFileReader {
   }
 
   async readNewLines(): Promise<string[]> {
+    try {
+      const preInfo = await stat(this.filePath);
+      if (preInfo.size === this.offset) {
+        return [];
+      }
+    } catch {
+      return [];
+    }
+
     let handle;
     try {
       handle = await open(this.filePath, "r");

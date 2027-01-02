@@ -23,6 +23,7 @@ import {
   getCheckoutWorktreeState,
   listBranchSuggestions,
   listCheckoutCommits,
+  NotGitRepoError,
   setCheckoutBaseBranch,
   parseWorktreeList,
   renameCurrentBranch,
@@ -1868,6 +1869,98 @@ describe("checkout git utilities", () => {
       localAhead: 1,
       localBehind: 1,
     });
+  });
+
+  it("reports ahead-only, behind-only, and non-origin-upstream divergence against origin", async () => {
+    const { remoteDir } = setupRemoteTrackingMain(repoDir, tempDir);
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "commit.gpgsign=false", ...args], {
+        cwd: repoDir,
+        encoding: "utf8",
+        stdio: "pipe",
+      }).trim();
+
+    git("checkout", "-b", "feature/ahead-only");
+    commitFile(repoDir, "ahead-base.txt", "base\n", "ahead base");
+    git("push", "-u", "origin", "feature/ahead-only");
+    commitFile(repoDir, "ahead-1.txt", "1\n", "ahead 1");
+    commitFile(repoDir, "ahead-2.txt", "2\n", "ahead 2");
+
+    git("checkout", "main");
+    git("checkout", "-b", "feature/behind-only");
+    commitFile(repoDir, "behind-base.txt", "base\n", "behind base");
+    git("push", "-u", "origin", "feature/behind-only");
+    commitFile(repoDir, "behind-1.txt", "1\n", "behind 1");
+    git("push", "origin", "feature/behind-only");
+    git("reset", "--hard", "HEAD~1");
+
+    git("checkout", "main");
+    git("checkout", "-b", "feature/no-upstream");
+    commitFile(repoDir, "no-up-base.txt", "base\n", "no upstream base");
+    git("push", "origin", "feature/no-upstream");
+    commitFile(repoDir, "no-up-local.txt", "local\n", "no upstream local");
+
+    const otherRemoteDir = join(tempDir, "upstream-remote.git");
+    execFileSync("git", ["init", "--bare", otherRemoteDir], { stdio: "pipe" });
+    git("remote", "add", "upstream", otherRemoteDir);
+    git("checkout", "main");
+    git("checkout", "-b", "feature/other-upstream");
+    commitFile(repoDir, "other-base.txt", "base\n", "other base");
+    git("push", "origin", "feature/other-upstream");
+    commitFile(repoDir, "other-1.txt", "1\n", "other 1");
+    commitFile(repoDir, "other-2.txt", "2\n", "other 2");
+    git("push", "-u", "upstream", "feature/other-upstream");
+
+    commitUpstream({
+      remoteDir,
+      fetchedInto: repoDir,
+      files: { "main-remote.txt": "remote\n" },
+      message: "advance main on origin",
+    });
+
+    const branches = await listBranchSuggestions(repoDir, { limit: 50 });
+
+    expect(branches.find((b) => b.name === "feature/ahead-only")).toMatchObject({
+      hasLocal: true,
+      hasRemote: true,
+      localAhead: 2,
+      localBehind: 0,
+    });
+    expect(branches.find((b) => b.name === "feature/behind-only")).toMatchObject({
+      hasLocal: true,
+      hasRemote: true,
+      localAhead: 0,
+      localBehind: 1,
+    });
+    expect(branches.find((b) => b.name === "feature/no-upstream")).toMatchObject({
+      hasLocal: true,
+      hasRemote: true,
+      localAhead: 1,
+      localBehind: 0,
+    });
+    expect(branches.find((b) => b.name === "feature/other-upstream")).toMatchObject({
+      hasLocal: true,
+      hasRemote: true,
+      localAhead: 2,
+      localBehind: 0,
+    });
+  });
+
+  it("throws NotGitRepoError for non-git and missing directories and returns empty for unborn repos", async () => {
+    const nonGitDir = join(tempDir, "not-a-repo");
+    mkdirSync(nonGitDir, { recursive: true });
+    await expect(listBranchSuggestions(nonGitDir)).rejects.toBeInstanceOf(NotGitRepoError);
+    await expect(listBranchSuggestions(nonGitDir, { refMode: "exact" })).rejects.toBeInstanceOf(
+      NotGitRepoError,
+    );
+
+    const missingDir = join(tempDir, "does-not-exist");
+    await expect(listBranchSuggestions(missingDir)).rejects.toBeInstanceOf(NotGitRepoError);
+
+    const emptyRepoDir = join(tempDir, "empty-repo");
+    mkdirSync(emptyRepoDir, { recursive: true });
+    execFileSync("git", ["init", "-b", "main"], { cwd: emptyRepoDir, stdio: "pipe" });
+    await expect(listBranchSuggestions(emptyRepoDir)).resolves.toEqual([]);
   });
 
   it("filters branch suggestions by query and enforces result limit", async () => {

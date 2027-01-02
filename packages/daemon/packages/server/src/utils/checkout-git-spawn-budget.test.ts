@@ -21,6 +21,8 @@ import {
   getCheckoutSnapshotFacts,
   getCheckoutStatus,
   getCheckoutWorktreeState,
+  listBranchSuggestions,
+  NotGitRepoError,
 } from "./checkout-git.js";
 import { isGitVersionAtLeast, readGitVersion } from "./git-version.js";
 import { withManagedGitDiscoveryCeiling } from "./managed-workspace.js";
@@ -1039,4 +1041,73 @@ describe("Checkout Git spawn budgets", () => {
       );
     },
   );
+
+  it("lists tracked diverged branch suggestions in 1 git spawn without rev-parse or rev-list", async () => {
+    const { repoDir } = await initTrackedRepo();
+
+    for (const branch of ["feature/div-a", "feature/div-b", "feature/div-c"]) {
+      git(repoDir, "checkout", "main");
+      git(repoDir, "checkout", "-b", branch);
+      writeFileSync(join(repoDir, `${branch.replace("/", "-")}-base.txt`), "base\n");
+      git(repoDir, "add", ".");
+      git(repoDir, "commit", "-m", `${branch} base`);
+      git(repoDir, "push", "-u", "origin", branch);
+      writeFileSync(join(repoDir, `${branch.replace("/", "-")}-local.txt`), "local\n");
+      git(repoDir, "add", ".");
+      git(repoDir, "commit", "-m", `${branch} local`);
+    }
+
+    startGitCommandMetrics();
+    const branches = await listBranchSuggestions(repoDir, { limit: 50 });
+    const metrics = stopGitCommandMetrics();
+
+    expect(metrics.submissions).toHaveLength(1);
+    expect(metrics.submissions[0]?.args[0]).toBe("for-each-ref");
+    expect(branches.find((b) => b.name === "feature/div-a")).toMatchObject({
+      hasLocal: true,
+      hasRemote: true,
+      localAhead: 1,
+      localBehind: 0,
+    });
+
+    startGitCommandMetrics();
+    const exact = await listBranchSuggestions(repoDir, { refMode: "exact", limit: 50 });
+    const exactMetrics = stopGitCommandMetrics();
+
+    expect(exactMetrics.submissions).toHaveLength(1);
+    expect(exactMetrics.submissions[0]?.args[0]).toBe("for-each-ref");
+    expect(exact.some((b) => b.name === "refs/heads/feature/div-a")).toBe(true);
+
+    git(repoDir, "checkout", "main");
+    git(repoDir, "checkout", "-b", "feature/untracked-div");
+    writeFileSync(join(repoDir, "untracked-base.txt"), "base\n");
+    git(repoDir, "add", ".");
+    git(repoDir, "commit", "-m", "untracked base");
+    git(repoDir, "push", "origin", "feature/untracked-div");
+    writeFileSync(join(repoDir, "untracked-local.txt"), "local\n");
+    git(repoDir, "add", ".");
+    git(repoDir, "commit", "-m", "untracked local");
+
+    startGitCommandMetrics();
+    const withFallback = await listBranchSuggestions(repoDir, { limit: 50 });
+    const fallbackMetrics = stopGitCommandMetrics();
+
+    expect(fallbackMetrics.submissions).toHaveLength(2);
+    expect(fallbackMetrics.submissions.filter((c) => c.args[0] === "for-each-ref")).toHaveLength(1);
+    expect(fallbackMetrics.submissions.filter((c) => c.args[0] === "rev-list")).toHaveLength(1);
+    expect(withFallback.find((b) => b.name === "feature/untracked-div")).toMatchObject({
+      hasLocal: true,
+      hasRemote: true,
+      localAhead: 1,
+      localBehind: 0,
+    });
+
+    const nonGitDir = join(tempDir, "not-git-suggestions");
+    mkdirSync(nonGitDir, { recursive: true });
+    startGitCommandMetrics();
+    await expect(listBranchSuggestions(nonGitDir)).rejects.toBeInstanceOf(NotGitRepoError);
+    const nonGitMetrics = stopGitCommandMetrics();
+    expect(nonGitMetrics.submissions).toHaveLength(1);
+    expect(nonGitMetrics.submissions[0]?.args[0]).toBe("for-each-ref");
+  });
 });

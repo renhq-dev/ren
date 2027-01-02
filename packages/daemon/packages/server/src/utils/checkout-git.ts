@@ -173,6 +173,8 @@ interface GitRef {
   name: string;
   committerDate: number;
   oid: string;
+  upstream?: string;
+  upstreamTrack?: string;
 }
 
 export interface BranchSuggestion {
@@ -184,26 +186,81 @@ export interface BranchSuggestion {
   localBehind?: number;
 }
 
-async function listGitRefs(cwd: string, refPrefix: string): Promise<GitRef[]> {
-  const { stdout } = await runGitCommand(
-    [
-      "for-each-ref",
-      "--sort=-committerdate",
-      "--format=%(refname)%09%(committerdate:unix)%09%(objectname)",
-      refPrefix,
-    ],
-    { cwd, envOverlay: READ_ONLY_GIT_ENV },
-  );
-  return stdout
-    .split("\n")
-    .map((line) => {
-      const trimmed = line.trim();
-      if (!trimmed) return null;
-      const [name, dateStr, oid] = trimmed.split("\t");
-      if (!name || !oid) return null;
-      return { name, committerDate: Number(dateStr) || 0, oid };
-    })
-    .filter((ref): ref is GitRef => ref !== null);
+const UPSTREAM_TRACK_RE = /^(?:ahead (\d+)(?:, behind (\d+))?|behind (\d+))$/;
+
+function parseUpstreamTrackAheadBehind(track: string): AheadBehind | null {
+  const match = UPSTREAM_TRACK_RE.exec(track);
+  if (!match) {
+    return null;
+  }
+  if (match[1] !== undefined) {
+    return {
+      ahead: Number.parseInt(match[1], 10),
+      behind: match[2] !== undefined ? Number.parseInt(match[2], 10) : 0,
+    };
+  }
+  if (match[3] !== undefined) {
+    return {
+      ahead: 0,
+      behind: Number.parseInt(match[3], 10),
+    };
+  }
+  return null;
+}
+
+async function listGitRefs(
+  cwd: string,
+  refPrefixes: readonly string[],
+  includeUpstream = false,
+): Promise<GitRef[]> {
+  const format = includeUpstream
+    ? "%(refname)%00%(committerdate:unix)%00%(objectname)%00%(upstream)%00%(upstream:track,nobracket)"
+    : "%(refname)%00%(committerdate:unix)%00%(objectname)";
+  let stdout: string;
+  try {
+    ({ stdout } = await runGitCommand(
+      ["for-each-ref", "--sort=-committerdate", `--format=${format}`, ...refPrefixes],
+      { cwd, envOverlay: READ_ONLY_GIT_ENV },
+    ));
+  } catch (error) {
+    if (isNotGitRepositoryError(error)) {
+      throw new NotGitRepoError(cwd);
+    }
+    await requireGitRepo(cwd);
+    throw error;
+  }
+
+  const refs: GitRef[] = [];
+  let cursor = 0;
+  while (cursor < stdout.length) {
+    const newlineIndex = stdout.indexOf("\n", cursor);
+    const end = newlineIndex === -1 ? stdout.length : newlineIndex;
+    const lineEnd = end > cursor && stdout.charCodeAt(end - 1) === 13 ? end - 1 : end;
+    const line = stdout.slice(cursor, lineEnd);
+    cursor = newlineIndex === -1 ? stdout.length : newlineIndex + 1;
+    if (!line) continue;
+    const parts = line.split("\0");
+    const name = parts[0];
+    const dateStr = parts[1];
+    const oid = parts[2];
+    if (!name || !oid) continue;
+    if (includeUpstream) {
+      refs.push({
+        name,
+        committerDate: Number(dateStr) || 0,
+        oid,
+        upstream: parts[3] ?? "",
+        upstreamTrack: parts[4] ?? "",
+      });
+    } else {
+      refs.push({
+        name,
+        committerDate: Number(dateStr) || 0,
+        oid,
+      });
+    }
+  }
+  return refs;
 }
 
 interface BranchSuggestionMeta {
@@ -212,6 +269,7 @@ interface BranchSuggestionMeta {
   hasRemote: boolean;
   localOid?: string;
   remoteOid?: string;
+  originTrack?: string;
 }
 
 function sortBranchSuggestions(
@@ -246,19 +304,16 @@ export async function listBranchSuggestions(
   cwd: string,
   options: { query?: string; limit?: number; refMode?: "exact" } = {},
 ): Promise<BranchSuggestion[]> {
-  await requireGitRepo(cwd);
-
   const requestedLimit = options.limit ?? 50;
   const limit = Math.max(1, Math.min(200, requestedLimit));
   const rawQuery = options.query?.trim().toLowerCase() ?? "";
   const query = normalizeBranchSuggestionName(rawQuery) ?? rawQuery;
 
   if (options.refMode === "exact") {
-    const refs = await listGitRefs(cwd, "refs");
-    const branches = refs.filter((ref) => {
-      const isBranch = ref.name.startsWith("refs/heads/") || ref.name.startsWith("refs/remotes/");
-      return isBranch && !ref.name.endsWith("/HEAD") && ref.name.toLowerCase().includes(rawQuery);
-    });
+    const refs = await listGitRefs(cwd, ["refs/heads/", "refs/remotes/"]);
+    const branches = refs.filter(
+      (ref) => !ref.name.endsWith("/HEAD") && ref.name.toLowerCase().includes(rawQuery),
+    );
     branches.sort((a, b) => b.committerDate - a.committerDate || a.name.localeCompare(b.name));
     return branches.slice(0, limit).map((ref) => ({
       name: ref.name,
@@ -268,44 +323,46 @@ export async function listBranchSuggestions(
     }));
   }
 
-  const [localRefs, remoteRefs] = await Promise.all([
-    listGitRefs(cwd, "refs/heads"),
-    listGitRefs(cwd, "refs/remotes/origin"),
-  ]);
-
+  const refs = await listGitRefs(cwd, ["refs/heads/", "refs/remotes/origin/"], true);
   const branchMeta = new Map<string, BranchSuggestionMeta>();
 
-  for (const ref of localRefs) {
-    const normalized = normalizeBranchSuggestionName(ref.name);
-    if (!normalized) continue;
-    const existing = branchMeta.get(normalized);
-    branchMeta.set(normalized, {
-      hasLocal: true,
-      hasRemote: existing?.hasRemote ?? false,
-      localOid: ref.oid,
-      ...(existing?.remoteOid ? { remoteOid: existing.remoteOid } : {}),
-      committerDate: Math.max(ref.committerDate, existing?.committerDate ?? 0),
-    });
-  }
-
-  for (const ref of remoteRefs) {
-    const normalized = normalizeBranchSuggestionName(ref.name);
-    if (!normalized) continue;
-    const existing = branchMeta.get(normalized);
-    if (!existing) {
+  for (const ref of refs) {
+    if (ref.name.startsWith("refs/heads/")) {
+      const normalized = normalizeBranchSuggestionName(ref.name);
+      if (!normalized) continue;
+      const existing = branchMeta.get(normalized);
+      const originTrack =
+        ref.name === `refs/heads/${normalized}` &&
+        ref.upstream === `refs/remotes/origin/${normalized}`
+          ? ref.upstreamTrack
+          : undefined;
       branchMeta.set(normalized, {
-        hasLocal: false,
-        hasRemote: true,
-        remoteOid: ref.oid,
-        committerDate: ref.committerDate,
+        hasLocal: true,
+        hasRemote: existing?.hasRemote ?? false,
+        localOid: ref.oid,
+        ...(existing?.remoteOid ? { remoteOid: existing.remoteOid } : {}),
+        ...(originTrack !== undefined ? { originTrack } : {}),
+        committerDate: Math.max(ref.committerDate, existing?.committerDate ?? 0),
       });
-    } else {
-      branchMeta.set(normalized, {
-        ...existing,
-        hasRemote: true,
-        remoteOid: ref.oid,
-        committerDate: Math.max(ref.committerDate, existing.committerDate),
-      });
+    } else if (ref.name.startsWith("refs/remotes/origin/")) {
+      const normalized = normalizeBranchSuggestionName(ref.name);
+      if (!normalized) continue;
+      const existing = branchMeta.get(normalized);
+      if (!existing) {
+        branchMeta.set(normalized, {
+          hasLocal: false,
+          hasRemote: true,
+          remoteOid: ref.oid,
+          committerDate: ref.committerDate,
+        });
+      } else {
+        branchMeta.set(normalized, {
+          ...existing,
+          hasRemote: true,
+          remoteOid: ref.oid,
+          committerDate: Math.max(ref.committerDate, existing.committerDate),
+        });
+      }
     }
   }
 
@@ -316,47 +373,61 @@ export async function listBranchSuggestions(
     return [];
   }
 
-  const ordered = sortBranchSuggestions(filteredNames, branchMeta, query);
-  return Promise.all(
-    ordered.slice(0, limit).map(async (name): Promise<BranchSuggestion> => {
-      const meta = branchMeta.get(name);
-      const suggestion: BranchSuggestion = {
-        name,
-        committerDate: meta?.committerDate ?? 0,
-        hasLocal: meta?.hasLocal ?? false,
-        hasRemote: meta?.hasRemote ?? false,
-      };
-      if (!suggestion.hasLocal || !suggestion.hasRemote) {
-        return suggestion;
-      }
-      if (meta?.localOid && meta.localOid === meta.remoteOid) {
-        suggestion.localAhead = 0;
-        suggestion.localBehind = 0;
-        return suggestion;
-      }
+  const ordered = sortBranchSuggestions(filteredNames, branchMeta, query).slice(0, limit);
+  const suggestions: BranchSuggestion[] = new Array(ordered.length);
+  const fallbackTasks: Array<Promise<void>> = [];
 
-      try {
-        const { stdout } = await runGitCommand(
-          [
-            "rev-list",
-            "--left-right",
-            "--count",
-            `refs/heads/${name}...refs/remotes/origin/${name}`,
-          ],
-          { cwd, envOverlay: READ_ONLY_GIT_ENV },
-        );
-        const [localAhead, localBehind] = stdout.trim().split(/\s+/).map(Number);
-        if (Number.isFinite(localAhead) && Number.isFinite(localBehind)) {
-          suggestion.localAhead = localAhead;
-          suggestion.localBehind = localBehind;
-        }
-      } catch {
-        // A ref may disappear between listing and comparison. Keep the branch
-        // available without divergence metadata and let creation re-resolve it.
-      }
-      return suggestion;
-    }),
-  );
+  for (let i = 0; i < ordered.length; i += 1) {
+    const name = ordered[i]!;
+    const meta = branchMeta.get(name);
+    const suggestion: BranchSuggestion = {
+      name,
+      committerDate: meta?.committerDate ?? 0,
+      hasLocal: meta?.hasLocal ?? false,
+      hasRemote: meta?.hasRemote ?? false,
+    };
+    suggestions[i] = suggestion;
+    if (!suggestion.hasLocal || !suggestion.hasRemote) {
+      continue;
+    }
+    if (meta?.localOid && meta.localOid === meta.remoteOid) {
+      suggestion.localAhead = 0;
+      suggestion.localBehind = 0;
+      continue;
+    }
+    const parsedTrack =
+      meta?.originTrack !== undefined ? parseUpstreamTrackAheadBehind(meta.originTrack) : null;
+    if (parsedTrack) {
+      suggestion.localAhead = parsedTrack.ahead;
+      suggestion.localBehind = parsedTrack.behind;
+      continue;
+    }
+
+    fallbackTasks.push(
+      runGitCommand(
+        [
+          "rev-list",
+          "--left-right",
+          "--count",
+          `refs/heads/${name}...refs/remotes/origin/${name}`,
+        ],
+        { cwd, envOverlay: READ_ONLY_GIT_ENV },
+      )
+        .then(({ stdout }) => {
+          const [localAhead, localBehind] = stdout.trim().split(/\s+/).map(Number);
+          if (Number.isFinite(localAhead) && Number.isFinite(localBehind)) {
+            suggestion.localAhead = localAhead;
+            suggestion.localBehind = localBehind;
+          }
+        })
+        .catch(() => undefined),
+    );
+  }
+
+  if (fallbackTasks.length > 0) {
+    await Promise.all(fallbackTasks);
+  }
+  return suggestions;
 }
 
 async function tryResolveMergeBase(cwd: string, baseRef: string): Promise<string | null> {
