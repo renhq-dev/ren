@@ -353,13 +353,10 @@ async function readComparisonList(
       const maxPatchBytes = budget.maxPatchBytes ?? PER_FILE_DIFF_MAX_BYTES;
       const remainingBytes = budget.remainingBytes ?? maxPatchBytes;
       if (file.source.kind === "untracked") {
-        if (remainingBytes === 0) {
+        if (remainingBytes === 0 || file.source.size > maxPatchBytes) {
           return { kind: "too_large" };
         }
         if (gitInputs.canSynthesizeUntrackedPatch(file.entry.path, file.source.size)) {
-          if (file.source.size > maxPatchBytes) {
-            return { kind: "too_large" };
-          }
           const synthesized = await readUntrackedPatch(
             cwd,
             file.entry.path,

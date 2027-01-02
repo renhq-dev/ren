@@ -1041,3 +1041,33 @@ test("untracked patches honor core.bigFileThreshold and do not charge suppressed
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test("oversized untracked files remain too_large even when a Git clean filter shrinks them", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "diff-untracked-oversized-filter-"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  try {
+    git("init", "-b", "main");
+    git("config", "user.name", "Test");
+    git("config", "user.email", "test@example.com");
+    git("config", "filter.shrink.clean", "wc -c");
+    await writeFile(join(cwd, ".gitattributes"), "huge-filtered.txt filter=shrink\n");
+    git("add", ".gitattributes");
+    git("-c", "commit.gpgsign=false", "commit", "-m", "attrs");
+
+    await writeFile(join(cwd, "huge-filtered.txt"), Buffer.alloc(2 * 1024 * 1024, 120));
+    const comparison = await listComparison({
+      cwd,
+      base: { kind: "rev", rev: "HEAD" },
+      head: { kind: "worktree" },
+    });
+    try {
+      const oversized = comparison.files.find((file) => file.entry.path === "huge-filtered.txt");
+      expect(oversized).toBeDefined();
+      expect(await comparison.read(oversized!)).toEqual({ kind: "too_large" });
+    } finally {
+      await comparison.close();
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
