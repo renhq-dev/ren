@@ -134,8 +134,7 @@ function bearerHeader(init?: RequestInit): string | null {
   if (Array.isArray(headers)) {
     return headers.find(([key]) => key.toLowerCase() === "authorization")?.[1] ?? null;
   }
-  const record = headers as Record<string, string>;
-  return record["Authorization"] ?? record["authorization"] ?? null;
+  return headers["Authorization"] ?? headers["authorization"] ?? null;
 }
 
 it("refreshes auth.json through codex app-server on 401 and retries usage once", async () => {

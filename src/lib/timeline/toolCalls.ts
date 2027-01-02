@@ -74,8 +74,8 @@ function formatRaw(value: unknown): string {
 
 function safeStringify(value: unknown, space?: number): string {
   try {
-    const encoded: string | undefined = JSON.stringify(value, null, space);
-    return encoded ?? "";
+    const encoded: unknown = JSON.stringify(value, null, space);
+    return typeof encoded === "string" ? encoded : "";
   } catch {
     try {
       return typeof value === "bigint" ? String(value) : Object.prototype.toString.call(value);

@@ -392,7 +392,7 @@ function makePathWritableRecursive(targetPath: string): void {
       chmodSync(targetPath, 0o600);
     }
   } catch {
-    void targetPath;
+    return;
   }
 }
 

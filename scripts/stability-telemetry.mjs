@@ -317,7 +317,7 @@ export function installStabilityObserverInitScript(config) {
       const rootSelector = windowOpts && typeof windowOpts.root === "string" ? windowOpts.root : "";
       const root = rootSelector ? document.querySelector(rootSelector) : document;
       state.activeWindow = {
-        label: String(label || "window"),
+        label: label || "window",
         root: root || document,
         startedAt: performance.now(),
         prev: snapshot(root || document),

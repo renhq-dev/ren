@@ -127,6 +127,13 @@ export default defineConfig({
     "!packages/daemon/packages/*/src/**/",
     "!packages/daemon/packages/*/src/**/ren/**",
     "!packages/daemon/packages/*/src/**/*.ren.test.ts",
+    "!packages/daemon/plugins/",
+    "packages/daemon/plugins/*",
+    "!packages/daemon/plugins/*/",
+    "packages/daemon/plugins/*/*",
+    "!packages/daemon/plugins/*/server/",
+    "packages/daemon/plugins/*/server/**",
+    "!packages/daemon/plugins/*/server/**/*.ren.test.ts",
   ],
   plugins: ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "jsx-a11y", "vitest"],
   jsPlugins: ["eslint-plugin-solid", "./scripts/oxlint-ren.mjs"],
@@ -165,6 +172,9 @@ export default defineConfig({
     "typescript/no-unsafe-function-type": "error",
     "typescript/no-namespace": "error",
     "typescript/no-unsafe-enum-assignment": "error",
+    "typescript/no-unsafe-enum-comparison": "error",
+    "typescript/no-confusing-non-null-assertion": "error",
+    "typescript/no-extraneous-class": "error",
     "typescript/no-non-null-asserted-nullish-coalescing": "error",
     "typescript/no-unnecessary-qualifier": "error",
     "typescript/prefer-reduce-type-parameter": "error",
@@ -271,6 +281,7 @@ export default defineConfig({
     "oxc/no-accumulating-spread": "error",
     "oxc/no-this-in-exported-function": "error",
     "oxc/no-const-enum": "error",
+    "oxc/branches-sharing-code": "error",
     "unicorn/require-post-message-target-origin": "error",
     "unicorn/no-abusive-eslint-disable": "error",
     "unicorn/no-instanceof-array": "error",
@@ -306,7 +317,7 @@ export default defineConfig({
       rules: { "typescript/consistent-return": "error" },
     },
     {
-      files: [src, server, daemon],
+      files: [src, server, daemon, scripts],
       excludeFiles: [...unshipped, ...daemonExclusions],
       rules: { "ren/no-json-cast": "error", "ren/no-double-cast": "error" },
     },
@@ -494,6 +505,7 @@ export default defineConfig({
         "typescript/no-unsafe-return": "error",
         "typescript/no-unsafe-argument": "error",
         "typescript/no-unnecessary-condition": ["error", { allowConstantLoopConditions: true }],
+        "typescript/use-unknown-in-catch-callback-variable": "error",
       },
     },
     {
@@ -551,7 +563,6 @@ export default defineConfig({
         "packages/daemon/packages/*/src/**/ren/**/*.ts",
       ],
       rules: {
-        "typescript/no-non-null-assertion": "error",
         "eslint/max-depth": ["error", 4],
         "eslint/complexity": ["error", 40],
         "eslint/no-useless-call": "error",
@@ -562,13 +573,32 @@ export default defineConfig({
       },
     },
     {
+      files: [
+        "src/**/*.{ts,tsx}",
+        "server/**/*.{ts,tsx}",
+        "scripts/**/*.{ts,tsx}",
+        "packages/daemon/packages/*/src/**/ren/**/*.ts",
+      ],
+      rules: {
+        "typescript/no-non-null-assertion": "error",
+      },
+    },
+    {
       files: ["src/components/**/*.{ts,tsx}"],
       excludeFiles: ["src/components/{ui,design}/**", "**/*.fixtures.{ts,tsx}"],
       rules: { "eslint/complexity": ["error", 30] },
     },
     {
-      files: ["server/**/*.{ts,tsx}", "src/**/*.{ts,tsx}"],
-      excludeFiles: ["src/lib/daemon/{daemonRpc,hostRef}.ts", "src/styles/cssInvariants/parse.ts"],
+      files: [
+        "server/**/*.{ts,tsx}",
+        "src/**/*.{ts,tsx}",
+        "scripts/**/*.{ts,tsx}",
+        "packages/daemon/packages/*/src/**/ren/**/*.ts",
+      ],
+      excludeFiles: [
+        "src/lib/daemon/{daemonRpc,hostRef}.ts",
+        "packages/daemon/packages/server/src/server/ren/context-handoff/curate-source.ts",
+      ],
       rules: { "typescript/no-unsafe-type-assertion": "error" },
     },
     {
@@ -632,6 +662,7 @@ export default defineConfig({
         "packages/daemon/packages/*/src/**/ren/**/*.test.ts",
         "packages/daemon/packages/*/src/**/ren/**/testkit.ts",
         "packages/daemon/packages/*/src/**/*.ren.test.ts",
+        "packages/daemon/plugins/*/server/**/*.ren.test.ts",
       ],
       rules: {
         "eslint/no-restricted-globals": "off",
@@ -639,6 +670,7 @@ export default defineConfig({
         "eslint/no-restricted-imports": ["error", { paths: [lucide] }],
         "typescript/no-non-null-assertion": "off",
         "typescript/no-unsafe-type-assertion": "off",
+        "typescript/no-extraneous-class": "off",
         "eslint/max-depth": "off",
         "eslint/complexity": "off",
         "eslint/no-useless-call": "off",
@@ -669,6 +701,9 @@ export default defineConfig({
         "vitest/no-unneeded-async-expect-function": "error",
         "vitest/prefer-comparison-matcher": "error",
         "vitest/prefer-equality-matcher": "error",
+        "vitest/prefer-to-contain": "error",
+        "vitest/prefer-hooks-on-top": "error",
+        "vitest/prefer-hooks-in-order": "error",
       },
     },
     {
