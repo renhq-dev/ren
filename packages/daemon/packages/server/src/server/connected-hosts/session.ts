@@ -5,6 +5,7 @@ import type {
   DaemonPermission,
 } from "@ren/protocol/messages";
 import { ConnectedHosts, HostError, type HostActor } from "./index.js";
+import { createHostRouteTextSerializer } from "../ren/host-route-serializer.js";
 import type { SessionDelivery } from "../session/owned-subscriptions/index.js";
 
 type HostRequest<T extends SessionInboundMessage["type"]> = Extract<
@@ -190,6 +191,7 @@ export class ConnectedHostSession {
       this.routes.delete(owner.id);
       close();
     });
+    const serializeText = createHostRouteTextSerializer(owner.id);
     const fail = (code: string, text: string) => {
       owner.emit({
         type: "hosts.route.closed",
@@ -215,24 +217,20 @@ export class ConnectedHostSession {
         permissions: this.permissions(),
         signal: owner.signal,
         frame: async (data) => {
-          const output: SessionOutboundMessage | null =
+          const outbound =
             typeof data === "string"
-              ? {
-                  type: "hosts.route.frame",
-                  payload: { subscriptionId: owner.id, data, binary: false },
-                }
-              : null;
-          const binary = typeof data === "string" ? null : encodeHostRouteFrame(owner.id, data);
-          const size = output
-            ? Buffer.byteLength(JSON.stringify({ type: "session", message: output }))
-            : binary!.byteLength;
+              ? { kind: "text" as const, ...serializeText(data) }
+              : { kind: "binary" as const, frame: encodeHostRouteFrame(owner.id, data) };
+          const size =
+            outbound.kind === "text" ? outbound.serialized.bytes : outbound.frame.byteLength;
           const buffered = this.bufferedAmount(owner.source);
           if (buffered === null || buffered + size > 32 * 1024 * 1024) {
             fail("resource_limit", "The receiving client cannot keep up with host output");
             return;
           }
-          if (output) await owner.emitAndWait(output);
-          else await owner.emitBinaryAndWait(binary!);
+          if (outbound.kind === "text")
+            await owner.emitAndWait(outbound.message, outbound.serialized);
+          else await owner.emitBinaryAndWait(outbound.frame);
         },
         ended: fail,
       });

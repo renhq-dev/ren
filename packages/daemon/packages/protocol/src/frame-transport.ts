@@ -1,4 +1,8 @@
-import { HOST_ROUTE_OPCODE, decodeHostRouteFrame } from "./binary-frames/host-route.js";
+import {
+  HOST_ROUTE_OPCODE,
+  MAX_HOST_ROUTE_ID_BYTES,
+  MAX_ROUTED_PAYLOAD_BYTES,
+} from "./binary-frames/host-route.js";
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "./websocket-message-limit.js";
 
 export type TransportFrame = string | Uint8Array;
@@ -76,7 +80,11 @@ export class FrameTransport {
       supportsConcurrentWrites?: boolean;
       minCompressBytes?: number;
       maxMessageBytes?: number;
-      send: (frame: TransportFrame, waitForDrain: boolean) => void | Promise<void>;
+      send: (
+        frame: TransportFrame,
+        waitForDrain: boolean,
+        byteLength: number,
+      ) => void | Promise<void>;
       deliver: (frame: TransportFrame) => void;
       onActivity?: () => void;
       onFailure?: (error: unknown) => void;
@@ -135,7 +143,7 @@ export class FrameTransport {
           (typeof rawFrame === "string" ? UTF8_ENCODER.encode(rawFrame) : rawFrame);
         return this.sendChunks(bytes, typeof rawFrame === "string", false);
       }
-      return this.io.send(rawFrame, options.waitForDrain === true);
+      return this.io.send(rawFrame, options.waitForDrain === true, byteLength);
     };
 
     const dispatchEncoded = (
@@ -151,7 +159,7 @@ export class FrameTransport {
         const wire = new Uint8Array(HEADER + encoded.byteLength);
         wire.set([OPCODE, VERSION, isText ? 0 : 1, FLAG_START | FLAG_END | FLAG_ENCODED]);
         wire.set(encoded, HEADER);
-        return this.io.send(wire, options.waitForDrain === true);
+        return this.io.send(wire, options.waitForDrain === true, wire.byteLength);
       }
       needsBarrier = true;
       return this.sendChunks(encoded, isText, true);
@@ -253,7 +261,7 @@ export class FrameTransport {
         (offset === 0 ? FLAG_START : 0) | (end === bytes.byteLength ? FLAG_END : 0) | encodedBit,
       ]);
       wire.set(bytes.subarray(offset, end), HEADER);
-      return this.io.send(wire, true);
+      return this.io.send(wire, true, wire.byteLength);
     };
     const first = writeChunk(0);
     return (async () => {
@@ -517,14 +525,17 @@ export class FrameTransport {
 
 /** A routed host frame whose enclosed frame its origin transport already compressed. */
 function routesEncodedFrame(frame: TransportFrame): boolean {
-  if (typeof frame === "string" || frame[0] !== HOST_ROUTE_OPCODE) return false;
-  const enclosed = decodeHostRouteFrame(frame)?.payload;
+  if (typeof frame === "string" || frame.length < 3 || frame[0] !== HOST_ROUTE_OPCODE) return false;
+  const idLength = (frame[1]! << 8) | frame[2]!;
+  if (!idLength || idLength > MAX_HOST_ROUTE_ID_BYTES) return false;
+  const payloadOffset = 3 + idLength;
+  const payloadLength = frame.length - payloadOffset;
   return (
-    enclosed !== undefined &&
-    enclosed.byteLength > HEADER &&
-    enclosed[0] === OPCODE &&
-    enclosed[1] === VERSION &&
-    (enclosed[3]! & FLAG_ENCODED) !== 0
+    payloadLength > HEADER &&
+    payloadLength <= MAX_ROUTED_PAYLOAD_BYTES &&
+    frame[payloadOffset] === OPCODE &&
+    frame[payloadOffset + 1] === VERSION &&
+    (frame[payloadOffset + 3]! & FLAG_ENCODED) !== 0
   );
 }
 

@@ -1,4 +1,5 @@
 import { parseHostHello } from "../ren/reverse-hosts/frames.js";
+import { createHostRouteTextSerializer } from "../ren/host-route-serializer.js";
 import { HostChannelFlowControl, HostChannelOutputLimitError } from "./flow-control.js";
 import type { SessionDelivery } from "../session/owned-subscriptions/index.js";
 import { EventEmitter } from "node:events";
@@ -11,7 +12,6 @@ import {
 import {
   type DaemonPermission,
   type SessionInboundMessage,
-  type SessionOutboundMessage,
 } from "@ren/protocol/messages";
 
 /** A logical socket has no network resources or authority of its own. */
@@ -46,7 +46,14 @@ export class VirtualHostSocket extends EventEmitter {
       }
       this.helloPending = false;
     }
-    this.emit("message", typeof data === "string" ? data : Buffer.from(data));
+    this.emit(
+      "message",
+      typeof data === "string"
+        ? data
+        : Buffer.isBuffer(data)
+          ? data
+          : Buffer.from(data.buffer, data.byteOffset, data.byteLength),
+    );
   }
   async send(data: string | Uint8Array | ArrayBuffer): Promise<void> {
     if (this.readyState !== 1) throw new Error("Host channel closed");
@@ -131,21 +138,17 @@ export class DaemonLinkEndpoint {
         socket?.close();
       });
       const id = owner.id;
+      const serializeText = createHostRouteTextSerializer(id);
       // Capture actual authenticated authority. The caller hello can only reduce it.
       const ceiling = [...this.parent.permissions()];
       socket = new VirtualHostSocket(
         async (data) => {
-          const output: SessionOutboundMessage | null =
+          const outbound =
             typeof data === "string"
-              ? {
-                  type: "hosts.route.frame",
-                  payload: { subscriptionId: id, data, binary: false },
-                }
-              : null;
-          const frame = typeof data === "string" ? null : encodeHostRouteFrame(id, data);
-          const bytes = output
-            ? Buffer.byteLength(JSON.stringify({ type: "session", message: output }))
-            : frame!.byteLength;
+              ? { kind: "text" as const, ...serializeText(data) }
+              : { kind: "binary" as const, frame: encodeHostRouteFrame(id, data) };
+          const bytes =
+            outbound.kind === "text" ? outbound.serialized.bytes : outbound.frame.byteLength;
           const buffered = this.parent.bufferedAmount();
           // Account for the exact escaped outer frame, retaining control-frame headroom.
           if (buffered === null || buffered + bytes > 64 * 1024 * 1024 - 65536) {
@@ -153,10 +156,10 @@ export class DaemonLinkEndpoint {
             throw new Error("Host channel output limit reached");
           }
           try {
-            const write = async () => {
-              if (output) await owner.emitAndWait(output);
-              else await owner.emitBinaryAndWait(frame!);
-            };
+            const write = () =>
+              outbound.kind === "text"
+                ? owner.emitAndWait(outbound.message, outbound.serialized)
+                : owner.emitBinaryAndWait(outbound.frame);
             if (flowControl) await flowControl.send(bytes, write);
             else await write();
           } catch (failure) {

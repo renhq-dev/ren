@@ -53,7 +53,11 @@ import {
 } from "./agent/background-work/index.js";
 import { WorkspaceSetupObservation } from "./workspace-setup-observation.js";
 import { ensureDirectory } from "./ensure-directory.js";
-import { SessionDelivery, type OwnedSubscription } from "./session/owned-subscriptions/index.js";
+import {
+  SessionDelivery,
+  type OwnedSubscription,
+  type SerializedJsonFrame,
+} from "./session/owned-subscriptions/index.js";
 import {
   createAgentQueueBackend,
   toQueuedAgentMessagePayload,
@@ -530,7 +534,11 @@ export interface SessionOptions {
   scope?: SessionScope;
   clientCapabilities?: Record<string, unknown> | null;
   onMessage: (msg: SessionOutboundMessage) => void;
-  onMessageToSource?: (source: object, msg: SessionOutboundMessage) => void | Promise<void>;
+  onMessageToSource?: (
+    source: object,
+    msg: SessionOutboundMessage,
+    serialized?: SerializedJsonFrame,
+  ) => void | Promise<void>;
   onBinaryMessage?: (frame: Uint8Array) => void;
   onBinaryMessageToSource?: (source: object, frame: Uint8Array) => Promise<void>;
   getTransportBufferedAmount?: (source?: object) => number | null;
@@ -781,9 +789,9 @@ export class Session {
     this.routed = routed;
   }
   readonly delivery = new SessionDelivery(
-    (source, message) => {
+    (source, message, serialized) => {
       if (!this.authorization.allowsOutbound(message)) return;
-      if (this.onMessageToSource) return this.onMessageToSource(source, message);
+      if (this.onMessageToSource) return this.onMessageToSource(source, message, serialized);
       this.onMessage(message);
     },
     (source, frame) => {
@@ -813,7 +821,11 @@ export class Session {
   private readonly sessionId: string;
   private readonly onMessage: (msg: SessionOutboundMessage) => void;
   private readonly onMessageToSource:
-    | ((source: object, msg: SessionOutboundMessage) => void | Promise<void>)
+    | ((
+        source: object,
+        msg: SessionOutboundMessage,
+        serialized?: SerializedJsonFrame,
+      ) => void | Promise<void>)
     | null;
   private readonly onBinaryMessage: ((frame: Uint8Array) => void) | null;
   private readonly onBinaryMessageToSource:
@@ -965,7 +977,8 @@ export class Session {
     this.accessSession = createAccessSession(options, this);
     this.onMessage = onMessage;
     this.onMessageToSource = onMessageToSource
-      ? (source, message) => this.observeSourceSend(() => onMessageToSource(source, message))
+      ? (source, message, serialized) =>
+          this.observeSourceSend(() => onMessageToSource(source, message, serialized))
       : null;
     this.onBinaryMessage = onBinaryMessage ?? null;
     this.onBinaryMessageToSource = onBinaryMessageToSource

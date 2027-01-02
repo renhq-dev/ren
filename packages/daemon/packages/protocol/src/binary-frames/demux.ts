@@ -20,7 +20,8 @@ export type BinaryFrame =
   | { kind: "plugin"; frame: PluginFrame };
 
 export function decodeBinaryFrame(bytes: Uint8Array): BinaryFrame | null {
-  if (Object.values(DiffOpcode).some((opcode) => opcode === bytes[0])) {
+  const opcode = bytes[0];
+  if (opcode === DiffOpcode.Begin || opcode === DiffOpcode.Bodies || opcode === DiffOpcode.End) {
     try {
       return { kind: "diff", frame: decodeDiffFrame(bytes) };
     } catch (error) {

@@ -48,6 +48,11 @@ export interface OwnedOperation {
   release(): Promise<void>;
 }
 
+export interface SerializedJsonFrame {
+  readonly payload: string;
+  readonly bytes: number;
+}
+
 export interface OwnedSubscription {
   readonly id: string;
   readonly responseId: string;
@@ -55,7 +60,7 @@ export interface OwnedSubscription {
   readonly signal: AbortSignal;
   emit(message: SessionOutboundMessage): void;
   emitBinary(frame: Uint8Array): void;
-  emitAndWait(message: SessionOutboundMessage): Promise<void>;
+  emitAndWait(message: SessionOutboundMessage, serialized?: SerializedJsonFrame): Promise<void>;
   emitBinaryAndWait(frame: Uint8Array): Promise<void>;
   release(): Promise<void>;
 }
@@ -81,6 +86,7 @@ export class SessionDelivery {
     private readonly send: (
       source: object,
       message: SessionOutboundMessage,
+      serialized?: SerializedJsonFrame,
     ) => void | Promise<void>,
     private readonly sendBinary: (
       source: object,
@@ -417,12 +423,12 @@ export class SessionDelivery {
         this.proofs.set(frame, owner);
         void Promise.resolve(this.sendBinary(source.socket, frame)).catch(() => {});
       },
-      emitAndWait: async (message) => {
+      emitAndWait: async (message, serialized) => {
         if (!this.canDeliver(owner)) throw new Error("Subscription source is closed");
         const projected = this.project(source.socket, tagForSource(message));
         if (!projected) return;
         this.proofs.set(projected, owner);
-        await this.send(source.socket, projected);
+        await this.send(source.socket, projected, projected === message ? serialized : undefined);
       },
       emitBinaryAndWait: async (frame) => {
         if (!this.canDeliver(owner)) throw new Error("Subscription source is closed");
@@ -549,6 +555,9 @@ function withSubscriptionId<T extends SessionOutboundMessage>(
   message: T,
   subscriptionId: string,
 ): T {
+  if ("subscriptionId" in message.payload && message.payload.subscriptionId === subscriptionId) {
+    return message;
+  }
   return { ...message, payload: { ...message.payload, subscriptionId } };
 }
 

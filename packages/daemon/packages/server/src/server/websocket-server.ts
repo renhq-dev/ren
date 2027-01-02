@@ -124,6 +124,7 @@ import {
   type SessionOptions,
   type SessionRuntimeMetrics,
 } from "./session.js";
+import type { SerializedJsonFrame } from "./session/owned-subscriptions/index.js";
 import { WorkspaceSetupObservation } from "./workspace-setup-observation.js";
 import { WorkspaceSetupRuntime } from "./workspace-setup-runtime.js";
 import { WorkspaceArchiveOperations } from "./workspace-archive-operations.js";
@@ -658,7 +659,11 @@ interface SocketSessionOptions {
   permissions: readonly DaemonPermission[];
   connectionLogger: pino.Logger;
   onMessage: (message: SessionOutboundMessage) => void;
-  onMessageToSource?: (source: object, message: SessionOutboundMessage) => void | Promise<void>;
+  onMessageToSource?: (
+    source: object,
+    message: SessionOutboundMessage,
+    serialized?: SerializedJsonFrame,
+  ) => void | Promise<void>;
   onBinaryMessage?: (frame: Uint8Array) => void;
   onBinaryMessageToSource?: (source: object, frame: Uint8Array) => Promise<void>;
   getTransportBufferedAmount?: (source?: object) => number | null;
@@ -1685,6 +1690,7 @@ export class VoiceAssistantWebSocketServer {
     sockets: Iterable<WebSocketLike>,
     message: WSOutboundMessage,
     reportRejection: boolean,
+    serialized?: SerializedJsonFrame,
   ): { sockets: WebSocketLike[]; payload: string; bytes: number } | null {
     const writableSockets = [...sockets].filter((ws) => {
       if (
@@ -1708,6 +1714,10 @@ export class VoiceAssistantWebSocketServer {
     });
     if (writableSockets.length === 0) {
       return null;
+    }
+
+    if (serialized) {
+      return { sockets: writableSockets, payload: serialized.payload, bytes: serialized.bytes };
     }
 
     let payload: string;
@@ -1782,10 +1792,11 @@ export class VoiceAssistantWebSocketServer {
         onProtocolError: () => {
           ws.close(1002, "Invalid frame transport");
         },
-        send: (frame, waitForDrain) => {
+        send: (frame, waitForDrain, frameBytes) => {
           const params = {
             socket: ws,
             frame,
+            frameBytes,
             onHighWater: () => this.closeAtOutboundHighWater(ws),
           };
           if (waitForDrain)
@@ -1796,7 +1807,14 @@ export class VoiceAssistantWebSocketServer {
           if (!sendBoundedPhysicalFrame(params)) throw new Error("Source is closed");
         },
         deliver: (frame) =>
-          this.handleRawMessage(ws, typeof frame === "string" ? frame : Buffer.from(frame)),
+          this.handleRawMessage(
+            ws,
+            typeof frame === "string"
+              ? frame
+              : Buffer.isBuffer(frame)
+                ? frame
+                : Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength),
+          ),
       });
       this.frameSockets.set(ws, transport);
     }
@@ -1827,8 +1845,9 @@ export class VoiceAssistantWebSocketServer {
   private async sendMessageToClientAndWait(
     ws: WebSocketLike,
     message: WSOutboundMessage,
+    serialized?: SerializedJsonFrame,
   ): Promise<void> {
-    const prepared = this.prepareJsonDelivery([ws], message, true);
+    const prepared = this.prepareJsonDelivery([ws], message, true, serialized);
     if (!prepared) throw new Error("Source message delivery unavailable");
     try {
       await this.sendSocketFrame(ws, prepared.payload, prepared.bytes, true);
@@ -2088,11 +2107,15 @@ export class VoiceAssistantWebSocketServer {
         }
         this.sendToConnection(connection, wrapSessionMessage(msg));
       },
-      onMessageToSource: async (source, msg) => {
+      onMessageToSource: async (source, msg, serialized) => {
         if (!connection || !connection.sockets.has(source as WebSocketLike)) {
           return;
         }
-        await this.sendMessageToClientAndWait(source as WebSocketLike, wrapSessionMessage(msg));
+        await this.sendMessageToClientAndWait(
+          source as WebSocketLike,
+          wrapSessionMessage(msg),
+          serialized,
+        );
       },
       onBinaryMessage: (frame) => {
         if (!connection) {
