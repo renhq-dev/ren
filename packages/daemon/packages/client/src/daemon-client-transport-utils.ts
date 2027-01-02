@@ -90,6 +90,9 @@ export function safeRandomId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
+const textEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+const textDecoder = typeof TextDecoder !== "undefined" ? new TextDecoder() : null;
+
 export function decodeMessageData(data: unknown): string | null {
   if (data === null || data === undefined) {
     return null;
@@ -101,8 +104,8 @@ export function decodeMessageData(data: unknown): string | null {
     if (typeof Buffer !== "undefined") {
       return Buffer.from(data).toString("utf8");
     }
-    if (typeof TextDecoder !== "undefined") {
-      return new TextDecoder().decode(data);
+    if (textDecoder !== null) {
+      return textDecoder.decode(data);
     }
   }
   if (ArrayBuffer.isView(data)) {
@@ -110,8 +113,8 @@ export function decodeMessageData(data: unknown): string | null {
     if (typeof Buffer !== "undefined") {
       return Buffer.from(view).toString("utf8");
     }
-    if (typeof TextDecoder !== "undefined") {
-      return new TextDecoder().decode(view);
+    if (textDecoder !== null) {
+      return textDecoder.decode(view);
     }
   }
   if (typeof (data as { toString?: () => string }).toString === "function") {
@@ -121,8 +124,8 @@ export function decodeMessageData(data: unknown): string | null {
 }
 
 export function encodeUtf8String(value: string): Uint8Array {
-  if (typeof TextEncoder !== "undefined") {
-    return new TextEncoder().encode(value);
+  if (textEncoder !== null) {
+    return textEncoder.encode(value);
   }
   if (typeof Buffer !== "undefined") {
     return new Uint8Array(Buffer.from(value, "utf8"));

@@ -156,12 +156,16 @@ function isFileTransferOpcode(value: number): value is FileTransferOpcode {
   );
 }
 
+const textEncoder = new TextEncoder();
+const requestIdDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+const jsonDecoder = new TextDecoder();
+
 function encodeJsonPayload(value: unknown): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify(value));
+  return textEncoder.encode(JSON.stringify(value));
 }
 
 function encodeRequestId(requestId: string): Uint8Array {
-  const bytes = new TextEncoder().encode(requestId);
+  const bytes = textEncoder.encode(requestId);
   if (bytes.byteLength === 0) {
     throw new RangeError("File transfer requestId is required");
   }
@@ -172,12 +176,12 @@ function encodeRequestId(requestId: string): Uint8Array {
 }
 
 function decodeRequestId(bytes: Uint8Array): string {
-  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  return requestIdDecoder.decode(bytes);
 }
 
 function decodeJsonPayload(bytes: Uint8Array): unknown {
   try {
-    return JSON.parse(new TextDecoder().decode(bytes));
+    return JSON.parse(jsonDecoder.decode(bytes));
   } catch {
     return null;
   }

@@ -27,6 +27,7 @@
   "exclude": [
     "src/lib/i18n/pseudo.test.ts",
     "src/test/ast.ts",
+    "src/test/contracts/codecInvariants.test.ts",
     "src/test/contracts/copyCorpus.ts",
     "src/test/contracts/copy.test.ts",
     "src/test/contracts/i18n.test.ts",

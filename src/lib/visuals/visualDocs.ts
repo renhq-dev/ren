@@ -13,6 +13,7 @@ import { formatVisualThemeCss, type VisualThemeVars } from "./visualTheme";
 
 export const VISUAL_DOC_DEADLINE_MS = 10_000;
 const REMOTE_VISUAL_DEADLINE_MS = 20_000;
+const utf8Decoder = new TextDecoder();
 
 export type RemoteVisualReadFile = (
   cwd: string,
@@ -396,7 +397,7 @@ export function createVisualDocs<A extends object>(
           REMOTE_VISUAL_DEADLINE_MS,
         );
         if (signal.aborted || result.kind !== "text") return null;
-        const rawHtml = new TextDecoder().decode(result.bytes);
+        const rawHtml = utf8Decoder.decode(result.bytes);
         stripped = rawHtml.includes(bridgeNeedle(fetchToken)) ? null : rawHtml;
         html = injectVisualBridge(rawHtml, fetchToken);
         csp = VISUAL_CSP;

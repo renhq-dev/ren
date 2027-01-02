@@ -9,13 +9,14 @@ export type PluginSerializableIcon = string | PluginSvgIcon;
 export const PLUGIN_SVG_ICON_MAX_BYTES = 64 * 1024;
 
 const EXTERNAL_HREF = /\s(?:href|xlink:href)\s*=\s*(?:(["'])(.*?)\1|([^\s>]+))/gi;
+const utf8Encoder = new TextEncoder();
 
 /**
  * Why ren refuses to render this SVG, or null when it is a self-contained document.
  * The daemon applies it to provider and usage-source icon files; the app to inline plugin icons.
  */
 export function findSvgIconProblem(svg: string): string | null {
-  if (new TextEncoder().encode(svg).byteLength > PLUGIN_SVG_ICON_MAX_BYTES) {
+  if (utf8Encoder.encode(svg).byteLength > PLUGIN_SVG_ICON_MAX_BYTES) {
     return "exceeds 64 KiB";
   }
   if (!/^\s*<svg(?:\s|>)/i.test(svg)) return "not an SVG document";

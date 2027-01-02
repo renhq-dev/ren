@@ -155,6 +155,8 @@ type QueuedNdJsonEntry = { kind: "line"; line: string } | { kind: "synthetic"; m
  * the stream open; oversized notifications or unidentifiable lines close the stream with
  * `ProviderStreamLimitError`.
  */
+const textEncoder = new TextEncoder();
+
 export function createBoundedNdJsonStream<TMessage>(
   output: WebWritableStream<Uint8Array>,
   input: WebReadableStream<Uint8Array>,
@@ -164,7 +166,6 @@ export function createBoundedNdJsonStream<TMessage>(
   writable: WritableStream<TMessage>;
 } {
   const limitBytes = options.limitBytes ?? JSONL_PROVIDER_LINE_BYTES;
-  const textEncoder = new TextEncoder();
   let cancelled = false;
   let errored = false;
   let inputReader: ReadableStreamDefaultReader<Uint8Array> | undefined;

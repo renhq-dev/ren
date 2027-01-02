@@ -128,6 +128,7 @@ export function createWebSocketTransportFactory(factory: WebSocketFactory): Daem
 // WebSocket enforce this; Node's `ws` accepts more. Translate once here so callers
 // keep their reasons and every runtime sends the same close frame.
 const MAX_CLOSE_REASON_BYTES = 123;
+const closeReasonEncoder = new TextEncoder();
 
 function toSendableCloseCode(code: number | undefined): number {
   if (code === 1000 || (code !== undefined && code >= 3000 && code <= 4999)) return code;
@@ -136,12 +137,11 @@ function toSendableCloseCode(code: number | undefined): number {
 
 function toSendableCloseReason(reason: string | undefined): string | undefined {
   if (reason === undefined) return undefined;
-  const encoder = new TextEncoder();
-  if (encoder.encode(reason).byteLength <= MAX_CLOSE_REASON_BYTES) return reason;
+  if (closeReasonEncoder.encode(reason).byteLength <= MAX_CLOSE_REASON_BYTES) return reason;
   let truncated = "";
   let bytes = 0;
   for (const character of reason) {
-    bytes += encoder.encode(character).byteLength;
+    bytes += closeReasonEncoder.encode(character).byteLength;
     if (bytes > MAX_CLOSE_REASON_BYTES) break;
     truncated += character;
   }

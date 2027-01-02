@@ -2702,6 +2702,7 @@ export const FileExplorerRequestSchema = z.object({
 });
 
 export const MAX_UPLOADED_IMAGE_BYTES = 50 * 1024 * 1024;
+const utf8Encoder = new TextEncoder();
 
 export const FileUploadRequestSchema = z.object({
   type: z.literal("file.upload.request"),
@@ -2709,7 +2710,7 @@ export const FileUploadRequestSchema = z.object({
   mimeType: z.string().min(1).max(255),
   size: z.number().int().nonnegative().max(MAX_UPLOADED_IMAGE_BYTES),
   modifiedAt: z.string().max(128),
-  requestId: z.string().min(1).max(255).refine((id) => new TextEncoder().encode(id).length <= 255),
+  requestId: z.string().min(1).max(255).refine((id) => utf8Encoder.encode(id).length <= 255),
 });
 
 export const ClearAgentAttentionMessageSchema = z.object({

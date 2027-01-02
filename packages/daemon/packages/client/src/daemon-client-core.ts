@@ -1626,6 +1626,8 @@ function concatByteChunks(chunks: Uint8Array[], size: number): Uint8Array {
   return bytes;
 }
 
+const transportFrameEncoder = new TextEncoder();
+
 function assertTransportFrameFits(frame: string | Uint8Array | ArrayBuffer): void {
   if (typeof frame !== "string") {
     if (frame.byteLength > MAX_WEBSOCKET_MESSAGE_BYTES)
@@ -1634,7 +1636,7 @@ function assertTransportFrameFits(frame: string | Uint8Array | ArrayBuffer): voi
   }
   // UTF-8 needs at most three bytes per UTF-16 unit, so only a string near the limit is measured.
   if (frame.length * 3 <= MAX_WEBSOCKET_MESSAGE_BYTES) return;
-  const size = new TextEncoder().encode(frame).byteLength;
+  const size = transportFrameEncoder.encode(frame).byteLength;
   if (size > MAX_WEBSOCKET_MESSAGE_BYTES)
     throw messageTooLargeError(size, MAX_WEBSOCKET_MESSAGE_BYTES);
 }

@@ -48,10 +48,12 @@ export function parseTerminalReplayMetadata(input: unknown): TerminalReplayMetad
   };
 }
 
+const textEncoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+
 export function asUint8Array(data: unknown): Uint8Array | null {
   if (typeof data === "string") {
-    if (typeof TextEncoder !== "undefined") {
-      return new TextEncoder().encode(data);
+    if (textEncoder !== null) {
+      return textEncoder.encode(data);
     }
     if (typeof Buffer !== "undefined") {
       return new Uint8Array(Buffer.from(data, "utf8"));

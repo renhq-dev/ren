@@ -15,6 +15,7 @@ type WorktreeSetupCommand = WorktreeSetupSnapshot["detail"]["commands"][number];
 
 const MAX_REN_CONFIG_BYTES = 256 * 1024;
 const MISSING_FILE_RE = /ENOENT|no such file|file not found/i;
+const utf8Decoder = new TextDecoder();
 
 export type BlockedConfigInspection =
   | { kind: "idle" }
@@ -235,7 +236,7 @@ export function createWorktreeSetupStore(options: {
           setBlockedConfig({ kind: "unavailable", reason: null });
           return;
         }
-        const parsed = parseBlockedSetupConfig(new TextDecoder().decode(result.bytes));
+        const parsed = parseBlockedSetupConfig(utf8Decoder.decode(result.bytes));
         setBlockedConfig(
           parsed.ok
             ? { kind: "ready", commands: parsed.commands }

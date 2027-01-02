@@ -19,9 +19,11 @@ export const instructionsFile = (stateDir = renStateDir()) => join(stateDir, "in
 export const appliedOpensFile = (stateDir = renStateDir()) =>
   join(stateDir, "instructions-applied.json");
 
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
+
 async function readJson(file: string): Promise<unknown> {
   const bytes = await readFile(file, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  return JSON.parse(strictUtf8Decoder.decode(bytes));
 }
 
 async function readOpens(file: string) {

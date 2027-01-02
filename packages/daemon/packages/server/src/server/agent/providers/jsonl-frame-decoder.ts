@@ -11,6 +11,7 @@ const V2_REASSEMBLED_BYTES = 64 * 1024 * 1024;
 const V2_CHUNK_BYTES = 256 * 1024;
 const V2_BASE64_CHARS = Math.ceil(V2_CHUNK_BYTES / 3) * 4;
 const V2_MAX_CHUNKS = Math.ceil(V2_REASSEMBLED_BYTES / V2_CHUNK_BYTES);
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 export type JsonlFrameProblem =
   | "line-too-large"
@@ -180,7 +181,7 @@ export class JsonlFrameDecoder {
 
   private finishAssembly(parts: Buffer[]): void {
     try {
-      const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(parts));
+      const text = strictUtf8Decoder.decode(Buffer.concat(parts));
       const frame = objectFrame(JSON.parse(text));
       if (frame) this.receiver.frame(frame);
       else this.receiver.problem("invalid-chunk-payload");

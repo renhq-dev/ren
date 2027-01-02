@@ -247,8 +247,10 @@ function penalty(modules: Matrix): number {
   return score + Math.floor(Math.abs((dark * 100) / (size * size) - 50) / 5) * 10;
 }
 
+const utf8Encoder = new TextEncoder();
+
 export function encodeQr(text: string): Matrix {
-  const bytes = new TextEncoder().encode(text);
+  const bytes = utf8Encoder.encode(text);
   let version = 1;
   while (dataCodewordCount(version) * 8 < 4 + (version < 10 ? 8 : 16) + bytes.length * 8) {
     if (++version > MAX_VERSION) throw new RangeError("Text is too long for a QR code");

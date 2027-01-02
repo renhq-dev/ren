@@ -14,6 +14,8 @@ export type TerminalStreamEvent = { terminalId: string; subscriptionId: string }
   | { type: "replay"; replay: TerminalReplayEvent }
 );
 
+const textDecoder = new TextDecoder();
+
 export class TerminalStreamRouter {
   private readonly slots = new Map<
     number,
@@ -68,7 +70,7 @@ export class TerminalStreamRouter {
       } else if (frame.opcode === TerminalStreamOpcode.ReplayBegin) {
         let raw: unknown;
         try {
-          raw = JSON.parse(new TextDecoder().decode(frame.payload));
+          raw = JSON.parse(textDecoder.decode(frame.payload));
         } catch {
           return;
         }

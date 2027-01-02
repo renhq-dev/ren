@@ -55,6 +55,8 @@ import {
 import { canPreviewMarkdown } from "./markdownDocument";
 import { mediaBlob, readPreviewFile } from "./remoteMedia";
 
+const utf8Decoder = new TextDecoder();
+
 type FilePreviewLoaded =
   | { kind: "video"; path: string; blob: Blob }
   | ({ kind: "text" } & CachedPreview)
@@ -566,7 +568,7 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
       }
       setReveal(state().status === "loading");
       if (result.kind === "text") {
-        const text = new TextDecoder().decode(result.bytes);
+        const text = utf8Decoder.decode(result.bytes);
         cachePreview(cacheKey, { text, size: result.size });
         const shown = shownText();
         if (shown?.text === text && shown.size === result.size) return;

@@ -63,12 +63,13 @@ interface Upstream {
 
 export type ConnectUpstream = (url: string, apiKey: string, handlers: UpstreamHandlers) => Upstream;
 
+const utf8Decoder = new TextDecoder();
+
 const connectGemini: ConnectUpstream = (url, apiKey, handlers) => {
   const socket = new WebSocket(url, {
     headers: { "x-goog-api-key": apiKey },
   });
   socket.binaryType = "arraybuffer";
-  const decoder = new TextDecoder();
   let closed = false;
   const closeOnce = (code: number, reason: string) => {
     if (closed) return;
@@ -78,7 +79,7 @@ const connectGemini: ConnectUpstream = (url, apiKey, handlers) => {
   socket.addEventListener("open", () => handlers.onOpen());
   socket.addEventListener("message", ({ data }) => {
     if (typeof data === "string") handlers.onMessage(data);
-    else if (data instanceof ArrayBuffer) handlers.onMessage(decoder.decode(data));
+    else if (data instanceof ArrayBuffer) handlers.onMessage(utf8Decoder.decode(data));
   });
   socket.addEventListener("close", (event) => closeOnce(event.code, event.reason));
   socket.addEventListener("error", () => closeOnce(1006, ""));

@@ -198,7 +198,10 @@ export const renResponses = [
     type: z.literal("ren.reverse_host.open"),
     payload: ReverseHostRouteSchema.extend({ permissions: z.array(DaemonPermissionSchema) }),
   }),
-  z.object({ type: z.literal("ren.reverse_host.frame"), payload: reverseFrame }),
+  z.object({
+    type: z.literal("ren.reverse_host.frame"),
+    payload: reverseFrame.extend({ subscriptionId: z.string().min(1).optional() }),
+  }),
   z.object({ type: z.literal("ren.reverse_host.close"), payload: reverseClose }),
   AgentPromptsResponseSchema,
   ProviderSubagentsListRunningResponseSchema,

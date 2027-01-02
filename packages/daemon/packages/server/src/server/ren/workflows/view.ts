@@ -63,6 +63,20 @@ export function stripDisplay(result: unknown): unknown {
   return Object.keys(rest).length ? rest : undefined;
 }
 
+const MAX_COMPACT_BYTES = 8192;
+
+function prefixLengthToFit(items: readonly object[], baseBytes: number, limit: number): number {
+  let total = baseBytes;
+  let keep = 0;
+  for (let i = 0; i < items.length; i++) {
+    const itemBytes = Buffer.byteLength(JSON.stringify(items[i])) + (i > 0 ? 1 : 0);
+    if (total + itemBytes >= limit) break;
+    total += itemBytes;
+    keep = i + 1;
+  }
+  return keep;
+}
+
 export function compact(run: WorkflowRun) {
   const view = structuredClone(run);
   if (view.display && view.result !== undefined) {
@@ -70,23 +84,47 @@ export function compact(run: WorkflowRun) {
     if (stripped === undefined) delete view.result;
     else view.result = stripped;
   }
-  const fits = () => Buffer.byteLength(JSON.stringify(view)) < 8192;
+  const fits = () => Buffer.byteLength(JSON.stringify(view)) < MAX_COMPACT_BYTES;
   if (fits()) return view;
   if (view.result !== undefined) {
     delete view.result;
     view.resultOmitted = true;
+    if (fits()) return view;
   }
-  if (!fits() && view.display) delete view.display.items;
-  if (!fits() && view.error) view.error = sliceSafeHead(view.error, 256);
-  if (!fits()) view.phases = view.phases.map(({ title, status }) => ({ title, status }));
-  if (!fits())
-    view.calls = view.calls
-      .filter((c) => c.status === "running")
-      .concat(view.calls.filter((c) => c.status !== "running").reverse());
-  while (!fits() && view.calls.length) view.calls.pop();
-  if (!fits()) delete view.display;
-  while (!fits() && view.phases.length) view.phases.pop();
-  if (!fits()) view.description = sliceSafeHead(view.description, 80);
+  if (view.display) {
+    delete view.display.items;
+    if (fits()) return view;
+  }
+  if (view.error) {
+    view.error = sliceSafeHead(view.error, 256);
+    if (fits()) return view;
+  }
+  view.phases = view.phases.map(({ title, status }) => ({ title, status }));
+  if (fits()) return view;
+  const orderedCalls = view.calls
+    .filter((c) => c.status === "running")
+    .concat(view.calls.filter((c) => c.status !== "running").reverse());
+  view.calls = [];
+  const callsBaseBytes = Buffer.byteLength(JSON.stringify(view));
+  if (callsBaseBytes < MAX_COMPACT_BYTES) {
+    view.calls = orderedCalls.slice(
+      0,
+      prefixLengthToFit(orderedCalls, callsBaseBytes, MAX_COMPACT_BYTES),
+    );
+    return view;
+  }
+  if (view.display !== undefined) {
+    delete view.display;
+    if (fits()) return view;
+  }
+  const phases = view.phases;
+  view.phases = [];
+  const phasesBaseBytes = Buffer.byteLength(JSON.stringify(view));
+  if (phasesBaseBytes < MAX_COMPACT_BYTES) {
+    view.phases = phases.slice(0, prefixLengthToFit(phases, phasesBaseBytes, MAX_COMPACT_BYTES));
+    return view;
+  }
+  view.description = sliceSafeHead(view.description, 80);
   return view;
 }
 

@@ -1303,8 +1303,10 @@ export const MEDIA_VIEWER_PHOTOS = [
 export const LINKED_IMAGE_PATH =
   "/Users/sam/dev/horizon/reports/2026-12-latency/frame-commit-latency-p50-p95-p99.svg";
 
+const utf8Encoder = new TextEncoder();
+
 const linkedImageBytes = () =>
-  new TextEncoder().encode(
+  utf8Encoder.encode(
     decodeURIComponent(svgPhotoFixture(1600, 900, "#3d5a80", "#ee6c4d").split(",")[1] ?? ""),
   );
 

@@ -1,4 +1,5 @@
 export const DEVICE_AUTH_TRANSCRIPT_PREFIX = "ren-device-auth/1";
+const utf8Encoder = new TextEncoder();
 
 /**
  * The bytes a device signs to answer `hello.challenge`. The client signs them and the daemon
@@ -10,7 +11,7 @@ export function buildDeviceAuthTranscript(input: {
   daemonPublicKeyB64: string;
   nonce: string;
 }): Uint8Array {
-  return new TextEncoder().encode(
+  return utf8Encoder.encode(
     `${DEVICE_AUTH_TRANSCRIPT_PREFIX}\0${input.serverId}\0${input.daemonPublicKeyB64}\0${input.nonce}`,
   );
 }

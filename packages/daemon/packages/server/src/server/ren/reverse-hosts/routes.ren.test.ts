@@ -4,9 +4,13 @@ import { createHostClient } from "@ren/client/node";
 import type { SessionInboundMessage, SessionOutboundMessage } from "@ren/protocol/messages";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConnectedHosts, DaemonLinkEndpoint } from "../../connected-hosts/index.js";
-import { SessionDelivery } from "../../session/owned-subscriptions/index.js";
+import {
+  SessionDelivery,
+  type SerializedJsonFrame,
+} from "../../session/owned-subscriptions/index.js";
+import { MAX_PHYSICAL_SOCKET_BUFFERED_BYTES } from "../../websocket/physical-socket.js";
 import { registerReverseHost } from "./caller.js";
-import { encodeFrame } from "./frames.js";
+import { createReverseHostFrameSerializer, encodeFrame } from "./frames.js";
 import { ReverseHosts } from "./index.js";
 
 const self = { serverId: "local", label: "Local" };
@@ -274,4 +278,104 @@ it("bounds escaped output across caller sockets until writes drain", async () =>
     await client.close();
   }
   expect(first.bufferedAmount).toBe(0);
+});
+
+it("serializes reverse-host frames once per frame and forwards SerializedJsonFrame through emitAndWait", async () => {
+  for (const subscriptionId of [undefined, 'sub-"quoted"\\界😀']) {
+    const serialize = createReverseHostFrameSerializer('route-"id"\\界', subscriptionId);
+    for (const sample of [
+      "",
+      '{"type":"pong","text":"hello \\"world\\"\\n"}',
+      "control:\u0000\u0008\u001f line:\u2028\u2029 bom:\ufeff 界😀",
+      new Uint8Array([0, 1, 128, 255]),
+      new Uint8Array([10, 20, 30, 40, 50]).subarray(1, 4),
+    ]) {
+      const prepared = serialize(sample, 0);
+      if (!prepared) throw new Error("Expected frame");
+      const expected = JSON.stringify({ type: "session", message: prepared.message });
+      expect(prepared.serialized.payload).toBe(expected);
+      expect(prepared.serialized.bytes).toBe(Buffer.byteLength(expected));
+      expect(prepared.bytes).toBe(prepared.serialized.bytes);
+    }
+  }
+
+  for (const modern of [true, false]) {
+    const reverse = new ReverseHosts(self.serverId);
+    const explicit = new ConnectedHosts({ home: join(tmpdir(), crypto.randomUUID()), self });
+    const hosts = reverse.merge(explicit);
+    const delivered: Array<{
+      message: SessionOutboundMessage;
+      serialized: SerializedJsonFrame | undefined;
+    }> = [];
+    const delivery = new SessionDelivery((_socket, message, serialized) => {
+      delivered.push({ message, serialized });
+    });
+    try {
+      const socket = {};
+      let buffered = 0;
+      delivery.attach(socket, modern);
+      const registerReq: SessionInboundMessage = {
+        type: "ren.reverse_host.register.request",
+        requestId: crypto.randomUUID(),
+        label: "peer",
+        serverId: "peer",
+        version: null,
+      };
+      await delivery.request(socket, registerReq, async () => {
+        reverse.dispatch(socket, delivery, registerReq, "owner", () => buffered);
+      });
+      const route = await hosts.openRoute({
+        serverId: "peer",
+        scopeId: "scope",
+        sourceId: "mcp",
+        originSessionId: "mcp",
+        permissions: [],
+        signal: new AbortController().signal,
+        frame: vi.fn(),
+        ended: vi.fn(),
+      });
+      const openMessage = delivered.findLast(
+        (entry) => entry.message.type === "ren.reverse_host.open",
+      );
+      if (openMessage?.message.type !== "ren.reverse_host.open") throw new Error("Missing open");
+      route.send(hello);
+      const infoFrame = encodeFrame(openMessage.message.payload.routeId, info(), 0)!;
+      reverse.dispatch(
+        socket,
+        delivery,
+        { type: "ren.reverse_host.frame.request", ...infoFrame.payload },
+        "owner",
+        () => buffered,
+      );
+
+      delivered.length = 0;
+      const stringifySpy = vi.spyOn(JSON, "stringify");
+      for (let i = 0; i < 6; i++) {
+        route.send(`{"seq":${i},"text":"hello \\"world\\""}`);
+      }
+      expect(stringifySpy).toHaveBeenCalledTimes(6);
+      route.send(new Uint8Array([0, 127, 255]));
+      expect(stringifySpy).toHaveBeenCalledTimes(6);
+      stringifySpy.mockRestore();
+
+      const frames = delivered.filter((entry) => entry.message.type === "ren.reverse_host.frame");
+      expect(frames).toHaveLength(7);
+      for (const entry of frames) {
+        expect(entry.serialized).toBeDefined();
+        if (!entry.serialized) throw new Error("Missing serialized frame");
+        expect(entry.serialized.payload).toBe(
+          JSON.stringify({ type: "session", message: entry.message }),
+        );
+        expect(entry.serialized.bytes).toBe(Buffer.byteLength(entry.serialized.payload));
+      }
+
+      buffered = MAX_PHYSICAL_SOCKET_BUFFERED_BYTES - 65536;
+      expect(() => route.send("overflow")).toThrow(
+        expect.objectContaining({ code: "resource_limit" }),
+      );
+    } finally {
+      await delivery.close();
+      await explicit.close();
+    }
+  }
 });

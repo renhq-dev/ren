@@ -18,6 +18,9 @@ export type PluginFrameOpcode = (typeof PluginFrameOpcode)[keyof typeof PluginFr
 
 /** The largest frame header: an input's opcode, ID and header JSON, each at its maximum length. */
 const MAX_PLUGIN_FRAME_HEADER_BYTES = 2 + 0xff + 2 + 0xffff;
+const textEncoder = new TextEncoder();
+const idDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
+const jsonDecoder = new TextDecoder();
 
 /** The largest `Uint8Array` a plugin value carries, so its frame fits in one routed message. */
 export const MAX_PLUGIN_PAYLOAD_BYTES = MAX_ROUTED_PAYLOAD_BYTES - MAX_PLUGIN_FRAME_HEADER_BYTES;
@@ -55,7 +58,7 @@ export function encodePluginInputFrame(input: {
   method: string;
   payload: Uint8Array;
 }): Uint8Array {
-  const header = new TextEncoder().encode(
+  const header = textEncoder.encode(
     JSON.stringify({ pluginId: input.pluginId, method: input.method }),
   );
   if (header.byteLength > 0xffff) throw new RangeError("Plugin input header is too long");
@@ -70,7 +73,7 @@ export function decodePluginFrame(bytes: Uint8Array): PluginFrame | null {
   if (bytes.byteLength < 2 || !isPluginFrameOpcode(opcode)) return null;
   const idLength = bytes[1];
   if (idLength === 0 || idLength > bytes.byteLength - 2) return null;
-  const id = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.subarray(2, 2 + idLength));
+  const id = idDecoder.decode(bytes.subarray(2, 2 + idLength));
   const body = bytes.subarray(2 + idLength);
   if (opcode === PluginFrameOpcode.Event) return { opcode, subscriptionId: id, payload: body };
   if (opcode === PluginFrameOpcode.Output) return { opcode, requestId: id, payload: body };
@@ -88,7 +91,7 @@ function encodeFrame(
   prefix: Uint8Array,
   payload: Uint8Array,
 ): Uint8Array {
-  const idBytes = new TextEncoder().encode(id);
+  const idBytes = textEncoder.encode(id);
   if (idBytes.byteLength === 0) throw new RangeError("Plugin frame ID is required");
   if (idBytes.byteLength > 0xff) throw new RangeError("Plugin frame ID is too long");
   const headerLength = 2 + idBytes.byteLength + prefix.byteLength;
@@ -103,7 +106,7 @@ function encodeFrame(
 
 function decodeInputHeader(bytes: Uint8Array): { pluginId: string; method: string } | null {
   try {
-    const header: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    const header: unknown = JSON.parse(jsonDecoder.decode(bytes));
     if (typeof header !== "object" || header === null) return null;
     const pluginId = Reflect.get(header, "pluginId");
     const method = Reflect.get(header, "method");

@@ -138,6 +138,8 @@ export function formatBytes(bytes: number | undefined): string | undefined {
   });
 }
 
+const utf8Encoder = new TextEncoder();
+
 export function describeQueueAttachment(
   att: QueueAttachment,
   remote = false,
@@ -148,7 +150,7 @@ export function describeQueueAttachment(
       ? t("composer.attachments.transcript")
       : att.title?.trim() || t("composer.attachments.pastedText");
     if (!transcript) return { kind: "text", label };
-    const sizeLabel = formatBytes(new TextEncoder().encode(att.text).length);
+    const sizeLabel = formatBytes(utf8Encoder.encode(att.text).length);
     return { kind: "text", label, sizeLabel };
   }
   if (att.type !== "uploaded_file") {

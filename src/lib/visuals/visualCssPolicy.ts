@@ -94,6 +94,8 @@ function decodePercentLenient(raw: string): string {
   });
 }
 
+const utf8Decoder = new TextDecoder();
+
 function decodeBase64Utf8(raw: string): string | null {
   const compact = raw.replace(/[\t\n\f\r ]/g, "");
   if (!/^[a-z0-9+/]*={0,2}$/i.test(compact) || compact.length % 4 === 1) return null;
@@ -101,7 +103,7 @@ function decodeBase64Utf8(raw: string): string | null {
     const bin = atob(compact);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
+    return utf8Decoder.decode(bytes);
   } catch {
     return null;
   }

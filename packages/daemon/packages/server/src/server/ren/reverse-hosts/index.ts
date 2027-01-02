@@ -12,8 +12,8 @@ import type {
   SessionDelivery,
 } from "../../session/owned-subscriptions/index.js";
 import {
+  createReverseHostFrameSerializer,
   decodeFrame,
-  encodeFrame,
   HANDSHAKE_TIMEOUT_MS,
   MAX_ROUTES,
   parseHostHello,
@@ -30,6 +30,7 @@ type Route = {
 type Link = {
   serverId: string;
   owner: OwnedSubscription;
+  subscriptionId: string | undefined;
   buffered(): number | null;
   routes: Map<string, Route>;
   pending: PendingFrames;
@@ -142,6 +143,7 @@ export class ReverseHosts {
       const next = {
         serverId,
         owner,
+        subscriptionId: delivery.isModern(socket) ? owner.responseId : undefined,
         buffered,
         routes: new Map<string, Route>(),
         pending: new PendingFrames(),
@@ -217,6 +219,7 @@ function openRoute(link: Link, input: RouteInput) {
   if (link.routes.size >= MAX_ROUTES)
     throw new HostError("resource_limit", "Too many reverse routes", input.serverId);
   const routeId = randomUUID();
+  const serializeFrame = createReverseHostFrameSerializer(routeId, link.subscriptionId);
   const abort = () => close();
   const timer = setTimeout(abort, HANDSHAKE_TIMEOUT_MS);
   timer.unref();
@@ -283,14 +286,12 @@ function openRoute(link: Link, input: RouteInput) {
       } else if (handshake !== "verified") {
         throw new HostError("host_offline", "Host identity has not been verified");
       }
-      const frame = encodeFrame(routeId, data, link.buffered() ?? Infinity);
+      const frame = serializeFrame(data, link.buffered() ?? Infinity);
       if (!frame) {
         close("resource_limit");
         throw new HostError("resource_limit", "Reverse host output limit reached");
       }
-      void link.owner
-        .emitAndWait({ type: "ren.reverse_host.frame", payload: frame.payload })
-        .catch(abort);
+      void link.owner.emitAndWait(frame.message, frame.serialized).catch(abort);
     },
   };
 }
