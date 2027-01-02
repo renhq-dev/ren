@@ -257,12 +257,15 @@ function measureUnwrappedContentBounds(
 ): { left: number; width: number } | null {
   const parent = firstChild.parentElement;
   if (!parent) return null;
-  const parentRect = parent.getBoundingClientRect();
-  const prevEl = firstChild.previousSibling instanceof Element ? firstChild.previousSibling : null;
-  const left = prevEl ? prevEl.getBoundingClientRect().right : parentRect.left;
-  const fullRight = Math.max(parentRect.right, parentRect.left + parent.scrollWidth);
-  const width = fullRight - left;
-  return width > 0 ? { left, width } : null;
+  const doc = firstChild.ownerDocument;
+  const lastChild = parent.lastChild;
+  if (!doc || !lastChild) return null;
+  const range = doc.createRange();
+  if (typeof range.getBoundingClientRect !== "function") return null;
+  range.setStartBefore(firstChild);
+  range.setEndAfter(lastChild);
+  const rect = range.getBoundingClientRect();
+  return rect.width > 0 ? { left: rect.left, width: rect.width } : null;
 }
 
 function narrowHorizontalByBounds(
@@ -314,14 +317,7 @@ function narrowLongRowMatches(
   const totalChars = index.ends[index.ends.length - 1] ?? 0;
   const scratch = index.doc.createRange();
   if (typeof scratch.getBoundingClientRect !== "function") {
-    return narrowHorizontalByBounds(
-      firstChild,
-      totalChars,
-      matches,
-      matchFrom,
-      matchTo,
-      scrollerRect,
-    );
+    return { from: matchFrom, to: matchTo };
   }
   const measure = (matchIdx: number): DOMRect | null => {
     if (!setRangeForMatch(scratch, index, matches, matchIdx)) return null;

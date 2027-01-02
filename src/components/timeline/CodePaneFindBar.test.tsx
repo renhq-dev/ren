@@ -466,7 +466,10 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
   it("restricts highlight ranges on a long single line to viewport-intersecting offsets for both horizontal and wrapped layouts", () => {
     const longJson = Array.from({ length: 5000 }, (_, i) => `{"id":${i},"v":1}`).join(",");
     const row = document.createElement("div");
-    row.textContent = longJson;
+    const sign = document.createElement("span");
+    sign.textContent = "+ ";
+    const textNode = document.createTextNode(longJson);
+    row.append(sign, textNode);
     host.append(row);
 
     const prepared = preparePaneLines([longJson]);
@@ -475,6 +478,7 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
 
     const origRangeRect = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
     const charWidthPx = 8;
+    const signWidthPx = 32;
     let scrollLeft = 0;
     let scrollTop = 0;
     let wrappedMode = false;
@@ -483,16 +487,30 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
 
     Object.defineProperty(row, "getBoundingClientRect", {
       configurable: true,
-      value: () => new DOMRect(-scrollLeft, 40, longJson.length * charWidthPx, 20),
+      value: () =>
+        new DOMRect(-scrollLeft, 40, signWidthPx + longJson.length * 2 * charWidthPx, 20),
+    });
+    Object.defineProperty(row, "scrollWidth", {
+      configurable: true,
+      value: signWidthPx + longJson.length * 2 * charWidthPx,
+    });
+    Object.defineProperty(sign, "getBoundingClientRect", {
+      configurable: true,
+      value: () => new DOMRect(-scrollLeft, 40, signWidthPx, 20),
     });
     Object.defineProperty(Range.prototype, "getBoundingClientRect", {
       configurable: true,
       value(this: Range) {
+        if (this.startContainer === row && this.endContainer === row) {
+          const left = this.startOffset > 0 ? signWidthPx - scrollLeft : -scrollLeft;
+          const width = (this.startOffset > 0 ? 0 : signWidthPx) + longJson.length * charWidthPx;
+          return new DOMRect(left, 40, width, 16);
+        }
         if (degenerateWidth) {
-          return new DOMRect(40 - scrollLeft, 40, 0, 16);
+          return new DOMRect(signWidthPx - scrollLeft, 40, 0, 16);
         }
         if (!wrappedMode) {
-          const x = this.startOffset * charWidthPx - scrollLeft;
+          const x = signWidthPx + this.startOffset * charWidthPx - scrollLeft;
           const w = Math.max(1, this.endOffset - this.startOffset) * charWidthPx;
           return new DOMRect(x, 40, w, 20);
         }
@@ -508,7 +526,7 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
       const horizRanges: Range[] = [];
       const activeOffscreenIndex = matches.count - 5;
       const activeHoriz = collectRowMatchRanges({
-        firstChild: row.firstChild,
+        firstChild: textNode,
         matches,
         matchFrom: 0,
         matchTo: matches.count,
@@ -523,7 +541,7 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
       scrollLeft = 40_000;
       const scrolledHorizRanges: Range[] = [];
       collectRowMatchRanges({
-        firstChild: row.firstChild,
+        firstChild: textNode,
         matches,
         matchFrom: 0,
         matchTo: matches.count,
@@ -533,12 +551,13 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
       });
       expect(scrolledHorizRanges.length).toBeGreaterThan(1);
       expect(scrolledHorizRanges.length).toBeLessThan(80);
-      expect(scrolledHorizRanges[0]?.startOffset).toBeGreaterThan(4500);
+      expect(scrolledHorizRanges[0]?.startOffset).toBeGreaterThan(4800);
+      expect(scrolledHorizRanges[0]?.startOffset).toBeLessThan(5100);
 
       degenerateWidth = true;
       const fallbackRanges: Range[] = [];
       const activeFallback = collectRowMatchRanges({
-        firstChild: row.firstChild,
+        firstChild: textNode,
         matches,
         matchFrom: 0,
         matchTo: matches.count,
@@ -548,7 +567,8 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
       });
       expect(fallbackRanges.length).toBeGreaterThan(1);
       expect(fallbackRanges.length).toBeLessThan(80);
-      expect(fallbackRanges[0]?.startOffset).toBeGreaterThan(4500);
+      expect(fallbackRanges[0]?.startOffset).toBeGreaterThan(4800);
+      expect(fallbackRanges[0]?.startOffset).toBeLessThan(5100);
       expect(activeFallback?.startOffset).toBe(matches.starts[activeOffscreenIndex]);
       degenerateWidth = false;
 
@@ -556,7 +576,7 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
       scrollTop = 10_000;
       const wrappedRanges: Range[] = [];
       const activeWrapped = collectRowMatchRanges({
-        firstChild: row.firstChild,
+        firstChild: textNode,
         matches,
         matchFrom: 0,
         matchTo: matches.count,
@@ -568,6 +588,159 @@ describe("codePaneFind reveal atomicity, top-docking, and visible viewport paint
       expect(wrappedRanges.length).toBeLessThan(200);
       expect(activeWrapped?.startOffset).toBe(matches.starts[0]);
       expect(wrappedRanges[0]?.startOffset).toBeGreaterThan(20_000);
+    } finally {
+      if (origRangeRect) {
+        Object.defineProperty(Range.prototype, "getBoundingClientRect", origRangeRect);
+      } else {
+        Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+      }
+    }
+  });
+
+  it("reveals the last match on a shorter long row onscreen when a wider sibling row stretches the container", async () => {
+    stubCssHighlights();
+    const line1 = Array.from({ length: 5000 }, (_, i) => `{"id":${i},"v":1}`).join(",");
+    const line2 = "x".repeat(line1.length * 2);
+    const lines = [line1, line2];
+    const charWidthPx = 8;
+    const gutterWidthPx = 62;
+    const viewportWidth = 390;
+    const origRangeRect = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+
+    let scrollerEl: HTMLDivElement | undefined;
+    let rowsContainer: HTMLDivElement | undefined;
+
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value(this: Range) {
+        const scrollLeft = scrollerEl?.scrollLeft ?? 0;
+        if (
+          this.startContainer instanceof HTMLElement &&
+          this.endContainer === this.startContainer
+        ) {
+          const textLen = this.startContainer.textContent?.length ?? 0;
+          return new DOMRect(gutterWidthPx - scrollLeft, 40, textLen * charWidthPx, 16);
+        }
+        return new DOMRect(gutterWidthPx - scrollLeft, 40, 0, 16);
+      },
+    });
+
+    try {
+      dispose = render(() => {
+        const find = createCodePaneFind({
+          resetKey: () => "unequal",
+          lines: () => lines,
+          scrollerEl: () => scrollerEl,
+          virtualized: () => false,
+          virtualWindow: () => null,
+          rowOffset: (i) => ({ top: i * LINE_HEIGHT_PX, height: LINE_HEIGHT_PX }),
+          scrollTo: (top) => {
+            if (scrollerEl) scrollerEl.scrollTop = top;
+          },
+          rowElementAt: (i) => rowsContainer?.children[i] ?? null,
+          rowContentFirstChild: (rowEl) => rowEl.lastElementChild?.firstChild ?? null,
+        });
+
+        return (
+          <div>
+            <CodePaneFindBar
+              find={find}
+              regionLabel="Search this file"
+              inputLabel="Find in file"
+              placeholder="Find in file…"
+            />
+            <div
+              ref={(el) => {
+                scrollerEl = el;
+                Object.defineProperty(el, "clientHeight", { value: 400, configurable: true });
+                Object.defineProperty(el, "clientWidth", {
+                  value: viewportWidth,
+                  configurable: true,
+                });
+                Object.defineProperty(el, "scrollWidth", {
+                  value: gutterWidthPx + line2.length * charWidthPx,
+                  configurable: true,
+                });
+                Object.defineProperty(el, "getBoundingClientRect", {
+                  configurable: true,
+                  value: () => new DOMRect(0, 0, viewportWidth, 400),
+                });
+              }}
+              role="region"
+              aria-label="Unequal rows pane"
+            >
+              <div
+                ref={(el) => {
+                  rowsContainer = el;
+                }}
+              >
+                <For each={lines}>
+                  {(line, index) => (
+                    <div
+                      ref={(el) => {
+                        Object.defineProperty(el, "offsetTop", {
+                          value: index() * LINE_HEIGHT_PX,
+                          configurable: true,
+                        });
+                        Object.defineProperty(el, "offsetHeight", {
+                          value: LINE_HEIGHT_PX,
+                          configurable: true,
+                        });
+                      }}
+                    >
+                      <span>{index() + 1}</span>
+                      <span
+                        ref={(textEl) => {
+                          Object.defineProperty(textEl, "getBoundingClientRect", {
+                            configurable: true,
+                            value: () =>
+                              new DOMRect(
+                                gutterWidthPx - (scrollerEl?.scrollLeft ?? 0),
+                                40 + index() * LINE_HEIGHT_PX,
+                                line2.length * charWidthPx,
+                                LINE_HEIGHT_PX,
+                              ),
+                          });
+                        }}
+                      >
+                        {line}
+                      </span>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          </div>
+        );
+      }, host);
+      flushSync();
+
+      dispatchFindShortcut();
+      flushSync();
+      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+
+      const input = host.querySelector<HTMLInputElement>('input[aria-label="Find in file"]');
+      if (!input || !scrollerEl) throw new Error("missing input or scroller");
+
+      input.value = "1";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      flushSync();
+
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      flushSync();
+
+      const lastMatchOffset = line1.lastIndexOf("1");
+      const lastMatchScreenX =
+        gutterWidthPx + lastMatchOffset * charWidthPx - scrollerEl.scrollLeft;
+      expect(lastMatchScreenX).toBeGreaterThanOrEqual(24);
+      expect(lastMatchScreenX).toBeLessThanOrEqual(viewportWidth - 24);
     } finally {
       if (origRangeRect) {
         Object.defineProperty(Range.prototype, "getBoundingClientRect", origRangeRect);
