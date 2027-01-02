@@ -84,6 +84,7 @@ interface TimelineBindings {
     session: TimelineSession,
     displayedItems: () => TimelineItem[],
     blocks: () => TimelineBlock[],
+    replyKey: () => string | null,
   ) => {
     atBottom: () => boolean;
     searchView: {
@@ -143,7 +144,7 @@ export function createTimelineController(
 
   const replyKey = createMemo(() => lastReplyKey(blocks()));
 
-  const { atBottom, searchView } = bindings.createViews(session, displayedItems, blocks);
+  const { atBottom, searchView } = bindings.createViews(session, displayedItems, blocks, replyKey);
   const renderedCwd = createMemo(() => renderedThread()?.cwd ?? null);
   const connState = () => props.connState ?? "connected";
   const showDropped = createDelayedPending(

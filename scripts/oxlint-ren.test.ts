@@ -60,6 +60,22 @@ tester.run("ren/solid-reactivity", ren.rules["solid-reactivity"], {
       code: `function f() { let disposed = false; onSettled(() => () => { disposed = true; }); createEffect(() => x(), () => { if (!disposed) work(); }); }`,
     },
     { filename, code: `function f() { createEffect(() => x(), () => {}); }` },
+    {
+      filename: "src/components/View.tsx",
+      code: `function View(props) { onSettled(() => { props.handleRef?.({}); return () => props.handleRef?.(null); }); return <div />; }`,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createStoreA(); const b = createStoreB({ value: () => a.value() }); return b; }`,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => ({ onSelect: () => selectTab("index") })); const selectTab = (tab) => tab; return a; }`,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => () => formatId(1)); const formatId = (id) => String(id); return a; }`,
+    },
   ],
   invalid: [
     {
@@ -111,6 +127,66 @@ tester.run("ren/solid-reactivity", ren.rules["solid-reactivity"], {
     },
     { filename, code: `createEffect(() => undefined, () => {})`, errors: 1 },
     { filename, code: `createEffect(() => { return null; }, () => {})`, errors: 1 },
+    {
+      filename: "src/components/Composer.tsx",
+      code: `function Composer(props) { untrack(() => props.handleRef?.({})); return <div />; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/components/Composer.tsx",
+      code: `const Composer = (props) => { untrack(() => props.handleRef?.({})); return <div />; };`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const stage = createStageSwitch({ settled: () => sidebar.settled() }); const sidebar = createRightSidebar(); return stage; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const stage = createStageSwitch({ isPending: (id) => pending.ids().has(id) }); const pending = createPending(); return stage; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const stage = createStageSwitch({ isPending: (id) => pendingFor(id) }); const pendingFor = (id) => id === "t"; return stage; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const stage = createStageSwitch({ isPending: (id) => untrack(() => pending.has(id)) }); const pending = new Set(["t"]); return stage; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => b()); const b = createMemo(() => 1); return a; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => b()); const b = () => props.value; return a; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => isPending("t")); const isPending = (id) => id === "t"; return a; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => untrack(b.ready)); const b = createStoreB(); return a; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => [1].map((id) => formatId(id))); const formatId = (id) => String(id); return a; }`,
+      errors: 1,
+    },
+    {
+      filename: "src/App.tsx",
+      code: `function App() { const a = createMemo(() => (() => formatId(1))()); const formatId = (id) => String(id); return a; }`,
+      errors: 1,
+    },
     {
       filename,
       code: `import {createEffect as eff} from "solid-js"; eff(() => 0, () => {})`,

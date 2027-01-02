@@ -30,8 +30,6 @@ import { forwardWheelToScroller } from "../../lib/platform/wheelPassthrough";
 interface TimelineViewportOptions {
   scrollEl: () => HTMLDivElement | undefined;
   columnEl: () => HTMLDivElement | undefined;
-  replyKey: () => string | null;
-  ready: () => boolean;
   readFileFor: (threadId: string) => RemoteVisualReadFile | null;
   plugins?: TimelinePluginGate;
   beforeWrite?: () => void;
@@ -46,20 +44,24 @@ interface TimelineViewportBinding {
   bottomInset: () => number;
   promptOpen: () => boolean;
   searchOpen: () => boolean;
+  replyKey: () => string | null;
+  ready: () => boolean;
 }
 
 export function createTimelineViewport(options: TimelineViewportOptions) {
+  let bound: TimelineViewportBinding | undefined;
+  const replyKey = () => bound?.replyKey() ?? null;
+  const ready = () => bound?.ready() ?? false;
   const { stickToBottom, atLatest, jumpTarget, replyTop, reset, anchor } = createTimelineAnchor({
     scrollEl: options.scrollEl,
     columnEl: options.columnEl,
-    replyKey: options.replyKey,
-    ready: options.ready,
+    replyKey,
+    ready,
     isKeyBlocked: isScrollKeyBlocked,
   });
   let revealFrame = 0;
   let revealSeq = 0;
   const threadArrival = createThreadArrival();
-  let bound: TimelineViewportBinding | undefined;
   const liveArrivals = new Map<string, ArrivalMotion>();
   const liveCommit = createLiveCommit();
 
@@ -115,7 +117,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
       };
       let arrived = false;
       const playIfVisible = () => {
-        if (arrived || token !== revealSeq || !isCurrent() || !untrack(options.ready)) return;
+        if (arrived || token !== revealSeq || !isCurrent() || !untrack(ready)) return;
         arrived = true;
         arriveNow();
       };
@@ -251,7 +253,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   };
 
   const forwardWheel = (e: WheelEvent) => {
-    if (!options.ready()) return;
+    if (!ready()) return;
     const scrollEl = options.scrollEl();
     if (!scrollEl?.isConnected) return;
     const current = anchor();

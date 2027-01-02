@@ -2,7 +2,7 @@ import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscriptions";
 import { WAKE_PILL_RESERVE } from "./WakePill";
 import type { ComposerHandle } from "../../lib/shell/stageControls";
-import { createMemo, onCleanup, Show, useContext, untrack } from "solid-js";
+import { createMemo, onSettled, Show, useContext } from "solid-js";
 import type { Thread, Location } from "../../lib/daemon/domain";
 import Upload from "@lucide/solid/icons/upload";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
@@ -112,14 +112,14 @@ export function Composer(props: ComposerProps) {
     const reply = props.latestReply;
     return reply && reply.threadId === ctrl.threadId() ? reply.turnKey : null;
   });
-  untrack(() =>
+  onSettled(() => {
     props.handleRef?.({
       toggleDictation: dictation.toggle,
       stopThread: stopping.stopThread,
       ...ctrl.handle,
-    }),
-  );
-  onCleanup(() => props.handleRef?.(null));
+    });
+    return () => props.handleRef?.(null);
+  });
 
   return (
     <Show when={ctrl.hasComposer()}>

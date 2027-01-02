@@ -219,6 +219,170 @@ function createGuards(context) {
     return false;
   }
 
+  const ACTION_PROP_PREFIX =
+    /^(?:on|before|after|open|close|confirm|focus|blur|mark|clear|reset|refresh|reload|retry|reconnect|cancel|dismiss|select|send|submit|toggle|stop|start|load|save|delete|remove|create|update|set|show|hide|report|handle|apply|run|reconcile|canAutoClear|defer|describe|find|read|write|arm|flush|check|resolve|format|build|peek|switch|copy|paste|add|edit|move|pin|unpin|archive|rename|fork|rewind|respond|restore|append|upload|download|share|export|import|install|uninstall|enable|disable|pause|resume|kill|abort|dispose|cleanup|notify|announce|scroll|reveal|hold|holds|release|sync|request|trigger|schedule|bind|unbind|attach|detach|mount|unmount|enter|exit|leave|visit|navigate|go|back|forward|push|replace|pop|jump|step|next|prev|play|record|dictate|speak)[A-Z]|^(?:on|open|close|confirm|focus|blur|reset|refresh|reload|retry|reconnect|cancel|dismiss|select|submit|toggle|stop|start|load|save|delete|remove|update|show|hide|run|describe|find|read|write|check|resolve|format|build|peek|copy|paste|add|edit|move|pin|archive|rename|fork|rewind|respond|restore|append|share|install|enable|disable|pause|resume|kill|abort|dispose|cleanup|notify|announce|scroll|reveal|hold|holds|release|sync|request|trigger|schedule|bind|attach|detach|mount|unmount|enter|exit|leave|visit|navigate|go|back|forward|push|replace|pop|jump|step|play|record)$/;
+  const NON_STORE_CREATORS = new Set([
+    "createEffect",
+    "createSignal",
+    "createRoot",
+    "createContext",
+    "createUniqueId",
+    "createMemo",
+    "createResource",
+    "createStore",
+    "createMutable",
+    "createProjection",
+    "createBootBarrier",
+  ]);
+  const EFFECT_CREATORS = new Set([
+    "onSettled",
+    "createEffect",
+    "onCleanup",
+    "queueMicrotask",
+    "requestAnimationFrame",
+    "setTimeout",
+    "setInterval",
+    "addEventListener",
+  ]);
+  const SYNC_CALLBACK_METHODS = new Set([
+    "map",
+    "flatMap",
+    "filter",
+    "some",
+    "every",
+    "find",
+    "findIndex",
+    "findLast",
+    "findLastIndex",
+    "forEach",
+    "reduce",
+    "reduceRight",
+    "sort",
+    "toSorted",
+  ]);
+
+  function isRenderPassWrapper(fn, nameOf) {
+    const parent = fn.parent;
+    if (parent?.type !== "CallExpression" || parent.arguments[0] !== fn) return false;
+    const callee = nameOf(parent.callee);
+    return callee === "untrack" || callee === "createMemo";
+  }
+
+  function isInsideDeferredOrHandler(call, nameOf) {
+    for (let fn = enclosingFunction(call); fn; fn = enclosingFunction(fn)) {
+      if (isRenderPassWrapper(fn, nameOf)) continue;
+      const parent = fn.parent;
+      if (parent?.type === "VariableDeclarator") {
+        if (parent.id?.type === "Identifier" && /^[A-Z]/.test(parent.id.name)) return false;
+        return true;
+      }
+      if (
+        parent?.type === "JSXExpressionContainer" ||
+        parent?.type === "ArrayExpression" ||
+        parent?.type === "Property"
+      ) {
+        return true;
+      }
+      if (parent?.type === "CallExpression") {
+        const callee = nameOf(parent.callee);
+        if (EFFECT_CREATORS.has(callee) || callee === "ownedRef" || callee === "bindObserver") {
+          return true;
+        }
+        if (
+          parent.callee?.type === "MemberExpression" &&
+          parent.callee.property?.name === "addEventListener"
+        ) {
+          return true;
+        }
+      }
+      if (fn.type === "FunctionDeclaration" || parent?.type === "ExportDefaultDeclaration") {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function isSyncNestedFunction(fn, nameOf) {
+    const parent = fn.parent;
+    if (parent?.type !== "CallExpression") return false;
+    if (parent.callee === fn) return true;
+    if (parent.arguments[0] !== fn) return false;
+    if (nameOf(parent.callee) === "untrack") return true;
+    return (
+      parent.callee?.type === "MemberExpression" &&
+      !parent.callee.computed &&
+      SYNC_CALLBACK_METHODS.has(parent.callee.property?.name)
+    );
+  }
+
+  function walkIdentifiers(root, visit, nameOf, topFn) {
+    if (!root || typeof root !== "object") return;
+    if (root !== topFn && isFunction(root) && !isSyncNestedFunction(root, nameOf)) return;
+    if (root.type === "Identifier") {
+      visit(root);
+      return;
+    }
+    for (const [key, value] of Object.entries(root)) {
+      if (key === "parent" || key === "range" || key === "loc" || !value) continue;
+      if (key === "property" && root.type === "MemberExpression" && !root.computed) continue;
+      if (key === "key" && root.type === "Property" && !root.computed) continue;
+      if (
+        key === "id" &&
+        (root.type === "VariableDeclarator" || root.type === "FunctionDeclaration")
+      ) {
+        continue;
+      }
+      if (key === "params" && isFunction(root)) continue;
+      if (key === "typeAnnotation" || key === "returnType" || key === "typeParameters") continue;
+      if (Array.isArray(value)) {
+        for (const item of value) walkIdentifiers(item, visit, nameOf, topFn);
+      } else if (typeof value === "object" && typeof value.type === "string") {
+        walkIdentifiers(value, visit, nameOf, topFn);
+      }
+    }
+  }
+
+  function hasCallExpression(root) {
+    if (!root || typeof root !== "object") return false;
+    if (root.type === "CallExpression") return true;
+    for (const [key, value] of Object.entries(root)) {
+      if (key === "parent" || key === "range" || key === "loc" || !value) continue;
+      if (Array.isArray(value)) {
+        if (value.some(hasCallExpression)) return true;
+      } else if (typeof value === "object" && typeof value.type === "string") {
+        if (hasCallExpression(value)) return true;
+      }
+    }
+    return false;
+  }
+
+  function checkForwardReactiveReads(fn, callNode) {
+    const outerFn = enclosingFunction(callNode);
+    const callEnd = callNode.range?.[1] ?? callNode.end;
+    if (callEnd === undefined) return;
+    const reported = new Set();
+    walkIdentifiers(
+      fn,
+      (id) => {
+        if (reported.has(id.name)) return;
+        const variable = binding(context.sourceCode, id);
+        const def = variable?.defs[0];
+        if (def?.type !== "Variable") return;
+        const defStart = def.node.range?.[0] ?? def.node.start;
+        if (defStart === undefined || defStart <= callEnd) return;
+        if (enclosingFunction(def.node) !== outerFn) return;
+        reported.add(id.name);
+        context.report({
+          node: id,
+          message: `Reactive read captures '${id.name}' before its declaration; declare upstream stores first or cross an effect boundary.`,
+        });
+      },
+      nameOf,
+      fn,
+    );
+  }
+
   function checkMemo(jsx) {
     let node = jsx.parent;
     let returned = false;
@@ -255,6 +419,41 @@ function createGuards(context) {
     CallExpression(node) {
       if (!production) return;
       const callee = nameOf(node.callee);
+      if (callee === "createMemo" && isFunction(node.arguments[0])) {
+        checkForwardReactiveReads(node.arguments[0], node);
+      } else if (
+        typeof callee === "string" &&
+        /^create[A-Z]/.test(callee) &&
+        !NON_STORE_CREATORS.has(callee)
+      ) {
+        for (const arg of node.arguments) {
+          if (arg?.type !== "ObjectExpression") continue;
+          for (const entry of arg.properties) {
+            if (entry.type !== "Property" || entry.computed) continue;
+            const key = entry.key?.name ?? entry.key?.value;
+            if (typeof key !== "string" || ACTION_PROP_PREFIX.test(key)) continue;
+            if (isFunction(entry.value) && hasCallExpression(entry.value.body)) {
+              checkForwardReactiveReads(entry.value, node);
+            }
+          }
+        }
+      }
+      if (
+        components &&
+        node.callee?.type === "MemberExpression" &&
+        !node.callee.computed &&
+        node.callee.object?.type === "Identifier" &&
+        node.callee.object.name === "props" &&
+        node.callee.property?.type === "Identifier" &&
+        node.callee.property.name.endsWith("Ref") &&
+        !isInsideDeferredOrHandler(node, nameOf)
+      ) {
+        context.report({
+          node,
+          message:
+            "Publish ref callbacks inside onSettled or an effect, not synchronously during render.",
+        });
+      }
       if (
         callee === "createEffect" &&
         node.arguments.length >= 2 &&

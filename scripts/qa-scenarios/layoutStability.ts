@@ -12,6 +12,7 @@ import {
   isMobileViewport,
   openNewThreadDraft,
   SCENARIO_TIMEOUT,
+  selectSidebarThread,
   waitForHidden,
   waitForVisible,
 } from "./helpers.ts";
@@ -95,6 +96,11 @@ export async function checkDraftSwitchStability(
   mobile: boolean,
 ) {
   const probe = await context.newPage();
+  const runtimeErrors: string[] = [];
+  probe.on("pageerror", (error) => runtimeErrors.push(`pageerror: ${error.message}`));
+  probe.on("console", (message) => {
+    if (message.type() === "error") runtimeErrors.push(`console.error: ${message.text()}`);
+  });
   try {
     await probe.addInitScript(installDelayedRpcInitScript, BOOT_DELAY_CONFIG);
     await probe.addInitScript(installStabilityObserverInitScript, {
@@ -110,6 +116,7 @@ export async function checkDraftSwitchStability(
       (await probe.locator("main h1").count()) === 0,
       "Draft switch check must start on an existing thread, not a draft",
     );
+    const sourceTitle = (await probe.locator('[data-focus-key="thread-title"]').innerText()).trim();
 
     await openNewThreadDraft(probe, mobile);
     await waitForVisible(probe.locator("main h1"));
@@ -151,6 +158,19 @@ export async function checkDraftSwitchStability(
     assertScenario(
       switchReport.events.length === 0 && switchReport.syntheticCls === 0,
       `Thread -> draft switch shifted after reveal (cls=${switchReport.syntheticCls}): ${formatStabilityCulprits(switchReport.events)}`,
+    );
+
+    if (mobile) await selectSidebarThread(probe, true, sourceTitle);
+    else await probe.goBack();
+    await waitForVisible(probe.locator("[data-timeline-scroll]"));
+    await probe.waitForTimeout(300);
+    assertScenario(
+      (await probe.getByRole("button", { name: "Reload ren" }).count()) === 0,
+      "Draft -> thread return crashed into ErrorBoundary",
+    );
+    assertScenario(
+      runtimeErrors.length === 0,
+      `Draft switch roundtrip logged runtime errors:\n${runtimeErrors.join("\n")}`,
     );
   } finally {
     await probe.close();

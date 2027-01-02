@@ -7,7 +7,7 @@ import { announcePolite } from "../interaction/liveAnnouncement";
 import { copyText } from "../platform/clipboard";
 import { bindThreadLinks, setThreadLinkHandler } from "../threads/threadLinks";
 import { createAppBoot } from "../boot";
-import { createBootBarrier } from "../bootBarrier";
+import { createBootBarrier, type BootGate } from "../bootBarrier";
 import { resolveTopBar } from "./layout";
 import { resolveDraftSidebarInfo } from "../locations/newThreadSidebar";
 import { primaryHostConfigStore } from "../daemon/hostConfigStore";
@@ -54,7 +54,8 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
   const { newThread, readyThread, readyThreadId, harnessBlocked, stageView } = model;
   const { timeline } = core.controls;
   const overlays = createAppOverlayStore();
-  const bootBarrier = createBootBarrier(overlays.splashMounted);
+  const initialGates: BootGate[] = [];
+  const bootBarrier = createBootBarrier(overlays.splashMounted, initialGates);
   const boot = createAppBoot({
     daemon,
     sidebarSettled: stageView.sidebarSettled,
@@ -165,7 +166,7 @@ export function createShellRuntime(core: CoreRuntime, model: WorkspaceRuntime) {
         bootBarrier.has("right-sidebar-activity"),
     },
   ];
-  for (const gate of gates) bootBarrier.register(gate.id, gate.ready);
+  initialGates.push(...gates);
   createEffect(
     worktreeSetup.worktreeId,
     () => {

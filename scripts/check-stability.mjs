@@ -335,6 +335,63 @@ async function runSettingsCase(browser, manifest, viewportName) {
   }
 }
 
+async function runDevDiagnosticsCase(browser, signal) {
+  const sandbox = await startSandbox({ preset: "default", built: false }, signal);
+  const viewport = VIEWPORTS.desktop;
+  const context = await browser.newContext({
+    viewport: { width: viewport.width, height: viewport.height },
+    deviceScaleFactor: viewport.deviceScaleFactor,
+  });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", (error) => errors.push(`pageerror: ${error.message || String(error)}`));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
+    });
+    const url = new URL(sandbox.manifest.url);
+    url.searchParams.set("thread", sandbox.manifest.threads.primary);
+    await page.goto(url.toString(), { waitUntil: "load" });
+    await page.waitForFunction(() => !document.querySelector("#ren-boot-splash"), null, {
+      timeout: 20_000,
+    });
+    await page
+      .locator("main [data-timeline-scroll]")
+      .waitFor({ state: "visible", timeout: 10_000 });
+    await page.getByRole("button", { name: "New thread", exact: true }).first().click();
+    await page.locator("main h1").waitFor({ state: "visible", timeout: 10_000 });
+    await page.goBack();
+    await page
+      .locator("main [data-timeline-scroll]")
+      .waitFor({ state: "visible", timeout: 10_000 });
+    await page.waitForTimeout(300);
+    if ((await page.getByRole("button", { name: "Reload ren" }).count()) > 0) {
+      errors.push("Dev roundtrip crashed into ErrorBoundary");
+    }
+    return {
+      id: "dev-solid-diagnostics",
+      viewport: "desktop",
+      nativeCls: 0,
+      syntheticCls: 0,
+      bootShifts: 0,
+      errors,
+    };
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
+    return {
+      id: "dev-solid-diagnostics",
+      viewport: "desktop",
+      nativeCls: 0,
+      syntheticCls: 0,
+      bootShifts: 0,
+      errors,
+    };
+  } finally {
+    await context.close();
+    await sandbox.close();
+  }
+}
+
 async function run(signal) {
   const opts = parseStabilityArgs(process.argv.slice(2));
   const suites = selectStabilitySuites(opts.preset);
@@ -383,6 +440,10 @@ async function run(signal) {
       } finally {
         await sandbox.close();
       }
+    }
+    if (!opts.preset) {
+      signal.throwIfAborted();
+      results.push(await runDevDiagnosticsCase(browser, signal));
     }
   } finally {
     await browser?.close();

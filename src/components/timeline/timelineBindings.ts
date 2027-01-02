@@ -119,8 +119,6 @@ export function createTimelineBindings(props: TimelineProps) {
     },
     scrollEl: () => refs.scroll,
     columnEl: () => refs.column,
-    replyKey: () => replyKey(),
-    ready: () => untrack(session.ready),
     beforeWrite: () => props.onBeforeCachedWrite?.(),
     embedded,
   });
@@ -149,7 +147,7 @@ export function createTimelineBindings(props: TimelineProps) {
         insertForkOriginDividers(insertApiKeyDividers(displayedItems(), apiKeyDividers())),
       );
     },
-    createViews: (session, displayedItems, blocks) => {
+    createViews: (session, displayedItems, blocks, replyKey) => {
       const atBottom = viewport.bind(session, {
         threadId,
         creating: () => Boolean(props.creating),
@@ -158,6 +156,8 @@ export function createTimelineBindings(props: TimelineProps) {
         bottomInset: () => props.bottomInset,
         promptOpen: () => promptStatus() !== null,
         searchOpen,
+        replyKey,
+        ready: () => untrack(session.ready),
       });
       const searchView = createTimelineSearchView({
         scrollEl: () => refs.scroll,

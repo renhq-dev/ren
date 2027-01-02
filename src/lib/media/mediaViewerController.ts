@@ -224,12 +224,7 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     onSlideReset: input.onSlideReset,
   };
 
-  const transitions = createMediaViewerTransitions(runtime, {
-    hasActiveGesture: () => gestures.hasActiveGesture(),
-    resetGesture: () => gestures.resetGesture(),
-    clearForClose: () => gestures.clearForClose(),
-    clearTapTimer: () => gestures.clearTapTimer(),
-  });
+  const transitions = createMediaViewerTransitions(runtime);
 
   const gestures = createMediaViewerGestures(
     runtime,
@@ -237,6 +232,7 @@ export function createMediaViewerController(input: MediaViewerControllerInput) {
     transitions,
     requestClose,
   );
+  transitions.bindGestures(gestures);
 
   createEffect(requested, (next, prev) => {
     if (!next) {

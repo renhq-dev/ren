@@ -36,10 +36,18 @@ interface MediaViewerGestureHooks {
 
 export type MediaViewerTransitions = ReturnType<typeof createMediaViewerTransitions>;
 
+const NOOP_GESTURES: MediaViewerGestureHooks = {
+  hasActiveGesture: () => false,
+  resetGesture: () => {},
+  clearForClose: () => {},
+  clearTapTimer: () => {},
+};
+
 export function createMediaViewerTransitions(
   runtime: MediaViewerRuntime,
-  gestures: MediaViewerGestureHooks,
+  initialGestures: MediaViewerGestureHooks = NOOP_GESTURES,
 ) {
+  let gestures = initialGestures;
   const { stage, flight, carousel, zoomSpring } = runtime;
   const concealer = createSourceConcealer();
   const decoder = createDecodeGate();
@@ -425,5 +433,8 @@ export function createMediaViewerTransitions(
       dismissCarry = carry;
     },
     restoreConcealer: () => concealer.restore(),
+    bindGestures: (next: MediaViewerGestureHooks) => {
+      gestures = next;
+    },
   };
 }
