@@ -1,6 +1,7 @@
-import { createMemo, Show, Match, Switch, omit } from "solid-js";
+import { createMemo, Show, Match, Switch, omit, useContext } from "solid-js";
 import { type JSX, dynamic } from "@solidjs/web";
 import Server from "@lucide/solid/icons/server";
+import ServerOff from "@lucide/solid/icons/server-off";
 import Folder from "@lucide/solid/icons/folder";
 import FolderGit2 from "@lucide/solid/icons/folder-git-2";
 import FolderTree from "@lucide/solid/icons/folder-tree";
@@ -9,8 +10,9 @@ import GitMerge from "@lucide/solid/icons/git-merge";
 import GitPullRequest from "@lucide/solid/icons/git-pull-request";
 import GitPullRequestClosed from "@lucide/solid/icons/git-pull-request-closed";
 import GitPullRequestDraft from "@lucide/solid/icons/git-pull-request-draft";
-import { optionalContentHostAttr } from "../../lib/daemon/hostRef";
-import type { describeHostStatus, HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import { optionalContentHostAttr, type HostId } from "../../lib/daemon/hostRef";
+import type { HostStatusPresentation, HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { tooltipFocusRef } from "../../lib/interaction/tooltip";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { formatThreadLinkLabel } from "../../lib/daemon/threadLinks";
@@ -23,6 +25,7 @@ import { harnessSubagentKind } from "../../lib/threads/activeWork";
 import type { PrGlyph } from "../../lib/prWatch/prWatch";
 import { BaseButton } from "../ui/BaseButton";
 import { IconBadge } from "../ui/IconBadge";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Pill, type PillTone } from "../ui/Pill";
 import { StatusDot } from "../ui/StatusDot";
 import { FailedGlyph, WaitingGlyph, GlyphSlot } from "./StateGlyph";
@@ -35,21 +38,47 @@ import diffCountsStyles from "./DiffCounts.module.css";
 import fileNameStyles from "./FileName.module.css";
 import subagentStatusIconStyles from "./SubagentStatusIcon.module.css";
 
+type HostTagSize = "compact" | "default" | "wide";
+
 interface HostTagProps {
-  label: string | null | undefined;
-  status?: ReturnType<typeof describeHostStatus> | undefined;
+  hostId?: HostId | null | undefined;
+  label?: string | null | undefined;
+  status?: HostStatusPresentation | undefined;
   tooltip?: string;
+  size?: HostTagSize | undefined;
   compact?: boolean;
   muted?: boolean;
   class?: string | undefined;
 }
 
 export function HostTag(props: HostTagProps) {
-  const label = createMemo(() => props.label?.trim());
-  const degraded = createMemo(() => (props.status?.tone === "online" ? undefined : props.status));
+  const runtime = useContext(HostRuntimeContext);
+  const label = createMemo(() => {
+    if (props.label !== undefined) return props.label?.trim();
+    if (props.hostId !== undefined) return runtime.hostLabel(props.hostId)?.trim();
+    return undefined;
+  });
+  const resolvedStatus = createMemo(() =>
+    props.status !== undefined
+      ? props.status
+      : props.hostId !== undefined
+        ? runtime.hostStatus(props.hostId)
+        : undefined,
+  );
+  const rawTarget = createMemo(() =>
+    props.hostId !== undefined ? runtime.hostRawTarget(props.hostId) : null,
+  );
+  const degraded = createMemo(() => {
+    const current = resolvedStatus();
+    return current?.tone === "online" ? undefined : current;
+  });
   const tone = createMemo(() => degraded()?.tone);
-  const showDot = createMemo(() => Boolean(tone() && tone() !== "disabled"));
-  const hasDetails = createMemo(() => Boolean(props.tooltip || degraded()));
+  const tooltipDetail = createMemo(() => {
+    const parts = [degraded()?.label, rawTarget()].filter(Boolean);
+    return parts.length > 0 ? parts.join("\n") : undefined;
+  });
+  const hasDetails = createMemo(() => Boolean(props.tooltip || tooltipDetail()));
+  const size = createMemo<HostTagSize>(() => props.size ?? (props.compact ? "compact" : "default"));
 
   return (
     <Show when={label()}>
@@ -60,28 +89,31 @@ export function HostTag(props: HostTagProps) {
           tone="muted"
           class={`${hostTagStyles.tag} ${props.class ?? ""}`}
           data-host-tag=""
-          data-compact={props.compact ? "" : undefined}
+          data-size={size()}
+          data-compact={size() === "compact" ? "" : undefined}
+          data-tone={tone()}
           data-muted={props.muted ? "" : undefined}
           data-tooltip={props.tooltip || text()}
-          data-tooltip-detail={degraded()?.label}
+          data-tooltip-detail={tooltipDetail()}
           data-tooltip-overflow={hasDetails() ? undefined : "true"}
         >
-          <IconBadge
-            badge={
-              showDot() ? (
-                <StatusDot
-                  tone={
-                    tone() === "connecting" ? "accent" : tone() === "retrying" ? "warn" : "danger"
-                  }
-                />
-              ) : null
-            }
-          >
-            <Server size={10} strokeWidth={2} aria-hidden="true" />
-          </IconBadge>
-          <span class={hostTagStyles.text} translate="no">
-            <bdi>{text()}</bdi>
+          <span class={hostTagStyles.leading} aria-hidden="true">
+            <Switch fallback={<Server size={10} strokeWidth={2} aria-hidden="true" />}>
+              <Match when={tone() === "connecting"}>
+                <StatusDot pulse="live" />
+              </Match>
+              <Match when={tone() === "retrying"}>
+                <WaitingGlyph size={10} tone="warn" />
+              </Match>
+              <Match when={tone() === "error"}>
+                <FailedGlyph size={10} />
+              </Match>
+              <Match when={tone() === "offline" || tone() === "disabled"}>
+                <ServerOff size={10} strokeWidth={2} aria-hidden="true" />
+              </Match>
+            </Switch>
           </span>
+          <MiddleTruncate class={hostTagStyles.text} text={text()} />
         </Pill>
       )}
     </Show>
@@ -90,6 +122,7 @@ export function HostTag(props: HostTagProps) {
 
 export function HostGlyph(props: { tone: HostStatusTone; size: number }) {
   const tone = createMemo(() => props.tone);
+  const isOff = createMemo(() => tone() === "offline" || tone() === "disabled");
   const mark = createMemo(() => tone() === "retrying" || tone() === "error");
   const hasBadge = createMemo(() => mark() || tone() === "connecting");
 
@@ -99,7 +132,7 @@ export function HostGlyph(props: { tone: HostStatusTone; size: number }) {
         hasBadge() ? (
           <Switch fallback={<StatusDot pulse="live" />}>
             <Match when={tone() === "retrying"}>
-              <WaitingGlyph size={10} />
+              <WaitingGlyph size={10} tone="warn" />
             </Match>
             <Match when={tone() === "error"}>
               <FailedGlyph size={10} />
@@ -108,9 +141,14 @@ export function HostGlyph(props: { tone: HostStatusTone; size: number }) {
         ) : null
       }
       mark={mark()}
-      class={hostGlyphStyles.glyph}
+      class={`${hostGlyphStyles.glyph} ${tone() === "offline" ? hostGlyphStyles.offline : tone() === "disabled" ? hostGlyphStyles.disabled : ""}`}
     >
-      <Server size={props.size} strokeWidth={1.85} />
+      <Show
+        when={isOff()}
+        fallback={<Server size={props.size} strokeWidth={1.85} aria-hidden="true" />}
+      >
+        <ServerOff size={props.size} strokeWidth={1.85} aria-hidden="true" />
+      </Show>
     </IconBadge>
   );
 }

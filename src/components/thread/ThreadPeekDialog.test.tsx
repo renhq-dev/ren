@@ -263,7 +263,9 @@ describe("ThreadPeekDialog", () => {
         stageThreadId: "local",
       });
       await vi.waitFor(() => expect(body.textContent).toContain("Cached message"));
-      expect(header.querySelector("[data-status-dot]")).toBeTruthy();
+      const hostTag = header.querySelector("[data-host-tag]")!;
+      expect(hostTag.getAttribute("data-tone")).toBe("offline");
+      expect(hostTag.querySelector("svg.lucide-server-off")).toBeTruthy();
       expect(body.querySelector("[data-floating-notice]")).toBeNull();
       expect(offlinePane()).toBe(false);
       expect(modalLayers().at(-1)?.offline?.notice?.()).toEqual({

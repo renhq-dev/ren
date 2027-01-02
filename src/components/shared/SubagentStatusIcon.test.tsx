@@ -100,4 +100,40 @@ describe("SubagentStatusIcon", () => {
     expect(threadDotAfter).toBe(threadDot);
     expect(hostDotAfter).toBe(hostDot);
   });
+
+  it("renders distinct HostGlyph marks across all six connectivity tones", () => {
+    const [tone, setTone] = createSignal<HostStatusTone>("online");
+    dispose = render(() => <HostGlyph tone={tone()} size={15} />, host);
+    const glyphMarks = () => ({
+      server: host.querySelectorAll("svg.lucide-server").length,
+      serverOff: host.querySelectorAll("svg.lucide-server-off").length,
+      live: host.querySelectorAll("[data-live-dot]").length,
+      warnClock: host.querySelectorAll('circle[fill="var(--warn)"]').length,
+      failed: host.querySelectorAll('circle[fill="var(--danger)"]').length,
+    });
+
+    expect(glyphMarks()).toEqual({ server: 1, serverOff: 0, live: 0, warnClock: 0, failed: 0 });
+
+    setTone("connecting");
+    flush();
+    expect(glyphMarks()).toEqual({ server: 1, serverOff: 0, live: 1, warnClock: 0, failed: 0 });
+
+    setTone("retrying");
+    flush();
+    expect(glyphMarks()).toEqual({ server: 1, serverOff: 0, live: 0, warnClock: 1, failed: 0 });
+
+    setTone("offline");
+    flush();
+    const offIcon = host.querySelector("svg.lucide-server-off");
+    expect(glyphMarks()).toEqual({ server: 0, serverOff: 1, live: 0, warnClock: 0, failed: 0 });
+
+    setTone("disabled");
+    flush();
+    expect(glyphMarks()).toEqual({ server: 0, serverOff: 1, live: 0, warnClock: 0, failed: 0 });
+    expect(host.querySelector("svg.lucide-server-off")).toBe(offIcon);
+
+    setTone("error");
+    flush();
+    expect(glyphMarks()).toEqual({ server: 1, serverOff: 0, live: 0, warnClock: 0, failed: 1 });
+  });
 });

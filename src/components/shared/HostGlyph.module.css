@@ -2,4 +2,12 @@
   .glyph {
     color: var(--text-muted);
   }
+
+  .offline {
+    color: var(--danger);
+  }
+
+  .disabled {
+    color: var(--text-placeholder);
+  }
 }

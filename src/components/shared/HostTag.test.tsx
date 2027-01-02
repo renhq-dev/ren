@@ -1,11 +1,12 @@
 import { AccountTag, HostTag } from "./EntityTags";
-import { StatusDot } from "../ui/StatusDot";
 import { DialogHeader } from "../ui/DialogHeader";
 import Server from "@lucide/solid/icons/server";
 import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { expect, it, onTestFinished } from "vitest";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
+import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import {
   addDescribedBy,
   findFocusTooltipTarget,
@@ -18,12 +19,13 @@ it("separates host provenance from account identity and updates in place on dens
   const root = document.createElement("div");
   const [label, setLabel] = createSignal<string | null>("  buildbox  ");
   const [compact, setCompact] = createSignal(false);
+  const [size, setSize] = createSignal<"compact" | "default" | "wide" | undefined>(undefined);
   onTestFinished(
     render(
       () => (
         <>
           <AccountTag label="Work" />
-          <HostTag label={label()} compact={compact()} />
+          <HostTag label={label()} compact={compact()} size={size()} />
           <Server size={10} strokeWidth={2} aria-hidden="true" />
           <Pill size="xs" tone="muted">
             Reference
@@ -36,6 +38,7 @@ it("separates host provenance from account identity and updates in place on dens
   const tag = root.querySelector<HTMLElement>("[data-host-tag]")!;
   expect(root.querySelectorAll("[data-account-tag]")).toHaveLength(1);
   expect(tag.getAttribute("data-host-tag")).toBe("");
+  expect(tag.getAttribute("data-size")).toBe("default");
   expect(tag.querySelector('[translate="no"]')?.textContent).toBe("buildbox");
   expect(tag.querySelector("svg")?.isEqualNode(root.querySelector(":scope > svg"))).toBe(true);
   expect([...root.lastElementChild!.classList].every((name) => tag.classList.contains(name))).toBe(
@@ -47,7 +50,12 @@ it("separates host provenance from account identity and updates in place on dens
   setCompact(true);
   flush();
   expect(tag.hasAttribute("data-compact")).toBe(true);
+  expect(tag.getAttribute("data-size")).toBe("compact");
   expect(readTooltipContent(tag)?.text).toBe("long-build-machine-name");
+  setSize("wide");
+  flush();
+  expect(tag.getAttribute("data-size")).toBe("wide");
+  expect(tag.hasAttribute("data-compact")).toBe(false);
   setLabel(" ");
   flush();
   expect(root.querySelector("[data-host-tag]")).toBeNull();
@@ -95,53 +103,116 @@ it("exposes explicit details to keyboard focus even without overflow", () => {
   }
 });
 
-it("announces degraded states in a tooltip without replacing the label and clears on recovery", () => {
+it("swaps the leading 10px slot across all six states without replacing the label", () => {
   const root = document.createElement("div");
   const [status, setStatus] = createSignal<ReturnType<typeof describeHostStatus>>();
   onTestFinished(render(() => <HostTag label="mini" status={status()} />, root));
   const tag = root.querySelector<HTMLElement>("[data-host-tag]")!;
-  const icon = tag.querySelector("svg");
-  const plainIcon = tag.firstElementChild!.cloneNode(true);
-  const reference = document.createElement("div");
-  const [tone, setTone] = createSignal<"accent" | "danger" | "warn">("accent");
-  onTestFinished(render(() => <StatusDot tone={tone()} />, reference));
-  const hasDot = () =>
-    [...tag.querySelectorAll("span")].some((node) => node.isEqualNode(reference.firstChild));
-  expect(hasDot()).toBe(false);
-  for (const [state, color] of [
-    ["connecting", "accent"],
-    ["offline", "danger"],
-    ["retrying", "warn"],
-    ["error", "danger"],
-  ] as const) {
-    const next = describeHostStatus(
-      {
-        enabled: true,
-        status: state === "retrying" ? "offline" : state,
-        nextRetryAt: state === "retrying" ? new Date(30000).toISOString() : null,
-      },
-      0,
-    );
-    setStatus(next);
-    flush();
-    expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: next.label });
-    expect(tag.textContent).toBe("mini");
-    expect(tag.tabIndex).toBe(0);
-    setTone(color);
-    flush();
-    expect(hasDot()).toBe(true);
-    expect(tag.querySelector("svg")).toBe(icon);
-  }
+
+  expect(tag.querySelector("svg.lucide-server")).not.toBeNull();
+  expect(tag.hasAttribute("data-tone")).toBe(false);
+
+  const connecting = describeHostStatus(
+    { enabled: true, status: "connecting", nextRetryAt: null },
+    0,
+  );
+  setStatus(connecting);
+  flush();
+  const liveDot = tag.querySelector("[data-live-dot]");
+  expect(liveDot).not.toBeNull();
+  expect(tag.getAttribute("data-tone")).toBe("connecting");
+  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: connecting.label });
+  expect(tag.textContent).toBe("mini");
+  expect(tag.tabIndex).toBe(0);
+
+  setStatus({ tone: "connecting", label: "Connecting…" });
+  flush();
+  expect(tag.querySelector("[data-live-dot]")).toBe(liveDot);
+
+  const retrying = describeHostStatus(
+    { enabled: true, status: "offline", nextRetryAt: new Date(30000).toISOString() },
+    0,
+  );
+  setStatus(retrying);
+  flush();
+  expect(tag.querySelector('circle[fill="var(--warn)"]')).not.toBeNull();
+  expect(tag.getAttribute("data-tone")).toBe("retrying");
+  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: retrying.label });
+
+  const offline = describeHostStatus({ enabled: true, status: "offline", nextRetryAt: null }, 0);
+  setStatus(offline);
+  flush();
+  expect(tag.querySelector("svg.lucide-server-off")).not.toBeNull();
+  expect(tag.getAttribute("data-tone")).toBe("offline");
+  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: offline.label });
+
+  const errored = describeHostStatus({ enabled: true, status: "error", nextRetryAt: null }, 0);
+  setStatus(errored);
+  flush();
+  expect(tag.querySelector('circle[fill="var(--danger)"]')).not.toBeNull();
+  expect(tag.getAttribute("data-tone")).toBe("error");
+  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: errored.label });
+
   const disabled = describeHostStatus({ enabled: false, status: "disabled", nextRetryAt: null }, 0);
   setStatus(disabled);
   flush();
+  expect(tag.querySelector("svg.lucide-server-off")).not.toBeNull();
+  expect(tag.getAttribute("data-tone")).toBe("disabled");
   expect(resolveTooltipContent(tag)?.detail).toBe(disabled.label);
-  expect(tag.firstElementChild?.isEqualNode(plainIcon)).toBe(true);
+
   setStatus(describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0));
   flush();
-  expect(hasDot()).toBe(false);
+  expect(tag.querySelector("svg.lucide-server")).not.toBeNull();
+  expect(tag.hasAttribute("data-tone")).toBe(false);
   expect(tag.tabIndex).toBe(-1);
   expect(readTooltipContent(tag)).toMatchObject({ detail: null, overflowOnly: true });
+});
+
+it("auto-wires label, live status, and raw target tooltip detail from HostRuntimeContext", () => {
+  const root = document.createElement("div");
+  const rawUrl = "wss://hectors-macbook-pro.tail7d459a.ts.net:5173";
+  const peerId = asHostId("srv_mbp");
+  const [status, setStatus] = createSignal<ReturnType<typeof describeHostStatus>>(
+    describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0),
+  );
+  onTestFinished(
+    render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (id) => (id === peerId ? "hectors-macbook-pro" : "Mac Mini"),
+            hostStatus: (id) => (id === peerId ? status() : undefined),
+            hostRawTarget: (id) => (id === peerId ? rawUrl : null),
+          }}
+        >
+          <HostTag hostId={peerId} />
+        </HostRuntimeContext>
+      ),
+      root,
+    ),
+  );
+  const tag = root.querySelector<HTMLElement>("[data-host-tag]")!;
+  expect(tag.textContent).toBe("hectors-macbook-pro");
+  expect(resolveTooltipContent(tag)).toMatchObject({
+    text: "hectors-macbook-pro",
+    detail: rawUrl,
+    overflowOnly: false,
+  });
+  expect(tag.tabIndex).toBe(0);
+
+  const retrying = describeHostStatus(
+    { enabled: true, status: "offline", nextRetryAt: new Date(15000).toISOString() },
+    0,
+  );
+  setStatus(retrying);
+  flush();
+  expect(tag.getAttribute("data-tone")).toBe("retrying");
+  expect(resolveTooltipContent(tag)).toMatchObject({
+    text: "hectors-macbook-pro",
+    detail: `${retrying.label}\n${rawUrl}`,
+  });
 });
 
 it("updates mixed subtitle tooltips without replacing the account tag or losing focus", () => {

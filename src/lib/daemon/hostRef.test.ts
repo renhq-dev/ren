@@ -8,7 +8,10 @@ import {
   optionalContentHostAttr,
   relativeHost,
   crossHostLabel,
+  effectiveMultiHost,
+  formatHostTargetLabel,
   hostDisplayLabel,
+  hostTargetDetail,
   isRemoteHostKey,
   parseHostKey,
   rawIdFromKey,
@@ -106,12 +109,62 @@ describe("hostRef tuple addressing", () => {
     expect(remoteLocation.id).toBe("srv_gpu:ws1");
   });
 
-  it("picks the cleanest display label for a host", () => {
+  it("picks the cleanest display label for a host and normalizes raw targets", () => {
     expect(hostDisplayLabel({ label: "Studio", targetDescription: "ssh studio" })).toBe("Studio");
-    expect(hostDisplayLabel({ label: " ", targetDescription: "ssh gpu-1" })).toBe("ssh gpu-1");
+    expect(
+      hostDisplayLabel({
+        label: " ",
+        hostname: "build-mini",
+        targetDescription: "wss://build-mini.tail7d459a.ts.net:5173",
+      }),
+    ).toBe("build-mini");
+    expect(hostDisplayLabel({ label: " ", targetDescription: "ssh gpu-1" })).toBe("gpu-1");
+    expect(
+      hostDisplayLabel({
+        label: null,
+        targetDescription: "wss://hectors-macbook-pro.tail7d459a.ts.net:5173",
+      }),
+    ).toBe("hectors-macbook-pro");
     expect(hostDisplayLabel({ label: null, targetDescription: "", serverId: "srv_gpu" })).toBe(
       "srv_gpu",
     );
+  });
+
+  it.each([
+    ["wss://hectors-macbook-pro.tail7d459a.ts.net:5173", "hectors-macbook-pro"],
+    ["ws://hectors-macbook-pro.tail7d459a.ts.net:5173/ws", "hectors-macbook-pro"],
+    ["https://staging.example.com/ws", "staging.example.com"],
+    ["http://dev.internal:8080/api?x=1", "dev.internal"],
+    ["tcp://buildbox:6768", "buildbox"],
+    ["ssh://ml@gpu-box:22", "gpu-box"],
+    ["ssh ml@gpu-box", "gpu-box"],
+    ["SSH   deploy@build-box.local", "build-box"],
+    ["mini.local:6768", "mini"],
+    ["10.0.0.5:6768", "10.0.0.5"],
+    ["wss://[fd7a:115c:a1e0::1]:5173/ws", "fd7a:115c:a1e0::1"],
+    ["buildbox", "buildbox"],
+    ["wss://", "wss://"],
+    ["  ", ""],
+    [null, ""],
+  ])("formats raw host target %j as %j", (raw, expected) => {
+    expect(formatHostTargetLabel(raw)).toBe(expected);
+  });
+
+  it("exposes raw target detail only when hostDisplayLabel normalized targetDescription", () => {
+    const tailscale = "wss://hectors-macbook-pro.tail7d459a.ts.net:5173";
+    expect(hostTargetDetail({ label: null, targetDescription: tailscale })).toBe(tailscale);
+    expect(hostTargetDetail({ label: "MacBook Pro", targetDescription: tailscale })).toBeNull();
+    expect(hostTargetDetail({ hostname: "mbp", targetDescription: tailscale })).toBeNull();
+    expect(hostTargetDetail({ label: null, targetDescription: "buildbox" })).toBeNull();
+    expect(hostTargetDetail({ label: null, targetDescription: " " })).toBeNull();
+  });
+
+  it("gates single-host silence while keeping remote and cross-host targets visible", () => {
+    expect(effectiveMultiHost(null, false)).toBe(false);
+    expect(effectiveMultiHost(undefined, false, null)).toBe(false);
+    expect(effectiveMultiHost("srv_gpu", false)).toBe(true);
+    expect(effectiveMultiHost(null, false, "srv_gpu")).toBe(true);
+    expect(effectiveMultiHost(null, true)).toBe(true);
   });
 
   it("enforces compile-time separation between HostKey, RawId, and HostId while remaining string-compatible", () => {

@@ -1,6 +1,14 @@
 import type { Thread } from "../daemon/domain";
 import { createEffect, createMemo, createSignal } from "solid-js";
-import { type HostId, hostIdFromKey } from "../daemon/hostRef";
+import { type HostId, hostIdFromKey, relativeHost } from "../daemon/hostRef";
+import {
+  describeHostError,
+  describeHostStatus,
+  hasPendingRetryCountdown,
+  retryDeadline,
+  type HostStatusPresentation,
+} from "../daemon/hostsAdmin";
+import { createInterval } from "../platform/clock";
 import { createConnectionLifecycle } from "../daemon/daemon";
 import { createConnectionConfigSync, primaryHostConfigStore } from "../daemon/hostConfigStore";
 import { createPromptPredictionsStore } from "../settings/promptPredictionsStore";
@@ -37,6 +45,35 @@ export function createCoreRuntime() {
   const promptPredictions = createPromptPredictionsStore(primaryAdmin);
   const skillCache = createSkillCache(daemon.threadCache, daemon.primaryHostId);
   const primaryHostId = createMemo(daemon.primaryHostId);
+  const [retryNowMs, setRetryNowMs] = createSignal(Date.now());
+  const needsRetryTick = createMemo(() =>
+    hasPendingRetryCountdown(daemon.hostPool.hosts(), retryNowMs()),
+  );
+  createInterval(() => setRetryNowMs(Date.now()), 1000, {
+    when: needsRetryTick,
+    immediate: true,
+  });
+  const hostStatus = (id: HostId | null): HostStatusPresentation => {
+    const remoteId = relativeHost(id, primaryHostId());
+    if (!remoteId) {
+      const conn = daemon.connState();
+      if (conn === "connecting" || conn === "reconnecting") {
+        return describeHostStatus({ enabled: true, status: "connecting", nextRetryAt: null }, 0);
+      }
+      if (conn === "error") {
+        return describeHostStatus({ enabled: true, status: "offline", nextRetryAt: null }, 0);
+      }
+      return describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0);
+    }
+    const info = daemon.hostPool.hostInfoFor(remoteId);
+    const now = retryDeadline(info) !== null ? retryNowMs() : 0;
+    const status = describeHostStatus(info, now);
+    if (status.tone === "error") {
+      const detail = describeHostError(daemon.hostPool.hostById().get(remoteId)?.error);
+      if (detail) return { tone: "error", label: detail };
+    }
+    return status;
+  };
   const hostConnected = (id: HostId | null) =>
     daemon.connState() === "connected" && (!id || daemon.getClientForHost(id) !== null);
   const forkLocation = (thread: Thread) => {
@@ -115,7 +152,10 @@ export function createCoreRuntime() {
     skillCache,
     hostRuntime: {
       primaryHostId,
+      multiHostActive: daemon.hostPool.multiHostActive,
       hostLabel: daemon.hostPool.hostLabelFor,
+      hostStatus,
+      hostRawTarget: daemon.hostPool.hostRawTargetFor,
       hostConnected,
       fileReader: messageFileReader,
       forkLocation,

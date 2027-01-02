@@ -66,7 +66,7 @@ export function UpdateGlyph(props: { size: number; tone: "accent" | "warn" }) {
   );
 }
 
-export function WaitingGlyph(props: { size: number }) {
+export function WaitingGlyph(props: { size: number; tone?: "neutral" | "warn" | undefined }) {
   return (
     <svg
       width={props.size}
@@ -78,7 +78,12 @@ export function WaitingGlyph(props: { size: number }) {
       stroke-linejoin="round"
       aria-hidden="true"
     >
-      <circle cx="12" cy="12" r="10.5" fill="var(--text-secondary)" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10.5"
+        fill={props.tone === "warn" ? "var(--warn)" : "var(--text-secondary)"}
+      />
       <path d="M12 6.8v5.4l3.8 2.2" class={styles.badgeCutout} />
     </svg>
   );

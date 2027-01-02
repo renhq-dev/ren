@@ -1,20 +1,97 @@
 @layer primitives {
   .tag {
-    max-width: 96px;
+    max-width: 148px;
+    min-width: 56px;
+    flex-shrink: 1;
+    background: transparent;
+    box-shadow: none;
+    border: 1px solid var(--on-glass-border-default);
+    padding: 0 5px;
   }
 
   .tag:not([data-muted]) {
     color: var(--text-secondary);
   }
 
+  .tag[data-size="compact"],
   .tag[data-compact] {
-    max-width: 76px;
+    max-width: 112px;
+  }
+
+  .tag[data-size="wide"] {
+    max-width: 100%;
+  }
+
+  .tag[data-tone="connecting"] {
+    background: var(--accent-tint);
+    border-color: var(--accent-border);
+    color: var(--text-primary);
+  }
+
+  .tag[data-tone="retrying"] {
+    background: var(--warn-tint);
+    border-color: var(--warn-border);
+    color: var(--text-primary);
+  }
+
+  .tag[data-tone="offline"] {
+    background: var(--danger-tint);
+    border-color: var(--danger-border);
+    color: var(--text-primary);
+  }
+
+  .tag[data-tone="error"] {
+    background: var(--danger-tint);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+  }
+
+  .tag[data-tone="disabled"] {
+    background: transparent;
+    border-style: dashed;
+    border-color: var(--on-glass-border-default);
+    color: var(--text-muted);
+  }
+
+  .leading {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    color: var(--text-muted);
+  }
+
+  .tag[data-tone="offline"] > .leading {
+    color: var(--danger);
+  }
+
+  .tag[data-tone="disabled"] > .leading {
+    color: var(--text-muted);
   }
 
   .text {
     min-width: 0;
     line-height: var(--text-sm-leading);
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+
+  @media (forced-colors: active) {
+    .tag {
+      border-color: ButtonBorder;
+    }
+
+    .tag[data-tone="connecting"],
+    .tag[data-tone="retrying"],
+    .tag[data-tone="offline"],
+    .tag[data-tone="error"] {
+      border-color: CanvasText;
+    }
+
+    .tag[data-tone="disabled"] {
+      border-style: dashed;
+      border-color: GrayText;
+      color: GrayText;
+    }
   }
 }

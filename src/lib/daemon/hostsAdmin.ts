@@ -26,7 +26,7 @@ export type HostStatusTone =
   | "disabled"
   | "error";
 
-interface HostStatusPresentation {
+export interface HostStatusPresentation {
   tone: HostStatusTone;
   label: string;
 }

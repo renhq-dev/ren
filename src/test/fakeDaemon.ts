@@ -1,6 +1,12 @@
 import type { HarnessCatalogEntry } from "../lib/harnesses/models";
 import { createSignal } from "solid-js";
-import { asHostId, isRemoteHostKey, type HostInfo } from "../lib/daemon/hostRef";
+import {
+  asHostId,
+  hostDisplayLabel,
+  hostTargetDetail,
+  isRemoteHostKey,
+  type HostInfo,
+} from "../lib/daemon/hostRef";
 import type { RenDaemonClient, RoutedRenDaemonClient } from "../lib/daemon/daemon";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
 import { projectPeer, type HostPool, type PeerChannel } from "../lib/daemon/hostPool";
@@ -124,10 +130,15 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
     },
     isPeerPending: () => false,
     isPeerOfflineOrPending: () => false,
-    hostLabelFor: (hostId) =>
-      hostId
-        ? (pool.hostById().get(hostId)?.label ?? hostId)
-        : (pool.primaryHost()?.label ?? "Mac"),
+    hostLabelFor: (hostId) => {
+      if (!hostId) return pool.primaryHost()?.label ?? "Mac";
+      const peer = pool.hostById().get(hostId);
+      return peer ? hostDisplayLabel(peer) : hostId;
+    },
+    hostRawTargetFor: (hostId) => {
+      const peer = hostId ? pool.hostById().get(asHostId(hostId)) : null;
+      return peer ? hostTargetDetail(peer) : null;
+    },
     hostInfoFor: (id): HostInfo => {
       const hostId = id ? asHostId(id) : null;
       const self = pool.primaryHost()?.serverId;

@@ -1,5 +1,5 @@
 import { createCatalogLease, type HostCatalog } from "./hostCatalog";
-import type { HostId, HostInfo } from "../daemon/hostRef";
+import { effectiveMultiHost, type HostId, type HostInfo } from "../daemon/hostRef";
 import { createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "../daemon/domain";
 import { registeredAlternateAccounts } from "./accountRegistry";
@@ -129,7 +129,9 @@ export function createHostState(daemon: HostScopeDaemon, id: HostId | null, prim
     const retain = catalog();
     return retain ? untrack(retain) : null;
   };
-  const hostLabel = createMemo(() => (id && pool.multiHostActive() ? pool.hostLabelFor(id) : null));
+  const hostLabel = createMemo(() =>
+    id && effectiveMultiHost(id, pool.multiHostActive()) ? pool.hostLabelFor(id) : null,
+  );
   const pluginClient = createMemo(() => client()?.admin ?? null);
   return {
     id,

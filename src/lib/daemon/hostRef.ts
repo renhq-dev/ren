@@ -116,9 +116,48 @@ export function crossHostLabel(
   return hostId === hostIdFromKey(anchorKey) ? null : hostLabelFor(hostId);
 }
 
+export function effectiveMultiHost(
+  hostId: HostIdInput | null | undefined,
+  multiHostActive: boolean,
+  anchorHostId?: HostIdInput | null,
+): boolean {
+  return Boolean(hostId || anchorHostId || multiHostActive);
+}
+
+export function formatHostTargetLabel(raw: string | null | undefined): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return "";
+  const withoutScheme = trimmed
+    .replace(/^ssh\s+/i, "")
+    .trim()
+    .replace(/^(?:wss?|https?|tcp|ssh):\/\//i, "");
+  const authority = withoutScheme.split(/[/?#]/, 1)[0] ?? "";
+  const at = authority.lastIndexOf("@");
+  const hostPort = at >= 0 ? authority.slice(at + 1) : authority;
+  const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(hostPort);
+  const host = (bracketed?.[1] ?? hostPort.replace(/:\d+$/, ""))
+    .replace(/\.$/, "")
+    .replace(/\.tail[a-f0-9]+\.ts\.net$/i, "")
+    .replace(/\.local$/i, "")
+    .trim();
+  return host || trimmed;
+}
+
+export function hostTargetDetail(host: {
+  label?: string | null;
+  hostname?: string | null;
+  targetDescription?: string | null;
+}): string | null {
+  const raw = host.targetDescription?.trim();
+  if (!raw || host.label?.trim() || host.hostname?.trim()) return null;
+  const normalized = formatHostTargetLabel(raw);
+  return normalized && normalized !== raw ? raw : null;
+}
+
 export function hostDisplayLabel(
   host: {
     label?: string | null;
+    hostname?: string | null;
     targetDescription?: string | null;
     serverId?: HostIdInput | null;
     registrationId?: RegistrationIdInput | null;
@@ -127,7 +166,8 @@ export function hostDisplayLabel(
 ): string {
   return (
     host.label?.trim() ||
-    host.targetDescription?.trim() ||
+    host.hostname?.trim() ||
+    formatHostTargetLabel(host.targetDescription) ||
     host.serverId?.trim() ||
     host.registrationId?.trim() ||
     translator.t("locations.host.fallbackName")

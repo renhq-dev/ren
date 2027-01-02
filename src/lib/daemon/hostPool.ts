@@ -22,6 +22,7 @@ import { openRoutedHostClient, type RoutedHostClient } from "@ren/client/interna
 import {
   asHostId,
   hostDisplayLabel,
+  hostTargetDetail,
   relativeHost,
   type HostConnection,
   type HostId,
@@ -539,6 +540,12 @@ export function createHostPool(options: HostPoolOptions = {}) {
     };
   };
 
+  const hostRawTargetFor = (id: HostIdInput | null): string | null => {
+    const hostId = relativeHost(id, primaryHost()?.serverId);
+    const peer = hostId ? hostById().get(hostId) : null;
+    return peer ? hostTargetDetail(peer) : null;
+  };
+
   const peerSnapshot = (input: HostIdInput | HostSummary, originConnected = true) => {
     const host = typeof input === "string" ? (hostById().get(asHostId(input)) ?? null) : input;
     const id = relativeHost(
@@ -592,6 +599,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     isPeerPending: (id: HostIdInput) => peerSnapshot(id).waitForNavigation,
     isPeerOfflineOrPending: (id: HostIdInput) => peerSnapshot(id).protectSelection,
     hostLabelFor: (id: HostId | null) => hostInfoFor(id).label,
+    hostRawTargetFor,
     hostInfoFor,
     addHost,
     updateHost,
