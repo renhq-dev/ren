@@ -290,6 +290,63 @@ describe("standalone ren server", () => {
     ]);
   });
 
+  it("serves fresh precompressed .br/.gz sidecars and ignores symlink escapes or stale sidecars", async () => {
+    const assetPath = path.join(appDir, "assets", "pre-abc123.js");
+    const sourceText = `export const v = "${"precompressed-".repeat(200)}";\n`;
+    await fsp.writeFile(assetPath, sourceText);
+    const brBytes = zlib.brotliCompressSync(Buffer.from(sourceText));
+    const gzBytes = zlib.gzipSync(Buffer.from(sourceText));
+    await fsp.writeFile(`${assetPath}.br`, brBytes);
+    await fsp.writeFile(`${assetPath}.gz`, gzBytes);
+
+    const brRes = await httpRequest(port, "/assets/pre-abc123.js", {
+      headers: { "Accept-Encoding": "br, gzip" },
+    });
+    expect(brRes.status).toBe(200);
+    expect(brRes.headers["content-encoding"]).toBe("br");
+    expect(brRes.headers["content-length"]).toBe(String(brBytes.length));
+    expect(brRes.body).toEqual(brBytes);
+
+    const gzRes = await httpRequest(port, "/assets/pre-abc123.js", {
+      headers: { "Accept-Encoding": "gzip" },
+    });
+    expect(gzRes.status).toBe(200);
+    expect(gzRes.headers["content-encoding"]).toBe("gzip");
+    expect(gzRes.headers["content-length"]).toBe(String(gzBytes.length));
+    expect(gzRes.body).toEqual(gzBytes);
+
+    const headRes = await httpRequest(port, "/assets/pre-abc123.js", {
+      method: "HEAD",
+      headers: { "Accept-Encoding": "br" },
+    });
+    expect([headRes.status, headRes.headers["content-length"], headRes.body.length]).toEqual([
+      200,
+      String(brBytes.length),
+      0,
+    ]);
+
+    const outside = path.join(tmpRoot, "outside.br");
+    await fsp.writeFile(outside, zlib.brotliCompressSync(Buffer.from("secret")));
+    await fsp.rm(`${assetPath}.br`);
+    await fsp.symlink(outside, `${assetPath}.br`);
+    const escapedRes = await httpRequest(port, "/assets/pre-abc123.js", {
+      headers: { "Accept-Encoding": "br" },
+    });
+    expect(escapedRes.status).toBe(200);
+    expect(zlib.brotliDecompressSync(escapedRes.body).toString("utf8")).toBe(sourceText);
+
+    await fsp.rm(`${assetPath}.br`);
+    const staleBr = zlib.brotliCompressSync(Buffer.from("stale content"));
+    await fsp.writeFile(`${assetPath}.br`, staleBr);
+    const oldTime = new Date(Date.now() - 10_000);
+    await fsp.utimes(`${assetPath}.br`, oldTime, oldTime);
+    const staleRes = await httpRequest(port, "/assets/pre-abc123.js", {
+      headers: { "Accept-Encoding": "br" },
+    });
+    expect(staleRes.status).toBe(200);
+    expect(zlib.brotliDecompressSync(staleRes.body).toString("utf8")).toBe(sourceText);
+  });
+
   it("does not cache a failed asset read as immutable JavaScript", async () => {
     const file = path.join(appDir, "assets", "app-abc123.js");
     await fsp.chmod(file, 0o000);

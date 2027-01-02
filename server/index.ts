@@ -9,6 +9,7 @@ import {
   DEFAULT_DAEMON_URL,
   isAllowedHost,
   isCompressibleContentType,
+  MIN_COMPRESS_BYTES,
   parseDaemonTarget,
   resolveDaemonUrl,
   resolveServerMode,
@@ -16,6 +17,7 @@ import {
   hasAllowedOrigin,
   matchOriginFormPath,
   parseOriginFormUrl,
+  selectContentEncoding,
   sendCompressed,
 } from "./httpUtils.ts";
 import { canonicalPath, formatHost, parsePort, resolveStateDir } from "./layout.ts";
@@ -127,6 +129,60 @@ function proxyWebSocketUpgrade(
   });
 }
 
+async function resolvePrecompressedFile(
+  appRoot: string,
+  filePath: string,
+  sourceSize: number,
+  sourceMtimeMs: number,
+  encoding: "br" | "gzip",
+) {
+  const candidate = `${filePath}.${encoding === "br" ? "br" : "gz"}`;
+  if (!isInsideDir(candidate, appRoot)) return null;
+  try {
+    const real = await fsp.realpath(candidate);
+    if (!isInsideDir(real, appRoot)) return null;
+    const stat = await fsp.stat(real);
+    if (!stat.isFile() || stat.size >= sourceSize || stat.mtimeMs + 1000 < sourceMtimeMs) {
+      return null;
+    }
+    return { filePath: real, size: stat.size };
+  } catch {
+    return null;
+  }
+}
+
+async function trySendPrecompressed(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  appRoot: string,
+  filePath: string,
+  stat: { size: number; mtimeMs: number },
+  mime: string,
+  etag: string,
+): Promise<boolean> {
+  if (!isCompressibleContentType(mime) || stat.size < MIN_COMPRESS_BYTES) return false;
+  const encoding = selectContentEncoding(req.headers["accept-encoding"]);
+  if (!encoding) return false;
+  const precompressed = await resolvePrecompressedFile(
+    appRoot,
+    filePath,
+    stat.size,
+    stat.mtimeMs,
+    encoding,
+  );
+  if (!precompressed) return false;
+  res.setHeader("Vary", "Accept-Encoding");
+  res.setHeader("Content-Encoding", encoding);
+  res.setHeader("ETag", `W/${etag}`);
+  res.setHeader("Content-Length", precompressed.size);
+  if (req.method === "HEAD") {
+    res.end();
+    return true;
+  }
+  res.end(await fsp.readFile(precompressed.filePath));
+  return true;
+}
+
 async function resolveStaticFile(appRoot: string, pathname: string) {
   const tryFile = async (rel: string, isIndex: boolean) => {
     const candidate = path.resolve(appRoot, rel);
@@ -228,6 +284,10 @@ export function createRenServer(options: RenServerOptions = {}): {
         if (isCompressibleContentType(mime)) res.setHeader("Vary", "Accept-Encoding");
         res.statusCode = 304;
         res.end();
+        return;
+      }
+
+      if (await trySendPrecompressed(req, res, appRoot, resolved.filePath, stat, mime, etag)) {
         return;
       }
 

@@ -212,7 +212,7 @@ export const IMAGE_MIME: Record<string, string> = {
 };
 
 const OVERSIZED_DISCARD_MS = 1000;
-const MIN_COMPRESS_BYTES = 1024;
+export const MIN_COMPRESS_BYTES = 1024;
 const BROTLI_OPTIONS: zlib.BrotliOptions = {
   params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
 };

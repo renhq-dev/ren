@@ -7,6 +7,8 @@ import type http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
+import { promisify } from "node:util";
+import zlib from "node:zlib";
 import { buildAllowedHosts, hasAllowedOrigin, resolveDaemonUrl } from "./server/httpUtils.ts";
 import { createLocalRoutes } from "./server/localRoutes.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
@@ -39,6 +41,10 @@ const { meta: WHATS_NEW_META, plugin: whatsNewPlugin } = createWhatsNewPlugin(im
 const catalogPlugin = createCatalogPlugin(import.meta.dirname);
 
 const BROWSER_TARGET = ["chrome121", "edge121", "firefox128", "safari17", "ios17"];
+const brotliCompressAsync = promisify(zlib.brotliCompress);
+const gzipAsync = promisify(zlib.gzip);
+const PRECOMPRESS_EXT_RE = /\.(?:js|mjs|css|html|svg|json|webmanifest)$/i;
+const PRECOMPRESS_MIN_BYTES = 1024;
 
 const BUNDLE_MANIFEST = createBundleManifest({
   revision: gitRevision(),
@@ -82,6 +88,45 @@ export default defineConfig({
           fileName: BUNDLE_MANIFEST_FILE,
           source: `${JSON.stringify(BUNDLE_MANIFEST, null, 2)}\n`,
         });
+      },
+    },
+    {
+      name: "precompress-assets",
+      apply: "build",
+      enforce: "post",
+      async generateBundle(_options, bundle) {
+        const tasks: Promise<void>[] = [];
+        for (const [fileName, output] of Object.entries(bundle)) {
+          if (!PRECOMPRESS_EXT_RE.test(fileName)) continue;
+          const raw =
+            output.type === "chunk"
+              ? Buffer.from(output.code, "utf8")
+              : typeof output.source === "string"
+                ? Buffer.from(output.source, "utf8")
+                : Buffer.from(output.source);
+          if (raw.length < PRECOMPRESS_MIN_BYTES) continue;
+          tasks.push(
+            (async () => {
+              const [br, gz] = await Promise.all([
+                brotliCompressAsync(raw, {
+                  params: {
+                    [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+                    [zlib.constants.BROTLI_PARAM_QUALITY]: 9,
+                    [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
+                  },
+                }),
+                gzipAsync(raw, { level: 9 }),
+              ]);
+              if (br.length < raw.length) {
+                this.emitFile({ type: "asset", fileName: `${fileName}.br`, source: br });
+              }
+              if (gz.length < raw.length) {
+                this.emitFile({ type: "asset", fileName: `${fileName}.gz`, source: gz });
+              }
+            })(),
+          );
+        }
+        await Promise.all(tasks);
       },
     },
     {
