@@ -226,7 +226,7 @@ describe("thread message on a remote thread", () => {
     expect(firstCall[2]).toBe(RESOLVED_THREAD);
   });
 
-  it("tracks live primary host status on a primary sender tag inside a remote thread", () => {
+  it("keeps a primary sender HostTag calm and neutral inside a remote thread during reconnects", () => {
     const [primaryTone, setPrimaryTone] = createSignal<"connecting" | "online">("connecting");
     const client = fakeRoutedClient({ fetchThread: vi.fn(async () => null) });
     dispose = render(
@@ -261,7 +261,7 @@ describe("thread message on a remote thread", () => {
 
     const tag = document.querySelector<HTMLElement>("[data-host-tag]")!;
     expect(tag.textContent).toBe("Studio");
-    expect(tag.dataset.tone).toBe("connecting");
+    expect(tag.dataset.tone).toBeUndefined();
 
     setPrimaryTone("online");
     flushSync();

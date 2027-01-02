@@ -333,7 +333,7 @@ describe("LinkPreview", () => {
     expect(bubble.style.top).not.toBe(topBefore);
   });
 
-  it("renders a compact HostTag inside cross-host thread link previews without creating focusable descendants and tracks primary status", () => {
+  it("renders a compact neutral HostTag inside cross-host thread link previews without creating focusable descendants", () => {
     dispose?.();
     dispose = null;
     host.append(scrollEl);
@@ -405,7 +405,7 @@ describe("LinkPreview", () => {
       expect(remoteBubble.querySelectorAll("[tabindex]")).toHaveLength(0);
       const remoteTag = remoteBubble.querySelector<HTMLElement>("[data-host-tag]")!;
       expect(remoteTag.textContent).toBe("GPU Box");
-      expect(remoteTag.dataset.tone).toBe("retrying");
+      expect(remoteTag.dataset.tone).toBeUndefined();
 
       primaryBtn.dispatchEvent(
         new PointerEvent("pointerover", { bubbles: true, clientY: 238, pointerType: "mouse" }),
@@ -415,7 +415,7 @@ describe("LinkPreview", () => {
         "[data-kind='thread'] [data-host-tag]",
       )!;
       expect(primaryTag.textContent).toBe("Studio");
-      expect(primaryTag.dataset.tone).toBe("connecting");
+      expect(primaryTag.dataset.tone).toBeUndefined();
       expect(document.querySelectorAll("[data-kind='thread'] [tabindex]")).toHaveLength(0);
 
       setPrimaryTone("online");

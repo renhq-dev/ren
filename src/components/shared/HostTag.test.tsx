@@ -104,72 +104,67 @@ it("exposes explicit details to keyboard focus even without overflow", () => {
   }
 });
 
-it("swaps the leading 10px slot across all six states without replacing the label", () => {
+it("stays neutral with the server icon and does not read runtime.hostStatus across degraded states", () => {
   const root = document.createElement("div");
-  const [status, setStatus] = createSignal<ReturnType<typeof describeHostStatus>>();
-  onTestFinished(render(() => <HostTag label="mini" status={status()} />, root));
+  const peerId = asHostId("srv_mini");
+  const [status, setStatus] = createSignal(
+    describeHostStatus({ enabled: true, status: "connecting", nextRetryAt: null }, 0),
+  );
+  let hostStatusCalls = 0;
+  onTestFinished(
+    render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: () => "mini",
+            hostStatus: () => {
+              hostStatusCalls += 1;
+              return status();
+            },
+          }}
+        >
+          <HostTag hostId={peerId} />
+        </HostRuntimeContext>
+      ),
+      root,
+    ),
+  );
   const tag = root.querySelector<HTMLElement>("[data-host-tag]")!;
 
-  expect(tag.querySelector("svg.lucide-server")).not.toBeNull();
-  expect(tag.hasAttribute("data-tone")).toBe(false);
+  const states = [
+    describeHostStatus({ enabled: true, status: "connecting", nextRetryAt: null }, 0),
+    describeHostStatus(
+      { enabled: true, status: "offline", nextRetryAt: new Date(30000).toISOString() },
+      0,
+    ),
+    describeHostStatus({ enabled: true, status: "offline", nextRetryAt: null }, 0),
+    describeHostStatus({ enabled: true, status: "error", nextRetryAt: null }, 0),
+    describeHostStatus({ enabled: false, status: "disabled", nextRetryAt: null }, 0),
+    describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0),
+  ];
 
-  const connecting = describeHostStatus(
-    { enabled: true, status: "connecting", nextRetryAt: null },
-    0,
-  );
-  setStatus(connecting);
-  flush();
-  const liveDot = tag.querySelector("[data-live-dot]");
-  expect(liveDot).not.toBeNull();
-  expect(tag.getAttribute("data-tone")).toBe("connecting");
-  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: connecting.label });
-  expect(tag.textContent).toBe("mini");
-  expect(tag.tabIndex).toBe(0);
+  for (const next of states) {
+    setStatus(next);
+    flush();
+    expect(tag.querySelector("svg.lucide-server")).not.toBeNull();
+    expect(tag.querySelector("svg.lucide-server-off")).toBeNull();
+    expect(tag.querySelector("[data-live-dot]")).toBeNull();
+    expect(tag.hasAttribute("data-tone")).toBe(false);
+    expect(tag.textContent).toBe("mini");
+    expect(tag.tabIndex).toBe(-1);
+    expect(readTooltipContent(tag)).toMatchObject({
+      text: "mini",
+      detail: null,
+      overflowOnly: true,
+    });
+  }
 
-  setStatus({ tone: "connecting", label: "Connecting…" });
-  flush();
-  expect(tag.querySelector("[data-live-dot]")).toBe(liveDot);
-
-  const retrying = describeHostStatus(
-    { enabled: true, status: "offline", nextRetryAt: new Date(30000).toISOString() },
-    0,
-  );
-  setStatus(retrying);
-  flush();
-  expect(tag.querySelector('circle[fill="var(--warn)"]')).not.toBeNull();
-  expect(tag.getAttribute("data-tone")).toBe("retrying");
-  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: retrying.label });
-
-  const offline = describeHostStatus({ enabled: true, status: "offline", nextRetryAt: null }, 0);
-  setStatus(offline);
-  flush();
-  expect(tag.querySelector("svg.lucide-server-off")).not.toBeNull();
-  expect(tag.getAttribute("data-tone")).toBe("offline");
-  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: offline.label });
-
-  const errored = describeHostStatus({ enabled: true, status: "error", nextRetryAt: null }, 0);
-  setStatus(errored);
-  flush();
-  expect(tag.querySelector('circle[fill="var(--danger)"]')).not.toBeNull();
-  expect(tag.getAttribute("data-tone")).toBe("error");
-  expect(resolveTooltipContent(tag)).toMatchObject({ text: "mini", detail: errored.label });
-
-  const disabled = describeHostStatus({ enabled: false, status: "disabled", nextRetryAt: null }, 0);
-  setStatus(disabled);
-  flush();
-  expect(tag.querySelector("svg.lucide-server-off")).not.toBeNull();
-  expect(tag.getAttribute("data-tone")).toBe("disabled");
-  expect(resolveTooltipContent(tag)?.detail).toBe(disabled.label);
-
-  setStatus(describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0));
-  flush();
-  expect(tag.querySelector("svg.lucide-server")).not.toBeNull();
-  expect(tag.hasAttribute("data-tone")).toBe(false);
-  expect(tag.tabIndex).toBe(-1);
-  expect(readTooltipContent(tag)).toMatchObject({ detail: null, overflowOnly: true });
+  expect(hostStatusCalls).toBe(0);
 });
 
-it("auto-wires label, live status, and raw target tooltip detail from HostRuntimeContext", () => {
+it("auto-wires label and raw target tooltip detail from HostRuntimeContext without status detail", () => {
   const root = document.createElement("div");
   const rawUrl = "wss://hectors-macbook-pro.tail7d459a.ts.net:5173";
   const peerId = asHostId("srv_mbp");
@@ -209,10 +204,10 @@ it("auto-wires label, live status, and raw target tooltip detail from HostRuntim
   );
   setStatus(retrying);
   flush();
-  expect(tag.getAttribute("data-tone")).toBe("retrying");
+  expect(tag.hasAttribute("data-tone")).toBe(false);
   expect(resolveTooltipContent(tag)).toMatchObject({
     text: "hectors-macbook-pro",
-    detail: `${retrying.label}\n${rawUrl}`,
+    detail: rawUrl,
   });
 });
 
@@ -273,23 +268,20 @@ it("registers keyboard focus when a badge gains detail behind an open modal and 
     () => document,
     () => root,
   );
-  const [status, setStatus] = createSignal<ReturnType<typeof describeHostStatus>>(
-    describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0),
-  );
+  const peerId = asHostId("srv_buildbox");
+  const [rawTarget, setRawTarget] = createSignal<string | null>(null);
   onTestFinished(
     render(
       () => (
-        <>
-          <HostTag label="buildbox" status={status()} />
-          <HostTag
-            label="buildbox"
-            status={describeHostStatus(
-              { enabled: true, status: "offline", nextRetryAt: new Date(15000).toISOString() },
-              0,
-            )}
-            tooltip={false}
-          />
-        </>
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            hostRawTarget: (id) => (id === peerId ? rawTarget() : null),
+          }}
+        >
+          <HostTag hostId={peerId} label="buildbox" />
+          <HostTag hostId={peerId} label="buildbox" tooltip={false} />
+        </HostRuntimeContext>
       ),
       root,
     ),
@@ -308,12 +300,7 @@ it("registers keyboard focus when a badge gains detail behind an open modal and 
   });
   expect(root.getAttribute("aria-hidden")).toBe("true");
 
-  setStatus(
-    describeHostStatus(
-      { enabled: true, status: "offline", nextRetryAt: new Date(15000).toISOString() },
-      0,
-    ),
-  );
+  setRawTarget("wss://buildbox.tail7d459a.ts.net:6768");
   flush();
 
   closeModal();

@@ -8,12 +8,8 @@ import {
   runWithOwner,
   Show,
   untrack,
-  useContext,
 } from "solid-js";
 import { decodeHostValue, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
-import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
-import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
-import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import type { OverlayOfflineNotice } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -112,7 +108,6 @@ interface SettingsDialogProps extends AdminSettingsProps, AppSettingsInputs, Hos
 }
 
 export function SettingsDialog(props: SettingsDialogProps) {
-  const hostRuntime = useContext(HostRuntimeContext);
   let disposeSchedules: (() => void) | undefined;
   const keptSchedules = new Map<string, SchedulesStore>();
   const schedulesOwner = createRoot((dispose) => {
@@ -159,31 +154,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const scopedHostId = createMemo(() => {
     const selection = scopedHostSelection();
     return selection?.kind === "host" ? selection.hostId : null;
-  });
-  const scopedPeerNowMs = createOfflineRetryClock(() => scopedHostOption()?.peer ?? null);
-  const scopedHostStatus = createMemo(() => {
-    const selection = scopedHostSelection();
-    if (!selection) return null;
-    if (selection.kind === "host") {
-      const live = hostRuntime.hostStatus(selection.hostId);
-      if (live) return live;
-    } else if (selection.kind === "unregistered") {
-      const live = hostRuntime.registrationStatus(selection.registrationId);
-      if (live) return live;
-    }
-    const option = scopedHostOption();
-    if (!option) return null;
-    if (option.peer?.enabled && option.peer.status === "online" && !option.online) {
-      return { tone: "connecting" as const, label: t("locations.host.status.connecting") };
-    }
-    if (option.peer) return describeHostStatus(option.peer, scopedPeerNowMs());
-    return option.online
-      ? { tone: "online" as const, label: t("settings.nav.hostOnline") }
-      : { tone: "offline" as const, label: t("settings.nav.hostOffline") };
-  });
-  const scopedHostDegraded = createMemo(() => {
-    const status = scopedHostStatus();
-    return Boolean(status && status.tone !== "online");
   });
   const hostUsageReports = createMemo(() => (isRemoteHost() ? [] : props.usageReports));
   const hostApiKeys = createMemo(() => (isRemoteHost() ? undefined : props.apiKeys));
@@ -426,16 +396,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
                       titleIcon={current()?.icon?.()}
                       meta={
                         <Show
-                          when={
-                            isHostSettingsTab(props.tab) &&
-                            isRemoteHost() &&
-                            (props.isMobile || scopedHostDegraded())
-                          }
+                          when={props.isMobile && isHostSettingsTab(props.tab) && isRemoteHost()}
                         >
                           <HostTag
-                            size={props.isMobile ? "compact" : "default"}
+                            size="compact"
                             hostId={scopedHostId() ?? undefined}
-                            status={scopedHostStatus() ?? undefined}
                             label={remoteHostLabel()}
                           />
                         </Show>

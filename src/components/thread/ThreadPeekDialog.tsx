@@ -6,8 +6,7 @@ import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { useActivityFreeze } from "../../lib/daemon/hostConnectivity";
-import { createHostStatus } from "../../lib/harnesses/hostScope";
-import { crossHostLabel, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
+import { crossHostLabel, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { errorText } from "../../lib/errorText";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveModelBrand, resolveModelIconLabel } from "../../lib/harnesses/models";
@@ -70,7 +69,6 @@ interface ThreadPeekDialogProps extends Omit<
 > {
   scope: ThreadPeekViewProps["scope"] & { offlineConnecting?: () => boolean };
   peek: ThreadPeek;
-  host?: HostInfo | null;
   stageThreadId?: string | null;
   lookup: ThreadLookup;
   threads: readonly Thread[];
@@ -83,10 +81,8 @@ interface ThreadPeekDialogProps extends Omit<
 }
 
 export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
-  const hostRuntime = useContext(HostRuntimeContext);
-  const hostLabelFor = hostRuntime.hostLabel;
+  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   const peek = untrack(() => props.peek);
-  const hostStatus = createHostStatus(() => (peek.open() ? (props.host ?? null) : null));
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [offlinePane, setOfflinePane] = createSignal(false);
   let contentEl: HTMLDivElement | undefined;
@@ -291,8 +287,6 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
 
   const entryTargetId = (entry: PeekEntry) =>
     entry.kind === "thread" ? entry.threadId : entry.parentThreadId;
-  const resolvedHostStatus = (entry: PeekEntry) =>
-    hostRuntime.hostStatus(hostIdFromKey(entryTargetId(entry))) ?? hostStatus() ?? undefined;
 
   return (
     <ReadingDialog
@@ -387,7 +381,6 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
             meta={
               <HostTag
                 hostId={hostIdFromKey(entryTargetId(entry()))}
-                status={resolvedHostStatus(entry())}
                 label={
                   props.scope.hostLabel() ??
                   crossHostLabel(entryTargetId(entry()), props.stageThreadId, hostLabelFor)

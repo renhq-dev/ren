@@ -157,7 +157,6 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
             })()}
             size="compact"
             label={props.hostLabel}
-            status={props.hostStatus}
           />
         </Show>
       }

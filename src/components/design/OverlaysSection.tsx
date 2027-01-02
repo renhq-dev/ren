@@ -1315,47 +1315,6 @@ export function OverlaysSection() {
                 onClose={() => {}}
               />
             </div>
-            <div class={s.panel}>
-              <DialogHeader
-                compact
-                title={copy(
-                  "Sync remote cache",
-                  "Sync remote cache across degraded host connectivity states",
-                )}
-                meta={
-                  <HostTag
-                    label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                    status={{ tone: "offline", label: "Offline" }}
-                  />
-                }
-                subtitle={
-                  <>
-                    <HostTag
-                      size="compact"
-                      label={copy("buildbox", "buildbox-with-a-long-host-name")}
-                      status={{ tone: "connecting", label: "Connecting…" }}
-                    />{" "}
-                    <HostTag
-                      size="compact"
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "retrying", label: "Retrying in 12s" }}
-                    />{" "}
-                    <HostTag
-                      size="compact"
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "error", label: "Authentication rejected" }}
-                    />{" "}
-                    <HostTag
-                      size="compact"
-                      label={copy("old-mini", "old-mini-with-a-long-host-name")}
-                      status={{ tone: "disabled", label: "Disabled" }}
-                    />
-                  </>
-                }
-                closeLabel="Close sync"
-                onClose={() => {}}
-              />
-            </div>
             <div
               ref={(el) => {
                 trailPanel = el;

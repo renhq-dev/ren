@@ -921,7 +921,7 @@ describe("SettingsDialog", () => {
     const trigger = dialog().querySelector("[data-host-scope] [role=combobox]")!;
     expect(trigger.querySelectorAll("svg").length).toBeGreaterThan(1);
     expect(trigger.querySelector('[translate="no"]')?.textContent).toBe("GPU Box");
-    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
     expect(trigger.textContent).toContain("Offline");
     await step(() =>
       setPeer({
@@ -995,7 +995,7 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector("[data-host-tag]")).toBeNull();
   });
 
-  it("hides desktop right-pane HostTag while remote host is online and shows it when degraded", async () => {
+  it("keeps desktop right-pane HostTag hidden even when the remote host is degraded", async () => {
     const peerClient = {
       projects: client.projects,
       schedules: client.schedules,
@@ -1009,7 +1009,7 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector("[data-host-tag]")).toBeNull();
 
     await step(() => setPeerOnline(false));
-    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
   });
 
   it("keeps primary host content mounted when the first peer host joins", async () => {

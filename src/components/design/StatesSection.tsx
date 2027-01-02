@@ -951,33 +951,10 @@ export function StatesSection() {
                   </Show>
                   <Show when={row.tone === "accent"}>
                     <ApiKeyTag />
-                    <HostTag
-                      label={copy("buildbox", "buildbox-with-a-long-host-name")}
-                      status={{ tone: "connecting", label: "Connecting…" }}
-                    />
-                  </Show>
-                  <Show when={row.tone === "warn"}>
-                    <HostTag
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "retrying", label: "Retrying in 12s" }}
-                    />
-                  </Show>
-                  <Show when={row.tone === "danger"}>
-                    <HostTag
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "offline", label: "Offline" }}
-                    />
-                    <HostTag
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "error", label: "Authentication rejected" }}
-                    />
                   </Show>
                   <Show when={row.tone === "muted"}>
                     <ApiKeyTag active={false} />
-                    <HostTag
-                      label={copy("old-mini", "old-mini-with-a-long-host-name")}
-                      status={{ tone: "disabled", label: "Disabled" }}
-                    />
+                    <HostTag muted label={copy("old-mini", "old-mini-with-a-long-host-name")} />
                   </Show>
                   <Pill size="xs" tone={row.tone}>
                     {row.xs}
@@ -1010,34 +987,11 @@ export function StatesSection() {
                   </Show>
                   <Show when={row.tone === "accent"}>
                     <ApiKeyTag />
-                    <HostTag
-                      label={copy("buildbox", "buildbox-with-a-long-host-name")}
-                      status={{ tone: "connecting", label: "Connecting…" }}
-                    />
-                  </Show>
-                  <Show when={row.tone === "warn"}>
-                    <HostTag
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "retrying", label: "Retrying in 12s" }}
-                    />
-                  </Show>
-                  <Show when={row.tone === "danger"}>
-                    <HostTag
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "offline", label: "Offline" }}
-                    />
-                    <HostTag
-                      label={copy("staging-gpu", "staging-gpu-with-a-long-host-name")}
-                      status={{ tone: "error", label: "Authentication rejected" }}
-                    />
                   </Show>
                   <Show when={row.tone === "muted"}>
                     <ApiKeyTag active={false} />
                     <AccountTag label="Hidden" tone="muted" />
-                    <HostTag
-                      label={copy("old-mini", "old-mini-with-a-long-host-name")}
-                      status={{ tone: "disabled", label: "Disabled" }}
-                    />
+                    <HostTag muted label={copy("old-mini", "old-mini-with-a-long-host-name")} />
                   </Show>
                   <Pill size="xs" tone={row.tone}>
                     {row.xs}

@@ -2507,7 +2507,7 @@ describe("RightSidebar", () => {
     }
   });
 
-  it("tracks live primary host status on a primary child row viewed from a remote thread", () => {
+  it("keeps a primary child HostTag calm and neutral when viewed from a remote thread during reconnects", () => {
     const [primaryTone, setPrimaryTone] = createSignal<"connecting" | "online">("connecting");
     const remoteParent: Thread = { ...thread, id: "srv_gpu:parent", title: "Remote parent" };
     const primaryChild: SidebarNode = {
@@ -2550,7 +2550,7 @@ describe("RightSidebar", () => {
 
     const tag = section("Subagents")!.querySelector<HTMLElement>("[data-host-tag]")!;
     expect(tag.textContent).toBe("Studio");
-    expect(tag.dataset.tone).toBe("connecting");
+    expect(tag.dataset.tone).toBeUndefined();
 
     setPrimaryTone("online");
     flush();

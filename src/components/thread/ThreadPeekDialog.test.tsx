@@ -6,7 +6,7 @@ import type { Thread } from "../../lib/daemon/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { cacheTimeline } from "../../lib/timeline/timelineCache";
-import { asHostId, contentHostId } from "../../lib/daemon/hostRef";
+import { contentHostId } from "../../lib/daemon/hostRef";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type {
@@ -161,18 +161,6 @@ async function openPeek(
             stageThreadId={opts.stageThreadId ?? null}
             lookup={{ get: () => readFound(), request, reset: () => {} }}
             scope={scope}
-            host={
-              opts.hostOffline
-                ? {
-                    isPrimary: false,
-                    hostId: asHostId("gpu"),
-                    label: "GPU Box",
-                    enabled: true,
-                    status: "offline",
-                    nextRetryAt: null,
-                  }
-                : null
-            }
             connState={opts.connState?.() ?? "connected"}
             threads={readFound() ? [readFound()!] : []}
             skillCache={createSkillCache()}
@@ -264,8 +252,8 @@ describe("ThreadPeekDialog", () => {
       });
       await vi.waitFor(() => expect(body.textContent).toContain("Cached message"));
       const hostTag = header.querySelector("[data-host-tag]")!;
-      expect(hostTag.getAttribute("data-tone")).toBe("offline");
-      expect(hostTag.querySelector("svg.lucide-server-off")).toBeTruthy();
+      expect(hostTag.getAttribute("data-tone")).toBeNull();
+      expect(hostTag.querySelector("svg.lucide-server")).toBeTruthy();
       expect(body.querySelector("[data-floating-notice]")).toBeNull();
       expect(offlinePane()).toBe(false);
       expect(modalLayers().at(-1)?.offline?.notice?.()).toEqual({
@@ -1245,7 +1233,7 @@ describe("ThreadPeekDialog", () => {
     expect(restoreBtn.dataset.tooltip).toBe(t("errors.common.notConnected"));
   });
 
-  it("prefers live runtime primary status over hostInfo fallback when peeking a primary child from a remote thread", () => {
+  it("keeps the primary HostTag calm and neutral when peeking a primary child from a remote thread", () => {
     const [primaryTone, setPrimaryTone] = createSignal<"connecting" | "online">("connecting");
     const lookup = createThreadLookup(async () => null);
     let peek!: ReturnType<typeof createThreadPeek>;
@@ -1268,14 +1256,6 @@ describe("ThreadPeekDialog", () => {
           <ThreadPeekDialog
             peek={peek}
             lookup={lookup}
-            host={{
-              isPrimary: true,
-              hostId: null,
-              label: "Studio",
-              status: "online",
-              enabled: true,
-              nextRetryAt: null,
-            }}
             stageThreadId="srv_gpu:parent"
             scope={{
               client: () => null,
@@ -1314,7 +1294,7 @@ describe("ThreadPeekDialog", () => {
 
     const tag = document.querySelector<HTMLElement>('[role="dialog"] [data-host-tag]')!;
     expect(tag.textContent).toBe("Studio");
-    expect(tag.dataset.tone).toBe("connecting");
+    expect(tag.dataset.tone).toBeUndefined();
 
     setPrimaryTone("online");
     flush();

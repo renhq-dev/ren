@@ -173,7 +173,7 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
           )}
         </Show>
       }
-      meta={<HostTag hostId={hostId()} label={props.hostLabel} status={props.hostStatus} />}
+      meta={<HostTag hostId={hostId()} label={props.hostLabel} />}
       closeLabel={t("git.dialog.close")}
       class={split.paneHeader}
       onClose={() => props.onClose()}

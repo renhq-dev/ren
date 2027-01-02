@@ -375,7 +375,7 @@ export function CommitsHeader(props: CommitsPaneProps) {
       }}
       title={title()}
       titleContent={<CommitTitle state={props.state} />}
-      meta={<HostTag hostId={hostId()} label={props.hostLabel} status={props.hostStatus} />}
+      meta={<HostTag hostId={hostId()} label={props.hostLabel} />}
       trail={trail()}
       action={
         <>

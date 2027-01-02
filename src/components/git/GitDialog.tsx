@@ -1,7 +1,5 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { ownedRef } from "../../lib/ownedRef";
-import type { describeHostStatus } from "../../lib/daemon/hostsAdmin";
-import { createHostStatus } from "../../lib/harnesses/hostScope";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
 import { createMemo, createSignal, lazy, Show, useContext } from "solid-js";
@@ -51,7 +49,6 @@ export interface GitDialogProps {
 export type GitWindowProps = GitDialogProps & {
   view: ChangesView;
   hostLabel?: string | null;
-  hostStatus?: ReturnType<typeof describeHostStatus> | undefined;
   offlineNotice?: string | undefined;
   onOfflinePaneChange?: ((open: boolean) => void) | undefined;
 };
@@ -70,14 +67,7 @@ function GitLoadingHeader(props: GitWindowProps) {
       fallback={
         <DialogHeader
           title={GIT_BRAND}
-          meta={
-            <HostTag
-              hostId={hostId()}
-              size="compact"
-              label={props.hostLabel}
-              status={props.hostStatus}
-            />
-          }
+          meta={<HostTag hostId={hostId()} size="compact" label={props.hostLabel} />}
           class={styles.header}
           closeLabel={t("git.dialog.close")}
           onClose={() => props.onClose()}
@@ -91,7 +81,7 @@ function GitLoadingHeader(props: GitWindowProps) {
         />
         <DialogHeader
           title={label()}
-          meta={<HostTag hostId={hostId()} label={props.hostLabel} status={props.hostStatus} />}
+          meta={<HostTag hostId={hostId()} label={props.hostLabel} />}
           closeLabel={t("git.dialog.close")}
           class={split.paneHeader}
           onClose={() => props.onClose()}
@@ -104,7 +94,6 @@ function GitLoadingHeader(props: GitWindowProps) {
 export function GitDialog(props: GitDialogProps) {
   const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
   const host = createMemo(() => (props.view ? (props.host ?? null) : null));
-  const hostStatus = createHostStatus(host);
   const blocked = useBlockedAction(
     () => {
       const id = props.diff.hostId();
@@ -191,21 +180,13 @@ export function GitDialog(props: GitDialogProps) {
         <LazyBoundary
           title={view().tab === "commits" ? t("git.commits.loadError") : t("format.git.loadError")}
           label={view().tab === "commits" ? t("git.commits.loading") : t("git.changes.loading")}
-          header={
-            <GitLoadingHeader
-              {...props}
-              view={view()}
-              hostLabel={hostLabel()}
-              hostStatus={hostStatus()}
-            />
-          }
+          header={<GitLoadingHeader {...props} view={view()} hostLabel={hostLabel()} />}
           stageClass={props.isMobile ? undefined : split.paneOnly}
         >
           <GitWindow
             {...props}
             view={view()}
             hostLabel={hostLabel()}
-            hostStatus={hostStatus()}
             offlineNotice={blocked()}
             onOfflinePaneChange={setViewOfflinePane}
             panel={panel}

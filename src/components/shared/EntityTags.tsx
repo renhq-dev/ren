@@ -11,7 +11,7 @@ import GitPullRequest from "@lucide/solid/icons/git-pull-request";
 import GitPullRequestClosed from "@lucide/solid/icons/git-pull-request-closed";
 import GitPullRequestDraft from "@lucide/solid/icons/git-pull-request-draft";
 import { hostIdFromKey, optionalContentHostAttr, type HostId } from "../../lib/daemon/hostRef";
-import type { HostStatusPresentation, HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { tooltipFocusRef } from "../../lib/interaction/tooltip";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
@@ -44,7 +44,6 @@ type HostTagSize = "compact" | "default" | "wide";
 interface HostTagProps {
   hostId?: HostId | null | undefined;
   label?: string | null | undefined;
-  status?: HostStatusPresentation | undefined;
   tooltip?: string | false | undefined;
   size?: HostTagSize | undefined;
   compact?: boolean;
@@ -67,25 +66,10 @@ export function HostTag(props: HostTagProps) {
     if (props.hostId !== undefined) return runtime.hostLabel(props.hostId)?.trim();
     return undefined;
   });
-  const resolvedStatus = createMemo(() =>
-    props.status !== undefined
-      ? props.status
-      : props.hostId !== undefined
-        ? runtime.hostStatus(props.hostId)
-        : undefined,
-  );
   const rawTarget = createMemo(() =>
     props.hostId !== undefined ? runtime.hostRawTarget(props.hostId) : null,
   );
-  const degraded = createMemo(() => {
-    const current = resolvedStatus();
-    return current?.tone === "online" ? undefined : current;
-  });
-  const tone = createMemo(() => degraded()?.tone);
-  const tooltipDetail = createMemo(() => {
-    const parts = [degraded()?.label, rawTarget()].filter(Boolean);
-    return parts.length > 0 ? parts.join("\n") : undefined;
-  });
+  const tooltipDetail = createMemo(() => rawTarget() || undefined);
   const hasDetails = createMemo(
     () => props.tooltip !== false && Boolean(props.tooltip || tooltipDetail()),
   );
@@ -102,27 +86,13 @@ export function HostTag(props: HostTagProps) {
           data-host-tag=""
           data-size={size()}
           data-compact={size() === "compact" ? "" : undefined}
-          data-tone={tone()}
           data-muted={props.muted ? "" : undefined}
           data-tooltip={props.tooltip === false ? undefined : props.tooltip || text()}
           data-tooltip-detail={props.tooltip === false ? undefined : tooltipDetail()}
           data-tooltip-overflow={props.tooltip === false || hasDetails() ? undefined : "true"}
         >
           <span class={hostTagStyles.leading} aria-hidden="true">
-            <Switch fallback={<Server size={10} strokeWidth={2} aria-hidden="true" />}>
-              <Match when={tone() === "connecting"}>
-                <StatusDot pulse="live" />
-              </Match>
-              <Match when={tone() === "retrying"}>
-                <WaitingGlyph size={10} tone="warn" />
-              </Match>
-              <Match when={tone() === "error"}>
-                <FailedGlyph size={10} />
-              </Match>
-              <Match when={tone() === "offline" || tone() === "disabled"}>
-                <ServerOff size={10} strokeWidth={2} aria-hidden="true" />
-              </Match>
-            </Switch>
+            <Server size={10} strokeWidth={2} aria-hidden="true" />
           </span>
           <MiddleTruncate class={hostTagStyles.text} text={text()} />
         </Pill>

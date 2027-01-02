@@ -233,7 +233,7 @@ describe("ThreadTitleMenu", () => {
     const desktopTag = root.querySelector<HTMLElement>("[data-host-tag]")!;
     expect(desktopTag.textContent).toBe("buildbox");
     expect(desktopTag.getAttribute("data-size")).toBe("default");
-    expect(desktopTag.getAttribute("data-tone")).toBe("retrying");
+    expect(desktopTag.getAttribute("data-tone")).toBeNull();
 
     setIsMobile(true);
     flushSync();
@@ -290,7 +290,7 @@ describe("ThreadTitleMenu", () => {
     expect(root.querySelector("button[data-top-bar-back]")).toBeNull();
     const desktopTags = [...root.querySelectorAll<HTMLElement>("[data-host-tag]")];
     expect(desktopTags.map((el) => el.textContent)).toEqual(["Mac Mini", "buildbox"]);
-    expect(desktopTags[1]?.getAttribute("data-tone")).toBe("offline");
+    expect(desktopTags[1]?.getAttribute("data-tone")).toBeNull();
     expect(desktopTags[1]?.hasAttribute("data-muted")).toBe(true);
 
     setIsMobile(true);

@@ -55,7 +55,7 @@ Promote creation on empty screens using `PaneAction` inside `MessagePane`. Keep 
 - Attention jumps open the child needing input; ordinary clicks select the row. Keep Back in `ThreadTitleMenu`; a docked right sidebar has Started by, while one-shot link and peek returns stay available.
 - Show model, harness and account in Settings, following `shouldShowHarnessPrefix` on compact triggers and showing Default only with multiple enabled accounts.
 - Hide host tags in single-host sessions except orphaned remote targets. Prefer custom label, daemon hostname, then `formatHostTargetLabel`, keeping raw targets in tooltips and Settings › Hosts.
-- Use `HostTag` for remote anchors, mixed lists and cross-host exceptions; skip it when a visible picker, rail or group header identifies a healthy host. Keep tags hoverable beside row actions, use `MiddleTruncate` (56px minimum) and match `HostTag`/`HostGlyph` fixed-slot status signals.
+- Use neutral `HostTag` for remote anchors, mixed lists and cross-host exceptions; skip it when a visible picker, rail or header identifies the host. Keep tags hoverable beside row actions (`MiddleTruncate`, 56px min); keep live status on `HostGlyph` and status surfaces.
 - Chain nested step and tool scrollers to the timeline; contain sidebars, dialogs and popovers. Restrict `wheelPassthroughRef` to macOS drag bands and the frosted header sibling (it breaks momentum on scrollers).
 
 ## Collapsed lists

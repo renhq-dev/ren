@@ -431,7 +431,6 @@ export default function AppDialogs(props: AppDialogsProps = {}) {
         stageThreadId={presentedId()}
         lookup={threadLookup}
         scope={peekScope}
-        host={daemon.hostPool.hostInfoFor(peekScope.hostId())}
         connState={daemon.connState()}
         threads={daemon.threads()}
         skillCache={skillCache}

@@ -259,9 +259,9 @@ describe("GitDialog on desktop", () => {
       expect(tag.querySelector("svg.lucide-server")).toBeTruthy();
       setHost((prev) => ({ ...prev, status: "offline" }));
       flushSync();
-      expect(tag.getAttribute("data-tone")).toBe("offline");
-      expect(tag.querySelector("svg.lucide-server-off")).toBeTruthy();
-      expect(tag.getAttribute("data-tooltip-detail")).toBe(t("locations.host.status.offline"));
+      expect(tag.getAttribute("data-tone")).toBeNull();
+      expect(tag.querySelector("svg.lucide-server")).toBeTruthy();
+      expect(tag.getAttribute("data-tooltip-detail")).toBeNull();
       setHost((prev) => ({ ...prev, status: "online" }));
       flushSync();
       expect(tag.getAttribute("data-tone")).toBeNull();

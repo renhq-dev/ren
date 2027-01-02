@@ -1,5 +1,5 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { createMemo, createUniqueId, Match, Show, Switch, untrack, useContext } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch, untrack } from "solid-js";
 import ChevronsUpDown from "@lucide/solid/icons/chevrons-up-down";
 import PanelLeft from "@lucide/solid/icons/panel-left";
 import Pencil from "@lucide/solid/icons/pencil";
@@ -8,7 +8,6 @@ import TerminalIcon from "@lucide/solid/icons/terminal";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostValue } from "../../lib/daemon/hostOptions";
 import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
-import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { t } from "../../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
@@ -330,7 +329,6 @@ function TerminalNoticeItem(props: {
 }
 
 export default function TerminalView(props: TerminalViewProps) {
-  const hostRuntime = useContext(HostRuntimeContext);
   const railId = createUniqueId();
   const store = untrack(() => props.store);
   const onClose = createMemo(() => props.onClose);
@@ -452,12 +450,6 @@ export default function TerminalView(props: TerminalViewProps) {
   const activeHostId = createMemo(() => {
     const id = store.activeId();
     return id ? hostIdFromKey(id) : null;
-  });
-  const activeHostDegraded = createMemo(() => {
-    const id = activeHostId();
-    if (!id) return false;
-    const status = hostRuntime.hostStatus(id);
-    return Boolean(status && status.tone !== "online");
   });
 
   const switcherAriaLabel = createMemo(() => {
@@ -808,7 +800,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 ) : undefined
               }
               meta={
-                <Show when={props.railCollapsed || activeHostDegraded()}>
+                <Show when={props.railCollapsed}>
                   <HostTag
                     hostId={activeHostId() ?? undefined}
                     class={styles.paneHostTag}
