@@ -407,4 +407,59 @@ describe("ThreadTitleMenu", () => {
     flushSync();
     expect(host.querySelector('[translate="no"]')).toBeNull();
   });
+
+  it("places the portaled menu below a taller header wrapper when a leading subtitle sits below the trigger", () => {
+    const [open, setOpen] = createSignal(false);
+    const actions = {
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+    } as unknown as ThreadActionHandlers;
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(
+      () => (
+        <ThreadTitleMenu
+          thread={{ id: "t1", status: "idle", title: "Queue jitter fix" } as Thread}
+          projectLabel="worker-service"
+          isSubagent={false}
+          isMobile
+          sidebarState={DEFAULT_SIDEBAR_STATE}
+          actions={actions}
+          onFindInThread={vi.fn()}
+          open={open()}
+          onOpenChange={setOpen}
+        />
+      ),
+      host,
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Queue jitter fix"]',
+    )!;
+    const wrap = trigger.parentElement as HTMLDivElement;
+    trigger.style.width = "140px";
+    trigger.style.height = "22px";
+    trigger.getBoundingClientRect = () => new DOMRect(125, 10, 140, 22);
+    let wrapRect = new DOMRect(100, 10, 190, 36);
+    wrap.getBoundingClientRect = () => wrapRect;
+
+    setOpen(true);
+    flushSync();
+    const dialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Thread menu"]',
+    )!;
+    expect(dialog.parentElement).toBe(document.body);
+    expect(dialog.style.top).toBe("54px");
+
+    setOpen(false);
+    flushSync();
+    wrapRect = new DOMRect(100, 10, 190, 22);
+    setOpen(true);
+    flushSync();
+    const desktopDialog = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-label="Thread menu"]',
+    )!;
+    expect(desktopDialog.style.top).toBe("40px");
+  });
 });
