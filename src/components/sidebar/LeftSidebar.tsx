@@ -1,5 +1,5 @@
 import { useShell } from "../../lib/shell/shellContext";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, lazy, Show } from "solid-js";
 import Settings from "@lucide/solid/icons/settings";
 import { hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import { chromeDragRegion } from "../../lib/platform/platform";
@@ -14,9 +14,9 @@ import {
   toggleUsageHidden,
   toggleUsagePin,
 } from "../../lib/usage/usageSidebar";
-import { SidebarUpdateCard } from "./SidebarUpdateCard";
 import { ThreadList } from "./ThreadList";
 import { UsageMenu } from "./UsageMenu";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import {
   LeftSidebarToggleButton,
   NewThreadButton,
@@ -26,6 +26,10 @@ import { Button } from "../ui/Button";
 import { IconBadge } from "../ui/IconBadge";
 import { StatusDot } from "../ui/StatusDot";
 import styles from "../../App.module.css";
+
+const SidebarUpdateCard = lazy(() =>
+  import("./SidebarUpdateCard").then((m) => ({ default: m.SidebarUpdateCard })),
+);
 
 const BRAND_NAME = "ren";
 
@@ -58,6 +62,13 @@ export function LeftSidebar() {
     },
   );
   const loaded = createMemo(() => daemon.initialLoaded() && sidebar.initialSettled());
+  const updateCardMounted = createMemo<boolean>(
+    (mounted = false) =>
+      mounted ||
+      appUpdates.notice() !== null ||
+      updates.manualUpdateCheck.feedback().kind !== "idle" ||
+      updates.postUpdateNotes() !== null,
+  );
   const hostUpdateLabel = createMemo(() =>
     appUpdates.remoteHostUpdate() ? t("platform.updates.hostAvailable") : undefined,
   );
@@ -173,32 +184,36 @@ export function LeftSidebar() {
         />
       </div>
 
-      <SidebarUpdateCard
-        floating
-        notice={appUpdates.notice()}
-        hostUpdate={appUpdates.hostUpdate()}
-        shell={appUpdates.shell}
-        feedback={updates.manualUpdateCheck.feedback()}
-        whatsNew={updates.postUpdateNotes()}
-        latestVersion={appUpdates.latestVersion()}
-        hostVersion={appUpdates.hostManifest()?.appVersion ?? null}
-        nativeStatus={appUpdates.nativeUpdateStatus()}
-        nativeVersion={appUpdates.nativeVersion()}
-        nativeAvailableVersion={appUpdates.nativeAvailableVersion()}
-        nativeBusy={nativeBusy()}
-        nativePending={nativeSlow()}
-        nativeError={appUpdates.nativeError()}
-        checking={appUpdates.manualChecking()}
-        checkPending={checkSlow()}
-        onReload={() => void appUpdates.reload()}
-        onRetryCheck={() => updates.checkForUpdates(false)}
-        onRelaunch={() => void appUpdates.relaunchApp()}
-        onInstallNative={() => void appUpdates.installNativeUpdate()}
-        onDismiss={() => appUpdates.dismiss()}
-        onDismissError={() => updates.manualUpdateCheck.dismissError()}
-        onOpenWhatsNew={(el) => updates.openWhatsNew(settingsBtnEl ?? el)}
-        onDismissWhatsNew={() => updates.dismissPostUpdate()}
-      />
+      <Show when={updateCardMounted()}>
+        <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+          <SidebarUpdateCard
+            floating
+            notice={appUpdates.notice()}
+            hostUpdate={appUpdates.hostUpdate()}
+            shell={appUpdates.shell}
+            feedback={updates.manualUpdateCheck.feedback()}
+            whatsNew={updates.postUpdateNotes()}
+            latestVersion={appUpdates.latestVersion()}
+            hostVersion={appUpdates.hostManifest()?.appVersion ?? null}
+            nativeStatus={appUpdates.nativeUpdateStatus()}
+            nativeVersion={appUpdates.nativeVersion()}
+            nativeAvailableVersion={appUpdates.nativeAvailableVersion()}
+            nativeBusy={nativeBusy()}
+            nativePending={nativeSlow()}
+            nativeError={appUpdates.nativeError()}
+            checking={appUpdates.manualChecking()}
+            checkPending={checkSlow()}
+            onReload={() => void appUpdates.reload()}
+            onRetryCheck={() => updates.checkForUpdates(false)}
+            onRelaunch={() => void appUpdates.relaunchApp()}
+            onInstallNative={() => void appUpdates.installNativeUpdate()}
+            onDismiss={() => appUpdates.dismiss()}
+            onDismissError={() => updates.manualUpdateCheck.dismissError()}
+            onOpenWhatsNew={(el) => updates.openWhatsNew(settingsBtnEl ?? el)}
+            onDismissWhatsNew={() => updates.dismissPostUpdate()}
+          />
+        </LazyBoundary>
+      </Show>
 
       <div class={styles.paneFooter}>
         <div class={styles.paneFooterUsage}>

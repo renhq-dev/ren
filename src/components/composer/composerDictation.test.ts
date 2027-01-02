@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../lib/i18n/runtime";
 import { liveQuotaFallbackMessage, type DictationAnchor } from "../../lib/dictation/dictation";
 import type * as DictationModule from "../../lib/dictation/dictation";
-import type * as DictationAudioModule from "../../lib/dictation/dictationAudio";
 import type { DraftMentionBinding } from "../../lib/composer/mentionWire";
 import type { RenDaemonClient } from "../../lib/daemon/client";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
@@ -62,8 +61,7 @@ vi.mock("../../lib/dictation/dictation", async (importOriginal) => {
     },
   };
 });
-vi.mock("../../lib/dictation/dictationAudio", async (importOriginal) => ({
-  ...(await importOriginal<typeof DictationAudioModule>()),
+vi.mock("../../lib/dictation/dictationSupport", () => ({
   canDictate: () => true,
 }));
 vi.mock("../../lib/interaction/overlay", () => ({ attachOverlay: vi.fn() }));
@@ -129,10 +127,11 @@ function setup(draft: { text: string; mentions: DraftMentionBinding[] }, caret: 
 }
 
 describe("createComposerDictation", () => {
-  it("splices a transcript for the current session across the anchored mention", () => {
+  it("splices a transcript for the current session across the anchored mention", async () => {
     const text = "ping @Alpha now";
     const t = setup({ text, mentions: [{ start: 5, end: 11, label: "Alpha", threadId: "a1" }] }, 7);
     t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
     const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
     expect(anchor.range).toEqual({ start: 5, end: 11 });
     fake.options!.onTranscript("hello", anchor);
@@ -166,13 +165,14 @@ describe("createComposerDictation", () => {
     await primary.patch({ features: { dictation: { enabled: true } } });
     flush();
     t.dictation.toggle(true);
-    expect(fake.start).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
   });
 
-  it("cancels on a session change and rejects a late transcript anchored to the old session", () => {
+  it("cancels on a session change and rejects a late transcript anchored to the old session", async () => {
     const text = "hello";
     const t = setup({ text, mentions: [] }, 5);
     t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
     const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
 
     t.setSessionKey("b");
@@ -187,9 +187,10 @@ describe("createComposerDictation", () => {
     expect(t.field.replace).toHaveBeenCalledTimes(1);
   });
 
-  it("cancels when the composer locks, drops a late transcript, and refuses to start while locked", () => {
+  it("cancels when the composer locks, drops a late transcript, and refuses to start while locked", async () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
     t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
     const anchor = fake.start.mock.calls[0]?.[0] as DictationAnchor;
 
     t.setLocked(true);
@@ -211,9 +212,10 @@ describe("createComposerDictation", () => {
     expect(t.field.replace).toHaveBeenCalledTimes(1);
   });
 
-  it("cancels and refuses to start while the composer holds the previous thread", () => {
+  it("cancels and refuses to start while the composer holds the previous thread", async () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
     t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
     t.setHeld(true);
     flush();
     expect(fake.cancel).toHaveBeenCalledTimes(1);
@@ -222,12 +224,14 @@ describe("createComposerDictation", () => {
     t.setHeld(false);
     flush();
     t.dictation.toggle(true);
-    expect(fake.start).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(2));
   });
 
-  it("keeps an empty draft listening through recording and transcribing until live words arrive", () => {
+  it("keeps an empty draft listening through recording and transcribing until live words arrive", async () => {
     const t = setup({ text: "", mentions: [] }, 0);
     expect(t.dictation.listening()).toBe(false);
+    t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
 
     fake.setPhase("recording");
     flush();
@@ -247,8 +251,10 @@ describe("createComposerDictation", () => {
     expect(t.dictation.listening()).toBe(false);
   });
 
-  it("keeps the captured waveform and final time in the row while transcribing", () => {
+  it("keeps the captured waveform and final time in the row while transcribing", async () => {
     const t = setup({ text: "", mentions: [] }, 0);
+    t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
     const levels = [0.2, 0.8, 0.5];
     fake.setPhase("recording");
     fake.setWaveform(levels);
@@ -264,8 +270,10 @@ describe("createComposerDictation", () => {
     });
   });
 
-  it("never shows the listening hint inside existing text", () => {
+  it("never shows the listening hint inside existing text", async () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
+    t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
     fake.setPhase("recording");
     flush();
     expect(t.dictation.listening()).toBe(false);
@@ -315,7 +323,7 @@ describe("createComposerDictation", () => {
     }
   });
 
-  it("restores composer focus when startup fails while the dictation bar owns focus, without stealing outside focus", () => {
+  it("restores composer focus when startup fails while the dictation bar owns focus, without stealing outside focus", async () => {
     const finishBtn = {};
     const outsideBtn = {};
     const bar = { contains: (node: unknown) => node === finishBtn };
@@ -359,6 +367,7 @@ describe("createComposerDictation", () => {
       });
 
       dictation.toggle(true);
+      await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
       fake.options!.onError("Microphone permission denied");
       expect(focus).toHaveBeenCalledTimes(1);
 
@@ -370,13 +379,13 @@ describe("createComposerDictation", () => {
     }
   });
 
-  it("latches ignoreHeldKey('Enter') on keyboard dictation start until keyup", () => {
+  it("latches ignoreHeldKey('Enter') on keyboard dictation start until keyup", async () => {
     const win = new EventTarget();
     vi.stubGlobal("window", win);
     try {
       const t = setup({ text: "hello", mentions: [] }, 5);
       t.dictation.toggle(true);
-      expect(fake.start).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
 
       const repeatEnter = Object.assign(new Event("keydown", { cancelable: true }), {
         key: "Enter",
@@ -399,6 +408,8 @@ describe("createComposerDictation", () => {
 
   it("re-evaluates dictation notices and errors reactively on live locale switch", async () => {
     const t = setup({ text: "hello", mentions: [] }, 5);
+    t.dictation.toggle(true);
+    await vi.waitFor(() => expect(fake.start).toHaveBeenCalledTimes(1));
     fake.setNotice(liveQuotaFallbackMessage);
     flush();
     const english = t.dictation.notice();

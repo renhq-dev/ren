@@ -13,8 +13,8 @@ import {
   spliceDictationText,
   WAVEFORM_BARS,
 } from "./dictation";
+import { canDictate } from "./dictationSupport";
 import {
-  canDictate,
   createDownsampler,
   describeMicrophoneError,
   MicrophoneError,

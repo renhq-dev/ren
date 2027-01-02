@@ -1,5 +1,5 @@
 import type { TimelineHandle } from "../../lib/shell/stageControls";
-import { Show } from "solid-js";
+import { createMemo, lazy, Show } from "solid-js";
 import ArrowDown from "@lucide/solid/icons/arrow-down";
 import ArrowUpToLine from "@lucide/solid/icons/arrow-up-to-line";
 import WifiOff from "@lucide/solid/icons/wifi-off";
@@ -16,13 +16,17 @@ import { Button } from "../ui/Button";
 import { NoticeDismiss } from "../ui/Callout";
 import { ErrorBanner, FloatingNotice, NoticeAction } from "../ui/Notice";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
-import { RewindDialog } from "./RewindDialog";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { TimelineSearchBar } from "./TimelineSearchBar";
 import { createTimelineBindings, type TimelineProps } from "./timelineBindings";
 import { ownedRef } from "../../lib/ownedRef";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./Timeline.module.css";
+
+const RewindDialog = lazy(() =>
+  import("./RewindDialog").then((m) => ({ default: m.RewindDialog })),
+);
 
 export type { TimelineHandle };
 
@@ -40,6 +44,9 @@ export function Timeline(props: TimelineProps) {
   } = timeline;
   const { renderedThreadId, ready, switching, leaving } = session;
   const { working, showWorking } = activity;
+  const rewindDialogMounted = createMemo<boolean>(
+    (mounted = false) => mounted || bindings.rewindTarget() !== null,
+  );
   const stateClass = embedded ? styles.embeddedState : undefined;
   const columnClass = () => {
     if (!timeline.columnVisible()) return props.offstage ? styles.columnReady : styles.columnHidden;
@@ -339,14 +346,16 @@ export function Timeline(props: TimelineProps) {
         </Button>
       </Show>
 
-      <Show when={!embedded}>
-        <RewindDialog
-          target={bindings.rewindTarget()}
-          sheet={props.isMobile}
-          blocked={bindings.rewindBlockedAt(timeline.connState())}
-          onRewind={bindings.rewind}
-          onClose={() => bindings.setRewindTarget(null)}
-        />
+      <Show when={!embedded && rewindDialogMounted()}>
+        <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+          <RewindDialog
+            target={bindings.rewindTarget()}
+            sheet={props.isMobile}
+            blocked={bindings.rewindBlockedAt(timeline.connState())}
+            onRewind={bindings.rewind}
+            onClose={() => bindings.setRewindTarget(null)}
+          />
+        </LazyBoundary>
       </Show>
     </div>
   );

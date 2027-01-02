@@ -1,5 +1,5 @@
 import { primaryHostConfig } from "../daemon/hostConfigStore";
-import { canDictate } from "./dictationAudio";
+import { canDictate } from "./dictationSupport";
 import { dictationChoice } from "./dictationConfig";
 import { getDictationConfigStore } from "./dictationConfigStore";
 

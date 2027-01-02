@@ -2,7 +2,7 @@ import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscriptions";
 import { WAKE_PILL_RESERVE } from "./WakePill";
 import type { ComposerHandle } from "../../lib/shell/stageControls";
-import { createMemo, onSettled, Show, useContext } from "solid-js";
+import { createMemo, lazy, onSettled, Show, useContext } from "solid-js";
 import type { Thread, Location } from "../../lib/daemon/domain";
 import Upload from "@lucide/solid/icons/upload";
 import type { Box } from "../../lib/interaction/placement";
@@ -28,14 +28,18 @@ import { ComposerInput } from "./ComposerInput";
 import { ComposerToolbar } from "./ComposerToolbar";
 import { ComposerTransferBar } from "./ComposerTransferBar";
 import { createComposerDictation } from "./composerDictation";
-import { DictationBar } from "./DictationBar";
 import { ComposerPopoverContext } from "./Picker";
-import { PromptCard } from "./PromptCard";
-import { QueueBar } from "./QueueBar";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { observeSize } from "../../lib/motion/observeSize";
 import { ownedRef } from "../../lib/ownedRef";
 import styles from "./Composer.module.css";
+
+const DictationBar = lazy(() =>
+  import("./DictationBar").then((m) => ({ default: m.DictationBar })),
+);
+const PromptCard = lazy(() => import("./PromptCard").then((m) => ({ default: m.PromptCard })));
+const QueueBar = lazy(() => import("./QueueBar").then((m) => ({ default: m.QueueBar })));
 
 export type { ComposerHandle };
 
@@ -209,6 +213,15 @@ export function Composer(props: ComposerProps) {
     const reply = props.latestReply;
     return reply && reply.threadId === ctrl.threadId() ? reply.turnKey : null;
   });
+  const promptCardMounted = createMemo<boolean>(
+    (mounted = false) => mounted || ctrl.prompts().length > 0,
+  );
+  const queueBarMounted = createMemo<boolean>(
+    (mounted = false) => mounted || ctrl.queue.items().length > 0,
+  );
+  const dictationBarMounted = createMemo<boolean>(
+    (mounted = false) => mounted || dictation.view() !== null,
+  );
   onSettled(() => {
     props.handleRef?.({
       toggleDictation: dictation.toggle,
@@ -263,27 +276,35 @@ export function Composer(props: ComposerProps) {
             onAction={ctrl.resolveIssue}
           />
           <Show when={!ctrl.isDraftMode() && !ctrl.isCreating()}>
-            <PromptCard
-              threadId={ctrl.threadId()}
-              hostId={props.hostId ?? null}
-              readFile={ctrl.client()?.readFile ?? null}
-              cwd={ctrl.thread()?.cwd ?? null}
-              threads={props.threads}
-              requests={ctrl.prompts()}
-              disabled={ctrl.promptDisabled()}
-              onRespond={ctrl.respondToPrompt}
-            />
-            <QueueBar
-              client={ctrl.client()}
-              clientEpoch={props.clientEpoch}
-              threadId={ctrl.threadId()}
-              threads={props.threads}
-              connState={props.connState}
-              locked={ctrl.promptPending()}
-              queue={ctrl.queue}
-              harnessCatalog={props.harnessCatalog}
-              alternateAccounts={props.alternateAccounts}
-            />
+            <Show when={promptCardMounted()}>
+              <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+                <PromptCard
+                  threadId={ctrl.threadId()}
+                  hostId={props.hostId ?? null}
+                  readFile={ctrl.client()?.readFile ?? null}
+                  cwd={ctrl.thread()?.cwd ?? null}
+                  threads={props.threads}
+                  requests={ctrl.prompts()}
+                  disabled={ctrl.promptDisabled()}
+                  onRespond={ctrl.respondToPrompt}
+                />
+              </LazyBoundary>
+            </Show>
+            <Show when={queueBarMounted()}>
+              <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+                <QueueBar
+                  client={ctrl.client()}
+                  clientEpoch={props.clientEpoch}
+                  threadId={ctrl.threadId()}
+                  threads={props.threads}
+                  connState={props.connState}
+                  locked={ctrl.promptPending()}
+                  queue={ctrl.queue}
+                  harnessCatalog={props.harnessCatalog}
+                  alternateAccounts={props.alternateAccounts}
+                />
+              </LazyBoundary>
+            </Show>
           </Show>
           <form
             ref={(el) => {
@@ -418,16 +439,20 @@ export function Composer(props: ComposerProps) {
                     onSetPickerOpen={ctrl.setPickerOpen}
                     onSubmit={(mode) => void ctrl.submit(mode)}
                   />
-                  <DictationBar
-                    view={dictation.view()}
-                    sessionKey={ctrl.sessionKey()}
-                    shouldFocusFinish={dictation.shouldFocusFinish}
-                    barRef={(el) => {
-                      ctrl.refs.dictationBar = el;
-                    }}
-                    onDiscard={dictation.discard}
-                    onFinish={dictation.toggle}
-                  />
+                  <Show when={dictationBarMounted()}>
+                    <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+                      <DictationBar
+                        view={dictation.view()}
+                        sessionKey={ctrl.sessionKey()}
+                        shouldFocusFinish={dictation.shouldFocusFinish}
+                        barRef={(el) => {
+                          ctrl.refs.dictationBar = el;
+                        }}
+                        onDiscard={dictation.discard}
+                        onFinish={dictation.toggle}
+                      />
+                    </LazyBoundary>
+                  </Show>
                 </div>
               </div>
               <Show when={ctrl.fileDrop.active()}>

@@ -126,6 +126,7 @@ describe("Edge routes and configuration parity", () => {
   it("keeps inline timeline components eager and preloads row data before measurement completes", () => {
     const overlays = new Set([
       "FilePreviewDialog.tsx:FilePreviewView",
+      "Timeline.tsx:RewindDialog",
       "VisualDialog.tsx:VisualDialogView",
     ]);
     const inline: string[] = [];

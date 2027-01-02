@@ -1,13 +1,8 @@
 import type { ComposerDictationInput } from "../../lib/composer/composerController";
-import { createMemo } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
-import {
-  bindDictationGuards,
-  createDictation,
-  createDictationAnchor,
-  previewDictation,
-  spliceDictationText,
-} from "../../lib/dictation/dictation";
+import type * as DictationModule from "../../lib/dictation/dictation";
+import type { DictationAnchor, DictationPhase } from "../../lib/dictation/dictation";
 import { dictationAvailable } from "../../lib/dictation/hostDictation";
 import { ignoreHeldKey } from "../../lib/interaction/inputGuards";
 import { attachOverlay } from "../../lib/interaction/overlay";
@@ -15,69 +10,131 @@ import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
 import { getDictationConfigStore } from "../../lib/dictation/dictationConfigStore";
-import { createDictationLiveEngine } from "../../lib/dictation/dictationLiveClient";
 import type { DictationView } from "./DictationBar";
+
+interface DictationRuntime {
+  dictation: ReturnType<typeof DictationModule.createDictation>;
+  createDictationAnchor: typeof DictationModule.createDictationAnchor;
+  previewDictation: typeof DictationModule.previewDictation;
+}
 
 export function createComposerDictation(input: ComposerDictationInput) {
   const dictationConfig = getDictationConfigStore();
   let byKeyboard = false;
+  let disposed = false;
+  let startEpoch = 0;
+  let pendingStart = false;
+  let disposeRuntime: (() => void) | null = null;
+  let currentRuntime: DictationRuntime | null = null;
+  let loading: Promise<DictationRuntime | null> | null = null;
+  const [runtime, setRuntime] = createSignal<DictationRuntime | null>(null);
 
   const ready = () =>
     !input.locked() &&
     (dictationConfig.geminiActive() || (!input.offline() && Boolean(input.client())));
 
-  const liveEngine = createDictationLiveEngine();
-  const dictation = createDictation({
-    client: input.client,
-    live: () => (dictationConfig.geminiActive() ? liveEngine : null),
-    onTranscript: (transcript, anchor) => {
-      if (dictationConfig.config().gemini.outOfCredit) void dictationConfig.load();
-      if (input.locked() || anchor.targetKey !== input.sessionKey()) return;
-      const spliced = spliceDictationText(input.draft(), anchor, transcript);
-      if (!spliced) {
-        input.field()?.focusRange(anchor.range.start, anchor.range.end);
-        return;
-      }
-      input.field()?.replace(spliced.replaced, spliced.inserted, spliced, spliced.end);
-    },
-    onError: () => {
-      input.onError(null);
-      if (isCoarsePointer() && !byKeyboard) return;
-      const activeEl = document.activeElement;
-      const owned =
-        !activeEl ||
-        activeEl === document.body ||
-        Boolean(input.dictationBar?.()?.contains(activeEl)) ||
-        Boolean(input.toolbar?.()?.contains(activeEl));
-      if (!owned) return;
-      input.field()?.focus();
-    },
-    onNotice: () => input.onError(null),
-    onQuota: () => void dictationConfig.load(),
+  const ensureRuntime = (): Promise<DictationRuntime | null> => {
+    if (currentRuntime) return Promise.resolve(currentRuntime);
+    if (loading) return loading;
+    loading = Promise.all([
+      import("../../lib/dictation/dictation"),
+      import("../../lib/dictation/dictationLiveClient"),
+    ])
+      .then(([dictationMod, liveMod]) => {
+        if (disposed) return null;
+        const created = createRoot((dispose) => {
+          disposeRuntime = dispose;
+          const liveEngine = liveMod.createDictationLiveEngine();
+          const dictation = dictationMod.createDictation({
+            client: input.client,
+            live: () => (dictationConfig.geminiActive() ? liveEngine : null),
+            onTranscript: (transcript, anchor: DictationAnchor) => {
+              if (dictationConfig.config().gemini.outOfCredit) void dictationConfig.load();
+              if (input.locked() || anchor.targetKey !== input.sessionKey()) return;
+              const spliced = dictationMod.spliceDictationText(input.draft(), anchor, transcript);
+              if (!spliced) {
+                input.field()?.focusRange(anchor.range.start, anchor.range.end);
+                return;
+              }
+              input.field()?.replace(spliced.replaced, spliced.inserted, spliced, spliced.end);
+            },
+            onError: () => {
+              input.onError(null);
+              if (isCoarsePointer() && !byKeyboard) return;
+              const activeEl = document.activeElement;
+              const owned =
+                !activeEl ||
+                activeEl === document.body ||
+                Boolean(input.dictationBar?.()?.contains(activeEl)) ||
+                Boolean(input.toolbar?.()?.contains(activeEl));
+              if (!owned) return;
+              input.field()?.focus();
+            },
+            onNotice: () => input.onError(null),
+            onQuota: () => void dictationConfig.load(),
+          });
+          dictationMod.bindDictationGuards(dictation, {
+            sessionKey: input.sessionKey,
+            held: input.held,
+            locked: input.locked,
+            offline: input.offline,
+            offlineHostMessage: () => t("composer.dictation.connectionLost"),
+            offlineHostPartialMessage: () => t("composer.dictation.connectionLostPartial"),
+          });
+          return {
+            dictation,
+            createDictationAnchor: dictationMod.createDictationAnchor,
+            previewDictation: dictationMod.previewDictation,
+          };
+        });
+        currentRuntime = created;
+        setRuntime(created);
+        return created;
+      })
+      .catch(() => null)
+      .finally(() => {
+        loading = null;
+      });
+    return loading;
+  };
+
+  onCleanup(() => {
+    disposed = true;
+    startEpoch++;
+    pendingStart = false;
+    disposeRuntime?.();
+    disposeRuntime = null;
+    currentRuntime = null;
   });
 
-  const active = createMemo(() => dictation.phase() !== "idle");
-  const transcribing = createMemo(
-    () => dictation.phase() === "transcribing" && dictation.engine() !== "live",
-  );
-
-  const preview = createMemo(() => {
-    const anchor = dictation.anchor();
-    if (!anchor) return null;
-    return previewDictation(input.draft(), anchor, dictation.partial(), input.skills());
+  const phase = (): DictationPhase => runtime()?.dictation.phase() ?? "idle";
+  const active = createMemo(() => phase() !== "idle");
+  const transcribing = createMemo(() => {
+    const rt = runtime();
+    return rt ? rt.dictation.phase() === "transcribing" && rt.dictation.engine() !== "live" : false;
   });
 
-  const listening = () => active() && !dictation.partial() && input.draft().text.length === 0;
+  const preview = createMemo<ReturnType<typeof DictationModule.previewDictation> | null>(() => {
+    const rt = runtime();
+    const anchor = rt?.dictation.anchor();
+    if (!rt || !anchor) return null;
+    return rt.previewDictation(input.draft(), anchor, rt.dictation.partial(), input.skills());
+  });
+
+  const listening = () =>
+    active() && !(runtime()?.dictation.partial() ?? "") && input.draft().text.length === 0;
 
   const view = (): DictationView | null => {
-    const phase = dictation.phase();
-    if (phase === "idle") return null;
+    const rt = runtime();
+    if (!rt) return null;
+    const current = rt.dictation.phase();
+    if (current === "idle") return null;
     return {
-      phase,
-      live: dictation.engine() === "live",
+      phase: current,
+      live: rt.dictation.engine() === "live",
       listening: listening(),
-      seconds: dictation.seconds(),
-      waveform: dictation.waveform(),
+      seconds: rt.dictation.seconds(),
+      waveform: rt.dictation.waveform(),
     };
   };
 
@@ -92,11 +149,22 @@ export function createComposerDictation(input: ComposerDictationInput) {
     );
   };
 
+  const cancelPending = () => {
+    if (!pendingStart) return;
+    pendingStart = false;
+    startEpoch++;
+  };
+
   const toggle = (viaKeyboard = true) => {
     if (active()) {
       if (viaKeyboard) ignoreHeldKey("Enter");
-      if (dictation.phase() === "recording") haptic("commit");
-      void dictation.finish();
+      if (phase() === "recording") haptic("commit");
+      void currentRuntime?.dictation.finish();
+      return;
+    }
+    if (pendingStart) {
+      if (viaKeyboard) ignoreHeldKey("Enter");
+      cancelPending();
       return;
     }
     if (input.held()) return;
@@ -104,18 +172,36 @@ export function createComposerDictation(input: ComposerDictationInput) {
     const selection = input.field()?.selection();
     if (!dictationAvailable() || !ready() || !targetKey || !selection) return;
     if (viaKeyboard) ignoreHeldKey("Enter");
-    dictation.dismissNotice();
+    const existing = currentRuntime;
+    existing?.dictation.dismissNotice();
     input.onStart();
     input.onError(null);
     byKeyboard = viaKeyboard;
     haptic("record");
-    void dictation.start(createDictationAnchor(targetKey, input.draft(), selection));
+    const draft = input.draft();
+    if (existing) {
+      void existing.dictation.start(existing.createDictationAnchor(targetKey, draft, selection));
+      return;
+    }
+    const epoch = ++startEpoch;
+    pendingStart = true;
+    void ensureRuntime().then((rt) => {
+      if (disposed || startEpoch !== epoch) return;
+      pendingStart = false;
+      if (!rt || input.held() || input.locked() || input.sessionKey() !== targetKey || !ready()) {
+        return;
+      }
+      void rt.dictation.start(rt.createDictationAnchor(targetKey, draft, selection));
+    });
   };
 
   const discard = () => {
-    const anchor = dictation.anchor();
+    cancelPending();
+    const rt = currentRuntime;
+    if (!rt) return;
+    const anchor = rt.dictation.anchor();
     if (active()) haptic("confirm");
-    dictation.cancel();
+    rt.dictation.cancel();
     if (anchor && !isCoarsePointer())
       input.field()?.focusRange(anchor.range.start, anchor.range.end);
   };
@@ -130,32 +216,44 @@ export function createComposerDictation(input: ComposerDictationInput) {
     }),
   );
 
-  bindDictationGuards(dictation, {
-    sessionKey: input.sessionKey,
-    held: input.held,
-    locked: input.locked,
-    offline: input.offline,
-    offlineHostMessage: () => t("composer.dictation.connectionLost"),
-    offlineHostPartialMessage: () => t("composer.dictation.connectionLostPartial"),
-  });
+  createEffect(
+    input.sessionKey,
+    () => {
+      cancelPending();
+      untrack(() => currentRuntime?.dictation.dismissNotice());
+    },
+    { defer: true },
+  );
 
-  bindObserver(input.sessionKey, () => {
-    dictation.dismissNotice();
-  });
+  createEffect(
+    input.held,
+    (held) => {
+      if (held) cancelPending();
+    },
+    { defer: true },
+  );
+
+  createEffect(
+    input.locked,
+    (locked) => {
+      if (locked) cancelPending();
+    },
+    { defer: true },
+  );
 
   return {
-    phase: dictation.phase,
+    phase,
     active,
     transcribing,
     ready,
     preview,
     listening,
     view,
-    notice: dictation.notice,
-    dismissNotice: dictation.dismissNotice,
+    notice: () => runtime()?.dictation.notice() ?? null,
+    dismissNotice: () => currentRuntime?.dictation.dismissNotice() ?? false,
     shouldFocusFinish,
     toggle,
     discard,
-    blocksClick: dictation.blocksClick,
+    blocksClick: (event: MouseEvent) => currentRuntime?.dictation.blocksClick(event) ?? false,
   };
 }

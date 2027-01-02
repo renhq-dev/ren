@@ -12,7 +12,7 @@ import { resolveTopBar } from "./layout";
 import { resolveDraftSidebarInfo } from "../locations/newThreadSidebar";
 import { primaryHostConfigStore } from "../daemon/hostConfigStore";
 import { createAppUpdateLifecycle } from "./appUpdateLifecycle";
-import { canDictate } from "../dictation/dictationAudio";
+import { canDictate } from "../dictation/dictationSupport";
 import { dictationAvailable } from "../dictation/hostDictation";
 import { getDictationConfigStore } from "../dictation/dictationConfigStore";
 import { actionFailure, reportActionFailure } from "../actionFailure";

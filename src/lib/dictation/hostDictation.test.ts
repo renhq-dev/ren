@@ -8,7 +8,7 @@ const dictationConfig = vi.hoisted(() => ({
   engineKnown: true,
 }));
 
-vi.mock("./dictationAudio", () => ({ canDictate: () => true }));
+vi.mock("./dictationSupport", () => ({ canDictate: () => true }));
 vi.mock("./dictationConfigStore", () => ({
   getDictationConfigStore: () => ({
     engineKnown: () => dictationConfig.engineKnown,
