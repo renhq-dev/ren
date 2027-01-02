@@ -231,6 +231,9 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let settleUntil = 0;
   let intentUntil = 0;
   let initRaf = 0;
+  let rememberFrame = 0;
+  let followConfirmFrame = 0;
+  let pendingFollow = false;
   let interactiveObscured: number | null = null;
   const viewport: { top: number | null; width: number; height: number } = {
     top: scrollEl.scrollTop,
@@ -242,7 +245,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     clientWidth: scrollEl.clientWidth,
     clientHeight: scrollEl.clientHeight,
     contentHeight: scrollEl.scrollHeight,
-    dirty: false,
+    dirty: scrollEl.clientHeight <= 0,
   };
   const resize = {
     frame: 0,
@@ -295,7 +298,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       interactiveObscured === null
         ? cur.scrollHeight
         : measureContentHeight(scrollEl, contentEl, cur);
-    dims.dirty = false;
+    dims.dirty = cur.clientHeight <= 0;
     return cur;
   };
   const sampledMetrics = (): ScrollMetrics =>
@@ -337,16 +340,66 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       setTop(Math.max(0, scrollEl.scrollTop + delta));
     },
   });
-  const compensateReadingResize = (force = false) => {
-    if (state.kind === "reading" && viewport.top !== null) reading.compensate(viewport.top, force);
+  const compensateReadingResize = (force = false, live = false) => {
+    if (state.kind === "reading" && viewport.top !== null) {
+      reading.compensate(
+        viewport.top,
+        force,
+        force || live || dims.dirty ? undefined : dims.scrollHeight,
+      );
+    }
+  };
+  const cancelRememberFrame = () => {
+    if (!rememberFrame) return;
+    cancelAnimationFrame(rememberFrame);
+    rememberFrame = 0;
+  };
+  const scheduleRemember = () => {
+    if (!reading.needsFallback() || rememberFrame) return;
+    rememberFrame = requestAnimationFrame(() => {
+      rememberFrame = 0;
+      if (state.kind === "reading") reading.remember();
+    });
+  };
+  const cancelFollowConfirm = () => {
+    pendingFollow = false;
+    if (!followConfirmFrame) return;
+    cancelAnimationFrame(followConfirmFrame);
+    followConfirmFrame = 0;
+  };
+  const confirmFollow = () => {
+    cancelFollowConfirm();
+    if (!isEnabled() || document.hidden || state.kind !== "reading" || gesture.active) return;
+    const cur = measure();
+    const dist = effectiveDistance(cur, true);
+    if (interactiveObscured === null && dist <= STICK_EPSILON_PX) {
+      enterFollow();
+      report(0);
+    } else {
+      report(dist);
+    }
+  };
+  const scheduleFollowConfirm = () => {
+    pendingFollow = true;
+    if (followConfirmFrame) return;
+    followConfirmFrame = requestAnimationFrame(confirmFollow);
   };
   const notify = (distance: number) => {
     const stuck = isFollowing();
     onChange(stuck, distance, showsJumpPill(stuck, distance));
   };
-  const report = (distance: number) => {
-    if (state.kind === "reading") reading.remember();
-    else reading.clear();
+  const report = (distance: number, deferRemember = false) => {
+    if (state.kind === "reading") {
+      if (deferRemember && reading.hasPosition()) {
+        scheduleRemember();
+      } else {
+        cancelRememberFrame();
+        reading.remember();
+      }
+    } else {
+      cancelRememberFrame();
+      reading.clear();
+    }
     notify(distance);
   };
 
@@ -363,6 +416,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
   const stopMotion = () => {
     cancelResizeRaf();
+    cancelFollowConfirm();
     resize.clampFloor = null;
     clearSmooth();
     chase.cancelChase();
@@ -407,10 +461,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const chaseBottom = (frameNow?: number) =>
     chase.chaseBottom(activeGlide()?.top ?? null, frameNow, resize.queuedAt);
 
-  const exitToReading = (distance: number) => {
+  const exitToReading = (distance: number, deferRemember = false) => {
     stopMotion();
     state = READING;
-    report(distance);
+    report(distance, deferRemember);
   };
 
   const clearTouch = () => {
@@ -513,6 +567,17 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     } else report(distance);
   };
 
+  const commitReturnedToBottom = (live: boolean) => {
+    if (state.kind === "reading" && !live) {
+      notify(0);
+      scheduleFollowConfirm();
+      return;
+    }
+    cancelFollowConfirm();
+    enterFollow();
+    report(0);
+  };
+
   const onScroll = () => {
     compensateReadingResize();
     const scrollTop = scrollEl.scrollTop;
@@ -556,11 +621,12 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (deltaTop >= 0) resize.clampFloor = null;
 
     if (scrolledUp) {
+      cancelFollowConfirm();
       resize.clampFloor = null;
       chase.cancelChase();
       if (distance > STICK_EPSILON_PX) {
         if (gesture.active) gesture.movedUp = true;
-        exitToReading(distance);
+        exitToReading(distance, true);
         return;
       }
     }
@@ -575,17 +641,17 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const returnedToBottom =
       interactiveObscured === null && (deltaTop > 0 || (distance === 0 && !hasIntent));
     if (distance <= STICK_EPSILON_PX && !gesture.active && returnedToBottom) {
-      enterFollow();
-      report(0);
+      commitReturnedToBottom(shouldCheckResize);
     } else if (
       isFollowing() &&
       distance > STICK_EPSILON_PX &&
       (hasIntent || (!inGrace && !chase.active() && Math.abs(deltaTop) > 1))
     ) {
-      exitToReading(distance);
+      exitToReading(distance, true);
     } else {
+      cancelFollowConfirm();
       if (!isFollowing()) cancelResizeRaf();
-      report(distance);
+      report(distance, true);
     }
   };
 
@@ -632,25 +698,27 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     resize.clampFloor = null;
     interruptSmooth();
     if (!isEnabled()) return;
-    const cur = measure();
+    const fresh = dims.dirty;
+    const cur = sampledMetrics();
     if (deltaY < 0) {
+      cancelFollowConfirm();
       chase.cancelChase();
       intentUntil = performance.now() + 800;
-      if (maxScrollTop(cur) > 0 && isFollowing()) exitToReading(effectiveDistance(cur, true));
+      if (maxScrollTop(cur) > 0 && isFollowing()) exitToReading(effectiveDistance(cur, !fresh));
       return;
     }
     if (
       interactiveObscured === null &&
       state.kind === "reading" &&
-      effectiveDistance(cur, true) <= STICK_EPSILON_PX
+      effectiveDistance(cur, !fresh) <= STICK_EPSILON_PX
     ) {
-      enterFollow();
-      report(0);
+      commitReturnedToBottom(fresh);
     }
   };
 
   const onTouchStart = (e: TouchEvent) => {
     const wasFollowingMotion = chase.active() || activeGlide() !== null;
+    cancelFollowConfirm();
     resize.clampFloor = null;
     interruptSmooth();
     chase.cancelChase();
@@ -719,10 +787,23 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   };
 
   const settleReading = () => {
+    const hadPendingFollow = pendingFollow;
+    cancelFollowConfirm();
     compensateReadingResize(true);
     const cur = measure();
     viewport.top = cur.scrollTop;
-    report(effectiveDistance(cur));
+    const dist = effectiveDistance(cur, true);
+    if (
+      hadPendingFollow &&
+      interactiveObscured === null &&
+      !gesture.active &&
+      dist <= STICK_EPSILON_PX
+    ) {
+      enterFollow();
+      report(0);
+      return;
+    }
+    report(dist);
   };
 
   const onResize = (frameNow?: number) => {
@@ -808,7 +889,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     cancelResizeRaf();
     clearSmooth();
     chase.cancelChase();
-    compensateReadingResize(true);
+    compensateReadingResize(false, true);
     const height = kind === "offset" ? scrollEl.scrollHeight : null;
     const top = scrollEl.scrollTop;
     update();
@@ -873,6 +954,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
 
   const reset = () => {
     cancelResizeRaf();
+    cancelRememberFrame();
+    cancelFollowConfirm();
     reading.clear();
     resize.clampFloor = null;
     resize.observedHeight = null;
@@ -948,7 +1031,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         update();
         return;
       }
-      compensateReadingResize(true);
+      compensateReadingResize(false, true);
       const captured = reading.capture();
       update();
       if (shouldFlush) flush();

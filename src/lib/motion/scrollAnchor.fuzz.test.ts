@@ -343,6 +343,7 @@ describe("scrollAnchor stateful fuzz", () => {
           for (let i = 0; i < 10; i++) {
             h.scrollEl.scrollTop = 400 + rng.int(500);
             h.scrollEl.emit("scroll");
+            h.flushFrame(16);
             const scrollFirst = rng.bool();
             if (scrollFirst) h.scrollEl.scrollTop += rng.int(60) - 30;
             const before = h.firstVisibleBlock()!;
@@ -525,8 +526,10 @@ describe("scrollAnchor stateful fuzz", () => {
                     ctx(),
                     `explicit user scroll-up (grace=${useGrace}, dist=${dist}) failed to enter reading mode`,
                   );
+                  const topBeforeFrame = h.scrollEl.scrollTop;
+                  h.flushFrame(16);
                   assertInvariant(
-                    h.pendingRafs() === 0,
+                    h.pendingRafs() === 0 && Math.abs(h.scrollEl.scrollTop - topBeforeFrame) <= 0.5,
                     ctx(),
                     `chase rAF stayed active after explicit user scroll-up`,
                   );

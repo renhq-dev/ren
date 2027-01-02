@@ -9,6 +9,7 @@ interface ReadingAnchor {
 interface ReadingPosition {
   anchors: ReadingAnchor[];
   height: number;
+  scrollTop: number;
 }
 
 const VERTICAL_STACK_TAGS = new Set(["UL", "OL", "BLOCKQUOTE"]);
@@ -118,7 +119,9 @@ export function createReadingAnchor({
   adjustBy,
 }: ReadingAnchorOptions) {
   const scrollStyle = typeof getComputedStyle === "function" ? getComputedStyle(scrollEl) : null;
-  const needsFallback = () => scrollStyle?.getPropertyValue("overflow-anchor") !== "auto";
+  const needsFallback = () =>
+    typeof scrollEl.getBoundingClientRect === "function" &&
+    scrollStyle?.getPropertyValue("overflow-anchor") !== "auto";
   let saved: ReadingPosition | null = null;
 
   const anchorViewTop = () =>
@@ -138,7 +141,7 @@ export function createReadingAnchor({
       anchors.push(child);
       current = child;
     }
-    return { anchors, height: scrollEl.scrollHeight };
+    return { anchors, height: scrollEl.scrollHeight, scrollTop: scrollEl.scrollTop };
   };
 
   const restoreReadingAnchor = (position: ReadingPosition, movement = 0) => {
@@ -164,18 +167,16 @@ export function createReadingAnchor({
     }
   };
 
-  const compensate = (lastScrollTop: number, force = false) => {
-    if (
-      !saved ||
-      !isEnabled() ||
-      document.hidden ||
-      !needsFallback() ||
-      (!force && scrollEl.scrollHeight === saved.height)
-    )
-      return;
+  const compensate = (lastScrollTop: number, force = false, observedHeight?: number) => {
+    if (!saved || !isEnabled() || document.hidden || !needsFallback()) return;
+    if (!force) {
+      const currentHeight = observedHeight ?? scrollEl.scrollHeight;
+      if (currentHeight === saved.height) return;
+    }
     const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
     const clampedTop = Math.min(lastScrollTop, maxTop);
-    restoreReadingAnchor(saved, scrollEl.scrollTop - clampedTop);
+    const movement = lastScrollTop - saved.scrollTop + (scrollEl.scrollTop - clampedTop);
+    restoreReadingAnchor(saved, movement);
   };
 
   return {

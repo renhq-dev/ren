@@ -37,6 +37,8 @@ function makeHarness(
     scrollHeight?: number;
     clientHeight?: number;
     scrollTop?: number;
+    getBoundingClientRect?: () => { top: number };
+    children?: readonly unknown[];
   } = {},
 ) {
   let scrollHeight = opts.scrollHeight ?? 2000;
@@ -47,6 +49,7 @@ function makeHarness(
   let layoutReads = 0;
   let resizeCb: ((entries?: ResizeObserverEntry[]) => void) | null = null;
   const contentEl = {} as HTMLElement;
+  if (opts.children) Object.assign(contentEl, { children: opts.children });
   const changes: Array<{ stuck: boolean; distance: number; pill: boolean }> = [];
   const scrollToCalls: ScrollToOptions[] = [];
   const win = createFakeTarget();
@@ -101,6 +104,7 @@ function makeHarness(
     addEventListener: scrollTarget.addEventListener,
     removeEventListener: scrollTarget.removeEventListener,
     emit: scrollTarget.emit,
+    ...(opts.getBoundingClientRect ? { getBoundingClientRect: opts.getBoundingClientRect } : {}),
   };
   let keyBlocked: ((e: KeyboardEvent, el: HTMLElement) => boolean) | null = null;
   const anchor = bindBottomAnchor({
@@ -217,6 +221,7 @@ describe("scrollAnchor", () => {
     ]);
     h.scrollEl.scrollTop = 2099;
     h.scrollEl.emit("scroll");
+    h.flushFrame(16);
     expect([h.anchor.mode(), h.lastChange()?.pill]).toEqual(["follow", false]);
 
     const bar = makeHarness({ scrollHeight: 2300, clientHeight: 500, scrollTop: 1800 });
@@ -249,6 +254,7 @@ describe("scrollAnchor", () => {
 
     h.scrollEl.scrollTop = 1524;
     h.scrollEl.emit("scroll");
+    h.flushFrame(16);
     expect(h.anchor.mode()).toBe("follow");
     h.anchor.dispose();
   });
@@ -1226,6 +1232,7 @@ describe("scrollAnchor", () => {
     vi.advanceTimersByTime(100);
     stale.scrollEl.scrollTop = 1500;
     stale.scrollEl.emit("scroll");
+    stale.flushFrame(16);
     expect(stale.anchor.mode()).toBe("follow");
     vi.advanceTimersByTime(100);
     stale.setScrollHeight(2120);
@@ -1665,6 +1672,7 @@ describe("scrollAnchor", () => {
     anchor.wheel(-80);
     h.scrollEl.scrollTop = mdBlockY(5) + 20;
     h.scrollEl.emit("scroll");
+    h.flushFrame(16);
     expect(mdBlockNodes[5]!.getBoundingClientRect().top).toBe(-20);
 
     mdBlocks[4]!.height = 375;
@@ -1674,6 +1682,7 @@ describe("scrollAnchor", () => {
 
     h.scrollEl.scrollTop = listItemY(3) + 20;
     h.scrollEl.emit("scroll");
+    h.flushFrame(16);
     expect(liNodes[3]!.getBoundingClientRect().top).toBe(-20);
 
     listItems[2]!.height = 295;
@@ -1987,6 +1996,7 @@ describe("scrollAnchor", () => {
 
     h.scrollEl.scrollTop = 1500;
     h.scrollEl.emit("scroll");
+    h.flushFrame(16);
     expect([h.anchor.mode(), h.lastChange()?.pill]).toEqual(["follow", false]);
     h.anchor.dispose();
   });
@@ -2145,6 +2155,7 @@ describe("scrollAnchor", () => {
 
     columnHeight = 452;
     clearanceMarginBottom = 40;
+    triggerResize();
     scrollEl.scrollTop = 0;
     anchor.wheel(-100);
     scrollEl.scrollTop = 0;
@@ -2266,8 +2277,127 @@ describe("scrollAnchor", () => {
     expect(h.layoutReads()).toBe(readsBefore);
     expect(clientHeightReads).not.toHaveBeenCalled();
     expect(clientWidthReads).not.toHaveBeenCalled();
+    expect(h.anchor.mode()).toBe("reading");
+    h.flushFrame(16);
     expect(h.anchor.mode()).toBe("follow");
     expect(h.pendingRafs()).toBe(0);
+    h.anchor.dispose();
+  });
+
+  it("confirms follow candidates before committing when content grows ahead of ResizeObserver", () => {
+    for (const observerFirst of [true, false]) {
+      const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+      h.flushFrame(16);
+      vi.advanceTimersByTime(600);
+
+      h.anchor.wheel(-40);
+      h.scrollEl.scrollTop = 1450;
+      h.scrollEl.emit("scroll");
+      expect(h.anchor.mode()).toBe("reading");
+
+      h.setScrollHeight(2300);
+      h.scrollEl.scrollTop = 1500;
+      h.scrollEl.emit("scroll");
+      expect(h.anchor.mode()).toBe("reading");
+
+      if (!observerFirst) h.flushFrame(16);
+      h.triggerResize();
+      h.flushFrame(16);
+
+      expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["reading", 1500]);
+      expect(h.lastChange()?.distance).toBe(300);
+      h.anchor.dispose();
+    }
+  });
+
+  it("uses sampled metrics for repeated upward wheels on a short timeline without forcing layout reads", () => {
+    const h = makeHarness({ scrollHeight: 400, clientHeight: 500, scrollTop: 0 });
+    h.flushFrame(16);
+    const clientHeightReads = vi.spyOn(h.scrollEl, "clientHeight", "get");
+    const clientWidthReads = vi.spyOn(h.scrollEl, "clientWidth", "get");
+    const readsBefore = h.layoutReads();
+
+    for (let i = 0; i < 3; i++) {
+      h.scrollEl.emit("wheel", { deltaY: -40 });
+    }
+
+    expect(h.anchor.mode()).toBe("follow");
+    expect(h.layoutReads()).toBe(readsBefore);
+    expect(clientHeightReads).not.toHaveBeenCalled();
+    expect(clientWidthReads).not.toHaveBeenCalled();
+    h.anchor.dispose();
+  });
+
+  it("coalesces fallback reading-anchor geometry per frame and preserves the anchor across genuine resizes", () => {
+    const rowHeights = [400, 400, 400, 400, 400];
+    let rectReads = 0;
+    const scrollRect = vi.fn(() => ({ top: 0 }));
+    vi.stubGlobal("getComputedStyle", () => ({
+      getPropertyValue: () => "none",
+      scrollPaddingTop: "0px",
+    }));
+    const rows: Array<{
+      isConnected: boolean;
+      tagName: string;
+      children: never[];
+      firstElementChild: null;
+      hasAttribute: () => boolean;
+      getAttribute: (name: string) => string | null;
+      getBoundingClientRect: () => { top: number; bottom: number; height: number };
+    }> = [];
+    const h = makeHarness({
+      scrollHeight: 2000,
+      clientHeight: 500,
+      scrollTop: 1500,
+      getBoundingClientRect: scrollRect,
+      children: rows,
+    });
+    const rowTop = (index: number) => {
+      let y = 0;
+      for (let i = 0; i < index; i++) y += rowHeights[i]!;
+      return y - h.scrollEl.scrollTop;
+    };
+    for (let i = 0; i < rowHeights.length; i++) {
+      rows.push({
+        isConnected: true,
+        tagName: "DIV",
+        children: [],
+        firstElementChild: null,
+        hasAttribute: () => false,
+        getAttribute: (name: string) => (name === "data-timeline-key" ? `r-${i}` : null),
+        getBoundingClientRect: () => {
+          rectReads++;
+          const top = rowTop(i);
+          return { top, bottom: top + rowHeights[i]!, height: rowHeights[i]! };
+        },
+      });
+    }
+    h.flushFrame(16);
+
+    h.anchor.wheel(-80);
+    h.scrollEl.scrollTop = 900;
+    h.scrollEl.emit("scroll");
+    h.flushFrame(16);
+
+    const layoutBefore = h.layoutReads();
+    rectReads = 0;
+    scrollRect.mockClear();
+
+    for (const top of [860, 820, 780, 840, 880]) {
+      h.scrollEl.scrollTop = top;
+      h.scrollEl.emit("scroll");
+    }
+
+    expect(h.layoutReads()).toBe(layoutBefore);
+    expect(rectReads).toBe(0);
+    expect(scrollRect).not.toHaveBeenCalled();
+
+    const row2Before = rowTop(2);
+    rowHeights[0] = 520;
+    h.setScrollHeight(2120);
+    h.triggerResize();
+    expect(rowTop(2)).toBe(row2Before);
+
     h.anchor.dispose();
   });
 });
