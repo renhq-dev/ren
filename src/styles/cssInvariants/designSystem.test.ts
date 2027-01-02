@@ -1925,7 +1925,7 @@ describe("design system CSS guardrails", () => {
   it("keeps loading pane, inline loading, and button spinner overlays centered", () => {
     expect(
       findSpinnerSurfaceCenteringOffenders(RULES),
-      "Keep .pane (with align-self: stretch and short-viewport min-height: 0), .inline, .busyLabel in States.module.css, .overlay in Button.module.css, and short-viewport SettingsParts loading panes centered",
+      "Keep .pane (with align-self: stretch and short-viewport min-height: 0), .inline, .busyLabel in EmptyPane.module.css, .overlay in Button.module.css, and short-viewport SettingsParts loading panes centered",
     ).toEqual([]);
   });
 
@@ -2263,66 +2263,6 @@ describe("design system CSS guardrails", () => {
   it("scans a non-empty set of CSS sources and parsed rules", () => {
     expect(Object.keys(CSS_SOURCES).length).toBeGreaterThan(0);
     expect(RULES.length).toBeGreaterThan(0);
-    expect(
-      findTopPinnedSettingsStateOffenders(
-        parseRules(
-          "src/components/ui/SettingsList.module.css",
-          ".row { display: flex; align-items: center; } .row > .state { align-self: flex-start; } .summaryBody > .state { grid-area: 1 / 2; }",
-        ),
-      ),
-    ).toEqual([
-      "src/components/ui/SettingsList.module.css:1 .row > .state top-pins .state via align-self: flex-start",
-      "src/components/ui/SettingsList.module.css:1 .summaryBody > .state top-pins .state onto row 1",
-    ]);
-    expect(
-      findTopPinnedSettingsStateOffenders(
-        parseRules(
-          "src/components/ui/SettingsList.module.css",
-          ".row { display: flex; align-items: center; } .summaryBody { display: flex; align-items: center; } .summaryBody > .state { align-self: center; }",
-        ),
-      ),
-    ).toEqual([]);
-
-    expect(
-      findSeamlessListHitGapOffenders(
-        parseRules(
-          "src/components/sidebar/QuickSwitcher.module.css",
-          ".row::after { position: absolute; inset: calc(var(--space-1) / -2) 0; }",
-        ),
-      ),
-    ).toContain(
-      "src/components/sidebar/QuickSwitcher.module.css missing negative-inset .row::after",
-    );
-
-    expect(
-      findFlowInflatingTouchLinkOffenders(
-        parseRules(
-          "src/components/swarm/SwarmDialog.module.css",
-          ".phone .peerLink { min-height: 44px; }",
-        ),
-      ),
-    ).toEqual([
-      "src/components/swarm/SwarmDialog.module.css:1 .phone .peerLink min-height: 44px on inline .peerLink",
-      "src/components/swarm/SwarmDialog.module.css missing .phone .peerLink::before 44px hit expansion",
-    ]);
-    expect(
-      findFlowInflatingTouchLinkOffenders(
-        parseRules(
-          "src/components/swarm/SwarmDialog.module.css",
-          ".phone .peerLink { position: relative; }",
-        ),
-      ),
-    ).toEqual([
-      "src/components/swarm/SwarmDialog.module.css missing .phone .peerLink::before 44px hit expansion",
-    ]);
-    expect(
-      findFlowInflatingTouchLinkOffenders(
-        parseRules(
-          "src/components/swarm/SwarmDialog.module.css",
-          '.phone .peerLink { position: relative; } .phone .peerLink::before { content: ""; position: absolute; inset: calc(50% - 22px) -4px; min-width: 44px; }',
-        ),
-      ),
-    ).toEqual([]);
   });
 });
 

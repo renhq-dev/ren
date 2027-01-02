@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { injectVisualBridge, stripVisualBridge } from "./visualBridge";
 import {
   createVisualDocs,
@@ -14,7 +14,15 @@ import {
 const { JSDOM } = (await import("jsdom")) as {
   JSDOM: new (html: string) => { window: typeof globalThis };
 };
-vi.stubGlobal("DOMParser", new JSDOM("").window.DOMParser);
+const DomParserCtor = new JSDOM("").window.DOMParser;
+
+beforeAll(() => {
+  vi.stubGlobal("DOMParser", DomParserCtor);
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const noAnalysis = () => ({});
 const CSP =
