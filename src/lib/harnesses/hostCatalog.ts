@@ -49,6 +49,7 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
   };
   const applyPush = (snap?: Parameters<typeof cache.applySnapshot>[0]) => {
     if (!active) return;
+    if (snap?.cwd) return;
     if (snap && Array.isArray(snap.entries)) {
       retry.reset();
       applyResult(cache.applySnapshot(snap));

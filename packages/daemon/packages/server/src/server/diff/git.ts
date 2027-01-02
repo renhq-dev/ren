@@ -356,9 +356,21 @@ async function readComparisonList(
         if (remainingBytes === 0 || file.source.size > maxPatchBytes) {
           return { kind: "too_large" };
         }
-        return readUntrackedPatch(cwd, file.entry.path, remainingBytes, maxPatchBytes);
+        if (gitInputs.canSynthesizeUntrackedPatch(file.entry.path)) {
+          return readUntrackedPatch(cwd, file.entry.path, remainingBytes, maxPatchBytes);
+        }
       }
-      const result = await patches.read(file, maxPatchBytes);
+      const result =
+        file.source.kind === "untracked"
+          ? await runGitCommand(
+              buildGitPatchArgs("diff", ["--no-index", "--", "/dev/null", file.entry.path]),
+              {
+                ...options,
+                acceptExitCodes: [0, 1],
+                maxOutputBytes: maxPatchBytes + 1,
+              },
+            )
+          : await patches.read(file, maxPatchBytes);
       const bytes = Buffer.byteLength(result.stdout);
       if (result.truncated || bytes > remainingBytes || bytes > maxPatchBytes)
         return { kind: "too_large" };

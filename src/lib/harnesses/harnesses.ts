@@ -145,7 +145,7 @@ export function compareHarnesses(a: HarnessSortKey, b: HarnessSortKey): number {
 type HarnessSnapshotInput = Pick<
   Awaited<ReturnType<RenDaemonClient["harnesses"]["snapshot"]>>,
   "entries"
->;
+> & { cwd?: string | null | undefined };
 
 interface HarnessCatalogLoad {
   entries: HarnessCatalogEntry[];

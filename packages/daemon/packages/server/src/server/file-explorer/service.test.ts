@@ -1,7 +1,8 @@
+import { promises as fs } from "node:fs";
 import { appendFile, mkdir, mkdtemp, realpath, stat, rm, truncate, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTempDir as createTestTempDir } from "../../test-utils/temp-dir.js";
 import { type EntryFileSystem, listDirectoryEntries, streamExplorerFile } from "./service.js";
 
@@ -325,6 +326,38 @@ describe("file explorer service", () => {
       expect(result.path).toBe(path.relative(os.homedir(), filePath).split(path.sep).join("/"));
       expect(result.content).toBe("hello from home root\n");
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves exact bytes across short reads on single-chunk files", async () => {
+    const root = await createTempDir("ren-file-stream-short-read-");
+    const realOpen = fs.open.bind(fs);
+    const openSpy = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      const handle = await realOpen(...args);
+      const realRead = handle.read.bind(handle);
+      handle.read = ((...readArgs: unknown[]) => {
+        if (Buffer.isBuffer(readArgs[0]) && typeof readArgs[2] === "number") {
+          readArgs[2] = Math.min(readArgs[2], 3);
+        }
+        return (realRead as (...inner: unknown[]) => Promise<unknown>)(...readArgs);
+      }) as typeof handle.read;
+      return handle;
+    });
+
+    try {
+      const content = "abcdefghij\nklmnop\n";
+      await writeFile(path.join(root, "short.txt"), content, "utf-8");
+
+      const result = await readExplorerFile({
+        root,
+        relativePath: "short.txt",
+      });
+
+      expect(result.kind).toBe("text");
+      expect(result.content).toBe(content);
+    } finally {
+      openSpy.mockRestore();
       await rm(root, { recursive: true, force: true });
     }
   });

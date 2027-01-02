@@ -6,6 +6,7 @@ import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHarnessEntry } from "./models";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { createPrimaryCatalog } from "./hostCatalog";
 import { compareHarnesses, hostHarnessCatalog, primaryHarnessCatalog } from "./harnesses";
 
 const model = (id: string, thinkingOptions: Array<{ id: string; label: string }> = []) => ({
@@ -363,5 +364,54 @@ describe("harnesses contract", () => {
         .toSorted(compareHarnesses)
         .map((entry) => entry.harnessId),
     ).toEqual(["alpha-acp", "zeta-acp"]);
+  });
+
+  it("ignores workspace-scoped providers_snapshot_update pushes in the global host catalog", async () => {
+    const pushes: Array<(snap?: unknown) => void> = [];
+    let resolveGlobal!: (value: unknown) => void;
+    const host = {
+      harnesses: {
+        snapshot: vi.fn(
+          () =>
+            new Promise((resolve) => {
+              resolveGlobal = resolve;
+            }),
+        ),
+        waitForReady: vi.fn(() => new Promise(() => {})),
+        subscribe: vi.fn((handler: (snap?: unknown) => void) => {
+          pushes.push(handler);
+          return () => {};
+        }),
+      },
+    } as unknown as RenDaemonClient;
+
+    let dispose = () => {};
+    const catalog = createRoot((d) => {
+      dispose = d;
+      return createPrimaryCatalog(() => host);
+    });
+    flush();
+    try {
+      const push = must(pushes[0]);
+      push({ cwd: "/repo/worktree-a", entries: [ready("opencode", "ws-only-model")] });
+      flush();
+      expect(catalog.catalog().find((e) => e.harnessId === "opencode")).toBeUndefined();
+      expect(host.harnesses.snapshot).toHaveBeenCalledTimes(1);
+
+      resolveGlobal({ entries: [ready("codex", "global-model")] });
+      await vi.waitFor(() =>
+        expect(catalog.catalog().map((e) => [e.harnessId, e.models.map((m) => m.id)])).toEqual([
+          ["codex", ["global-model"]],
+        ]),
+      );
+
+      push({ cwd: "/repo/worktree-b", entries: [ready("opencode", "ws-b-model")] });
+      flush();
+      expect(catalog.catalog().map((e) => [e.harnessId, e.models.map((m) => m.id)])).toEqual([
+        ["codex", ["global-model"]],
+      ]);
+    } finally {
+      dispose();
+    }
   });
 });

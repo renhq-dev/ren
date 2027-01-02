@@ -100,7 +100,7 @@ export default defineConfig({
         if (!outDir) return;
         const tasks: Promise<void>[] = [];
         for (const fileName of Object.keys(bundle)) {
-          if (!PRECOMPRESS_EXT_RE.test(fileName)) continue;
+          if (!fileName.startsWith("assets/") || !PRECOMPRESS_EXT_RE.test(fileName)) continue;
           const fullPath = path.join(outDir, fileName);
           tasks.push(
             (async () => {

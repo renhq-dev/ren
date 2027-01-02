@@ -64,7 +64,17 @@ vi.mock("../../lib/dictation/dictation", async (importOriginal) => {
 vi.mock("../../lib/dictation/dictationSupport", () => ({
   canDictate: () => true,
 }));
-vi.mock("../../lib/interaction/overlay", () => ({ attachOverlay: vi.fn() }));
+const overlays = vi.hoisted(() => ({
+  active: new Set<(reason: string) => void>(),
+}));
+vi.mock("../../lib/interaction/overlay", () => ({
+  attachOverlay: vi.fn((opts: { onClose: (reason: string) => void }) => {
+    overlays.active.add(opts.onClose);
+    return () => {
+      overlays.active.delete(opts.onClose);
+    };
+  }),
+}));
 vi.mock("../../lib/dictation/dictationConfigStore", () => ({
   getDictationConfigStore: () => ({
     geminiActive: () => false,
@@ -429,5 +439,141 @@ describe("createComposerDictation", () => {
     expect(t.dictation.dismissNotice()).toBe(true);
     flush();
     expect(t.dictation.notice()).toBeNull();
+  });
+
+  it("cancels a cold dictation start on Escape or visibility hide before the chunk resolves", async () => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", doc);
+    try {
+      let resolveBar!: (bar: never) => void;
+      const loadBar = vi.fn(() => new Promise<never>((resolve) => (resolveBar = resolve)));
+      const onError = vi.fn();
+      const dictation = createRoot((disposeRoot) => {
+        dispose = disposeRoot;
+        return createComposerDictation(
+          {
+            client: () => ({}) as never,
+            sessionKey: () => "a",
+            locked: () => false,
+            held: () => false,
+            offline: () => false,
+            draft: () => ({ text: "", mentions: [] }),
+            skills: () => null,
+            field: () => ({
+              element: () => undefined,
+              selection: () => ({ start: 0, end: 0 }),
+              replace: vi.fn(),
+              focus: vi.fn(),
+              focusRange: vi.fn(),
+              refocus: vi.fn(),
+              resize: vi.fn(),
+              settle: vi.fn(),
+              collapse: vi.fn(),
+              closeSuggestions: vi.fn(),
+              reset: vi.fn(),
+            }),
+            onStart: vi.fn(),
+            onError,
+          },
+          loadBar,
+        );
+      });
+      flush();
+
+      dictation.toggle(true);
+      expect(overlays.active.size).toBe(1);
+      for (const close of overlays.active) close("escape");
+      expect(overlays.active.size).toBe(0);
+      resolveBar((() => null) as never);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(fake.start).not.toHaveBeenCalled();
+
+      dispose();
+      let resolveBar2!: (bar: never) => void;
+      const loadBar2 = vi.fn(() => new Promise<never>((resolve) => (resolveBar2 = resolve)));
+      const dictation2 = createRoot((disposeRoot) => {
+        dispose = disposeRoot;
+        return createComposerDictation(
+          {
+            client: () => ({}) as never,
+            sessionKey: () => "a",
+            locked: () => false,
+            held: () => false,
+            offline: () => false,
+            draft: () => ({ text: "", mentions: [] }),
+            skills: () => null,
+            field: () => ({
+              element: () => undefined,
+              selection: () => ({ start: 0, end: 0 }),
+              replace: vi.fn(),
+              focus: vi.fn(),
+              focusRange: vi.fn(),
+              refocus: vi.fn(),
+              resize: vi.fn(),
+              settle: vi.fn(),
+              collapse: vi.fn(),
+              closeSuggestions: vi.fn(),
+              reset: vi.fn(),
+            }),
+            onStart: vi.fn(),
+            onError,
+          },
+          loadBar2,
+        );
+      });
+      flush();
+
+      dictation2.toggle(true);
+      doc.visibilityState = "hidden";
+      doc.dispatchEvent(new Event("visibilitychange"));
+      resolveBar2((() => null) as never);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(fake.start).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalledWith(expect.any(String));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reports an error and never opens the mic when the DictationBar chunk fails to load", async () => {
+    const onError = vi.fn();
+    const dictation = createRoot((disposeRoot) => {
+      dispose = disposeRoot;
+      return createComposerDictation(
+        {
+          client: () => ({}) as never,
+          sessionKey: () => "a",
+          locked: () => false,
+          held: () => false,
+          offline: () => false,
+          draft: () => ({ text: "", mentions: [] }),
+          skills: () => null,
+          field: () => ({
+            element: () => undefined,
+            selection: () => ({ start: 0, end: 0 }),
+            replace: vi.fn(),
+            focus: vi.fn(),
+            focusRange: vi.fn(),
+            refocus: vi.fn(),
+            resize: vi.fn(),
+            settle: vi.fn(),
+            collapse: vi.fn(),
+            closeSuggestions: vi.fn(),
+            reset: vi.fn(),
+          }),
+          onStart: vi.fn(),
+          onError,
+        },
+        () => Promise.reject(new Error("chunk failed")),
+      );
+    });
+    flush();
+
+    dictation.toggle(true);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledWith("The microphone couldn't start."));
+    expect(fake.start).not.toHaveBeenCalled();
+    expect(dictation.active()).toBe(false);
   });
 });

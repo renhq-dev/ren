@@ -8,7 +8,41 @@ import {
 interface Interpretation {
   config: string;
   attributes: Map<string, string[]>;
+  rawUntrackedUnsafePaths: Set<string>;
+  rawUntrackedConfigUnsafe: boolean;
   fingerprint: string;
+}
+
+const UNTRACKED_GIT_TRANSFORM_ATTRS = new Set([
+  "filter",
+  "diff",
+  "binary",
+  "text",
+  "crlf",
+  "eol",
+  "working-tree-encoding",
+  "ident",
+]);
+
+function hasRawUntrackedUnsafeConfig(configStdout: string): boolean {
+  let start = 0;
+  let autocrlf = "";
+  let eol = "";
+  while (start < configStdout.length) {
+    let end = configStdout.indexOf("\0", start);
+    if (end === -1) end = configStdout.length;
+    const entry = configStdout.slice(start, end);
+    start = end + 1;
+    if (!entry) continue;
+    const sep = entry.indexOf("\n");
+    const key = (sep === -1 ? entry : entry.slice(0, sep)).toLowerCase();
+    const value = (sep === -1 ? "true" : entry.slice(sep + 1)).trim().toLowerCase();
+    if (key === "core.autocrlf") autocrlf = value;
+    else if (key === "core.eol") eol = value;
+  }
+  if (autocrlf !== "" && autocrlf !== "false") return true;
+  if (eol !== "" && eol !== "lf" && eol !== "native") return true;
+  return false;
 }
 
 // Reuse depends on Git's interpretation, not just filesystem metadata. Ask Git
@@ -54,6 +88,9 @@ export async function readGitInputs({
   );
   return {
     identities,
+    canSynthesizeUntrackedPatch: (filePath: string) =>
+      !interpretation.rawUntrackedConfigUnsafe &&
+      !interpretation.rawUntrackedUnsafePaths.has(filePath),
     hasInterpretationChanged: interpretationCheck(paths, options.cwd, interpretation.fingerprint),
   };
 }
@@ -78,7 +115,15 @@ async function readInterpretation(
   options: GitCommandOptions,
   configPromise?: Promise<GitCommandResult>,
 ): Promise<Interpretation> {
-  if (!paths.length) return { config: "", attributes: new Map(), fingerprint: "" };
+  if (!paths.length) {
+    return {
+      config: "",
+      attributes: new Map(),
+      rawUntrackedUnsafePaths: new Set(),
+      rawUntrackedConfigUnsafe: false,
+      fingerprint: "",
+    };
+  }
   const [config, result] = await Promise.all([
     configPromise ?? runGitCommand(["config", "--null", "--list"], options),
     runGitCommand(["check-attr", "--all", "-z", "--stdin"], {
@@ -89,19 +134,28 @@ async function readInterpretation(
   if (config.truncated || result.truncated)
     throw new Error("Git input identity exceeded the output budget");
   const attributes = new Map<string, string[]>();
+  const rawUntrackedUnsafePaths = new Set<string>();
   const fields = result.stdout.split("\0");
   if (fields.at(-1) === "") fields.pop();
   if (fields.length % 3) throw new Error("Git returned invalid attributes");
   for (let index = 0; index < fields.length; index += 3) {
-    const values = attributes.get(fields[index]) ?? [];
-    values.push(JSON.stringify([fields[index + 1], fields[index + 2]]));
-    attributes.set(fields[index], values);
+    const filePath = fields[index];
+    const attrName = fields[index + 1];
+    const attrValue = fields[index + 2];
+    const values = attributes.get(filePath) ?? [];
+    values.push(JSON.stringify([attrName, attrValue]));
+    attributes.set(filePath, values);
+    if (UNTRACKED_GIT_TRANSFORM_ATTRS.has(attrName) && attrValue !== "unspecified") {
+      rawUntrackedUnsafePaths.add(filePath);
+    }
   }
   for (const values of attributes.values()) values.sort();
   const configIdentity = createHash("sha256").update(config.stdout).digest("hex");
   return {
     config: configIdentity,
     attributes,
+    rawUntrackedUnsafePaths,
+    rawUntrackedConfigUnsafe: hasRawUntrackedUnsafeConfig(config.stdout),
     fingerprint: fingerprint([
       configIdentity,
       paths.map((path) => [path, attributes.get(path) ?? []]),

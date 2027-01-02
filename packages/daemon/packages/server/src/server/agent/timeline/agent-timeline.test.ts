@@ -2637,6 +2637,13 @@ describe.each(
           messageId: "entities",
         },
       },
+      {
+        item: {
+          type: "assistant_message",
+          text: "Download <sandbox:/mnt/data/report%20%281%29.pdf> and <sandbox:/tmp/report%28final%29.pdf>",
+          messageId: "autolink",
+        },
+      },
     ]);
 
     expect(await timeline.search(scope, { query: "hello world" })).toEqual({
@@ -2655,6 +2662,12 @@ describe.each(
     ]);
     expect((await timeline.search(scope, { query: "world next" })).locations).toEqual([
       { seq: 12, seqStart: 12, role: "assistant", count: 1 },
+    ]);
+    expect((await timeline.search(scope, { query: "report (1).pdf" })).locations).toEqual([
+      { seq: 13, seqStart: 13, role: "assistant", count: 1 },
+    ]);
+    expect((await timeline.search(scope, { query: "(final)" })).locations).toEqual([
+      { seq: 13, seqStart: 13, role: "assistant", count: 1 },
     ]);
     expect((await timeline.search(scope, { query: "target" })).locations).toEqual([
       { seq: 10, seqStart: 10, role: "assistant", count: 4 },

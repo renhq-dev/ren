@@ -9,21 +9,28 @@ import { attachOverlay } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
+import { onVisibilityChange } from "../../lib/platform/wake";
 import { getDictationConfigStore } from "../../lib/dictation/dictationConfigStore";
+import type * as DictationBarModule from "./DictationBar";
 import type { DictationView } from "./DictationBar";
 
 interface DictationRuntime {
   dictation: ReturnType<typeof DictationModule.createDictation>;
   createDictationAnchor: typeof DictationModule.createDictationAnchor;
   previewDictation: typeof DictationModule.previewDictation;
+  Bar: typeof DictationBarModule.DictationBar | null;
 }
 
-export function createComposerDictation(input: ComposerDictationInput) {
+export function createComposerDictation(
+  input: ComposerDictationInput,
+  loadBar?: () => Promise<typeof DictationBarModule.DictationBar>,
+) {
   const dictationConfig = getDictationConfigStore();
   let byKeyboard = false;
   let disposed = false;
   let startEpoch = 0;
   let pendingStart = false;
+  let pendingCleanup: (() => void) | null = null;
   let disposeRuntime: (() => void) | null = null;
   let currentRuntime: DictationRuntime | null = null;
   let loading: Promise<DictationRuntime | null> | null = null;
@@ -39,8 +46,9 @@ export function createComposerDictation(input: ComposerDictationInput) {
     loading = Promise.all([
       import("../../lib/dictation/dictation"),
       import("../../lib/dictation/dictationLiveClient"),
+      loadBar ? loadBar() : Promise.resolve(null),
     ])
-      .then(([dictationMod, liveMod]) => {
+      .then(([dictationMod, liveMod, Bar]) => {
         if (disposed) return null;
         const created = createRoot((dispose) => {
           disposeRuntime = dispose;
@@ -85,6 +93,7 @@ export function createComposerDictation(input: ComposerDictationInput) {
             dictation,
             createDictationAnchor: dictationMod.createDictationAnchor,
             previewDictation: dictationMod.previewDictation,
+            Bar,
           };
         });
         currentRuntime = created;
@@ -98,10 +107,16 @@ export function createComposerDictation(input: ComposerDictationInput) {
     return loading;
   };
 
+  const clearPending = () => {
+    pendingStart = false;
+    pendingCleanup?.();
+    pendingCleanup = null;
+  };
+
   onCleanup(() => {
     disposed = true;
     startEpoch++;
-    pendingStart = false;
+    clearPending();
     disposeRuntime?.();
     disposeRuntime = null;
     currentRuntime = null;
@@ -151,8 +166,8 @@ export function createComposerDictation(input: ComposerDictationInput) {
 
   const cancelPending = () => {
     if (!pendingStart) return;
-    pendingStart = false;
     startEpoch++;
+    clearPending();
   };
 
   const toggle = (viaKeyboard = true) => {
@@ -184,11 +199,40 @@ export function createComposerDictation(input: ComposerDictationInput) {
       return;
     }
     const epoch = ++startEpoch;
+    clearPending();
     pendingStart = true;
+    const detachEscape = attachOverlay({
+      modal: false,
+      contains: () => true,
+      onClose: (reason) => {
+        if (reason === "escape") discard();
+      },
+    });
+    const detachVisibility =
+      typeof document !== "undefined" && typeof document.addEventListener === "function"
+        ? onVisibilityChange((hidden) => {
+            if (hidden) cancelPending();
+          })
+        : () => {};
+    pendingCleanup = () => {
+      detachEscape();
+      detachVisibility();
+    };
     void ensureRuntime().then((rt) => {
       if (disposed || startEpoch !== epoch) return;
-      pendingStart = false;
-      if (!rt || input.held() || input.locked() || input.sessionKey() !== targetKey || !ready()) {
+      clearPending();
+      if (!rt) {
+        input.onError(t("composer.dictation.micStartFailed"));
+        return;
+      }
+      if (
+        (typeof document !== "undefined" && document.visibilityState === "hidden") ||
+        !dictationAvailable() ||
+        input.held() ||
+        input.locked() ||
+        input.sessionKey() !== targetKey ||
+        !ready()
+      ) {
         return;
       }
       void rt.dictation.start(rt.createDictationAnchor(targetKey, draft, selection));
@@ -240,6 +284,7 @@ export function createComposerDictation(input: ComposerDictationInput) {
     preview,
     listening,
     view,
+    bar: () => runtime()?.Bar ?? null,
     notice: () => runtime()?.dictation.notice() ?? null,
     dismissNotice: () => currentRuntime?.dictation.dismissNotice() ?? false,
     shouldFocusFinish,

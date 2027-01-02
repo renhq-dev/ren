@@ -338,13 +338,37 @@ describe("standalone ren server", () => {
     await fsp.rm(`${assetPath}.br`);
     const staleBr = zlib.brotliCompressSync(Buffer.from("stale content"));
     await fsp.writeFile(`${assetPath}.br`, staleBr);
-    const oldTime = new Date(Date.now() - 10_000);
+    const oldTime = new Date(Date.now() - 500);
     await fsp.utimes(`${assetPath}.br`, oldTime, oldTime);
     const staleRes = await httpRequest(port, "/assets/pre-abc123.js", {
       headers: { "Accept-Encoding": "br" },
     });
     expect(staleRes.status).toBe(200);
     expect(zlib.brotliDecompressSync(staleRes.body).toString("utf8")).toBe(sourceText);
+
+    await fsp.rm(`${assetPath}.br`);
+    await fsp.writeFile(`${assetPath}.br`, brBytes);
+    await fsp.chmod(`${assetPath}.br`, 0o000);
+    try {
+      const unreadableRes = await httpRequest(port, "/assets/pre-abc123.js", {
+        headers: { "Accept-Encoding": "br" },
+      });
+      expect(unreadableRes.status).toBe(200);
+      expect(zlib.brotliDecompressSync(unreadableRes.body).toString("utf8")).toBe(sourceText);
+    } finally {
+      await fsp.chmod(`${assetPath}.br`, 0o644);
+    }
+
+    const indexPath = path.join(appDir, "index.html");
+    const publishedHtml = `<!doctype html><html><body>${"build-a-".repeat(250)}</body></html>`;
+    const incomingHtml = `<!doctype html><html><body>${"build-b-".repeat(250)}</body></html>`;
+    await fsp.writeFile(indexPath, publishedHtml);
+    await fsp.writeFile(`${indexPath}.br`, zlib.brotliCompressSync(Buffer.from(incomingHtml)));
+    const htmlRes = await httpRequest(port, "/", {
+      headers: { "Accept-Encoding": "br" },
+    });
+    expect(htmlRes.status).toBe(200);
+    expect(zlib.brotliDecompressSync(htmlRes.body).toString("utf8")).toBe(publishedHtml);
   });
 
   it("does not cache a failed asset read as immutable JavaScript", async () => {

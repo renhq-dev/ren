@@ -945,3 +945,51 @@ test.each([
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test("untracked patches honor Git clean filters and -diff attributes", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "diff-untracked-attrs-"));
+  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  try {
+    git("init", "-b", "main");
+    git("config", "user.name", "Test");
+    git("config", "user.email", "test@example.com");
+    git("config", "filter.swap.clean", "sed s/word1/word2/g");
+    await writeFile(
+      join(cwd, ".gitattributes"),
+      "filtered.txt filter=swap\nsuppressed.txt -diff\n",
+    );
+    git("add", ".gitattributes");
+    git("-c", "commit.gpgsign=false", "commit", "-m", "attrs");
+
+    await writeFile(join(cwd, "filtered.txt"), "word1\n");
+    await writeFile(join(cwd, "suppressed.txt"), "secret line\n");
+    const comparison = await listComparison({
+      cwd,
+      base: { kind: "rev", rev: "HEAD" },
+      head: { kind: "worktree" },
+    });
+    try {
+      const filtered = comparison.files.find((file) => file.entry.path === "filtered.txt");
+      const suppressed = comparison.files.find((file) => file.entry.path === "suppressed.txt");
+      expect(filtered).toBeDefined();
+      expect(suppressed).toBeDefined();
+      const filteredBody = await comparison.read(filtered!);
+      expect(filteredBody.kind).toBe("ready");
+      if (filteredBody.kind === "ready") {
+        expect(filteredBody.body.hunks[0]?.lines).toContainEqual({
+          type: "add",
+          content: "word2",
+        });
+      }
+      const suppressedBody = await comparison.read(suppressed!);
+      expect(suppressedBody.kind).toBe("ready");
+      if (suppressedBody.kind === "ready") {
+        expect(suppressedBody.body.hunks).toEqual([]);
+      }
+    } finally {
+      await comparison.close();
+    }
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});

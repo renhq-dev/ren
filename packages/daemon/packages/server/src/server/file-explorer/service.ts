@@ -270,16 +270,20 @@ async function inspectFileHandleBinary(
   let position = 0;
   let suspiciousBytes = 0;
   while (position < advertisedSize) {
-    const toRead = Math.min(block.byteLength, advertisedSize - position);
-    const { bytesRead } = await handle.read(block, 0, toRead, position);
+    const offset = singleChunk ? position : 0;
+    const toRead = singleChunk
+      ? advertisedSize - position
+      : Math.min(block.byteLength, advertisedSize - position);
+    const { bytesRead } = await handle.read(block, offset, toRead, position);
     if (bytesRead === 0) {
       throw new Error("File changed during transfer");
     }
-    const bytes = block.subarray(0, bytesRead);
+    const bytes = block.subarray(offset, offset + bytesRead);
+    const completeSingleChunk = singleChunk && position + bytesRead === advertisedSize;
     if (bytes.indexOf(0) !== -1) {
       return {
         isBinary: true,
-        ...(singleChunk && bytesRead === advertisedSize ? { preloadedChunk: bytes } : {}),
+        ...(completeSingleChunk ? { preloadedChunk: block.subarray(0, advertisedSize) } : {}),
       };
     }
     let hasNonAscii = false;
@@ -297,18 +301,21 @@ async function inspectFileHandleBinary(
       } catch {
         return {
           isBinary: true,
-          ...(singleChunk && bytesRead === advertisedSize ? { preloadedChunk: bytes } : {}),
+          ...(completeSingleChunk ? { preloadedChunk: block.subarray(0, advertisedSize) } : {}),
         };
       }
     } else if (hasNonAscii && !isUtf8(bytes)) {
-      if (singleChunk && bytesRead === advertisedSize) {
-        return { isBinary: true, preloadedChunk: bytes };
+      if (completeSingleChunk && position === 0) {
+        return { isBinary: true, preloadedChunk: block.subarray(0, advertisedSize) };
       }
       decoder = new TextDecoder("utf-8", { fatal: true });
       try {
         decoder.decode(bytes, { stream: true });
       } catch {
-        return { isBinary: true };
+        return {
+          isBinary: true,
+          ...(completeSingleChunk ? { preloadedChunk: block.subarray(0, advertisedSize) } : {}),
+        };
       }
     }
     position += bytesRead;

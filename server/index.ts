@@ -142,7 +142,7 @@ async function resolvePrecompressedFile(
     const real = await fsp.realpath(candidate);
     if (!isInsideDir(real, appRoot)) return null;
     const stat = await fsp.stat(real);
-    if (!stat.isFile() || stat.size >= sourceSize || stat.mtimeMs + 1000 < sourceMtimeMs) {
+    if (!stat.isFile() || stat.size >= sourceSize || stat.mtimeMs < sourceMtimeMs) {
       return null;
     }
     return { filePath: real, size: stat.size };
@@ -156,11 +156,14 @@ async function trySendPrecompressed(
   res: http.ServerResponse,
   appRoot: string,
   filePath: string,
+  isHashedAsset: boolean,
   stat: { size: number; mtimeMs: number },
   mime: string,
   etag: string,
 ): Promise<boolean> {
-  if (!isCompressibleContentType(mime) || stat.size < MIN_COMPRESS_BYTES) return false;
+  if (!isHashedAsset || !isCompressibleContentType(mime) || stat.size < MIN_COMPRESS_BYTES) {
+    return false;
+  }
   const encoding = selectContentEncoding(req.headers["accept-encoding"]);
   if (!encoding) return false;
   const precompressed = await resolvePrecompressedFile(
@@ -171,15 +174,25 @@ async function trySendPrecompressed(
     encoding,
   );
   if (!precompressed) return false;
-  res.setHeader("Vary", "Accept-Encoding");
-  res.setHeader("Content-Encoding", encoding);
-  res.setHeader("ETag", `W/${etag}`);
-  res.setHeader("Content-Length", precompressed.size);
   if (req.method === "HEAD") {
+    res.setHeader("Vary", "Accept-Encoding");
+    res.setHeader("Content-Encoding", encoding);
+    res.setHeader("ETag", `W/${etag}`);
+    res.setHeader("Content-Length", precompressed.size);
     res.end();
     return true;
   }
-  res.end(await fsp.readFile(precompressed.filePath));
+  let body: Buffer;
+  try {
+    body = await fsp.readFile(precompressed.filePath);
+  } catch {
+    return false;
+  }
+  res.setHeader("Vary", "Accept-Encoding");
+  res.setHeader("Content-Encoding", encoding);
+  res.setHeader("ETag", `W/${etag}`);
+  res.setHeader("Content-Length", body.length);
+  res.end(body);
   return true;
 }
 
@@ -287,7 +300,18 @@ export function createRenServer(options: RenServerOptions = {}): {
         return;
       }
 
-      if (await trySendPrecompressed(req, res, appRoot, resolved.filePath, stat, mime, etag)) {
+      if (
+        await trySendPrecompressed(
+          req,
+          res,
+          appRoot,
+          resolved.filePath,
+          isHashedAsset,
+          stat,
+          mime,
+          etag,
+        )
+      ) {
         return;
       }
 

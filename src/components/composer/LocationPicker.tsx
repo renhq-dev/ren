@@ -537,7 +537,19 @@ export default function LocationPicker(
         allowBrowse={!formHostId()}
         ref={(el) => {
           formEl = el;
-          if (surfaceKind === "dialog") focusFormField();
+          if (surfaceKind === "dialog") {
+            focusFormField();
+            return;
+          }
+          if (!pickerOpen() || inList() || !shouldAutoFocus()) return;
+          const activeEl = document.activeElement;
+          const focusMoved =
+            activeEl instanceof HTMLElement &&
+            activeEl !== document.body &&
+            activeEl !== sheetBodyEl() &&
+            activeEl !== sheetPanel() &&
+            !el.contains(activeEl);
+          if (!focusMoved) focusFormField();
         }}
       />
     </LazyBoundary>

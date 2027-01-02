@@ -86,6 +86,33 @@ function hasHtmlEntityPrefix(raw: string): boolean {
   return false;
 }
 
+function hasEncodedAutolink(raw: string): boolean {
+  let pos = raw.indexOf("<");
+  while (pos !== -1) {
+    const end = raw.indexOf(">", pos + 1);
+    if (end === -1) return false;
+    let hasColon = false;
+    let hasPercent = false;
+    let hasInvalid = false;
+    for (let i = pos + 1; i < end; i += 1) {
+      const c = raw.charCodeAt(i);
+      if (c <= 0x20 || c === 60) {
+        hasInvalid = true;
+        break;
+      }
+      if (c === 58) hasColon = true;
+      else if (c === 37) hasPercent = true;
+    }
+    if (!hasInvalid && hasColon && hasPercent) return true;
+    pos = raw.indexOf("<", pos + 1);
+  }
+  return false;
+}
+
+function hasSynthesizedMarkdownText(raw: string): boolean {
+  return hasHtmlEntityPrefix(raw) || hasEncodedAutolink(raw);
+}
+
 function couldMatchMarkdown(raw: string, prefilter: AsciiPrefilter): boolean {
   for (let i = 0; i < prefilter.uniqueChars.length; i += 1) {
     const check = prefilter.uniqueChars[i]!;
@@ -94,10 +121,10 @@ function couldMatchMarkdown(raw: string, prefilter: AsciiPrefilter): boolean {
       (check.upper === null || raw.indexOf(check.upper) === -1) &&
       (check.extra === null || raw.indexOf(check.extra) === -1)
     ) {
-      return hasHtmlEntityPrefix(raw);
+      return hasSynthesizedMarkdownText(raw);
     }
   }
-  if (hasHtmlEntityPrefix(raw)) return true;
+  if (hasSynthesizedMarkdownText(raw)) return true;
   const codes = prefilter.codes;
   const qLen = codes.length;
   const len = raw.length;

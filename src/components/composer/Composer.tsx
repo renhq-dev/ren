@@ -2,7 +2,7 @@ import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscriptions";
 import { WAKE_PILL_RESERVE } from "./WakePill";
 import type { ComposerHandle } from "../../lib/shell/stageControls";
-import { createMemo, lazy, onSettled, Show, useContext } from "solid-js";
+import { createMemo, lazy, onSettled, Show, untrack, useContext } from "solid-js";
 import type { Thread, Location } from "../../lib/daemon/domain";
 import Upload from "@lucide/solid/icons/upload";
 import type { Box } from "../../lib/interaction/placement";
@@ -35,9 +35,6 @@ import { observeSize } from "../../lib/motion/observeSize";
 import { ownedRef } from "../../lib/ownedRef";
 import styles from "./Composer.module.css";
 
-const DictationBar = lazy(() =>
-  import("./DictationBar").then((m) => ({ default: m.DictationBar })),
-);
 const PromptCard = lazy(() => import("./PromptCard").then((m) => ({ default: m.PromptCard })));
 const QueueBar = lazy(() => import("./QueueBar").then((m) => ({ default: m.QueueBar })));
 
@@ -160,8 +157,13 @@ export function Composer(props: ComposerProps) {
   });
   const wakePill = createMemo(() => describeWakePill(wakeTargets(), threadId(), hostLabelFor));
 
-  const ctrl = createComposerController(props, createComposerDictation, () =>
-    wakePill() ? WAKE_PILL_RESERVE : 0,
+  const ctrl = createComposerController(
+    props,
+    (dictationInput) =>
+      createComposerDictation(dictationInput, () =>
+        import("./DictationBar").then((m) => m.DictationBar),
+      ),
+    () => (wakePill() ? WAKE_PILL_RESERVE : 0),
   );
   const { dictation } = ctrl;
   const stopping = createThreadStop(ctrl.client, ctrl.drafts.setError);
@@ -218,9 +220,6 @@ export function Composer(props: ComposerProps) {
   );
   const queueBarMounted = createMemo<boolean>(
     (mounted = false) => mounted || ctrl.queue.items().length > 0,
-  );
-  const dictationBarMounted = createMemo<boolean>(
-    (mounted = false) => mounted || dictation.view() !== null,
   );
   onSettled(() => {
     props.handleRef?.({
@@ -439,19 +438,22 @@ export function Composer(props: ComposerProps) {
                     onSetPickerOpen={ctrl.setPickerOpen}
                     onSubmit={(mode) => void ctrl.submit(mode)}
                   />
-                  <Show when={dictationBarMounted()}>
-                    <LazyBoundary inline title={t("startup.somethingWentWrong")}>
-                      <DictationBar
-                        view={dictation.view()}
-                        sessionKey={ctrl.sessionKey()}
-                        shouldFocusFinish={dictation.shouldFocusFinish}
-                        barRef={(el) => {
-                          ctrl.refs.dictationBar = el;
-                        }}
-                        onDiscard={dictation.discard}
-                        onFinish={dictation.toggle}
-                      />
-                    </LazyBoundary>
+                  <Show when={dictation.bar()}>
+                    {(bar) => {
+                      const Bar = untrack(bar);
+                      return (
+                        <Bar
+                          view={dictation.view()}
+                          sessionKey={ctrl.sessionKey()}
+                          shouldFocusFinish={dictation.shouldFocusFinish}
+                          barRef={(el) => {
+                            ctrl.refs.dictationBar = el;
+                          }}
+                          onDiscard={dictation.discard}
+                          onFinish={dictation.toggle}
+                        />
+                      );
+                    }}
                   </Show>
                 </div>
               </div>
