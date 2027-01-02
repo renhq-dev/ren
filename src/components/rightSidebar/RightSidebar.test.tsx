@@ -28,6 +28,7 @@ import {
   type WorktreeSetupStore,
 } from "../../lib/locations/worktreeSetup";
 import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
+import { buildSubagentTree } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { ACTIVITY_ROW_SELECTOR, HarnessSubagentRow } from "./ActivityRows";
@@ -153,6 +154,7 @@ function mount(
     remote?: boolean;
     disconnect?: () => "primary" | "peer" | null;
     hostInfo?: HostInfo;
+    hostStatus?: typeof defaultHostRuntime.hostStatus;
     activity?: Partial<ThreadActivityStore>;
     worktreeSetup?: WorktreeSetupStore;
     instructions?: InstructionsStore;
@@ -186,6 +188,7 @@ function mount(
     <HostRuntimeContext
       value={{
         ...defaultHostRuntime,
+        hostStatus: opts.hostStatus ?? defaultHostRuntime.hostStatus,
         hostConnected: (id) =>
           opts.disconnect?.() !== "primary" && (!id || opts.disconnect?.() !== "peer"),
         hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : null),
@@ -2490,78 +2493,43 @@ describe("RightSidebar", () => {
     const remoteParent: Thread = { ...thread, id: "srv_gpu:parent", title: "Remote parent" };
     const primaryChild: SidebarNode = {
       thread: { ...thread, id: "t-primary-child", title: "Primary child" },
-      parentId: "srv_gpu:parent",
+      parentId: asHostKey(remoteParent.id),
       children: [],
       ownStatus: "idle",
       effectiveStatus: "idle",
-      unread: false,
+      contextLabel: null,
       location: null,
       latestActivityAt: "2026-12-20T00:00:00Z",
     };
-    const view = {
-      location: () => baseLoc,
-      isGit: () => true,
-      changes: () => ({ kind: "clean" }),
-      baseRef: () => "origin/main",
-      error: () => null,
-      retry: () => {},
-    } as unknown as RightSidebarView;
-
-    dispose = render(
-      () => (
-        <HostRuntimeContext
-          value={{
-            ...defaultHostRuntime,
-            multiHostActive: () => true,
-            hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : "Studio"),
-            hostStatus: (id) =>
-              id === null
-                ? primaryTone() === "connecting"
-                  ? { tone: "connecting", label: "Connecting…" }
-                  : { tone: "online", label: "Online" }
-                : { tone: "online", label: "Online" },
-          }}
-        >
-          <RightSidebar
-            class=""
-            thread={remoteParent}
-            remote
-            host={null}
-            sameWorktreeThreads={[]}
-            view={view}
-            activity={{
-              ...baseActivity,
-              subagents: () => [primaryChild],
-              subagentTree: () => ({
-                hasTree: true,
-                activeEntries: [
-                  {
-                    kind: "thread",
-                    key: "thread:t-primary-child",
-                    node: primaryChild,
-                    depth: 0,
-                    isCurrent: false,
-                    isRoot: false,
-                    quiet: false,
-                    hostLabel: "Studio",
-                  },
-                ],
-                completedEntries: [],
-              }),
-            }}
-            actions={{
-              onOpenSubagent: () => {},
-              onOpenGit: () => {},
-              onOpenFiles: () => {},
-            }}
-          />
-        </HostRuntimeContext>
-      ),
-      host,
-    );
+    const root: SidebarNode = {
+      ...primaryChild,
+      thread: remoteParent,
+      parentId: null,
+      children: [primaryChild],
+    };
+    const tree = buildSubagentTree({
+      nodeById: new Map([
+        [remoteParent.id, root],
+        [primaryChild.thread.id, primaryChild],
+      ]),
+      threadId: remoteParent.id,
+      hostLabelFor: (id) => (id === null ? "Studio" : "GPU Box"),
+    });
+    mount({
+      thread: () => remoteParent,
+      remote: true,
+      hostStatus: (id) =>
+        id === null && primaryTone() === "connecting"
+          ? { tone: "connecting", label: "Connecting…" }
+          : { tone: "online", label: "Online" },
+      activity: {
+        subagents: () => [primaryChild],
+        subagentTree: () => tree,
+      },
+    });
     flush();
 
-    const tag = host.querySelector<HTMLElement>("[data-host-tag]")!;
+    const tag = section("Subagents")!.querySelector<HTMLElement>("[data-host-tag]")!;
     expect(tag.textContent).toBe("Studio");
     expect(tag.dataset.tone).toBe("connecting");
 

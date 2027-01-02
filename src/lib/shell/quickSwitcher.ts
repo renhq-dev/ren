@@ -118,7 +118,6 @@ export interface QuickSwitcherInput {
   catalog: NewThreadCatalog;
   remoteCatalogs?: readonly QuickSwitcherRemoteCatalog[] | undefined;
   currentThreadId?: string | null;
-  primaryHostLabel?: string | null;
   keyHostLabelFor?: ((key: HostKeyInput) => string | null) | undefined;
   harnessSubagentsFor?: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined;
   terminals: readonly QuickSwitcherTerminal[];

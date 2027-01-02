@@ -238,7 +238,7 @@ describe("TurnDiffDialog", () => {
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
   });
 
-  it("shows a remote HostTag on desktop and at phone depth 0 only", () => {
+  it("shows a remote HostTag on desktop and at phone depth 0 only", async () => {
     const diff = sampleTurnDiff();
     const [target, setTarget] = createSignal<TurnDiffTarget | null>({
       diff,
@@ -273,7 +273,9 @@ describe("TurnDiffDialog", () => {
     flushSync();
 
     const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    await vi.waitFor(() =>
+      expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box"),
+    );
 
     setIsMobile(true);
     flushSync();
