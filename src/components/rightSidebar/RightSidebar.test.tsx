@@ -2625,161 +2625,202 @@ describe("RightSidebar", () => {
     loadSpy.mockRestore();
   });
 
-  it("bounds Background suppression to the initial wait across stalled or newly joining peers and replaces monitors when matching runs arrive", async () => {
-    vi.useFakeTimers();
-    const homeWf = fakePluginClient();
-    const stalledPeerWf = fakePluginClient();
-    const joiningPeerWf = fakePluginClient();
-    const homeSw = fakePluginClient();
-    const stalledPeerSw = fakePluginClient();
-    const joiningPeerSw = fakePluginClient();
-    const [wfHosts, setWfHosts] = createSignal([
-      { serverId: "home", client: homeWf.client },
-      { serverId: "srv_stalled", client: stalledPeerWf.client },
-    ]);
-    const [swHosts, setSwHosts] = createSignal([
-      { serverId: "home", client: homeSw.client },
-      { serverId: "srv_stalled", client: stalledPeerSw.client },
-    ]);
-    const bgItems = (): ThreadBackgroundWorkItem[] => [
-      {
-        id: "daemon:workflow:wf-remote",
-        kind: "monitor",
-        description: "Remote build",
-        startedAt: "2026-12-14T04:00:00.000Z",
-        canStop: true,
-      },
-      {
-        id: "daemon:swarm:sw-remote",
-        kind: "monitor",
-        description: "Remote swarm",
-        startedAt: "2026-12-14T04:00:00.000Z",
-        canStop: true,
-      },
-    ];
-    const { wfStore, swStore, stopStores } = createRoot((stop) => ({
-      wfStore: createWorkflowStore({
-        hosts: wfHosts,
-        primaryHostId: () => "home",
-      }),
-      swStore: createSwarmStore({
-        hosts: swHosts,
-        primaryHostId: () => "home",
-      }),
-      stopStores: stop,
-    }));
-    try {
-      flush();
-      homeWf.push({ runs: [] });
-      homeSw.push({ runs: [] });
-      flush();
-      mount({
-        primaryHostId: () => asHostId("home"),
-        hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : "Home"),
-        swarms: swStore,
-        workflows: wfStore,
-        activity: { bgItems },
-      });
-      const unmount = dispose;
-      dispose = () => {
-        unmount?.();
-        stopStores();
-      };
-      flush();
-
-      expect(section("Workflows")).toBeNull();
-      expect(section("Swarm")).toBeNull();
-      expect(section("Background")).toBeNull();
-
-      vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS - 1);
-      flush();
-      expect(section("Background")).toBeNull();
-
-      vi.advanceTimersByTime(1);
-      flush();
-      expect(section("Background")?.textContent).toContain("Remote build");
-      expect(section("Background")?.textContent).toContain("Remote swarm");
-      expect(
-        section("Background")?.querySelector('button[aria-label="Stop Remote build"]'),
-      ).not.toBeNull();
-      expect(
-        section("Background")?.querySelector('button[aria-label="Stop Remote swarm"]'),
-      ).not.toBeNull();
-
-      setWfHosts([
+  it.each([false, true])(
+    "bounds Background suppression to the initial wait and replaces monitors without stale Completed rows when freezeOrder=%s",
+    async (freezeOrder) => {
+      vi.useFakeTimers();
+      const homeWf = fakePluginClient();
+      const stalledPeerWf = fakePluginClient();
+      const joiningPeerWf = fakePluginClient();
+      const homeSw = fakePluginClient();
+      const stalledPeerSw = fakePluginClient();
+      const joiningPeerSw = fakePluginClient();
+      const [wfHosts, setWfHosts] = createSignal([
         { serverId: "home", client: homeWf.client },
         { serverId: "srv_stalled", client: stalledPeerWf.client },
-        { serverId: "srv_gpu", client: joiningPeerWf.client },
       ]);
-      setSwHosts([
+      const [swHosts, setSwHosts] = createSignal([
         { serverId: "home", client: homeSw.client },
         { serverId: "srv_stalled", client: stalledPeerSw.client },
-        { serverId: "srv_gpu", client: joiningPeerSw.client },
       ]);
-      flush();
-      expect(wfStore.pending("srv_gpu")).toBe(true);
-      expect(swStore.pending("srv_gpu")).toBe(true);
-      expect(section("Background")?.textContent).toContain("Remote build");
-      expect(section("Background")?.textContent).toContain("Remote swarm");
+      const shellTask: ThreadBackgroundWorkItem = {
+        id: "shell-keep",
+        kind: "shell",
+        description: "Watch logs",
+        startedAt: "2026-12-14T04:00:00.000Z",
+        canStop: true,
+      };
+      const remoteMonitors: ThreadBackgroundWorkItem[] = [
+        {
+          id: "daemon:workflow:wf-remote",
+          kind: "monitor",
+          description: "Remote build",
+          startedAt: "2026-12-14T04:00:00.000Z",
+          canStop: true,
+        },
+        {
+          id: "daemon:swarm:sw-remote",
+          kind: "monitor",
+          description: "Remote swarm",
+          startedAt: "2026-12-14T04:00:00.000Z",
+          canStop: true,
+        },
+      ];
+      const [bgItems, setBgItems] = createSignal<ThreadBackgroundWorkItem[]>([
+        shellTask,
+        ...remoteMonitors,
+      ]);
+      const { wfStore, swStore, stopStores } = createRoot((stop) => ({
+        wfStore: createWorkflowStore({
+          hosts: wfHosts,
+          primaryHostId: () => "home",
+        }),
+        swStore: createSwarmStore({
+          hosts: swHosts,
+          primaryHostId: () => "home",
+        }),
+        stopStores: stop,
+      }));
+      try {
+        flush();
+        homeWf.push({ runs: [] });
+        homeSw.push({ runs: [] });
+        flush();
+        mount({
+          freezeOrder,
+          primaryHostId: () => asHostId("home"),
+          hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : "Home"),
+          swarms: swStore,
+          workflows: wfStore,
+          activity: { bgItems },
+        });
+        const unmount = dispose;
+        dispose = () => {
+          unmount?.();
+          stopStores();
+        };
+        flush();
 
-      joiningPeerWf.push({
-        runs: [
-          {
-            id: "wf-remote",
-            originAgentId: thread.id,
-            originServerId: "home",
-            name: "build",
-            title: "Remote build",
-            description: "",
-            status: "running",
-            startedAt: "2026-12-14T04:00:00.000Z",
-            completedCalls: 0,
-            totalCalls: 1,
-            cachedCallCount: 0,
-            phases: [{ title: "Build", status: "running" }],
-            calls: [],
-          },
-        ],
-      });
-      flush();
+        expect(section("Workflows")).toBeNull();
+        expect(section("Swarm")).toBeNull();
+        expect(section("Background")).toBeNull();
 
-      await vi.waitFor(() => expect(section("Workflows")).not.toBeNull());
-      expect(section("Workflows")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
-      expect(section("Background")?.textContent).not.toContain("Remote build");
-      expect(section("Background")?.textContent).toContain("Remote swarm");
+        vi.advanceTimersByTime(SLOW_LOADING_DELAY_MS - 1);
+        flush();
+        expect(section("Background")).toBeNull();
 
-      joiningPeerSw.push({
-        runs: [
-          {
-            id: "sw-remote",
-            originAgentId: thread.id,
-            originServerId: "home",
-            name: "Remote swarm",
-            status: "active",
-            startedAt: "2026-12-14T04:00:00.000Z",
-            claims: [],
-            signedOffCount: 0,
-            peers: [
-              {
-                agentId: "p1",
-                name: "opal",
-                provider: "codex",
-                model: "gpt-5.4",
-                status: "active",
-                activity: "working",
-                unreadCount: 0,
-              },
-            ],
-          },
-        ],
-      });
-      flush();
+        vi.advanceTimersByTime(1);
+        flush();
+        expect(section("Background")?.textContent).toContain("Watch logs");
+        expect(section("Background")?.textContent).toContain("Remote build");
+        expect(section("Background")?.textContent).toContain("Remote swarm");
+        expect(
+          section("Background")?.querySelector('button[aria-label="Stop Remote build"]'),
+        ).not.toBeNull();
+        expect(
+          section("Background")?.querySelector('button[aria-label="Stop Remote swarm"]'),
+        ).not.toBeNull();
 
-      await vi.waitFor(() => expect(section("Swarm")).not.toBeNull());
-      expect(section("Swarm")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
-      expect(section("Background")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        setWfHosts([
+          { serverId: "home", client: homeWf.client },
+          { serverId: "srv_stalled", client: stalledPeerWf.client },
+          { serverId: "srv_gpu", client: joiningPeerWf.client },
+        ]);
+        setSwHosts([
+          { serverId: "home", client: homeSw.client },
+          { serverId: "srv_stalled", client: stalledPeerSw.client },
+          { serverId: "srv_gpu", client: joiningPeerSw.client },
+        ]);
+        flush();
+        expect(wfStore.pending("srv_gpu")).toBe(true);
+        expect(swStore.pending("srv_gpu")).toBe(true);
+        expect(section("Background")?.textContent).toContain("Remote build");
+        expect(section("Background")?.textContent).toContain("Remote swarm");
+
+        joiningPeerWf.push({
+          runs: [
+            {
+              id: "wf-remote",
+              originAgentId: thread.id,
+              originServerId: "home",
+              name: "build",
+              title: "Remote build",
+              description: "",
+              status: "running",
+              startedAt: "2026-12-14T04:00:00.000Z",
+              completedCalls: 0,
+              totalCalls: 1,
+              cachedCallCount: 0,
+              phases: [{ title: "Build", status: "running" }],
+              calls: [],
+            },
+          ],
+        });
+        flush();
+
+        await vi.waitFor(() => expect(section("Workflows")).not.toBeNull());
+        expect(host.querySelectorAll('[data-workflow-id="wf-remote"]')).toHaveLength(1);
+        expect(section("Workflows")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+        expect(section("Background")?.textContent).toContain("Watch logs");
+        expect(section("Background")?.textContent).not.toContain("Remote build");
+        expect(section("Background")?.textContent).not.toContain(
+          t("rightSidebar.subagents.completed"),
+        );
+        expect(section("Background")?.textContent).toContain("Remote swarm");
+
+        joiningPeerSw.push({
+          runs: [
+            {
+              id: "sw-remote",
+              originAgentId: thread.id,
+              originServerId: "home",
+              name: "Remote swarm",
+              status: "active",
+              startedAt: "2026-12-14T04:00:00.000Z",
+              claims: [],
+              signedOffCount: 0,
+              peers: [
+                {
+                  agentId: "p1",
+                  name: "opal",
+                  provider: "codex",
+                  model: "gpt-5.4",
+                  status: "active",
+                  activity: "working",
+                  unreadCount: 0,
+                },
+              ],
+            },
+          ],
+        });
+        flush();
+
+        await vi.waitFor(() => expect(section("Swarm")).not.toBeNull());
+        expect(host.querySelectorAll('[data-swarm-id="sw-remote"]')).toHaveLength(1);
+        expect(section("Swarm")?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+        expect(section("Background")?.textContent).toContain("Watch logs");
+        expect(section("Background")?.textContent).not.toContain("Remote build");
+        expect(section("Background")?.textContent).not.toContain("Remote swarm");
+        expect(section("Background")?.textContent).not.toContain(
+          t("rightSidebar.subagents.completed"),
+        );
+
+        setBgItems(remoteMonitors);
+        flush();
+        expect(Boolean(section("Background")?.textContent?.includes("Watch logs"))).toBe(
+          freezeOrder,
+        );
+        expect(
+          Boolean(
+            section("Background")?.textContent?.includes(t("rightSidebar.subagents.completed")),
+          ),
+        ).toBe(freezeOrder);
+        expect(
+          section("Background")?.querySelector('button[aria-label="Stop Watch logs"]') ?? null,
+        ).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

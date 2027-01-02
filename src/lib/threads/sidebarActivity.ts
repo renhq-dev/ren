@@ -109,31 +109,48 @@ export function createSidebarActivity(options: {
     popoverFrozen,
     () => joinResetKey(resetKey(), prLoaded()),
   );
-  const background = createFrozenSection(
-    () => {
-      const id = threadId();
-      if (!id) return [];
+  const isReplacedMonitor = (item: { id: string }) => {
+    const wfRunId = workflowWorkRunId(item);
+    if (wfRunId !== null) {
       const wf = options.workflows?.() ?? null;
+      return !wf || !ready() || wf.knownIds().has(wfRunId);
+    }
+    const swRunId = swarmWorkRunId(item);
+    if (swRunId !== null) {
       const sw = options.swarms?.() ?? null;
-      const items = withoutPrWatchWork(activity().bgItems(), prs.live()).filter((item) => {
-        const wfRunId = workflowWorkRunId(item);
-        if (wfRunId !== null) {
-          if (!wf) return false;
-          return ready() && !wf.knownIds().has(wfRunId);
-        }
-        const swRunId = swarmWorkRunId(item);
-        if (swRunId !== null) {
-          if (!sw) return false;
-          return ready() && !sw.knownIds().has(swRunId);
-        }
-        return true;
-      });
+      return !sw || !ready() || sw.knownIds().has(swRunId);
+    }
+    return false;
+  };
+  const backgroundFrozen = createFrozenSection(
+    () => {
+      if (!threadId()) return [];
+      const items = withoutPrWatchWork(activity().bgItems(), prs.live());
       return prLoaded() ? items : items.filter((item) => !isPrWatchWork(item));
     },
     (item) => item.id,
     popoverFrozen,
     () => joinResetKey(resetKey(), activity().bgKnown(), ready()),
   );
+  const backgroundItems = createMemo(() =>
+    backgroundFrozen.items().filter((item) => !isReplacedMonitor(item)),
+  );
+  const backgroundSettledKeys = createMemo(() => {
+    const settled = backgroundFrozen.settledKeys();
+    if (!settled.size) return settled;
+    const visibleIds = new Set(backgroundItems().map((item) => item.id));
+    const filtered = new Set<string>();
+    for (const key of settled) {
+      if (visibleIds.has(key)) filtered.add(key);
+    }
+    return filtered;
+  });
+  const background = {
+    live: () => backgroundFrozen.live().filter((item) => !isReplacedMonitor(item)),
+    items: backgroundItems,
+    isSettled: (key: string) => backgroundSettledKeys().has(key),
+    settledKeys: backgroundSettledKeys,
+  };
   return {
     siblings,
     ready,

@@ -259,6 +259,7 @@ export default function SwarmSection(props: SectionProps) {
     key: (run) => toHostKey(run.hostId, run.id),
     when: () => props.frozen,
     resetKey: () => props.resetKey,
+    onAdd: "append",
     onRemove: "keep",
   });
   return (
