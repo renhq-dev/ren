@@ -77,6 +77,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
         data-drag-key={key()}
         data-drag-source={props.dragPhase === "settling" ? "settling" : undefined}
         data-flip-key={props.dragPhase ? undefined : key()}
+        data-has-add={props.onNewThreadIn ? "" : undefined}
         data-disclosure=""
         class={`${styles.folderWrap} ${menuActive() ? styles.rowWrapMenuOpen : ""}`}
         onContextMenu={(e) => {

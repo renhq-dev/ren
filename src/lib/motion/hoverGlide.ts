@@ -165,12 +165,13 @@ export function attachHoverGlide(
   };
 
   const write = (next: Pose) => {
+    const prev = pose;
     pose = next;
     plane.style.transform = `translate3d(${px(next.x)}, ${px(next.y)}, 0)`;
-    plane.style.width = px(next.width);
-    plane.style.height = px(next.height);
-    plane.style.borderRadius = next.radius;
-    plane.style.setProperty("corner-shape", next.corner);
+    if (!prev || prev.width !== next.width) plane.style.width = px(next.width);
+    if (!prev || prev.height !== next.height) plane.style.height = px(next.height);
+    if (!prev || prev.radius !== next.radius) plane.style.borderRadius = next.radius;
+    if (!prev || prev.corner !== next.corner) plane.style.setProperty("corner-shape", next.corner);
   };
 
   const glideTo = (next: Pose) => {

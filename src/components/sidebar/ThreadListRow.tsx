@@ -86,6 +86,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
     >
       <BaseButton
         class={`${styles.item} ${ink() === "primary" ? styles.itemEmphasized : ""} ${ink() === "danger" ? styles.itemError : ""}`}
+        data-has-host={hostLabel() ? "" : undefined}
         aria-current={active() ? "page" : undefined}
         aria-label={(() => {
           const host = hostLabel();
