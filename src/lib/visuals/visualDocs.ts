@@ -1,3 +1,4 @@
+import { MAX_VISUAL_HTML_BYTES } from "@ren/protocol/ren/visual-policy";
 import { createByteLru } from "../byteLru";
 import { fetchLocalVisual } from "../platform/edgeClient";
 import { localVisualUrl } from "../platform/edgeContract";
@@ -7,12 +8,11 @@ import {
   stripVisualBridge,
   VISUAL_CSP,
 } from "./visualBridge";
+import { VISUAL_DOC_MAX_BYTES } from "./visualLimits";
 import { formatVisualThemeCss, type VisualThemeVars } from "./visualTheme";
 
-export const VISUAL_DOC_LIMIT = 48;
-const VISUAL_DOC_MAX_BYTES = 12 * 1024 * 1024;
 export const VISUAL_DOC_DEADLINE_MS = 10_000;
-const MAX_REMOTE_VISUAL_BYTES = 2 * 1024 * 1024;
+const REMOTE_VISUAL_DEADLINE_MS = 20_000;
 
 export type RemoteVisualReadFile = (
   cwd: string,
@@ -320,8 +320,8 @@ export function createVisualDocs<A extends object>(
           dir,
           name,
           undefined,
-          MAX_REMOTE_VISUAL_BYTES,
-          VISUAL_DOC_DEADLINE_MS,
+          MAX_VISUAL_HTML_BYTES,
+          REMOTE_VISUAL_DEADLINE_MS,
         );
         if (signal.aborted || result.kind !== "text") return null;
         const rawHtml = new TextDecoder().decode(result.bytes);
@@ -357,7 +357,10 @@ export function createVisualDocs<A extends object>(
 
   const start = (path: string, key: string, remote?: RemoteVisualSource | null): Inflight => {
     const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), VISUAL_DOC_DEADLINE_MS);
+    const deadline = setTimeout(
+      () => controller.abort(),
+      remote ? REMOTE_VISUAL_DEADLINE_MS : VISUAL_DOC_DEADLINE_MS,
+    );
     const entry: Inflight = { controller, waiters: 0, promise: Promise.resolve(null) };
     entry.promise = fetchEntry(path, controller.signal, remote).then((result) => {
       clearTimeout(deadline);

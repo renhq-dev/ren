@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Locator } from "playwright-core";
+import { VISUAL_DOC_MAX_BYTES } from "../../src/lib/visuals/visualLimits.ts";
 import {
   assertScenario,
   isMobileViewport,
@@ -87,7 +88,7 @@ export const timelinePreloadScenario: QaScenario = {
       await waitForVisible(scroll.getByText("Added jitter support"));
     };
     await cold();
-    const count = await scroll.evaluateHandle((el) => {
+    const count = await scroll.evaluateHandle((el, cacheChars) => {
       const win = el.ownerDocument.defaultView;
       if (!win) throw new Error("Missing defaultView");
       const original = globalThis.fetch;
@@ -104,7 +105,6 @@ export const timelinePreloadScenario: QaScenario = {
           if (requests === 2) {
             return original(input, init).then(async (res) => {
               const text = await res.text();
-              const cacheChars = (12 * 1024 * 1024) / 2;
               const padded = text.replace(
                 "</body>",
                 `<div hidden>${"x".repeat(cacheChars - text.length - 1024)}</div></body>`,
@@ -123,7 +123,7 @@ export const timelinePreloadScenario: QaScenario = {
         return original(input, init);
       };
       return () => requests;
-    });
+    }, VISUAL_DOC_MAX_BYTES / 2);
     const retry = scroll.getByRole("button", { name: "Retry", exact: true });
     const figure = scroll.getByRole("figure", { name: "Buildbox queue telemetry" });
     const check = async (phase: "broken" | "revisit" | "warm" | "evicted" | "peer" | "late") => {

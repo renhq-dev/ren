@@ -131,6 +131,7 @@ describe("TimelineBlocks", () => {
       flushSync();
       expect(summary.getAttribute("aria-expanded")).toBe("true");
       const row = document.querySelector<HTMLButtonElement>('button[data-file-kind="code"]')!;
+      expect(row.querySelector(':scope > svg[aria-hidden="true"]')).not.toBeNull();
       expect(row.dataset.tooltipOverflow).toBe("true");
       row.click();
       flushSync();

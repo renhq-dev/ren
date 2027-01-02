@@ -76,14 +76,8 @@
   gap: var(--space-2);
 }
 
-.file::before {
-  content: "";
-  flex: none;
-  width: 14px;
-  height: 14px;
-  background-color: var(--text-muted);
-  -webkit-mask: var(--link-icon) center / contain no-repeat;
-  mask: var(--link-icon) center / contain no-repeat;
+.file > svg {
+  color: var(--text-muted);
 }
 
 .name,
@@ -128,8 +122,8 @@
     transition-duration: 0ms;
   }
 
-  .file:hover:not(:disabled, [aria-disabled="true"])::before {
-    background-color: var(--accent);
+  .file:hover:not(:disabled, [aria-disabled="true"]) > svg {
+    color: var(--accent);
   }
 
   .file:hover:not(:disabled, [aria-disabled="true"]) .chevron {
@@ -173,8 +167,8 @@
     border-color: ButtonBorder;
   }
 
-  .file::before {
+  .file > svg {
     forced-color-adjust: none;
-    background-color: ButtonText;
+    color: ButtonText;
   }
 }

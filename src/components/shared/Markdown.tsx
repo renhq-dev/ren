@@ -9,6 +9,7 @@ import {
   untrack,
   type Component,
 } from "solid-js";
+import ExternalLink from "@lucide/solid/icons/external-link";
 import { insert } from "@solidjs/web";
 import {
   renderMarkdownBlocks,
@@ -26,6 +27,7 @@ import {
   resolveMarkdownStreamed,
 } from "../../lib/timeline/streamFade";
 import { completeStreamingMarkdown } from "../../lib/timeline/streamingMarkdown";
+import { fileLinkIcon } from "./fileLinkIcons";
 import { ImageFrame } from "./ImageFrame";
 import styles from "./Markdown.module.css";
 
@@ -63,6 +65,29 @@ interface MountedInlineImage {
   sig: string;
   host: HTMLSpanElement;
   dispose: () => void;
+}
+
+function syncLinkIcons(changed: Element[]) {
+  for (const link of descendants(changed, 'button.ren-file-link,a[target="_blank"]')) {
+    const existing = link.querySelector(":scope > [data-ren-link-icon]");
+    if (link.querySelector("img, [data-md-image-host]")) {
+      existing?.remove();
+      continue;
+    }
+    if (existing) continue;
+    const external = link instanceof HTMLAnchorElement;
+    const Icon = external ? ExternalLink : fileLinkIcon(link.dataset.fileKind);
+    insert(
+      link,
+      <Icon
+        size={12}
+        strokeWidth={2}
+        aria-hidden="true"
+        data-ren-link-icon={external ? "end" : "start"}
+      />,
+      external ? null : link.firstChild,
+    );
+  }
 }
 
 function createMarkdownImages(
@@ -192,6 +217,7 @@ export function Markdown(props: MarkdownProps) {
   });
   let streamed = false;
   const [rootEl, setRootEl] = createSignal<HTMLDivElement>();
+  const owner = getOwner();
   const tableFades = createTableFades(rootEl);
   let patcher: ReturnType<typeof createBlockPatcher> | null = null;
   let prevStaticBlocks: readonly string[] | null = null;
@@ -253,6 +279,7 @@ export function Markdown(props: MarkdownProps) {
       }
       tableFades.sync(root, changed);
       mountListCode?.(root, changed);
+      runWithOwner(owner, () => syncLinkIcons(changed));
       syncImages(root, changed);
     },
   );

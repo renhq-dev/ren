@@ -256,6 +256,7 @@ function patchChildren(
   ignoredAttrsFor?: IgnoredAttrsFor,
 ): void {
   let from = live.firstChild;
+  if (from instanceof SVGElement && from.dataset.renLinkIcon === "start") from = from.nextSibling;
   for (const to of Array.from(next.childNodes)) {
     let match = from;
     while (match && !canReuse(match, to, fadeClass, chromeClass, ignoredAttrsFor)) {
@@ -280,7 +281,8 @@ function patchChildren(
     }
     from = match.nextSibling;
   }
-  removeUntil(from, null);
+  const last = live.lastChild;
+  removeUntil(from, last instanceof SVGElement && last.dataset.renLinkIcon === "end" ? last : null);
 }
 
 export function resolveMarkdownStreamed(

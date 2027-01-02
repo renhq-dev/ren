@@ -268,22 +268,17 @@
     line-height: inherit;
   }
 
-  .prose :global(.ren-file-link)::before {
+  .prose [data-ren-link-icon] {
+    display: inline-block;
+    vertical-align: -0.125em;
+  }
+
+  .prose [data-ren-link-icon="start"] {
     margin-inline-end: var(--space-1);
   }
 
-  .prose a[target="_blank"]::after {
-    --link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E");
+  .prose [data-ren-link-icon="end"] {
     margin-inline-start: var(--space-1);
-  }
-
-  .prose :global(.ren-file-link)::before,
-  .prose a[target="_blank"]::after {
-    content: "";
-    padding-inline-start: 11px;
-    background-color: currentColor;
-    -webkit-mask: var(--link-icon) center / 100% 100% no-repeat;
-    mask: var(--link-icon) center / 100% 100% no-repeat;
   }
 
   @media (any-hover: hover) {
@@ -382,11 +377,6 @@
     outline-offset: 2px;
     border-radius: var(--radius-lg);
     corner-shape: var(--corner-shape, round);
-  }
-
-  .prose :global(.ren-file-link):has(img, [data-md-image-host])::before,
-  .prose a:has(img, [data-md-image-host])::after {
-    display: none;
   }
 
   .prose :global(.ren-thread-link):has([data-md-image-host]) .inlineImageHost,
@@ -664,10 +654,9 @@
       color: LinkText;
     }
 
-    .prose :global(.ren-file-link)::before,
-    .prose a[target="_blank"]::after {
+    .prose [data-ren-link-icon] {
       forced-color-adjust: none;
-      background-color: LinkText;
+      color: LinkText;
     }
   }
 }

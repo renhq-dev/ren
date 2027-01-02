@@ -1,3 +1,4 @@
+import { MAX_VISUAL_HTML_BYTES } from "@ren/protocol/ren/visual-policy";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { injectVisualBridge, stripVisualBridge } from "./visualBridge";
 import {
@@ -8,8 +9,8 @@ import {
   metaPolicy,
   prepareVisualDoc,
   VISUAL_DOC_DEADLINE_MS,
-  VISUAL_DOC_LIMIT,
 } from "./visualDocs";
+import { VISUAL_DOC_LIMIT } from "./visualLimits";
 
 const { JSDOM } = (await import("jsdom")) as {
   JSDOM: new (html: string) => { window: typeof globalThis };
@@ -154,6 +155,33 @@ describe("visualDocs cache & multi-host loading", () => {
     await pending;
     await Promise.resolve();
     expect(docs.peek("/abort.html").kind).toBe("miss");
+  });
+
+  it("reads and caches a maximum-size peer visual across mounts", async () => {
+    vi.useFakeTimers();
+    const html = "<!doctype html><html><body>Chart</body></html>".padEnd(MAX_VISUAL_HTML_BYTES);
+    const readFile = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      return { kind: "text", bytes: new TextEncoder().encode(html) };
+    });
+    const remote = { hostId: "peer", readFile };
+    const docs = createVisualDocs(VISUAL_DOC_LIMIT, undefined, noAnalysis);
+    const path = "/shared/chart.html";
+
+    const frame = docs.load(path, "frame", undefined, remote);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(tokenIn((await frame) ?? "")).toBe("frame");
+    expect(readFile).toHaveBeenCalledWith(
+      "/shared",
+      "chart.html",
+      undefined,
+      MAX_VISUAL_HTML_BYTES,
+      20_000,
+    );
+    expect(docs.peek(path, remote.hostId).kind).toBe("hit");
+    const dialog = await docs.load(path, "dialog", undefined, remote);
+    expect(tokenIn(dialog ?? "")).toBe("dialog");
+    expect(readFile).toHaveBeenCalledTimes(1);
   });
 
   it("reads remote visuals via peer readFile without hitting /local-visual and enforces the byte budget", async () => {

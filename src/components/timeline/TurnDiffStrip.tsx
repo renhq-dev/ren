@@ -1,4 +1,5 @@
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { dynamic } from "@solidjs/web";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
@@ -15,6 +16,7 @@ import {
 } from "../../lib/links";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
 import { DiffCounts, diffRemovalColWidth } from "../shared/EntityTags";
+import { fileLinkIcon } from "../shared/fileLinkIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Disclosure } from "../ui/Disclosure";
@@ -102,6 +104,8 @@ export function TurnDiffStrip(props: {
           <Keyed each={props.diff.files} by={(file) => file.path}>
             {(file) => {
               const path = createMemo(() => file().path);
+              const kind = createMemo(() => classifyFileLinkKind(path()));
+              const Icon = dynamic(() => fileLinkIcon(kind()));
               const displayPath = createMemo(() => formatHomePath(path()));
               const directory = createMemo(() =>
                 displayPath().includes("/") ? fileDirName(displayPath()) : "",
@@ -120,7 +124,7 @@ export function TurnDiffStrip(props: {
               return (
                 <BaseButton
                   class={styles.file}
-                  data-file-kind={classifyFileLinkKind(path())}
+                  data-file-kind={kind()}
                   data-file-path={preview()}
                   translate="no"
                   disabled={Boolean(rowBlocked()) || (!openDiff() && !preview())}
@@ -142,6 +146,7 @@ export function TurnDiffStrip(props: {
                     )
                   }
                 >
+                  <Icon size={14} strokeWidth={2} aria-hidden="true" />
                   <MiddleTruncate class={styles.name} text={fileBaseName(path())} tooltip={false} />
                   <Show when={directory()}>
                     {(dir) => (

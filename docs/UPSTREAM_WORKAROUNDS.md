@@ -84,6 +84,15 @@ Update the entry with the code. Start **Symptom** with the package name for [rep
 - **Guard:** `src/components/timeline/TimelineBottomSpace.test.tsx` covers the delay; nothing covers the paint
 - **Removable when:** An iPad on every supported iPadOS release resumes and reconnects without blank rows while the buttons fade by `opacity`.
 
+### Inline link icons during button transitions
+
+- **Symptom:** On iPadOS WebKit, CSS masks on file links below a visual disappear while the Retry button label transitions. The link text and inline SVGs stay visible.
+- **Upstream:** none linked
+- **Workaround:** Markdown adds decorative inline SVGs after sanitization and preserves them during streaming. Changed file rows use the same icons.
+- **Files:** `src/components/shared/Markdown.tsx`, `src/lib/timeline/streamFade.ts`, `src/components/timeline/TurnDiffStrip.tsx`
+- **Guard:** `src/components/shared/Markdown.test.tsx` and `src/components/timeline/TimelineBlocks.test.tsx` cover the DOM. Paint requires a physical iPad.
+- **Removable when:** On every supported iPadOS version, masked icons below a visual stay visible throughout repeated Retry transitions.
+
 ### Timeline scroller isolation
 
 - **Symptom:** On iPadOS, touching the trackpad stops a coasting timeline over text, but not over a wide table or visual. WebKit puts a nested scroller inside a stacking context, such as a row's `contain: layout`, beside the timeline's native scroll view instead of inside it, so the timeline never gets the touch.

@@ -3,8 +3,9 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tokenizeCss } from "@ren/protocol/ren/visual-css-syntax";
 
+export { MAX_VISUAL_HTML_BYTES as MAX_HTML_BYTES } from "@ren/protocol/ren/visual-policy";
+
 export const CANVAS_WIDTH = 640;
-export const MAX_HTML_BYTES = 8 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_HTML_DEPTH = 512;
 

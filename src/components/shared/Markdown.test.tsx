@@ -13,6 +13,52 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("Markdown link icons", () => {
+  it("marks each file kind and external links with distinct decorative SVGs", () => {
+    const paths = ["src/", "a.ts", "a.json", "a.md", "a.csv", "a.png", "a.sh", "LICENSE"];
+    const files = paths.map((path) => `[file](file:///repo/${path})`).join(" ");
+    dispose = render(
+      () => <Markdown text={`${files} [guide](https://example.com)`} />,
+      document.body,
+    );
+    const icons = document.querySelectorAll(
+      'button.ren-file-link > svg:first-child, a[target="_blank"] > svg:last-child',
+    );
+    expect(icons).toHaveLength(paths.length + 1);
+    expect(new Set(Array.from(icons, (icon) => icon.innerHTML)).size).toBe(icons.length);
+    for (const icon of icons) {
+      expect(icon.getAttribute("aria-hidden")).toBe("true");
+      expect(icon.getAttribute("stroke")).toBe("currentColor");
+    }
+  });
+
+  it("keeps icons through streaming patches and removes them when links wrap images", () => {
+    const links = "[file](file:///repo/a.ts) [guide](https://example.com)";
+    const [text, setText] = createSignal(links);
+    dispose = render(() => <Markdown text={text()} streaming />, document.body);
+    const icons = () => document.querySelectorAll("button.ren-file-link > svg, a > svg");
+    const initial = icons();
+    expect(initial).toHaveLength(2);
+    setText(`${links} and more`);
+    flush();
+    expect(icons()).toHaveLength(2);
+    expect(icons()[0]).toBe(initial[0]);
+    expect(icons()[1]).toBe(initial[1]);
+
+    setText(links.replace("a.ts", "a.md"));
+    flush();
+    expect(icons()[0]?.innerHTML).not.toBe(initial[0]?.innerHTML);
+    setText("[![a](/a.png)](file:///repo/a.md) [![b](/b.png)](https://example.com)");
+    flush();
+    expect(
+      document.querySelectorAll(
+        "button.ren-file-link [data-md-image-host], a [data-md-image-host]",
+      ),
+    ).toHaveLength(2);
+    expect(icons()).toHaveLength(0);
+  });
+});
+
 describe("Markdown streaming wide table focus", () => {
   it("retains focus on a focused overflowing table wrapper across streaming chunks", async () => {
     const callbacks: ResizeObserverCallback[] = [];
