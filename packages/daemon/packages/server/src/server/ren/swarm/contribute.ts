@@ -99,7 +99,7 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
             scheduled = true;
             queueMicrotask(flush);
           }
-        });
+        }, initial);
         return () => {
           active = false;
           pendingUpserts.clear();

@@ -509,11 +509,34 @@ it("updates subscribed coordinator worktreeAvailable after real child worktree a
 
   await rm(childWorkspace.workspaceDirectory, { recursive: true, force: true });
   expect(existsSync(childWorkspace.workspaceDirectory)).toBe(false);
+  const summaryAfterRemoval = await tool(thread.id, "swarm_summary", { runId: run.id });
+  expect(summaryAfterRemoval.isError, JSON.stringify(summaryAfterRemoval.content)).not.toBe(true);
+  expect(SwarmRunSchema.parse(summaryAfterRemoval.structuredContent).worktreeAvailable).toBe(false);
+
+  const secondStates: SwarmRun[][] = [];
+  const secondSubscription = client.observePluginRpc("ren-swarm", "state", { agentId: thread.id });
+  const unsubscribeSecond = secondSubscription.subscribe({
+    snapshot: () => undefined,
+    update: (message) => {
+      if (message.type !== "plugin.rpc.event") return;
+      const parsed = SwarmStateEventSchema.parse(message.payload.event);
+      if ("runs" in parsed) {
+        secondStates.push(parsed.runs);
+      }
+    },
+  });
+  await secondSubscription.ready;
+  await expect
+    .poll(() => secondStates.at(-1)?.find((entry) => entry.id === run.id)?.worktreeAvailable)
+    .toBe(false);
+
   await daemon.daemon.reconcileWorkspaces();
   await expect
     .poll(() => states.at(-1)?.find((entry) => entry.id === run.id)?.worktreeAvailable)
     .toBe(false);
 
+  unsubscribeSecond();
+  await secondSubscription.release();
   unsubscribe();
   await subscription.release();
 }, 30000);

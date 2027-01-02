@@ -37,6 +37,8 @@ export type SwarmChangeEvent =
   | { type: "upsert"; run: SwarmRun }
   | { type: "delete"; runIds: string[] };
 
+type ProjectedSwarmRun = SwarmRun & { worktreeAvailable: boolean };
+
 const DEFAULT_IDLE_GRACE_MS = 2_000;
 const DEFAULT_STALE_CHECK_INTERVAL_MS = 60_000;
 const DEFAULT_STALL_WITH_SIGNAL_MS = 10 * 60_000;
@@ -82,10 +84,17 @@ export function createSwarmService(
   const pendingStop = new Set<string>();
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const archiveTimers = new Set<ReturnType<typeof setTimeout>>();
-  const worktreeStates = new Map<string, boolean>();
+  const broadcastWorktreeStates = new Map<string, boolean>();
   const lastBroadcastActivityMs = new Map<string, number>();
   let staleTimer: ReturnType<typeof setInterval> | undefined;
   const notify = (event: SwarmChangeEvent) => listeners.forEach((listener) => listener(event));
+  const seedBroadcastWorktreeStates = (runs: readonly ProjectedSwarmRun[]) => {
+    for (const run of runs) {
+      if (!broadcastWorktreeStates.has(run.id)) {
+        broadcastWorktreeStates.set(run.id, run.worktreeAvailable);
+      }
+    }
+  };
   const recordBroadcastActivity = (projected: SwarmRun) => {
     for (const p of projected.peers) {
       if (p.status !== "active") {
@@ -96,10 +105,15 @@ export function createSwarmService(
       if (Number.isFinite(ts)) lastBroadcastActivityMs.set(p.agentId, ts);
     }
   };
-  const emitUpsert = (run: SwarmRun) => {
-    const projected = projectRun(run);
+  const publishUpsert = (projected: ProjectedSwarmRun) => {
+    if (listeners.size > 0) {
+      broadcastWorktreeStates.set(projected.id, projected.worktreeAvailable);
+    }
     recordBroadcastActivity(projected);
     notify({ type: "upsert", run: projected });
+  };
+  const emitUpsert = (run: SwarmRun) => {
+    publishUpsert(projectRun(run));
   };
   const shouldBroadcastActivity = (peer: SwarmRun["peers"][number]) => {
     if (peer.status !== "active" || peer.activity !== "working" || peer.unreadCount <= 0) {
@@ -373,12 +387,12 @@ export function createSwarmService(
   }
 
   function workspaceChanged(workspaceId: string) {
-    if (disposed) return;
+    if (disposed || listeners.size === 0) return;
     for (const saved of store.listByWorkspace(workspaceId)) {
-      const prev = worktreeStates.get(saved.id);
+      const prev = broadcastWorktreeStates.get(saved.id);
       const projected = projectRun(saved);
       if (prev === undefined || prev !== projected.worktreeAvailable) {
-        notify({ type: "upsert", run: projected });
+        publishUpsert(projected);
       }
     }
   }
@@ -601,11 +615,10 @@ export function createSwarmService(
     }
   }
 
-  function projectRun(saved: SwarmRun): SwarmRun {
+  function projectRun(saved: SwarmRun): ProjectedSwarmRun {
     const live = active.get(saved.id);
     const base = live ?? saved;
     const worktreeAvailable = hasWorktree(base.worktree);
-    worktreeStates.set(base.id, worktreeAvailable);
     if (!live) return { ...base, worktreeAvailable };
     return {
       ...live,
@@ -679,10 +692,10 @@ export function createSwarmService(
     },
     goal(id: string) {
       const saved = store.get(id);
-      const prev = worktreeStates.get(saved.id);
+      const prev = broadcastWorktreeStates.get(saved.id);
       const projected = projectRun(saved);
       if (prev !== undefined && prev !== projected.worktreeAvailable) {
-        notify({ type: "upsert", run: projected });
+        publishUpsert(projected);
       }
       return {
         goal: store.getGoal(id),
@@ -691,17 +704,30 @@ export function createSwarmService(
     },
     workspaceChanged,
     list: (agentId?: string) => store.list(agentId).map(projectRun),
-    subscribe(listener: (event: SwarmChangeEvent) => void) {
+    subscribe(
+      listener: (event: SwarmChangeEvent) => void,
+      initialRuns?: readonly ProjectedSwarmRun[],
+    ) {
+      if (initialRuns) {
+        seedBroadcastWorktreeStates(initialRuns);
+      } else {
+        for (const saved of store.list()) {
+          if (!broadcastWorktreeStates.has(saved.id)) {
+            broadcastWorktreeStates.set(saved.id, hasWorktree(saved.worktree));
+          }
+        }
+      }
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+        if (listeners.size === 0) broadcastWorktreeStates.clear();
       };
     },
     async delete(agentId: string) {
       await stopFor(agentId);
       if (disposed) return;
       const deletedIds = store.delete(agentId);
-      for (const id of deletedIds) worktreeStates.delete(id);
+      for (const id of deletedIds) broadcastWorktreeStates.delete(id);
       if (deletedIds.length) notify({ type: "delete", runIds: deletedIds });
     },
     async dispose() {
@@ -718,7 +744,7 @@ export function createSwarmService(
       unsubscribeStop();
       unsubscribeWorkspace();
       listeners.clear();
-      worktreeStates.clear();
+      broadcastWorktreeStates.clear();
       lastBroadcastActivityMs.clear();
       retries.dispose();
       await Promise.all(Array.from(queues.values(), (queue) => queue(async () => {})));

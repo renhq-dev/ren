@@ -976,6 +976,44 @@ it("emits scoped upsert/delete events and tracks worktree removal and restoratio
   }
 });
 
+it("keeps subscriber worktree availability reconciliation independent of projection reads and new subscriptions", async () => {
+  await service.stop(runId);
+  await service.dispose();
+  service = open();
+
+  const firstEvents: SwarmChangeEvent[] = [];
+  const secondEvents: SwarmChangeEvent[] = [];
+  const firstInitial = service.list("origin");
+  expect(firstInitial).toMatchObject([{ id: runId, worktreeAvailable: true }]);
+  const offFirst = service.subscribe((event) => firstEvents.push(event), firstInitial);
+  let offSecond: (() => void) | undefined;
+  try {
+    await rm(cwd, { recursive: true, force: true });
+
+    expect(service.summary(runId, "origin").worktreeAvailable).toBe(false);
+    expect(service.status(runId, "origin").worktreeAvailable).toBe(false);
+    const secondInitial = service.list("origin");
+    expect(secondInitial).toMatchObject([{ id: runId, worktreeAvailable: false }]);
+    offSecond = service.subscribe((event) => secondEvents.push(event), secondInitial);
+    expect(firstEvents).toEqual([]);
+
+    for (const listener of workspaceListeners) listener("local");
+    expect(firstEvents).toEqual([
+      expect.objectContaining({
+        type: "upsert",
+        run: expect.objectContaining({ id: runId, worktreeAvailable: false }),
+      }),
+    ]);
+
+    firstEvents.length = 0;
+    for (const listener of workspaceListeners) listener("local");
+    expect(firstEvents).toEqual([]);
+  } finally {
+    offSecond?.();
+    offFirst();
+  }
+});
+
 it("emits rate-limited activity upserts without SQLite writes for working peers with unread messages", async () => {
   vi.useFakeTimers();
   await service.stop(runId);
