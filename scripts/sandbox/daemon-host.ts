@@ -10,6 +10,7 @@ import {
   createRenDaemon,
   createRootLogger,
   openDaemonDatabase,
+  reapTerminalWorkers,
   timelineSchema,
   type AgentTimelineItem,
   type RenDaemon,
@@ -239,6 +240,9 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     if (daemon) {
       await daemon.stop().catch(() => undefined);
     }
+    await reapTerminalWorkers({ renHome, gracefulMs: 500, confirmMs: 1_500 }).catch(
+      () => undefined,
+    );
     process.exit(0);
   };
   process.on("SIGTERM", () => void shutdown());

@@ -74,5 +74,5 @@ const isMain =
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isMain) {
-  await buildCli();
+  await buildCli({ clean: process.env.REN_BUILD_NO_CLEAN !== "1" });
 }

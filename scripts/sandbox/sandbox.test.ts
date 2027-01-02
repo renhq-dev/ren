@@ -445,6 +445,142 @@ describe("sandbox daemon integration", () => {
     }
   }, 30_000);
 
+  it("reaps live terminal workers and rootDir via guardian when a caller exits without close()", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-exit-no-close-"));
+    const script = [
+      `import fs from "node:fs";`,
+      `import path from "node:path";`,
+      `import { DaemonClient } from "@ren/client/internal/daemon-client";`,
+      `import { startSandbox } from ${JSON.stringify(path.resolve(import.meta.dirname, "runner.ts"))};`,
+      `const sb = await startSandbox({ preset: "empty", webServer: false });`,
+      `const client = new DaemonClient({ url: sb.manifest.daemonUrl + "/ws", clientId: "exit-test", reconnect: { enabled: false } });`,
+      `await client.connect();`,
+      `await client.createTerminal(sb.manifest.rootDir, "long", undefined, { command: "/bin/sh", args: ["-c", "sleep 60"] });`,
+      `const workerDir = path.join(sb.manifest.stateDir, "daemon", "terminal-worker");`,
+      `let workerPid = 0;`,
+      `for (let i = 0; i < 100; i += 1) {`,
+      `  const files = fs.existsSync(workerDir) ? fs.readdirSync(workerDir).filter((n) => /^\\d+\\.json$/.test(n)) : [];`,
+      `  if (files.length > 0) { workerPid = Number(files[0].replace(/\\.json$/, "")); break; }`,
+      `  await new Promise((r) => setTimeout(r, 50));`,
+      `}`,
+      `console.log(JSON.stringify({ rootDir: sb.manifest.rootDir, workerPid }));`,
+      `process.exit(0);`,
+    ].join("\n");
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+      env: { ...process.env, TMPDIR: tmp },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let rootDir = "";
+    let workerPid = 0;
+    try {
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString("utf8");
+      });
+      const exited = await once(child, "exit");
+      expect(exited).toEqual([0, null]);
+      const line = stdout.trim().split("\n").pop() ?? "";
+      const parsed: unknown = JSON.parse(line);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "rootDir" in parsed &&
+        typeof parsed.rootDir === "string" &&
+        "workerPid" in parsed &&
+        typeof parsed.workerPid === "number"
+      ) {
+        rootDir = parsed.rootDir;
+        workerPid = parsed.workerPid;
+      }
+      expect(rootDir).toBeTruthy();
+      expect(workerPid).toBeGreaterThan(0);
+      const isAlive = (pid: number) => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      await vi.waitFor(
+        () => {
+          expect(isAlive(workerPid)).toBe(false);
+          expect(fs.existsSync(rootDir)).toBe(false);
+        },
+        { timeout: 15_000, interval: 100 },
+      );
+    } finally {
+      child.kill("SIGKILL");
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("aborts pending startup cleanly when maxLifetimeMs expires during web readiness", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-startup-timeout-"));
+    const prevTmp = process.env.TMPDIR;
+    process.env.TMPDIR = tmp;
+    try {
+      await expect(
+        startSandbox({ preset: "empty", webServer: true, maxLifetimeMs: 250 }),
+      ).rejects.toThrow(/teardown|aborted|exited/i);
+      await vi.waitFor(
+        () => {
+          expect(fs.readdirSync(tmp).filter((name) => name.startsWith("ren-qa-sandbox-"))).toEqual(
+            [],
+          );
+        },
+        { timeout: 10_000, interval: 100 },
+      );
+    } finally {
+      if (prevTmp === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = prevTmp;
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 25_000);
+
+  it("exits standalone callers with code 124 on maxLifetimeMs even with an open reconnecting DaemonClient", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-hung-client-"));
+    const script = [
+      `import { DaemonClient } from "@ren/client/internal/daemon-client";`,
+      `import { startSandbox } from ${JSON.stringify(path.resolve(import.meta.dirname, "runner.ts"))};`,
+      `const sb = await startSandbox({ preset: "empty", webServer: false, maxLifetimeMs: 3500 });`,
+      `const client = new DaemonClient({ url: sb.manifest.daemonUrl + "/ws", clientId: "hung-client" });`,
+      `await client.connect();`,
+      `console.log(JSON.stringify({ rootDir: sb.manifest.rootDir }));`,
+      `await new Promise(() => {});`,
+    ].join("\n");
+    const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: tmp };
+    delete env.VITEST;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let rootDir = "";
+    try {
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString("utf8");
+      });
+      const exited = await once(child, "exit");
+      expect(exited).toEqual([124, null]);
+      const line = stdout.trim().split("\n").pop() ?? "";
+      const parsed: unknown = JSON.parse(line);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "rootDir" in parsed &&
+        typeof parsed.rootDir === "string"
+      ) {
+        rootDir = parsed.rootDir;
+      }
+      expect(rootDir).toBeTruthy();
+      expect(fs.existsSync(rootDir)).toBe(false);
+    } finally {
+      child.kill("SIGKILL");
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("reads work over the published owner socket on a password-protected daemon", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ren-owner-test-"));
     onTestFinished(() => {

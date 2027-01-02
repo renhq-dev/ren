@@ -16,6 +16,9 @@ echo "$*" >> "$PNPM_LOG"
 cd ${PACKAGES}
 if [ -n "\${ASSERT_DIST_PRESENT:-}" ]; then
   test -f server/dist/index.js
+  test -f cli/dist/index.js
+  test -f cli/dist/run.js
+  test "\${REN_BUILD_NO_CLEAN:-}" = "1"
 fi
 if [ -n "\${EDIT_AND_REVERT:-}" ]; then
   cp protocol/src/index.ts "$PNPM_LOG.source"
@@ -23,8 +26,14 @@ if [ -n "\${EDIT_AND_REVERT:-}" ]; then
 fi
 while [ "$1" = --filter ]; do
   name="\${2#@ren/}"
+  if [ "\${FAIL_ON_STEP:-}" = "$name" ]; then
+    exit 1
+  fi
   mkdir -p "$name/dist"
   cat protocol/src/index.ts > "$name/dist/index.js"
+  if [ "$name" = cli ]; then
+    cat protocol/src/index.ts > "$name/dist/run.js"
+  fi
   if [ "$name" = protocol ]; then
     mkdir -p protocol/src/generated/validation
     echo generated > protocol/src/generated/validation/message-defaults.ts
@@ -161,20 +170,54 @@ describe("build-daemon", () => {
     expect(stamp(second)).toBe(stamp(first));
   });
 
-  it("keeps existing dist files readable while compiling over an older dist and removes stale files afterward", async () => {
+  it("keeps existing dist and cli entrypoints readable while compiling over an older dist and removes stale files afterward", async () => {
     const first = await checkout("first", "one");
     build(first);
     const stale = path.join(PACKAGES, "server/dist/server/loop/service.js");
+    const staleCliChunk = path.join(PACKAGES, "cli/dist/chunks/old-chunk.js");
     await fsp.mkdir(path.dirname(path.join(first, stale)), { recursive: true });
+    await fsp.mkdir(path.dirname(path.join(first, staleCliChunk)), { recursive: true });
     await fsp.writeFile(path.join(first, stale), "stale");
+    await fsp.writeFile(path.join(first, staleCliChunk), "stale");
     await fsp.writeFile(path.join(first, SOURCE), "two");
     expect(build(first, { ASSERT_DIST_PRESENT: "1" })).toBe(true);
     expect(existsSync(path.join(first, stale))).toBe(false);
+    expect(existsSync(path.join(first, staleCliChunk))).toBe(false);
     expect(output(first)).toBe("two");
+    expect(output(first, "cli")).toBe("two");
     const second = await checkout("second", "two");
     expect(build(second)).toBe(false);
     expect(output(second)).toBe("two");
     expect(existsSync(path.join(second, stale))).toBe(false);
+  });
+
+  it("invalidates freshness stamps before compiling so a failed build followed by a revert restores clean output", async () => {
+    const first = await checkout("first", "one");
+    build(first);
+    await fsp.writeFile(path.join(first, SOURCE), "two");
+    expect(() => build(first, { FAIL_ON_STEP: "client" })).toThrow(/Command failed/);
+    expect(output(first, "protocol")).toBe("two");
+    expect(output(first, "server")).toBe("one");
+
+    await fsp.writeFile(path.join(first, SOURCE), "one");
+    expect(build(first)).toBe(false);
+    expect(output(first, "protocol")).toBe("one");
+    expect(output(first, "server")).toBe("one");
+  });
+
+  it("keeps cli entrypoints intact when buildCli runs with REN_BUILD_NO_CLEAN=1", async () => {
+    const cliBuildPath = path.join(REPO, PACKAGES, "cli/scripts/build.mjs");
+    const outDir = path.join(root, "cli-dist");
+    await fsp.mkdir(outDir, { recursive: true });
+    const sentinel = path.join(outDir, "stale-sentinel.js");
+    await fsp.writeFile(sentinel, "keep-until-pruned");
+    const { buildCli } = (await import(cliBuildPath)) as {
+      buildCli: (opts?: { outDir?: string; clean?: boolean }) => Promise<unknown>;
+    };
+    await buildCli({ outDir, clean: false });
+    expect(existsSync(sentinel)).toBe(true);
+    expect(existsSync(path.join(outDir, "index.js"))).toBe(true);
+    expect(existsSync(path.join(outDir, "run.js"))).toBe(true);
   });
 
   it("evicts the least recently used build beyond 6", async () => {

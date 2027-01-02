@@ -242,7 +242,8 @@ import {
 import { admissionGuard } from "./ren/host-update/index.js";
 import { createRenFeatures, type RenFeatures } from "./ren/features.js";
 import { createRenHost } from "./ren/host.js";
-import { createStateGc } from "./ren/state-gc.js";
+import { createStateGc, daemonOwnsStateDir } from "./ren/state-gc.js";
+import { renStateDir } from "./ren/state-dir.js";
 import { defaultVisualsDir } from "./ren/visuals/store.js";
 import { renBuild, renBuiltAt } from "./ren/build.js";
 import { ManagedPluginSources } from "./plugins/managed-source.js";
@@ -1504,11 +1505,13 @@ async function assembleRenDaemon({
     logger,
   });
 
+  const stateDir = renStateDir();
+  const ownsStateDir = renFeatures !== null && daemonOwnsStateDir(config.renHome, stateDir);
   const stateGc = createStateGc({
     database,
     renHome: config.renHome,
     handoffsDir,
-    ...(renFeatures
+    ...(ownsStateDir
       ? {
           visualsDir: defaultVisualsDir(),
           pruneSwarms: renFeatures.pruneSwarms,
@@ -1937,7 +1940,6 @@ async function assembleRenDaemon({
             await wsServer.initializeReceiptStores();
             pluginRuntime.bindRenSessionHost(wsServer);
             await pluginRuntime.start();
-            stateGc.start();
             // Scheduled runs open agents, so dispatch waits until plugins have started.
             await scheduleService.start();
             providerSnapshotManager.settlePluginProviders();
@@ -1949,6 +1951,7 @@ async function assembleRenDaemon({
             await agentSubscriptions.start();
             await listeners.apply(config.listen);
             wsServer.beginAcceptingConnections();
+            stateGc.start();
           };
 
           logAndResolve().then(resolve, reject);

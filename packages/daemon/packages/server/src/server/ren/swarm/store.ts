@@ -6,6 +6,7 @@ import {
   openRunDb,
   type RunDbCheckpointResult,
 } from "../sqlite-store.js";
+import { isRecord } from "@ren/protocol/ren/records";
 import {
   SwarmMessageSchema,
   SwarmRunSchema,
@@ -19,10 +20,35 @@ function serializeSnapshot(run: SwarmRun) {
   return JSON.stringify(persisted);
 }
 
+export interface SwarmPruneCandidate {
+  id: string;
+  origin: string;
+  peerAgentIds: readonly string[];
+}
+
 export interface SwarmPruneResult {
   prunedRuns: number;
   removedPaths: number;
+  scannedRuns: number;
+  nextAfterRowId: number;
+  done: boolean;
   checkpoint: RunDbCheckpointResult;
+}
+
+function extractPeerAgentIds(snapshotJson: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(snapshotJson);
+    if (!isRecord(parsed) || !Array.isArray(parsed.peers)) return [];
+    const ids: string[] = [];
+    for (const peer of parsed.peers) {
+      if (isRecord(peer) && typeof peer.agentId === "string") {
+        ids.push(peer.agentId);
+      }
+    }
+    return ids;
+  } catch {
+    return [];
+  }
 }
 
 function isContainedDir(baseReal: string, target: string): boolean {
@@ -179,12 +205,17 @@ export class SwarmStore {
   }
 
   pruneArtifacts(
-    isOriginArchivedBefore: (originAgentId: string) => boolean,
-    options?: { limit?: number },
+    canPruneRun: (run: SwarmPruneCandidate) => boolean,
+    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
   ): SwarmPruneResult {
     const limit = Math.max(0, Math.floor(options?.limit ?? 100));
+    const scanLimit = Math.max(0, Math.floor(options?.scanLimit ?? Math.max(limit * 4, 200)));
+    const afterRowId = Math.max(0, Math.floor(options?.afterRowId ?? 0));
     let prunedRuns = 0;
     let removedPaths = 0;
+    let scannedRuns = 0;
+    let nextAfterRowId = afterRowId;
+    let done = true;
     let baseReal: string | null = null;
     try {
       const stat = lstatSync(this.directory);
@@ -194,17 +225,26 @@ export class SwarmStore {
     } catch {
       baseReal = null;
     }
-    if (baseReal && limit > 0) {
+    if (baseReal && limit > 0 && scanLimit > 0) {
       const rows = this.db
         .prepare(
-          "SELECT id, origin FROM runs WHERE json_extract(snapshot,'$.status')!='active' ORDER BY rowid ASC",
+          "SELECT rowid AS row_id, id, origin, snapshot FROM runs " +
+            "WHERE rowid > ? AND json_extract(snapshot,'$.status')!='active' " +
+            "ORDER BY rowid ASC LIMIT ?",
         )
-        .all();
+        .all(afterRowId, scanLimit);
+      let stoppedEarly = false;
       for (const row of rows) {
-        if (prunedRuns >= limit) break;
-        const origin = String(row.origin);
-        if (!isOriginArchivedBefore(origin)) continue;
+        if (prunedRuns >= limit) {
+          stoppedEarly = true;
+          break;
+        }
+        scannedRuns += 1;
+        nextAfterRowId = Number(row.row_id);
         const id = String(row.id);
+        const origin = String(row.origin);
+        const peerAgentIds = extractPeerAgentIds(String(row.snapshot));
+        if (!canPruneRun({ id, origin, peerAgentIds })) continue;
         const runDir = join(this.directory, id);
         if (!isContainedDir(baseReal, runDir)) continue;
         let removedForRun = 0;
@@ -224,9 +264,10 @@ export class SwarmStore {
           continue;
         }
       }
+      done = !stoppedEarly && rows.length < scanLimit;
     }
     const checkpoint = checkpointRunDb(this.db);
-    return { prunedRuns, removedPaths, checkpoint };
+    return { prunedRuns, removedPaths, scannedRuns, nextAfterRowId, done, checkpoint };
   }
 
   close() {

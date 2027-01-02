@@ -24,8 +24,10 @@ import { openDaemonDatabase, type DaemonDatabase } from "../database/index.js";
 import { SwarmStore } from "./swarm/store.js";
 import { WorkflowStore } from "./workflows/store.js";
 import {
+  collectActiveArtifactReferences,
   compactArchivedToolCallRow,
   createStateGc,
+  daemonOwnsStateDir,
   pruneArchivedTimelineToolCalls,
   pruneUnreferencedArtifacts,
   runStateGcPass,
@@ -341,6 +343,88 @@ describe("pruneArchivedTimelineToolCalls", () => {
       bigAssistantText,
     );
   });
+
+  it("advances a resumable cursor past oversized preserved agentMessage rows with limit 1", async () => {
+    const dir = await makeTempDir("ren-state-gc-cursor-");
+    const renHome = path.join(dir, "daemon");
+    mkdirSync(renHome, { recursive: true });
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const agedId = "agent-aged-peer-msg";
+    await storage.upsert(
+      makeAgentRecord({
+        id: agedId,
+        archivedAt: new Date(BASE_NOW - 20 * DAY_MS).toISOString(),
+      }),
+    );
+
+    const longPeerText = "Peer update body. ".repeat(400);
+    const bigShellOutput = "output line\n".repeat(3000);
+    timeline.create({ agentId: agedId }, { epoch: "e-peer" });
+    timeline.append({ agentId: agedId }, [
+      {
+        item: {
+          type: "tool_call",
+          callId: "call-peer-msg",
+          name: "send_agent_message",
+          status: "completed",
+          error: null,
+          agentMessage: {
+            event: "message",
+            sender: { id: "peer-1", title: "peer" },
+            text: longPeerText,
+          },
+          detail: { type: "plain_text", text: "delivered" },
+        },
+      },
+      {
+        item: {
+          type: "tool_call",
+          callId: "call-shell-after",
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: { type: "shell", command: "pnpm check", output: bigShellOutput, exitCode: 0 },
+        },
+      },
+    ]);
+
+    const gc = createStateGc({
+      database: db,
+      renHome,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      timelineBatchLimit: 1,
+    });
+
+    const pass1 = gc.runNow();
+    expect(pass1?.timeline.scannedRows).toBe(1);
+    expect(pass1?.timeline.nextCursor).not.toBeNull();
+
+    const pass2 = gc.runNow();
+    expect(pass2?.timeline.scannedRows).toBe(1);
+    expect(pass2?.timeline.compactedRows).toBe(1);
+
+    const page = timeline.fetch({ agentId: agedId }, { direction: "tail", limit: 10 });
+    const peerRow = page.rows.find(
+      (r) => r.item.type === "tool_call" && r.item.callId === "call-peer-msg",
+    );
+    const shellRow = page.rows.find(
+      (r) => r.item.type === "tool_call" && r.item.callId === "call-shell-after",
+    );
+    expect(peerRow?.item.type === "tool_call" && peerRow.item.agentMessage?.text).toBe(
+      longPeerText,
+    );
+    const shellDetail =
+      shellRow?.item.type === "tool_call" && shellRow.item.detail.type === "shell"
+        ? shellRow.item.detail
+        : null;
+    expect(shellDetail?.output).toContain("…[truncated");
+    gc.stop();
+  });
 });
 
 describe("SwarmStore & WorkflowStore retention GC", () => {
@@ -381,7 +465,7 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       path.join(dir, "swarms", "aged-run", "scratch", "dangling-link"),
     );
 
-    const result = store.pruneArtifacts((origin) => origin === "origin-aged");
+    const result = store.pruneArtifacts((run) => run.origin === "origin-aged");
     expect(result.prunedRuns).toBe(1);
     expect(result.removedPaths).toBe(2);
     expect(result.checkpoint.busy).toBe(0);
@@ -396,8 +480,103 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     expect(store.get("aged-run").name).toBe("swarm-aged-run");
     expect(store.getGoal("aged-run")).toBe("aged goal");
 
-    const second = store.pruneArtifacts((origin) => origin === "origin-aged");
+    const second = store.pruneArtifacts((run) => run.origin === "origin-aged");
     expect(second.prunedRuns).toBe(0);
+  });
+
+  it("protects finished swarms referenced by another active thread, with an active peer, or when reference scan is incomplete", async () => {
+    const dir = await makeTempDir("ren-state-gc-swarm-protect-");
+    const renHome = path.join(dir, "daemon");
+    mkdirSync(renHome, { recursive: true });
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const agedIso = new Date(BASE_NOW - 10 * DAY_MS).toISOString();
+    await storage.upsert(makeAgentRecord({ id: "aged-origin", archivedAt: agedIso }));
+    await storage.upsert(makeAgentRecord({ id: "archived-peer", archivedAt: agedIso }));
+    await storage.upsert(makeAgentRecord({ id: "active-peer", archivedAt: null }));
+    await storage.upsert(makeAgentRecord({ id: "active-reader", archivedAt: null }));
+
+    const swarmStore = new SwarmStore(path.join(dir, "swarms"));
+    openStores.push(swarmStore);
+    const makeFinished = (id: string, peerId: string) => ({
+      id,
+      name: `swarm-${id}`,
+      originAgentId: "aged-origin",
+      workspaceId: "wks_1",
+      worktree: "/tmp/wt",
+      branch: "main",
+      baseCommit: "0".repeat(40),
+      startedAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:10:00.000Z",
+      status: "finished" as const,
+      claims: [],
+      signedOffCount: 1,
+      messageCount: 0,
+      commitCount: 0,
+      recentCommits: [],
+      peers: [
+        {
+          name: "oak",
+          provider: "codex",
+          model: "gpt-6.3-astra",
+          agentId: peerId,
+          status: "signed_off" as const,
+          lastReadId: 0,
+          lastReadAt: "2026-12-01T00:10:00.000Z",
+          unreadCount: 0,
+          commitCount: 0,
+        },
+      ],
+    });
+
+    swarmStore.create(makeFinished("run-active-peer", "active-peer"), "goal");
+    swarmStore.create(makeFinished("run-referenced", "archived-peer"), "goal");
+    swarmStore.create(makeFinished("run-eligible", "archived-peer"), "goal");
+    for (const id of ["run-active-peer", "run-referenced", "run-eligible"]) {
+      writeFileSync(path.join(dir, "swarms", id, "scratch", "report.md"), "report");
+    }
+
+    timeline.create({ agentId: "active-reader" }, { epoch: "e-reader" });
+    timeline.append({ agentId: "active-reader" }, [
+      {
+        item: {
+          type: "user_message",
+          text: `Read ${path.join(dir, "swarms", "run-referenced", "scratch", "report.md")}`,
+        },
+      },
+    ]);
+
+    const deferred = runStateGcPass({
+      database: db,
+      renHome,
+      pruneSwarms: (canPrune, opts) => swarmStore.pruneArtifacts(canPrune, opts),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      referenceBudget: { maxRows: 1 },
+    });
+    expect(deferred.referenceScanComplete).toBe(false);
+    expect(deferred.swarms?.prunedRuns).toBe(0);
+    expect(existsSync(path.join(dir, "swarms", "run-eligible", "scratch", "report.md"))).toBe(true);
+
+    const completed = runStateGcPass({
+      database: db,
+      renHome,
+      pruneSwarms: (canPrune, opts) => swarmStore.pruneArtifacts(canPrune, opts),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+    });
+    expect(completed.referenceScanComplete).toBe(true);
+    expect(completed.swarms?.prunedRuns).toBe(1);
+    expect(existsSync(path.join(dir, "swarms", "run-active-peer", "scratch", "report.md"))).toBe(
+      true,
+    );
+    expect(existsSync(path.join(dir, "swarms", "run-referenced", "scratch", "report.md"))).toBe(
+      true,
+    );
+    expect(existsSync(path.join(dir, "swarms", "run-eligible", "scratch"))).toBe(false);
   });
 
   it("prunes workflow history blobs only for aged archived terminal runs and keeps run snapshots", async () => {
@@ -510,15 +689,23 @@ describe("pruneUnreferencedArtifacts", () => {
     }
 
     const visActiveChunked = "chart-0123456789abcdef.html";
+    const visActivePngOnly = "shot-0123456789abcdef.png";
+    const visUnrefHtmlForPng = "shot-0123456789abcdef.html";
+    const visUnrefPngForHtml = "chart-0123456789abcdef.png";
     const visRecent = "recent-0123456789abcdef.html";
     const visOrphan = "orphan-0123456789abcdef.html";
+    const visOrphanPng = "orphan-0123456789abcdef.png";
     for (const [name, mtime] of [
       [visActiveChunked, oldMs],
+      [visActivePngOnly, oldMs],
+      [visUnrefHtmlForPng, oldMs],
+      [visUnrefPngForHtml, oldMs],
       [visRecent, recentMs],
       [visOrphan, oldMs],
+      [visOrphanPng, oldMs],
     ] as const) {
       const full = path.join(visualsDir, name);
-      writeFileSync(full, "<html></html>");
+      writeFileSync(full, "data");
       setMtime(full, mtime);
     }
 
@@ -545,7 +732,7 @@ describe("pruneUnreferencedArtifacts", () => {
       {
         item: {
           type: "assistant_message",
-          text: `6789abcdef.html done`,
+          text: `6789abcdef.html and ${path.join(visualsDir, visActivePngOnly)} done`,
         },
       },
     ]);
@@ -573,6 +760,21 @@ describe("pruneUnreferencedArtifacts", () => {
       enqueuedAt: new Date(BASE_NOW).toISOString(),
     });
 
+    const deferredResult = pruneUnreferencedArtifacts({
+      database: db,
+      renHome,
+      visualsDir,
+      nowMs: BASE_NOW,
+      referenceBudget: { maxRows: 1 },
+    });
+    expect(deferredResult).toEqual({
+      removedProviderImages: 0,
+      removedUploads: 0,
+      removedVisuals: 0,
+      deferred: true,
+    });
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(true);
+
     const result = pruneUnreferencedArtifacts({
       database: db,
       renHome,
@@ -582,7 +784,8 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(result).toEqual({
       removedProviderImages: 2,
       removedUploads: 1,
-      removedVisuals: 1,
+      removedVisuals: 4,
+      deferred: false,
     });
 
     expect(existsSync(path.join(providerImagesRoot(renHome), imgActive))).toBe(true);
@@ -596,9 +799,90 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(existsSync(uploadDirectory(renHome, upOrphanId))).toBe(false);
 
     expect(existsSync(path.join(visualsDir, visActiveChunked))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visActivePngOnly))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visUnrefHtmlForPng))).toBe(false);
+    expect(existsSync(path.join(visualsDir, visUnrefPngForHtml))).toBe(false);
     expect(existsSync(path.join(visualsDir, visRecent))).toBe(true);
     expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+    expect(existsSync(path.join(visualsDir, visOrphanPng))).toBe(false);
     expect(existsSync(outsideSecret)).toBe(true);
+  });
+
+  it("scans 32 KiB delimiter-free output in linear time and protects visuals from non-owning scratch homes", async () => {
+    const dir = await makeTempDir("ren-state-gc-ownership-");
+    const stateDir = path.join(dir, "state");
+    const primaryHome = path.join(stateDir, "daemon");
+    const scratchHome = path.join(dir, "scratch-daemon");
+    const visualsDir = path.join(stateDir, "visuals");
+    mkdirSync(primaryHome, { recursive: true });
+    mkdirSync(scratchHome, { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    expect(daemonOwnsStateDir(primaryHome, stateDir)).toBe(true);
+    expect(daemonOwnsStateDir(scratchHome, stateDir)).toBe(false);
+
+    const primaryDb = openTestDb(path.join(primaryHome, "ren.db"));
+    const primaryStorage = new AgentStorage(path.join(primaryHome, "agents"), silentLogger, {
+      database: primaryDb,
+    });
+    await primaryStorage.initialize();
+    await primaryStorage.upsert(makeAgentRecord({ id: "primary-active", archivedAt: null }));
+
+    const sharedVisual = "shared-0123456789abcdef.html";
+    const sharedVisualPath = path.join(visualsDir, sharedVisual);
+    writeFileSync(sharedVisualPath, "<html></html>");
+    setMtime(sharedVisualPath, BASE_NOW - 20 * DAY_MS);
+
+    const primaryTimeline = new SqliteTimelineBackend(primaryDb);
+    primaryTimeline.create({ agentId: "primary-active" }, { epoch: "e-p" });
+    primaryTimeline.append({ agentId: "primary-active" }, [
+      {
+        item: {
+          type: "tool_call",
+          callId: "c-long",
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: { type: "shell", command: "cat", output: "a".repeat(32_768), exitCode: 0 },
+        },
+      },
+      {
+        item: {
+          type: "user_message",
+          text: `Keep ${sharedVisualPath}`,
+        },
+      },
+    ]);
+
+    const t0 = performance.now();
+    const scan = collectActiveArtifactReferences(primaryDb);
+    const elapsedMs = performance.now() - t0;
+    expect(scan.complete).toBe(true);
+    expect(scan.refs.visuals.has(sharedVisual)).toBe(true);
+    expect(elapsedMs).toBeLessThan(100);
+
+    const scratchDb = openTestDb(path.join(scratchHome, "ren.db"));
+    const scratchStorage = new AgentStorage(path.join(scratchHome, "agents"), silentLogger, {
+      database: scratchDb,
+    });
+    await scratchStorage.initialize();
+    runStateGcPass({
+      database: scratchDb,
+      renHome: scratchHome,
+      ...(daemonOwnsStateDir(scratchHome, stateDir) ? { visualsDir } : {}),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+    });
+    expect(existsSync(sharedVisualPath)).toBe(true);
+
+    runStateGcPass({
+      database: primaryDb,
+      renHome: primaryHome,
+      ...(daemonOwnsStateDir(primaryHome, stateDir) ? { visualsDir } : {}),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+    });
+    expect(existsSync(sharedVisualPath)).toBe(true);
   });
 });
 
@@ -664,7 +948,9 @@ describe("createStateGc & runStateGcPass", () => {
     workflowStore.create(wfRun, { script: "export const meta = {};", hash: "h", args: {} });
     workflowStore.save(wfRun, { kind: "log", message: "done", at: "2026-12-01T00:02:00.000Z" });
 
+    const initialTicks: Array<() => void> = [];
     let scheduledTick: (() => void) | null = null;
+    let cancelledInitial = false;
     let cancelled = false;
     const gc = createStateGc({
       database: db,
@@ -674,6 +960,12 @@ describe("createStateGc & runStateGcPass", () => {
       pruneWorkflows: (check, opts) => workflowStore.pruneHistory(check, opts),
       logger: silentLogger,
       now: () => BASE_NOW,
+      scheduleInitial: (tick) => {
+        initialTicks.push(tick);
+        return () => {
+          cancelledInitial = true;
+        };
+      },
       schedule: (tick) => {
         scheduledTick = tick;
         return () => {
@@ -683,9 +975,13 @@ describe("createStateGc & runStateGcPass", () => {
     });
 
     gc.start();
+    expect(existsSync(path.join(dir, "swarms", "sw-1", "scratch"))).toBe(true);
+    expect(initialTicks).toHaveLength(1);
+    expect(scheduledTick).not.toBeNull();
+
+    initialTicks[0]?.();
     expect(existsSync(path.join(dir, "swarms", "sw-1", "scratch"))).toBe(false);
     expect(workflowStore.history(workflowStore.get("wf-1")).entries).toEqual([]);
-    expect(scheduledTick).not.toBeNull();
 
     const direct = runStateGcPass({
       database: db,
@@ -700,7 +996,24 @@ describe("createStateGc & runStateGcPass", () => {
     expect(direct.workflows?.prunedRuns).toBe(0);
 
     gc.stop();
+    expect(cancelledInitial).toBe(false);
     expect(cancelled).toBe(true);
     expect(gc.runNow()).toBeNull();
+
+    let cancelledBeforeFire = false;
+    const earlyStopGc = createStateGc({
+      database: db,
+      renHome,
+      visualsDir,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      scheduleInitial: () => () => {
+        cancelledBeforeFire = true;
+      },
+      schedule: () => () => undefined,
+    });
+    earlyStopGc.start();
+    earlyStopGc.stop();
+    expect(cancelledBeforeFire).toBe(true);
   });
 });

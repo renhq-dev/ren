@@ -214,9 +214,12 @@ if (fresh && !force) {
       rmSync(distPath, { recursive: true, force: true });
     }
   }
+  rmSync(STAMP, { force: true });
+  rmSync(REN_BUILD, { force: true });
   for (const { name, script } of STEPS) {
     execFileSync("pnpm", ["--filter", `@ren/${name}`, "run", script], {
       cwd: ROOT,
+      env: { ...process.env, REN_BUILD_NO_CLEAN: "1" },
       stdio: "inherit",
     });
   }

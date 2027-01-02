@@ -30,6 +30,9 @@ const MIN_PREFIX_LENGTH = 8;
 export interface WorkflowHistoryPruneResult {
   prunedRuns: number;
   removedHistoryRows: number;
+  scannedRuns: number;
+  nextAfterRowId: number;
+  done: boolean;
   checkpoint: RunDbCheckpointResult;
 }
 
@@ -178,20 +181,35 @@ export class WorkflowStore {
 
   pruneHistory(
     isOriginArchivedBefore: (originAgentId: string) => boolean,
-    options?: { limit?: number },
+    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
   ): WorkflowHistoryPruneResult {
     const limit = Math.max(0, Math.floor(options?.limit ?? 200));
+    const scanLimit = Math.max(0, Math.floor(options?.scanLimit ?? Math.max(limit * 4, 400)));
+    const afterRowId = Math.max(0, Math.floor(options?.afterRowId ?? 0));
     const ids: string[] = [];
-    if (limit > 0) {
+    let scannedRuns = 0;
+    let nextAfterRowId = afterRowId;
+    let done = true;
+    if (limit > 0 && scanLimit > 0) {
       const rows = this.db
         .prepare(
-          "SELECT r.id, r.origin FROM runs r WHERE json_extract(r.snapshot,'$.status')!='running' AND EXISTS (SELECT 1 FROM history h WHERE h.run=r.id) ORDER BY r.rowid ASC",
+          "SELECT r.rowid AS row_id, r.id, r.origin FROM runs r " +
+            "WHERE r.rowid > ? AND json_extract(r.snapshot,'$.status')!='running' " +
+            "AND EXISTS (SELECT 1 FROM history h WHERE h.run=r.id) " +
+            "ORDER BY r.rowid ASC LIMIT ?",
         )
-        .all();
+        .all(afterRowId, scanLimit);
+      let stoppedEarly = false;
       for (const row of rows) {
-        if (ids.length >= limit) break;
+        if (ids.length >= limit) {
+          stoppedEarly = true;
+          break;
+        }
+        scannedRuns += 1;
+        nextAfterRowId = Number(row.row_id);
         if (isOriginArchivedBefore(String(row.origin))) ids.push(String(row.id));
       }
+      done = !stoppedEarly && rows.length < scanLimit;
     }
     let removedHistoryRows = 0;
     if (ids.length > 0) {
@@ -203,7 +221,14 @@ export class WorkflowStore {
       });
     }
     const checkpoint = checkpointRunDb(this.db);
-    return { prunedRuns: ids.length, removedHistoryRows, checkpoint };
+    return {
+      prunedRuns: ids.length,
+      removedHistoryRows,
+      scannedRuns,
+      nextAfterRowId,
+      done,
+      checkpoint,
+    };
   }
 
   close() {

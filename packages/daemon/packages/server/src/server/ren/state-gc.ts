@@ -1,11 +1,11 @@
-import { lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { lstatSync, opendirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { Logger } from "pino";
 import { isRecord } from "@ren/protocol/ren/records";
 import { PROVIDER_IMAGE_FILE_NAME, providerImagesRoot, uploadsRoot } from "../attachment-files.js";
 import type { DaemonDatabase, ReadSql, WalCheckpointResult } from "../database/index.js";
 import { pruneExpiredHandoffBundles } from "./context-handoff/bundle-files.js";
-import type { SwarmPruneResult } from "./swarm/store.js";
+import type { SwarmPruneCandidate, SwarmPruneResult } from "./swarm/store.js";
 import type { WorkflowHistoryPruneResult } from "./workflows/store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -15,25 +15,40 @@ const DEFAULT_TIMELINE_TOOL_CALL_MAX_BYTES = 4 * 1024;
 const DEFAULT_SWARM_RETENTION_MS = 3 * DAY_MS;
 const DEFAULT_WORKFLOW_HISTORY_RETENTION_MS = 14 * DAY_MS;
 const DEFAULT_ARTIFACT_RETENTION_MS = 14 * DAY_MS;
+const DEFAULT_STATE_GC_INITIAL_DELAY_MS = 2_000;
 const DEFAULT_STATE_GC_INTERVAL_MS = 6 * 60 * 60 * 1_000;
 const DEFAULT_TIMELINE_BATCH_LIMIT = 500;
 const DEFAULT_SWARM_RUN_LIMIT = 100;
+const DEFAULT_SWARM_SCAN_LIMIT = 400;
 const DEFAULT_WORKFLOW_RUN_LIMIT = 200;
+const DEFAULT_WORKFLOW_SCAN_LIMIT = 800;
 const DEFAULT_ARTIFACT_FILE_LIMIT = 500;
+const DEFAULT_ARTIFACT_DIR_SCAN_LIMIT = 2_000;
+const DEFAULT_REFERENCE_MAX_ROWS = 20_000;
+const DEFAULT_REFERENCE_MAX_BYTES = 32 * 1024 * 1024;
+const DEFAULT_REFERENCE_MAX_DURATION_MS = 250;
 const DEFAULT_INCREMENTAL_VACUUM_PAGES = 256;
 
 const PROVIDER_IMAGE_FILE_RE = new RegExp(`^${PROVIDER_IMAGE_FILE_NAME}$`);
 const UPLOAD_DIR_RE = /^upload_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const VISUAL_FILE_RE = /^[^/\\]+\.html$/i;
+const VISUAL_FILE_RE = /^[^/\\]+\.(?:html|png)$/i;
 
-const PROVIDER_IMAGE_REF_RE = new RegExp(PROVIDER_IMAGE_FILE_NAME, "gi");
+const PROVIDER_IMAGE_REF_RE = /(?<![0-9a-f])[0-9a-f]{64}\.[a-z0-9]{1,12}/gi;
 const UPLOAD_DIR_REF_RE = /upload_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
-const VISUAL_FILE_REF_RE = /[^/\\"'()\s?#]+\.html/gi;
+const VISUAL_EXT_RE = /\.(?:html|png)/gi;
+const SWARM_REF_RE = /swarms[/\\]([^/\\"'()\s?#]{1,128})[/\\](?:scratch|attachments)/gi;
+const MAX_VISUAL_NAME_BACKTRACK = 128;
+
+export interface TimelineCompactionCursor {
+  scopeId: number;
+  seqStart: number;
+}
 
 export interface TimelineCompactionResult {
   scannedRows: number;
   compactedRows: number;
   reclaimedBytes: number;
+  nextCursor: TimelineCompactionCursor | null;
   checkpoint: WalCheckpointResult | null;
 }
 
@@ -41,6 +56,19 @@ export interface ArtifactPruneResult {
   removedProviderImages: number;
   removedUploads: number;
   removedVisuals: number;
+  deferred: boolean;
+}
+
+export interface ReferenceScanBudget {
+  maxRows?: number;
+  maxBytes?: number;
+  maxDurationMs?: number;
+}
+
+export interface StateGcCursorState {
+  timelineCursor: TimelineCompactionCursor | null;
+  swarmAfterRowId: number;
+  workflowAfterRowId: number;
 }
 
 export interface StateGcPassResult {
@@ -49,6 +77,7 @@ export interface StateGcPassResult {
   swarms: SwarmPruneResult | null;
   workflows: WorkflowHistoryPruneResult | null;
   artifacts: ArtifactPruneResult;
+  referenceScanComplete: boolean;
 }
 
 export interface StateGcOptions {
@@ -57,15 +86,16 @@ export interface StateGcOptions {
   handoffsDir?: string;
   visualsDir?: string;
   pruneSwarms?: (
-    isOriginArchivedBefore: (originAgentId: string) => boolean,
-    options?: { limit?: number },
+    canPruneRun: (run: SwarmPruneCandidate) => boolean,
+    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
   ) => SwarmPruneResult | null;
   pruneWorkflows?: (
     isOriginArchivedBefore: (originAgentId: string) => boolean,
-    options?: { limit?: number },
+    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
   ) => WorkflowHistoryPruneResult | null;
   logger: Pick<Logger, "debug" | "info" | "warn">;
   now?: () => number;
+  initialDelayMs?: number;
   intervalMs?: number;
   timelineRetentionMs?: number;
   timelineToolCallMaxBytes?: number;
@@ -73,11 +103,35 @@ export interface StateGcOptions {
   vacuumPages?: number;
   swarmRetentionMs?: number;
   swarmRunLimit?: number;
+  swarmScanLimit?: number;
   workflowRetentionMs?: number;
   workflowRunLimit?: number;
+  workflowScanLimit?: number;
   artifactRetentionMs?: number;
   artifactFileLimit?: number;
+  artifactDirScanLimit?: number;
+  referenceBudget?: ReferenceScanBudget;
+  scheduleInitial?: (tick: () => void, delayMs: number) => () => void;
   schedule?: (tick: () => void, intervalMs: number) => () => void;
+}
+
+function canonicalizePath(target: string): string {
+  const resolved = path.resolve(target);
+  try {
+    return realpathSync(resolved);
+  } catch {
+    const parent = path.dirname(resolved);
+    if (parent === resolved) return resolved;
+    try {
+      return path.join(realpathSync(parent), path.basename(resolved));
+    } catch {
+      return resolved;
+    }
+  }
+}
+
+export function daemonOwnsStateDir(renHome: string, stateDir: string): boolean {
+  return canonicalizePath(renHome) === canonicalizePath(path.join(stateDir, "daemon"));
 }
 
 function formatSize(bytes: number): string {
@@ -520,6 +574,7 @@ export function pruneArchivedTimelineToolCalls(
     maxBytes?: number;
     limit?: number;
     vacuumPages?: number;
+    after?: TimelineCompactionCursor | null;
   },
 ): TimelineCompactionResult {
   const nowMs = options?.nowMs ?? Date.now();
@@ -531,6 +586,7 @@ export function pruneArchivedTimelineToolCalls(
     Math.floor(options?.vacuumPages ?? DEFAULT_INCREMENTAL_VACUUM_PAGES),
   );
   const cutoffIso = new Date(nowMs - retentionMs).toISOString();
+  const after = options?.after ?? null;
 
   const hasTables = database.read(
     (sql) =>
@@ -543,6 +599,7 @@ export function pruneArchivedTimelineToolCalls(
       scannedRows: 0,
       compactedRows: 0,
       reclaimedBytes: 0,
+      nextCursor: null,
       checkpoint: database.checkpointWal?.() ?? null,
     };
   }
@@ -550,26 +607,51 @@ export function pruneArchivedTimelineToolCalls(
   let scannedRows = 0;
   let compactedRows = 0;
   let reclaimedBytes = 0;
+  let nextCursor: TimelineCompactionCursor | null = null;
 
   if (limit > 0) {
     const candidates = database.read((sql) =>
-      sql.all<{ scope_id: number; seq_start: number; row: string }>(
-        "SELECT r.scope_id, r.seq_start, r.row " +
-          "FROM timeline_rows r " +
-          "JOIN timeline_scopes s ON s.id = r.scope_id " +
-          "JOIN agents a ON a.id = s.agent_id " +
-          "WHERE a.archived_at IS NOT NULL " +
-          "AND unixepoch(a.archived_at, 'subsec') <= unixepoch(?, 'subsec') " +
-          "AND r.item_type = 'tool_call' " +
-          "AND octet_length(r.row) > ? " +
-          "ORDER BY r.scope_id ASC, r.seq_start ASC " +
-          "LIMIT ?",
-        cutoffIso,
-        maxBytes,
-        limit,
-      ),
+      after
+        ? sql.all<{ scope_id: number; seq_start: number; row: string }>(
+            "SELECT r.scope_id, r.seq_start, r.row " +
+              "FROM timeline_rows r " +
+              "JOIN timeline_scopes s ON s.id = r.scope_id " +
+              "JOIN agents a ON a.id = s.agent_id " +
+              "WHERE a.archived_at IS NOT NULL " +
+              "AND unixepoch(a.archived_at, 'subsec') <= unixepoch(?, 'subsec') " +
+              "AND r.item_type = 'tool_call' " +
+              "AND octet_length(r.row) > ? " +
+              "AND (r.scope_id > ? OR (r.scope_id = ? AND r.seq_start > ?)) " +
+              "ORDER BY r.scope_id ASC, r.seq_start ASC " +
+              "LIMIT ?",
+            cutoffIso,
+            maxBytes,
+            after.scopeId,
+            after.scopeId,
+            after.seqStart,
+            limit,
+          )
+        : sql.all<{ scope_id: number; seq_start: number; row: string }>(
+            "SELECT r.scope_id, r.seq_start, r.row " +
+              "FROM timeline_rows r " +
+              "JOIN timeline_scopes s ON s.id = r.scope_id " +
+              "JOIN agents a ON a.id = s.agent_id " +
+              "WHERE a.archived_at IS NOT NULL " +
+              "AND unixepoch(a.archived_at, 'subsec') <= unixepoch(?, 'subsec') " +
+              "AND r.item_type = 'tool_call' " +
+              "AND octet_length(r.row) > ? " +
+              "ORDER BY r.scope_id ASC, r.seq_start ASC " +
+              "LIMIT ?",
+            cutoffIso,
+            maxBytes,
+            limit,
+          ),
     );
     scannedRows = candidates.length;
+    const last = candidates.at(-1);
+    if (last && candidates.length === limit) {
+      nextCursor = { scopeId: last.scope_id, seqStart: last.seq_start };
+    }
     const updates: Array<{ scopeId: number; seqStart: number; row: string; savedBytes: number }> =
       [];
     for (const candidate of candidates) {
@@ -607,7 +689,7 @@ export function pruneArchivedTimelineToolCalls(
     database.incrementalVacuum?.(vacuumPages);
   }
   const checkpoint = database.checkpointWal?.() ?? null;
-  return { scannedRows, compactedRows, reclaimedBytes, checkpoint };
+  return { scannedRows, compactedRows, reclaimedBytes, nextCursor, checkpoint };
 }
 
 interface VerifiedRoot {
@@ -649,75 +731,100 @@ function collectExpiredFileCandidates(
   kind: "provider_image" | "visual",
   pattern: RegExp,
   cutoffMs: number,
+  scanLimit: number,
+  candidateLimit: number,
 ): ArtifactCandidate[] {
   const root = resolveVerifiedDir(rootDir);
-  if (!root) return [];
-  let names: string[];
+  if (!root || scanLimit <= 0 || candidateLimit <= 0) return [];
+  let dirHandle;
   try {
-    names = readdirSync(root.dir);
+    dirHandle = opendirSync(root.dir);
   } catch {
     return [];
   }
   const out: ArtifactCandidate[] = [];
-  for (const name of names) {
-    if (!pattern.test(name)) continue;
-    const targetPath = path.join(root.dir, name);
-    try {
-      const stat = lstatSync(targetPath);
-      if (!stat.isFile() || stat.isSymbolicLink()) continue;
-      if (stat.mtimeMs >= cutoffMs) continue;
-      out.push({
-        kind,
-        key: name.toLowerCase(),
-        targetPath,
-        parentReal: root.real,
-        mtimeMs: stat.mtimeMs,
-      });
-    } catch {
-      continue;
+  let scanned = 0;
+  try {
+    for (;;) {
+      if (scanned >= scanLimit || out.length >= candidateLimit) break;
+      const entry = dirHandle.readSync();
+      if (!entry) break;
+      scanned += 1;
+      if (!pattern.test(entry.name)) continue;
+      const targetPath = path.join(root.dir, entry.name);
+      try {
+        const stat = lstatSync(targetPath);
+        if (!stat.isFile() || stat.isSymbolicLink()) continue;
+        if (stat.mtimeMs >= cutoffMs) continue;
+        out.push({
+          kind,
+          key: entry.name.toLowerCase(),
+          targetPath,
+          parentReal: root.real,
+          mtimeMs: stat.mtimeMs,
+        });
+      } catch {
+        continue;
+      }
     }
+  } finally {
+    dirHandle.closeSync();
   }
   return out;
 }
 
-function collectExpiredUploadCandidates(rootDir: string, cutoffMs: number): ArtifactCandidate[] {
-  const root = resolveVerifiedDir(rootDir);
-  if (!root) return [];
-  let names: string[];
+function inspectUploadDirectory(targetPath: string, cutoffMs: number): number | null {
   try {
-    names = readdirSync(root.dir);
+    const stat = lstatSync(targetPath);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return null;
+    let latestMtime = stat.mtimeMs;
+    for (const child of readdirSync(targetPath)) {
+      const childStat = lstatSync(path.join(targetPath, child));
+      if (childStat.isSymbolicLink()) return null;
+      if (childStat.mtimeMs > latestMtime) latestMtime = childStat.mtimeMs;
+    }
+    return latestMtime < cutoffMs ? latestMtime : null;
+  } catch {
+    return null;
+  }
+}
+
+function collectExpiredUploadCandidates(
+  rootDir: string,
+  cutoffMs: number,
+  scanLimit: number,
+  candidateLimit: number,
+): ArtifactCandidate[] {
+  const root = resolveVerifiedDir(rootDir);
+  if (!root || scanLimit <= 0 || candidateLimit <= 0) return [];
+  let dirHandle;
+  try {
+    dirHandle = opendirSync(root.dir);
   } catch {
     return [];
   }
   const out: ArtifactCandidate[] = [];
-  for (const name of names) {
-    if (!UPLOAD_DIR_RE.test(name)) continue;
-    const targetPath = path.join(root.dir, name);
-    try {
-      const stat = lstatSync(targetPath);
-      if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
-      let latestMtime = stat.mtimeMs;
-      const children = readdirSync(targetPath);
-      let safe = true;
-      for (const child of children) {
-        const childStat = lstatSync(path.join(targetPath, child));
-        if (childStat.isSymbolicLink()) {
-          safe = false;
-          break;
-        }
-        if (childStat.mtimeMs > latestMtime) latestMtime = childStat.mtimeMs;
-      }
-      if (!safe || latestMtime >= cutoffMs) continue;
+  let scanned = 0;
+  try {
+    for (;;) {
+      if (scanned >= scanLimit || out.length >= candidateLimit) break;
+      const entry = dirHandle.readSync();
+      if (!entry) break;
+      scanned += 1;
+      if (!UPLOAD_DIR_RE.test(entry.name)) continue;
+      const targetPath = path.join(root.dir, entry.name);
+      const latestMtime = inspectUploadDirectory(targetPath, cutoffMs);
+      if (latestMtime === null) continue;
       out.push({
         kind: "upload",
-        key: name.toLowerCase(),
+        key: entry.name.toLowerCase(),
         targetPath,
         parentReal: root.real,
         mtimeMs: latestMtime,
       });
-    } catch {
-      continue;
     }
+  } finally {
+    dirHandle.closeSync();
   }
   return out;
 }
@@ -726,6 +833,24 @@ interface ActiveArtifactReferences {
   providerImages: Set<string>;
   uploadDirs: Set<string>;
   visuals: Set<string>;
+  swarmRunIds: Set<string>;
+}
+
+interface ActiveReferenceScanResult {
+  complete: boolean;
+  scannedRows: number;
+  scannedBytes: number;
+  refs: ActiveArtifactReferences;
+}
+
+interface ReferenceTracker {
+  refs: ActiveArtifactReferences;
+  scannedRows: number;
+  scannedBytes: number;
+  maxRows: number;
+  maxBytes: number;
+  deadlineMs: number;
+  exceeded: boolean;
 }
 
 function tryDecodeUriComponent(raw: string): string | null {
@@ -733,6 +858,39 @@ function tryDecodeUriComponent(raw: string): string | null {
     return decodeURIComponent(raw);
   } catch {
     return null;
+  }
+}
+
+function isVisualDelimiter(code: number): boolean {
+  return (
+    code <= 0x20 ||
+    code === 0x2f ||
+    code === 0x5c ||
+    code === 0x22 ||
+    code === 0x27 ||
+    code === 0x28 ||
+    code === 0x29 ||
+    code === 0x3f ||
+    code === 0x23
+  );
+}
+
+function scanVisualReferences(text: string, visuals: Set<string>): void {
+  for (const match of text.matchAll(VISUAL_EXT_RE)) {
+    const extIndex = match.index;
+    const ext = match[0];
+    let start = extIndex;
+    const floor = Math.max(0, extIndex - MAX_VISUAL_NAME_BACKTRACK);
+    while (start > floor && !isVisualDelimiter(text.charCodeAt(start - 1))) {
+      start -= 1;
+    }
+    if (start === extIndex) continue;
+    const raw = text.slice(start, extIndex + ext.length);
+    visuals.add(raw.toLowerCase());
+    if (raw.includes("%")) {
+      const decoded = tryDecodeUriComponent(raw);
+      if (decoded !== null) visuals.add(decoded.toLowerCase());
+    }
   }
 }
 
@@ -744,17 +902,29 @@ function scanTextForReferences(text: string, refs: ActiveArtifactReferences): vo
   for (const match of text.matchAll(UPLOAD_DIR_REF_RE)) {
     refs.uploadDirs.add(match[0].toLowerCase());
   }
-  for (const match of text.matchAll(VISUAL_FILE_REF_RE)) {
-    const raw = match[0];
-    refs.visuals.add(raw.toLowerCase());
-    if (raw.includes("%")) {
-      const decoded = tryDecodeUriComponent(raw);
-      if (decoded !== null) refs.visuals.add(decoded.toLowerCase());
-    }
+  for (const match of text.matchAll(SWARM_REF_RE)) {
+    const runId = match[1];
+    if (runId) refs.swarmRunIds.add(runId.toLowerCase());
   }
+  scanVisualReferences(text, refs.visuals);
 }
 
-function scanStreamedTimelineText(sql: ReadSql, refs: ActiveArtifactReferences): void {
+function consumeTextBudget(tracker: ReferenceTracker, text: string): boolean {
+  tracker.scannedRows += 1;
+  tracker.scannedBytes += text.length;
+  if (
+    tracker.scannedRows > tracker.maxRows ||
+    tracker.scannedBytes > tracker.maxBytes ||
+    performance.now() > tracker.deadlineMs
+  ) {
+    tracker.exceeded = true;
+    return false;
+  }
+  scanTextForReferences(text, tracker.refs);
+  return true;
+}
+
+function scanStreamedTimelineText(sql: ReadSql, tracker: ReferenceTracker): void {
   for (const row of sql.iterate<{ text_json: string | null }>(
     "SELECT group_concat(t.text_json, ',' ORDER BY t.seq) AS text_json " +
       "FROM timeline_text t " +
@@ -764,24 +934,35 @@ function scanStreamedTimelineText(sql: ReadSql, refs: ActiveArtifactReferences):
       "GROUP BY t.scope_id, t.seq_start",
   )) {
     if (!row.text_json) continue;
-    let parsed: unknown;
+    let joined = row.text_json;
     try {
-      parsed = JSON.parse(`[${row.text_json}]`);
+      const parsed: unknown = JSON.parse(`[${row.text_json}]`);
+      if (Array.isArray(parsed)) joined = parsed.join("");
     } catch {
-      scanTextForReferences(row.text_json, refs);
-      continue;
+      joined = row.text_json;
     }
-    if (Array.isArray(parsed)) {
-      scanTextForReferences(parsed.join(""), refs);
-    }
+    if (!consumeTextBudget(tracker, joined)) return;
   }
 }
 
-function collectActiveArtifactReferences(database: DaemonDatabase): ActiveArtifactReferences {
-  const refs: ActiveArtifactReferences = {
-    providerImages: new Set(),
-    uploadDirs: new Set(),
-    visuals: new Set(),
+export function collectActiveArtifactReferences(
+  database: DaemonDatabase,
+  budget?: ReferenceScanBudget,
+): ActiveReferenceScanResult {
+  const tracker: ReferenceTracker = {
+    refs: {
+      providerImages: new Set(),
+      uploadDirs: new Set(),
+      visuals: new Set(),
+      swarmRunIds: new Set(),
+    },
+    scannedRows: 0,
+    scannedBytes: 0,
+    maxRows: Math.max(0, Math.floor(budget?.maxRows ?? DEFAULT_REFERENCE_MAX_ROWS)),
+    maxBytes: Math.max(0, Math.floor(budget?.maxBytes ?? DEFAULT_REFERENCE_MAX_BYTES)),
+    deadlineMs:
+      performance.now() + Math.max(0, budget?.maxDurationMs ?? DEFAULT_REFERENCE_MAX_DURATION_MS),
+    exceeded: false,
   };
   database.read((sql) => {
     const hasAgents = tableExists(sql, "agents");
@@ -789,7 +970,7 @@ function collectActiveArtifactReferences(database: DaemonDatabase): ActiveArtifa
       for (const row of sql.iterate<{ record_json: string }>(
         "SELECT record_json FROM agents WHERE archived_at IS NULL",
       )) {
-        scanTextForReferences(row.record_json, refs);
+        if (!consumeTextBudget(tracker, row.record_json)) return;
       }
     }
     if (hasAgents && tableExists(sql, "timeline_scopes") && tableExists(sql, "timeline_rows")) {
@@ -800,22 +981,28 @@ function collectActiveArtifactReferences(database: DaemonDatabase): ActiveArtifa
           "JOIN agents a ON a.id = s.agent_id " +
           "WHERE a.archived_at IS NULL",
       )) {
-        scanTextForReferences(row.row, refs);
+        if (!consumeTextBudget(tracker, row.row)) return;
       }
       if (tableExists(sql, "timeline_text")) {
-        scanStreamedTimelineText(sql, refs);
+        scanStreamedTimelineText(sql, tracker);
+        if (tracker.exceeded) return;
       }
     }
     if (tableExists(sql, "agent_message_queue_items")) {
       for (const row of sql.iterate<{ text_json: string; attachments_json: string }>(
         "SELECT text_json, attachments_json FROM agent_message_queue_items",
       )) {
-        scanTextForReferences(row.text_json, refs);
-        scanTextForReferences(row.attachments_json, refs);
+        if (!consumeTextBudget(tracker, row.text_json)) return;
+        if (!consumeTextBudget(tracker, row.attachments_json)) return;
       }
     }
   });
-  return refs;
+  return {
+    complete: !tracker.exceeded,
+    scannedRows: tracker.scannedRows,
+    scannedBytes: tracker.scannedBytes,
+    refs: tracker.refs,
+  };
 }
 
 export function pruneUnreferencedArtifacts(input: {
@@ -825,13 +1012,21 @@ export function pruneUnreferencedArtifacts(input: {
   nowMs?: number;
   ttlMs?: number;
   limit?: number;
+  dirScanLimit?: number;
+  referenceBudget?: ReferenceScanBudget;
+  activeRefs?: ActiveReferenceScanResult;
 }): ArtifactPruneResult {
   const nowMs = input.nowMs ?? Date.now();
   const ttlMs = input.ttlMs ?? DEFAULT_ARTIFACT_RETENTION_MS;
   const limit = Math.max(0, Math.floor(input.limit ?? DEFAULT_ARTIFACT_FILE_LIMIT));
+  const dirScanLimit = Math.max(
+    0,
+    Math.floor(input.dirScanLimit ?? DEFAULT_ARTIFACT_DIR_SCAN_LIMIT),
+  );
+  const candidateLimit = Math.max(limit * 2, limit);
   const cutoffMs = nowMs - ttlMs;
-  if (limit === 0) {
-    return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0 };
+  if (limit === 0 || dirScanLimit === 0) {
+    return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0, deferred: false };
   }
 
   const candidates: ArtifactCandidate[] = [
@@ -840,17 +1035,37 @@ export function pruneUnreferencedArtifacts(input: {
       "provider_image",
       PROVIDER_IMAGE_FILE_RE,
       cutoffMs,
+      dirScanLimit,
+      candidateLimit,
     ),
-    ...collectExpiredUploadCandidates(uploadsRoot(input.renHome), cutoffMs),
+    ...collectExpiredUploadCandidates(
+      uploadsRoot(input.renHome),
+      cutoffMs,
+      dirScanLimit,
+      candidateLimit,
+    ),
     ...(input.visualsDir
-      ? collectExpiredFileCandidates(input.visualsDir, "visual", VISUAL_FILE_RE, cutoffMs)
+      ? collectExpiredFileCandidates(
+          input.visualsDir,
+          "visual",
+          VISUAL_FILE_RE,
+          cutoffMs,
+          dirScanLimit,
+          candidateLimit,
+        )
       : []),
   ];
   if (candidates.length === 0) {
-    return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0 };
+    return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0, deferred: false };
   }
 
-  const refs = collectActiveArtifactReferences(input.database);
+  const scan =
+    input.activeRefs ?? collectActiveArtifactReferences(input.database, input.referenceBudget);
+  if (!scan.complete) {
+    return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0, deferred: true };
+  }
+
+  const { refs } = scan;
   candidates.sort((a, b) => a.mtimeMs - b.mtimeMs);
 
   let removedProviderImages = 0;
@@ -887,7 +1102,7 @@ export function pruneUnreferencedArtifacts(input: {
     }
   }
 
-  return { removedProviderImages, removedUploads, removedVisuals };
+  return { removedProviderImages, removedUploads, removedVisuals, deferred: false };
 }
 
 function createArchivedOriginChecker(
@@ -915,7 +1130,157 @@ function createArchivedOriginChecker(
   };
 }
 
-export function runStateGcPass(options: StateGcOptions): StateGcPassResult {
+function createActiveAgentChecker(database: DaemonDatabase): (agentId: string) => boolean {
+  const cache = new Map<string, boolean>();
+  const hasAgents = database.read((sql) => tableExists(sql, "agents"));
+  if (!hasAgents) return () => true;
+  return (agentId: string) => {
+    const cached = cache.get(agentId);
+    if (cached !== undefined) return cached;
+    const active = database.read(
+      (sql) =>
+        sql.get("SELECT 1 FROM agents WHERE id = ? AND archived_at IS NULL LIMIT 1", agentId) !==
+        undefined,
+    );
+    cache.set(agentId, active);
+    return active;
+  };
+}
+
+function runSwarmGcStep(
+  options: StateGcOptions,
+  nowMs: number,
+  getActiveRefs: () => ActiveReferenceScanResult,
+  cursorState?: StateGcCursorState,
+): SwarmPruneResult | null {
+  if (!options.pruneSwarms) return null;
+  try {
+    const refScan = getActiveRefs();
+    if (!refScan.complete) {
+      return options.pruneSwarms(() => false, { limit: 0, scanLimit: 0 });
+    }
+    const swarmCutoffIso = new Date(
+      nowMs - (options.swarmRetentionMs ?? DEFAULT_SWARM_RETENTION_MS),
+    ).toISOString();
+    const isArchived = createArchivedOriginChecker(options.database, swarmCutoffIso);
+    const isActiveAgent = createActiveAgentChecker(options.database);
+    const swarms = options.pruneSwarms(
+      (run) =>
+        isArchived(run.origin) &&
+        !refScan.refs.swarmRunIds.has(run.id.toLowerCase()) &&
+        run.peerAgentIds.every((peerId) => !isActiveAgent(peerId)),
+      {
+        limit: options.swarmRunLimit ?? DEFAULT_SWARM_RUN_LIMIT,
+        scanLimit: options.swarmScanLimit ?? DEFAULT_SWARM_SCAN_LIMIT,
+        afterRowId: cursorState?.swarmAfterRowId ?? 0,
+      },
+    );
+    if (cursorState && swarms) {
+      cursorState.swarmAfterRowId = swarms.done ? 0 : swarms.nextAfterRowId;
+    }
+    return swarms;
+  } catch (error) {
+    options.logger.warn({ err: error }, "State GC failed to prune archived swarm artifacts");
+    return null;
+  }
+}
+
+function runWorkflowGcStep(
+  options: StateGcOptions,
+  nowMs: number,
+  cursorState?: StateGcCursorState,
+): WorkflowHistoryPruneResult | null {
+  if (!options.pruneWorkflows) return null;
+  try {
+    const workflowCutoffIso = new Date(
+      nowMs - (options.workflowRetentionMs ?? DEFAULT_WORKFLOW_HISTORY_RETENTION_MS),
+    ).toISOString();
+    const workflows = options.pruneWorkflows(
+      createArchivedOriginChecker(options.database, workflowCutoffIso),
+      {
+        limit: options.workflowRunLimit ?? DEFAULT_WORKFLOW_RUN_LIMIT,
+        scanLimit: options.workflowScanLimit ?? DEFAULT_WORKFLOW_SCAN_LIMIT,
+        afterRowId: cursorState?.workflowAfterRowId ?? 0,
+      },
+    );
+    if (cursorState && workflows) {
+      cursorState.workflowAfterRowId = workflows.done ? 0 : workflows.nextAfterRowId;
+    }
+    return workflows;
+  } catch (error) {
+    options.logger.warn({ err: error }, "State GC failed to prune archived workflow history");
+    return null;
+  }
+}
+
+function runTimelineGcStep(
+  options: StateGcOptions,
+  nowMs: number,
+  cursorState?: StateGcCursorState,
+): TimelineCompactionResult {
+  try {
+    const timeline = pruneArchivedTimelineToolCalls(options.database, {
+      nowMs,
+      ...(options.timelineRetentionMs !== undefined
+        ? { retentionMs: options.timelineRetentionMs }
+        : {}),
+      ...(options.timelineToolCallMaxBytes !== undefined
+        ? { maxBytes: options.timelineToolCallMaxBytes }
+        : {}),
+      ...(options.timelineBatchLimit !== undefined ? { limit: options.timelineBatchLimit } : {}),
+      ...(options.vacuumPages !== undefined ? { vacuumPages: options.vacuumPages } : {}),
+      ...(cursorState ? { after: cursorState.timelineCursor } : {}),
+    });
+    if (cursorState) cursorState.timelineCursor = timeline.nextCursor;
+    return timeline;
+  } catch (error) {
+    options.logger.warn({ err: error }, "State GC failed to compact archived timeline rows");
+    return {
+      scannedRows: 0,
+      compactedRows: 0,
+      reclaimedBytes: 0,
+      nextCursor: null,
+      checkpoint: null,
+    };
+  }
+}
+
+function runArtifactGcStep(
+  options: StateGcOptions,
+  nowMs: number,
+  activeRefs: ActiveReferenceScanResult | null,
+): ArtifactPruneResult {
+  try {
+    return pruneUnreferencedArtifacts({
+      database: options.database,
+      renHome: options.renHome,
+      ...(options.visualsDir !== undefined ? { visualsDir: options.visualsDir } : {}),
+      nowMs,
+      ...(options.artifactRetentionMs !== undefined ? { ttlMs: options.artifactRetentionMs } : {}),
+      ...(options.artifactFileLimit !== undefined ? { limit: options.artifactFileLimit } : {}),
+      ...(options.artifactDirScanLimit !== undefined
+        ? { dirScanLimit: options.artifactDirScanLimit }
+        : {}),
+      ...(options.referenceBudget !== undefined
+        ? { referenceBudget: options.referenceBudget }
+        : {}),
+      ...(activeRefs ? { activeRefs } : {}),
+    });
+  } catch (error) {
+    options.logger.warn({ err: error }, "State GC failed to prune unreferenced artifacts");
+    return {
+      removedProviderImages: 0,
+      removedUploads: 0,
+      removedVisuals: 0,
+      deferred: false,
+    };
+  }
+}
+
+export function runStateGcPass(
+  options: StateGcOptions,
+  cursorState?: StateGcCursorState,
+): StateGcPassResult {
   const nowMs = options.now?.() ?? Date.now();
   let handoffsRemoved = 0;
   if (options.handoffsDir) {
@@ -926,73 +1291,21 @@ export function runStateGcPass(options: StateGcOptions): StateGcPassResult {
     }
   }
 
-  let timeline: TimelineCompactionResult = {
-    scannedRows: 0,
-    compactedRows: 0,
-    reclaimedBytes: 0,
-    checkpoint: null,
+  const timeline = runTimelineGcStep(options, nowMs, cursorState);
+  const refState: { value: ActiveReferenceScanResult | null } = { value: null };
+  const getActiveRefs = (): ActiveReferenceScanResult => {
+    refState.value ??= collectActiveArtifactReferences(options.database, options.referenceBudget);
+    return refState.value;
   };
-  try {
-    timeline = pruneArchivedTimelineToolCalls(options.database, {
-      nowMs,
-      ...(options.timelineRetentionMs !== undefined
-        ? { retentionMs: options.timelineRetentionMs }
-        : {}),
-      ...(options.timelineToolCallMaxBytes !== undefined
-        ? { maxBytes: options.timelineToolCallMaxBytes }
-        : {}),
-      ...(options.timelineBatchLimit !== undefined ? { limit: options.timelineBatchLimit } : {}),
-      ...(options.vacuumPages !== undefined ? { vacuumPages: options.vacuumPages } : {}),
-    });
-  } catch (error) {
-    options.logger.warn({ err: error }, "State GC failed to compact archived timeline rows");
-  }
+  const swarms = runSwarmGcStep(options, nowMs, getActiveRefs, cursorState);
+  const workflows = runWorkflowGcStep(options, nowMs, cursorState);
+  const artifacts = runArtifactGcStep(options, nowMs, refState.value);
 
-  let swarms: SwarmPruneResult | null = null;
-  if (options.pruneSwarms) {
-    try {
-      const swarmCutoffIso = new Date(
-        nowMs - (options.swarmRetentionMs ?? DEFAULT_SWARM_RETENTION_MS),
-      ).toISOString();
-      swarms = options.pruneSwarms(createArchivedOriginChecker(options.database, swarmCutoffIso), {
-        limit: options.swarmRunLimit ?? DEFAULT_SWARM_RUN_LIMIT,
-      });
-    } catch (error) {
-      options.logger.warn({ err: error }, "State GC failed to prune archived swarm artifacts");
-    }
-  }
-
-  let workflows: WorkflowHistoryPruneResult | null = null;
-  if (options.pruneWorkflows) {
-    try {
-      const workflowCutoffIso = new Date(
-        nowMs - (options.workflowRetentionMs ?? DEFAULT_WORKFLOW_HISTORY_RETENTION_MS),
-      ).toISOString();
-      workflows = options.pruneWorkflows(
-        createArchivedOriginChecker(options.database, workflowCutoffIso),
-        { limit: options.workflowRunLimit ?? DEFAULT_WORKFLOW_RUN_LIMIT },
-      );
-    } catch (error) {
-      options.logger.warn({ err: error }, "State GC failed to prune archived workflow history");
-    }
-  }
-
-  let artifacts: ArtifactPruneResult = {
-    removedProviderImages: 0,
-    removedUploads: 0,
-    removedVisuals: 0,
-  };
-  try {
-    artifacts = pruneUnreferencedArtifacts({
-      database: options.database,
-      renHome: options.renHome,
-      ...(options.visualsDir !== undefined ? { visualsDir: options.visualsDir } : {}),
-      nowMs,
-      ...(options.artifactRetentionMs !== undefined ? { ttlMs: options.artifactRetentionMs } : {}),
-      ...(options.artifactFileLimit !== undefined ? { limit: options.artifactFileLimit } : {}),
-    });
-  } catch (error) {
-    options.logger.warn({ err: error }, "State GC failed to prune unreferenced artifacts");
+  const referenceScanComplete = refState.value ? refState.value.complete : !artifacts.deferred;
+  if (!referenceScanComplete) {
+    options.logger.debug(
+      "State GC deferred reference-dependent deletions after reaching reference scan budget",
+    );
   }
 
   const totalReclaimed =
@@ -1019,13 +1332,27 @@ export function runStateGcPass(options: StateGcOptions): StateGcPassResult {
       "State retention GC reclaimed aged archived state",
     );
   }
-  return { handoffsRemoved, timeline, swarms, workflows, artifacts };
+  return { handoffsRemoved, timeline, swarms, workflows, artifacts, referenceScanComplete };
 }
 
 export function createStateGc(options: StateGcOptions) {
   let stopped = false;
+  let cancelInitial: (() => void) | null = null;
   let cancelSchedule: (() => void) | null = null;
+  const cursorState: StateGcCursorState = {
+    timelineCursor: null,
+    swarmAfterRowId: 0,
+    workflowAfterRowId: 0,
+  };
+  const initialDelayMs = options.initialDelayMs ?? DEFAULT_STATE_GC_INITIAL_DELAY_MS;
   const intervalMs = options.intervalMs ?? DEFAULT_STATE_GC_INTERVAL_MS;
+  const scheduleInitial =
+    options.scheduleInitial ??
+    ((tick, ms) => {
+      const timer = setTimeout(tick, ms);
+      timer.unref();
+      return () => clearTimeout(timer);
+    });
   const schedule =
     options.schedule ??
     ((tick, ms) => {
@@ -1036,20 +1363,25 @@ export function createStateGc(options: StateGcOptions) {
 
   const runNow = (): StateGcPassResult | null => {
     if (stopped) return null;
-    return runStateGcPass(options);
+    return runStateGcPass(options, cursorState);
   };
 
   return {
     runNow,
     start() {
-      if (stopped || cancelSchedule) return;
-      runNow();
+      if (stopped || cancelInitial || cancelSchedule) return;
+      cancelInitial = scheduleInitial(() => {
+        cancelInitial = null;
+        runNow();
+      }, initialDelayMs);
       cancelSchedule = schedule(() => {
         runNow();
       }, intervalMs);
     },
     stop() {
       stopped = true;
+      cancelInitial?.();
+      cancelInitial = null;
       cancelSchedule?.();
       cancelSchedule = null;
     },

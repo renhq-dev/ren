@@ -19,6 +19,7 @@ import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
 import { renStateDir } from "../state-dir.js";
 import { defineRenTool } from "../tools.js";
 import { createSwarmService, type SwarmHost } from "./service.js";
+import type { SwarmPruneCandidate } from "./store.js";
 
 function matchesAgent(run: SwarmRun, agentId?: string) {
   if (!agentId) return true;
@@ -239,8 +240,8 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
     peerTools,
     isPeer: (id: string) => service?.isPeer(id),
     pruneArtifacts: (
-      isOriginArchivedBefore: (originAgentId: string) => boolean,
-      options?: { limit?: number },
-    ) => service?.pruneArtifacts(isOriginArchivedBefore, options) ?? null,
+      canPruneRun: (run: SwarmPruneCandidate) => boolean,
+      options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+    ) => service?.pruneArtifacts(canPruneRun, options) ?? null,
   };
 }

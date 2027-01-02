@@ -23,6 +23,7 @@ import type {
 const SANDBOX_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SANDBOX_DIR, "../..");
 const DAEMON_HOST_SCRIPT = path.join(SANDBOX_DIR, "daemon-host.ts");
+const GUARDIAN_SCRIPT = path.join(SANDBOX_DIR, "guardian.ts");
 const UNREACHABLE_DAEMON_URL = "ws://127.0.0.1:1";
 const RESERVED_PORTS = new Set([5173, 6767, 6768]);
 const DETACH_PROCESS_GROUP = process.platform !== "win32";
@@ -175,7 +176,7 @@ async function waitSandboxWebReady(
 
 interface ActiveSandboxEntry {
   cleanup: () => Promise<void>;
-  killSync: () => void;
+  releaseToGuardian: () => void;
 }
 
 const activeSandboxes = new Map<symbol, ActiveSandboxEntry>();
@@ -186,7 +187,7 @@ let signalTeardownStarted = false;
 
 const onProcessExit = () => {
   for (const entry of activeSandboxes.values()) {
-    entry.killSync();
+    entry.releaseToGuardian();
   }
 };
 
@@ -233,6 +234,55 @@ function registerActiveSandbox(entry: ActiveSandboxEntry): () => void {
       sigtermHookInstalled = false;
     }
     signalTeardownStarted = false;
+  };
+}
+
+interface SandboxGuardian {
+  send(message: Record<string, unknown>): void;
+  disarm(): void;
+  release(): void;
+}
+
+function spawnSandboxGuardian(rootDir: string): SandboxGuardian {
+  const child = spawn(process.execPath, [GUARDIAN_SCRIPT], {
+    cwd: REPO_ROOT,
+    env: buildIsolatedEnv(process.env, {}),
+    detached: DETACH_PROCESS_GROUP,
+    stdio: ["pipe", "ignore", "ignore"],
+  });
+  child.unref();
+  child.stdin.on("error", () => undefined);
+  let closed = false;
+  const writeMessage = (message: Record<string, unknown>) => {
+    if (closed || child.stdin.destroyed || child.stdin.writableEnded) return;
+    try {
+      child.stdin.write(`${JSON.stringify(message)}\n`);
+    } catch {
+      closed = true;
+    }
+  };
+  writeMessage({ type: "root", rootDir });
+  return {
+    send: writeMessage,
+    disarm() {
+      if (closed) return;
+      writeMessage({ type: "disarm" });
+      closed = true;
+      try {
+        child.stdin.end();
+      } catch {
+        return;
+      }
+    },
+    release() {
+      if (closed) return;
+      closed = true;
+      try {
+        child.stdin.end();
+      } catch {
+        return;
+      }
+    },
   };
 }
 
@@ -388,7 +438,8 @@ async function spawnDaemonHost(
   rootDir: string,
   hostEnv: Record<string, string>,
   config: HostSeedConfig,
-  renHomes: Set<string>,
+  registerRenHome: (renHome: string) => void,
+  registerChild: (child: ChildProcess, kind: "daemon" | "web") => void,
   maxLifetimeMs: number | null,
   signal?: AbortSignal,
 ): Promise<SpawnedDaemonHost> {
@@ -398,10 +449,11 @@ async function spawnDaemonHost(
   const renHome = path.join(stateDir, "daemon");
   const homeDir = path.join(hostRoot, "home");
   const xdgStateHome = path.join(hostRoot, "xdg-state");
-  renHomes.add(renHome);
+  registerRenHome(renHome);
   await fsp.mkdir(hostRoot, { recursive: true });
   await fsp.mkdir(homeDir, { recursive: true });
   await fsp.mkdir(xdgStateHome, { recursive: true });
+  signal?.throwIfAborted();
 
   const specPath = path.join(hostRoot, "seed-spec.json");
   await fsp.writeFile(
@@ -409,6 +461,7 @@ async function spawnDaemonHost(
     JSON.stringify({ hostRoot, stateDir, renHome, homeDir, config }),
     "utf8",
   );
+  signal?.throwIfAborted();
 
   const env = buildIsolatedEnv(process.env, {
     HOME: homeDir,
@@ -426,6 +479,7 @@ async function spawnDaemonHost(
     stdio: ["pipe", "pipe", "pipe"],
   });
   child.stdin.on("error", () => undefined);
+  registerChild(child, "daemon");
 
   let stdoutBuf = "";
   let stderrBuf = "";
@@ -587,6 +641,7 @@ async function startWebServer(options: {
   hostEnv: Record<string, string>;
   serverMode?: SandboxServerMode;
   releaseReservation?: () => Promise<void>;
+  registerChild: (child: ChildProcess, kind: "daemon" | "web") => void;
   signal?: AbortSignal;
 }): Promise<{ child: ChildProcess; url: string }> {
   const {
@@ -600,6 +655,7 @@ async function startWebServer(options: {
     hostEnv,
     serverMode,
     releaseReservation,
+    registerChild,
     signal,
   } = options;
   signal?.throwIfAborted();
@@ -608,6 +664,7 @@ async function startWebServer(options: {
   } else {
     await assertPortFree(host, port);
   }
+  signal?.throwIfAborted();
 
   const env = buildIsolatedEnv(process.env, {
     HOME: homeDir,
@@ -647,6 +704,7 @@ async function startWebServer(options: {
       stdio: ["ignore", "pipe", "pipe"],
     });
   }
+  registerChild(child, "web");
 
   let stderrBuf = "";
   child.stderr?.on("data", (chunk: Buffer) => {
@@ -701,6 +759,7 @@ export async function startSandbox(
   const built = options.built ?? false;
   const withWebServer = options.webServer ?? true;
   const maxLifetimeMs = resolveSandboxMaxLifetimeMs(options.maxLifetimeMs);
+  const exitOnMaxLifetime = options.exitOnMaxLifetime ?? !process.env.VITEST;
   const { state, serverMode, tailscale = "missing" } = options;
   if (state && options.preset !== "empty") {
     throw new Error("qa-sandbox: --state requires --preset empty");
@@ -711,29 +770,75 @@ export async function startSandbox(
   }
   const rootDir = await fsp.mkdtemp(path.join(os.tmpdir(), `ren-qa-sandbox-${options.preset}-`));
   const binDir = path.join(rootDir, "bin");
-  const children: ChildProcess[] = [];
+  const guardian = spawnSandboxGuardian(rootDir);
+  const children = new Set<ChildProcess>();
+  const daemonChildren = new Set<ChildProcess>();
   const renHomes = new Set<string>();
+  const pendingStarts = new Set<Promise<unknown>>();
+  const startupController = new AbortController();
+  const combinedSignal = signal
+    ? AbortSignal.any([signal, startupController.signal])
+    : startupController.signal;
   let webPortReservation: ReservedPort | null = null;
   let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
   let cleanupPromise: Promise<void> | null = null;
+  let shuttingDown = false;
+  let startupSettled = false;
 
-  const killSync = () => {
-    for (const child of children) {
-      signalChildTree(child, "SIGKILL");
+  const registerRenHome = (renHome: string) => {
+    renHomes.add(renHome);
+    guardian.send({ type: "renHome", renHome });
+  };
+
+  const registerChild = (child: ChildProcess, kind: "daemon" | "web") => {
+    if (shuttingDown) {
+      void stopChild(child);
+      throw new Error("qa-sandbox: sandbox is shutting down");
     }
+    children.add(child);
+    if (kind === "daemon") daemonChildren.add(child);
+    if (typeof child.pid === "number" && child.pid > 0) {
+      guardian.send({
+        type: "child",
+        pid: child.pid,
+        detached: DETACH_PROCESS_GROUP,
+        kind,
+      });
+    }
+  };
+
+  const trackStart = <T>(promise: Promise<T>): Promise<T> => {
+    pendingStarts.add(promise);
+    return promise.finally(() => {
+      pendingStarts.delete(promise);
+    });
+  };
+
+  const releaseToGuardian = () => {
+    for (const daemonChild of daemonChildren) {
+      closeChildStdin(daemonChild);
+    }
+    guardian.release();
   };
 
   let unregisterActive = () => {};
   const cleanup = (): Promise<void> => {
     if (cleanupPromise) return cleanupPromise;
+    shuttingDown = true;
+    if (!startupSettled && !startupController.signal.aborted) {
+      startupController.abort(new Error("qa-sandbox: teardown requested"));
+    }
     cleanupPromise = (async () => {
       if (watchdogTimer) {
         clearTimeout(watchdogTimer);
         watchdogTimer = null;
       }
-      unregisterActive();
       await webPortReservation?.release();
-      for (const child of children.splice(0).reverse()) {
+      await Promise.allSettled(pendingStarts);
+      const toStop = [...children].reverse();
+      children.clear();
+      daemonChildren.clear();
+      for (const child of toStop) {
         await stopChild(child);
       }
       for (const renHome of renHomes) {
@@ -742,23 +847,38 @@ export async function startSandbox(
         );
       }
       await fsp.rm(rootDir, { recursive: true, force: true }).catch(() => undefined);
+      guardian.disarm();
+      unregisterActive();
     })();
     return cleanupPromise;
   };
-  unregisterActive = registerActiveSandbox({ cleanup, killSync });
+  unregisterActive = registerActiveSandbox({ cleanup, releaseToGuardian });
 
   if (maxLifetimeMs !== null) {
     watchdogTimer = setTimeout(() => {
       process.stderr.write(
         `qa-sandbox: max lifetime (${maxLifetimeMs}ms) exceeded; tearing down sandbox\n`,
       );
-      void cleanup();
+      const done = cleanup();
+      if (exitOnMaxLifetime) {
+        const forceExit = setTimeout(() => {
+          process.exit(124);
+        }, 8_000);
+        forceExit.unref();
+        void done.finally(() => {
+          clearTimeout(forceExit);
+          process.exit(124);
+        });
+      } else {
+        void done;
+      }
     }, maxLifetimeMs);
     watchdogTimer.unref();
   }
 
   try {
     await writeSandboxBinStubs(binDir);
+    combinedSignal.throwIfAborted();
     let webPort: number | null = null;
     if (withWebServer) {
       if (options.port !== undefined) {
@@ -773,37 +893,42 @@ export async function startSandbox(
       REN_SERVICE_URL: `http://${host}:${webPort ?? 1}`,
       ...(await writeHostStubs(binDir, tailscale)),
     };
+    combinedSignal.throwIfAborted();
     const initialPlans = buildPresetHostPlans(options.preset, state !== undefined ? { state } : {});
 
     const peerPlan = initialPlans.peer;
     let peerDaemon: SpawnedDaemonHost | null = null;
     if (peerPlan) {
-      peerDaemon = await spawnDaemonHost(
-        rootDir,
-        hostEnv,
-        peerPlan,
-        renHomes,
-        maxLifetimeMs,
-        signal,
+      peerDaemon = await trackStart(
+        spawnDaemonHost(
+          rootDir,
+          hostEnv,
+          peerPlan,
+          registerRenHome,
+          registerChild,
+          maxLifetimeMs,
+          combinedSignal,
+        ),
       );
-      children.push(peerDaemon.child);
-      signal?.throwIfAborted();
+      combinedSignal.throwIfAborted();
     }
 
     const finalPlans = peerDaemon
       ? buildPresetHostPlans(options.preset, { peerServerId: peerDaemon.serverId })
       : initialPlans;
 
-    const primaryDaemon = await spawnDaemonHost(
-      rootDir,
-      hostEnv,
-      finalPlans.primary,
-      renHomes,
-      maxLifetimeMs,
-      signal,
+    const primaryDaemon = await trackStart(
+      spawnDaemonHost(
+        rootDir,
+        hostEnv,
+        finalPlans.primary,
+        registerRenHome,
+        registerChild,
+        maxLifetimeMs,
+        combinedSignal,
+      ),
     );
-    children.push(primaryDaemon.child);
-    signal?.throwIfAborted();
+    combinedSignal.throwIfAborted();
 
     const peerLinks: Array<{ label: string; connection: string; expectOnline: boolean }> = [];
     if (peerDaemon && peerPlan) {
@@ -821,7 +946,7 @@ export async function startSandbox(
       });
     }
     await linkPeers(primaryDaemon.daemonUrl, peerLinks);
-    signal?.throwIfAborted();
+    combinedSignal.throwIfAborted();
 
     const daemonDown = state === "daemon-down";
     if (daemonDown) await stopChild(primaryDaemon.child);
@@ -839,20 +964,23 @@ export async function startSandbox(
         tailscale,
         ...(serverMode !== undefined ? { serverMode } : {}),
       });
-      const web = await startWebServer({
-        built,
-        host,
-        port: webPort,
-        stateDir: primaryDaemon.stateDir,
-        homeDir: primaryDaemon.homeDir,
-        xdgStateHome: primaryDaemon.xdgStateHome,
-        daemonUrl,
-        hostEnv,
-        ...(serverMode !== undefined ? { serverMode } : {}),
-        ...(webPortReservation ? { releaseReservation: webPortReservation.release } : {}),
-        ...(signal !== undefined ? { signal } : {}),
-      });
-      children.push(web.child);
+      combinedSignal.throwIfAborted();
+      const web = await trackStart(
+        startWebServer({
+          built,
+          host,
+          port: webPort,
+          stateDir: primaryDaemon.stateDir,
+          homeDir: primaryDaemon.homeDir,
+          xdgStateHome: primaryDaemon.xdgStateHome,
+          daemonUrl,
+          hostEnv,
+          ...(serverMode !== undefined ? { serverMode } : {}),
+          ...(webPortReservation ? { releaseReservation: webPortReservation.release } : {}),
+          registerChild,
+          signal: combinedSignal,
+        }),
+      );
       webUrl = web.url;
     }
 
@@ -905,6 +1033,13 @@ export async function startSandbox(
       hosts,
     };
 
+    if (combinedSignal.aborted) {
+      await cleanup();
+      throw combinedSignal.reason instanceof Error
+        ? combinedSignal.reason
+        : new Error("qa-sandbox: aborted during startup");
+    }
+    startupSettled = true;
     return { manifest, close: cleanup };
   } catch (error) {
     await cleanup();

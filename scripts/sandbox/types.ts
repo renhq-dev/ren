@@ -180,6 +180,7 @@ export interface StartSandboxOptions {
   host?: string;
   port?: number;
   maxLifetimeMs?: number | null;
+  exitOnMaxLifetime?: boolean;
 }
 
 export interface RunningSandbox {

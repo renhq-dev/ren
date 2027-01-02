@@ -519,7 +519,7 @@ export function createService(
     },
     pruneHistory(
       isOriginArchivedBefore: (originAgentId: string) => boolean,
-      options?: { limit?: number },
+      options?: { limit?: number; scanLimit?: number; afterRowId?: number },
     ): WorkflowHistoryPruneResult | null {
       if (disposed) return null;
       return store.pruneHistory(isOriginArchivedBefore, options);
