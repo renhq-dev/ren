@@ -5,6 +5,7 @@ import { brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { parseModule } from "./lib/ast.mjs";
 import { postcss, createSelectorParser } from "./lib/postcss.mjs";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
+import { LAZY_I18N_NAMESPACES } from "../src/lib/i18n/namespaces.ts";
 
 const selectorParser = createSelectorParser();
 const MODULE_CLASS = /^_[\w-]{6}$/;
@@ -21,6 +22,18 @@ const NON_EN_LOCALE_PATTERN = [...NON_EN_LOCALES]
   .join("|");
 const NON_EN_LOCALE_INITIAL_CHUNK_RE = new RegExp(
   `^assets\\/(?:_?i18n-catalog-)?(${NON_EN_LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
+);
+const ALL_LOCALES = [...SUPPORTED_LOCALES, PSEUDO_LOCALE];
+const ALL_LOCALE_PATTERN = [...ALL_LOCALES]
+  .sort((a, b) => b.length - a.length)
+  .map((locale) => locale.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+const LAZY_NAMESPACE_PATTERN = [...LAZY_I18N_NAMESPACES]
+  .sort((a, b) => b.length - a.length)
+  .map((ns) => ns.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+const LAZY_I18N_NAMESPACE_CHUNK_RE = new RegExp(
+  `^assets\\/(?:_?i18n-catalog-)?(${ALL_LOCALE_PATTERN})-(${LAZY_NAMESPACE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
 );
 
 function extractStaticAssetPaths(html) {
@@ -97,6 +110,13 @@ export function measureInitialStaticGraph(outDir, extraEntries = []) {
       return {
         ok: false,
         error: `check-bundle: lazy UI chunk ${relAsset} leaked into initial static graph`,
+      };
+    }
+    const leakedNamespace = LAZY_I18N_NAMESPACE_CHUNK_RE.exec(relAsset);
+    if (leakedNamespace?.[1] && leakedNamespace[2]) {
+      return {
+        ok: false,
+        error: `check-bundle: lazy i18n namespace chunk ${relAsset} (${leakedNamespace[1]}/${leakedNamespace[2]}) leaked into initial static graph`,
       };
     }
     const leakedLocale = NON_EN_LOCALE_INITIAL_CHUNK_RE.exec(relAsset)?.[1];

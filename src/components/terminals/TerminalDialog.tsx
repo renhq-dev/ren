@@ -2,7 +2,7 @@ import { createMemo, createSignal, lazy, onCleanup, Show, type Accessor } from "
 import TerminalIcon from "@lucide/solid/icons/terminal";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
@@ -17,7 +17,11 @@ import styles from "./TerminalDialog.module.css";
 import { preloadTerminalCanvas } from "./terminalPaneLoader";
 
 const TerminalView = lazy(async () => {
-  const [view] = await Promise.all([import("./TerminalView"), preloadTerminalCanvas()]);
+  const [view] = await Promise.all([
+    import("./TerminalView"),
+    preloadTerminalCanvas(),
+    ensureI18nNamespaces(["terminals"]),
+  ]);
   return view;
 });
 

@@ -7,7 +7,7 @@ import { asHostId, type HostInfo } from "../../lib/daemon/hostRef";
 import { createMemo, createSignal, lazy, Show, useContext } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import {
   GIT_BRAND,
   gitBack,
@@ -26,7 +26,10 @@ import split from "../ui/SplitDialog.module.css";
 import { GitRailHeader, GitRefreshButton } from "./BranchPill";
 import styles from "./GitDialog.module.css";
 
-const GitWindow = lazy(() => import("./GitWindow"));
+const GitWindow = lazy(async () => {
+  const [mod] = await Promise.all([import("./GitWindow"), ensureI18nNamespaces(["git"])]);
+  return mod;
+});
 
 export interface GitDialogProps {
   view: ChangesView | null;

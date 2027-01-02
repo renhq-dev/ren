@@ -19,7 +19,7 @@ import type {
 } from "../../lib/threads/archiveHistory";
 import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import { isCoarsePointer } from "../../lib/platform/media";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { activateOnEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { globalNoticeTabbables } from "../../lib/interaction/overlay";
@@ -41,8 +41,20 @@ import { SearchField } from "../ui/SearchField";
 import { Tabs } from "../ui/Tabs";
 import styles from "./QuickSwitcher.module.css";
 
-const SwitcherResults = lazy(() => import("./SwitcherResults"));
-const SwitcherHistory = lazy(() => import("./SwitcherHistory"));
+const SwitcherResults = lazy(async () => {
+  const [mod] = await Promise.all([
+    import("./SwitcherResults"),
+    ensureI18nNamespaces(["switcher"]),
+  ]);
+  return mod;
+});
+const SwitcherHistory = lazy(async () => {
+  const [mod] = await Promise.all([
+    import("./SwitcherHistory"),
+    ensureI18nNamespaces(["switcher"]),
+  ]);
+  return mod;
+});
 
 type SwitcherTab = "active" | HistoryTab;
 const INITIAL_TAB: SwitcherTab = "active";

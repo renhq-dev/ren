@@ -6,6 +6,7 @@ import {
   extractPlainParams,
   extractRichStructure,
 } from "../../src/lib/i18n/messages.ts";
+import { LAZY_I18N_NAMESPACES } from "../../src/lib/i18n/namespaces.ts";
 
 const SEMANTIC_KEY_RE = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/;
 const FORBIDDEN_MARKUP_RE = /<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*|\/)?>/;
@@ -445,6 +446,7 @@ export function validateI18nCatalogs(rootDir) {
     }
 
     for (const fileName of files) {
+      const domain = fileName.slice(0, -".json".length);
       const fileRel = `${CATALOGS_REL}/${locale}/${fileName}`;
       let parsed;
       try {
@@ -475,7 +477,7 @@ export function validateI18nCatalogs(rootDir) {
             startupEntries.set(key, entry.compiled);
           }
         }
-        entries.set(key, entry);
+        entries.set(key, { ...entry, domain });
       }
     }
   }
@@ -638,15 +640,30 @@ function renderLoadersTs() {
   const loaderLines = SUPPORTED_LOCALES.filter((locale) => locale !== "en").map(
     (locale) => `  ${formatPropKey(locale)}: () => import("virtual:ren-i18n/${locale}"),`,
   );
+  const namespaceBlocks = SUPPORTED_LOCALES.flatMap((locale) => [
+    `  ${formatPropKey(locale)}: {`,
+    ...LAZY_I18N_NAMESPACES.map(
+      (namespace) =>
+        `    ${formatPropKey(namespace)}: () => import("virtual:ren-i18n/${locale}/${namespace}"),`,
+    ),
+    "  },",
+  ]);
 
   return [
     'import type { Locale } from "../locales.ts";',
     'import type { CompiledCatalog } from "../messages.ts";',
+    'import type { LazyI18nNamespace } from "../namespaces.ts";',
     "",
     "export type LazyCatalogLoader = () => Promise<{ readonly catalog: CompiledCatalog }>;",
     "",
     'export const CATALOG_LOADERS: Readonly<Record<Exclude<Locale, "en">, LazyCatalogLoader>> = {',
     ...loaderLines,
+    "};",
+    "",
+    "export const NAMESPACE_LOADERS: Readonly<",
+    "  Record<Locale, Readonly<Record<LazyI18nNamespace, LazyCatalogLoader>>>",
+    "> = {",
+    ...namespaceBlocks,
     "};",
     "",
   ].join("\n");

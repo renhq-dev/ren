@@ -315,12 +315,22 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(checkGeneratedArtifacts(multiSlotDir)).toEqual({ ok: true, errors: [] });
   });
 
-  it("serves isolated virtual catalogs in each mode and excludes en-XA in production", () => {
+  it("serves isolated virtual boot and lazy namespace catalogs in each mode and excludes en-XA in production", () => {
     const dir = createTempFixture({
+      ...Object.fromEntries(
+        SUPPORTED_LOCALES.map((locale) => [
+          `src/lib/i18n/catalogs/${locale}/settings.json`,
+          locale === "ja"
+            ? { "settings.actions.clear": "クリア", "settings.about.upToDate": "最新" }
+            : { "settings.actions.clear": "Clear", "settings.about.upToDate": "Up to date" },
+        ]),
+      ),
       "src/lib/i18n/catalogs/ja/startup.json": { "startup.reload": "再読み込み" },
     });
     const plugin = createCatalogPlugin(dir);
     expect(plugin.resolveId("virtual:ren-i18n/../review/ja")).toBeNull();
+    expect(plugin.resolveId("virtual:ren-i18n/ja/unknown")).toBeNull();
+    expect(plugin.resolveId("virtual:ren-i18n/ja/settings/extra")).toBeNull();
     expect(plugin.load("\0i18n-catalog-unknown.js")).toBeNull();
 
     for (const cfg of [
@@ -331,15 +341,36 @@ describe("en-XA pseudo-locale and catalog validator", () => {
       plugin.configResolved(cfg);
       const ja = plugin.resolveId("virtual:ren-i18n/ja");
       expect(ja).toBe("\0i18n-catalog-ja.js");
-      expect(plugin.load(ja)).toContain("再読み込み");
-      expect(plugin.load(ja)).not.toContain("Reload");
+      const jaBoot = plugin.load(ja);
+      expect(jaBoot).toContain("再読み込み");
+      expect(jaBoot).toContain("クリア");
+      expect(jaBoot).not.toContain("最新");
+      expect(jaBoot).not.toContain("Reload");
+
+      const jaSettings = plugin.resolveId("virtual:ren-i18n/ja/settings");
+      expect(jaSettings).toBe("\0i18n-catalog-ja-settings.js");
+      const jaLazy = plugin.load(jaSettings);
+      expect(jaLazy).toContain("最新");
+      expect(jaLazy).not.toContain("クリア");
+      expect(jaLazy).not.toContain("再読み込み");
+
       const pseudo = plugin.resolveId("virtual:ren-i18n/en-XA");
       expect(plugin.load(pseudo)).toContain(pseudoLocalizePlain("Reload"));
+      expect(plugin.load(pseudo)).not.toContain("settings.about.upToDate");
+
+      const pseudoSettings = plugin.resolveId("virtual:ren-i18n/en-XA/settings");
+      expect(pseudoSettings).toBe("\0i18n-catalog-en-XA-settings.js");
+      const pseudoLazy = plugin.load(pseudoSettings);
+      expect(pseudoLazy).toContain(pseudoLocalizePlain("Up to date"));
+      expect(pseudoLazy).not.toContain("settings.actions.clear");
     }
     plugin.configResolved({ command: "build", mode: "production" });
     expect(plugin.load(plugin.resolveId("virtual:ren-i18n/ja"))).toContain("再読み込み");
+    expect(plugin.load(plugin.resolveId("virtual:ren-i18n/ja/settings"))).toContain("最新");
     expect(plugin.resolveId("virtual:ren-i18n/en-XA")).toBeNull();
+    expect(plugin.resolveId("virtual:ren-i18n/en-XA/settings")).toBeNull();
     expect(plugin.load("\0i18n-catalog-en-XA.js")).toBeNull();
+    expect(plugin.load("\0i18n-catalog-en-XA-settings.js")).toBeNull();
   });
 
   it("rejects invalid catalog inputs before emitting virtual modules", () => {

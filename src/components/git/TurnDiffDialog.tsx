@@ -1,5 +1,5 @@
 import { createSignal, lazy, Show } from "solid-js";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { ownedRef } from "../../lib/ownedRef";
 import type { TurnDiffTarget } from "../../lib/timeline/turnDiff";
@@ -10,7 +10,10 @@ import { bindTrailSlide } from "../ui/DialogTrail";
 import split from "../ui/SplitDialog.module.css";
 import gitDialogStyles from "./GitDialog.module.css";
 
-const TurnDiffView = lazy(() => import("./TurnDiffView"));
+const TurnDiffView = lazy(async () => {
+  const [mod] = await Promise.all([import("./TurnDiffView"), ensureI18nNamespaces(["git"])]);
+  return mod;
+});
 
 export interface TurnDiffDialogProps {
   target: TurnDiffTarget | null;

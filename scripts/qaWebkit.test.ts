@@ -398,6 +398,34 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
       kind: "catalog",
       locale: "en-XA",
     });
+    expect(
+      classifyI18nChunkUrl(`${origin}/assets/_i18n-catalog-en-settings-Ab12Cd34.js`, origin),
+    ).toEqual({
+      kind: "namespace",
+      locale: "en",
+      namespace: "settings",
+    });
+    expect(
+      classifyI18nChunkUrl(`${origin}/assets/_i18n-catalog-ja-whatsNew-Ab12Cd34.js`, origin),
+    ).toEqual({
+      kind: "namespace",
+      locale: "ja",
+      namespace: "whatsNew",
+    });
+    expect(
+      classifyI18nChunkUrl(`${origin}/@id/__x00__i18n-catalog-en-XA-switcher.js`, origin),
+    ).toEqual({
+      kind: "namespace",
+      locale: "en-XA",
+      namespace: "switcher",
+    });
+    expect(classifyI18nChunkUrl(`${origin}/@id/__x00__virtual:ren-i18n/pt-BR/git`, origin)).toEqual(
+      {
+        kind: "namespace",
+        locale: "pt-BR",
+        namespace: "git",
+      },
+    );
     expect(classifyI18nChunkUrl(`${origin}/assets/zh-Hans-CJQO20hK.js`, origin)).toEqual({
       kind: "catalog",
       locale: "zh-Hans",
@@ -485,6 +513,19 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
 
     const wrong = checkColdBootI18nChunks([`${origin}/assets/en-Bk-OoPmH.js`], origin, "de");
     expect(wrong.errors).toEqual(['expected locale catalog chunk "de" at cold boot, loaded "en"']);
+
+    const lazyLeak = checkColdBootI18nChunks(
+      [
+        `${origin}/assets/_i18n-catalog-ja-C4WCzT2o.js`,
+        `${origin}/assets/_i18n-catalog-en-settings-Ab12Cd34.js`,
+        `${origin}/assets/_i18n-catalog-ja-settings-Ef56Gh78.js`,
+      ],
+      origin,
+      "ja",
+    );
+    expect(lazyLeak.errors).toEqual([
+      "unexpected lazy i18n namespace chunks loaded at cold boot: en/settings, ja/settings",
+    ]);
   });
 });
 

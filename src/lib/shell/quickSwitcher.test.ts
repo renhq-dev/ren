@@ -1,6 +1,7 @@
 import type { Thread, Project, Location } from "../daemon/domain";
 import { describe, expect, it } from "vitest";
-import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoBootCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoSwitcherCatalog } from "virtual:ren-i18n/en-XA/switcher";
 import { createTranslator } from "../i18n/messages.ts";
 import type { LocationKind } from "../locations/location";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
@@ -16,6 +17,8 @@ import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/side
 import type { TerminalInfo } from "../terminals/terminalProtocol";
 import { makeLocation, makeProject, makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
+
+const pseudoCatalog = { ...pseudoBootCatalog, ...pseudoSwitcherCatalog };
 
 const at = (m: number) => `2026-12-14T10:${String(m).padStart(2, "0")}:00.000Z`;
 const makeTerminal = (

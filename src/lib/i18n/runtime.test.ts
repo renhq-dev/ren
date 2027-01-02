@@ -9,6 +9,9 @@ import {
   startupText,
   createI18nRuntime,
   defaultCatalogLoader,
+  defaultNamespaceLoader,
+  ensureI18nNamespaces,
+  hasI18nNamespaces,
   i18n,
   i18nStatus,
   initI18n,
@@ -255,5 +258,164 @@ describe("i18n SolidJS runtime", () => {
     expect(prefResult.ok).toBe(true);
     expect(i18n().locale).toBe("en");
     await setLanguagePreference("system");
+
+    const enSettings = await defaultNamespaceLoader("en", "settings");
+    expect(enSettings.catalog["settings.about.upToDate"]).toBe("Up to date");
+    expect(enCatalog["settings.about.upToDate"]).toBeUndefined();
+    const jaSettings = await defaultNamespaceLoader("ja", "settings");
+    expect(typeof jaSettings.catalog["settings.about.upToDate"]).toBe("string");
+    const pseudoSettings = await defaultNamespaceLoader("en-XA", "settings");
+    expect(pseudoSettings.catalog["settings.about.upToDate"]).toMatch(/^\[.*\]$/);
+    await ensureI18nNamespaces(["settings", "whatsNew"]);
+    expect(hasI18nNamespaces(["settings", "whatsNew"])).toBe(true);
+  });
+
+  it("loads lazy namespaces for active locale plus English fallback and reloads them atomically on locale switch", async () => {
+    const loads: string[] = [];
+    const jaBoot = deferred<CatalogModule>();
+    const jaSettings = deferred<CatalogModule>();
+    const enSettings = deferred<CatalogModule>();
+    const esBoot = deferred<CatalogModule>();
+    const esSettings = deferred<CatalogModule>();
+
+    const runtime = createI18nRuntime({
+      document: { documentElement: { lang: "en" } },
+      storage: createMemoryStorage(),
+      initialCatalog: enCatalog,
+      enabledLocales: SUPPORTED_LOCALES,
+      loadCatalog: (locale) => {
+        loads.push(`boot:${locale}`);
+        if (locale === "ja") return jaBoot.promise;
+        if (locale === "es") return esBoot.promise;
+        return Promise.resolve({ catalog: enCatalog });
+      },
+      loadNamespace: (locale, namespace) => {
+        loads.push(`ns:${locale}/${namespace}`);
+        if (locale === "en" && namespace === "settings") return enSettings.promise;
+        if (locale === "ja" && namespace === "settings") return jaSettings.promise;
+        if (locale === "es" && namespace === "settings") return esSettings.promise;
+        return Promise.resolve({ catalog: {} });
+      },
+    });
+
+    expect(runtime.hasNamespaces(["settings"])).toBe(false);
+    expect(runtime.i18n().hasKey("settings.about.upToDate")).toBe(false);
+
+    const observed: string[] = [];
+    const dispose = createRoot((d) => {
+      createEffect(
+        () => runtime.t("settings.about.upToDate"),
+        (value) => {
+          observed.push(value);
+        },
+      );
+      return d;
+    });
+
+    const firstSwitch = runtime.setLocale("ja");
+    jaBoot.resolve({ catalog: jaCatalog });
+    expect(await firstSwitch).toEqual({ ok: true, locale: "ja", formatLocale: "ja" });
+    expect(loads).toEqual(["boot:ja"]);
+
+    const firstEnsure = runtime.ensureNamespaces(["settings"]);
+    const duplicateEnsure = runtime.ensureNamespaces(["settings"]);
+    expect(loads).toEqual(["boot:ja", "ns:ja/settings", "ns:en/settings"]);
+    expect(runtime.hasNamespaces(["settings"])).toBe(false);
+
+    jaSettings.resolve({ catalog: { "settings.about.upToDate": "最新" } });
+    enSettings.resolve({
+      catalog: {
+        "settings.about.upToDate": "Up to date",
+        "settings.about.whatsNew": "What's new",
+      },
+    });
+    await Promise.all([firstEnsure, duplicateEnsure]);
+    flush();
+
+    expect(runtime.hasNamespaces(["settings"])).toBe(true);
+    expect(runtime.t("settings.about.upToDate")).toBe("最新");
+    expect(runtime.t("settings.about.whatsNew")).toBe("What's new");
+
+    const switchToEs = runtime.setLocale("es");
+    expect(loads).toEqual([
+      "boot:ja",
+      "ns:ja/settings",
+      "ns:en/settings",
+      "boot:es",
+      "ns:es/settings",
+    ]);
+    esBoot.resolve({ catalog: esCatalog });
+    await Promise.resolve();
+    await Promise.resolve();
+    flush();
+    expect(runtime.i18n().locale).toBe("ja");
+    expect(runtime.t("settings.about.upToDate")).toBe("最新");
+
+    esSettings.resolve({ catalog: { "settings.about.upToDate": "Actualizado" } });
+    expect(await switchToEs).toEqual({ ok: true, locale: "es", formatLocale: "es" });
+    flush();
+
+    expect(runtime.i18n().locale).toBe("es");
+    expect(runtime.hasNamespaces(["settings"])).toBe(true);
+    expect(runtime.t("settings.about.upToDate")).toBe("Actualizado");
+    expect(observed).not.toContain("settings.about.upToDate".replace("settings.", "MISSING"));
+    expect(observed.slice(-2)).toEqual(["最新", "Actualizado"]);
+
+    dispose();
+  });
+
+  it("retries failed lazy namespace loads without poisoning subsequent locale switches and converges with concurrent locale switches", async () => {
+    let failWhatsNew = true;
+    const enGit = deferred<CatalogModule>();
+    const jaBoot = deferred<CatalogModule>();
+    const jaGit = deferred<CatalogModule>();
+
+    const runtime = createI18nRuntime({
+      document: { documentElement: { lang: "en" } },
+      storage: createMemoryStorage(),
+      initialCatalog: enCatalog,
+      enabledLocales: SUPPORTED_LOCALES,
+      loadCatalog: (locale) => {
+        if (locale === "ja") return jaBoot.promise;
+        return Promise.resolve({ catalog: CATALOGS[locale] ?? enCatalog });
+      },
+      loadNamespace: (locale, namespace) => {
+        if (namespace === "whatsNew") {
+          if (failWhatsNew) return Promise.reject(new Error("offline"));
+          return Promise.resolve({
+            catalog: { "whatsNew.title": locale === "ja" ? "新機能" : "What's new" },
+          });
+        }
+        if (namespace === "git") {
+          if (locale === "en") return enGit.promise;
+          if (locale === "ja") return jaGit.promise;
+        }
+        return Promise.resolve({ catalog: {} });
+      },
+    });
+
+    await expect(runtime.ensureNamespaces(["whatsNew"])).rejects.toThrow("offline");
+    expect(runtime.hasNamespaces(["whatsNew"])).toBe(false);
+
+    expect(await runtime.setLocale("es")).toEqual({ ok: true, locale: "es", formatLocale: "es" });
+    expect(await runtime.setLocale("en")).toEqual({ ok: true, locale: "en", formatLocale: "en" });
+
+    failWhatsNew = false;
+    await runtime.ensureNamespaces(["whatsNew"]);
+    expect(runtime.hasNamespaces(["whatsNew"])).toBe(true);
+    expect(runtime.t("whatsNew.title")).toBe("What's new");
+
+    const ensureGit = runtime.ensureNamespaces(["git"]);
+    const switchJa = runtime.setLocale("ja");
+    jaBoot.resolve({ catalog: jaCatalog });
+    jaGit.resolve({ catalog: { "git.diff.loading": "差分を読み込み中" } });
+    enGit.resolve({ catalog: { "git.diff.loading": "Loading diff" } });
+
+    const [switchResult] = await Promise.all([switchJa, ensureGit]);
+    expect(switchResult).toEqual({ ok: true, locale: "ja", formatLocale: "ja" });
+    expect(runtime.i18n().locale).toBe("ja");
+    expect(runtime.hasNamespaces(["git", "whatsNew"])).toBe(true);
+    expect(runtime.t("git.diff.loading")).toBe("差分を読み込み中");
+    expect(runtime.t("whatsNew.title")).toBe("新機能");
   });
 });

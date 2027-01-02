@@ -1,23 +1,29 @@
-import { untrack, createMemo, createSignal, lazy } from "solid-js";
-import { t } from "../../lib/i18n/runtime";
+import { createMemo, createSignal, lazy, Show, untrack } from "solid-js";
+import { ensureI18nNamespaces, hasI18nNamespaces, t } from "../../lib/i18n/runtime";
 import {
   createWhatsNewState,
   formatWhatsNewDate,
   type WhatsNewLoader,
 } from "../../lib/i18n/whats-new/loader";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { changelogUrlForVersion, type ReleaseMetadata } from "../../lib/platform/changelog";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { DialogFooter } from "../ui/DialogFooter";
 import { DialogHeader } from "../ui/DialogHeader";
+import { MessagePane, PaneAction } from "../ui/EmptyPane";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { Pill } from "../ui/Pill";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import styles from "./WhatsNewDialog.module.css";
 
-const ReleaseNotesContent = lazy(() =>
-  import("./ReleaseNotesContent").then((mod) => ({ default: mod.ReleaseNotesContent })),
-);
+const ReleaseNotesContent = lazy(async () => {
+  const [mod] = await Promise.all([
+    import("./ReleaseNotesContent"),
+    ensureI18nNamespaces(["whatsNew"]),
+  ]);
+  return { default: mod.ReleaseNotesContent };
+});
 
 export interface WhatsNewDialogProps {
   open: boolean;
@@ -34,29 +40,55 @@ export interface WhatsNewDialogProps {
 
 export function WhatsNewDialog(props: WhatsNewDialogProps) {
   const [interactive, setInteractive] = createSignal(false);
+  const [i18nAttempt, setI18nAttempt] = createSignal(0);
   const activeMeta = createMemo(() => (props.open ? props.meta : null));
+  const [i18nFailed, setI18nFailed] = createKeyedSignal(activeMeta, () => false);
+  const i18nReady = createMemo(() => hasI18nNamespaces(["whatsNew"]));
+  const dialogMeta = createMemo(() => {
+    const meta = activeMeta();
+    return meta && (i18nReady() || i18nFailed()) ? meta : null;
+  });
   const onClose = createMemo(() => props.onClose);
   const onClick = createMemo(() => props.onClick);
   const onDisplayed = createMemo(() => props.onDisplayed);
+
+  bindObserver(
+    () => (activeMeta() !== null && !i18nReady() ? i18nAttempt() + 1 : false),
+    () => {
+      let cancelled = false;
+      void ReleaseNotesContent.preload().catch(() => {});
+      void ensureI18nNamespaces(["whatsNew"]).then(
+        () => {
+          if (!cancelled) setI18nFailed(false);
+        },
+        () => {
+          if (!cancelled) setI18nFailed(true);
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
+    },
+  );
 
   const whatsNew = createWhatsNewState({
     open: () => activeMeta() !== null,
     meta: activeMeta,
     loader: () => props.loader,
-    readyToNotify: interactive,
+    readyToNotify: () => interactive() && i18nReady(),
     onDisplayed: () => untrack(onDisplayed)?.(),
   });
 
   return (
     <Dialog
-      when={activeMeta()}
+      when={dialogMeta()}
       sheet={props.isMobile}
       tone="canvas"
       byKeyboard={props.byKeyboard}
       motion={props.motion ?? (props.byKeyboard ? "none" : undefined)}
       onInteractiveChange={setInteractive}
       class={styles.panel}
-      aria-label={t("whatsNew.title")}
+      aria-label={i18nReady() ? t("whatsNew.title") : t("startup.catalogLoadFailed")}
       returnFocus={props.getReturnFocusEl}
       onClick={(e) => onClick()?.(e)}
       onClose={() => onClose()()}
@@ -66,7 +98,23 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
         const changelogHref = createMemo(() => changelogUrlForVersion(meta().version));
 
         return (
-          <>
+          <Show
+            when={i18nReady()}
+            fallback={
+              <>
+                <DialogHeader
+                  title={t("startup.catalogLoadFailed")}
+                  closeLabel={t("common.actions.close")}
+                  onClose={() => onClose()()}
+                />
+                <MessagePane error title={t("startup.catalogLoadFailed")}>
+                  <PaneAction onClick={() => setI18nAttempt((n) => n + 1)}>
+                    {t("startup.retry")}
+                  </PaneAction>
+                </MessagePane>
+              </>
+            }
+          >
             <DialogHeader
               title={t("whatsNew.title")}
               meta={
@@ -92,7 +140,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
                 {t("whatsNew.done")}
               </Button>
             </DialogFooter>
-          </>
+          </Show>
         );
       }}
     </Dialog>

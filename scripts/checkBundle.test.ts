@@ -354,4 +354,54 @@ describe("check-bundle", () => {
       ),
     });
   });
+
+  it("rejects lazy i18n namespace chunks for en, non-en, and en-XA when leaked into boot or AppShell", () => {
+    const dynamicOk = createDist(
+      {
+        "assets/index-CtmRyyuI.js":
+          'export const loaders = [() => import("./_i18n-catalog-en-settings-Ab12Cd34.js"), () => import("./_i18n-catalog-ja-git-Ef56Gh78.js")];',
+        "assets/_i18n-catalog-en-settings-Ab12Cd34.js": "export const catalog = {};",
+        "assets/_i18n-catalog-ja-git-Ef56Gh78.js": "export const catalog = {};",
+      },
+      '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+    );
+    expect(measureInitialStaticGraph(dynamicOk).ok).toBe(true);
+
+    for (const [locale, namespace] of [
+      ["en", "settings"],
+      ["en", "whatsNew"],
+      ["ja", "switcher"],
+      ["pt-BR", "terminals"],
+      ["zh-Hans", "git"],
+      ["en-XA", "settings"],
+    ]) {
+      const chunk = `assets/_i18n-catalog-${locale}-${namespace}-Ab12Cd34.js`;
+      const dir = createDist(
+        {
+          "assets/index-CtmRyyuI.js": `import "./_i18n-catalog-${locale}-${namespace}-Ab12Cd34.js";`,
+          [chunk]: "export const catalog = {};",
+        },
+        '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+      );
+      expect(measureInitialStaticGraph(dir), `${locale}/${namespace}`).toEqual({
+        ok: false,
+        error: expect.stringContaining(
+          `${chunk} (${locale}/${namespace}) leaked into initial static graph`,
+        ),
+      });
+    }
+
+    const shellLeak = createDist(
+      {
+        "assets/index-start.js": 'import("./AppShell-ui.js");',
+        "assets/AppShell-ui.js": 'import "./_i18n-catalog-en-settings-Ab12Cd34.js";',
+        "assets/_i18n-catalog-en-settings-Ab12Cd34.js": "export const catalog = {};",
+      },
+      '<script type="module" src="/assets/index-start.js"></script>',
+    );
+    expect(measureInitialStaticGraph(shellLeak).ok).toBe(true);
+    const cli = spawnSync(process.execPath, [script, shellLeak], { encoding: "utf8" });
+    expect(cli.status).toBe(1);
+    expect(cli.stderr).toContain("_i18n-catalog-en-settings-Ab12Cd34.js (en/settings)");
+  });
 });

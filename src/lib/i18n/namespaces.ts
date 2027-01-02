@@ -1,0 +1,115 @@
+export const LAZY_I18N_NAMESPACES = [
+  "settings",
+  "switcher",
+  "terminals",
+  "git",
+  "whatsNew",
+] as const;
+
+export type LazyI18nNamespace = (typeof LAZY_I18N_NAMESPACES)[number];
+
+export const BOOT_SHARED_KEYS: Readonly<Record<LazyI18nNamespace, readonly string[]>> = {
+  settings: [
+    "settings.actions.clear",
+    "settings.dialog.close",
+    "settings.dialog.loadPageFailed",
+    "settings.dialog.loadingPage",
+    "settings.hosts.changeHost",
+    "settings.hosts.connected",
+    "settings.hosts.fact.locations",
+    "settings.hosts.fact.route",
+    "settings.hosts.fact.threads",
+    "settings.hosts.notReady",
+    "settings.hosts.ready",
+    "settings.hosts.recovering",
+    "settings.hosts.updateFailed",
+    "settings.hosts.useThisMac",
+    "settings.instructions.chipLabel",
+    "settings.instructions.loadEveryThreadFailed",
+    "settings.instructions.notConnected",
+    "settings.instructions.tooLong",
+    "settings.nav.about",
+    "settings.nav.general",
+    "settings.nav.harnesses",
+    "settings.nav.hostOffline",
+    "settings.nav.hostOnline",
+    "settings.nav.hosts",
+    "settings.nav.instructions",
+    "settings.nav.profiles",
+    "settings.nav.projects",
+    "settings.nav.schedules",
+    "settings.nav.settings",
+    "settings.nav.shortcuts",
+    "settings.nav.skills",
+    "settings.schedules.detail.nextRun",
+    "settings.schedules.detail.runNow",
+    "settings.schedules.initFailed",
+    "settings.schedules.initStoreFailed",
+    "settings.schedules.liveBadge",
+  ],
+  switcher: [
+    "switcher.actions.closeLabel",
+    "switcher.dialog.ariaLabel",
+    "switcher.history.archiveHostError",
+    "switcher.history.loadError",
+    "switcher.history.loading",
+    "switcher.loadError",
+    "switcher.search.ariaLabel.active",
+    "switcher.search.ariaLabel.archived",
+    "switcher.search.ariaLabel.sessions",
+    "switcher.search.placeholder.active",
+    "switcher.search.placeholder.archived",
+    "switcher.search.placeholder.sessions",
+    "switcher.search.searching",
+    "switcher.tabs.active",
+    "switcher.tabs.archived",
+    "switcher.tabs.ariaLabel",
+    "switcher.tabs.sessions",
+  ],
+  terminals: [
+    "terminals.button.openAria",
+    "terminals.button.openDetail",
+    "terminals.canvas.processExited",
+    "terminals.close",
+    "terminals.error.loadTitle",
+    "terminals.error.renameFailed",
+    "terminals.error.startFailed",
+    "terminals.error.stopFailed",
+    "terminals.item.spokenWithAlias",
+    "terminals.loading.list",
+    "terminals.locations.home",
+    "terminals.signIn.close",
+    "terminals.signIn.title",
+    "terminals.singleTitle",
+    "terminals.title",
+  ],
+  git: [
+    "git.actions.refresh",
+    "git.actions.refreshPendingAria",
+    "git.actions.refreshPendingDetail",
+    "git.branch.copiedAria",
+    "git.branch.copyAria",
+    "git.branch.copyTooltip",
+    "git.changes.loading",
+    "git.changes.uncommittedCount",
+    "git.changes.vsBaseCount",
+    "git.commits.filesChanged",
+    "git.commits.loadError",
+    "git.commits.loading",
+    "git.dialog.close",
+    "git.diff.onlyLineEndingsChanged",
+  ],
+  whatsNew: [],
+};
+
+let lazyNamespaceSet: ReadonlySet<string> | undefined;
+let bootSharedKeySet: ReadonlySet<string> | undefined;
+
+export function isBootCatalogKey(domain: string, key: string): boolean {
+  lazyNamespaceSet ??= new Set(LAZY_I18N_NAMESPACES);
+  if (!lazyNamespaceSet.has(domain)) return true;
+  bootSharedKeySet ??= new Set(
+    LAZY_I18N_NAMESPACES.flatMap((namespace) => BOOT_SHARED_KEYS[namespace]),
+  );
+  return bootSharedKeySet.has(key);
+}

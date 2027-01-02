@@ -1,7 +1,8 @@
 import type { Thread, Project, Location } from "../daemon/domain";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { describe, expect, it } from "vitest";
-import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoBootCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoSwitcherCatalog } from "virtual:ren-i18n/en-XA/switcher";
 import { createTranslator } from "../i18n/messages.ts";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import type { LocationKind } from "../locations/location";
@@ -20,7 +21,10 @@ import {
 
 const SWITCHER_SEEDS = Array.from({ length: 8 }, (_, i) => 0x9c0a_0001 + i * 7919);
 
-const PSEUDO_TRANSLATOR = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+const PSEUDO_TRANSLATOR = createTranslator({
+  locale: "en-XA",
+  catalog: { ...pseudoBootCatalog, ...pseudoSwitcherCatalog },
+});
 
 const TITLE_SAMPLES = [
   "",

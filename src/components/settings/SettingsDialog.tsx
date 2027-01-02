@@ -14,7 +14,7 @@ import { decodeHostValue, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOption
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { HostRuntimeContext } from "../../lib/hostRuntime";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import type { OverlayOfflineNotice } from "../../lib/interaction/overlay";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { isHostEntryPage } from "../../lib/settings/settingsData";
@@ -76,7 +76,13 @@ export type {
   SignInAccountRequest,
 };
 
-const SettingsBody = lazy(() => import("./SettingsNav"));
+const SettingsBody = lazy(async () => {
+  const [mod] = await Promise.all([
+    import("./SettingsNav"),
+    ensureI18nNamespaces(["settings", "whatsNew"]),
+  ]);
+  return mod;
+});
 
 type ActiveSettingsPage =
   | { readonly hostKey: null; readonly page: AppSettingsPage }
@@ -288,7 +294,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
     return isLive() ? getHarnessesStore(client, { syncGlobalRegistry: !remote }).open() : undefined;
   });
   bindHostResource(activeHostWarmTarget, async ({ key }, isLive) => {
-    const { openSchedulesStore } = await import("../../lib/settings/schedulesStore");
+    const [{ openSchedulesStore }] = await Promise.all([
+      import("../../lib/settings/schedulesStore"),
+      ensureI18nNamespaces(["settings"]),
+    ]);
     if (!isLive()) return;
     const data = props.schedulesForHost(key);
     keepSchedulesStore(key, () =>

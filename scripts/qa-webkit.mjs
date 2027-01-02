@@ -22,6 +22,7 @@ import {
 import { runQaCli } from "./qa-cli.ts";
 import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
+import { LAZY_I18N_NAMESPACES } from "../src/lib/i18n/namespaces.ts";
 
 const require = createRequire(import.meta.url);
 const solidCatalog = path.join(
@@ -50,6 +51,16 @@ const LOCALE_PATTERN = [...RUNTIME_LOCALES]
   .sort((a, b) => b.length - a.length)
   .map((locale) => locale.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   .join("|");
+const LAZY_NAMESPACE_PATTERN = [...LAZY_I18N_NAMESPACES]
+  .sort((a, b) => b.length - a.length)
+  .map((ns) => ns.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+  .join("|");
+const BUILT_NAMESPACE_CHUNK_RE = new RegExp(
+  `^/assets/(?:_?i18n-catalog-)?(${LOCALE_PATTERN})-(${LAZY_NAMESPACE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
+);
+const DEV_NAMESPACE_CHUNK_RE = new RegExp(
+  `(?:^/@id/__x00__i18n-catalog-(${LOCALE_PATTERN})-(${LAZY_NAMESPACE_PATTERN})\\.js$|virtual:ren-i18n/(${LOCALE_PATTERN})/(${LAZY_NAMESPACE_PATTERN})(?:$|[?#]))`,
+);
 const BUILT_CATALOG_CHUNK_RE = new RegExp(
   `^/assets/(?:_?i18n-catalog-)?(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
 );
@@ -307,6 +318,16 @@ export function classifyI18nChunkUrl(rawUrl, origin) {
   const devWhatsNew = DEV_WHATS_NEW_CHUNK_RE.exec(pathname);
   const devWhatsNewLocale = devWhatsNew?.[1] ?? devWhatsNew?.[2];
   if (devWhatsNewLocale) return { kind: "whats-new", locale: devWhatsNewLocale };
+  const builtNamespace = BUILT_NAMESPACE_CHUNK_RE.exec(pathname);
+  if (builtNamespace?.[1] && builtNamespace[2]) {
+    return { kind: "namespace", locale: builtNamespace[1], namespace: builtNamespace[2] };
+  }
+  const devNamespace = DEV_NAMESPACE_CHUNK_RE.exec(pathname);
+  const devNamespaceLocale = devNamespace?.[1] ?? devNamespace?.[3];
+  const devNamespaceName = devNamespace?.[2] ?? devNamespace?.[4];
+  if (devNamespaceLocale && devNamespaceName) {
+    return { kind: "namespace", locale: devNamespaceLocale, namespace: devNamespaceName };
+  }
   const builtCatalog = BUILT_CATALOG_CHUNK_RE.exec(pathname);
   if (builtCatalog?.[1]) return { kind: "catalog", locale: builtCatalog[1] };
   const devCatalog = DEV_CATALOG_CHUNK_RE.exec(pathname);
@@ -318,6 +339,7 @@ export function classifyI18nChunkUrl(rawUrl, origin) {
 export function checkColdBootI18nChunks(urls, origin, expectedLocale) {
   const catalogLocales = [];
   const whatsNewLocales = [];
+  const lazyNamespaces = [];
   for (const rawUrl of urls) {
     const match = classifyI18nChunkUrl(rawUrl, origin);
     if (!match) continue;
@@ -331,11 +353,19 @@ export function checkColdBootI18nChunks(urls, origin, expectedLocale) {
       catalogLocales.push(match.locale);
     } else if (match.kind === "whats-new" && !whatsNewLocales.includes(match.locale)) {
       whatsNewLocales.push(match.locale);
+    } else if (match.kind === "namespace") {
+      const label = `${match.locale}/${match.namespace}`;
+      if (!lazyNamespaces.includes(label)) lazyNamespaces.push(label);
     }
   }
   const errors = [];
   if (whatsNewLocales.length > 0) {
     errors.push(`unexpected whats-new chunks loaded at cold boot: ${whatsNewLocales.join(", ")}`);
+  }
+  if (lazyNamespaces.length > 0) {
+    errors.push(
+      `unexpected lazy i18n namespace chunks loaded at cold boot: ${lazyNamespaces.join(", ")}`,
+    );
   }
   if (catalogLocales.length > 1) {
     errors.push(

@@ -8,6 +8,7 @@ import {
 } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { loadServerMode } from "../daemon/reachability";
+import { ensureI18nNamespaces } from "../i18n/runtime";
 import { isHostSettingsTab, type SettingsView } from "./settingsTabs";
 
 interface SettingsDialogFocusOptions {
@@ -108,6 +109,7 @@ export async function warmSystemSettings(client: RenDaemonClient, isLive: () => 
   const [{ getSystemStore }, { getRemoteAccessStore }] = await Promise.all([
     import("./systemStore"),
     import("../platform/remoteAccessStore"),
+    ensureI18nNamespaces(["settings"]),
   ]);
   if (!isLive()) return undefined;
   void loadServerMode();

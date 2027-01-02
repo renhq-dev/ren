@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalog as english } from "virtual:ren-i18n/en";
+import { NAMESPACE_LOADERS } from "../../lib/i18n/generated/loaders.ts";
+import { LAZY_I18N_NAMESPACES } from "../../lib/i18n/namespaces.ts";
 import {
   childNodes,
   isNode,
@@ -315,13 +317,20 @@ const planted = (code: string, catalog: typeof english = {}) =>
   tooltipIssues(new Map([["demo.tsx", code]]), catalog);
 
 describe("TooltipHost contract", () => {
-  it("keeps tooltip sources and English messages concise across src, including design examples", () => {
+  it("keeps tooltip sources and English messages concise across src, including design examples", async () => {
+    const lazyParts = await Promise.all(
+      LAZY_I18N_NAMESPACES.map((namespace) => NAMESPACE_LOADERS.en[namespace]()),
+    );
+    const fullEnglish: Record<string, (typeof english)[string]> = { ...english };
+    for (const part of lazyParts) {
+      Object.assign(fullEnglish, part.catalog);
+    }
     const sources = new Map(
       readdirSync(SRC, { recursive: true, encoding: "utf8" })
         .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
         .map((file) => [`src/${file}`, readFileSync(path.join(SRC, file), "utf8")]),
     );
-    expect(tooltipIssues(sources, english)).toEqual([]);
+    expect(tooltipIssues(sources, fullEnglish)).toEqual([]);
   });
 
   it.each([

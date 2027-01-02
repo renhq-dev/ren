@@ -6,6 +6,7 @@ import "./styles/global.css";
 import App, { preloadAppShell } from "./App";
 import { DialogBackdrop } from "./components/ui/Dialog";
 import {
+  ensureI18nNamespaces,
   i18n,
   startupText,
   initI18n,
@@ -13,6 +14,7 @@ import {
   setLocale,
   type I18nSwitchResult,
 } from "./lib/i18n/runtime";
+import { LAZY_I18N_NAMESPACES } from "./lib/i18n/namespaces";
 import type { RuntimeLocale } from "./lib/i18n/locales";
 import { nativeShell, previewShell, startScreen, type LaunchScreen } from "./lib/platform/platform";
 import { copyText } from "./lib/platform/clipboard";
@@ -224,7 +226,11 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
   const loadDesign =
     options.loadDesign ??
     (designEnabled
-      ? () => import("./components/design/DesignSystemPage").then((mod) => mod.default)
+      ? () =>
+          Promise.all([
+            import("./components/design/DesignSystemPage"),
+            ensureI18nNamespaces(LAZY_I18N_NAMESPACES),
+          ]).then(([mod]) => mod.default)
       : undefined);
   const loadSetup =
     options.loadSetup ?? (() => import("./components/setup/HostSetup").then((mod) => mod.default));

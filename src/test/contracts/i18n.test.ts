@@ -5,8 +5,13 @@ import { checkGeneratedArtifacts, validateI18nCatalogs } from "../../../scripts/
 import { domainDigest, sha256Canonical } from "../../../scripts/i18n/review.mjs";
 import { parseEnglishWhatsNew, validateWhatsNew } from "../../../scripts/i18n/whats-new.mjs";
 import { catalog as english } from "virtual:ren-i18n/en";
-import { CATALOG_LOADERS } from "../../lib/i18n/generated/loaders.ts";
+import { CATALOG_LOADERS, NAMESPACE_LOADERS } from "../../lib/i18n/generated/loaders.ts";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
+import {
+  BOOT_SHARED_KEYS,
+  isBootCatalogKey,
+  LAZY_I18N_NAMESPACES,
+} from "../../lib/i18n/namespaces.ts";
 import { childNodes, isNode, memberPropertyName, parseTsModule, type AstNode } from "../ast";
 import {
   allCopy,
@@ -23,6 +28,7 @@ const NODE_SHARED_I18N_FILES = [
   "src/lib/i18n/locales.ts",
   "src/lib/i18n/format.ts",
   "src/lib/i18n/messages.ts",
+  "src/lib/i18n/namespaces.ts",
   "src/lib/i18n/generated/types.ts",
   "src/lib/i18n/generated/startup.ts",
 ] as const;
@@ -31,6 +37,7 @@ const EAGER_I18N_FILES = [
   "src/lib/i18n/locales.ts",
   "src/lib/i18n/format.ts",
   "src/lib/i18n/messages.ts",
+  "src/lib/i18n/namespaces.ts",
   "src/lib/i18n/runtime.ts",
 ] as const;
 
@@ -255,7 +262,7 @@ function findRuntimeReviewImports(dir: string, issues: string[]): void {
 }
 
 describe("i18n contracts", () => {
-  it("loads each validated catalog through its own virtual module", async () => {
+  it("loads each validated boot catalog and lazy namespace through its own virtual module", async () => {
     const result = validateI18nCatalogs(ROOT);
     expect(result.errors).toEqual([]);
 
@@ -264,11 +271,47 @@ describe("i18n contracts", () => {
     const expectedKeys = [...(enEntries?.keys() ?? [])].sort((a, b) => a.localeCompare(b));
     expect(expectedKeys.length).toBeGreaterThan(0);
 
+    for (const namespace of LAZY_I18N_NAMESPACES) {
+      for (const key of BOOT_SHARED_KEYS[namespace]) {
+        const entry = enEntries?.get(key);
+        expect(entry?.domain, `BOOT_SHARED_KEYS.${namespace} key "${key}"`).toBe(namespace);
+      }
+    }
+
     for (const locale of SUPPORTED_LOCALES) {
       const entries = result.byLocale.get(locale)!;
       const localeKeys = [...entries.keys()].sort((a, b) => a.localeCompare(b));
-      const catalog = locale === "en" ? english : (await CATALOG_LOADERS[locale]()).catalog;
-      expect(catalog, locale).toEqual(
+      const bootCatalog = locale === "en" ? english : (await CATALOG_LOADERS[locale]()).catalog;
+      const expectedBoot = Object.fromEntries(
+        [...entries]
+          .filter(([key, entry]) => isBootCatalogKey(entry.domain, key))
+          .map(([key, entry]) => [key, entry.compiled]),
+      );
+      expect(bootCatalog, `${locale} boot`).toEqual(expectedBoot);
+
+      const seen = new Set(Object.keys(bootCatalog));
+      const merged = { ...bootCatalog };
+      for (const namespace of LAZY_I18N_NAMESPACES) {
+        const nsCatalog = (await NAMESPACE_LOADERS[locale][namespace]()).catalog;
+        const expectedNs = Object.fromEntries(
+          [...entries]
+            .filter(
+              ([key, entry]) => entry.domain === namespace && !isBootCatalogKey(entry.domain, key),
+            )
+            .map(([key, entry]) => [key, entry.compiled]),
+        );
+        expect(Object.keys(nsCatalog).length, `${locale}/${namespace} non-empty`).toBeGreaterThan(
+          0,
+        );
+        expect(nsCatalog, `${locale}/${namespace}`).toEqual(expectedNs);
+        for (const key of Object.keys(nsCatalog)) {
+          expect(seen.has(key), `${locale}/${namespace} duplicate key "${key}"`).toBe(false);
+          seen.add(key);
+        }
+        Object.assign(merged, nsCatalog);
+      }
+
+      expect(merged, `${locale} boot + lazy union`).toEqual(
         Object.fromEntries([...entries].map(([key, entry]) => [key, entry.compiled])),
       );
       expect(localeKeys, `${locale} catalog key parity with en`).toEqual(expectedKeys);
@@ -480,13 +523,14 @@ describe("i18n contracts", () => {
 
     const catalogs = "src/lib/i18n/generated/loaders.ts";
     expect(
-      inspectLoadersIsolation(
-        catalogs,
-        readFileSync(path.join(ROOT, catalogs), "utf8"),
-        SUPPORTED_LOCALES.filter((locale) => locale !== "en").map(
+      inspectLoadersIsolation(catalogs, readFileSync(path.join(ROOT, catalogs), "utf8"), [
+        ...SUPPORTED_LOCALES.filter((locale) => locale !== "en").map(
           (locale) => `virtual:ren-i18n/${locale}`,
         ),
-      ),
+        ...SUPPORTED_LOCALES.flatMap((locale) =>
+          LAZY_I18N_NAMESPACES.map((namespace) => `virtual:ren-i18n/${locale}/${namespace}`),
+        ),
+      ]),
     ).toEqual([]);
     const notes = "src/lib/i18n/whats-new/loaders.ts";
     expect(
