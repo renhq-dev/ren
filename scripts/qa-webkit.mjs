@@ -336,7 +336,29 @@ export function classifyI18nChunkUrl(rawUrl, origin) {
   return null;
 }
 
-export function checkColdBootI18nChunks(urls, origin, expectedLocale) {
+export function isGalleryUrl(rawUrl) {
+  if (!rawUrl) return false;
+  try {
+    return new URL(rawUrl).searchParams.has("design");
+  } catch {
+    return false;
+  }
+}
+
+function readTargetLang(rawUrl) {
+  if (!rawUrl) return undefined;
+  try {
+    return new URL(rawUrl).searchParams.get("lang") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function checkColdBootI18nChunks(urls, origin, expectedLocale, options = {}) {
+  const gallery = options.gallery === true;
+  const allowedNamespaceLocales = gallery
+    ? new Set(expectedLocale ? ["en", expectedLocale] : ["en"])
+    : null;
   const catalogLocales = [];
   const whatsNewLocales = [];
   const lazyNamespaces = [];
@@ -354,6 +376,7 @@ export function checkColdBootI18nChunks(urls, origin, expectedLocale) {
     } else if (match.kind === "whats-new" && !whatsNewLocales.includes(match.locale)) {
       whatsNewLocales.push(match.locale);
     } else if (match.kind === "namespace") {
+      if (allowedNamespaceLocales?.has(match.locale)) continue;
       const label = `${match.locale}/${match.namespace}`;
       if (!lazyNamespaces.includes(label)) lazyNamespaces.push(label);
     }
@@ -792,11 +815,14 @@ async function run(signal) {
         else if (opts.state === "daemon-down") await waitForDaemonDown(page);
         else if (sandbox) await waitForAppReady(page);
         capturingBoot = false;
-        const bootCheck = checkColdBootI18nChunks(
-          bootRequests,
-          targetOrigin,
-          !entry?.splashError && opts.state !== "daemon-down" ? opts.lang : undefined,
-        );
+        const gallery = isGalleryUrl(targetUrl);
+        const expectedBootLocale =
+          !entry?.splashError && opts.state !== "daemon-down"
+            ? (opts.lang ?? (gallery ? readTargetLang(targetUrl) : undefined))
+            : undefined;
+        const bootCheck = checkColdBootI18nChunks(bootRequests, targetOrigin, expectedBootLocale, {
+          gallery,
+        });
         summary.i18nBoot[name] = {
           catalogLocales: bootCheck.catalogLocales,
           whatsNewLocales: bootCheck.whatsNewLocales,

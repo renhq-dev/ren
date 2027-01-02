@@ -1,6 +1,6 @@
 import { createMemo, lazy, Show } from "solid-js";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import {
   createHeartbeatDialog,
   type HeartbeatSource,
@@ -11,7 +11,10 @@ import { LazyBoundary } from "../shared/LazyBoundary";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader, ReadingError } from "../ui/ReadingDialog";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
-const HeartbeatView = lazy(() => import("./HeartbeatView"));
+const HeartbeatView = lazy(async () => {
+  const [mod] = await Promise.all([import("./HeartbeatView"), ensureI18nNamespaces(["settings"])]);
+  return mod;
+});
 
 interface HeartbeatDialogProps extends HeartbeatSource {
   target: HeartbeatTarget | null;

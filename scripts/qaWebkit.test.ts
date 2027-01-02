@@ -16,6 +16,7 @@ import {
   evaluateClsBudget,
   formatCspViolationError,
   installQaTelemetryInitScript,
+  isGalleryUrl,
   parseArgs,
   resolvePresetTargetUrl,
   roundCls,
@@ -525,6 +526,54 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
     );
     expect(lazyLeak.errors).toEqual([
       "unexpected lazy i18n namespace chunks loaded at cold boot: en/settings, ja/settings",
+    ]);
+
+    expect(isGalleryUrl(`${origin}/?design`)).toBe(true);
+    expect(isGalleryUrl(`${origin}/?design&lang=ja`)).toBe(true);
+    expect(isGalleryUrl(`${origin}/?lang=ja`)).toBe(false);
+    expect(isGalleryUrl("")).toBe(false);
+
+    const galleryEnDev = [
+      `${origin}/@id/__x00__i18n-catalog-en.js`,
+      `${origin}/@id/__x00__i18n-catalog-en-settings.js`,
+      `${origin}/@id/__x00__i18n-catalog-en-switcher.js`,
+      `${origin}/@id/__x00__i18n-catalog-en-terminals.js`,
+      `${origin}/@id/__x00__i18n-catalog-en-git.js`,
+      `${origin}/@id/__x00__i18n-catalog-en-whatsNew.js`,
+    ];
+    expect(checkColdBootI18nChunks(galleryEnDev, origin, undefined, { gallery: true })).toEqual({
+      catalogLocales: [],
+      whatsNewLocales: [],
+      errors: [],
+    });
+    expect(checkColdBootI18nChunks(galleryEnDev, origin, undefined).errors).toEqual([
+      "unexpected lazy i18n namespace chunks loaded at cold boot: en/settings, en/switcher, en/terminals, en/git, en/whatsNew",
+    ]);
+
+    const galleryJaBuilt = [
+      `${origin}/assets/_i18n-catalog-ja-C4WCzT2o.js`,
+      `${origin}/assets/_i18n-catalog-en-settings-Ab12Cd34.js`,
+      `${origin}/assets/_i18n-catalog-ja-settings-Ef56Gh78.js`,
+      `${origin}/assets/_i18n-catalog-en-whatsNew-Ab12Cd34.js`,
+      `${origin}/assets/_i18n-catalog-ja-whatsNew-Ef56Gh78.js`,
+    ];
+    expect(checkColdBootI18nChunks(galleryJaBuilt, origin, "ja", { gallery: true }).errors).toEqual(
+      [],
+    );
+
+    const galleryThirdLocaleAndWhatsNew = checkColdBootI18nChunks(
+      [
+        ...galleryJaBuilt,
+        `${origin}/assets/_i18n-catalog-de-settings-Ab12Cd34.js`,
+        `${origin}/assets/_whats-new-ja-CSqxZexM.js`,
+      ],
+      origin,
+      "ja",
+      { gallery: true },
+    );
+    expect(galleryThirdLocaleAndWhatsNew.errors).toEqual([
+      "unexpected whats-new chunks loaded at cold boot: ja",
+      "unexpected lazy i18n namespace chunks loaded at cold boot: de/settings",
     ]);
   });
 });
