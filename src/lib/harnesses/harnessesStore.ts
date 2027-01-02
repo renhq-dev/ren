@@ -310,11 +310,11 @@ export function createHarnessesStore(
         true,
       );
     },
-    open: () => {
+    open: (options?: { preserveDetails?: boolean }) => {
       openCount += 1;
       setActionFailure(null);
       diagnostics.clear();
-      discovery.resetOnOpen();
+      discovery.resetOnOpen(options);
       const offProviders = client.harnesses.subscribe(applyPush, {
         onRestored: () => void load(false),
       });

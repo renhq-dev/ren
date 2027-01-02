@@ -228,11 +228,14 @@ describe("providers.subscribe renewal", () => {
 
     const onUpdate = vi.fn();
     const onRestored = vi.fn();
-    const unsub = client.harnesses.subscribe(onUpdate, { onRestored });
+    const onFailed = vi.fn();
+    const onEstablished = vi.fn();
+    const unsub = client.harnesses.subscribe(onUpdate, { onRestored, onFailed, onEstablished });
     await flushEvents();
 
     expect(observeEvents).toHaveBeenCalledWith(["providers_snapshot_update"]);
     must(observers[0]).snapshot?.();
+    expect(onEstablished).toHaveBeenCalledTimes(1);
     expect(onRestored).toHaveBeenCalledTimes(0);
 
     must(observers[0]).update?.({
@@ -242,13 +245,16 @@ describe("providers.subscribe renewal", () => {
     expect(onUpdate).toHaveBeenCalledTimes(1);
 
     must(observers[0]).snapshot?.();
+    expect(onEstablished).toHaveBeenCalledTimes(2);
     expect(onRestored).toHaveBeenCalledTimes(1);
 
     must(observers[0]).error?.(new Error("dropped"));
+    expect(onFailed).toHaveBeenCalledTimes(1);
     for (const listener of statusListeners) listener({ status: "connected" });
     await flushEvents();
     expect(observeEvents).toHaveBeenCalledTimes(2);
     must(observers[1]).snapshot?.();
+    expect(onEstablished).toHaveBeenCalledTimes(3);
     expect(onRestored).toHaveBeenCalledTimes(2);
 
     unsub();

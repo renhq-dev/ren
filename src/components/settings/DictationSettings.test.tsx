@@ -121,12 +121,15 @@ const deleteModel = vi.fn(async (model: SpeechModel) => {
       ) ?? null,
   );
 });
+const [loadedSignal, setLoadedSignal] = createRoot(() => createSignal(true));
+const [configError, setConfigError] = createRoot(() => createSignal<string | null>(null));
 const systemStore = fakeStore({
   models,
   pendingModels: () => new Set<string>(),
   pendingDictation: () => null,
-  loaded: () => true,
-  loadError: () => null,
+  loaded: loadedSignal,
+  loadError: (sources?: readonly string[]) =>
+    !sources || sources.includes("config") ? configError() : null,
   dictation: () => {
     const enabled = hostConfig.config()?.features?.dictation.enabled;
     return enabled === undefined ? null : { enabled };
@@ -158,6 +161,8 @@ afterEach(() => {
   hostConfig.clear();
   host.flag = null;
   setModels(null);
+  setLoadedSignal(true);
+  setConfigError(null);
   host.refuse = null;
   server.failPut = false;
   server.failGet = false;
@@ -461,5 +466,24 @@ describe("DictationSettings", () => {
     setHostFlag(true);
     await tick();
     expect(container.textContent).toContain("This key is out of credit, so dictation uses Host");
+  });
+
+  it("stays loading while initial config is pending, then shows Gemini and fetched models with Off disabled when config fails", async () => {
+    setLoadedSignal(false);
+    setConfigError(null);
+    setModels([speechModel("Parakeet", { status: "installed" })]);
+    flushSync();
+
+    const { container } = await open(false, { engine: "host" });
+    expect(choices(container)).toHaveLength(0);
+
+    setConfigError("Config request failed");
+    flushSync();
+    await tick();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "Config request failed",
+    );
+    expect(choices(container).map((i) => i.disabled)).toEqual([false, false, true]);
+    expect(container.textContent).toContain("Parakeet");
   });
 });

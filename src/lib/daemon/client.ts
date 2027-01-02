@@ -171,7 +171,11 @@ interface DaemonClientApi<Id extends string, Routed extends boolean> extends His
   harnesses: Omit<RenApi["providers"], "subscribe"> & {
     subscribe(
       handler: Parameters<RenApi["providers"]["subscribe"]>[0],
-      options?: { onRestored?: () => void },
+      options?: {
+        onRestored?: () => void;
+        onFailed?: () => void;
+        onEstablished?: () => void;
+      },
     ): () => void;
   };
   fetchThread(threadId: Id): Promise<RenAgent | null>;
@@ -321,7 +325,11 @@ export function createRenDaemonClient({
           (message) => {
             if (message.type === "providers_snapshot_update") handler(message.payload);
           },
-          { onRestored: options?.onRestored },
+          {
+            onRestored: options?.onRestored,
+            onFailed: options?.onFailed,
+            onEstablished: options?.onEstablished,
+          },
         ).release,
     },
     respondToPermission: async (threadId, requestId, response) => {

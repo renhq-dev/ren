@@ -5,6 +5,11 @@ import { hostHarnessCatalog, primaryHarnessCatalog, type HarnessSnapshotInput } 
 import type { HarnessCatalogEntry } from "./models";
 
 type CatalogClient = Pick<RenDaemonClient, "harnesses">;
+type ObservationState =
+  | { kind: "subscribing"; epoch: number }
+  | { kind: "active"; epoch: number }
+  | { kind: "failed" };
+
 const EMPTY_LOADING: readonly string[] = [];
 const liveSnapshots = new WeakMap<RenDaemonClient["harnesses"], HarnessSnapshotInput>();
 
@@ -19,8 +24,13 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
   const [loading, setLoading] = createSignal<readonly string[]>(EMPTY_LOADING);
   const [ready, setReady] = createSignal<HarnessCatalogEntry[]>([]);
   let active = true;
+  let obsSeq = 0;
+  let observation: ObservationState = { kind: "subscribing", epoch: ++obsSeq };
   const retry = createCatalogRetry(() => load());
-  const applyResult = (result: Awaited<ReturnType<typeof cache.load>>) => {
+  const applyResult = (
+    result: Awaited<ReturnType<typeof cache.load>>,
+    startEpoch: number | null,
+  ) => {
     if (!result || !active) return;
     const { entries, settled, loading: nextLoading } = result;
     setCatalog(entries);
@@ -30,7 +40,13 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
       return;
     }
     const rawSnapshot = cache.getRawSnapshot();
-    if (rawSnapshot && !rawSnapshot.cwd) {
+    if (
+      rawSnapshot &&
+      !rawSnapshot.cwd &&
+      startEpoch !== null &&
+      observation.kind === "active" &&
+      observation.epoch === startEpoch
+    ) {
       liveSnapshots.set(client.harnesses, rawSnapshot);
     }
     retry.reset();
@@ -46,7 +62,11 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
   };
   const load = () => {
     if (!active) return;
-    void cache.load(client, () => active).then(applyResult);
+    const startEpoch =
+      observation.kind === "subscribing" || observation.kind === "active"
+        ? observation.epoch
+        : null;
+    void cache.load(client, () => active).then((result) => applyResult(result, startEpoch));
   };
   const refresh = () => {
     retry.reset();
@@ -56,25 +76,53 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
     if (!active) return;
     if (snap?.cwd) return;
     if (snap && Array.isArray(snap.entries)) {
+      if (observation.kind === "subscribing") {
+        observation = { kind: "active", epoch: observation.epoch };
+      }
+      const pushEpoch = observation.kind === "active" ? observation.epoch : null;
       retry.reset();
-      applyResult(cache.applySnapshot(snap));
+      applyResult(cache.applySnapshot(snap), pushEpoch);
       return;
     }
     refresh();
   };
-  const restore = () => {
+  const establish = () => {
+    if (!active) return;
+    if (observation.kind === "subscribing") {
+      observation = { kind: "active", epoch: observation.epoch };
+    } else {
+      observation = { kind: "active", epoch: ++obsSeq };
+      liveSnapshots.delete(client.harnesses);
+    }
+  };
+  const fail = () => {
+    if (!active) return;
+    observation = { kind: "failed" };
     liveSnapshots.delete(client.harnesses);
+  };
+  const restore = () => {
+    if (!active) return;
+    liveSnapshots.delete(client.harnesses);
+    if (observation.kind === "active") {
+      observation = { kind: "active", epoch: ++obsSeq };
+    }
     refresh();
   };
-  const unsubscribe = client.harnesses.subscribe(applyPush, { onRestored: restore });
+  const unsubscribe = client.harnesses.subscribe(applyPush, {
+    onRestored: restore,
+    onFailed: fail,
+    onEstablished: establish,
+  });
   refresh();
   const close = () => {
     active = false;
+    observation = { kind: "failed" };
     liveSnapshots.delete(client.harnesses);
     retry.reset();
     unsubscribe();
   };
-  return { catalog, loaded, loading, ready, refresh, close, retry };
+  const isLive = () => observation.kind === "active" && liveSnapshots.has(client.harnesses);
+  return { catalog, loaded, loading, ready, refresh, close, retry, isLive };
 }
 
 export function createCatalogLease(client: CatalogClient) {
@@ -99,6 +147,7 @@ export interface HostCatalog {
   loading: Accessor<readonly string[]>;
   ready: Accessor<readonly HarnessCatalogEntry[]>;
   refresh: () => void;
+  isLive?: () => boolean;
 }
 
 export function createPrimaryCatalog(getClient: Accessor<CatalogClient | null>): HostCatalog {
@@ -118,5 +167,6 @@ export function createPrimaryCatalog(getClient: Accessor<CatalogClient | null>):
     loading: () => current()?.loading() ?? EMPTY_LOADING,
     ready: () => current()?.ready() ?? [],
     refresh: () => current()?.refresh(),
+    isLive: () => current()?.isLive() ?? false,
   };
 }

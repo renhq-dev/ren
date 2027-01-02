@@ -169,7 +169,11 @@ export function createDictationSettingsController(props: {
   const dirty = () => hasDictationSave(plan());
   const problem = () => dictationDraftProblem(draft());
   const ready = () =>
-    dictationConfig.loaded() && (store.loaded() || store.dictation() !== null || !props.connected);
+    dictationConfig.loaded() &&
+    (store.loaded() ||
+      store.dictation() !== null ||
+      (store.models() !== null && store.loadError(["config"]) !== null) ||
+      !props.connected);
 
   const change = (next: DictationEdit) => {
     leaving.keep();

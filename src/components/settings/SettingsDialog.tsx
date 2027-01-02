@@ -286,25 +286,28 @@ export function SettingsDialog(props: SettingsDialogProps) {
         : null,
     { equals: sameHostWarmTarget },
   );
-  const visitedHarnessesHosts = createMemo<ReadonlySet<string>>((prev = new Set()) => {
-    if (!props.open) return prev.size === 0 ? prev : new Set();
-    if (props.tab !== "harnesses") return prev;
-    const key = hostScopeKey();
-    if (prev.has(key)) return prev;
-    const next = new Set(prev);
-    next.add(key);
-    return next;
-  });
+  let sessionHarnessesClients = new WeakSet<RenDaemonClient>();
   const harnessesWarmTarget = createMemo<HostWarmTarget | null>(
-    () => {
+    (prev = null) => {
+      if (!props.open) {
+        sessionHarnessesClients = new WeakSet();
+        return null;
+      }
       const target = activeHostWarmTarget();
-      return target && visitedHarnessesHosts().has(target.key) ? target : null;
+      if (!target) return null;
+      if (props.tab === "harnesses") return target;
+      return sameHostWarmTarget(prev, target) ? prev : null;
     },
     { equals: sameHostWarmTarget },
   );
   bindHostResource(harnessesWarmTarget, async ({ client, remote }, isLive) => {
     const { getHarnessesStore } = await import("../../lib/harnesses/harnessesStore");
-    return isLive() ? getHarnessesStore(client, { syncGlobalRegistry: !remote }).open() : undefined;
+    if (!isLive()) return undefined;
+    const preserveDetails = sessionHarnessesClients.has(client);
+    sessionHarnessesClients.add(client);
+    return getHarnessesStore(client, { syncGlobalRegistry: !remote }).open(
+      preserveDetails ? { preserveDetails: true } : undefined,
+    );
   });
   bindHostResource(activeHostWarmTarget, async ({ key }, isLive) => {
     const [{ openSchedulesStore }] = await Promise.all([

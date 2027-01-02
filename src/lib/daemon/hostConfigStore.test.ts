@@ -477,7 +477,12 @@ describe("hostConfigStore", () => {
   });
 
   it("reuses live-observed config in ensureLoaded and invalidates liveness across disconnects, failures, and unobserve", async () => {
-    const get = vi.fn(async () => ({ config: makeConfig({ appendSystemPrompt: "Fresh." }) }));
+    let promptText = "Fresh.";
+    const get = vi.fn(async () => ({ config: makeConfig({ appendSystemPrompt: promptText }) }));
+    const patch = vi.fn(async (next: Partial<DaemonConfig>) => {
+      if (typeof next.appendSystemPrompt === "string") promptText = next.appendSystemPrompt;
+      return { config: makeConfig({ appendSystemPrompt: promptText }) };
+    });
     const statusListeners = new Set<(state: { status: string }) => void>();
     let connected = true;
     const daemon = {
@@ -490,6 +495,7 @@ describe("hostConfigStore", () => {
       },
     };
     const subs: Array<{
+      snapshot?: ((snap: unknown) => void) | undefined;
       update?: ((msg: unknown) => void) | undefined;
       error?: ((err: unknown) => void) | undefined;
     }> = [];
@@ -499,7 +505,12 @@ describe("hostConfigStore", () => {
         subs.push(entry);
         return {
           ready: Promise.resolve({}),
-          subscribe: (obs: { update?: (msg: unknown) => void; error?: (err: unknown) => void }) => {
+          subscribe: (obs: {
+            snapshot?: (snap: unknown) => void;
+            update?: (msg: unknown) => void;
+            error?: (err: unknown) => void;
+          }) => {
+            entry.snapshot = obs.snapshot;
             entry.update = obs.update;
             entry.error = obs.error;
             return () => {};
@@ -508,7 +519,7 @@ describe("hostConfigStore", () => {
         };
       }),
     };
-    const client = { config: { get, patch: vi.fn() } } as unknown as RenDaemonClient;
+    const client = { config: { get, patch } } as unknown as RenDaemonClient;
     const store = createHostConfigStore(client);
 
     await store.ensureLoaded();
@@ -521,12 +532,37 @@ describe("hostConfigStore", () => {
     await vi.waitFor(() => expect(subs).toHaveLength(1));
     expect(store.isLive()).toBe(false);
 
+    subs[0]!.error?.(new Error("subscription rejected"));
     await store.ensureLoaded();
     expect(get).toHaveBeenCalledTimes(3);
+    expect(store.isLive()).toBe(false);
+
+    await store.patch({ appendSystemPrompt: "Patched while unobserved." });
+    expect(store.isLive()).toBe(false);
+
+    promptText = "Changed on daemon.";
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(4);
+    expect(store.config()?.appendSystemPrompt).toBe("Changed on daemon.");
+    expect(store.isLive()).toBe(false);
+
+    promptText = "Changed again.";
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(5);
+    expect(store.config()?.appendSystemPrompt).toBe("Changed again.");
+    expect(store.isLive()).toBe(false);
+
+    for (const listener of statusListeners) listener({ status: "connected" });
+    await vi.waitFor(() => expect(subs).toHaveLength(2));
+    subs[1]!.snapshot?.({});
+    expect(store.isLive()).toBe(false);
+
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(6);
     expect(store.isLive()).toBe(true);
 
     await store.ensureLoaded();
-    expect(get).toHaveBeenCalledTimes(3);
+    expect(get).toHaveBeenCalledTimes(6);
 
     connected = false;
     for (const listener of statusListeners) listener({ status: "reconnecting" });
@@ -534,11 +570,14 @@ describe("hostConfigStore", () => {
 
     connected = true;
     for (const listener of statusListeners) listener({ status: "connected" });
+    subs[1]!.snapshot?.({});
     await store.ensureLoaded();
-    expect(get).toHaveBeenCalledTimes(4);
+    expect(get).toHaveBeenCalledTimes(7);
     expect(store.isLive()).toBe(true);
 
-    subs[0]!.error?.(new Error("dropped"));
+    subs[1]!.error?.(new Error("dropped"));
+    expect(store.isLive()).toBe(false);
+    await store.patch({ appendSystemPrompt: "Patched after drop." });
     expect(store.isLive()).toBe(false);
 
     stop();

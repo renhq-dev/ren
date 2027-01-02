@@ -4,7 +4,7 @@ import { registeredAlternateAccounts, setRegisteredAlternateAccounts } from "./a
 import { canUpdateHarness } from "./harnessesAdmin";
 import { SIGNED_IN_LINGER_MS } from "./harnessAccountFlow";
 import { createHarnessesStore, getHarnessesStore } from "./harnessesStore";
-import { createPrimaryCatalog } from "./hostCatalog";
+import { createPrimaryCatalog, getLiveHarnessSnapshot } from "./hostCatalog";
 import { getHostConfigStore } from "../daemon/hostConfigStore";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { UsageReportEntry } from "../daemon/client";
@@ -37,6 +37,8 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
   const observers = new Map<string, Observer>();
   const onSnapshot: Array<(snap?: { entries: unknown[]; cwd?: string }) => void> = [];
   const onRestored: Array<() => void> = [];
+  const onFailed: Array<() => void> = [];
+  const onEstablished: Array<() => void> = [];
   const harnessConfigs: Record<string, Record<string, unknown>> = opts.harnessConfigs
     ? structuredClone(opts.harnessConfigs)
     : { claude: { enabled: true } };
@@ -90,10 +92,16 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
     subscribe: vi.fn(
       (
         handler: (snap?: { entries: unknown[]; cwd?: string }) => void,
-        options?: { onRestored?: () => void },
+        options?: {
+          onRestored?: () => void;
+          onFailed?: () => void;
+          onEstablished?: () => void;
+        },
       ) => {
         onSnapshot.push(handler);
         if (options?.onRestored) onRestored.push(options.onRestored);
+        if (options?.onFailed) onFailed.push(options.onFailed);
+        if (options?.onEstablished) onEstablished.push(options.onEstablished);
         return () => {};
       },
     ),
@@ -134,6 +142,8 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
     observers,
     onSnapshot,
     onRestored,
+    onFailed,
+    onEstablished,
     state,
     release,
     progress,
@@ -688,10 +698,13 @@ describe("createHarnessesStore", () => {
   });
 
   it("applies pushed providers_snapshot_update directly, ignores cwd-scoped pushes, seeds from live hostCatalog, and reloads on restore", async () => {
-    const { store, client, admin, providers, config, onSnapshot, onRestored } = setup();
+    const { store, client, admin, providers, config, onSnapshot, onRestored, onEstablished } =
+      setup();
     const stopCatalog = createPrimaryCatalog(() => client);
+    onEstablished[0]?.();
     await settle();
     expect(providers.snapshot).toHaveBeenCalledTimes(1);
+    expect(stopCatalog.isLive?.()).toBe(true);
 
     const hostConfig = getHostConfigStore(client);
     const stopConfig = hostConfig.observe(
@@ -701,7 +714,10 @@ describe("createHarnessesStore", () => {
           subscriptionId: "sub-1",
           closed: Promise.resolve(),
           ready: Promise.resolve({ requestId: "req-1", subscriptionId: "sub-1" }),
-          subscribe: () => () => {},
+          subscribe: (obs) => {
+            obs.snapshot?.({ requestId: "req-1", subscriptionId: "sub-1" });
+            return () => {};
+          },
           release: async () => {},
         }),
       },
@@ -750,5 +766,61 @@ describe("createHarnessesStore", () => {
     close();
     stopConfig();
     expect(stopCatalog.loaded()).toBe(true);
+  });
+
+  it("refuses to share hostCatalog snapshots when provider observation failed and resumes sharing after recovery", async () => {
+    const { store, client, providers, state, onFailed, onEstablished, onRestored } = setup();
+    const catalog = createPrimaryCatalog(() => client);
+    onFailed[0]?.();
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(1);
+    expect(getLiveHarnessSnapshot(client)).toBeNull();
+    expect(catalog.isLive?.()).toBe(false);
+
+    state.applied.codex = false;
+    const close = store.open();
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(2);
+    expect(store.harnesses()?.find((h) => h.harnessId === "codex")?.enabled).toBe(false);
+    close();
+
+    onEstablished[0]?.();
+    onRestored[0]?.();
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(3);
+    expect(getLiveHarnessSnapshot(client)).not.toBeNull();
+    expect(catalog.isLive?.()).toBe(true);
+  });
+
+  it("preserves completed discovery details when reopened with preserveDetails and rechecks on normal reopen or explicit refresh", async () => {
+    const { store, admin, observers } = setup();
+    const close1 = store.open();
+    await settle();
+    expect(admin.inspectProviderInstallation).toHaveBeenCalledTimes(3);
+    expect(admin.checkProviderUpdates).toHaveBeenCalledTimes(3);
+    expect(observers.size).toBe(2);
+    close1();
+    expect(observers.size).toBe(0);
+
+    admin.inspectProviderInstallation.mockClear();
+    admin.checkProviderUpdates.mockClear();
+    const close2 = store.open({ preserveDetails: true });
+    await settle();
+    expect(admin.inspectProviderInstallation).not.toHaveBeenCalled();
+    expect(admin.checkProviderUpdates).not.toHaveBeenCalled();
+    expect(observers.size).toBe(2);
+
+    await store.refresh();
+    expect(admin.inspectProviderInstallation).toHaveBeenCalledTimes(3);
+    expect(admin.checkProviderUpdates).toHaveBeenCalledTimes(3);
+    close2();
+
+    admin.inspectProviderInstallation.mockClear();
+    admin.checkProviderUpdates.mockClear();
+    const close3 = store.open();
+    await settle();
+    expect(admin.inspectProviderInstallation).toHaveBeenCalledTimes(3);
+    expect(admin.checkProviderUpdates).toHaveBeenCalledTimes(3);
+    close3();
   });
 });

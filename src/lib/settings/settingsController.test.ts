@@ -271,6 +271,7 @@ describe("createSettingsController", () => {
       onlinePeer?: string;
       profilesLoaded?: boolean;
       catalogLoaded?: boolean;
+      catalogLive?: boolean;
       mobile?: boolean;
     } = {},
   ) {
@@ -331,12 +332,22 @@ describe("createSettingsController", () => {
             : {},
         ),
       });
-      const hostRegistry = fakeHostRegistry(
+      const baseRegistry = fakeHostRegistry(
         daemon,
         () => [entry("claude")],
         () => options.catalogLoaded ?? true,
         refreshCatalog,
       );
+      const hostRegistry =
+        options.catalogLive === undefined
+          ? baseRegistry
+          : {
+              ...baseRegistry,
+              harnessCatalog: {
+                ...baseRegistry.harnessCatalog,
+                isLive: () => options.catalogLive ?? true,
+              },
+            };
       const settings = createSettingsController({
         daemon,
         hostRegistry,
@@ -419,13 +430,18 @@ describe("createSettingsController", () => {
     return out;
   }
 
-  it("opens on requested tab/page, refreshes catalog only when unloaded and profiles once when connected, and tracks host scope", () => {
+  it("opens on requested tab/page, refreshes catalog only when unloaded or unobserved and profiles once when connected, and tracks host scope", () => {
     const unloaded = setup({ catalogLoaded: false });
     unloaded.settings.openSettings("shortcuts");
     expect(unloaded.refreshCatalog).toHaveBeenCalledTimes(1);
     unloaded.dispose();
 
-    const ctx = setup({ onlinePeer: "peer-1", catalogLoaded: true });
+    const unobserved = setup({ catalogLoaded: true, catalogLive: false });
+    unobserved.settings.openSettings("shortcuts");
+    expect(unobserved.refreshCatalog).toHaveBeenCalledTimes(1);
+    unobserved.dispose();
+
+    const ctx = setup({ onlinePeer: "peer-1", catalogLoaded: true, catalogLive: true });
     const button = {} as HTMLElement;
     ctx.settings.openSettings("shortcuts", button);
     expect([

@@ -28,6 +28,12 @@ function isDaemonConfig(value: unknown): value is DaemonConfig {
   return isRecord(value);
 }
 
+type ObservationState =
+  | { kind: "idle" }
+  | { kind: "subscribing"; epoch: number }
+  | { kind: "active"; epoch: number }
+  | { kind: "failed" };
+
 export function createHostConfigStore(client: ConfigClientLike) {
   const [config, setConfig] = createSignal<DaemonConfig | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -35,14 +41,21 @@ export function createHostConfigStore(client: ConfigClientLike) {
   const listeners = new Set<(next: DaemonConfig | null) => void>();
 
   let seq = 0;
+  let obsSeq = 0;
   let patchSeq = 0;
   let committedPatchSeq = 0;
-  let inFlight: { seq: number; promise: Promise<DaemonConfig> } | null = null;
+  let inFlight: { seq: number; startEpoch: number | null; promise: Promise<DaemonConfig> } | null =
+    null;
   let observedApi: Pick<RenApi, "observeEvents"> | null = null;
   let observedDaemon: Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected"> | null = null;
+  let observation: ObservationState = { kind: "idle" };
   let live = false;
 
-  const canBeLive = () => observedApi !== null && (observedDaemon?.isConnected ?? false);
+  const isLiveCommit = (startEpoch: number | null) =>
+    startEpoch !== null &&
+    observation.kind === "active" &&
+    observation.epoch === startEpoch &&
+    (observedDaemon?.isConnected ?? false);
 
   const notify = (next: DaemonConfig | null) => {
     for (const listener of listeners) listener(next);
@@ -82,9 +95,14 @@ export function createHostConfigStore(client: ConfigClientLike) {
       if (pending) await pending;
       return (await api.get()).config;
     };
-    const startedLive = canBeLive();
+    const startedEpoch =
+      (observation.kind === "subscribing" || observation.kind === "active") &&
+      (observedDaemon?.isConnected ?? false)
+        ? observation.epoch
+        : null;
     const request = active ?? {
       seq: ++seq,
+      startEpoch: startedEpoch,
       promise: api
         ? observedApi && waitForEventFlush(observedApi)
           ? readConfig()
@@ -92,7 +110,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
         : Promise.reject(new Error(i18n().t("locations.host.error.settingsUnavailable"))),
     };
     if (!active) inFlight = request;
-    const { seq: mySeq, promise } = request;
+    const { seq: mySeq, startEpoch, promise } = request;
     try {
       const next = await promise;
       if (inFlight?.promise === promise) inFlight = null;
@@ -103,7 +121,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
         isCurrent: () => mySeq === seq,
         commit: () => {
           if (mySeq !== seq) return;
-          commitConfig(next, startedLive && canBeLive());
+          commitConfig(next, isLiveCommit(startEpoch));
         },
       };
     } catch (err) {
@@ -123,7 +141,11 @@ export function createHostConfigStore(client: ConfigClientLike) {
     }
   };
 
-  const isLive = () => live && config() !== null;
+  const isLive = () =>
+    live &&
+    observation.kind === "active" &&
+    (observedDaemon?.isConnected ?? false) &&
+    config() !== null;
 
   const ensureLoaded = async (): Promise<DaemonConfig | null> => {
     const res = await capture({ reuseLoaded: isLive() });
@@ -141,7 +163,10 @@ export function createHostConfigStore(client: ConfigClientLike) {
   const patch = async (change: DaemonConfigPatch): Promise<DaemonConfig> => {
     const api = client.config;
     if (!api) throw new Error(i18n().t("locations.host.error.settingsUnavailable"));
-    const startedLive = canBeLive();
+    const startEpoch =
+      observation.kind === "active" && (observedDaemon?.isConnected ?? false)
+        ? observation.epoch
+        : null;
     const writeId = ++patchSeq;
     seq++;
     inFlight = null;
@@ -150,7 +175,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
       committedPatchSeq = writeId;
       seq++;
       inFlight = null;
-      commitConfig(next, startedLive && canBeLive());
+      commitConfig(next, isLiveCommit(startEpoch));
     }
     return next;
   };
@@ -158,7 +183,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
   const applyRemote = (next: DaemonConfig) => {
     seq++;
     inFlight = null;
-    commitConfig(next, canBeLive());
+    commitConfig(next, observation.kind === "active" && (observedDaemon?.isConnected ?? false));
   };
 
   const observe = (
@@ -167,9 +192,15 @@ export function createHostConfigStore(client: ConfigClientLike) {
   ) => {
     observedApi = api;
     observedDaemon = daemon;
+    observation = { kind: "subscribing", epoch: ++obsSeq };
     live = false;
     const offStatus = daemon.subscribeConnectionStatus(({ status }) => {
-      if (status !== "connected") live = false;
+      if (status !== "connected") {
+        live = false;
+        if (observation.kind === "active") {
+          observation = { kind: "subscribing", epoch: ++obsSeq };
+        }
+      }
     });
     const release = subscribeRenewedEvent(
       daemon,
@@ -180,10 +211,22 @@ export function createHostConfigStore(client: ConfigClientLike) {
         const payload = asRecord(msg.payload);
         if (payload?.status !== "daemon_config_changed") return;
         if (!isDaemonConfig(payload.config)) return;
+        if (observation.kind === "subscribing") {
+          observation = { kind: "active", epoch: observation.epoch };
+        }
         applyRemote(payload.config);
       },
       {
+        onEstablished: () => {
+          if (observation.kind === "subscribing") {
+            observation = { kind: "active", epoch: observation.epoch };
+          } else {
+            observation = { kind: "active", epoch: ++obsSeq };
+            live = false;
+          }
+        },
         onFailed: () => {
+          observation = { kind: "failed" };
           live = false;
         },
         onRestored: () => {
@@ -195,6 +238,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
       if (observedApi === api) {
         observedApi = null;
         observedDaemon = null;
+        observation = { kind: "idle" };
         live = false;
       }
       offStatus();

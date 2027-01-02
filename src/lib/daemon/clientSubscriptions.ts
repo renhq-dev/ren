@@ -78,6 +78,7 @@ export interface ManagedSub {
 }
 
 interface SubscriptionLifecycle {
+  onEstablished?: (() => void) | undefined;
   onRestored?: (() => void) | undefined;
   onFailed?: (() => void) | undefined;
   restoreOnInitialConnect?: boolean | undefined;
@@ -691,7 +692,7 @@ export function subscribeRenewedEvent(
   api: Pick<RenApi, "observeEvents">,
   event: EventSubscriptionName,
   onUpdate: EventMessageHandler,
-  { onRestored, onFailed, restoreOnInitialConnect = false }: SubscriptionLifecycle,
+  { onEstablished, onRestored, onFailed, restoreOnInitialConnect = false }: SubscriptionLifecycle,
 ): { ready: Promise<unknown>; release: () => void } {
   let disposed = false;
   let ready: Promise<unknown> = Promise.resolve();
@@ -717,9 +718,11 @@ export function subscribeRenewedEvent(
       },
       () => {
         if (disposed) return;
-        if (established || disconnectedBeforeEstablish) onRestored?.();
+        const shouldRestore = established || disconnectedBeforeEstablish;
         established = true;
         disconnectedBeforeEstablish = false;
+        onEstablished?.();
+        if (shouldRestore) onRestored?.();
       },
     );
     if (!renewed) ready = sub.ready;

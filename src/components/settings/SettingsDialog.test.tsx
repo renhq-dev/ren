@@ -44,7 +44,7 @@ const systemStore = fakeStore({
   autoPick: async () => null,
 });
 const closeHarnesses = vi.fn();
-const openHarnesses = vi.fn(() => closeHarnesses);
+const openHarnesses = vi.fn((_options?: { preserveDetails?: boolean }) => closeHarnesses);
 const harnessStore = fakeStore({
   harnesses: () => [
     {
@@ -1325,6 +1325,40 @@ describe("SettingsDialog", () => {
 
     await step(() => settings.openSettings("general"));
     expect(openHarnesses).toHaveBeenCalledTimes(1);
+    expect(errors).toEqual([]);
+  });
+
+  it("does not reopen a released host's harnesses store on General after switching hosts and preserves details on Harnesses return", async () => {
+    const peerClient = {
+      ...client,
+      harnesses: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+    const { settings } = await open(false, "harnesses", {
+      daemon: {
+        hostPool: makePool(peerClient, () => true),
+      },
+    });
+    expect(openHarnesses).toHaveBeenCalledTimes(1);
+    expect(openHarnesses).toHaveBeenLastCalledWith(undefined);
+
+    await step(() => row("general").click());
+    expect(closeHarnesses).not.toHaveBeenCalled();
+
+    await step(() => settings.hostScope()!.onChange("srv_gpu"));
+    expect(closeHarnesses).toHaveBeenCalledTimes(1);
+    expect(openHarnesses).toHaveBeenCalledTimes(1);
+
+    await step(() => settings.hostScope()!.onChange(PRIMARY_HOST_VALUE));
+    expect(openHarnesses).toHaveBeenCalledTimes(1);
+
+    await step(() => row("harnesses").click());
+    expect(openHarnesses).toHaveBeenCalledTimes(2);
+    expect(openHarnesses).toHaveBeenLastCalledWith({ preserveDetails: true });
+
+    await step(() => settings.close());
+    await step(() => settings.openSettings("harnesses"));
+    expect(openHarnesses).toHaveBeenCalledTimes(3);
+    expect(openHarnesses).toHaveBeenLastCalledWith(undefined);
     expect(errors).toEqual([]);
   });
 });

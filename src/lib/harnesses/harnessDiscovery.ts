@@ -284,8 +284,19 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
     phases,
     failedChecks,
     needsDetail: (harness: Harness) => detailed.get(harness.harnessId) !== isActiveHarness(harness),
-    resetOnOpen: () => {
-      detailed.clear();
+    resetOnOpen: (resetOptions?: { preserveDetails?: boolean }) => {
+      if (!resetOptions?.preserveDetails) {
+        detailed.clear();
+      } else {
+        for (const harness of options.getHarnesses() ?? []) {
+          if (
+            isActiveHarness(harness) &&
+            details().get(harness.harnessId)?.installation?.canUpdate
+          ) {
+            observeUpdates(harness.harnessId);
+          }
+        }
+      }
       for (const harnessId of tracked) observeUpdates(harnessId);
     },
     closeObservers: () => {

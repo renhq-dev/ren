@@ -546,7 +546,10 @@ describe("createSystemStore", () => {
           subscriptionId: "sub-1",
           closed: Promise.resolve(),
           ready: Promise.resolve({ requestId: "req-1", subscriptionId: "sub-1" }),
-          subscribe: () => () => {},
+          subscribe: (obs) => {
+            obs.snapshot?.({ requestId: "req-1", subscriptionId: "sub-1" });
+            return () => {};
+          },
           release: async () => {},
         }),
       },
