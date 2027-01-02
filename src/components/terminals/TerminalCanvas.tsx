@@ -98,6 +98,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   };
   const ownership = createTerminalOwnership(send);
   let paletteDirty = false;
+  let needsInitialClaim = false;
   let needsViewerReclaim = false;
   let suppressNextFocusClaim = false;
   let textareaFocused = false;
@@ -111,12 +112,12 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     screen: () => renderer()?.term,
     attempt,
     attach: ({ host, id }, term, onStatus) => {
+      const isActive = untrack(active);
+      const foreground = isActive && document.hasFocus();
       paletteDirty = false;
-      needsViewerReclaim = false;
-      ownership.attach(
-        { rows: term.rows, cols: term.cols },
-        { foreground: untrack(active) && document.hasFocus() },
-      );
+      needsInitialClaim = !foreground && !isActive;
+      needsViewerReclaim = !foreground;
+      ownership.attach({ rows: term.rows, cols: term.cols }, { foreground });
       const offSurface = onSurfaceChange(() => {
         if (untrack(active)) ownership.palette();
         else paletteDirty = true;
@@ -138,6 +139,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
         onStatus,
       });
       return () => {
+        needsInitialClaim = false;
         offSurface();
         initialDetach();
       };
@@ -189,6 +191,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   });
 
   const claimActiveOwnership = () => {
+    needsInitialClaim = false;
     needsViewerReclaim = false;
     paletteDirty = false;
     if (!fitController.syncBeforeClaim()) ownership.focus();
@@ -343,9 +346,11 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   let activatedOnce = false;
   bindObserver(active, () => {
     if (activatedOnce) {
-      const reclaim = needsViewerReclaim;
+      const initialClaim = needsInitialClaim && document.hasFocus();
+      const reclaim = needsViewerReclaim || initialClaim;
       const fitScheduled = fitController.onReveal({ reclaim });
       if (fitScheduled && reclaim) {
+        needsInitialClaim = false;
         needsViewerReclaim = false;
         paletteDirty = false;
       } else if (paletteDirty && !reclaim) {
@@ -353,8 +358,10 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
         ownership.palette();
       }
       const localReveal = !reclaim || fitScheduled;
-      if (!focusTerminal({ localReveal })) {
-        focusFrames.replace(() => void focusTerminal({ localReveal }));
+      const focused = focusTerminal({ localReveal });
+      if (initialClaim && needsInitialClaim) claimActiveOwnership();
+      if (!focused) {
+        focusFrames.replace(() => void focusTerminal({ localReveal: localReveal || initialClaim }));
       }
     }
     activatedOnce = true;

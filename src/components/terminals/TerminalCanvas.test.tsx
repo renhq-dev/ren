@@ -877,4 +877,127 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     expect(ownershipFocusMock).not.toHaveBeenCalled();
     expect(layoutMock).toHaveBeenCalledExactlyOnceWith({ rows: 24, cols: 62 }, { claim: true });
   });
+
+  it("claims size once on first active reveal after a delayed create attaches while hidden, folding into any pending fit, and keeps later local reveals silent", async () => {
+    const { default: TerminalCanvas } = await (
+      await import("./TerminalCanvas")
+    ).loadTerminalCanvas();
+    const fakeClient = { sendTerminalInput: vi.fn() } as unknown as RenDaemonClient;
+    const [active, setActive] = createSignal(true);
+    const [startup, setStartup] = createSignal<TerminalStartup | undefined>({
+      kind: "creating",
+      input: createTerminalInputQueue(),
+    });
+    mountHostSize = { w: 700, h: 400 };
+
+    dispose = render(
+      () => (
+        <TerminalCanvas
+          open
+          active={active()}
+          client={fakeClient}
+          startup={startup()}
+          terminalId="t1"
+          label="dev"
+          keybar={false}
+          autofocus={false}
+        />
+      ),
+      host,
+    );
+
+    expect(attachMock).not.toHaveBeenCalled();
+    setActive(false);
+    flushSync();
+
+    setStartup(undefined);
+    flushSync();
+    expect(attachMock).toHaveBeenCalledExactlyOnceWith(
+      { rows: 24, cols: 80 },
+      { foreground: false },
+    );
+    expect(ownershipFocusMock).not.toHaveBeenCalled();
+    expect(layoutMock).not.toHaveBeenCalled();
+
+    setActive(true);
+    flushSync();
+    expect(ownershipFocusMock).toHaveBeenCalledTimes(1);
+    expect(layoutMock).not.toHaveBeenCalled();
+
+    ownershipFocusMock.mockClear();
+    setActive(false);
+    flushSync();
+    setActive(true);
+    flushSync();
+    expect(ownershipFocusMock).not.toHaveBeenCalled();
+    expect(layoutMock).not.toHaveBeenCalled();
+
+    dispose();
+    dispose = null;
+    attachMock.mockClear();
+    ownershipFocusMock.mockClear();
+    layoutMock.mockClear();
+    fitMock.mockClear();
+    observers.length = 0;
+    size = { w: 700, h: 400 };
+
+    const [active2, setActive2] = createSignal(true);
+    const [startup2, setStartup2] = createSignal<TerminalStartup | undefined>({
+      kind: "creating",
+      input: createTerminalInputQueue(),
+    });
+
+    dispose = render(
+      () => (
+        <TerminalCanvas
+          open
+          active={active2()}
+          client={fakeClient}
+          startup={startup2()}
+          terminalId="t2"
+          label="dev"
+          keybar={false}
+          autofocus
+        />
+      ),
+      host,
+    );
+
+    setActive2(false);
+    flushSync();
+    setStartup2(undefined);
+    flushSync();
+    expect(attachMock).toHaveBeenCalledExactlyOnceWith(
+      { rows: 24, cols: 80 },
+      { foreground: false },
+    );
+
+    size = { w: 500, h: 400 };
+    fitMock.mockImplementationOnce(() => {
+      if (lastTerm) lastTerm.cols = 62;
+    });
+    observers[0]?.callback([], {} as ResizeObserver);
+
+    setActive2(true);
+    flushSync();
+    expect(ownershipFocusMock).not.toHaveBeenCalled();
+    expect(layoutMock).not.toHaveBeenCalled();
+
+    frames.flush();
+    expect(fitMock).toHaveBeenCalledTimes(1);
+    expect(ownershipFocusMock).not.toHaveBeenCalled();
+    expect(layoutMock).toHaveBeenCalledExactlyOnceWith({ rows: 24, cols: 62 }, { claim: true });
+
+    ownershipFocusMock.mockClear();
+    layoutMock.mockClear();
+    fitMock.mockClear();
+    setActive2(false);
+    flushSync();
+    setActive2(true);
+    flushSync();
+    frames.flush();
+    expect(ownershipFocusMock).not.toHaveBeenCalled();
+    expect(layoutMock).not.toHaveBeenCalled();
+    expect(fitMock).not.toHaveBeenCalled();
+  });
 });
