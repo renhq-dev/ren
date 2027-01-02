@@ -1343,4 +1343,145 @@ describe("AgentStorage", () => {
     database.close();
     expect(peekStorage.peekSync("archived-1")).toBeUndefined();
   });
+
+  test("skips SQLite on no-op active writes and skips redundant SELECT and session queries on mutated writes", async () => {
+    const database = openDatabase();
+    const statements: string[] = [];
+    const observed = openStorage(
+      interceptDatabase(database, {
+        onQuery: ({ sql }) => statements.push(sql),
+        onWriteStatement: ({ sql }) => statements.push(sql),
+      }),
+    );
+    await observed.initialize();
+    const record: StoredAgentRecord = {
+      ...storedRecord("hot-1"),
+      workspaceId: "ws-1",
+      labels: { env: "dev" },
+      metadata: { nested: { count: 1 } },
+      config: { modeId: "default", model: "claude-opus-4-6" },
+      controls: [
+        {
+          type: "select",
+          key: "model",
+          label: "Model",
+          choices: [{ value: "m1", label: "M1" }],
+        },
+      ],
+      lastCapabilities: buildDefaultCapabilities(),
+      lastAvailableModes: [{ id: "default", label: "Default" }],
+      lastCommands: [
+        { name: "plan", description: "Plan", argumentHint: "", kind: "command" },
+      ],
+      persistence: { provider: "codex", sessionId: "sess-1", nativeHandle: "native-1" },
+      previousSessions: [{ provider: "claude", sessionId: "prev-1" }],
+      lastUsage: { inputTokens: 100, outputTokens: 20 },
+    };
+
+    await observed.upsert(record);
+    statements.length = 0;
+
+    await observed.upsert({ ...record });
+    expect(statements).toEqual([]);
+
+    const mutated: StoredAgentRecord = {
+      ...record,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+      lastActivityAt: "2026-01-02T00:00:00.000Z",
+      lastUsage: { inputTokens: 100, outputTokens: 25 },
+    };
+    await observed.upsert(mutated);
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toMatch(/^UPDATE agents SET /i);
+    expect(statements.join("\n")).not.toContain("agent_provider_sessions");
+
+    statements.length = 0;
+    const rotated: StoredAgentRecord = {
+      ...mutated,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+      persistence: { provider: "codex", sessionId: "sess-2", nativeHandle: "native-2" },
+    };
+    await observed.upsert(rotated);
+    expect(statements.join("\n")).toContain("agent_provider_sessions");
+    await expect(observed.listByProviderSession("codex", "sess-2")).resolves.toMatchObject([
+      { id: "hot-1" },
+    ]);
+    await expect(observed.listByProviderSession("codex", "sess-1")).resolves.toEqual([]);
+  });
+
+  test("preserves caller isolation and schema parity across fast-path and fallback normalization", async () => {
+    const database = openDatabase();
+    const isolated = openStorage(database);
+    await isolated.initialize();
+
+    const callerRecord = {
+      ...storedRecord("parity-1"),
+      labels: { a: "1" },
+      metadata: { nested: { flag: true }, list: [1, "x"] },
+      controls: [
+        {
+          type: "select" as const,
+          key: "model",
+          label: "Model",
+          value: "extra-stripped",
+          choices: [{ value: "m1", label: "M1", extra: 1 }],
+        },
+      ],
+      lastUsage: {
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheReadTokens: 99,
+      },
+      lastCommands: [
+        { name: "cmd", description: "Desc", argumentHint: "", kind: "skill" as const },
+      ],
+    };
+
+    await isolated.upsert(callerRecord as unknown as StoredAgentRecord);
+    callerRecord.labels.a = "mutated";
+    callerRecord.metadata.nested.flag = false;
+    callerRecord.lastCommands[0]!.name = "mutated";
+
+    const cached = await isolated.get("parity-1");
+    const reloaded = await openStorage(database).get("parity-1");
+    expect(cached).toStrictEqual(reloaded);
+    expect(cached?.labels).toEqual({ a: "1" });
+    expect(cached?.metadata).toEqual({ nested: { flag: true }, list: [1, "x"] });
+    expect(cached?.lastCommands?.[0]?.name).toBe("cmd");
+    expect(cached?.lastUsage).toEqual({ inputTokens: 10, outputTokens: 5 });
+
+    await isolated.upsert({
+      ...storedRecord("parity-fallback"),
+      metadata: { when: new Date("2026-01-01T00:00:00.000Z") },
+      lastCapabilities: { supportsStreaming: "invalid" },
+      lastCommands: [
+        { name: "x", description: "d", argumentHint: "", kind: "unknown-kind" },
+      ],
+    } as unknown as StoredAgentRecord);
+    const cachedFallback = await isolated.get("parity-fallback");
+    const reloadedFallback = await openStorage(database).get("parity-fallback");
+    expect(cachedFallback).toEqual(reloadedFallback);
+    expect(cachedFallback?.lastCapabilities).toBeUndefined();
+    expect(cachedFallback?.lastCommands).toEqual([
+      { name: "x", description: "d", argumentHint: "", kind: "command" },
+    ]);
+  });
+
+  test("re-inserts row and provider sessions if an active row was removed externally", async () => {
+    const database = openDatabase();
+    const recovering = openStorage(database);
+    await recovering.initialize();
+
+    const record: StoredAgentRecord = {
+      ...storedRecord("ext-1"),
+      persistence: { provider: "codex", sessionId: "sess-ext" },
+    };
+    await recovering.upsert(record);
+    database.write((sql) => sql.run("DELETE FROM agents WHERE id = ?", "ext-1"));
+
+    await recovering.upsert({ ...record, updatedAt: "2026-01-02T00:00:00.000Z" });
+    await expect(recovering.listByProviderSession("codex", "sess-ext")).resolves.toMatchObject([
+      { id: "ext-1" },
+    ]);
+  });
 });

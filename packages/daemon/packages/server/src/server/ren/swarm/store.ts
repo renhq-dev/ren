@@ -13,6 +13,7 @@ import {
   checkpointRunDb,
   inTransaction,
   openRunDb,
+  RunStatementCache,
   type RunDbCheckpointResult,
 } from "../sqlite-store.js";
 import { isRecord } from "@ren/protocol/ren/records";
@@ -323,6 +324,7 @@ function isContainedDir(baseReal: string, target: string): boolean {
 export class SwarmStore {
   readonly directory: string;
   private readonly db;
+  private readonly sql: RunStatementCache;
   private pruneResume: SwarmSubtreeResume | null = null;
   constructor(directory: string) {
     this.directory = directory;
@@ -342,6 +344,7 @@ export class SwarmStore {
       );
     `,
     );
+    this.sql = new RunStatementCache(this.db);
     inTransaction(this.db, () => {
       this.db.exec(`
         INSERT OR IGNORE INTO goals (run, goal)
@@ -359,10 +362,13 @@ export class SwarmStore {
     for (const name of ["attachments", "scratch"])
       mkdirSync(join(this.directory, run.id, name), { recursive: true });
     inTransaction(this.db, () => {
-      this.db
-        .prepare("INSERT INTO runs (id,origin,snapshot) VALUES (?,?,?)")
-        .run(run.id, run.originAgentId, serializeSnapshot(run));
-      this.db.prepare("INSERT INTO goals (run,goal) VALUES (?,?)").run(run.id, goal);
+      this.sql.run(
+        "INSERT INTO runs (id,origin,snapshot) VALUES (?,?,?)",
+        run.id,
+        run.originAgentId,
+        serializeSnapshot(run),
+      );
+      this.sql.run("INSERT INTO goals (run,goal) VALUES (?,?)", run.id, goal);
     });
   }
 
@@ -373,40 +379,48 @@ export class SwarmStore {
         : filter === "pending"
           ? "wake=1"
           : "json_extract(snapshot,'$.status')='active'";
-    return this.db
-      .prepare(`SELECT snapshot FROM runs WHERE ${condition} AND
+    return this.sql
+      .all(
+        `SELECT snapshot FROM runs WHERE ${condition} AND
       (? IS NULL OR origin=? OR EXISTS (SELECT 1 FROM json_each(snapshot,'$.peers') WHERE json_extract(value,'$.agentId')=?))
-      ORDER BY rowid DESC`)
-      .all(agentId ?? null, agentId ?? null, agentId ?? null)
+      ORDER BY rowid DESC`,
+        agentId ?? null,
+        agentId ?? null,
+        agentId ?? null,
+      )
       .map((row) => SwarmRunSchema.parse(JSON.parse(String(row.snapshot))));
   }
 
   listByWorkspace(workspaceId: string) {
-    return this.db
-      .prepare(
+    return this.sql
+      .all(
         "SELECT snapshot FROM runs WHERE json_extract(snapshot,'$.workspaceId')=? ORDER BY rowid DESC",
+        workspaceId,
       )
-      .all(workspaceId)
       .map((row) => SwarmRunSchema.parse(JSON.parse(String(row.snapshot))));
   }
 
   get(id: string, origin?: string) {
-    const row = this.db
-      .prepare("SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)")
-      .get(id, origin ?? null, origin ?? null);
+    const row = this.sql.get(
+      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)",
+      id,
+      origin ?? null,
+      origin ?? null,
+    );
     if (!row) throw new Error("Unknown swarm");
     return SwarmRunSchema.parse(JSON.parse(String(row.snapshot)));
   }
 
   getGoal(id: string, origin?: string) {
-    const row = this.db
-      .prepare(
-        `SELECT COALESCE(g.goal, json_extract(r.snapshot, '$.goal'), '') AS goal
+    const row = this.sql.get(
+      `SELECT COALESCE(g.goal, json_extract(r.snapshot, '$.goal'), '') AS goal
         FROM runs r
         LEFT JOIN goals g ON g.run = r.id
         WHERE r.id=? AND (? IS NULL OR r.origin=?)`,
-      )
-      .get(id, origin ?? null, origin ?? null);
+      id,
+      origin ?? null,
+      origin ?? null,
+    );
     if (!row) throw new Error("Unknown swarm");
     return String(row.goal);
   }
@@ -414,21 +428,31 @@ export class SwarmStore {
   save(run: SwarmRun, message?: SwarmMessage) {
     inTransaction(this.db, () => {
       if (message)
-        this.db
-          .prepare("INSERT INTO messages VALUES (?,?,?,?)")
-          .run(run.id, message.id, message.sender, JSON.stringify(message));
-      this.db
-        .prepare("UPDATE runs SET snapshot=?,wake=? WHERE id=?")
-        .run(serializeSnapshot(run), Number(run.status !== "active"), run.id);
+        this.sql.run(
+          "INSERT INTO messages VALUES (?,?,?,?)",
+          run.id,
+          message.id,
+          message.sender,
+          JSON.stringify(message),
+        );
+      this.sql.run(
+        "UPDATE runs SET snapshot=?,wake=? WHERE id=?",
+        serializeSnapshot(run),
+        Number(run.status !== "active"),
+        run.id,
+      );
     });
   }
 
   messages(runId: string, cursor = 0, limit = 50, exclude?: string): SwarmMessages {
-    const rows = this.db
-      .prepare(
-        "SELECT entry FROM messages WHERE run=? AND id>? AND (? IS NULL OR sender!=?) ORDER BY id LIMIT ?",
-      )
-      .all(runId, cursor, exclude ?? null, exclude ?? null, limit + 1);
+    const rows = this.sql.all(
+      "SELECT entry FROM messages WHERE run=? AND id>? AND (? IS NULL OR sender!=?) ORDER BY id LIMIT ?",
+      runId,
+      cursor,
+      exclude ?? null,
+      exclude ?? null,
+      limit + 1,
+    );
     const messages = rows
       .slice(0, limit)
       .map((row) => SwarmMessageSchema.parse(JSON.parse(String(row.entry))));
@@ -443,20 +467,22 @@ export class SwarmStore {
   ) {
     if (!kinds.length) return false;
     const placeholders = kinds.map(() => "?").join(",");
-    const row = this.db
-      .prepare(
-        `SELECT 1 FROM messages WHERE run=? AND id>? AND sender!=? AND json_extract(entry,'$.kind') IN (${placeholders}) LIMIT 1`,
-      )
-      .get(runId, cursor, exclude, ...kinds);
+    const row = this.sql.get(
+      `SELECT 1 FROM messages WHERE run=? AND id>? AND sender!=? AND json_extract(entry,'$.kind') IN (${placeholders}) LIMIT 1`,
+      runId,
+      cursor,
+      exclude,
+      ...kinds,
+    );
     return row !== undefined;
   }
 
   delivered(id: string) {
-    this.db.prepare("UPDATE runs SET wake=0 WHERE id=?").run(id);
+    this.sql.run("UPDATE runs SET wake=0 WHERE id=?", id);
   }
 
   delete(origin: string) {
-    const rows = this.db.prepare("DELETE FROM runs WHERE origin=? RETURNING id").all(origin);
+    const rows = this.sql.all("DELETE FROM runs WHERE origin=? RETURNING id", origin);
     const ids = rows.map((row) => String(row.id));
     for (const id of ids) rmSync(join(this.directory, id), { recursive: true, force: true });
     return ids;
@@ -478,12 +504,12 @@ export class SwarmStore {
     let done = true;
     const baseReal = resolveSwarmsBaseReal(this.directory);
     if (baseReal && limit > 0 && scanLimit > 0 && entryLimit > 0) {
-      const rows = this.db
-        .prepare(
-          "SELECT rowid AS row_id, id, origin, snapshot, json_extract(snapshot,'$.status') AS status " +
-            "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
-        )
-        .all(afterRowId, scanLimit);
+      const rows = this.sql.all(
+        "SELECT rowid AS row_id, id, origin, snapshot, json_extract(snapshot,'$.status') AS status " +
+          "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+        afterRowId,
+        scanLimit,
+      );
       const budget = { remaining: entryLimit };
       let stoppedEarly = false;
       for (const row of rows) {
@@ -538,6 +564,7 @@ export class SwarmStore {
   }
 
   close() {
+    this.sql.clear();
     this.db.close();
   }
 }

@@ -806,6 +806,18 @@ export class AgentStorageTable {
     return this.readRecords("SELECT id, record_json FROM agents WHERE archived_at IS NULL");
   }
 
+  readActiveEntries(): Array<{ record: StoredAgentRecord; json: string }> {
+    const rows = this.database.read((sql) =>
+      sql.all<RecordRow>("SELECT id, record_json FROM agents WHERE archived_at IS NULL"),
+    );
+    const entries: Array<{ record: StoredAgentRecord; json: string }> = [];
+    for (const row of rows) {
+      const record = this.decode(row.record_json, row.id);
+      if (record) entries.push({ record, json: row.record_json });
+    }
+    return entries;
+  }
+
   readByWorkspaces(workspaceIds: readonly string[]): StoredAgentRecord[] {
     return this.readRecords(
       "SELECT id, record_json FROM agents " +
@@ -943,23 +955,38 @@ export class AgentStorageTable {
   }
 
   /** Writes the record unless it is already stored in this form, and says whether it wrote. */
-  writeIfChanged(record: StoredAgentRecord): boolean {
-    const json = encodeAgentRecord(record);
+  writeIfChanged(record: StoredAgentRecord, options?: WriteIfChangedOptions): boolean {
+    const json = options?.json ?? encodeAgentRecord(record);
+    const known = options?.known;
+    if (known && known.columns.record_json === json) {
+      return false;
+    }
+    const columns = options?.columns ?? agentColumns(record, json);
+    const hasNul = options?.hasNul ?? json.includes("\\u0000");
+    if (known && !hasNul && !known.columns.record_json.includes("\\u0000")) {
+      const nextSessionsSignature = options?.sessionsSignature ?? providerSessionsSignature(record);
+      const sessionsUnchanged = nextSessionsSignature === known.sessionsSignature;
+      const plan = findCommonUpdatePlan(known.columns, columns, true);
+      return this.database.write((sql) => {
+        if (plan) {
+          if (runCommonUpdatePlan(sql, plan, columns)) {
+            if (!sessionsUnchanged) syncProviderSessions(sql, record, true);
+            return true;
+          }
+          upsertAgent(sql, columns);
+          syncProviderSessions(sql, record, false);
+          return true;
+        }
+        upsertAgent(sql, columns);
+        if (!sessionsUnchanged) syncProviderSessions(sql, record, true);
+        return true;
+      });
+    }
     return this.database.write((sql) => {
-      const columns = agentColumns(record, json);
-      const names = Object.keys(columns) as AgentColumn[];
-      // Keep out-of-range integers out of node:sqlite and force a full update for invalid flags.
-      const projection = names.map((name) =>
-        name === "internal" || name === "background"
-          ? `CASE WHEN ${name} IN (0, 1) THEN ${name} ELSE -1 END AS ${name}`
-          : name,
-      );
-      const stored = sql.get<AgentColumns>(
-        `SELECT ${projection.join(", ")} FROM agents WHERE id = ?`,
-        record.id,
-      );
+      const stored = sql.get<AgentColumns>(SELECT_AGENT_COLUMNS_SQL, record.id);
       if (stored?.record_json === json) return false;
-      if (!stored || !updateCommonColumns(sql, stored, columns, names)) {
+      const plan = stored ? findCommonUpdatePlan(stored, columns, false) : null;
+      if (!plan || !runCommonUpdatePlan(sql, plan, columns)) {
         upsertAgent(sql, columns);
       }
       syncProviderSessions(sql, record, !!stored);
@@ -1037,8 +1064,91 @@ function agentColumns(record: StoredAgentRecord, json: string) {
   };
 }
 
-type AgentColumns = ReturnType<typeof agentColumns>;
+export type AgentColumns = ReturnType<typeof agentColumns>;
 type AgentColumn = keyof AgentColumns;
+
+export interface KnownAgentRow {
+  columns: AgentColumns;
+  sessionsSignature: string;
+}
+
+export interface WriteIfChangedOptions {
+  json?: string;
+  columns?: AgentColumns;
+  hasNul?: boolean;
+  known?: KnownAgentRow;
+  sessionsSignature?: string;
+}
+
+export function buildAgentColumns(record: StoredAgentRecord, json: string): AgentColumns {
+  return agentColumns(record, json);
+}
+
+export function providerSessionsSignature(record: StoredAgentRecord): string {
+  const current = record.persistence;
+  const previous = record.previousSessions;
+  if (!current && (!previous || previous.length === 0)) return "";
+  const parts: string[] = [];
+  if (current) {
+    const native =
+      typeof current.nativeHandle === "string" && current.nativeHandle !== ""
+        ? current.nativeHandle
+        : "";
+    parts.push(
+      `1:${current.provider.length}:${current.provider}:${current.sessionId.length}:${current.sessionId}:${native.length}:${native}`,
+    );
+  }
+  if (previous) {
+    for (let i = 0; i < previous.length; i++) {
+      const handle = previous[i]!;
+      const native =
+        typeof handle.nativeHandle === "string" && handle.nativeHandle !== ""
+          ? handle.nativeHandle
+          : "";
+      parts.push(
+        `0:${handle.provider.length}:${handle.provider}:${handle.sessionId.length}:${handle.sessionId}:${native.length}:${native}`,
+      );
+    }
+  }
+  return parts.join("|");
+}
+
+const AGENT_COLUMN_NAMES = [
+  "id",
+  "provider",
+  "cwd",
+  "workspace_id",
+  "title",
+  "last_status",
+  "internal",
+  "background",
+  "created_at",
+  "updated_at",
+  "last_activity_at",
+  "last_user_message_at",
+  "archived_at",
+  "record_json",
+] as const satisfies readonly AgentColumn[];
+
+const AGENT_COLUMN_INDEX = new Map<AgentColumn, number>(
+  AGENT_COLUMN_NAMES.map((name, index) => [name, index]),
+);
+
+const SELECT_AGENT_COLUMNS_SQL = `SELECT ${AGENT_COLUMN_NAMES.map((name) =>
+  name === "internal" || name === "background"
+    ? `CASE WHEN ${name} IN (0, 1) THEN ${name} ELSE -1 END AS ${name}`
+    : name,
+).join(", ")} FROM agents WHERE id = ?`;
+
+const UPSERT_AGENT_SQL =
+  `INSERT INTO agents (${AGENT_COLUMN_NAMES.join(", ")}) ` +
+  `VALUES (${AGENT_COLUMN_NAMES.map(() => "?").join(", ")}) ` +
+  `ON CONFLICT (id) DO UPDATE SET ` +
+  AGENT_COLUMN_NAMES.filter((key) => key !== "id")
+    .map((key) => `${key} = excluded.${key}`)
+    .join(", ");
+
+const UPSERT_AGENT_ONLY_NEWER_SQL = `${UPSERT_AGENT_SQL} WHERE excluded.updated_at > agents.updated_at`;
 
 // Keep the statement cache bounded while avoiding writes to unrelated indexes.
 const COMMON_UPDATES: AgentColumn[][] = [
@@ -1052,23 +1162,50 @@ const COMMON_UPDATES: AgentColumn[][] = [
   ["title", "last_status", "updated_at", "last_activity_at", "record_json"],
 ];
 
-function updateCommonColumns(
-  sql: WriteSql,
+interface CommonUpdatePlan {
+  keys: readonly AgentColumn[];
+  mask: number;
+  sql: string;
+}
+
+const COMMON_UPDATE_PLANS: readonly CommonUpdatePlan[] = COMMON_UPDATES.map((keys) => {
+  let mask = 0;
+  for (const key of keys) {
+    mask |= 1 << AGENT_COLUMN_INDEX.get(key)!;
+  }
+  return {
+    keys,
+    mask,
+    sql: `UPDATE agents SET ${keys.map((key) => `${key} = ?`).join(", ")} WHERE id = ?`,
+  };
+});
+
+function findCommonUpdatePlan(
   stored: AgentColumns,
   next: AgentColumns,
-  names: AgentColumn[],
-): boolean {
+  skipNulCheck: boolean,
+): CommonUpdatePlan | null {
   // A text column containing NUL can read back truncated through node:sqlite.
-  if (stored.record_json.includes("\\u0000")) return false;
-  const changed = names.filter((key) => stored[key] !== next[key]);
-  const keys = COMMON_UPDATES.find((set) => changed.every((key) => set.includes(key)));
-  if (!keys) return false;
-  sql.run(
-    `UPDATE agents SET ${keys.map((key) => `${key} = ?`).join(", ")} WHERE id = ?`,
-    ...keys.map((key) => next[key]),
-    next.id,
-  );
-  return true;
+  if (!skipNulCheck && stored.record_json.includes("\\u0000")) return null;
+  let changedMask = 0;
+  for (let i = 0; i < AGENT_COLUMN_NAMES.length; i++) {
+    const key = AGENT_COLUMN_NAMES[i]!;
+    if (stored[key] !== next[key]) changedMask |= 1 << i;
+  }
+  for (let i = 0; i < COMMON_UPDATE_PLANS.length; i++) {
+    const plan = COMMON_UPDATE_PLANS[i]!;
+    if ((changedMask & ~plan.mask) === 0) return plan;
+  }
+  return null;
+}
+
+function runCommonUpdatePlan(sql: WriteSql, plan: CommonUpdatePlan, next: AgentColumns): boolean {
+  const params: SqlValue[] = [];
+  for (let i = 0; i < plan.keys.length; i++) {
+    params.push(next[plan.keys[i]!]);
+  }
+  params.push(next.id);
+  return sql.run(plan.sql, ...params).changes > 0;
 }
 
 // Not `INSERT OR REPLACE`: replacing deletes the row and cascades to its provider sessions.
@@ -1077,13 +1214,22 @@ function upsertAgent(
   columns: AgentColumns,
   options?: { onlyNewer: boolean },
 ): boolean {
-  const names = Object.keys(columns);
-  const assignments = names.filter((key) => key !== "id").map((key) => `${key} = excluded.${key}`);
   const { changes } = sql.run(
-    `INSERT INTO agents (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")}) ` +
-      `ON CONFLICT (id) DO UPDATE SET ${assignments.join(", ")}` +
-      (options?.onlyNewer ? " WHERE excluded.updated_at > agents.updated_at" : ""),
-    ...Object.values(columns),
+    options?.onlyNewer ? UPSERT_AGENT_ONLY_NEWER_SQL : UPSERT_AGENT_SQL,
+    columns.id,
+    columns.provider,
+    columns.cwd,
+    columns.workspace_id,
+    columns.title,
+    columns.last_status,
+    columns.internal,
+    columns.background,
+    columns.created_at,
+    columns.updated_at,
+    columns.last_activity_at,
+    columns.last_user_message_at,
+    columns.archived_at,
+    columns.record_json,
   );
   return changes > 0;
 }

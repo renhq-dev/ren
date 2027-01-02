@@ -2,6 +2,7 @@ import {
   checkpointRunDb,
   inTransaction,
   openRunDb,
+  RunStatementCache,
   type RunDbCheckpointResult,
 } from "../sqlite-store.js";
 import { z } from "zod";
@@ -38,6 +39,7 @@ export interface WorkflowHistoryPruneResult {
 
 export class WorkflowStore {
   private readonly db;
+  private readonly sql: RunStatementCache;
   constructor(directory: string) {
     this.db = openRunDb(
       directory,
@@ -55,6 +57,7 @@ export class WorkflowStore {
       );
     `,
     );
+    this.sql = new RunStatementCache(this.db);
     for (const run of this.list(undefined, "json_extract(snapshot,'$.status')='running'")) {
       finish(run, "interrupted", `Daemon restarted during ${run.phase ?? run.name}`);
       this.save(run);
@@ -64,35 +67,47 @@ export class WorkflowStore {
   create(run: WorkflowRun, program: Program) {
     const { script, ...meta } = program;
     inTransaction(this.db, () => {
-      this.db
-        .prepare("INSERT OR IGNORE INTO scripts (hash,script) VALUES (?,?)")
-        .run(program.hash, script);
-      this.db
-        .prepare("INSERT INTO runs (id,origin,program,snapshot) VALUES (?,?,?,?)")
-        .run(run.id, run.originAgentId, JSON.stringify(meta), JSON.stringify(run));
+      this.sql.run(
+        "INSERT OR IGNORE INTO scripts (hash,script) VALUES (?,?)",
+        program.hash,
+        script,
+      );
+      this.sql.run(
+        "INSERT INTO runs (id,origin,program,snapshot) VALUES (?,?,?,?)",
+        run.id,
+        run.originAgentId,
+        JSON.stringify(meta),
+        JSON.stringify(run),
+      );
     });
   }
 
   list(agentId?: string, filter = "1"): WorkflowRun[] {
-    return this.db
-      .prepare(
+    return this.sql
+      .all(
         `SELECT snapshot FROM runs WHERE ${filter} AND (? IS NULL OR origin=?) ORDER BY rowid DESC`,
+        agentId ?? null,
+        agentId ?? null,
       )
-      .all(agentId ?? null, agentId ?? null)
       .map((row) => WorkflowRunSchema.parse(JSON.parse(String(row.snapshot))));
   }
 
   get(id: string, agentId?: string): WorkflowRun {
-    const exact = this.db
-      .prepare("SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)")
-      .get(id, agentId ?? null, agentId ?? null);
+    const exact = this.sql.get(
+      "SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)",
+      id,
+      agentId ?? null,
+      agentId ?? null,
+    );
     if (exact) return WorkflowRunSchema.parse(JSON.parse(String(exact.snapshot)));
     if (id.length >= MIN_PREFIX_LENGTH) {
-      const matches = this.db
-        .prepare(
-          "SELECT snapshot FROM runs WHERE substr(id,1,length(?))=? AND (? IS NULL OR origin=?) LIMIT 2",
-        )
-        .all(id, id, agentId ?? null, agentId ?? null);
+      const matches = this.sql.all(
+        "SELECT snapshot FROM runs WHERE substr(id,1,length(?))=? AND (? IS NULL OR origin=?) LIMIT 2",
+        id,
+        id,
+        agentId ?? null,
+        agentId ?? null,
+      );
       if (matches.length === 1) {
         const match = matches.at(0);
         if (match) return WorkflowRunSchema.parse(JSON.parse(String(match.snapshot)));
@@ -109,10 +124,10 @@ export class WorkflowStore {
 
   program(id: string): Program {
     const stored = StoredProgramSchema.parse(
-      JSON.parse(String(this.db.prepare("SELECT program FROM runs WHERE id=?").get(id)?.program)),
+      JSON.parse(String(this.sql.get("SELECT program FROM runs WHERE id=?", id)?.program)),
     );
     if (stored.script !== undefined) return { ...stored, script: stored.script };
-    const scriptRow = this.db.prepare("SELECT script FROM scripts WHERE hash=?").get(stored.hash);
+    const scriptRow = this.sql.get("SELECT script FROM scripts WHERE hash=?", stored.hash);
     if (!scriptRow || typeof scriptRow.script !== "string") {
       throw new Error(`Missing workflow script for hash ${stored.hash}`);
     }
@@ -122,35 +137,43 @@ export class WorkflowStore {
   save(run: WorkflowRun, entry?: WorkflowHistoryEntry, key?: string) {
     inTransaction(this.db, () => {
       if (entry) {
-        this.db
-          .prepare(`INSERT INTO history (run,idx,cacheKey,entry) VALUES (?,?,?,?)
-          ON CONFLICT(run,idx) DO UPDATE SET entry=excluded.entry`)
-          .run(
-            run.id,
-            entry.kind === "call" ? entry.callIndex : null,
-            key ?? null,
-            JSON.stringify(entry),
-          );
+        this.sql.run(
+          `INSERT INTO history (run,idx,cacheKey,entry) VALUES (?,?,?,?)
+          ON CONFLICT(run,idx) DO UPDATE SET entry=excluded.entry`,
+          run.id,
+          entry.kind === "call" ? entry.callIndex : null,
+          key ?? null,
+          JSON.stringify(entry),
+        );
       }
-      this.db
-        .prepare("UPDATE runs SET snapshot=?, wake=? WHERE id=?")
-        .run(JSON.stringify(run), Number(run.status !== "running"), run.id);
+      this.sql.run(
+        "UPDATE runs SET snapshot=?, wake=? WHERE id=?",
+        JSON.stringify(run),
+        Number(run.status !== "running"),
+        run.id,
+      );
     });
   }
 
   cached(id: string, index: number, key: string): CallEntry | undefined {
-    const row = this.db
-      .prepare("SELECT entry FROM history WHERE run=? AND idx=? AND cacheKey=?")
-      .get(id, index, key);
+    const row = this.sql.get(
+      "SELECT entry FROM history WHERE run=? AND idx=? AND cacheKey=?",
+      id,
+      index,
+      key,
+    );
     if (!row) return undefined;
     const entry = WorkflowHistoryEntrySchema.parse(JSON.parse(String(row.entry)));
     return entry.kind === "call" && entry.status === "succeeded" ? entry : undefined;
   }
 
   history(run: WorkflowRun, cursor = 0, limit = 10, includePrompts = false): WorkflowHistory {
-    const rows = this.db
-      .prepare("SELECT seq,entry FROM history WHERE run=? AND seq>? ORDER BY seq LIMIT ?")
-      .all(run.id, cursor, limit + 1);
+    const rows = this.sql.all(
+      "SELECT seq,entry FROM history WHERE run=? AND seq>? ORDER BY seq LIMIT ?",
+      run.id,
+      cursor,
+      limit + 1,
+    );
     const entries = rows.slice(0, limit).map((row) => {
       const entry = WorkflowHistoryEntrySchema.parse(JSON.parse(String(row.entry)));
       if (entry.kind !== "call") return entry;
@@ -165,17 +188,15 @@ export class WorkflowStore {
   }
 
   delivered(id: string) {
-    this.db.prepare("UPDATE runs SET wake=0 WHERE id=?").run(id);
+    this.sql.run("UPDATE runs SET wake=0 WHERE id=?", id);
   }
 
   delete(agentId: string) {
     inTransaction(this.db, () => {
-      this.db.prepare("DELETE FROM runs WHERE origin=?").run(agentId);
-      this.db
-        .prepare(
-          "DELETE FROM scripts WHERE NOT EXISTS (SELECT 1 FROM runs WHERE json_extract(runs.program,'$.hash')=scripts.hash)",
-        )
-        .run();
+      this.sql.run("DELETE FROM runs WHERE origin=?", agentId);
+      this.sql.run(
+        "DELETE FROM scripts WHERE NOT EXISTS (SELECT 1 FROM runs WHERE json_extract(runs.program,'$.hash')=scripts.hash)",
+      );
     });
   }
 
@@ -191,13 +212,12 @@ export class WorkflowStore {
     let nextAfterRowId = afterRowId;
     let done = true;
     if (limit > 0 && scanLimit > 0) {
-      const rows = this.db
-        .prepare(
-          "SELECT rowid AS row_id, id, origin, json_extract(snapshot,'$.status') AS status " +
-            "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
-        )
-        .all(afterRowId, scanLimit);
-      const hasHistoryStmt = this.db.prepare("SELECT 1 FROM history WHERE run=? LIMIT 1");
+      const rows = this.sql.all(
+        "SELECT rowid AS row_id, id, origin, json_extract(snapshot,'$.status') AS status " +
+          "FROM runs WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+        afterRowId,
+        scanLimit,
+      );
       let stoppedEarly = false;
       for (const row of rows) {
         if (ids.length >= limit) {
@@ -208,7 +228,7 @@ export class WorkflowStore {
         nextAfterRowId = Number(row.row_id);
         if (String(row.status) === "running") continue;
         const id = String(row.id);
-        if (!hasHistoryStmt.get(id)) continue;
+        if (!this.sql.get("SELECT 1 FROM history WHERE run=? LIMIT 1", id)) continue;
         if (isOriginArchivedBefore(String(row.origin))) ids.push(id);
       }
       done = !stoppedEarly && rows.length < scanLimit;
@@ -216,9 +236,8 @@ export class WorkflowStore {
     let removedHistoryRows = 0;
     if (ids.length > 0) {
       inTransaction(this.db, () => {
-        const stmt = this.db.prepare("DELETE FROM history WHERE run=?");
         for (const id of ids) {
-          removedHistoryRows += Number(stmt.run(id).changes);
+          removedHistoryRows += Number(this.sql.run("DELETE FROM history WHERE run=?", id).changes);
         }
       });
     }
@@ -234,6 +253,7 @@ export class WorkflowStore {
   }
 
   close() {
+    this.sql.clear();
     this.db.close();
   }
 }

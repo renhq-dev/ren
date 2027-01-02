@@ -92,6 +92,8 @@ export class DatabaseSchemaTooNewError extends Error {
 
 const BUSY_TIMEOUT_MS = 5000;
 const JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024;
+const CACHE_SIZE_KIB = -32_000;
+const MMAP_SIZE_BYTES = 128 * 1024 * 1024;
 const SQLITE_DEFAULT_AUTOCHECKPOINT_PAGES = 1000;
 const OFF_THREAD_AUTOCHECKPOINT_BACKSTOP_PAGES = 10_000;
 const STATEMENT_CACHE_MAX_ENTRIES = 256;
@@ -125,15 +127,16 @@ export function openDaemonDatabase(input: {
       connection.exec("PRAGMA auto_vacuum = INCREMENTAL");
     }
     const journalMode = enableWalMode(connection);
-    connection.exec(
-      [
-        "PRAGMA synchronous = NORMAL",
-        "PRAGMA checkpoint_fullfsync = ON",
-        "PRAGMA foreign_keys = ON",
-        "PRAGMA temp_store = MEMORY",
-        `PRAGMA journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`,
-      ].join(";"),
-    );
+    const pragmas = [
+      "PRAGMA synchronous = NORMAL",
+      "PRAGMA checkpoint_fullfsync = ON",
+      "PRAGMA foreign_keys = ON",
+      "PRAGMA temp_store = MEMORY",
+      `PRAGMA journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`,
+      `PRAGMA cache_size = ${CACHE_SIZE_KIB}`,
+      ...(isFile ? [`PRAGMA mmap_size = ${MMAP_SIZE_BYTES}`] : []),
+    ];
+    connection.exec(pragmas.join(";"));
     const database = new SqliteDaemonDatabase(connection, input.logger);
     migrate({ database, file: input.path, modules: input.modules });
     if (isFile) ensurePrivateDatabaseFiles(input.path);
@@ -429,32 +432,33 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
   /** Runs `fn` with a handle that stops working, and closes its iterations, when `fn` returns. */
   private scoped<T>(fn: (sql: WriteSql) => T): T {
     let valid = true;
-    const iterations = new Set<OpenIteration>();
+    const state: { iterations: Set<OpenIteration> | null } = { iterations: null };
     const assertValid = () => {
       if (!valid) throw new Error("A database handle was used after its transaction ended");
     };
-    const execute = <R>(input: {
-      sql: string;
-      params: readonly SqlValue[];
-      run: (prepared: StatementSync) => R;
-    }): R => {
+    const execute = <R>(
+      sql: string,
+      params: readonly SqlValue[],
+      run: (prepared: StatementSync) => R,
+    ): R => {
       assertValid();
-      const { statement, cached } = this.prepareStatement({ sql: input.sql, params: input.params });
+      const { statement, cached } = this.prepareStatement(sql, params);
       try {
-        return input.run(statement);
+        return run(statement);
       } catch (error) {
-        if (cached) this.evictStatement({ sql: input.sql, statement });
+        if (cached) this.evictStatement({ sql, statement });
         throw error;
       }
     };
     const handle: WriteSql = {
       get: <R>(sql: string, ...params: SqlValue[]) =>
-        execute({ sql, params, run: (prepared) => prepared.get(...params) as R | undefined }),
+        execute(sql, params, (prepared) => prepared.get(...params) as R | undefined),
       all: <R>(sql: string, ...params: SqlValue[]) =>
-        execute({ sql, params, run: (prepared) => prepared.all(...params) as R[] }),
+        execute(sql, params, (prepared) => prepared.all(...params) as R[]),
       iterate: <R>(sql: string, ...params: SqlValue[]) => {
         assertValid();
-        const { statement, cached } = this.prepareStatement({ sql, params });
+        const { statement, cached } = this.prepareStatement(sql, params);
+        const iterations = (state.iterations ??= new Set<OpenIteration>());
         return this.iterate<R>({
           sql,
           prepared: statement,
@@ -465,11 +469,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
         });
       },
       run: (sql: string, ...params: SqlValue[]) =>
-        execute({
-          sql,
-          params,
-          run: (prepared) => ({ changes: Number(prepared.run(...params).changes) }),
-        }),
+        execute(sql, params, (prepared) => ({ changes: Number(prepared.run(...params).changes) })),
       exec: (sql: string) => {
         assertValid();
         this.connection.exec(sql);
@@ -483,7 +483,9 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
       return result;
     } finally {
       valid = false;
-      for (const iteration of iterations) iteration.close();
+      if (state.iterations) {
+        for (const iteration of state.iterations) iteration.close();
+      }
     }
   }
 
@@ -568,29 +570,29 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     }
   }
 
-  private prepareStatement(input: { sql: string; params: readonly SqlValue[] }): PreparedStatement {
+  private prepareStatement(sql: string, params: readonly SqlValue[]): PreparedStatement {
     // node:sqlite has no clearBindings(); bypass the cache when bound buffers exceed 64 KiB so
     // cached statements do not pin large payloads in native memory indefinitely.
-    if (exceedsStatementCacheParamBudget(input.params)) {
-      return { statement: this.connection.prepare(input.sql), cached: false };
+    if (exceedsStatementCacheParamBudget(params)) {
+      return { statement: this.connection.prepare(sql), cached: false };
     }
-    const existing = this.statements.get(input.sql);
+    const existing = this.statements.get(sql);
     if (existing) {
       if (this.iterating.has(existing)) {
-        throw new Error(`A statement is already iterating: ${input.sql}`);
+        throw new Error(`A statement is already iterating: ${sql}`);
       }
-      this.statements.delete(input.sql);
-      this.statements.set(input.sql, existing);
+      this.statements.delete(sql);
+      this.statements.set(sql, existing);
       return { statement: existing, cached: true };
     }
-    const prepared = this.connection.prepare(input.sql);
+    const prepared = this.connection.prepare(sql);
     if (
       this.statements.size >= STATEMENT_CACHE_MAX_ENTRIES &&
       !this.evictLeastRecentlyUsedStatement()
     ) {
       return { statement: prepared, cached: false };
     }
-    this.statements.set(input.sql, prepared);
+    this.statements.set(sql, prepared);
     return { statement: prepared, cached: true };
   }
 

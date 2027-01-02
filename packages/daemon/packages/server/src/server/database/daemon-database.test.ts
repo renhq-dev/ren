@@ -90,6 +90,8 @@ describe("opening the daemon database", () => {
         autoVacuum: sql.get<{ auto_vacuum: number }>("PRAGMA auto_vacuum")!.auto_vacuum,
         walAutocheckpoint: sql.get<{ wal_autocheckpoint: number }>("PRAGMA wal_autocheckpoint")!
           .wal_autocheckpoint,
+        cacheSize: sql.get<{ cache_size: number }>("PRAGMA cache_size")!.cache_size,
+        mmapSize: sql.get<{ mmap_size: number }>("PRAGMA mmap_size")!.mmap_size,
       })),
     ).toEqual({
       journal: "wal",
@@ -100,6 +102,8 @@ describe("opening the daemon database", () => {
       busyTimeout: 5000,
       autoVacuum: 2,
       walAutocheckpoint: 10_000,
+      cacheSize: -32_000,
+      mmapSize: 128 * 1024 * 1024,
     });
     expect(versions(database)).toEqual([{ module: "notes", version: 1, min_reader_version: 1 }]);
     const reopened = reopen(database, [notes]);
@@ -621,8 +625,10 @@ it("keeps checkpointing on-thread when the database does not enter WAL mode", ()
       journalMode: sql.get<{ journal_mode: string }>("PRAGMA journal_mode")!.journal_mode,
       walAutocheckpoint: sql.get<{ wal_autocheckpoint: number }>("PRAGMA wal_autocheckpoint")!
         .wal_autocheckpoint,
+      cacheSize: sql.get<{ cache_size: number }>("PRAGMA cache_size")!.cache_size,
+      mmapSize: sql.get<{ mmap_size: number }>("PRAGMA mmap_size")?.mmap_size ?? 0,
     })),
-  ).toEqual({ journalMode: "memory", walAutocheckpoint: 1000 });
+  ).toEqual({ journalMode: "memory", walAutocheckpoint: 1000, cacheSize: -32_000, mmapSize: 0 });
 });
 
 it("rejects every call after close", () => {
