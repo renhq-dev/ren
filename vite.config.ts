@@ -3,6 +3,7 @@ import solid from "@solidjs/vite-plugin";
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import type http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -94,19 +95,17 @@ export default defineConfig({
       name: "precompress-assets",
       apply: "build",
       enforce: "post",
-      async generateBundle(_options, bundle) {
+      async writeBundle(outputOptions, bundle) {
+        const outDir = outputOptions.dir;
+        if (!outDir) return;
         const tasks: Promise<void>[] = [];
-        for (const [fileName, output] of Object.entries(bundle)) {
+        for (const fileName of Object.keys(bundle)) {
           if (!PRECOMPRESS_EXT_RE.test(fileName)) continue;
-          const raw =
-            output.type === "chunk"
-              ? Buffer.from(output.code, "utf8")
-              : typeof output.source === "string"
-                ? Buffer.from(output.source, "utf8")
-                : Buffer.from(output.source);
-          if (raw.length < PRECOMPRESS_MIN_BYTES) continue;
+          const fullPath = path.join(outDir, fileName);
           tasks.push(
             (async () => {
+              const raw = await fsp.readFile(fullPath);
+              if (raw.length < PRECOMPRESS_MIN_BYTES) return;
               const [br, gz] = await Promise.all([
                 brotliCompressAsync(raw, {
                   params: {
@@ -117,12 +116,10 @@ export default defineConfig({
                 }),
                 gzipAsync(raw, { level: 9 }),
               ]);
-              if (br.length < raw.length) {
-                this.emitFile({ type: "asset", fileName: `${fileName}.br`, source: br });
-              }
-              if (gz.length < raw.length) {
-                this.emitFile({ type: "asset", fileName: `${fileName}.gz`, source: gz });
-              }
+              await Promise.all([
+                br.length < raw.length ? fsp.writeFile(`${fullPath}.br`, br) : undefined,
+                gz.length < raw.length ? fsp.writeFile(`${fullPath}.gz`, gz) : undefined,
+              ]);
             })(),
           );
         }
