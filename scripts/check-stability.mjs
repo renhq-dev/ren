@@ -223,7 +223,7 @@ async function runBootCase(browser, manifest, entry, viewportName, opts) {
 
     if (entry.checkTimer) {
       const row = page.locator("[data-working-status]");
-      const action = row.locator("button[data-disclosure]");
+      const action = row.getByRole("button", { name: /#142\b/ });
       const width = () => action.evaluate((el) => el.getBoundingClientRect().width);
       const before = await width();
       const initial = await row.textContent();
