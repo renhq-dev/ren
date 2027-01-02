@@ -82,7 +82,6 @@ function mountList(
     onPeek?: (threadId: string) => void;
     onFindInThread?: () => void;
     runPower?: ThreadActionHandlers["runPower"];
-    keyHostLabelFor?: (id: string) => string | null;
     onRegisterFlip?: (run: (<T>(fn: () => T) => T) | null) => void;
   } = {},
 ) {
@@ -140,7 +139,6 @@ function mountList(
           onDeleteFolder={o.onDeleteFolder ?? (() => {})}
           onToggleFolderCollapsed={(fid) => setCollapsed((p) => ({ ...p, [fid]: !p[fid] }))}
           onNewThreadIn={o.onNewThreadIn}
-          keyHostLabelFor={o.keyHostLabelFor}
           onRegisterFlip={o.onRegisterFlip}
           findInThreadId={o.findInThreadId}
           onFindInThread={o.onFindInThread}
@@ -414,21 +412,16 @@ describe("ThreadList contract", () => {
     expect(listEl().querySelector('[data-folder-id="f2"]')?.textContent).toContain("No threads");
   });
 
-  it("renders host tags only on remote threads in multi-host mode", () => {
+  it("omits host tags from left sidebar rows even for remote threads", () => {
     mountList({
       threads: [makeThread("local-1", "Local"), makeThread("srv_gpu:remote-1", "Remote")],
     });
     expect(listEl().querySelectorAll("[data-host-tag]")).toHaveLength(0);
-    dispose?.();
-    mountList({
-      threads: [makeThread("local-1", "Local"), makeThread("srv_gpu:remote-1", "Remote")],
-      keyHostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
-    });
-    expect(listEl().querySelector('[data-flip-key="thread:local-1"] [data-host-tag]')).toBeNull();
     expect(
-      listEl().querySelector('[data-flip-key="thread:srv_gpu:remote-1"] [data-host-tag]')
-        ?.textContent,
-    ).toBe("GPU Box");
+      listEl()
+        .querySelector('[data-flip-key="thread:srv_gpu:remote-1"] button')
+        ?.getAttribute("aria-label"),
+    ).toBe("Remote (idle)");
   });
 
   it("restores focus to the moved New folder button after creating the first folder", async () => {

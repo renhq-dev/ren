@@ -143,13 +143,13 @@ describe("ThreadTitleMenu", () => {
   });
 
   it.each([
-    ["worker", "mini:parent", "mini", ["MBP", "mini"], "Actions for profile MBP in animation mini"],
-    ["mini:worker", "parent", "MBP", ["mini", "MBP"], "Actions for profile mini in animation MBP"],
-    ["mini:worker", "mini:parent", null, ["mini"], "Actions for profile in animation"],
-    ["worker", "parent", null, [], "Actions for profile in animation"],
+    ["worker", "mini:parent", "mini"],
+    ["mini:worker", "parent", "MBP"],
+    ["mini:worker", "mini:parent", null],
+    ["worker", "parent", null],
   ] as const)(
-    "renders cross-host and remote provenance tags alongside Back destinations for %s in %s",
-    (id, parentId, destination, expectedTags, expectedAria) => {
+    "omits host tags while preserving cross-host Back destinations for %s in %s",
+    (id, parentId, destination) => {
       const root = document.createElement("div");
       document.body.append(root);
       dispose = render(
@@ -179,10 +179,8 @@ describe("ThreadTitleMenu", () => {
         root,
       );
       const trigger = root.querySelector("button[aria-haspopup]")!;
-      expect([...root.querySelectorAll("[data-host-tag]")].map((el) => el.textContent)).toEqual(
-        expectedTags,
-      );
-      expect(trigger.getAttribute("aria-label")).toBe(expectedAria);
+      expect(root.querySelectorAll("[data-host-tag]")).toHaveLength(0);
+      expect(trigger.getAttribute("aria-label")).toBe("Actions for profile in animation");
       const back = root.querySelector<HTMLButtonElement>("button[data-tooltip-detail]")!;
       expect(back.dataset.tooltipDetail).toBe(
         destination ? `animation on ${destination}` : "animation",
@@ -191,7 +189,7 @@ describe("ThreadTitleMenu", () => {
     },
   );
 
-  it("shows trailing desktop host tag, inline phone subtitle host tag, and quiet menu host fact in multi-host mode", async () => {
+  it("omits desktop, mobile, and menu host provenance in multi-host mode", async () => {
     const [open, setOpen] = createSignal(false);
     const [isMobile, setIsMobile] = createSignal(false);
     const actions = {
@@ -230,28 +228,20 @@ describe("ThreadTitleMenu", () => {
       root,
     );
 
-    const desktopTag = root.querySelector<HTMLElement>("[data-host-tag]")!;
-    expect(desktopTag.textContent).toBe("buildbox");
-    expect(desktopTag.getAttribute("data-size")).toBe("default");
-    expect(desktopTag.getAttribute("data-tone")).toBeNull();
+    expect(root.querySelector("[data-host-tag]")).toBeNull();
 
     setIsMobile(true);
     flushSync();
-    const mobileTag = root.querySelector<HTMLElement>("[data-host-tag]")!;
-    expect(mobileTag.textContent).toBe("buildbox");
-    expect(mobileTag.getAttribute("data-size")).toBe("compact");
-    expect(mobileTag.parentElement?.textContent).toContain("worker-service");
+    expect(root.querySelector("[data-host-tag]")).toBeNull();
+    expect(root.textContent).toContain("worker-service");
 
     setOpen(true);
     flushSync();
     await frame();
-    const fact = document.querySelector<HTMLElement>("[data-thread-host-fact]")!;
-    expect(fact.textContent).toContain("buildbox");
-    expect(fact.textContent).toContain("Retrying in 9s");
-    expect(fact.querySelector("[data-status-dot]")).toBeNull();
+    expect(document.querySelector("[data-thread-host-fact]")).toBeNull();
   });
 
-  it("keeps cross-host child and offline parent tags when parentTitle drops after outage grace without inventing a Back button", () => {
+  it("omits host tags and never invents a Back button when parentTitle drops after outage grace", () => {
     const [isMobile, setIsMobile] = createSignal(false);
     const root = document.createElement("div");
     document.body.append(root);
@@ -288,16 +278,11 @@ describe("ThreadTitleMenu", () => {
     );
 
     expect(root.querySelector("button[data-top-bar-back]")).toBeNull();
-    const desktopTags = [...root.querySelectorAll<HTMLElement>("[data-host-tag]")];
-    expect(desktopTags.map((el) => el.textContent)).toEqual(["Mac Mini", "buildbox"]);
-    expect(desktopTags[1]?.getAttribute("data-tone")).toBeNull();
-    expect(desktopTags[1]?.hasAttribute("data-muted")).toBe(true);
+    expect(root.querySelectorAll("[data-host-tag]")).toHaveLength(0);
 
     setIsMobile(true);
     flushSync();
-    const mobileTags = [...root.querySelectorAll<HTMLElement>("[data-host-tag]")];
-    expect(mobileTags.map((el) => el.textContent)).toEqual(["Mac Mini"]);
-    expect(mobileTags[0]?.getAttribute("data-size")).toBe("compact");
+    expect(root.querySelectorAll("[data-host-tag]")).toHaveLength(0);
   });
 
   it("integrates the leading back segment inside the unified pill and toggles cleanly", async () => {
@@ -503,7 +488,7 @@ describe("ThreadTitleMenu", () => {
     );
 
     const trigger = host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Actions for audit auth MBP"]',
+      'button[aria-label="Actions for audit auth"]',
     )!;
     const parentLink = host.querySelector<HTMLButtonElement>(
       'button[data-parent-link][aria-label="in Plan on mini"]',
@@ -513,10 +498,7 @@ describe("ThreadTitleMenu", () => {
     expect(parentLink.textContent).toBe("in Plan");
     expect(parentLink.dataset.tooltip).toBe("in Plan on mini");
     expect(parentLink.dataset.tooltipOverflow).toBe("true");
-    expect([...host.querySelectorAll("[data-host-tag]")].map((el) => el.textContent)).toEqual([
-      "MBP",
-      "mini",
-    ]);
+    expect(host.querySelectorAll("[data-host-tag]")).toHaveLength(0);
 
     parentLink.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     flushSync();
@@ -531,7 +513,7 @@ describe("ThreadTitleMenu", () => {
     flushSync();
     expect(host.querySelector("button[data-parent-link]")).toBeNull();
     expect(
-      host.querySelector('button[aria-label="Actions for audit auth MBP in Plan"]'),
+      host.querySelector('button[aria-label="Actions for audit auth in Plan"]'),
     ).not.toBeNull();
   });
 });

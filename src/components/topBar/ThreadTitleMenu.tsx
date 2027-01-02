@@ -2,7 +2,7 @@ import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, onCleanup, useContext, Show } from "solid-js";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
-import { crossHostLabel, effectiveMultiHost, hostIdFromKey } from "../../lib/daemon/hostRef";
+import { crossHostLabel } from "../../lib/daemon/hostRef";
 import type { Thread } from "../../lib/daemon/domain";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
@@ -14,7 +14,6 @@ import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { focusOpenedThread, STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
-import { HostGlyph, HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Localized } from "../ui/Localized";
@@ -64,43 +63,10 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     return raw ? raw : null;
   });
   const runtime = useContext(HostRuntimeContext);
-  const threadHostId = createMemo(() => hostIdFromKey(props.thread.id));
   const parentKey = createMemo(
     () =>
       props.parentId ?? (props.returnTarget?.source === "parent" ? props.returnTarget.id : null),
   );
-  const parentHostId = createMemo(() => {
-    const key = parentKey();
-    return key ? hostIdFromKey(key) : null;
-  });
-  const isCrossHostChild = createMemo(
-    () => Boolean(parentKey()) && threadHostId() !== parentHostId(),
-  );
-  const multiHost = createMemo(() =>
-    effectiveMultiHost(threadHostId(), runtime.multiHostActive(), parentHostId()),
-  );
-  const showOwnHost = createMemo(
-    () => multiHost() && (threadHostId() !== null || isCrossHostChild()),
-  );
-  const hostLabel = createMemo(() => runtime.hostLabel(threadHostId()));
-  const hostStatus = createMemo(() => runtime.hostStatus(threadHostId()));
-  const hostTone = createMemo(() => hostStatus()?.tone ?? "online");
-  const hostStatusLabel = createMemo(
-    () => hostStatus()?.label ?? t("locations.host.status.online"),
-  );
-  const hasInlineCrossHostHeading = createMemo(
-    () => !props.isMobile && Boolean(props.parentTitle) && isCrossHostChild(),
-  );
-  const showDesktopTrailingHost = createMemo(
-    () => !props.isMobile && showOwnHost() && !hasInlineCrossHostHeading(),
-  );
-  const showDesktopTrailingParentHost = createMemo(
-    () => !props.isMobile && isCrossHostChild() && !props.parentTitle,
-  );
-  const showMobileSubtitleHost = createMemo(
-    () => Boolean(props.isMobile) && !props.parentTitle && showOwnHost(),
-  );
-  const showProjectRow = createMemo(() => Boolean(projectLabel() || showMobileSubtitleHost()));
   const inlineParentLink = createMemo(
     () => !props.isMobile && Boolean(props.parentTitle && props.parentId && props.onOpenParent),
   );
@@ -122,24 +88,12 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   });
   const triggerLabel = createMemo(() => {
     const threadTitle = title();
-    if (inlineParentLink()) {
-      const ownHost = isCrossHostChild() ? hostLabel()?.trim() : undefined;
-      const titleText = ownHost ? [threadTitle, ownHost].join(" ") : threadTitle;
-      return t("chrome.threadTitle.actionsFor", { title: titleText });
-    }
+    if (inlineParentLink()) return t("chrome.threadTitle.actionsFor", { title: threadTitle });
     const parent = props.parentTitle;
     if (parent) {
-      const ownHost = (props.isMobile ? showOwnHost() : isCrossHostChild())
-        ? hostLabel()?.trim()
-        : undefined;
-      const parentHost = hasInlineCrossHostHeading()
-        ? runtime.hostLabel(parentHostId())?.trim()
-        : undefined;
-      const titleText = ownHost ? [threadTitle, ownHost].join(" ") : threadTitle;
-      const parentText = parentHost ? [parent, parentHost].join(" ") : parent;
       return t("chrome.threadTitle.actionsForInParent", {
-        title: titleText,
-        mainThread: parentText,
+        title: threadTitle,
+        mainThread: parent,
       });
     }
     return t("chrome.threadTitle.actionsFor", { title: threadTitle });
@@ -187,28 +141,10 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   );
 
   const subagentSlots = {
-    title: () => (
-      <span class={styles.titleCluster}>
-        {renderTitleSlot()}
-        <Show when={!props.isMobile && isCrossHostChild()}>
-          {" "}
-          <HostTag hostId={threadHostId()} class={styles.inlineHost} />
-        </Show>
-      </span>
-    ),
+    title: () => renderTitleSlot(),
     context: (children: JSX.Element) => (
-      <span
-        class={`${styles.parentRow} ${hasInlineCrossHostHeading() ? styles.parentRowCrossHost : ""}`}
-      >
-        <Show when={props.isMobile && showOwnHost()}>
-          {" "}
-          <HostTag hostId={threadHostId()} size="compact" class={styles.inlineHost} />
-        </Show>
+      <span class={styles.parentRow}>
         <span class={styles.parent}>{children}</span>
-        <Show when={hasInlineCrossHostHeading()}>
-          {" "}
-          <HostTag hostId={parentHostId()} muted class={styles.inlineHost} />
-        </Show>
       </span>
     ),
   };
@@ -258,72 +194,45 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
               <ChevronLeft size={16} strokeWidth={1.85} />
             </Button>
           </Show>
-          <Show when={showProjectRow()}>
-            <span class={styles.projectWrap}>
-              <Show when={projectLabel()}>
-                {(label) => (
-                  <>
-                    <span
-                      class={styles.project}
-                      translate="no"
-                      data-tooltip={label()}
-                      data-tooltip-overflow="true"
-                    >
-                      <bdi>{label()}</bdi>
-                    </span>
-                    <span class={styles.slash} aria-hidden="true" />
-                  </>
-                )}
-              </Show>
-              <Show when={showMobileSubtitleHost()}>
-                <HostTag hostId={threadHostId()} size="compact" class={styles.mobileHost} />
-              </Show>
-            </span>
+          <Show when={projectLabel()}>
+            {(label) => (
+              <span class={styles.projectWrap}>
+                <span
+                  class={styles.project}
+                  translate="no"
+                  data-tooltip={label()}
+                  data-tooltip-overflow="true"
+                >
+                  <bdi>{label()}</bdi>
+                </span>
+                <span class={styles.slash} aria-hidden="true" />
+              </span>
+            )}
           </Show>
         </>
       }
       trailing={
-        <>
-          <Show when={inlineParentLink()}>
-            <span
-              class={`${styles.parentCluster} ${hasInlineCrossHostHeading() ? styles.parentClusterCrossHost : ""}`}
+        <Show when={inlineParentLink()}>
+          <span class={styles.parentCluster}>
+            <Button
+              variant="ghost"
+              size="md"
+              class={styles.parentLink}
+              data-chrome-button=""
+              data-parent-link=""
+              onClick={handleParentClick}
+              aria-label={parentLinkAriaLabel()}
+              data-tooltip={parentLinkAriaLabel() ?? parentInLabel()}
+              data-tooltip-overflow="true"
             >
-              <Button
-                variant="ghost"
-                size="md"
-                class={styles.parentLink}
-                data-chrome-button=""
-                data-parent-link=""
-                onClick={handleParentClick}
-                aria-label={parentLinkAriaLabel()}
-                data-tooltip={parentLinkAriaLabel() ?? parentInLabel()}
-                data-tooltip-overflow="true"
-              >
-                <bdi class={styles.parentLinkText}>{parentInLabel()}</bdi>
-              </Button>
-              <Show when={hasInlineCrossHostHeading()}>
-                <HostTag hostId={parentHostId()} muted class={styles.inlineHost} />
-              </Show>
-            </span>
-          </Show>
-          <Show when={showDesktopTrailingHost()}>
-            <HostTag hostId={threadHostId()} class={styles.trailingHost} />
-            <Show when={showDesktopTrailingParentHost()}>
-              <HostTag hostId={parentHostId()} muted class={styles.trailingHost} />
-            </Show>
-          </Show>
-        </>
+              <bdi class={styles.parentLinkText}>{parentInLabel()}</bdi>
+            </Button>
+          </span>
+        </Show>
       }
       trigger={
         <>
-          <Show
-            when={!inlineParentLink() ? props.parentTitle : null}
-            fallback={
-              <Show when={inlineParentLink()} fallback={renderTitleSlot()}>
-                {subagentSlots.title()}
-              </Show>
-            }
-          >
+          <Show when={!inlineParentLink() ? props.parentTitle : null} fallback={renderTitleSlot()}>
             {(parent) => (
               <Localized
                 id="chrome.threadTitle.subagentHeading"
@@ -338,25 +247,6 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
         </>
       }
     >
-      <Show when={multiHost() && hostLabel()}>
-        {(name) => (
-          <>
-            <div class={styles.hostFact} data-thread-host-fact="">
-              <HostGlyph tone={hostTone()} size={14} />
-              <bdi class={styles.hostFactName} translate="no">
-                {name()}
-              </bdi>
-              <span
-                class={styles.hostFactStatus}
-                data-tone={hostTone() === "online" ? undefined : hostTone()}
-              >
-                {hostStatusLabel()}
-              </span>
-            </div>
-            <div class={styles.hostFactDivider} role="separator" />
-          </>
-        )}
-      </Show>
       <ThreadActions
         thread={props.thread}
         sidebarState={props.sidebarState}

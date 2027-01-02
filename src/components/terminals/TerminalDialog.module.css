@@ -47,7 +47,7 @@
   height: 100%;
   padding: 0 var(--pad-row-x);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-content: center;
   align-items: center;
   gap: var(--gap-list) var(--gap-row);
@@ -77,7 +77,7 @@ button.railRowMain::after {
   outline-offset: -2px;
 }
 
-.railRowWrap:has(.railRowAlias) {
+.railRowWrap.railRowTwoLine {
   height: 48px;
 }
 
@@ -105,19 +105,43 @@ button.railRowMain::after {
   white-space: nowrap;
 }
 
-.railRowAlias {
+.railRowMeta {
   grid-column: 2 / -1;
   grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  letter-spacing: 0;
   font-weight: 400;
   color: var(--row-muted, var(--text-muted));
 }
 
-.hostTag {
-  justify-self: end;
+.railRowHost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
-.railNav .hostTag {
-  max-width: 88px;
+.railRowHostPaired {
+  flex: 0 0 auto;
+  max-width: 55%;
+}
+
+.railRowHostIcon {
+  flex-shrink: 0;
+}
+
+.railRowHostName {
+  min-width: 0;
+}
+
+.railRowAlias {
+  flex: 1 1 auto;
 }
 
 .paneHostTag {
@@ -139,8 +163,8 @@ button.railRowMain::after {
   margin-right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
 }
 
-.railRowWrap:has(.railCloseArmed) .hostTag {
-  display: none;
+.railRowWrap:has(.railCloseArmed) .railRowMain {
+  padding-right: var(--space-1);
 }
 
 .railRowWrap .railClose.railCloseArmed {
@@ -148,6 +172,11 @@ button.railRowMain::after {
 }
 
 @media (any-hover: hover) {
+  .railRowName {
+    -webkit-mask-image: linear-gradient(to left, #000, #000);
+    mask-image: linear-gradient(to left, #000, #000);
+  }
+
   .railRowWrap .railClose:not(.railCloseArmed) {
     position: absolute;
     top: 50%;
@@ -158,8 +187,8 @@ button.railRowMain::after {
     pointer-events: none;
   }
 
-  .railRowWrap:has(.railRowAlias) .railClose:not(.railCloseArmed) {
-    top: 30%;
+  .railRowWrap.railRowTwoLine .railClose:not(.railCloseArmed) {
+    top: 32%;
   }
 
   .railRowWrap:is(:hover, :focus-within) .railClose:not(.railCloseArmed) {
@@ -172,13 +201,7 @@ button.railRowMain::after {
     color: var(--text-primary);
   }
 
-  .railRowWrap:has(.railClose:not(.railCloseArmed)) .railRowMain:has(.hostTag) {
-    padding-right: 34px;
-  }
-
-  .railRowWrap:is(:hover, :focus-within):has(.railClose:not(.railCloseArmed))
-    .railRowMain:not(:has(.hostTag))
-    .railRowName {
+  .railRowWrap:is(:hover, :focus-within):has(.railClose:not(.railCloseArmed)) .railRowName {
     -webkit-mask-image: linear-gradient(to left, transparent 24px, #000 52px);
     mask-image: linear-gradient(to left, transparent 24px, #000 52px);
   }

@@ -105,13 +105,11 @@ describe("threadListHelpers", () => {
       nodeById,
       folders,
       {},
-      () => "GPU Box",
     );
     expect(threadGhost).toEqual({
       kind: "thread",
       node,
       name: "Fix login",
-      hostLabel: "GPU Box",
     });
 
     const folderGhost = resolveThreadListDragGhost(

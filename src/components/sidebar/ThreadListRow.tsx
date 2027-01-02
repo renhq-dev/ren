@@ -10,13 +10,11 @@ import {
   resolveContextMenuAnchor,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import {
   threadDisplayName,
   THREAD_STATUS_INK,
   formatThreadStatusLabel,
 } from "../../lib/daemon/threads";
-import { HostTag } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { StateGlyph } from "../shared/StateGlyph";
@@ -26,7 +24,6 @@ export interface ThreadListRowProps {
   node: SidebarNode;
   active: boolean;
   peekable?: boolean | undefined;
-  hostLabel: string | null;
   menuId: string | undefined;
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
@@ -48,7 +45,6 @@ export function ThreadListRow(props: ThreadListRowProps) {
   const kind = createMemo(() => props.node.effectiveStatus);
   const active = createMemo(() => props.active);
   const peekable = createMemo(() => props.peekable ?? !props.active);
-  const hostLabel = createMemo(() => props.hostLabel);
   const name = createMemo(() => threadDisplayName(props.node.thread));
   const titleReveal = createTitleReveal({
     threadId: id,
@@ -87,15 +83,11 @@ export function ThreadListRow(props: ThreadListRowProps) {
     >
       <BaseButton
         class={`${styles.item} ${ink() === "primary" ? styles.itemEmphasized : ""} ${ink() === "danger" ? styles.itemError : ""}`}
-        data-has-host={hostLabel() ? "" : undefined}
         aria-current={active() ? "page" : undefined}
-        aria-label={(() => {
-          const host = hostLabel();
-          const status = formatThreadStatusLabel(kind(), i18n());
-          return host
-            ? t("sidebar.thread.rowAriaWithHost", { name: name(), host, status })
-            : t("sidebar.thread.rowAria", { name: name(), status });
-        })()}
+        aria-label={t("sidebar.thread.rowAria", {
+          name: name(),
+          status: formatThreadStatusLabel(kind(), i18n()),
+        })}
         onClick={(e) => {
           const peek = onPeek();
           if (e.altKey && peekable() && peek) peek(id(), isKeyboardActivation(e), e.currentTarget);
@@ -125,19 +117,6 @@ export function ThreadListRow(props: ThreadListRowProps) {
             </Show>
           </span>
         </span>
-        <Show when={hostLabel()}>
-          {(host) => (
-            <>
-              {" "}
-              <HostTag
-                hostId={hostIdFromKey(id())}
-                size="compact"
-                label={host()}
-                class={styles.hostTag}
-              />
-            </>
-          )}
-        </Show>
       </BaseButton>
 
       <Button

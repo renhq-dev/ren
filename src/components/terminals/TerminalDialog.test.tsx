@@ -417,7 +417,7 @@ describe("TerminalDialog behavior", () => {
   });
 
   it.each([false, true])(
-    "keeps remote aliases and avoids duplicate desktop pane host tags while the rail is open (phone: %s)",
+    "renders quiet line-2 remote host with alias and avoids rail pills while keeping host visible when armed (phone: %s)",
     (mobile) => {
       const id = "srv_gpu:one";
       const { dialog } = openDialog(false, id, {
@@ -432,8 +432,15 @@ describe("TerminalDialog behavior", () => {
       flushSync();
       const row = dialog.querySelector("[data-terminal-row]")!;
       expect(row.textContent).toContain("~/worker-service");
-      expect(row.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
-      expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(mobile ? 2 : 1);
+      expect(row.querySelector("[data-terminal-host]")?.textContent).toBe("GPU Box");
+      expect(row.querySelector("[data-host-tag]")).toBeNull();
+      expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(mobile ? 1 : 0);
+
+      const stopBtn = row.querySelector<HTMLButtonElement>(`[data-arm="${id}"]`)!;
+      stopBtn.click();
+      flushSync();
+      expect(stopBtn.textContent).toBe("Confirm stop");
+      expect(row.querySelector("[data-terminal-host]")?.textContent).toBe("GPU Box");
     },
   );
 
@@ -444,7 +451,8 @@ describe("TerminalDialog behavior", () => {
       local: [term(id, { title: "zsh", name: "~/worker-service" })],
       keyHostLabelFor: () => "GPU Box",
     });
-    expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(1);
+    expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(0);
+    expect(dialog.querySelector("[data-terminal-host]")?.textContent).toBe("GPU Box");
     dialog.querySelector<HTMLButtonElement>('button[aria-label="Hide terminal list"]')!.click();
     flushSync();
     expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(1);

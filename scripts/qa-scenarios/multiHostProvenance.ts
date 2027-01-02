@@ -140,29 +140,27 @@ export const multiHostProvenanceScenario: QaScenario = {
 
     await expectHost(hostSurface(main.getByText(childMessage)), "");
     const title = page.getByRole("button", {
-      name: isMobile
-        ? `Actions for ${childTitle} ${primaryLabel} in ${parentTitle}`
-        : `Actions for ${childTitle} ${primaryLabel} in ${parentTitle} buildbox`,
+      name: isMobile ? `Actions for ${childTitle} in ${parentTitle}` : `Actions for ${childTitle}`,
       exact: true,
     });
     await waitForVisible(title);
-    await waitForVisible(title.locator("[data-host-tag]").getByText(primaryLabel, { exact: true }));
-    if (isMobile) {
-      assertScenario(
-        (await title.locator("[data-host-tag]").count()) === 1,
-        "expected phone cross-host child title to show only its own host tag",
-      );
-    } else {
-      await waitForVisible(title.locator("[data-host-tag]").getByText("buildbox", { exact: true }));
-      assertScenario(
-        (await title.locator("[data-host-tag]").count()) === 2,
-        "expected desktop cross-host child title to show both own and parent host tags",
+    assertScenario(
+      (await page.locator("[data-top-bar-header] [data-host-tag]").count()) === 0,
+      "expected Stage TopBar to omit host tags",
+    );
+    if (!isMobile) {
+      await waitForVisible(
+        page.getByRole("button", { name: `in ${parentTitle} on buildbox`, exact: true }),
       );
     }
     await waitForVisible(page.getByRole("button", { name: `Back to ${parentTitle} on buildbox` }));
     await title.click();
     const menu = page.getByRole("dialog", { name: "Thread menu" });
     await waitForVisible(menu);
+    assertScenario(
+      (await menu.locator("[data-thread-host-fact]").count()) === 0,
+      "expected ThreadTitleMenu popover to omit host fact",
+    );
     await page.keyboard.press("Escape");
     await waitForHidden(menu);
     const childSidebar = await openRightSidebar(page);

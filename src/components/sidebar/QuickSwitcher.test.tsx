@@ -629,12 +629,7 @@ describe("QuickSwitcher search", () => {
       const rows = archiveOptions();
       expect(new Set(rows.map((row) => row.id)).size).toBe(4);
       expect(rows.map((row) => row.dataset.hostId)).toEqual(["", "srv", "", "srv"]);
-      expect(rows.map((row) => row.querySelector("[data-host-tag]")?.textContent)).toEqual([
-        undefined,
-        "Mini",
-        undefined,
-        "Mini",
-      ]);
+      expect(rows.every((row) => row.querySelector("[data-host-tag]") === null)).toBe(true);
       const key = (key: string) =>
         input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
       const peerRow = must(rows[action === "resume" ? 1 : 3]);

@@ -236,10 +236,6 @@
   .item {
     padding-right: var(--pad-row-x);
   }
-
-  .item:not(:last-child)[data-has-host] {
-    padding-right: 34px;
-  }
 }
 
 .itemEmphasized {
@@ -300,18 +296,12 @@
     mask-image: linear-gradient(to left, #000, #000);
   }
 
-  .rowWrap:hover .item:not(:last-child, [data-has-host]) .titleWrap,
-  .rowWrap:focus-within .item:not(:last-child, [data-has-host]) .titleWrap,
-  .rowWrapMenuOpen .item:not(:last-child, [data-has-host]) .titleWrap {
+  .rowWrap:hover .item:not(:last-child) .titleWrap,
+  .rowWrap:focus-within .item:not(:last-child) .titleWrap,
+  .rowWrapMenuOpen .item:not(:last-child) .titleWrap {
     -webkit-mask-image: linear-gradient(to left, transparent 18px, #000 50px);
     mask-image: linear-gradient(to left, transparent 18px, #000 50px);
   }
-}
-
-.hostTag {
-  max-width: 96px;
-  min-width: 56px;
-  flex-shrink: 1;
 }
 
 .rowAction {

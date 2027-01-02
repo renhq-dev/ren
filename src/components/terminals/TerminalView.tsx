@@ -3,6 +3,7 @@ import { createMemo, createUniqueId, Match, Show, Switch, untrack } from "solid-
 import ChevronsUpDown from "@lucide/solid/icons/chevrons-up-down";
 import PanelLeft from "@lucide/solid/icons/panel-left";
 import Pencil from "@lucide/solid/icons/pencil";
+import Server from "@lucide/solid/icons/server";
 import Square from "@lucide/solid/icons/square";
 import TerminalIcon from "@lucide/solid/icons/terminal";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
@@ -48,6 +49,7 @@ import { ShortcutHint } from "../ui/Kbd";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import split from "../ui/SplitDialog.module.css";
@@ -106,6 +108,8 @@ function TerminalListItem(props: TerminalListItemProps) {
     const name = terminalAlias(props.terminal);
     return name === label() ? "" : name;
   };
+  const hostLabel = createMemo(() => props.hostLabel?.trim() || "");
+  const hasMeta = createMemo(() => Boolean(hostLabel() || alias()));
   const tip = createMemo(() => terminalTooltipParts(props.terminal));
   const showClose = () => !inMenu() || selected();
   const isFailedStart = () => props.terminal.startup?.kind === "failed";
@@ -125,8 +129,8 @@ function TerminalListItem(props: TerminalListItemProps) {
 
   const rowClass = () =>
     inMenu()
-      ? `${rows.row} ${selected() ? rows.rowActive : ""} ${styles.railRowWrap} ${styles.switcherRow}`
-      : `${split.railRowWrap} ${selected() ? split.railRowActive : ""} ${styles.railRowWrap}`;
+      ? `${rows.row} ${selected() ? rows.rowActive : ""} ${styles.railRowWrap} ${styles.switcherRow} ${hasMeta() ? styles.railRowTwoLine : ""}`
+      : `${split.railRowWrap} ${selected() ? split.railRowActive : ""} ${styles.railRowWrap} ${hasMeta() ? styles.railRowTwoLine : ""}`;
 
   return (
     <div
@@ -191,18 +195,32 @@ function TerminalListItem(props: TerminalListItemProps) {
         <span class={styles.railRowName} translate="no">
           {label()}
         </span>
-        <HostTag
-          size="compact"
-          hostId={hostIdFromKey(terminalId()) ?? undefined}
-          class={styles.hostTag}
-          label={props.hostLabel}
-        />
-        <Show when={alias()}>
-          {(name) => (
-            <span class={styles.railRowAlias} translate="no">
-              {name()}
-            </span>
-          )}
+        <Show when={hasMeta()}>
+          <span class={styles.railRowMeta}>
+            <Show when={hostLabel()}>
+              {(host) => (
+                <span
+                  class={`${styles.railRowHost} ${alias() ? styles.railRowHostPaired : ""}`}
+                  data-terminal-host=""
+                >
+                  <Server
+                    size={11}
+                    strokeWidth={2}
+                    class={styles.railRowHostIcon ?? ""}
+                    aria-hidden="true"
+                  />
+                  <MiddleTruncate class={styles.railRowHostName} text={host()} />
+                </span>
+              )}
+            </Show>
+            <Show when={alias()}>
+              {(name) => (
+                <span class={styles.railRowAlias} translate="no">
+                  {name()}
+                </span>
+              )}
+            </Show>
+          </span>
         </Show>
       </BaseButton>
       <Show when={showClose()}>

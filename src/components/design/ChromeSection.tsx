@@ -898,9 +898,6 @@ function LeftSidebarSpecimen() {
               }
               onNewThreadIn={() => {}}
               threadActions={actions}
-              keyHostLabelFor={(threadId) =>
-                threadId === "specimen-ls-release-1" ? "GPU Box" : null
-              }
             />
           </div>
         </div>

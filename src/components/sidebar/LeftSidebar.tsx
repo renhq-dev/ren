@@ -1,7 +1,6 @@
 import { useShell } from "../../lib/shell/shellContext";
 import { createMemo, createSignal, lazy, Show } from "solid-js";
 import Settings from "@lucide/solid/icons/settings";
-import { effectiveMultiHost, hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { ownedRef } from "../../lib/ownedRef";
 import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
@@ -88,12 +87,6 @@ export function LeftSidebar() {
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
   const nativeSlow = createDelayedPending(nativeBusy);
   const draftDot = createMemo(() => !newThread.newThreadOpen() && newThread.hasContent());
-
-  const keyHostLabelFor = (threadId: HostKeyInput): string | null => {
-    const hostId = hostIdFromKey(threadId);
-    if (!hostId || !effectiveMultiHost(hostId, daemon.hostPool.multiHostActive())) return null;
-    return daemon.hostPool.hostLabelFor(hostId);
-  };
 
   return (
     <aside
@@ -203,7 +196,6 @@ export function LeftSidebar() {
             onFindInThread={shell.findInThread}
             searchActive={overlays.quickSwitcherOpen()}
             onRegisterFlip={workspace.registerSidebarFlip}
-            keyHostLabelFor={keyHostLabelFor}
             scrollContainer={scrollEl}
           />
         </div>

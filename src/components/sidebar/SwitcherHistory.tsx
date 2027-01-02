@@ -44,7 +44,7 @@ import {
 } from "../../lib/sidebar/switcherHistory";
 import { moveActiveOption } from "../../lib/sidebar/switcherNav";
 import { formatRelativeTime } from "../../lib/timeFormat";
-import { AccountTag, HostTag, LocationKindIcon } from "../shared/EntityTags";
+import { AccountTag, LocationKindIcon } from "../shared/EntityTags";
 import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -452,7 +452,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             {(message) => <span class={styles.historyError}>{message()}</span>}
           </Show>
         </span>
-        <HostTag hostId={option().hostId ?? undefined} label={option().hostLabel} />
         <span class={styles.historyAction}>
           <BusyLabel
             busy={pending()}
