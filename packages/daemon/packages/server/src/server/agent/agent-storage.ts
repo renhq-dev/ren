@@ -23,6 +23,7 @@ import {
   providerSessionsSignature,
   resolveAgentRowOrderDirections,
   type AgentColumns,
+  type AgentTableFreshnessStamp,
   type ImportHoldings,
   type KnownAgentRow,
   providerSessionHandles,
@@ -811,446 +812,22 @@ function tryNormalizeStoredAgentRecord(value: unknown): StoredAgentRecord | null
   return out;
 }
 
-function equalPlainJson(candidate: unknown, stored: JsonValue): boolean {
-  if (candidate === stored) {
-    return typeof candidate !== "number" || Number.isFinite(candidate);
-  }
-  if (candidate === null || stored === null) return false;
-  if (typeof candidate !== typeof stored) return false;
-  if (typeof candidate !== "object" || typeof stored !== "object") return false;
-  if (Array.isArray(candidate)) {
-    if (!Array.isArray(stored) || candidate.length !== stored.length) return false;
-    for (let i = 0; i < candidate.length; i++) {
-      if (!equalPlainJson(candidate[i], stored[i]!)) return false;
-    }
-    return true;
-  }
-  if (Array.isArray(stored) || !isPlainRecord(candidate)) return false;
-  return equalPlainJsonObject(candidate, stored as Record<string, JsonValue>);
-}
-
-function equalPlainJsonObject(candidate: unknown, stored: Record<string, JsonValue>): boolean {
-  if (candidate === stored) return true;
-  if (!isPlainRecord(candidate)) return false;
-  const candidateKeys = Object.keys(candidate);
-  const storedKeys = Object.keys(stored);
-  let storedIdx = 0;
-  for (let i = 0; i < candidateKeys.length; i++) {
-    const key = candidateKeys[i]!;
-    if (key === "__proto__") return false;
-    const raw = candidate[key];
-    if (raw === undefined) continue;
-    if (storedIdx >= storedKeys.length || storedKeys[storedIdx] !== key) return false;
-    if (!equalPlainJson(raw, stored[key]!)) return false;
-    storedIdx++;
-  }
-  return storedIdx === storedKeys.length;
-}
-
-function equalStringRecord(candidate: unknown, stored: Record<string, string>): boolean {
-  if (candidate === stored) return true;
-  if (!isPlainRecord(candidate)) return false;
-  const candidateKeys = Object.keys(candidate);
-  const storedKeys = Object.keys(stored);
-  let storedIdx = 0;
-  for (let i = 0; i < candidateKeys.length; i++) {
-    const key = candidateKeys[i]!;
-    if (key === "__proto__") return false;
-    const raw = candidate[key];
-    if (raw === undefined) continue;
-    if (typeof raw !== "string") return false;
-    if (storedIdx >= storedKeys.length || storedKeys[storedIdx] !== key) return false;
-    if (raw !== stored[key]) return false;
-    storedIdx++;
-  }
-  return storedIdx === storedKeys.length;
-}
-
-function equalToolPolicy(candidate: unknown, stored: StoredToolPolicy | null | undefined): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined || candidate === null || stored === null) {
-    return false;
-  }
-  if (!isPlainRecord(candidate)) return false;
-  const keys = Object.keys(candidate);
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i]!;
-    if (candidate[key] === undefined) continue;
-    if (key !== "preapproved" && key !== "unmatched" && key !== "denyMessage") return false;
-  }
-  if (candidate.unmatched !== stored.unmatched || candidate.denyMessage !== stored.denyMessage) {
-    return false;
-  }
-  if (!Array.isArray(candidate.preapproved) || candidate.preapproved.length !== stored.preapproved.length) {
-    return false;
-  }
-  for (let i = 0; i < candidate.preapproved.length; i++) {
-    const cEntry: unknown = candidate.preapproved[i];
-    const sEntry = stored.preapproved[i]!;
-    if (!isPlainRecord(cEntry) || cEntry.kind !== sEntry.kind) return false;
-    const entryKeys = Object.keys(cEntry);
-    if (sEntry.kind === "mcp") {
-      for (let j = 0; j < entryKeys.length; j++) {
-        const k = entryKeys[j]!;
-        if (cEntry[k] === undefined) continue;
-        if (k !== "kind" && k !== "server" && k !== "tool") return false;
-      }
-      if (cEntry.server !== sEntry.server || cEntry.tool !== sEntry.tool) return false;
-    } else {
-      for (let j = 0; j < entryKeys.length; j++) {
-        const k = entryKeys[j]!;
-        if (cEntry[k] === undefined) continue;
-        if (k !== "kind" && k !== "name") return false;
-      }
-      if (cEntry.name !== sEntry.name) return false;
-    }
-  }
-  return true;
-}
-
-function equalConfig(candidate: unknown, stored: StoredAgentRecord["config"]): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined || candidate === null || stored === null) {
-    return false;
-  }
-  if (!isPlainRecord(candidate)) return false;
-  if (
-    candidate.modeId !== stored.modeId ||
-    candidate.model !== stored.model ||
-    candidate.thinkingOptionId !== stored.thinkingOptionId ||
-    candidate.systemPrompt !== stored.systemPrompt
-  ) {
-    return false;
-  }
-  if (!equalToolPolicy(candidate.toolPolicy, stored.toolPolicy)) return false;
-  if (candidate.providerOptions !== stored.providerOptions) {
-    if (
-      candidate.providerOptions === undefined ||
-      stored.providerOptions === undefined ||
-      candidate.providerOptions === null ||
-      stored.providerOptions === null ||
-      !equalPlainJsonObject(
-        candidate.providerOptions,
-        stored.providerOptions as Record<string, JsonValue>,
-      )
-    ) {
-      return false;
-    }
-  }
-  if (candidate.mcpServers !== stored.mcpServers) {
-    if (
-      candidate.mcpServers === undefined ||
-      stored.mcpServers === undefined ||
-      candidate.mcpServers === null ||
-      stored.mcpServers === null ||
-      !equalPlainJsonObject(candidate.mcpServers, stored.mcpServers as Record<string, JsonValue>)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function equalRuntimeInfo(candidate: unknown, stored: StoredAgentRecord["runtimeInfo"]): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!isPlainRecord(candidate)) return false;
-  if (
-    candidate.provider !== stored.provider ||
-    candidate.sessionId !== stored.sessionId ||
-    candidate.model !== stored.model ||
-    candidate.thinkingOptionId !== stored.thinkingOptionId ||
-    candidate.modeId !== stored.modeId
-  ) {
-    return false;
-  }
-  if (candidate.extra !== stored.extra) {
-    if (
-      candidate.extra === undefined ||
-      stored.extra === undefined ||
-      !equalPlainJsonObject(candidate.extra, stored.extra as Record<string, JsonValue>)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function equalControls(candidate: unknown, stored: StoredAgentRecord["controls"]): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!Array.isArray(candidate) || candidate.length !== stored.length) return false;
-  for (let i = 0; i < candidate.length; i++) {
-    const c: unknown = candidate[i];
-    const s = stored[i]!;
-    if (c === s) continue;
-    if (!isPlainRecord(c) || c.type !== s.type || c.key !== s.key || c.label !== s.label) {
-      return false;
-    }
-    if (
-      c.description !== s.description ||
-      c.tooltip !== s.tooltip ||
-      c.icon !== s.icon ||
-      c.defaultValue !== s.defaultValue
-    ) {
-      return false;
-    }
-    if (s.type === "select") {
-      if (c.desktopTrigger !== s.desktopTrigger) return false;
-      if (!Array.isArray(c.choices) || c.choices.length !== s.choices.length) return false;
-      for (let j = 0; j < s.choices.length; j++) {
-        const cc: unknown = c.choices[j];
-        const sc = s.choices[j]!;
-        if (cc === sc) continue;
-        if (
-          !isPlainRecord(cc) ||
-          cc.value !== sc.value ||
-          cc.label !== sc.label ||
-          cc.description !== sc.description
-        ) {
-          return false;
-        }
-      }
-    }
-  }
-  return true;
-}
-
-function equalCapabilities(
-  candidate: unknown,
-  stored: StoredAgentRecord["lastCapabilities"],
-): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!isPlainRecord(candidate)) return false;
-  const storedRecord = stored as Record<string, boolean | undefined>;
-  let storedCount = 0;
-  for (let i = 0; i < DECLARED_CAPABILITY_KEYS.length; i++) {
-    const key = DECLARED_CAPABILITY_KEYS[i]!;
-    if (candidate[key] !== storedRecord[key]) return false;
-    if (storedRecord[key] !== undefined) storedCount++;
-  }
-  const storedKeys = Object.keys(storedRecord);
-  let extraStoredIdx = 0;
-  const extraStoredKeys: string[] = [];
-  for (let i = 0; i < storedKeys.length; i++) {
-    const key = storedKeys[i]!;
-    if (!DECLARED_CAPABILITY_KEY_SET.has(key)) extraStoredKeys.push(key);
-  }
-  const candidateKeys = Object.keys(candidate);
-  let matchedDeclared = 0;
-  for (let i = 0; i < candidateKeys.length; i++) {
-    const key = candidateKeys[i]!;
-    if (key === "__proto__") return false;
-    const raw = candidate[key];
-    if (raw === undefined) continue;
-    if (DECLARED_CAPABILITY_KEY_SET.has(key)) {
-      matchedDeclared++;
-      continue;
-    }
-    if (extraStoredIdx >= extraStoredKeys.length || extraStoredKeys[extraStoredIdx] !== key) {
-      return false;
-    }
-    if (raw !== storedRecord[key]) return false;
-    extraStoredIdx++;
-  }
-  return matchedDeclared === storedCount && extraStoredIdx === extraStoredKeys.length;
-}
-
-function equalAvailableModes(
-  candidate: unknown,
-  stored: StoredAgentRecord["lastAvailableModes"],
-): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!Array.isArray(candidate) || candidate.length !== stored.length) return false;
-  for (let i = 0; i < candidate.length; i++) {
-    const c: unknown = candidate[i];
-    const s = stored[i]!;
-    if (c === s) continue;
-    if (
-      !isPlainRecord(c) ||
-      c.id !== s.id ||
-      c.label !== s.label ||
-      c.description !== s.description ||
-      c.icon !== s.icon ||
-      c.colorTier !== s.colorTier ||
-      c.permissionTier !== s.permissionTier ||
-      c.isUnattended !== s.isUnattended
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function equalCommands(candidate: unknown, stored: StoredAgentRecord["lastCommands"]): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined || candidate === null || stored === null) {
-    return false;
-  }
-  if (!Array.isArray(candidate) || candidate.length !== stored.length) return false;
-  for (let i = 0; i < candidate.length; i++) {
-    const c: unknown = candidate[i];
-    const s = stored[i]!;
-    if (c === s) continue;
-    if (
-      !isPlainRecord(c) ||
-      c.name !== s.name ||
-      c.description !== s.description ||
-      c.argumentHint !== s.argumentHint ||
-      c.kind !== s.kind
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function equalPersistenceHandle(
-  candidate: unknown,
-  stored: StoredPersistenceHandle | null | undefined,
-): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined || candidate === null || stored === null) {
-    return false;
-  }
-  if (!isPlainRecord(candidate)) return false;
-  if (candidate.provider !== stored.provider || candidate.sessionId !== stored.sessionId) {
-    return false;
-  }
-  if (candidate.nativeHandle !== stored.nativeHandle) {
-    if (
-      candidate.nativeHandle === undefined ||
-      stored.nativeHandle === undefined ||
-      !equalPlainJson(candidate.nativeHandle, stored.nativeHandle as JsonValue)
-    ) {
-      return false;
-    }
-  }
-  if (candidate.metadata !== stored.metadata) {
-    if (
-      candidate.metadata === undefined ||
-      stored.metadata === undefined ||
-      !equalPlainJsonObject(candidate.metadata, stored.metadata as Record<string, JsonValue>)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function equalPreviousSessions(
-  candidate: unknown,
-  stored: StoredAgentRecord["previousSessions"],
-): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!Array.isArray(candidate) || candidate.length !== stored.length) return false;
-  for (let i = 0; i < candidate.length; i++) {
-    if (!equalPersistenceHandle(candidate[i], stored[i]!)) return false;
-  }
-  return true;
-}
-
-function equalUsage(candidate: unknown, stored: StoredAgentRecord["lastUsage"]): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!isPlainRecord(candidate)) return false;
+function matchesKnownColumnPrimitives(record: StoredAgentRecord, columns: AgentColumns): boolean {
   return (
-    candidate.inputTokens === stored.inputTokens &&
-    candidate.cachedInputTokens === stored.cachedInputTokens &&
-    candidate.outputTokens === stored.outputTokens &&
-    candidate.totalCostUsd === stored.totalCostUsd &&
-    candidate.contextWindowMaxTokens === stored.contextWindowMaxTokens &&
-    candidate.contextWindowUsedTokens === stored.contextWindowUsedTokens
+    record.updatedAt === columns.updated_at &&
+    (record.lastActivityAt ?? null) === columns.last_activity_at &&
+    (record.lastStatus ?? "closed") === columns.last_status &&
+    (record.title ?? null) === columns.title &&
+    (record.lastUserMessageAt ?? null) === columns.last_user_message_at &&
+    (record.workspaceId || null) === columns.workspace_id &&
+    (record.archivedAt || null) === columns.archived_at &&
+    record.provider === columns.provider &&
+    record.cwd === columns.cwd &&
+    record.createdAt === columns.created_at &&
+    (record.internal ? 1 : 0) === columns.internal &&
+    (record.background ? 1 : 0) === columns.background &&
+    record.id === columns.id
   );
-}
-
-function equalSessionMetrics(
-  candidate: unknown,
-  stored: StoredAgentRecord["sessionMetrics"],
-): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!Array.isArray(candidate) || candidate.length !== stored.length) return false;
-  for (let i = 0; i < candidate.length; i++) {
-    const c: unknown = candidate[i];
-    const s = stored[i]!;
-    if (c === s) continue;
-    if (!isPlainRecord(c) || c.label !== s.label || c.value !== s.value || c.tone !== s.tone) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function equalStringArray(candidate: unknown, stored: readonly string[] | undefined): boolean {
-  if (candidate === stored) return true;
-  if (candidate === undefined || stored === undefined) return false;
-  if (!Array.isArray(candidate) || candidate.length !== stored.length) return false;
-  for (let i = 0; i < candidate.length; i++) {
-    if (candidate[i] !== stored[i]) return false;
-  }
-  return true;
-}
-
-function equalsStoredAgentRecord(candidate: unknown, stored: StoredAgentRecord): boolean {
-  if (!isPlainRecord(candidate) || "capabilities" in candidate) return false;
-  if (
-    candidate.updatedAt !== stored.updatedAt ||
-    candidate.lastActivityAt !== stored.lastActivityAt ||
-    (candidate.lastStatus ?? "closed") !== stored.lastStatus ||
-    candidate.title !== stored.title ||
-    candidate.lastUserMessageAt !== stored.lastUserMessageAt ||
-    candidate.requiresAttention !== stored.requiresAttention ||
-    candidate.attentionReason !== stored.attentionReason ||
-    candidate.attentionTimestamp !== stored.attentionTimestamp ||
-    candidate.archivedAt !== stored.archivedAt ||
-    candidate.lastError !== stored.lastError ||
-    candidate.lastSettledTurnId !== stored.lastSettledTurnId ||
-    candidate.lastModeId !== stored.lastModeId ||
-    candidate.workspaceId !== stored.workspaceId ||
-    candidate.internal !== stored.internal ||
-    candidate.background !== stored.background ||
-    candidate.id !== stored.id ||
-    candidate.provider !== stored.provider ||
-    candidate.cwd !== stored.cwd ||
-    candidate.createdAt !== stored.createdAt
-  ) {
-    return false;
-  }
-  if (!equalUsage(candidate.lastUsage, stored.lastUsage)) return false;
-  if (candidate.labels === undefined) {
-    if (Object.keys(stored.labels).length !== 0) return false;
-  } else if (!equalStringRecord(candidate.labels, stored.labels)) {
-    return false;
-  }
-  if (candidate.metadata === undefined) {
-    if (Object.keys(stored.metadata).length !== 0) return false;
-  } else if (!equalPlainJsonObject(candidate.metadata, stored.metadata)) {
-    return false;
-  }
-  if (!equalConfig(candidate.config, stored.config)) return false;
-  if (candidate.launchEnv !== stored.launchEnv) {
-    if (
-      candidate.launchEnv === undefined ||
-      stored.launchEnv === undefined ||
-      !equalStringRecord(candidate.launchEnv, stored.launchEnv)
-    ) {
-      return false;
-    }
-  }
-  if (!equalRuntimeInfo(candidate.runtimeInfo, stored.runtimeInfo)) return false;
-  if (!equalControls(candidate.controls, stored.controls)) return false;
-  if (!equalCapabilities(candidate.lastCapabilities, stored.lastCapabilities)) return false;
-  if (!equalAvailableModes(candidate.lastAvailableModes, stored.lastAvailableModes)) return false;
-  if (!equalCommands(candidate.lastCommands, stored.lastCommands)) return false;
-  if (!equalPersistenceHandle(candidate.persistence, stored.persistence)) return false;
-  if (!equalPreviousSessions(candidate.previousSessions, stored.previousSessions)) return false;
-  if (!equalSessionMetrics(candidate.sessionMetrics, stored.sessionMetrics)) return false;
-  if (!equalStringArray(candidate.archivedQueueIds, stored.archivedQueueIds)) return false;
-  return true;
 }
 
 export function parseStoredAgentRecord(value: unknown): StoredAgentRecord {
@@ -1397,6 +974,7 @@ export class AgentStorage {
   private readonly activeIdsByWorkspace = new Map<string, Set<string>>();
   private readonly activeStoredJson = new Map<string, string>();
   private readonly activeKnownRows = new Map<string, KnownAgentRow>();
+  private lastFreshnessStamp: AgentTableFreshnessStamp | null = null;
   private readonly database: DaemonDatabase;
   private table: AgentStorageTable | null = null;
   private loadPromise: Promise<AgentStorageTable> | null = null;
@@ -1638,34 +1216,51 @@ export class AgentStorage {
     // editing its record from editing the stored one. A record no read could parse, say from a
     // provider's stray value, is kept as written rather than failing the write.
     const known = this.activeKnownRows.get(record.id);
-    if (known && previous && equalsStoredAgentRecord(record, previous)) {
-      onStored?.();
-      return;
+    if (
+      known &&
+      this.lastFreshnessStamp !== null &&
+      matchesKnownColumnPrimitives(record, known.columns) &&
+      encodeAgentRecord(record) === known.columns.record_json
+    ) {
+      if (table.isFresh(this.lastFreshnessStamp)) {
+        onStored?.();
+        return;
+      }
+      this.invalidateWriteCache();
     }
+    let validated = true;
     let next = tryNormalizeStoredAgentRecord(record);
     if (!next) {
       const copy: StoredAgentRecord = JSON.parse(encodeAgentRecord(record));
-      next = RAW_STORED_AGENT_SCHEMA.safeParse(upgradeStoredCapabilities(copy)).data ?? copy;
+      const parsed = RAW_STORED_AGENT_SCHEMA.safeParse(upgradeStoredCapabilities(copy));
+      validated = parsed.success;
+      next = parsed.success ? parsed.data : copy;
     }
     const json = encodeAgentRecord(next);
-    if (this.activeStoredJson.get(next.id) === json) {
-      onStored?.();
-      return;
+    if (this.lastFreshnessStamp !== null && this.activeStoredJson.get(next.id) === json) {
+      if (table.isFresh(this.lastFreshnessStamp)) {
+        onStored?.();
+        return;
+      }
+      this.invalidateWriteCache();
     }
-    const nextKnown = next.id === record.id ? known : this.activeKnownRows.get(next.id);
+    const nextKnown = this.activeKnownRows.get(next.id);
     const columns = buildAgentColumns(next, json);
     const hasNul = json.includes("\\u0000");
     const sessionsSignature = providerSessionsSignature(next);
-    const changed = table.writeIfChanged(next, {
+    const result = table.writeIfChangedTracked(next, {
       json,
       columns,
       hasNul,
       known: nextKnown,
       sessionsSignature,
+      expectedStamp: this.lastFreshnessStamp,
     });
+    if (result.stale) this.invalidateWriteCache();
+    this.lastFreshnessStamp = result.stamp;
     onStored?.();
-    if (!changed) return;
-    this.cacheRecord(next, json, columns, hasNul, sessionsSignature);
+    if (!result.changed) return;
+    this.cacheRecord(next, json, columns, hasNul, sessionsSignature, validated);
     this.emitRecordChange({ previous, next });
   }
 
@@ -1683,7 +1278,9 @@ export class AgentStorage {
     this.beginDelete(agentId);
     await this.waitForPendingWrite(agentId);
     const removed = this.read(table, agentId);
-    table.delete(agentId);
+    const { stale, stamp } = table.deleteTracked(agentId, this.lastFreshnessStamp);
+    if (stale) this.invalidateWriteCache();
+    this.lastFreshnessStamp = stamp;
     this.evictRecord(agentId);
     if (removed) this.emitRecordChange({ previous: removed, next: null });
   }
@@ -1841,12 +1438,19 @@ export class AgentStorage {
     this.activeIdsByWorkspace.set(record.workspaceId, ids);
   }
 
+  private invalidateWriteCache(): void {
+    this.activeKnownRows.clear();
+    this.activeStoredJson.clear();
+    this.lastFreshnessStamp = null;
+  }
+
   private cacheRecord(
     record: StoredAgentRecord,
     json: string,
     columns: AgentColumns,
     hasNul: boolean,
     sessionsSignature: string,
+    validated: boolean,
   ): void {
     if (record.archivedAt) {
       this.evictRecord(record.id);
@@ -1855,7 +1459,7 @@ export class AgentStorage {
     const prevWorkspaceId = this.active.get(record.id)?.workspaceId;
     this.active.set(record.id, record);
     this.activeStoredJson.set(record.id, json);
-    if (hasNul) {
+    if (hasNul || !validated) {
       this.activeKnownRows.delete(record.id);
     } else {
       this.activeKnownRows.set(record.id, { columns, sessionsSignature });

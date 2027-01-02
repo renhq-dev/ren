@@ -1382,7 +1382,9 @@ describe("AgentStorage", () => {
     statements.length = 0;
 
     await observed.upsert({ ...record });
-    expect(statements).toEqual([]);
+    expect(statements.filter((sql) => /\bagents\b|\bagent_provider_sessions\b/.test(sql))).toEqual(
+      [],
+    );
 
     const mutated: StoredAgentRecord = {
       ...record,
@@ -1390,10 +1392,13 @@ describe("AgentStorage", () => {
       lastActivityAt: "2026-01-02T00:00:00.000Z",
       lastUsage: { inputTokens: 100, outputTokens: 25 },
     };
+    statements.length = 0;
     await observed.upsert(mutated);
-    expect(statements).toHaveLength(1);
-    expect(statements[0]).toMatch(/^UPDATE agents SET /i);
-    expect(statements.join("\n")).not.toContain("agent_provider_sessions");
+    const agentStatements = statements.filter((sql) =>
+      /\bagents\b|\bagent_provider_sessions\b/.test(sql),
+    );
+    expect(agentStatements).toHaveLength(1);
+    expect(agentStatements[0]).toMatch(/^UPDATE agents SET /i);
 
     statements.length = 0;
     const rotated: StoredAgentRecord = {
@@ -1467,21 +1472,126 @@ describe("AgentStorage", () => {
     ]);
   });
 
-  test("re-inserts row and provider sessions if an active row was removed externally", async () => {
+  test("reconciles rows and provider sessions after external deletion or concurrent store updates", async () => {
     const database = openDatabase();
     const recovering = openStorage(database);
     await recovering.initialize();
 
     const record: StoredAgentRecord = {
       ...storedRecord("ext-1"),
+      workspaceId: "ws-1",
       persistence: { provider: "codex", sessionId: "sess-ext" },
+      previousSessions: [{ provider: "claude", sessionId: "prev-ext" }],
     };
     await recovering.upsert(record);
-    database.write((sql) => sql.run("DELETE FROM agents WHERE id = ?", "ext-1"));
 
-    await recovering.upsert({ ...record, updatedAt: "2026-01-02T00:00:00.000Z" });
+    database.write((sql) => sql.run("DELETE FROM agents WHERE id = ?", "ext-1"));
+    await recovering.upsert(record);
     await expect(recovering.listByProviderSession("codex", "sess-ext")).resolves.toMatchObject([
       { id: "ext-1" },
+    ]);
+    await expect(
+      recovering.listByProviderSession("claude", "prev-ext", { includePreviousSessions: true }),
+    ).resolves.toMatchObject([{ id: "ext-1" }]);
+
+    database.write((sql) => sql.run("DELETE FROM agents WHERE id = ?", "ext-1"));
+    await recovering.upsert({ ...record, workspaceId: "ws-2" });
+    await expect(recovering.listByProviderSession("codex", "sess-ext")).resolves.toMatchObject([
+      { id: "ext-1" },
+    ]);
+    await expect(
+      recovering.listByProviderSession("claude", "prev-ext", { includePreviousSessions: true }),
+    ).resolves.toMatchObject([{ id: "ext-1" }]);
+
+    const second = openStorage(database);
+    await second.initialize();
+    await second.upsert({
+      ...record,
+      workspaceId: "ws-2",
+      persistence: { provider: "codex", sessionId: "sess-second" },
+    });
+    await recovering.setTitle("ext-1", "From first");
+    const persisted = await openStorage(database).get("ext-1");
+    expect(persisted?.title).toBe("From first");
+    const expectedSessionId = persisted?.persistence?.sessionId;
+    expect(expectedSessionId).toBeTruthy();
+    await expect(
+      recovering.listByProviderSession("codex", expectedSessionId!),
+    ).resolves.toMatchObject([{ id: "ext-1" }]);
+    const indexed = database.read((sql) =>
+      sql.all<{ session_id: string }>(
+        "SELECT session_id FROM agent_provider_sessions WHERE agent_id = ? AND is_current = 1",
+        "ext-1",
+      ),
+    );
+    expect(indexed).toEqual([{ session_id: expectedSessionId }]);
+
+    const filePath = path.join(tmpDir, "multi-conn.db");
+    const dbA = openDaemonDatabase({ path: filePath, modules: [agentStorageSchema], logger });
+    const dbB = openDaemonDatabase({ path: filePath, modules: [agentStorageSchema], logger });
+    opened.push(dbA, dbB);
+    const storeA = new AgentStorage(storagePath, logger, { database: dbA });
+    const storeB = new AgentStorage(storagePath, logger, { database: dbB });
+    await storeA.initialize();
+    await storeB.initialize();
+    await storeA.upsert(record);
+    await storeB.upsert({
+      ...record,
+      persistence: { provider: "codex", sessionId: "sess-conn-b" },
+    });
+    await storeA.setTitle("ext-1", "From conn A");
+    const reopened = await new AgentStorage(storagePath, logger, { database: dbB }).get("ext-1");
+    const indexedConn = dbB.read((sql) =>
+      sql.all<{ session_id: string }>(
+        "SELECT session_id FROM agent_provider_sessions WHERE agent_id = ? AND is_current = 1",
+        "ext-1",
+      ),
+    );
+    expect(indexedConn).toEqual([{ session_id: reopened?.persistence?.sessionId }]);
+  });
+
+  test("persists and reindexes a fetched record whose nested handle was mutated before upsert", async () => {
+    const database = openDatabase();
+    const store = openStorage(database);
+    await store.initialize();
+
+    await store.upsert({
+      ...storedRecord("mut-1"),
+      persistence: { provider: "codex", sessionId: "sess-old" },
+    });
+    const fetched = await store.get("mut-1");
+    expect(fetched?.persistence?.sessionId).toBe("sess-old");
+    fetched!.persistence!.sessionId = "sess-new";
+    await store.upsert({ ...fetched! });
+
+    const reloaded = await openStorage(database).get("mut-1");
+    expect(reloaded?.persistence?.sessionId).toBe("sess-new");
+    await expect(store.listByProviderSession("codex", "sess-new")).resolves.toMatchObject([
+      { id: "mut-1" },
+    ]);
+    await expect(store.listByProviderSession("codex", "sess-old")).resolves.toEqual([]);
+  });
+
+  test("allows repairing a raw fallback record that failed schema validation", async () => {
+    const database = openDatabase();
+    const store = openStorage(database);
+    await store.initialize();
+
+    const invalid = {
+      ...storedRecord("fallback-1"),
+      controls: [{ type: "select", key: "model", label: "Model" }],
+    };
+    await store.upsert(invalid as unknown as StoredAgentRecord);
+
+    const repaired: StoredAgentRecord = {
+      ...storedRecord("fallback-1"),
+      controls: [{ type: "select", key: "model", label: "Model", choices: [] }],
+    };
+    await store.upsert(repaired);
+
+    const reloaded = await openStorage(database).get("fallback-1");
+    expect(reloaded?.controls).toEqual([
+      { type: "select", key: "model", label: "Model", choices: [] },
     ]);
   });
 });

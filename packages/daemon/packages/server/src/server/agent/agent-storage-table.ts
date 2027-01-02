@@ -683,6 +683,8 @@ function buildPrefixSeekBranches(
  * `agent_provider_sessions` repeat what SQL filters by.
  */
 export class AgentStorageTable {
+  private trackerInstalled = false;
+
   constructor(
     private readonly database: DaemonDatabase,
     /** Turns stored JSON into a record, or null for one this daemon cannot read. */
@@ -955,33 +957,9 @@ export class AgentStorageTable {
   }
 
   /** Writes the record unless it is already stored in this form, and says whether it wrote. */
-  writeIfChanged(record: StoredAgentRecord, options?: WriteIfChangedOptions): boolean {
-    const json = options?.json ?? encodeAgentRecord(record);
-    const known = options?.known;
-    if (known && known.columns.record_json === json) {
-      return false;
-    }
-    const columns = options?.columns ?? agentColumns(record, json);
-    const hasNul = options?.hasNul ?? json.includes("\\u0000");
-    if (known && !hasNul && !known.columns.record_json.includes("\\u0000")) {
-      const nextSessionsSignature = options?.sessionsSignature ?? providerSessionsSignature(record);
-      const sessionsUnchanged = nextSessionsSignature === known.sessionsSignature;
-      const plan = findCommonUpdatePlan(known.columns, columns, true);
-      return this.database.write((sql) => {
-        if (plan) {
-          if (runCommonUpdatePlan(sql, plan, columns)) {
-            if (!sessionsUnchanged) syncProviderSessions(sql, record, true);
-            return true;
-          }
-          upsertAgent(sql, columns);
-          syncProviderSessions(sql, record, false);
-          return true;
-        }
-        upsertAgent(sql, columns);
-        if (!sessionsUnchanged) syncProviderSessions(sql, record, true);
-        return true;
-      });
-    }
+  writeIfChanged(record: StoredAgentRecord): boolean {
+    const json = encodeAgentRecord(record);
+    const columns = agentColumns(record, json);
     return this.database.write((sql) => {
       const stored = sql.get<AgentColumns>(SELECT_AGENT_COLUMNS_SQL, record.id);
       if (stored?.record_json === json) return false;
@@ -994,9 +972,79 @@ export class AgentStorageTable {
     });
   }
 
+  isFresh(expectedStamp: AgentTableFreshnessStamp | null): boolean {
+    if (!expectedStamp || !this.trackerInstalled) return false;
+    const current = this.database.read((sql) => readFreshnessStampFromSql(sql));
+    return current !== null && stampsEqual(current, expectedStamp);
+  }
+
+  writeIfChangedTracked(
+    record: StoredAgentRecord,
+    options: TrackedWriteOptions,
+  ): TrackedWriteResult {
+    const { json, columns, hasNul, known, sessionsSignature, expectedStamp } = options;
+    let installedNow = false;
+    const result = this.database.write((sql) => {
+      if (!this.trackerInstalled) {
+        sql.exec(INSTALL_FRESHNESS_TRACKER_SQL);
+        installedNow = true;
+      }
+      const beforeStamp = readFreshnessStampFromSql(sql);
+      const isFresh =
+        expectedStamp !== null && beforeStamp !== null && stampsEqual(beforeStamp, expectedStamp);
+      const stale = expectedStamp !== null && !isFresh;
+      if (isFresh && known && !hasNul && !known.columns.record_json.includes("\\u0000")) {
+        if (known.columns.record_json === json) {
+          return { changed: false, stale: false, stamp: beforeStamp };
+        }
+        const sessionsUnchanged = sessionsSignature === known.sessionsSignature;
+        const plan = findCommonUpdatePlan(known.columns, columns, true);
+        if (plan) {
+          if (runCommonUpdatePlan(sql, plan, columns)) {
+            if (!sessionsUnchanged) syncProviderSessions(sql, record, true);
+            return { changed: true, stale: false, stamp: readFreshnessStampFromSql(sql) };
+          }
+          upsertAgent(sql, columns);
+          syncProviderSessions(sql, record, false);
+          return { changed: true, stale: false, stamp: readFreshnessStampFromSql(sql) };
+        }
+        upsertAgent(sql, columns);
+        syncProviderSessions(sql, record, true);
+        return { changed: true, stale: false, stamp: readFreshnessStampFromSql(sql) };
+      }
+      const stored = sql.get<AgentColumns>(SELECT_AGENT_COLUMNS_SQL, record.id);
+      if (stored?.record_json === json) {
+        return { changed: false, stale, stamp: beforeStamp };
+      }
+      const plan = stored ? findCommonUpdatePlan(stored, columns, false) : null;
+      if (!plan || !runCommonUpdatePlan(sql, plan, columns)) {
+        upsertAgent(sql, columns);
+      }
+      syncProviderSessions(sql, record, !!stored);
+      return { changed: true, stale, stamp: readFreshnessStampFromSql(sql) };
+    });
+    if (installedNow) this.trackerInstalled = true;
+    return result;
+  }
+
   delete(agentId: string): void {
     this.database.write((sql) => {
       sql.run("DELETE FROM agents WHERE id = ?", agentId);
+    });
+  }
+
+  deleteTracked(
+    agentId: string,
+    expectedStamp: AgentTableFreshnessStamp | null,
+  ): { stale: boolean; stamp: AgentTableFreshnessStamp | null } {
+    return this.database.write((sql) => {
+      const beforeStamp = this.trackerInstalled ? readFreshnessStampFromSql(sql) : null;
+      const stale =
+        expectedStamp !== null &&
+        (beforeStamp === null || !stampsEqual(beforeStamp, expectedStamp));
+      sql.run("DELETE FROM agents WHERE id = ?", agentId);
+      const afterStamp = this.trackerInstalled ? readFreshnessStampFromSql(sql) : null;
+      return { stale, stamp: afterStamp };
     });
   }
 
@@ -1067,17 +1115,63 @@ function agentColumns(record: StoredAgentRecord, json: string) {
 export type AgentColumns = ReturnType<typeof agentColumns>;
 type AgentColumn = keyof AgentColumns;
 
+export interface AgentTableFreshnessStamp {
+  rev: number;
+  dv: number;
+}
+
 export interface KnownAgentRow {
   columns: AgentColumns;
   sessionsSignature: string;
 }
 
-export interface WriteIfChangedOptions {
-  json?: string;
-  columns?: AgentColumns;
-  hasNul?: boolean;
-  known?: KnownAgentRow;
-  sessionsSignature?: string;
+export interface TrackedWriteOptions {
+  json: string;
+  columns: AgentColumns;
+  hasNul: boolean;
+  known: KnownAgentRow | undefined;
+  sessionsSignature: string;
+  expectedStamp: AgentTableFreshnessStamp | null;
+}
+
+export interface TrackedWriteResult {
+  changed: boolean;
+  stale: boolean;
+  stamp: AgentTableFreshnessStamp | null;
+}
+
+const INSTALL_FRESHNESS_TRACKER_SQL =
+  "CREATE TEMP TABLE IF NOT EXISTS _ren_agents_rev (" +
+  "id INTEGER PRIMARY KEY, rev INTEGER NOT NULL" +
+  ");" +
+  "INSERT OR IGNORE INTO temp._ren_agents_rev (id, rev) VALUES (1, 0);" +
+  "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agents_rev_ai AFTER INSERT ON main.agents " +
+  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agents_rev_au AFTER UPDATE ON main.agents " +
+  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agents_rev_ad AFTER DELETE ON main.agents " +
+  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agent_sessions_rev_ai AFTER INSERT ON main.agent_provider_sessions " +
+  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agent_sessions_rev_au AFTER UPDATE ON main.agent_provider_sessions " +
+  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;" +
+  "CREATE TEMP TRIGGER IF NOT EXISTS _ren_agent_sessions_rev_ad AFTER DELETE ON main.agent_provider_sessions " +
+  "BEGIN UPDATE temp._ren_agents_rev SET rev = rev + 1 WHERE id = 1; END;";
+
+const READ_FRESHNESS_STAMP_SQL =
+  "SELECT r.rev AS rev, d.data_version AS dv " +
+  "FROM temp._ren_agents_rev r JOIN pragma_data_version d WHERE r.id = 1";
+
+function readFreshnessStampFromSql(
+  sql: Pick<WriteSql, "get">,
+): AgentTableFreshnessStamp | null {
+  const row = sql.get<AgentTableFreshnessStamp>(READ_FRESHNESS_STAMP_SQL);
+  if (!row || typeof row.rev !== "number" || typeof row.dv !== "number") return null;
+  return row;
+}
+
+function stampsEqual(a: AgentTableFreshnessStamp, b: AgentTableFreshnessStamp): boolean {
+  return a.rev === b.rev && a.dv === b.dv;
 }
 
 export function buildAgentColumns(record: StoredAgentRecord, json: string): AgentColumns {
