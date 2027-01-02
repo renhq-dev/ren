@@ -36,8 +36,6 @@
 }
 
 .pre[data-diff="true"] .line {
-  display: block;
-  min-height: 1lh;
   padding-inline: var(--pad-compact-x);
 }
 
@@ -58,8 +56,14 @@
 }
 
 .code {
+  display: block;
   font-family: inherit;
   color: var(--text-primary);
+}
+
+.line {
+  display: block;
+  min-height: 1lh;
 }
 
 .comment {

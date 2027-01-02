@@ -12,15 +12,21 @@ function findScrollContainer(el: Element): HTMLElement | null {
   return null;
 }
 
+interface VisibleRangeResult {
+  readonly start: number;
+  readonly end: number;
+  readonly placement: "intersecting" | "above" | "below";
+}
+
 function findVisibleChildRange(
   container: HTMLElement,
   scrollEl: HTMLElement | null,
-): { start: number; end: number } {
+): VisibleRangeResult {
   const count = container.children.length;
-  if (count === 0) return { start: 0, end: 0 };
+  if (count === 0) return { start: 0, end: 0, placement: "intersecting" };
   const containerRect = container.getBoundingClientRect();
   if (containerRect.height === 0 && containerRect.width === 0) {
-    return { start: 0, end: count };
+    return { start: 0, end: count, placement: "intersecting" };
   }
   const win = container.ownerDocument.defaultView;
   let viewTop = 0;
@@ -32,9 +38,12 @@ function findVisibleChildRange(
       viewBottom = viewBottom > 0 ? Math.min(viewBottom, scrollRect.bottom) : scrollRect.bottom;
     }
   }
-  if (viewBottom <= viewTop) return { start: 0, end: count };
-  if (containerRect.bottom < viewTop || containerRect.top > viewBottom) {
-    return { start: 0, end: 0 };
+  if (viewBottom <= viewTop) return { start: 0, end: count, placement: "intersecting" };
+  if (containerRect.bottom < viewTop) {
+    return { start: 0, end: 0, placement: "above" };
+  }
+  if (containerRect.top > viewBottom) {
+    return { start: 0, end: 0, placement: "below" };
   }
 
   const children = container.children;
@@ -61,7 +70,40 @@ function findVisibleChildRange(
   return {
     start: Math.max(0, firstVisible - VISIBLE_PAINT_OVERSCAN),
     end: Math.min(count, lastVisible + 1 + VISIBLE_PAINT_OVERSCAN),
+    placement: "intersecting",
   };
+}
+
+function findFirstDirtyFrom(
+  children: HTMLCollection,
+  from: number,
+  dirty: ReadonlyMap<HTMLElement, () => void>,
+): HTMLElement | null {
+  for (let i = Math.max(0, from); i < children.length; i++) {
+    const child = children[i];
+    if (child instanceof HTMLElement && dirty.has(child)) return child;
+  }
+  return null;
+}
+
+function findLastDirtyBefore(
+  children: HTMLCollection,
+  before: number,
+  dirty: ReadonlyMap<HTMLElement, () => void>,
+): HTMLElement | null {
+  for (let i = Math.min(children.length, before) - 1; i >= 0; i--) {
+    const child = children[i];
+    if (child instanceof HTMLElement && dirty.has(child)) return child;
+  }
+  return null;
+}
+
+function sameElements(a: readonly HTMLElement[], b: readonly HTMLElement[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 }
 
 export interface VisibleLinePainter {
@@ -78,40 +120,103 @@ export function createVisibleLinePainter(
   let flushScheduled = false;
   let scrollTarget: HTMLElement | null = null;
   let winTarget: Window | null = null;
+  let observer: IntersectionObserver | null = null;
+  let observerRoot: HTMLElement | null = null;
+  let observedTargets: HTMLElement[] = [];
 
-  const detachScroll = () => {
-    if (scrollTarget) {
-      scrollTarget.removeEventListener("scroll", onScroll);
-      scrollTarget = null;
-    }
-    if (winTarget) {
-      winTarget.removeEventListener("scroll", onScroll);
-      winTarget.removeEventListener("resize", onScroll);
-      winTarget = null;
+  const disconnectObserver = () => {
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+      observerRoot = null;
+      observedTargets = [];
     }
   };
 
-  const attachScroll = (container: HTMLElement, resolvedScroll: HTMLElement | null) => {
+  const detachListeners = () => {
+    if (scrollTarget) {
+      scrollTarget.removeEventListener("scroll", onVisibilityChange);
+      scrollTarget = null;
+    }
+    if (winTarget) {
+      winTarget.removeEventListener("scroll", onVisibilityChange);
+      winTarget.removeEventListener("resize", onVisibilityChange);
+      winTarget = null;
+    }
+    disconnectObserver();
+  };
+
+  const syncIntersectionObserver = (
+    container: HTMLElement,
+    resolvedScroll: HTMLElement | null,
+    range: VisibleRangeResult,
+  ) => {
+    if (typeof IntersectionObserver !== "function") return;
+    const targets: HTMLElement[] = [];
+    const addTarget = (el: HTMLElement | null) => {
+      if (el && !targets.includes(el)) targets.push(el);
+    };
+    const children = container.children;
+    if (range.placement === "below") {
+      addTarget(container);
+      addTarget(findFirstDirtyFrom(children, 0, dirty));
+    } else if (range.placement === "above") {
+      addTarget(container);
+      addTarget(findLastDirtyBefore(children, children.length, dirty));
+    } else {
+      addTarget(findFirstDirtyFrom(children, range.end, dirty));
+      addTarget(findLastDirtyBefore(children, range.start, dirty));
+    }
+    if (targets.length === 0) {
+      disconnectObserver();
+      return;
+    }
+    if (!observer || observerRoot !== resolvedScroll) {
+      disconnectObserver();
+      observerRoot = resolvedScroll;
+      observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) flushVisible();
+        },
+        { root: resolvedScroll, rootMargin: "0px" },
+      );
+    } else if (sameElements(observedTargets, targets)) {
+      return;
+    } else {
+      observer.disconnect();
+    }
+    observedTargets = targets;
+    for (const target of targets) observer.observe(target);
+  };
+
+  const attachListeners = (
+    container: HTMLElement,
+    resolvedScroll: HTMLElement | null,
+    range: VisibleRangeResult,
+  ) => {
     if (resolvedScroll !== scrollTarget) {
-      if (scrollTarget) scrollTarget.removeEventListener("scroll", onScroll);
+      if (scrollTarget) scrollTarget.removeEventListener("scroll", onVisibilityChange);
       scrollTarget = resolvedScroll;
-      if (scrollTarget) scrollTarget.addEventListener("scroll", onScroll, { passive: true });
+      if (scrollTarget) {
+        scrollTarget.addEventListener("scroll", onVisibilityChange, { passive: true });
+      }
     }
     const win = container.ownerDocument.defaultView;
     if (win && win !== winTarget) {
       if (winTarget) {
-        winTarget.removeEventListener("scroll", onScroll);
-        winTarget.removeEventListener("resize", onScroll);
+        winTarget.removeEventListener("scroll", onVisibilityChange);
+        winTarget.removeEventListener("resize", onVisibilityChange);
       }
       winTarget = win;
-      winTarget.addEventListener("scroll", onScroll, { passive: true });
-      winTarget.addEventListener("resize", onScroll, { passive: true });
+      winTarget.addEventListener("scroll", onVisibilityChange, { passive: true });
+      winTarget.addEventListener("resize", onVisibilityChange, { passive: true });
     }
+    syncIntersectionObserver(container, resolvedScroll, range);
   };
 
   function flushVisible(): void {
     if (disposed || dirty.size === 0) {
-      detachScroll();
+      detachListeners();
       return;
     }
     const container = getContainer();
@@ -119,10 +224,10 @@ export function createVisibleLinePainter(
     const resolvedScroll = scrollTarget?.isConnected
       ? scrollTarget
       : findScrollContainer(container);
-    const { start, end } = findVisibleChildRange(container, resolvedScroll);
+    const range = findVisibleChildRange(container, resolvedScroll);
     const children = container.children;
     const toPaint: (() => void)[] = [];
-    for (let i = start; i < end; i++) {
+    for (let i = range.start; i < range.end; i++) {
       const child = children[i];
       if (!(child instanceof HTMLElement)) continue;
       const render = dirty.get(child);
@@ -132,11 +237,11 @@ export function createVisibleLinePainter(
       }
     }
     for (const render of toPaint) render();
-    if (dirty.size > 0) attachScroll(container, resolvedScroll);
-    else detachScroll();
+    if (dirty.size > 0) attachListeners(container, resolvedScroll, range);
+    else detachListeners();
   }
 
-  function onScroll(): void {
+  function onVisibilityChange(): void {
     flushVisible();
   }
 
@@ -157,12 +262,12 @@ export function createVisibleLinePainter(
     },
     clear(el) {
       dirty.delete(el);
-      if (dirty.size === 0) detachScroll();
+      if (dirty.size === 0) detachListeners();
     },
     dispose() {
       disposed = true;
       dirty.clear();
-      detachScroll();
+      detachListeners();
     },
   };
 }

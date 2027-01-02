@@ -250,7 +250,7 @@ describe("CodeBlock accessibility", () => {
       });
 
       expect(rowEls).toHaveLength(720);
-      expect(rowEls[0]?.querySelectorAll("span").length).toBe(0);
+      expect(rowEls[0]?.querySelectorAll("span:not([class*='eol'])").length).toBe(0);
       expect(findRowRanges(scroller, buildSearchPattern("row_640")!)).toHaveLength(1);
 
       const sel = window.getSelection()!;
@@ -268,15 +268,155 @@ describe("CodeBlock accessibility", () => {
       freshSolid.flush();
       await Promise.resolve();
 
-      expect(rowEls[0]?.querySelectorAll("span").length).toBeGreaterThan(0);
-      expect(rowEls[500]?.querySelectorAll("span").length).toBe(0);
+      expect(rowEls[0]?.querySelectorAll("span:not([class*='eol'])").length).toBeGreaterThan(0);
+      expect(rowEls[500]?.querySelectorAll("span:not([class*='eol'])").length).toBe(0);
       expect(sel.rangeCount).toBe(1);
       expect(sel.toString()).toBe(beforeSelection);
       expect(findRowRanges(scroller, buildSearchPattern("row_640")!)).toHaveLength(1);
 
       scrollTop = 500 * 20;
       scroller.dispatchEvent(new Event("scroll"));
-      expect(rowEls[500]?.querySelectorAll("span").length).toBeGreaterThan(0);
+      expect(rowEls[500]?.querySelectorAll("span:not([class*='eol'])").length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+
+  it("paints an initially offscreen block when a disclosure collapse above brings it into the scroll viewport at fixed scrollTop", async () => {
+    vi.useRealTimers();
+    const pending: (() => Promise<void>)[] = [];
+
+    class FakeWorker {
+      private listeners = new Map<string, ((event: MessageEvent<unknown>) => void)[]>();
+      private handler = createHighlightWorkerHandler((response) => {
+        const event = { data: response } as MessageEvent<unknown>;
+        for (const fn of this.listeners.get("message") ?? []) fn(event);
+      });
+
+      postMessage(data: unknown) {
+        pending.push(() => this.handler(data));
+      }
+
+      addEventListener(type: string, fn: (event: MessageEvent<unknown>) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+
+      terminate() {}
+    }
+
+    const observed = new Set<Element>();
+    let ioCallback: IntersectionObserverCallback | null = null;
+    let ioDisconnected = 0;
+
+    class FakeIntersectionObserver {
+      constructor(cb: IntersectionObserverCallback) {
+        ioCallback = cb;
+      }
+
+      observe(el: Element) {
+        observed.add(el);
+      }
+
+      unobserve(el: Element) {
+        observed.delete(el);
+      }
+
+      disconnect() {
+        observed.clear();
+        ioDisconnected++;
+      }
+    }
+
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    vi.resetModules();
+    const freshSolid = await import("solid-js");
+    const freshWeb = await import("@solidjs/web");
+    const { CodeBlock: FreshCodeBlock } = await import("./CodeBlock");
+
+    const lines = Array.from({ length: 720 }, (_, i) =>
+      i % 20 === 19 ? "" : `const step_${i + 1}: number = ${i + 1};`,
+    ).join("\n");
+    expect(lines.length).toBeGreaterThanOrEqual(WORKER_HIGHLIGHT_MIN_CHARS);
+
+    const scroller = document.createElement("div");
+    scroller.style.overflowY = "auto";
+    host.append(scroller);
+
+    let blockOffsetTop = 531;
+    Object.defineProperty(scroller, "getBoundingClientRect", {
+      value: () => ({
+        top: 0,
+        bottom: 448,
+        left: 0,
+        right: 800,
+        width: 800,
+        height: 448,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }),
+    });
+
+    try {
+      dispose = freshWeb.render(() => <FreshCodeBlock lang="ts" code={lines} />, scroller);
+      const codeEl = scroller.querySelector<HTMLElement>("code")!;
+      Object.defineProperty(codeEl, "getBoundingClientRect", {
+        value: () => ({
+          top: blockOffsetTop,
+          bottom: blockOffsetTop + 720 * 20,
+          left: 0,
+          right: 800,
+          width: 800,
+          height: 720 * 20,
+          x: 0,
+          y: blockOffsetTop,
+          toJSON: () => {},
+        }),
+      });
+      const rowEls = [...codeEl.children] as HTMLElement[];
+      rowEls.forEach((el, idx) => {
+        Object.defineProperty(el, "getBoundingClientRect", {
+          value: () => ({
+            top: blockOffsetTop + idx * 20,
+            bottom: blockOffsetTop + (idx + 1) * 20,
+            left: 0,
+            right: 800,
+            width: 800,
+            height: 20,
+            x: 0,
+            y: blockOffsetTop + idx * 20,
+            toJSON: () => {},
+          }),
+        });
+      });
+
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      await pending.shift()!();
+      freshSolid.flush();
+      await Promise.resolve();
+
+      expect(rowEls[0]?.querySelectorAll("span:not([class*='eol'])").length).toBe(0);
+      expect(observed.has(codeEl)).toBe(true);
+      expect(rowEls[19]?.textContent).toBe("\n");
+      expect(rowEls[19]?.querySelectorAll("span").length).toBe(0);
+
+      blockOffsetTop = 271;
+      ioCallback!(
+        [{ isIntersecting: true, target: codeEl } as unknown as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+
+      expect(rowEls[0]?.querySelectorAll("span:not([class*='eol'])").length).toBeGreaterThan(0);
+      expect(rowEls[500]?.querySelectorAll("span:not([class*='eol'])").length).toBe(0);
+
+      dispose();
+      dispose = () => {};
+      expect(ioDisconnected).toBeGreaterThan(0);
+      expect(observed.size).toBe(0);
     } finally {
       vi.unstubAllGlobals();
       vi.resetModules();

@@ -70,6 +70,37 @@ function appendTokens(target: Node, tokens: readonly CodeToken[]): void {
   }
 }
 
+function appendEol(target: Node, doc: Document): void {
+  const eol = doc.createElement("span");
+  eol.className = styles.eol ?? "";
+  eol.textContent = "\n";
+  target.appendChild(eol);
+}
+
+function renderPlainBlockLine(el: HTMLSpanElement, text: string): void {
+  delete el.dataset.diff;
+  if (text === "" || text === "\n") {
+    el.textContent = text;
+    return;
+  }
+  const hasNewline = text.endsWith("\n");
+  if (!hasNewline) {
+    el.textContent = text;
+    return;
+  }
+  const doc = el.ownerDocument;
+  const body = text.slice(0, -1);
+  if (!el.firstChild && !el.isConnected) {
+    el.appendChild(doc.createTextNode(body));
+    appendEol(el, doc);
+    return;
+  }
+  const frag = doc.createDocumentFragment();
+  frag.appendChild(doc.createTextNode(body));
+  appendEol(frag, doc);
+  el.replaceChildren(frag);
+}
+
 function renderCodeLineDom(
   el: HTMLSpanElement,
   tokens: readonly CodeToken[],
@@ -80,40 +111,38 @@ function renderCodeLineDom(
   else if (kind === -1) el.dataset.diff = "del";
   else delete el.dataset.diff;
 
-  if (!isDiff) {
-    if (tokens.length === 1 && !tokens[0]?.kind) {
-      el.textContent = tokens[0]?.text ?? "";
-      return;
-    }
-    if (!el.firstChild && !el.isConnected) {
-      appendTokens(el, tokens);
-      return;
-    }
-    const frag = el.ownerDocument.createDocumentFragment();
-    appendTokens(frag, tokens);
-    el.replaceChildren(frag);
+  if (!isDiff && isPlainTokens(tokens, false)) {
+    renderPlainBlockLine(el, tokens[0]?.text ?? "");
     return;
   }
 
   const doc = el.ownerDocument;
   const { tokens: bodyTokens, trailingNewline } = splitTrailingNewline(tokens);
+  if (bodyTokens.length === 0 && trailingNewline) {
+    el.textContent = "\n";
+    return;
+  }
+
+  const build = (target: Node) => {
+    if (isDiff && kind !== 0) {
+      const text = joinTokenText(bodyTokens);
+      const signSpan = doc.createElement("span");
+      signSpan.className = (kind === 1 ? styles.addition : styles.deletion) ?? "";
+      signSpan.textContent = text.slice(0, 1);
+      target.appendChild(signSpan);
+      if (text.length > 1) target.appendChild(doc.createTextNode(text.slice(1)));
+    } else {
+      appendTokens(target, bodyTokens);
+    }
+    if (trailingNewline) appendEol(target, doc);
+  };
+
+  if (!el.firstChild && !el.isConnected) {
+    build(el);
+    return;
+  }
   const frag = doc.createDocumentFragment();
-  if (kind !== 0) {
-    const text = joinTokenText(bodyTokens);
-    const signSpan = doc.createElement("span");
-    signSpan.className = (kind === 1 ? styles.addition : styles.deletion) ?? "";
-    signSpan.textContent = text.slice(0, 1);
-    frag.appendChild(signSpan);
-    if (text.length > 1) frag.appendChild(doc.createTextNode(text.slice(1)));
-  } else {
-    appendTokens(frag, bodyTokens);
-  }
-  if (trailingNewline) {
-    const eol = doc.createElement("span");
-    eol.className = styles.eol ?? "";
-    eol.textContent = "\n";
-    frag.appendChild(eol);
-  }
+  build(frag);
   el.replaceChildren(frag);
 }
 
@@ -152,10 +181,7 @@ function CodeLine(props: {
     }
     if (renderedText !== nextText) {
       renderedText = nextText;
-      preserveRowTextSelection(el, el, () => {
-        delete el.dataset.diff;
-        el.textContent = nextText;
-      });
+      preserveRowTextSelection(el, el, () => renderPlainBlockLine(el, nextText));
     }
     painter.enqueue(el, () => {
       preserveRowTextSelection(el, el, () => renderCodeLineDom(el, tokens, isDiff));
