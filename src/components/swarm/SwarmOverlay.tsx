@@ -4,7 +4,7 @@ import { createPresenceValue } from "../../lib/motion/presence";
 import { Errored, createMemo, createSignal, lazy, Show, useContext, untrack } from "solid-js";
 import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import type { SwarmEnvironment } from "./environment";
-import { Dialog } from "../ui/Dialog";
+import { SplitDialog } from "../ui/SplitDialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import styles from "./SwarmOverlay.module.css";
@@ -30,10 +30,10 @@ export function SwarmOverlay(props: { env: SwarmEnvironment }) {
     <Show when={store} keyed>
       {(activeStore) => (
         <>
-          <Dialog
+          <SplitDialog
             when={target()}
             sheet={mobile()}
-            surface={mobile() ? "opaque" : "split"}
+            split={!mobile()}
             tone="canvas"
             class={styles.panel}
             expandForKeyboard
@@ -70,7 +70,7 @@ export function SwarmOverlay(props: { env: SwarmEnvironment }) {
                 </Show>
               </LazyBoundary>
             )}
-          </Dialog>
+          </SplitDialog>
           <Show when={git.value()} keyed>
             {(current) => (
               <Errored fallback={null}>

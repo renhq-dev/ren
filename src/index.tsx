@@ -4,7 +4,7 @@ import { createMemo, createSignal, Errored, Show, type Component } from "solid-j
 import { render } from "@solidjs/web";
 import "./styles/global.css";
 import App, { preloadAppShell } from "./App";
-import { DialogBackdrop } from "./components/ui/Dialog";
+import { DialogBackdrop } from "./components/ui/DialogBackdrop";
 import {
   ensureI18nNamespaces,
   i18n,

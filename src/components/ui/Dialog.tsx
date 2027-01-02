@@ -2,7 +2,6 @@ import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
-  createRenderEffect,
   createSignal,
   onCleanup,
   Show,
@@ -20,7 +19,6 @@ import {
   type DialogExitVariant,
 } from "../../lib/interaction/dialog";
 import { bindBottomSheetDrag, type BottomSheetDragOptions } from "../../lib/motion/gestures";
-import { registerSheetThemeColor } from "../../lib/platform/themeColor";
 import { hasAnyHover, prefersReducedMotion } from "../../lib/platform/media";
 import { ownedRef } from "../../lib/ownedRef";
 import { glassSheen, glassSheenRef } from "../../lib/motion/glassSheen";
@@ -29,7 +27,6 @@ import { createOpenSession } from "../../lib/interaction/openSession";
 import {
   dialogLayers,
   focusTarget,
-  hasPopover,
   tabbableIn,
   wrapFocus,
   type ModalOfflineMeta,
@@ -42,11 +39,10 @@ import {
   layeredSurfaceLayers,
   WAAPI_SAFETY_EXIT_MS,
 } from "../../lib/interaction/overlayExit";
-import { createEnterPhase, createPresence, SHEET_EXIT_MS } from "../../lib/motion/presence";
+import { createEnterPhase, createPresence } from "../../lib/motion/presence";
 import { SPRING_OVERLAY_IN, SPRING_OVERLAY_OUT, SPRING_UI } from "../../lib/motion/spring";
 import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
 import styles from "./Overlay.module.css";
-import split from "./SplitDialog.module.css";
 
 type DialogTone = "canvas" | "surface";
 
@@ -67,12 +63,20 @@ export interface OverlayProps<T> extends Omit<
   children: (value: Accessor<T>) => JSX.Element;
 }
 
+export interface SplitDialogClasses {
+  readonly window: string | undefined;
+  readonly railGlassClip: string | undefined;
+  readonly railGlass: string | undefined;
+  readonly windowRim: string | undefined;
+}
+
 export interface DialogProps<T>
   extends
     OverlayProps<T>,
     Pick<BottomSheetDragOptions, "dragHandle" | "canDismiss" | "requestDismiss"> {
   sheet: boolean;
   surface?: "opaque" | "glass" | "split" | undefined;
+  splitClasses?: SplitDialogClasses | undefined;
   tone?: DialogTone | undefined;
   "aria-label": string;
   restoreFocus?: boolean | undefined;
@@ -89,72 +93,13 @@ export interface DialogProps<T>
   onPanelChange?: ((el: HTMLDivElement | undefined) => void) | undefined;
 }
 
-export function DialogBackdrop() {
-  const top = createMemo(() => dialogLayers().at(-1));
-  const presence = createPresence(() => Boolean(top()), SHEET_EXIT_MS);
-  const sheet = createMemo<boolean>((prev = false) => top()?.backdrop?.sheet() ?? prev);
-  const instant = createMemo<boolean>((prev = false) => {
-    const layer = top();
-    return layer ? layer.backdrop?.motion() === "none" : prev;
-  });
-  const entered = createEnterPhase({
-    ...presence,
-    immediate: () => instant() || prefersReducedMotion(),
-  });
-  const progress = createMemo<number>((prev = 1) => {
-    if (!top()) return prev;
-    return dialogLayers().length === 1 ? (top()?.backdrop?.progress() ?? 1) : 1;
-  });
-  const dragging = () => Boolean(top()) && progress() > 0 && progress() < 1;
-  const theme = registerSheetThemeColor();
-  createEffect(
-    () => (presence.mounted() ? progress() : 0),
-    (value) => {
-      theme.setProgress(value);
-    },
-  );
-  onCleanup(theme.dispose);
-  let pressed: ReturnType<typeof top>;
-  createRenderEffect(top, () => {
-    pressed = undefined;
-  });
-  return (
-    <Portal>
-      <Show when={presence.mounted()}>
-        <div
-          class={styles.scrim}
-          data-dialog-backdrop=""
-          data-sheet={sheet() ? "true" : undefined}
-          data-motion={instant() ? "none" : undefined}
-          data-state={entered() && progress() > 0 ? "open" : "closed"}
-          data-active={top() ? "true" : undefined}
-          data-swiping={dragging() ? "true" : undefined}
-          style={{ opacity: dragging() ? progress() : undefined }}
-          ref={(el) => {
-            el.addEventListener("pointerdown", () => {
-              pressed = hasPopover() ? undefined : top();
-            });
-          }}
-          onPointerCancel={() => {
-            pressed = undefined;
-          }}
-          onClick={() => {
-            const owner = pressed;
-            pressed = undefined;
-            if (owner && owner === top() && !owner.host()?.inert) owner.onClose("dismiss");
-          }}
-        />
-      </Show>
-    </Portal>
-  );
-}
-
 export function Dialog<T>(props: DialogProps<T>) {
   const rest = omit(
     props,
     "when",
     "sheet",
     "surface",
+    "splitClasses",
     "tone",
     "onClose",
     "returnFocus",
@@ -294,8 +239,8 @@ export function Dialog<T>(props: DialogProps<T>) {
   );
   const surface = () => (props.sheet ? "opaque" : (props.surface ?? "opaque"));
   const isGlass = () => surface() === "glass";
-  const isSplit = () => surface() === "split";
-  const isOpaqueModal = () => !props.sheet && surface() === "opaque";
+  const isSplit = () => surface() === "split" && props.splitClasses !== undefined;
+  const isOpaqueModal = () => !props.sheet && !isGlass() && !isSplit();
 
   createEffect(
     () => (presence.exiting() ? host() : undefined),
@@ -455,7 +400,7 @@ export function Dialog<T>(props: DialogProps<T>) {
   const surfaceClass = () => {
     if (isGlass()) return `${styles.panelLayered} ${styles.panelGlass}`;
     return isSplit()
-      ? `${styles.panelLayered} ${split.window}`
+      ? `${styles.panelLayered} ${props.splitClasses?.window ?? ""}`
       : props.tone
         ? (TONE_CLASS[props.tone] ?? "")
         : "";
@@ -536,7 +481,7 @@ export function Dialog<T>(props: DialogProps<T>) {
               />
             </Show>
             <Show when={isSplit()}>
-              <span class={split.railGlassClip} aria-hidden="true">
+              <span class={props.splitClasses?.railGlassClip} aria-hidden="true">
                 <span
                   ref={ownedRef<HTMLSpanElement>((el) => {
                     railGlassEl = el;
@@ -544,7 +489,7 @@ export function Dialog<T>(props: DialogProps<T>) {
                       if (railGlassEl === el) railGlassEl = undefined;
                     };
                   })}
-                  class={split.railGlass}
+                  class={props.splitClasses?.railGlass}
                 />
               </span>
             </Show>
@@ -599,7 +544,7 @@ export function Dialog<T>(props: DialogProps<T>) {
                     if (windowRimEl === el) windowRimEl = undefined;
                   };
                 })}
-                class={split.windowRim}
+                class={props.splitClasses?.windowRim}
                 aria-hidden="true"
               />
             </Show>

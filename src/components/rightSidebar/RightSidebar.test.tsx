@@ -2084,10 +2084,13 @@ describe("RightSidebar", () => {
       error: null,
     });
     flush();
-    const runningRow = locSection().querySelector<HTMLButtonElement>(
-      '[data-worktree-setup-row="running"]',
-    )!;
-    expect(runningRow).not.toBeNull();
+    const runningRow = await vi.waitFor(() => {
+      const el = locSection().querySelector<HTMLButtonElement>(
+        '[data-worktree-setup-row="running"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
     expect(runningRow.textContent).toContain("Setting up…");
     expect(runningRow.textContent).toContain("pnpm install");
     runningRow.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -2237,7 +2240,7 @@ describe("RightSidebar", () => {
     expect(blockedCard.querySelector("code")).toBeNull();
   });
 
-  it("defers expanding a 32px setup row into a taller card while pointer or focus stabilizes the docked sidebar", () => {
+  it("defers expanding a 32px setup row into a taller card while pointer or focus stabilizes the docked sidebar", async () => {
     const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>({
       status: "running",
       detail: {
@@ -2271,6 +2274,11 @@ describe("RightSidebar", () => {
       rerun: async () => {},
     };
     mount({ docked: true, worktreeSetup: setup });
+    await vi.waitFor(() =>
+      expect(
+        section("Location")!.querySelector('[data-worktree-setup-row="running"]'),
+      ).not.toBeNull(),
+    );
 
     const root = host.firstElementChild as HTMLElement;
     root.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
@@ -2349,11 +2357,20 @@ describe("RightSidebar", () => {
       rerun: async () => {},
     };
     mount({ docked: true, worktreeSetup: setup });
+    await vi.waitFor(() =>
+      expect(
+        section("Location")!.querySelector('[data-worktree-setup-row="running"]'),
+      ).not.toBeNull(),
+    );
 
     const locSection = () => section("Location")!;
-    const runningRow = locSection().querySelector<HTMLButtonElement>(
-      '[data-worktree-setup-row="running"]',
-    )!;
+    const runningRow = await vi.waitFor(() => {
+      const el = locSection().querySelector<HTMLButtonElement>(
+        '[data-worktree-setup-row="running"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
     runningRow.focus();
     flush();
     expect(document.activeElement).toBe(runningRow);

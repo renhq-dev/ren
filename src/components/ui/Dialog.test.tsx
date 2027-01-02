@@ -6,7 +6,10 @@ import { PRESENCE_EXIT_MS, SHEET_EXIT_MS } from "../../lib/motion/presence";
 import { onTooltipDismiss } from "../../lib/interaction/tooltip";
 import { bindThemeColor } from "../../lib/platform/themeColor";
 import { must } from "../../test/assert";
-import { Dialog, DialogBackdrop } from "./Dialog";
+import { Dialog } from "./Dialog";
+import { DialogBackdrop } from "./DialogBackdrop";
+import { SplitDialog } from "./SplitDialog";
+import backdropStyles from "./DialogBackdrop.module.css";
 import overlay from "./Overlay.module.css";
 import split from "./SplitDialog.module.css";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
@@ -52,11 +55,16 @@ afterEach(() => {
 describe("Dialog contract", () => {
   const mountSurface = (surface: "split" | "opaque" | "glass", cls: string) => {
     dispose = render(
-      () => (
-        <Dialog when sheet={false} surface={surface} aria-label={surface} onClose={() => {}}>
-          {() => <button type="button">OK</button>}
-        </Dialog>
-      ),
+      () =>
+        surface === "split" ? (
+          <SplitDialog when sheet={false} split aria-label={surface} onClose={() => {}}>
+            {() => <button type="button">OK</button>}
+          </SplitDialog>
+        ) : (
+          <Dialog when sheet={false} surface={surface} aria-label={surface} onClose={() => {}}>
+            {() => <button type="button">OK</button>}
+          </Dialog>
+        ),
       container,
     );
     const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
@@ -128,19 +136,19 @@ describe("Dialog contract", () => {
   });
 
   it("mounts no rim span on phone sheets", () => {
-    const [surface, setSurface] = createSignal<"opaque" | "split">("opaque");
+    const [useSplit, setUseSplit] = createSignal(false);
     dispose = render(
       () => (
-        <Dialog when sheet surface={surface()} aria-label="Sheet" onClose={() => {}}>
+        <SplitDialog when sheet split={useSplit()} aria-label="Sheet" onClose={() => {}}>
           {() => <button type="button">Done</button>}
-        </Dialog>
+        </SplitDialog>
       ),
       container,
     );
     const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(panel.querySelector(`.${split.windowRim}`)).toBeNull();
     expect(panel.querySelector(`.${overlay.modalGlint}`)).toBeNull();
-    setSurface("split");
+    setUseSplit(true);
     flush();
     expect(panel.querySelector(`.${split.windowRim}`)).toBeNull();
   });
@@ -414,15 +422,15 @@ describe("Dialog contract", () => {
       const [open, setOpen] = createSignal(true);
       dispose = render(
         () => (
-          <Dialog
+          <SplitDialog
             when={open()}
             sheet={false}
-            surface="split"
+            split
             aria-label="Pointer modal"
             onClose={() => setOpen(false)}
           >
             {() => <button type="button">OK</button>}
-          </Dialog>
+          </SplitDialog>
         ),
         container,
       );
@@ -747,7 +755,9 @@ describe("Dialog contract", () => {
       frames.flush();
       frames.flush();
       expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
-      expect(document.querySelectorAll(`[data-dialog-host] > .${overlay.scrim}`)).toHaveLength(0);
+      expect(
+        document.querySelectorAll(`[data-dialog-host] > .${backdropStyles.scrim}`),
+      ).toHaveLength(0);
       const lower = document.querySelector<HTMLElement>('[aria-label="First"]')!.parentElement!;
       expect(lower.inert).toBe(true);
       press(backdrop);

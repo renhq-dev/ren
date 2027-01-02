@@ -7,6 +7,7 @@ import { dateFormat, GREGORIAN_LATIN_LOCALE } from "../dateFormat";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { formatDuration } from "../timeFormat";
+import { registerDescribeRepeats } from "./scheduleCronLazy";
 import {
   DAY_MS,
   formatClock,
@@ -593,3 +594,5 @@ export function listTimeZones(pinned: readonly string[]): string[] {
     typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
   return [...new Set([...pinned.filter(Boolean), "UTC", ...supported])];
 }
+
+registerDescribeRepeats(describeRepeats);

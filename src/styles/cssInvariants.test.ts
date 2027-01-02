@@ -68,8 +68,8 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
     ".modal",
     ".modalGlint",
     ".sheet",
-    ".scrim",
   ],
+  "src/components/ui/DialogBackdrop.module.css": [".scrim"],
   "src/components/ui/SplitDialog.module.css": [".window", ".railGlass", ".windowRim"],
   "src/components/ui/FloatingGlass.module.css": [".frame", ".backdrop", ".content"],
   "src/components/ui/MicroGlass.module.css": [".shell", ".backdrop", ".content"],
@@ -1110,7 +1110,7 @@ function findPaneGlideLayoutOffenders(source: string): string[] {
 
 const DIALOG_SHELL_PROPERTY =
   /^(?:background|border|box-shadow|width|(?:min|max)-width|--edge-fade-surface$)/;
-const DIALOG_TAG_SET = new Set(["Dialog"]);
+const DIALOG_TAG_SET = new Set(["Dialog", "SplitDialog"]);
 const DL_TAG_SET = new Set(["dl", "dt", "dd"]);
 
 function collectLocalDialogClassRefs(

@@ -9,7 +9,7 @@ import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
 import { createSpringSlot, REST_UNIT, SPRING_UI, type SpringLayer } from "../../lib/motion/spring";
 import type { TerminalSignInSession } from "../../lib/terminals/terminalProtocol";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
-import { Dialog } from "../ui/Dialog";
+import { SplitDialog } from "../ui/SplitDialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
@@ -238,10 +238,10 @@ export function TerminalDialog(props: TerminalDialogProps) {
   });
 
   return (
-    <Dialog
+    <SplitDialog
       when={props.store.isOpen()}
       sheet={props.isMobile}
-      surface={isSplit() ? "split" : "opaque"}
+      split={isSplit()}
       tone="surface"
       motion={props.motion}
       data-terminal-dialog=""
@@ -300,6 +300,6 @@ export function TerminalDialog(props: TerminalDialogProps) {
           />
         </LazyBoundary>
       )}
-    </Dialog>
+    </SplitDialog>
   );
 }

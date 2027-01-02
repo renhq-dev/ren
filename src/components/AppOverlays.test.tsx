@@ -13,6 +13,12 @@ import {
   RECONNECT_RETRY_DELAY_MS,
   type OfflineHostNotice,
 } from "../lib/shell/appNotices";
+import {
+  bindContextMenus,
+  provideContextMenu,
+  takePendingContextMenu,
+} from "../lib/interaction/contextMenu";
+import { clearNameRequest, requestName } from "../lib/interaction/namePrompt";
 import { createAppOverlayStore } from "../lib/shell/appOverlays";
 import { RECONNECT_NOTICE_DELAY_MS } from "../lib/pending";
 import * as quickSwitcher from "../lib/shell/quickSwitcher";
@@ -38,6 +44,8 @@ afterEach(() => {
   dispose = null;
   while (rootDisposers.length) rootDisposers.pop()!();
   clearActionFailures();
+  clearNameRequest();
+  takePendingContextMenu();
   document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -367,7 +375,11 @@ describe("AppOverlays", () => {
 
     overlays.setQuickSwitcherOpen(true);
     flush();
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const input = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLInputElement>('input[role="combobox"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
     input.value = "changelog";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.waitFor(() => expect(document.querySelector('[role="option"]')).toBeTruthy());
@@ -730,5 +742,61 @@ describe("AppOverlays", () => {
     await Promise.resolve();
     expect(actionFailure()).toBeNull();
     expect(document.activeElement).toBe(activeThread);
+  });
+
+  it("defers AppDialogs and ContextMenuHost until triggered by a dialog or context menu", async () => {
+    const overlays = createAppOverlayStore();
+    const context = createTestContext({ overlays });
+    const unbindMenus = bindContextMenus(window, document);
+    try {
+      const scope = document.createElement("div");
+      scope.dataset.contextScope = "";
+      const row = document.createElement("div");
+      row.textContent = "Hello";
+      provideContextMenu(row, () => [{ action: "copy-message", run: () => {} }]);
+      scope.append(row);
+      document.body.append(scope);
+
+      dispose = render(
+        () => (
+          <ShellContext value={context}>
+            <AppOverlays />
+          </ShellContext>
+        ),
+        document.body,
+      );
+
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.querySelector("[data-context-menu]")).toBeNull();
+
+      const ev = new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 40,
+        clientY: 60,
+      });
+      row.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+      await vi.waitFor(() => expect(document.querySelector("[data-context-menu]")).not.toBeNull());
+
+      requestName({
+        title: "Rename thread",
+        inputLabel: "Thread title",
+        placeholder: "Title",
+        maxLength: 80,
+        initialValue: "Old",
+        submitLabel: "Save",
+        errorFallback: "Failed",
+        normalize: (v) => v.trim() || null,
+        onSubmit: () => {},
+      });
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector('[role="dialog"][aria-label="Rename thread"]'),
+        ).not.toBeNull(),
+      );
+    } finally {
+      unbindMenus();
+    }
   });
 });

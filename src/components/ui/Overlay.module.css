@@ -175,31 +175,6 @@
     padding: 0;
   }
 
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-dialog) - 2);
-    background: var(--bg-scrim);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur-popover) var(--ease-exit);
-  }
-
-  .scrim[data-state="open"] {
-    opacity: 1;
-    transition-timing-function: var(--ease-out);
-  }
-
-  .scrim[data-sheet="true"] {
-    transition: opacity var(--dur-drawer) var(--ease-drawer);
-  }
-
-  .scrim[data-active="true"] {
-    pointer-events: auto;
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
-  }
-
   .host:not([inert]):not([aria-hidden="true"]) > .panel {
     pointer-events: auto;
   }
@@ -579,14 +554,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .scrim {
-      transition: none;
-    }
-
-    .scrim[data-sheet="true"] {
-      transition: opacity var(--dur-press) var(--ease-out);
-    }
-
     .popover,
     .popover[data-state="open"],
     .modal,
@@ -633,7 +600,6 @@
     transition: none;
   }
 
-  .scrim[data-motion="none"],
   .popover[data-motion="none"] > .popoverGlass,
   .popover[data-motion="none"] > .popoverBody,
   .popover[data-motion="none"] > .popoverRim,
@@ -648,7 +614,6 @@
     transition: none;
   }
 
-  .scrim[data-swiping="true"],
   .sheet[data-swiping="true"],
   .popover[data-gliding="true"],
   .popoverGlass[data-gliding="true"],

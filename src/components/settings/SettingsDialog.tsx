@@ -27,7 +27,7 @@ import {
 } from "../../lib/settings/settingsDialogLifecycle";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 import { HostTag } from "../shared/EntityTags";
-import { Dialog } from "../ui/Dialog";
+import { SplitDialog } from "../ui/SplitDialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide, createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
 import { LazyBoundary } from "../shared/LazyBoundary";
@@ -360,10 +360,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
   };
 
   return (
-    <Dialog
+    <SplitDialog
       when={props.open}
       sheet={props.isMobile}
-      surface={props.isMobile ? "opaque" : "split"}
+      split={!props.isMobile}
       tone="canvas"
       motion={props.motion}
       data-settings-dialog=""
@@ -538,6 +538,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
           </SettingsOfflinePaneContext>
         );
       }}
-    </Dialog>
+    </SplitDialog>
   );
 }

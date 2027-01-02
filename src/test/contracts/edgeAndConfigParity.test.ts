@@ -123,12 +123,21 @@ describe("Edge routes and configuration parity", () => {
     ).toBe(false);
   });
 
-  it("keeps inline timeline components eager and preloads row data before measurement completes", () => {
+  it("preloads lazy inline timeline components and row data before measurement completes", () => {
     const overlays = new Set([
       "FilePreviewDialog.tsx:FilePreviewView",
+      "StatusRow.tsx:WaitingMenu",
       "Timeline.tsx:RewindDialog",
       "VisualDialog.tsx:VisualDialogView",
     ]);
+    const preloadedInline = new Set([
+      "MessageSegmentView.tsx:VisualFrame",
+      "TimelineRow.tsx:PrTimelineRow",
+      "TimelineRow.tsx:SwarmRow",
+      "TimelineRow.tsx:TurnDiffStrip",
+      "TimelineRow.tsx:WorkflowRow",
+    ]);
+    const registeredPreloaders = new Set<string>();
     const inline: string[] = [];
     let measured = false;
     const dir = "src/components/timeline";
@@ -157,7 +166,10 @@ describe("Edge routes and configuration parity", () => {
               ? declaration.id.name
               : lineAt(code, node.start);
           const key = `${relative}:${id}`;
-          if (!overlays.delete(key)) inline.push(key);
+          if (!overlays.delete(key) && !preloadedInline.delete(key)) inline.push(key);
+        }
+        if (name === "registerVisualFramePreloader" || name === "registerTimelineChunkPreloader") {
+          registeredPreloaders.add(`${relative}:${name}`);
         }
         if (
           relative === "timelineViewport.ts" &&
@@ -172,5 +184,10 @@ describe("Edge routes and configuration parity", () => {
     expect(measured).toBe(true);
     expect(inline).toEqual([]);
     expect([...overlays]).toEqual([]);
+    expect([...preloadedInline]).toEqual([]);
+    expect([...registeredPreloaders].sort()).toEqual([
+      "MessageSegmentView.tsx:registerVisualFramePreloader",
+      "TimelineRow.tsx:registerTimelineChunkPreloader",
+    ]);
   });
 });

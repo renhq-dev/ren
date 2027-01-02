@@ -1,7 +1,8 @@
-import { createMemo, lazy, Show } from "solid-js";
+import { createMemo, createSignal, lazy, onSettled, Show, useContext } from "solid-js";
 import { Portal } from "@solidjs/web";
 import { dismissActionFailure } from "../lib/actionFailure";
 import { t } from "../lib/i18n/runtime";
+import { hasPendingContextMenu } from "../lib/interaction/contextMenu";
 import {
   dismissFloatingNotice,
   dismissSwipedFloatingNotice,
@@ -10,12 +11,17 @@ import {
   focusablesInScope,
   focusFirstAvailable,
 } from "../lib/interaction/focusHandoff";
+import { findLinkPreviewTarget } from "../lib/interaction/linkPreview";
+import { nameRequest } from "../lib/interaction/namePrompt";
 import { topModalPanel } from "../lib/interaction/overlay";
 import { Keyed } from "../lib/keyed";
 import { createPresenceValue } from "../lib/motion/presence";
+import { PluginFeaturesContext } from "../lib/pluginFeatures";
 import { createGlobalNoticeClearance } from "../lib/shell/appNotices";
 import { useShell } from "../lib/shell/shellContext";
+import { pendingArchiveConfirm } from "../lib/threads/archiveConfirm";
 import { LazyBoundary } from "./shared/LazyBoundary";
+import type { LinkPreviewInitialTrigger } from "./shell/LinkPreview";
 import { SplashScreen } from "./shell/SplashScreen";
 import { TooltipHost } from "./shell/TooltipHost";
 import { NoticeDismiss } from "./ui/Callout";
@@ -23,6 +29,12 @@ import { FloatingNotice, NoticeAction } from "./ui/Notice";
 import styles from "../App.module.css";
 
 const AppDialogs = lazy(() => import("./AppDialogs"));
+const ContextMenuHost = lazy(() =>
+  import("./shell/ContextMenu").then((m) => ({ default: m.ContextMenuHost })),
+);
+const LinkPreview = lazy(() =>
+  import("./shell/LinkPreview").then((m) => ({ default: m.LinkPreview })),
+);
 
 export function AppOverlays() {
   const app = useShell();
@@ -84,11 +96,10 @@ export function AppOverlays() {
     dismissSwipedFloatingNotice(el, dismissActionFailure, restoreNoticeFocus);
   };
 
+  const swarms = useContext(PluginFeaturesContext).swarms;
   const dialogsActive = createMemo<boolean>(
     (mounted = false) =>
       mounted ||
-      !overlays.splashMounted() ||
-      boot.phase() === "ready" ||
       overlays.quickSwitcherOpen() ||
       overlays.whatsNewOpen() ||
       overlays.worktreeSetupOpen() ||
@@ -100,12 +111,55 @@ export function AppOverlays() {
       settings.open() ||
       locationGit.changesView() !== null ||
       threadDialogs.terminals.isOpen() ||
-      peek.open(),
+      peek.open() ||
+      Boolean(swarms?.target() || swarms?.gitTarget()) ||
+      nameRequest() !== null ||
+      pendingArchiveConfirm() !== null,
   );
+  const contextMenuActive = createMemo<boolean>(
+    (mounted = false) => mounted || hasPendingContextMenu(),
+  );
+  const [linkPreviewTrigger, setLinkPreviewTrigger] =
+    createSignal<LinkPreviewInitialTrigger | null>(null);
+  const [linkPreviewActive, setLinkPreviewActive] = createSignal(false);
+
+  onSettled(() => {
+    const activate = (link: HTMLElement, pointerY: number | null) => {
+      document.removeEventListener("pointerover", onPointerOver, true);
+      document.removeEventListener("focusin", onFocusIn, true);
+      setLinkPreviewTrigger({ link, pointerY });
+      setLinkPreviewActive(true);
+    };
+    const onPointerOver = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const link = findLinkPreviewTarget(e.target);
+      if (link) activate(link, e.clientY);
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      const link = findLinkPreviewTarget(e.target);
+      if (link?.matches(":focus-visible")) activate(link, null);
+    };
+    document.addEventListener("pointerover", onPointerOver, { capture: true, passive: true });
+    document.addEventListener("focusin", onFocusIn, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("pointerover", onPointerOver, true);
+      document.removeEventListener("focusin", onFocusIn, true);
+    };
+  });
 
   return (
     <>
       <TooltipHost />
+      <Show when={contextMenuActive()}>
+        <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+          <ContextMenuHost />
+        </LazyBoundary>
+      </Show>
+      <Show when={linkPreviewActive()}>
+        <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+          <LinkPreview initialTrigger={linkPreviewTrigger} />
+        </LazyBoundary>
+      </Show>
       <Show when={dialogsActive()}>
         <LazyBoundary
           inline

@@ -21,8 +21,6 @@ import { GitDialog } from "./git/GitDialog";
 import { TurnDiffDialog } from "./git/TurnDiffDialog";
 import { MediaViewer } from "./media/MediaViewer";
 import { SettingsDialog } from "./settings/SettingsDialog";
-import { ContextMenuHost } from "./shell/ContextMenu";
-import { LinkPreview } from "./shell/LinkPreview";
 import { NameDialogHost } from "./shell/NameDialog";
 import { QuickSwitcher } from "./sidebar/QuickSwitcher";
 import { SwarmOverlay } from "./swarm/SwarmOverlay";
@@ -273,8 +271,6 @@ export default function AppDialogs() {
 
   return (
     <>
-      <ContextMenuHost />
-      <LinkPreview />
       <MediaViewer
         image={mediaViewerItem()}
         items={overlays.mediaViewerGallery()?.items}

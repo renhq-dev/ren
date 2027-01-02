@@ -86,6 +86,26 @@ describe("Settings entry boundary", () => {
     expect(shell.dynamic).toContain("src/components/settings/SettingsNav.tsx");
     expect(startup).not.toContain(REGISTRY_FILE);
     expect(closure).toContain("src/lib/daemon/hostPool.ts");
+    expect(closure).not.toContain("src/components/ui/Dialog.tsx");
+    expect(closure).not.toContain("src/components/ui/SplitDialog.tsx");
+    expect(startup).not.toContain("src/components/ui/SplitDialog.tsx");
+    for (const deferred of [
+      "src/components/timeline/VisualFrame.tsx",
+      "src/lib/visuals/visualStore.ts",
+      "src/components/rightSidebar/WorkflowSection.tsx",
+      "src/components/rightSidebar/SwarmSection.tsx",
+      "src/components/rightSidebar/PrWatchBackgroundRows.tsx",
+      "src/components/rightSidebar/SidebarSetup.tsx",
+      "src/components/timeline/WorkflowRow.tsx",
+      "src/components/timeline/SwarmRow.tsx",
+      "src/components/timeline/PrWatchRows.tsx",
+      "src/components/timeline/TurnDiffStrip.tsx",
+      "src/components/timeline/WaitingMenu.tsx",
+      "src/lib/settings/scheduleCron.ts",
+      "src/lib/settings/schedules.ts",
+    ]) {
+      expect(startup, deferred).not.toContain(deferred);
+    }
   });
 
   it("keeps every registered section body out of the static entry closure and loads them together with Settings navigation", () => {

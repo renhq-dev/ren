@@ -5,6 +5,7 @@ import {
   areTimelineRowsWarm,
   PLUGIN_PRELOAD_TIMEOUT_MS,
   preloadTimelineRows,
+  registerTimelineChunkPreloader,
 } from "../../lib/shell/timelinePreload";
 
 const row = (messageId: string) => ({
@@ -98,4 +99,52 @@ it("awaits pending initial plugin snapshots for referenced rows and bounds stall
     vi.useRealTimers();
     vi.restoreAllMocks();
   }
+});
+
+it("preloads registered lazy timeline row chunks only for matching items", async ({
+  onTestFinished,
+}) => {
+  const swarmLoad = vi.fn(async () => {});
+  const workflowLoad = vi.fn(async () => {});
+  const prLoad = vi.fn(async () => {});
+  const diffLoad = vi.fn(async () => {});
+  const restore = [
+    registerTimelineChunkPreloader("swarm", swarmLoad),
+    registerTimelineChunkPreloader("workflow", workflowLoad),
+    registerTimelineChunkPreloader("prWatch", prLoad),
+    registerTimelineChunkPreloader("turnDiff", diffLoad),
+  ];
+  onTestFinished(() => {
+    for (const undo of restore) undo();
+  });
+
+  const plain = [row("plain")];
+  expect(areTimelineRowsWarm(plain, "local")).toBe(true);
+  await preloadTimelineRows(plain, "local", null);
+  expect(swarmLoad).not.toHaveBeenCalled();
+  expect(workflowLoad).not.toHaveBeenCalled();
+  expect(prLoad).not.toHaveBeenCalled();
+  expect(diffLoad).not.toHaveBeenCalled();
+
+  const editItem = {
+    type: "tool_call" as const,
+    key: "tool-1",
+    callId: "tool-1",
+    name: "Edit",
+    detail: { type: "edit" as const, filePath: "/repo/a.ts", oldString: "a", newString: "b" },
+    status: "completed" as const,
+  };
+  const specialized = [
+    row("swarm:a:terminal"),
+    row("workflow:r:terminal"),
+    row("pr-watch:pw_a:1"),
+    editItem,
+  ];
+  expect(areTimelineRowsWarm(specialized, "local")).toBe(false);
+  await preloadTimelineRows(specialized, "local", null);
+  expect(swarmLoad).toHaveBeenCalledTimes(1);
+  expect(workflowLoad).toHaveBeenCalledTimes(1);
+  expect(prLoad).toHaveBeenCalledTimes(1);
+  expect(diffLoad).toHaveBeenCalledTimes(1);
+  expect(areTimelineRowsWarm(specialized, "local")).toBe(true);
 });

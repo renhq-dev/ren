@@ -18,7 +18,7 @@ import {
   type LocationDiffStore,
 } from "../../lib/git/locationDiff";
 import { HostTag } from "../shared/EntityTags";
-import { Dialog } from "../ui/Dialog";
+import { SplitDialog } from "../ui/SplitDialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { LazyBoundary } from "../shared/LazyBoundary";
@@ -154,10 +154,10 @@ export function GitDialog(props: GitDialogProps) {
   });
 
   return (
-    <Dialog
+    <SplitDialog
       when={props.view}
       sheet={props.isMobile}
-      surface={props.isMobile ? "opaque" : "split"}
+      split={!props.isMobile}
       tone="canvas"
       motion={props.motion}
       data-host-id={props.diff.hostId() ?? ""}
@@ -214,6 +214,6 @@ export function GitDialog(props: GitDialogProps) {
           />
         </LazyBoundary>
       )}
-    </Dialog>
+    </SplitDialog>
   );
 }

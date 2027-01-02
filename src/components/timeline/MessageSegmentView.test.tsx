@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe("MessageSegmentView inline visuals", () => {
-  it("mounts the visual immediately without a loading pane", () => {
+  it("mounts the visual immediately without a loading pane", async () => {
     host = document.createElement("div");
     document.body.append(host);
 
@@ -52,7 +52,7 @@ describe("MessageSegmentView inline visuals", () => {
     expect(host.querySelector('[aria-busy="true"]')).toBeNull();
     expect(host.querySelector('[role="alert"]')).toBeNull();
 
-    expect(host.querySelector("figure")).not.toBeNull();
+    await vi.waitFor(() => expect(host.querySelector("figure")).not.toBeNull());
   });
 
   it("retains LazyBoundary crash logging and reload recovery on failure without crashing siblings", async () => {

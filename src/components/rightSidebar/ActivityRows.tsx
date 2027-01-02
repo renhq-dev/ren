@@ -9,6 +9,7 @@ import BellOff from "@lucide/solid/icons/bell-off";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import Clock from "@lucide/solid/icons/clock";
 import Terminal from "@lucide/solid/icons/terminal";
+import { useBootGate } from "../../lib/bootBarrier";
 import { useActivityFreeze, useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { conciseTooltip, createRowTooltip } from "../../lib/threads/rightSidebarView";
@@ -24,7 +25,7 @@ import {
   harnessSubagentKind,
   stopConfirmKey,
 } from "../../lib/threads/activeWork";
-import { describeRepeats } from "../../lib/settings/scheduleCron";
+import { getDescribeRepeats, loadDescribeRepeats } from "../../lib/settings/scheduleCronLazy";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
@@ -533,13 +534,22 @@ function BackgroundRow(props: BackgroundRowProps) {
   const heartbeat = createMemo(() => (open() && threadId() ? heartbeatScheduleId(it()) : null));
   const clickable = () => heartbeat() && !ended();
   const schedule = createMemo(() => (heartbeat() ? it().schedule : undefined));
+  const [cronReady, setCronReady] = createSignal(getDescribeRepeats() !== null);
+  useBootGate("schedule-cron", () => !schedule() || cronReady());
+  bindObserver(
+    () => Boolean(schedule()) && !cronReady(),
+    () => {
+      void loadDescribeRepeats().then(() => setCronReady(true));
+    },
+  );
   const nextRunAt = createMemo(() => {
     const next = schedule()?.nextRunAt;
     return next && Number.isFinite(Date.parse(next)) ? next : null;
   });
   const detail = createMemo(() => {
     const summary = schedule();
-    return summary ? describeRepeats(summary.cadence).label : formatBgWorkDetail(it());
+    if (!summary) return formatBgWorkDetail(it());
+    return cronReady() ? (getDescribeRepeats()?.(summary.cadence).label ?? "") : "";
   });
   const stopping = () => !ended() && (props.activity.stoppingIds()[it().id] ?? false);
   const armed = () => !ended() && props.confirm.isArmed(stopConfirmKey(it()));

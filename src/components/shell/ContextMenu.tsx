@@ -26,13 +26,16 @@ import {
   codeMenuItems,
   CONTEXT_SCOPE,
   fileMenuItems,
+  getContextMenuProvider,
   imageMenuItems,
+  provideContextMenu,
   resolveContextTarget,
   setContextMenuOpener,
+  takePendingContextMenu,
   threadMenuItems,
   type ContextMenuAction,
   type ContextMenuItem,
-  type ContextMenuProvider,
+  type ContextMenuRequest,
 } from "../../lib/interaction/contextMenu";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
@@ -78,11 +81,7 @@ const ACTIONS: Record<ContextMenuAction, ActionInfo> = {
   "copy-thread-id": { labelKey: "ui.contextMenu.copyThreadId", icon: Copy },
 };
 
-const providers = new WeakMap<Element, ContextMenuProvider>();
-
-export function provideContextMenu(el: Element, provider: ContextMenuProvider): void {
-  providers.set(el, provider);
-}
+export { provideContextMenu };
 
 const copy = (text: string, announcement = t("common.actions.copied")) =>
   void copyText(text).then(
@@ -115,7 +114,7 @@ const reveal = (file: LocalFileRef) =>
   void openLocalPath(file, true).catch(() => reportActionFailure(t("ui.contextMenu.revealFailed")));
 
 function itemsFor(target: Element): { el: Element; items: readonly ContextMenuItem[] } | null {
-  const found = resolveContextTarget(target, (el) => providers.get(el));
+  const found = resolveContextTarget(target, getContextMenuProvider);
   if (!found) return null;
   const open = () => {
     if (found.el instanceof HTMLElement) found.el.click();
@@ -189,8 +188,8 @@ export function ContextMenuHost() {
     setMenu(null);
   };
 
-  onSettled(() =>
-    setContextMenuOpener(({ target, x, y, restoreFocus, byKeyboard }) => {
+  onSettled(() => {
+    const open = ({ target, x, y, restoreFocus, byKeyboard }: ContextMenuRequest) => {
       const found = itemsFor(target);
       const anchor = anchorEl;
       if (!found || !anchor) return false;
@@ -205,8 +204,12 @@ export function ContextMenuHost() {
         byKeyboard,
       });
       return true;
-    }),
-  );
+    };
+    const release = setContextMenuOpener(open);
+    const pending = takePendingContextMenu();
+    if (pending) open(pending);
+    return release;
+  });
 
   bindContextMenuSource({ menu, menuId, pending: deferredClose.pending, close });
   const contextMenuItems = '[role="menuitem"]:not(:disabled)';

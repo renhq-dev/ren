@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { TimelineItem } from "../timeline/timeline";
 import type { VisualDoc } from "./visualStore";
 import { createVisualDocs } from "./visualDocs";
-import { areVisualsCached, preloadVisuals, visualPaths } from "./visualPreload";
+import {
+  areVisualsCached,
+  preloadVisuals,
+  registerVisualDocs,
+  registerVisualFramePreloader,
+  visualPaths,
+} from "./visualPreload";
 
 const assistant = (key: string, ...paths: string[]) => ({
   key,
@@ -117,5 +123,29 @@ describe("visual preload", () => {
     expect([docs.size(), areVisualsCached(items, "local", docs)]).toEqual([1, true]);
     await docs.fetchDoc("/v/other.html");
     expect([docs.size(), areVisualsCached(items, "local", docs)]).toEqual([1, false]);
+  });
+
+  it("preloads the registered VisualFrame chunk alongside visual documents only when visuals exist", async ({
+    onTestFinished,
+  }) => {
+    const loadFrame = vi.fn(async () => {});
+    const docs = {
+      peek: vi.fn(() => hit),
+      fetchDoc: vi.fn(async () => doc),
+    };
+    const restoreDocs = registerVisualDocs(docs);
+    const restoreFrame = registerVisualFramePreloader(loadFrame);
+    onTestFinished(() => {
+      restoreFrame();
+      restoreDocs();
+    });
+    const items = [assistant("a", "/v/chart.html")];
+    expect(areVisualsCached([assistant("plain")], "local")).toBe(true);
+    expect(areVisualsCached(items, "local")).toBe(false);
+    await preloadVisuals([assistant("plain")], "local");
+    expect(loadFrame).not.toHaveBeenCalled();
+    await preloadVisuals(items, "local");
+    expect(loadFrame).toHaveBeenCalledTimes(1);
+    expect(areVisualsCached(items, "local")).toBe(true);
   });
 });

@@ -4,6 +4,7 @@ import {
   dynamicComponent,
   createMemo,
   createSignal,
+  lazy,
   Show,
   untrack,
   useContext,
@@ -50,6 +51,7 @@ import {
   createRightSidebarSetupMode,
 } from "../../lib/threads/rightSidebarView";
 import { DiffCounts, HostGlyph, LocationKindIcon } from "../shared/EntityTags";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
@@ -58,8 +60,11 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { ErrorBanner } from "../ui/Notice";
 import { GitHubMark, GitLabMark } from "./RepoHostMark";
 import type { RightSidebarProps } from "./RightSidebar";
-import { SidebarSetup } from "./SidebarSetup";
 import styles from "./RightSidebar.module.css";
+
+const SidebarSetup = lazy(() =>
+  import("./SidebarSetup").then((m) => ({ default: m.SidebarSetup })),
+);
 
 type MetaIcon = (props: {
   size: number;
@@ -256,6 +261,7 @@ export function RightSidebarContent(
     () => props.resetKey,
   );
   const visibleSetup = createMemo(() => (mode() === "none" ? null : setupState()));
+  const setupMounted = createMemo<boolean>((mounted = false) => mounted || visibleSetup() !== null);
   const setupExpanded = createMemo(() => mode() === "card");
   const root = untrack(() => props.root);
   let locationSectionEl: HTMLElement | undefined;
@@ -469,13 +475,17 @@ export function RightSidebarContent(
                   }}
                 />
               </Show>
-              <SidebarSetup
-                setup={visibleSetup()}
-                expanded={setupExpanded()}
-                store={worktreeSetup()}
-                onOpen={actions().onOpenSetup}
-                recoverFocus={recoverSetupFocus}
-              />
+              <Show when={setupMounted()}>
+                <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+                  <SidebarSetup
+                    setup={visibleSetup()}
+                    expanded={setupExpanded()}
+                    store={worktreeSetup()}
+                    onOpen={actions().onOpenSetup}
+                    recoverFocus={recoverSetupFocus}
+                  />
+                </LazyBoundary>
+              </Show>
               <ErrorBanner
                 class={styles.revealError}
                 message={revealError()}

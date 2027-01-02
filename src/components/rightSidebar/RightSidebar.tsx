@@ -6,6 +6,8 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  lazy,
+  Loading,
   Match,
   onSettled,
   Show,
@@ -51,11 +53,13 @@ import {
   HarnessSubagentRow,
   ThreadRow,
 } from "./ActivityRows";
+import { BootHold, LazyBoundary } from "../shared/LazyBoundary";
 import { RightSidebarContent } from "./RightSidebarContent";
-import SwarmSection from "./SwarmSection";
-import WorkflowSection from "./WorkflowSection";
-import PrWatchBackgroundRows from "./PrWatchBackgroundRows";
 import styles from "./RightSidebar.module.css";
+
+const SwarmSection = lazy(() => import("./SwarmSection"));
+const WorkflowSection = lazy(() => import("./WorkflowSection"));
+const PrWatchBackgroundRows = lazy(() => import("./PrWatchBackgroundRows"));
 
 export interface RightSidebarActions {
   onOpenSubagent: (
@@ -232,24 +236,37 @@ export function RightSidebar(props: RightSidebarProps) {
 
   function Activity() {
     useBootGate("right-sidebar-activity", ready);
+    const workflowsMounted = createMemo<boolean>((mounted = false) => mounted || hasWorkflows());
+    const swarmsMounted = createMemo<boolean>((mounted = false) => mounted || hasSwarms());
+    const prWatchMounted = createMemo<boolean>(
+      (mounted = false) => mounted || (prs.items().length > 0 && Boolean(props.thread)),
+    );
     return (
       <>
         <Errored fallback={null}>
-          <Show when={hasWorkflows()}>
-            <WorkflowSection
-              thread={threadId()}
-              frozen={stabilizeDynamic()}
-              resetKey={orderResetKey()}
-            />
+          <Show when={workflowsMounted()}>
+            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
+              <Show when={hasWorkflows()}>
+                <WorkflowSection
+                  thread={threadId()}
+                  frozen={stabilizeDynamic()}
+                  resetKey={orderResetKey()}
+                />
+              </Show>
+            </Loading>
           </Show>
         </Errored>
         <Errored fallback={null}>
-          <Show when={hasSwarms()}>
-            <SwarmSection
-              thread={threadId()}
-              frozen={stabilizeDynamic()}
-              resetKey={orderResetKey()}
-            />
+          <Show when={swarmsMounted()}>
+            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
+              <Show when={hasSwarms()}>
+                <SwarmSection
+                  thread={threadId()}
+                  frozen={stabilizeDynamic()}
+                  resetKey={orderResetKey()}
+                />
+              </Show>
+            </Loading>
           </Show>
         </Errored>
         <Show when={hasBackground()}>
@@ -264,14 +281,18 @@ export function RightSidebar(props: RightSidebarProps) {
               threadId={threadId()}
             />
 
-            <Show when={prs.items().length > 0 && props.thread}>
-              {(shown) => (
-                <PrWatchBackgroundRows
-                  threadKey={shown().id}
-                  rows={prs.items()}
-                  endedKeys={prs.settledKeys()}
-                />
-              )}
+            <Show when={prWatchMounted()}>
+              <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+                <Show when={prs.items().length > 0 && props.thread}>
+                  {(shown) => (
+                    <PrWatchBackgroundRows
+                      threadKey={shown().id}
+                      rows={prs.items()}
+                      endedKeys={prs.settledKeys()}
+                    />
+                  )}
+                </Show>
+              </LazyBoundary>
             </Show>
           </section>
         </Show>

@@ -1,5 +1,16 @@
 import { HostRuntimeContext } from "../../lib/hostRuntime";
-import { createMemo, Errored, For, Match, Show, Switch, untrack, useContext } from "solid-js";
+import {
+  createMemo,
+  Errored,
+  For,
+  lazy,
+  Loading,
+  Match,
+  Show,
+  Switch,
+  untrack,
+  useContext,
+} from "solid-js";
 import type { Thread } from "../../lib/daemon/domain";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { reportActionFailure } from "../../lib/actionFailure";
@@ -7,7 +18,11 @@ import { t } from "../../lib/i18n/runtime";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
-import { messageMenuItems, type ContextMenuItem } from "../../lib/interaction/contextMenu";
+import {
+  messageMenuItems,
+  provideContextMenu,
+  type ContextMenuItem,
+} from "../../lib/interaction/contextMenu";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../lib/harnesses/harnessAccounts";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
@@ -48,7 +63,7 @@ import {
   parseTurnFailure,
   resolveErrorBoxCard,
 } from "../../lib/usage/turnFailure";
-import { provideContextMenu } from "../shell/ContextMenu";
+import { BootHold, LazyBoundary } from "../shared/LazyBoundary";
 import { createArrival } from "./MessageCard";
 import { ThreadMessageCard } from "./ThreadMessageCard";
 import {
@@ -65,12 +80,25 @@ import { ThreadLink } from "../shared/EntityTags";
 import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
-import { TurnDiffStrip, type ReviewTurn } from "./TurnDiffStrip";
+import type { ReviewTurn } from "./TurnDiffStrip";
 import { MessageSegmentView } from "./MessageSegmentView";
-import SwarmRow from "./SwarmRow";
-import WorkflowRow from "./WorkflowRow";
-import PrTimelineRow from "./PrWatchRows";
-import { swarmReference, workflowReference } from "../../lib/shell/timelinePreload";
+import {
+  registerTimelineChunkPreloader,
+  swarmReference,
+  workflowReference,
+} from "../../lib/shell/timelinePreload";
+
+const TurnDiffStrip = lazy(() =>
+  import("./TurnDiffStrip").then((m) => ({ default: m.TurnDiffStrip })),
+);
+const SwarmRow = lazy(() => import("./SwarmRow"));
+const WorkflowRow = lazy(() => import("./WorkflowRow"));
+const PrTimelineRow = lazy(() => import("./PrWatchRows"));
+
+registerTimelineChunkPreloader("swarm", () => SwarmRow.preload());
+registerTimelineChunkPreloader("workflow", () => WorkflowRow.preload());
+registerTimelineChunkPreloader("prWatch", () => PrTimelineRow.preload());
+registerTimelineChunkPreloader("turnDiff", () => TurnDiffStrip.preload());
 
 export interface TimelineRowProps {
   item: TimelineItem;
@@ -354,15 +382,17 @@ function AssistantMessageRow(
         </div>
         <Show when={props.row.turnDiff}>
           {(diff) => (
-            <TurnDiffStrip
-              diff={diff()}
-              held={!showFooter()}
-              hostId={props.row.hostId}
-              cwd={props.row.cwd}
-              connected={props.row.connected !== false}
-              onReview={props.row.onReview}
-              holdPosition={props.row.holdPosition}
-            />
+            <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+              <TurnDiffStrip
+                diff={diff()}
+                held={!showFooter()}
+                hostId={props.row.hostId}
+                cwd={props.row.cwd}
+                connected={props.row.connected !== false}
+                onReview={props.row.onReview}
+                holdPosition={props.row.holdPosition}
+              />
+            </LazyBoundary>
           )}
         </Show>
         <Show when={showFooter()}>
@@ -504,48 +534,54 @@ export function TimelineRow(props: TimelineRowProps) {
       <Match when={swarm()}>
         {(run) => (
           <Errored fallback={null}>
-            <SwarmRow
-              thread={props.threadId ?? null}
-              id={run().id}
-              launch={run().launch}
-              itemKey={item().key}
-              timestamp={item().timestamp}
-              isTurnStart={props.isTurnStart}
-              searchActive={props.searchActive}
-              arrival={props.arrival}
-              holdPosition={props.holdPosition}
-            />
+            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
+              <SwarmRow
+                thread={props.threadId ?? null}
+                id={run().id}
+                launch={run().launch}
+                itemKey={item().key}
+                timestamp={item().timestamp}
+                isTurnStart={props.isTurnStart}
+                searchActive={props.searchActive}
+                arrival={props.arrival}
+                holdPosition={props.holdPosition}
+              />
+            </Loading>
           </Errored>
         )}
       </Match>
       <Match when={workflow()}>
         {(run) => (
           <Errored fallback={null}>
-            <WorkflowRow
-              thread={props.threadId ?? null}
-              id={run().id}
-              launch={run().launch}
-              itemKey={item().key}
-              timestamp={item().timestamp}
-              isTurnStart={props.isTurnStart}
-              searchActive={props.searchActive}
-              arrival={props.arrival}
-              holdPosition={props.holdPosition}
-            />
+            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
+              <WorkflowRow
+                thread={props.threadId ?? null}
+                id={run().id}
+                launch={run().launch}
+                itemKey={item().key}
+                timestamp={item().timestamp}
+                isTurnStart={props.isTurnStart}
+                searchActive={props.searchActive}
+                arrival={props.arrival}
+                holdPosition={props.holdPosition}
+              />
+            </Loading>
           </Errored>
         )}
       </Match>
       <Match when={isPrWakeMessage(item()) && user()}>
         {(wake) => (
           <Errored fallback={null}>
-            <PrTimelineRow
-              item={wake()}
-              hostId={props.hostId}
-              isTurnStart={props.isTurnStart}
-              searchActive={props.searchActive}
-              arrival={props.arrival}
-              holdPosition={props.holdPosition}
-            />
+            <Loading fallback={<BootHold label={t("startup.splash.ariaLabel")} />}>
+              <PrTimelineRow
+                item={wake()}
+                hostId={props.hostId}
+                isTurnStart={props.isTurnStart}
+                searchActive={props.searchActive}
+                arrival={props.arrival}
+                holdPosition={props.holdPosition}
+              />
+            </Loading>
           </Errored>
         )}
       </Match>

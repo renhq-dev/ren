@@ -1,14 +1,17 @@
-import { createMemo, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, lazy, Match, Show, Switch, untrack } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { renderVideoFileBlock } from "../../lib/timeline/markdown";
 import type { MessageSegment } from "../../lib/timeline/segments";
-import { VisualFrame } from "./VisualFrame";
+import { registerVisualFramePreloader } from "../../lib/visuals/visualPreload";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { Markdown } from "../shared/Markdown";
 import { CodeBlock } from "./CodeBlock";
 import { StandaloneImage, StandaloneVideo } from "./TimelineMedia";
+
+const VisualFrame = lazy(() => import("./VisualFrame").then((m) => ({ default: m.VisualFrame })));
+registerVisualFramePreloader(() => VisualFrame.preload());
 
 interface MessageSegmentViewProps {
   segment: MessageSegment;

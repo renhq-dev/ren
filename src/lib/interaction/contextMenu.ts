@@ -1,4 +1,4 @@
-import { createEffect } from "solid-js";
+import { createEffect, createRoot, createSignal, untrack } from "solid-js";
 import { focusOverlayFallback } from "./focusHandoff";
 import { stripImageRetryParam } from "../platform/edgeContract";
 import { isImeKeyEvent } from "./inputGuards";
@@ -202,7 +202,7 @@ export function threadMenuItems(input: {
   ];
 }
 
-interface ContextMenuRequest {
+export interface ContextMenuRequest {
   target: Element;
   x: number;
   y: number;
@@ -212,13 +212,43 @@ interface ContextMenuRequest {
 
 type ContextMenuOpener = (request: ContextMenuRequest) => boolean;
 
+const providers = new WeakMap<Element, ContextMenuProvider>();
+
+export function provideContextMenu(el: Element, provider: ContextMenuProvider): void {
+  providers.set(el, provider);
+}
+
+export function getContextMenuProvider(el: Element): ContextMenuProvider | undefined {
+  return providers.get(el);
+}
+
 let opener: ContextMenuOpener | null = null;
+const [pendingRequest, setPendingRequest] = createRoot(() =>
+  createSignal<ContextMenuRequest | null>(null),
+);
+
+export function hasPendingContextMenu(): boolean {
+  return pendingRequest() !== null;
+}
+
+export function takePendingContextMenu(): ContextMenuRequest | null {
+  const current = untrack(pendingRequest);
+  if (current) setPendingRequest(null);
+  return current;
+}
 
 export function setContextMenuOpener(open: ContextMenuOpener): () => void {
   opener = open;
   return () => {
     if (opener === open) opener = null;
   };
+}
+
+function requestContextMenu(request: ContextMenuRequest): boolean {
+  if (opener) return opener(request);
+  if (!resolveContextTarget(request.target, getContextMenuProvider)) return false;
+  setPendingRequest(request);
+  return true;
 }
 
 function isKeyboardContextMenuTrigger(e: KeyboardEvent): boolean {
@@ -274,14 +304,12 @@ export function bindContextMenus(win: Window, doc: Document): () => void {
     const target = focused() ?? (e.target instanceof Element ? e.target : null);
     const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
     if (!target || keepsNativeMenu(target, path)) return;
-    if (opener) {
-      const { x, y } = anchorPointForElement(target);
-      if (opener({ target, x, y, restoreFocus: focused(), byKeyboard: true })) {
-        e.preventDefault();
-        e.stopPropagation();
-        armNativeSuppression();
-        return;
-      }
+    const { x, y } = anchorPointForElement(target);
+    if (requestContextMenu({ target, x, y, restoreFocus: focused(), byKeyboard: true })) {
+      e.preventDefault();
+      e.stopPropagation();
+      armNativeSuppression();
+      return;
     }
     const synthetic = new MouseEvent("contextmenu", {
       bubbles: true,
@@ -317,7 +345,7 @@ export function bindContextMenus(win: Window, doc: Document): () => void {
     const byKeyboard = e.clientX === 0 && e.clientY === 0;
     const restoreFocus = byKeyboard ? focused() : (pressFocus ?? focused());
     pressFocus = null;
-    if (selected || !opener) return;
+    if (selected) return;
     const target = byKeyboard
       ? (focused() ?? (e.target instanceof Element ? e.target : null))
       : e.target instanceof Element
@@ -325,7 +353,7 @@ export function bindContextMenus(win: Window, doc: Document): () => void {
         : null;
     if (!target) return;
     const point = byKeyboard ? anchorPointForElement(target) : { x: e.clientX, y: e.clientY };
-    if (!opener({ target, x: point.x, y: point.y, restoreFocus, byKeyboard })) return;
+    if (!requestContextMenu({ target, x: point.x, y: point.y, restoreFocus, byKeyboard })) return;
     e.preventDefault();
     const live = win.getSelection();
     if (live && hasSelectedText(live.toString())) live.removeAllRanges();

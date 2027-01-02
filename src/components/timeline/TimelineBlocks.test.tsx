@@ -44,7 +44,7 @@ const baseProps = {
 };
 
 describe("TimelineBlocks", () => {
-  it("shows home-relative paths only for clipped TurnDiffStrip previews and leaves unavailable rows unexplained", () => {
+  it("shows home-relative paths only for clipped TurnDiffStrip previews and leaves unavailable rows unexplained", async () => {
     const blocks = groupTimelineBlocks([
       ...["/Users/dev/shared/a.ts", "relative.ts"].map((filePath) =>
         makeToolItem(filePath, {
@@ -58,7 +58,12 @@ describe("TimelineBlocks", () => {
       () => <TimelineBlocks {...baseProps} blocks={blocks} renderedId="t" clientThreadId="t" />,
       document.body,
     );
-    document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]").item(1).click();
+    const diffSummary = await vi.waitFor(() => {
+      const btn = document.querySelectorAll<HTMLButtonElement>("button[aria-expanded]").item(1);
+      expect(btn).not.toBeNull();
+      return btn;
+    });
+    diffSummary.click();
     flushSync();
     const [preview, unavailable] =
       document.querySelectorAll<HTMLButtonElement>("button[data-file-kind]");
@@ -71,7 +76,7 @@ describe("TimelineBlocks", () => {
 
   it.each([true, false])(
     "routes TurnDiffStrip Review and file rows to recorded turn review even offline (review %s)",
-    (withReview) => {
+    async (withReview) => {
       const review = vi.fn();
       const preview = vi.fn();
       const [connected, setConnected] = createSignal(true);
@@ -112,9 +117,13 @@ describe("TimelineBlocks", () => {
       flushSync();
       expect(group.textContent).not.toContain("+1");
       expect(group.textContent).toContain("tests");
-      const summary = document.querySelector<HTMLButtonElement>(
-        '[data-host-id="gpu"] [aria-expanded]',
-      )!;
+      const summary = await vi.waitFor(() => {
+        const el = document.querySelector<HTMLButtonElement>(
+          '[data-host-id="gpu"] [aria-expanded]',
+        );
+        expect(el).not.toBeNull();
+        return el!;
+      });
       expect(summary.textContent).toContain("+1");
       const repeat = new KeyboardEvent("keydown", {
         key: "Enter",

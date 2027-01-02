@@ -38,6 +38,7 @@ import { HarnessIcon } from "../shared/BrandIcons";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Dialog } from "../ui/Dialog";
+import { SplitDialog } from "../ui/SplitDialog";
 import { DialogFooter, type DialogFooterConfirm } from "../ui/DialogFooter";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
@@ -526,10 +527,10 @@ function SplitDemo(props: { open: boolean; onClose: () => void }) {
   });
 
   return (
-    <Dialog
+    <SplitDialog
       when={props.open}
       sheet={phone()}
-      surface={phone() ? "opaque" : "split"}
+      split={!phone()}
       class={styles.splitDialog}
       aria-label="Split window"
       ref={ownedRef((el) => {
@@ -573,7 +574,7 @@ function SplitDemo(props: { open: boolean; onClose: () => void }) {
           </div>
         </div>
       )}
-    </Dialog>
+    </SplitDialog>
   );
 }
 

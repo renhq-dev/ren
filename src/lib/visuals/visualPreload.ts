@@ -2,9 +2,42 @@ import { hostIdFromKey } from "../daemon/hostRef";
 import { parseMessageSegments } from "../timeline/segments";
 import type { TimelineItem } from "../timeline/timeline";
 import type { RemoteVisualReadFile } from "./visualDocs";
-import { visualDocs } from "./visualStore";
 
 const VISUAL_PRELOAD_MS = 500;
+
+export interface VisualPreloadDocs {
+  peek(path: string, hostId?: string | null): { kind: "hit" | "failed" | "miss" };
+  fetchDoc(
+    path: string,
+    signal?: AbortSignal,
+    remote?: { hostId: string; readFile: RemoteVisualReadFile | null } | null,
+  ): Promise<unknown>;
+}
+
+let registeredDocs: VisualPreloadDocs | null = null;
+let visualFramePreloader: (() => Promise<unknown>) | null = null;
+let visualFrameReady = false;
+
+export function registerVisualDocs(docs: VisualPreloadDocs): () => void {
+  const prev = registeredDocs;
+  registeredDocs = docs;
+  return () => {
+    if (registeredDocs === docs) registeredDocs = prev;
+  };
+}
+
+export function registerVisualFramePreloader(load: () => Promise<unknown>): () => void {
+  const prevLoad = visualFramePreloader;
+  const prevReady = visualFrameReady;
+  visualFramePreloader = load;
+  visualFrameReady = false;
+  return () => {
+    if (visualFramePreloader === load) {
+      visualFramePreloader = prevLoad;
+      visualFrameReady = prevReady;
+    }
+  };
+}
 
 export function visualPaths(items: readonly TimelineItem[]): string[] {
   const paths = new Set<string>();
@@ -20,25 +53,26 @@ export function visualPaths(items: readonly TimelineItem[]): string[] {
 export function areVisualsCached(
   items: readonly TimelineItem[],
   threadKey: string | null,
-  docs: Pick<Docs, "peek"> = visualDocs,
+  docs?: Pick<VisualPreloadDocs, "peek">,
 ): boolean {
   const paths = visualPaths(items);
   if (!paths.length) return true;
+  if (!docs && visualFramePreloader !== null && !visualFrameReady) return false;
+  const store = docs ?? registeredDocs;
+  if (!store) return false;
   const hostId = hostIdFromKey(threadKey);
-  return paths.every((path) => docs.peek(path, hostId).kind !== "miss");
+  return paths.every((path) => store.peek(path, hostId).kind !== "miss");
 }
-
-type Docs = Pick<typeof visualDocs, "peek" | "fetchDoc">;
 
 export async function preloadVisuals(
   items: readonly TimelineItem[],
   threadKey: string | null,
   {
-    docs = visualDocs,
+    docs,
     readFile,
     waitMs = VISUAL_PRELOAD_MS,
   }: {
-    docs?: Docs;
+    docs?: VisualPreloadDocs;
     readFile?: RemoteVisualReadFile | null;
     waitMs?: number;
   } = {},
@@ -48,11 +82,26 @@ export async function preloadVisuals(
   if (!paths.length) return;
   if (hostId && !readFile) return;
   const remote = hostId ? { hostId, readFile: readFile ?? null } : null;
-  const loads = Promise.all(
-    paths
-      .filter((path) => docs.peek(path, hostId).kind === "miss")
-      .map((path) => docs.fetchDoc(path, undefined, remote)),
-  );
+  const frameLoad =
+    !docs && !visualFrameReady && visualFramePreloader
+      ? visualFramePreloader().then(
+          () => {
+            visualFrameReady = true;
+          },
+          () => {},
+        )
+      : null;
+  const activeDocs = docs ?? registeredDocs;
+  const fetchMissing = (store: VisualPreloadDocs) =>
+    Promise.all(
+      paths
+        .filter((path) => store.peek(path, hostId).kind === "miss")
+        .map((path) => store.fetchDoc(path, undefined, remote)),
+    );
+  const docLoads = activeDocs
+    ? fetchMissing(activeDocs)
+    : import("./visualStore").then(({ visualDocs }) => fetchMissing(visualDocs));
+  const loads = frameLoad ? Promise.all([docLoads, frameLoad]) : docLoads;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, waitMs);

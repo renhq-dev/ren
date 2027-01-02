@@ -1,0 +1,41 @@
+@layer primitives {
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-dialog) - 2);
+    background: var(--bg-scrim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-popover) var(--ease-exit);
+  }
+
+  .scrim[data-state="open"] {
+    opacity: 1;
+    transition-timing-function: var(--ease-out);
+  }
+
+  .scrim[data-sheet="true"] {
+    transition: opacity var(--dur-drawer) var(--ease-drawer);
+  }
+
+  .scrim[data-active="true"] {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scrim {
+      transition: none;
+    }
+
+    .scrim[data-sheet="true"] {
+      transition: opacity var(--dur-press) var(--ease-out);
+    }
+  }
+
+  .scrim[data-motion="none"],
+  .scrim[data-swiping="true"] {
+    transition: none;
+  }
+}

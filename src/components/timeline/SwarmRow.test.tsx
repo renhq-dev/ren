@@ -2,15 +2,24 @@ import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFe
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { wakeMessageId } from "@ren/protocol/ren/swarm";
 import { t } from "../../lib/i18n/runtime";
+import { preloadTimelineRows } from "../../lib/shell/timelinePreload";
 import * as clipboard from "../../lib/platform/clipboard";
 import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { makeToolItem } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { TimelineRow } from "./TimelineRow";
+
+beforeAll(async () => {
+  await preloadTimelineRows(
+    [{ key: "preload", type: "user_message", text: "", messageId: wakeMessageId("r") }],
+    "local",
+    null,
+  );
+});
 
 let dispose: () => void;
 afterEach(() => {
@@ -232,7 +241,7 @@ it("checks owning host availability before opening Git from recap actions and ke
     text: "raw terminal wake",
   };
   let store!: ReturnType<typeof createSwarmStore>;
-  const mount = () => {
+  const mount = async () => {
     dispose?.();
     document.body.replaceChildren();
     dispose = render(() => {
@@ -267,7 +276,12 @@ it("checks owning host availability before opening Git from recap actions and ke
       ],
     });
     flush();
-    document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    const toggle = await vi.waitFor(() => {
+      const btn = document.querySelector<HTMLButtonElement>("button[aria-expanded]");
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    toggle.click();
     flush();
     const commit = document.querySelector<HTMLButtonElement>("button:has(code)")!;
     const git = Array.from(
@@ -276,7 +290,7 @@ it("checks owning host availability before opening Git from recap actions and ke
     return { commit, git };
   };
 
-  const first = mount();
+  const first = await mount();
   first.commit.click();
   flush();
   expect(store.gitTarget()).toBeNull();
@@ -301,7 +315,7 @@ it("checks owning host availability before opening Git from recap actions and ke
   flush();
   expect(store.gitTarget()).toBeNull();
 
-  const second = mount();
+  const second = await mount();
   second.git.click();
   flush();
   expect(store.gitTarget()).toBeNull();
@@ -316,7 +330,7 @@ it("checks owning host availability before opening Git from recap actions and ke
   flush();
   expect(store.gitTarget()).toBeNull();
 
-  const third = mount();
+  const third = await mount();
   third.commit.click();
   flush();
   expect(store.gitTarget()).toBeNull();

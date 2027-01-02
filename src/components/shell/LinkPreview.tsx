@@ -32,8 +32,14 @@ import { HostTag } from "../shared/EntityTags";
 import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./LinkPreview.module.css";
 
+export interface LinkPreviewInitialTrigger {
+  link: HTMLElement;
+  pointerY: number | null;
+}
+
 interface LinkPreviewProps {
   root?: (() => HTMLElement | undefined) | undefined;
+  initialTrigger?: (() => LinkPreviewInitialTrigger | null) | undefined;
 }
 
 type PreviewSource = LinkPreviewText | { threadRef: string; threadSource: ThreadLinkSource };
@@ -251,6 +257,17 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
 
   onSettled(() => {
     const unmountSurface = surface.mount();
+    const initial = untrack(() => props.initialTrigger?.() ?? null);
+    if (initial?.link.isConnected) {
+      if (initial.pointerY !== null) {
+        if (initial.link.matches(":hover")) intent.hover(initial.link, initial.pointerY);
+      } else if (
+        document.activeElement === initial.link &&
+        initial.link.matches(":focus-visible")
+      ) {
+        intent.focus(initial.link);
+      }
+    }
     return () => {
       unmountSurface();
       stopTracking();

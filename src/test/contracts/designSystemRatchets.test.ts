@@ -61,6 +61,7 @@ const KEYED_REMOUNT_ALLOWLIST = [
 
 const INTERNAL_UI_PRIMITIVE_HELPERS = new Set([
   "BaseButton",
+  "DialogBackdrop",
   "DisclosureChevron",
   "Localized",
   "Popover",

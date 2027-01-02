@@ -1,7 +1,7 @@
 import { render } from "@solidjs/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import type { ContextMenuProvider } from "../../lib/interaction/contextMenu";
+import { getContextMenuProvider } from "../../lib/interaction/contextMenu";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { TimelineRow } from "./TimelineRow";
 
@@ -11,12 +11,6 @@ vi.mock("../../lib/platform/clipboard", () => ({
   copyText: copyMock,
 }));
 
-const menus = vi.hoisted(() => new Map<Element, ContextMenuProvider>());
-
-vi.mock("../shell/ContextMenu", () => ({
-  provideContextMenu: (el: Element, provider: ContextMenuProvider) => menus.set(el, provider),
-}));
-
 let dispose: (() => void) | null = null;
 
 afterEach(() => {
@@ -24,7 +18,6 @@ afterEach(() => {
   dispose = null;
   document.body.replaceChildren();
   copyMock.mockClear();
-  menus.clear();
 });
 
 describe("copying an assistant reply", () => {
@@ -38,7 +31,11 @@ describe("copying an assistant reply", () => {
     expect(copyMock).toHaveBeenLastCalledWith(text);
     copyMock.mockClear();
 
-    const provider = must([...menus.values()][0], "context menu provider");
+    const row = must(
+      document.body.querySelector<HTMLElement>('[data-timeline-key="e:1"]') ?? undefined,
+      "row",
+    );
+    const provider = must(getContextMenuProvider(row), "context menu provider");
     provider()
       .find((entry) => entry.action === "copy-message")!
       .run();
@@ -56,7 +53,7 @@ describe("copying an assistant reply", () => {
     row.focus();
     expect(document.activeElement).toBe(row);
 
-    const provider = menus.get(row)!;
+    const provider = must(getContextMenuProvider(row), "context menu provider");
     expect(provider().map((entry) => entry.action)).toEqual(["copy-message"]);
     must(provider()[0], "copy-message action").run();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith(text);

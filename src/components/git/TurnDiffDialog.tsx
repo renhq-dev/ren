@@ -4,7 +4,7 @@ import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputG
 import { ownedRef } from "../../lib/ownedRef";
 import type { TurnDiffTarget } from "../../lib/timeline/turnDiff";
 import { LazyBoundary } from "../shared/LazyBoundary";
-import { Dialog } from "../ui/Dialog";
+import { SplitDialog } from "../ui/SplitDialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import split from "../ui/SplitDialog.module.css";
@@ -51,10 +51,10 @@ export function TurnDiffDialog(props: TurnDiffDialogProps) {
   });
 
   return (
-    <Dialog
+    <SplitDialog
       when={props.target}
       sheet={props.isMobile}
-      surface={props.isMobile ? "opaque" : "split"}
+      split={!props.isMobile}
       tone="canvas"
       motion={props.byKeyboard ? "none" : undefined}
       data-host-id={props.target?.hostId ?? ""}
@@ -124,6 +124,6 @@ export function TurnDiffDialog(props: TurnDiffDialogProps) {
           />
         </LazyBoundary>
       )}
-    </Dialog>
+    </SplitDialog>
   );
 }

@@ -3,7 +3,8 @@ import type { WorkflowRun } from "@ren/protocol/ren/workflows";
 import { stubFrames } from "../../test/domStubs";
 import { flush as flushSync, createRoot, createRenderEffect, createSignal, Show } from "solid-js";
 import { render } from "@solidjs/web";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { preloadTimelineRows } from "../../lib/shell/timelinePreload";
 import { groupTimelineBlocks } from "../../lib/timeline/turns";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import {
@@ -28,6 +29,13 @@ import { TimelineRow } from "./TimelineRow";
 import { QueuedWorkflow } from "./WorkflowRow";
 
 vi.mock("../../lib/platform/clipboard", () => ({ copyText: vi.fn(async () => true) }));
+beforeAll(async () => {
+  await preloadTimelineRows(
+    [{ key: "preload", type: "user_message", text: "", messageId: "workflow:r:terminal" }],
+    "local",
+    null,
+  );
+});
 const launch: TimelineItem = {
   key: "tool",
   callId: "tool",
