@@ -8,6 +8,7 @@ import type {
   PromptPredictionsEvent,
 } from "@ren/protocol/ren/prompt-predictions";
 import type { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import type { INSTRUCTIONS_PLUGIN_ID, InstructionsFile } from "@ren/protocol/ren/instructions";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
 
 export type PluginRpcClient = Pick<
@@ -27,6 +28,7 @@ export interface PluginEvents {
   [WORKFLOWS_PLUGIN_ID]: WorkflowSnapshot;
   [PROMPT_PREDICTIONS_PLUGIN_ID]: PromptPredictionsEvent;
   [SIDEBAR_PLUGIN_ID]: unknown;
+  [INSTRUCTIONS_PLUGIN_ID]: InstructionsFile;
 }
 
 function isPluginEvent<P extends keyof PluginEvents>(
@@ -36,6 +38,13 @@ function isPluginEvent<P extends keyof PluginEvents>(
   switch (plugin) {
     case "ren-sidebar":
       return true;
+    case "ren-instructions":
+      return (
+        isRecord(event) &&
+        isRecord(event.harnesses) &&
+        isRecord(event.families) &&
+        isRecord(event.models)
+      );
     case "ren-pr-watch":
       return isRecord(event) && Array.isArray(event.watches);
     case "ren-swarm":

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  createInstructionsStore,
   createInstructionsWriter,
   createOpenRecorder,
   readAppliedOpen,
@@ -94,6 +95,23 @@ describe("createInstructionsWriter", () => {
     expect(await readFile(file, "utf8")).toBe("{ nope");
     await rm(file);
     expect((await update(change)).families.opus?.text).toBe("Keep it.");
+  });
+
+  it("publishes the current instructions snapshot on subscribe and broadcasts subsequent updates", async () => {
+    const file = join(dir, "instructions.json");
+    const store = createInstructionsStore(file);
+    const seen: Array<string | undefined> = [];
+    const unsubscribe = await store.subscribe((next) => {
+      seen.push(next.harnesses.claude?.text);
+    });
+    expect(seen).toEqual([undefined]);
+
+    await store.update({ scope: "harness", key: "claude", text: "Be brief." });
+    expect(seen).toEqual([undefined, "Be brief."]);
+
+    unsubscribe();
+    await store.update({ scope: "harness", key: "claude", text: "Ignored after unsubscribe." });
+    expect(seen).toEqual([undefined, "Be brief."]);
   });
 });
 

@@ -51,23 +51,41 @@ export async function readAppliedOpen(
   return (Object.hasOwn(opens, threadId) ? opens[threadId] : null) ?? null;
 }
 
-export function createInstructionsWriter(file = instructionsFile()) {
+export function createInstructionsStore(file = instructionsFile()) {
   const enqueue = createSerialQueue();
-  return async (raw: unknown): Promise<InstructionsFile> => {
-    const parsed = InstructionsChangeSchema.safeParse(raw);
-    if (!parsed.success) throw new Error("Invalid instructions change");
-    const change = parsed.data;
-    return enqueue(async () => {
-      const current = await readInstructionsStrict(file).catch((error: unknown) => {
-        throw new Error("Couldn't read the saved instructions, so nothing was changed.", {
-          cause: error,
+  const listeners = new Set<(next: InstructionsFile) => void>();
+
+  return {
+    read: () => readInstructions(file),
+    update: async (raw: unknown): Promise<InstructionsFile> => {
+      const parsed = InstructionsChangeSchema.safeParse(raw);
+      if (!parsed.success) throw new Error("Invalid instructions change");
+      const change = parsed.data;
+      return enqueue(async () => {
+        const current = await readInstructionsStrict(file).catch((error: unknown) => {
+          throw new Error("Couldn't read the saved instructions, so nothing was changed.", {
+            cause: error,
+          });
         });
+        const next = applyInstructionsChange(current, change, new Date().toISOString());
+        await writeJsonAtomic(file, next);
+        for (const listener of listeners) listener(next);
+        return next;
       });
-      const next = applyInstructionsChange(current, change, new Date().toISOString());
-      await writeJsonAtomic(file, next);
-      return next;
-    });
+    },
+    subscribe: (listener: (next: InstructionsFile) => void) =>
+      enqueue(async () => {
+        listener(await readInstructions(file));
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      }),
   };
+}
+
+export function createInstructionsWriter(file = instructionsFile()) {
+  return createInstructionsStore(file).update;
 }
 
 export function createOpenRecorder(file = appliedOpensFile()) {

@@ -156,13 +156,14 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     return DICTATION_CHOICE_LABELS[chosen];
   });
 
+  const isAutoDetailPage = () => page() === "titles" || page() === "predictions";
   const needsAutoPick = createMemo(() => {
     const current = store();
     if (!props.connected || !current) return false;
     const titles = current.titles();
     const predictions = current.predictions();
     if (!titles && !predictions) return false;
-    if (page() === "titles" || page() === "predictions") return true;
+    if (isAutoDetailPage()) return true;
     return (Boolean(titles) && !titles?.primary) || (Boolean(predictions) && !predictions?.model);
   });
   const autoPickSource = createMemo(() => (needsAutoPick() ? store() : null));
@@ -170,6 +171,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     autoPickSource,
     (current) => current.autoPick("ren-thread-titles"),
     () => props.harnessCatalog,
+    isAutoDetailPage,
   );
   const titlesLackModel = createMemo(() => {
     const titles = store()?.titles();

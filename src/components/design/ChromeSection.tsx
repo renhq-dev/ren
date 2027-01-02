@@ -1048,6 +1048,7 @@ const SPECIMEN_INSTRUCTIONS_STORE: InstructionsStore = {
   file: () => SPECIMEN_INSTRUCTIONS_FILE,
   status: () => "ready",
   error: () => null,
+  isLive: () => true,
   threadPrompt: () => null,
   threadPromptError: () => null,
   ensureLoaded: async () => {},

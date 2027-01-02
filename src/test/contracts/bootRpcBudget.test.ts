@@ -1,5 +1,6 @@
 import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyInstructions } from "@ren/protocol/ren/instructions";
 import type { Location, Thread } from "../../lib/daemon/domain";
 import { setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { makeLocation, makeThread } from "../builders";
@@ -10,13 +11,14 @@ type Observer<T> = {
   error?: (err: unknown) => void;
 };
 
-function createFakeSub<T>(initial: T) {
+function createFakeSub<T>(initial: T, initialUpdate?: unknown) {
   const observers = new Set<Observer<T>>();
   return {
     ready: Promise.resolve(initial),
     subscribe(observer: Observer<T>) {
       observers.add(observer);
       observer.snapshot(initial);
+      if (initialUpdate !== undefined) observer.update(initialUpdate);
       return () => {
         observers.delete(observer);
       };
@@ -27,18 +29,32 @@ function createFakeSub<T>(initial: T) {
   };
 }
 
-const mockState = vi.hoisted(() => ({
+interface BootMockState {
+  connected: boolean;
+  statusHandlers: Set<(state: { status: string }) => void>;
+  initialAgents: Thread[];
+  initialWorkspaces: Location[];
+  observeEventsCalls: string[][];
+  configGetCalls: number;
+  projectsListCalls: number;
+  providersSnapshotCalls: number;
+  listRunningSubagentsCalls: number;
+  listSubagentsCalls: string[];
+  listSubagentsBatchCalls: (readonly string[])[];
+}
+
+const mockState: BootMockState = vi.hoisted((): BootMockState => ({
   connected: false,
-  statusHandlers: new Set<(state: { status: string }) => void>(),
-  initialAgents: [] as Thread[],
-  initialWorkspaces: [] as Location[],
-  observeEventsCalls: [] as string[][],
+  statusHandlers: new Set(),
+  initialAgents: [],
+  initialWorkspaces: [],
+  observeEventsCalls: [],
   configGetCalls: 0,
   projectsListCalls: 0,
   providersSnapshotCalls: 0,
   listRunningSubagentsCalls: 0,
-  listSubagentsCalls: [] as string[],
-  listSubagentsBatchCalls: [] as (readonly string[])[],
+  listSubagentsCalls: [],
+  listSubagentsBatchCalls: [],
 }));
 
 vi.mock("@ren/client/internal/daemon-client", () => ({
@@ -98,10 +114,13 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
     };
     listUsageReports = async () => ({ reports: [] });
     invokePluginRpc = async (_pluginId: string, method: string) => {
-      if (method === "get") return { harnesses: {}, families: {}, models: {} };
+      if (method === "get") return emptyInstructions();
       return null;
     };
-    observePluginRpc = () => createFakeSub({});
+    observePluginRpc = (pluginId: string) =>
+      pluginId === "ren-instructions"
+        ? createFakeSub({}, { type: "plugin.rpc.event", payload: { event: emptyInstructions() } })
+        : createFakeSub({});
   },
 }));
 
@@ -253,6 +272,7 @@ describe("cold-boot wire-RPC budget", () => {
       expect(core.daemon.connState()).toBe("connected");
       expect(core.daemon.initialLoaded()).toBe(true);
       expect(core.harnessCatalog.loaded()).toBe(true);
+      expect(core.pluginFeatures.instructions.isLive()).toBe(true);
       expect(mockState.listRunningSubagentsCalls).toBe(1);
     });
     await new Promise((resolve) => setTimeout(resolve, 20));

@@ -1,5 +1,6 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
+import { emptyInstructions } from "@ren/protocol/ren/instructions";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import {
   createConnectionConfigSync,
@@ -191,11 +192,9 @@ it("isolates peer host config patches from primary prompt predictions, dictation
 });
 
 it("skips redundant config.get in createConnectionConfigSync when the host config store is already live", async () => {
-  const get = vi.fn(async () => ({ config: fullConfig() }));
-  const client = {
-    config: { get, patch: vi.fn(async () => ({ config: fullConfig() })) },
-    admin: { getLastServerInfoMessage: () => null },
-  } as unknown as RenDaemonClient;
+  const get = vi.fn(async () => ({ requestId: "req-get", config: fullConfig() }));
+  const patch = vi.fn(async () => ({ requestId: "req-patch", config: fullConfig() }));
+  const client = { config: { get, patch } };
   const store = getHostConfigStore(client);
   const stopObserve = store.observe(
     { isConnected: true, subscribeConnectionStatus: () => () => {} },
@@ -218,7 +217,11 @@ it("skips redundant config.get in createConnectionConfigSync when the host confi
   expect(get).toHaveBeenCalledTimes(1);
 
   const instructions = createInstructionsStore({
-    api: { load: vi.fn(async () => ({})), save: vi.fn(), applied: vi.fn() } as never,
+    api: {
+      load: vi.fn(async () => emptyInstructions()),
+      save: vi.fn(async () => emptyInstructions()),
+      applied: vi.fn(async () => null),
+    },
   });
   const dispose = createRoot((d) => {
     createConnectionConfigSync({

@@ -236,12 +236,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
     ];
   });
 
-  const schedulesRunning = createMemo(
-    () =>
-      schedulesStore()
-        ?.schedules()
-        ?.some((schedule) => schedule.isRunning) ?? false,
-  );
+  const schedulesRunning = createMemo(() => {
+    const store = schedulesStore();
+    return Boolean(store?.isCurrent() && store.schedules()?.some((schedule) => schedule.isRunning));
+  });
 
   type HostWarmTarget = { client: RenDaemonClient; key: string; remote: boolean };
   const sameHostWarmTarget = (a: HostWarmTarget | null, b: HostWarmTarget | null) =>

@@ -141,26 +141,41 @@ describe("createSchedulesStore", () => {
     };
   };
 
-  it("loads lazily on open, skips non-thread targets, and keeps unchanged revisions", async () => {
+  it("loads lazily on open, revalidates external creates between visits, keeps unchanged revisions, and clears isCurrent on leave", async () => {
     const heartbeat = stored("beat", { target: { type: "agent", agentId: "a" } });
-    const { api, host, store, setOpen } = setup([stored("a"), stored("b"), heartbeat], {
+    const { api, host, store, setOpen } = setup([heartbeat], {
       open: false,
     });
     await settle(60_000);
     expect(api.scheduleList).not.toHaveBeenCalled();
+    expect(store.isCurrent()).toBe(false);
+
     setOpen(true);
     await settle();
-    expect(ids(store)).toEqual(["a", "b"]);
+    expect(ids(store)).toEqual([]);
+    expect(store.isCurrent()).toBe(true);
     expect(api.scheduleList).toHaveBeenCalledTimes(1);
+
+    await store.ensureLoaded();
+    expect(api.scheduleList).toHaveBeenCalledTimes(1);
+
+    setOpen(false);
+    expect(store.isCurrent()).toBe(false);
+
+    host.set("a", stored("a"));
+    host.set("b", stored("b"));
+    setOpen(true);
+    await settle();
+    expect(api.scheduleList).toHaveBeenCalledTimes(2);
+    expect(ids(store)).toEqual(["a", "b"]);
+    expect(store.isCurrent()).toBe(true);
+
     const [unchanged] = store.schedules()!;
     host.set("b", stored("b", { updatedAt: "v2", name: "b renamed" }));
     setOpen(false);
     setOpen(true);
     await settle();
-    expect(api.scheduleList).toHaveBeenCalledTimes(1);
-    await store.forceRefresh();
-    await settle();
-    expect(api.scheduleList).toHaveBeenCalledTimes(2);
+    expect(api.scheduleList).toHaveBeenCalledTimes(3);
     expect([store.schedules()![0] === unchanged, must(store.schedules()![1]).title]).toEqual([
       true,
       "b renamed",

@@ -103,9 +103,9 @@ export function createSchedulesStore(options: {
     });
   };
   const [nowMs, setNowMs] = createSignal(Date.now());
+  const [loadedEpoch, setLoadedEpoch] = createSignal<number | null>(null);
   let token = 0;
   let loadedFromMs = 0;
-  let loadedEpoch: number | null = null;
   let inFlight: { token: number; promise: Promise<void> } | null = null;
 
   const clearMutationError = () =>
@@ -161,15 +161,12 @@ export function createSchedulesStore(options: {
     schedules()?.find((schedule) => schedule.id === id)?.title ??
     t("settings.schedules.fallbackTitle");
 
-  const hasDuePassed = (now: number) =>
-    (untrack(schedules) ?? []).some(
-      (schedule) =>
-        schedule.status === "active" &&
-        [schedule.nextRunAt, schedule.expiresAt].some((due) => {
-          const check = Date.parse(due ?? "") + DUE_GRACE_MS;
-          return check > loadedFromMs && check <= now;
-        }),
-    );
+  const isCurrent = () =>
+    options.isOpen() &&
+    connected() &&
+    loadedEpoch() === options.clientEpoch() &&
+    loadState().kind === "ready" &&
+    schedules() !== null;
 
   const forceRefresh = async () => {
     if (!untrack(options.isOpen) || !untrack(connected)) return;
@@ -190,7 +187,7 @@ export function createSchedulesStore(options: {
           return next && keepEarlierRuns(next, previous);
         });
         loadedFromMs = startedMs;
-        loadedEpoch = epoch;
+        setLoadedEpoch(epoch);
         setSchedules(sortSchedules(loaded.filter((schedule) => schedule !== null)));
         setNowMs(Date.now());
         setLoadState({ kind: "ready" });
@@ -208,16 +205,7 @@ export function createSchedulesStore(options: {
   const ensureLoaded = async () => {
     if (!untrack(options.isOpen) || !untrack(connected)) return;
     if (inFlight?.token === token) return inFlight.promise;
-    const epoch = untrack(options.clientEpoch);
-    if (
-      untrack(loadState).kind === "ready" &&
-      untrack(schedules) !== null &&
-      loadedEpoch === epoch &&
-      !untrack(hasActiveRun) &&
-      !hasDuePassed(Date.now())
-    ) {
-      return;
-    }
+    if (untrack(isCurrent)) return;
     return forceRefresh();
   };
 
@@ -345,13 +333,14 @@ export function createSchedulesStore(options: {
   createEffect(
     () => [options.isOpen(), connected(), options.clientEpoch()] as const,
     ([isOpen, isConnected], previous) => {
-      if (!isConnected) loadedEpoch = null;
       if (isOpen) {
         if (!previous?.[0]) clearActionError();
         setNowMs(Date.now());
       }
-      if (isOpen && isConnected) void ensureLoaded();
-      else {
+      if (isOpen && isConnected) {
+        void ensureLoaded();
+      } else {
+        setLoadedEpoch(null);
         token++;
         inFlight = null;
         setLoadState((prev) => (prev.kind === "loading" ? { kind: "idle" } : prev));
@@ -411,6 +400,7 @@ export function createSchedulesStore(options: {
       return current.kind === "error" ? current.message : null;
     },
     clearActionError,
+    isCurrent,
     ensureLoaded,
     forceRefresh,
     retry: () => {

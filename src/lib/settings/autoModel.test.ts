@@ -201,9 +201,27 @@ describe("createAutoPick", () => {
     flush();
     expect(load).toHaveBeenCalledTimes(2);
     expect(remount.pick()).toEqual({ kind: "model", provider: "claude", model: "haiku" });
+    resolveLoad({ kind: "none" });
+    await settle();
+    expect(remount.pick()).toEqual({ kind: "none" });
+    remount.dispose();
+
+    const [fresh, setFresh] = createSignal(false);
+    const detail = createRoot((dispose) => ({
+      pick: createAutoPick(() => host, load, key, fresh),
+      dispose,
+    }));
+    flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(detail.pick()).toEqual({ kind: "none" });
+
+    setFresh(true);
+    flush();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(detail.pick()).toEqual({ kind: "none" });
     resolveLoad({ kind: "model", provider: "codex", model: "mini" });
     await settle();
-    expect(remount.pick()).toEqual({ kind: "model", provider: "codex", model: "mini" });
-    remount.dispose();
+    expect(detail.pick()).toEqual({ kind: "model", provider: "codex", model: "mini" });
+    detail.dispose();
   });
 });

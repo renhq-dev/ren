@@ -1,6 +1,6 @@
 import type { RenAgent, RenAgentHandle, RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   createRenDaemonClient,
   hostHomeDir,
@@ -170,10 +170,16 @@ describe("RenThreadHandle narrowing", () => {
       void routedHandle.setOptions({ model: "x" });
       // @ts-expect-error reload is not exposed on routed RenThreadHandle
       void routedHandle.reload();
-      // @ts-expect-error listHarnessSubagentsBatch is host-scoped and not exposed on RoutedRenDaemonClient
-      void routed.listHarnessSubagentsBatch(["srv_gpu:t1"]);
-      // @ts-expect-error listRunningHarnessSubagents is host-scoped and not exposed on RoutedRenDaemonClient
-      void routed.listRunningHarnessSubagents();
+
+      expectTypeOf<
+        Extract<
+          keyof RoutedRenDaemonClient,
+          "listHarnessSubagentsBatch" | "listRunningHarnessSubagents"
+        >
+      >().toBeNever();
+      expectTypeOf<
+        Extract<keyof RenDaemonClient, "listHarnessSubagentsBatch" | "listRunningHarnessSubagents">
+      >().toEqualTypeOf<"listHarnessSubagentsBatch" | "listRunningHarnessSubagents">();
 
       const narrowed: readonly RenThreadHandle[] = [directHandle, routedHandle];
       return [

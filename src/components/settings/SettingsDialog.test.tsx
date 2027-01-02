@@ -1,12 +1,25 @@
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
-import { createProjectsHost } from "../../lib/daemon/projects";
-import { getHostConfigStore, type DaemonConfig } from "../../lib/daemon/hostConfigStore";
+import { createProjectsHost, type ProjectsHostConnection } from "../../lib/daemon/projects";
+import {
+  getHostConfigStore,
+  type DaemonConfig,
+  type HostConfigStore,
+} from "../../lib/daemon/hostConfigStore";
 import {
   createInstructionsStore,
   type InstructionsStore,
 } from "../../lib/settings/instructionsStore";
 import { createSystemStore } from "../../lib/settings/systemStore";
-import { emptyInstructions } from "@ren/protocol/ren/instructions";
+import { MutableDaemonConfigSchema } from "@ren/protocol/messages";
+import { emptyInstructions, type InstructionsFile } from "@ren/protocol/ren/instructions";
+import type { HostSummary, Project } from "../../lib/daemon/domain";
+import type { StoredSchedule } from "../../lib/settings/schedules";
+import {
+  createStrictRenDaemonClient,
+  createStubAdminClient,
+  createStubProjectsDaemon,
+  createStubSchedulesClient,
+} from "../../test/fakeDaemonClient";
 import { setLocale } from "../../lib/i18n/runtime";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { createRoot, createSignal, flush } from "solid-js";
@@ -23,7 +36,6 @@ import type { Profile } from "../../lib/harnesses/profiles";
 import { createSettingsController } from "../../lib/settings/settingsController";
 import type { ReleaseCheck } from "../../lib/platform/releaseCheck";
 import { createAppUpdatesStore, type AppUpdatesStore } from "../../lib/platform/appUpdates";
-import type { HostSummary } from "../../lib/daemon/domain";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_DICTATION_CONFIG_VIEW } from "../../lib/dictation/dictationConfig";
 import list from "../ui/SettingsList.module.css";
@@ -321,7 +333,7 @@ async function open(
       beforeOpen: () => {},
       isMobile,
     });
-    const dialogNode = (
+    const renderDialog = () => (
       <SettingsDialog
         open={settings.open()}
         isMobile={isMobile()}
@@ -359,10 +371,10 @@ async function open(
     );
     return extra?.instructions !== undefined ? (
       <PluginFeaturesContext value={{ ...defaultPluginFeatures, instructions: extra.instructions }}>
-        {dialogNode}
+        {renderDialog()}
       </PluginFeaturesContext>
     ) : (
-      dialogNode
+      renderDialog()
     );
   }, host);
   if (extra?.selectedHostId !== undefined) settings.setSelectedHostId(extra.selectedHostId);
@@ -1405,7 +1417,8 @@ describe("SettingsDialog", () => {
   });
 
   it("fires zero unexpected RPCs across general, shortcuts, about, instructions, and projects when boot stores are already live", async () => {
-    const configPayload = {
+    const configPayload: DaemonConfig = MutableDaemonConfigSchema.parse({
+      mcp: { enabled: true },
       appendSystemPrompt: "Be brief.",
       features: { dictation: { enabled: true, stt: { provider: "local", model: "a" } } },
       ren: {
@@ -1415,92 +1428,120 @@ describe("SettingsDialog", () => {
         promptPredictions: { enabled: true, model: "claude/haiku" },
       },
       metadataGeneration: { providers: [{ provider: "claude", model: "haiku" }] },
-    } as unknown as DaemonConfig;
+    });
 
-    const configGet = vi.fn(async () => ({ config: configPayload }));
+    const configGet = vi.fn(async () => ({ requestId: "req-config", config: configPayload }));
+    const configPatch = vi.fn(async () => ({ requestId: "req-patch", config: configPayload }));
+    const seededProjects: Project[] = [
+      {
+        projectId: "p1",
+        projectDisplayName: "ren",
+        projectRootPath: "/ren",
+        projectKind: "git",
+      },
+    ];
     const projectsList = vi.fn(async () => ({
-      projects: [
-        {
-          projectId: "p1",
-          projectDisplayName: "ren",
-          projectRootPath: "/ren",
-          projectKind: "git" as const,
-        },
-      ],
+      requestId: "req-projects",
+      projects: seededProjects,
     }));
     const instructionsLoad = vi.fn(async () => emptyInstructions());
-    const scheduleList = vi.fn(async () => ({ requestId: "", schedules: [], error: null }));
+    const scheduleList = vi.fn(async () => ({
+      requestId: "req-sched",
+      schedules: [],
+      error: null,
+    }));
     const invokePluginRpc = vi.fn(async () => ({
       kind: "model",
       provider: "claude",
       model: "haiku",
     }));
     const listLocalSpeechModels = vi.fn(async () => []);
-    const getDaemonStatus = vi.fn(async () => ({}));
-    const listConnectedClients = vi.fn(async () => ({ sessions: [] }));
-    const snapshot = vi.fn(async () => ({ entries: [] }));
+    const getDaemonStatus = vi.fn(async () => ({
+      requestId: "req-status",
+      serverId: "srv_1",
+      version: "0.7.0",
+      pid: 1,
+      nodePath: "/usr/bin/node",
+      listen: "127.0.0.1:6768",
+      uptimeMs: 1000,
+      providers: [],
+    }));
+    const listConnectedClients = vi.fn(async () => ({
+      requestId: "req-clients",
+      sessions: [],
+    }));
+    const snapshot = vi.fn(async () => ({
+      requestId: "req-snap",
+      generatedAt: "2026-12-24T10:00:00.000Z",
+      entries: [],
+    }));
 
-    type HostConn = NonNullable<ReturnType<Parameters<typeof createProjectsHost>[0]["connection"]>>;
-    const api = {
-      observeEvents: vi.fn(() => ({
+    type EventSource = Parameters<HostConfigStore["observe"]>[1];
+    const eventApi: EventSource = {
+      observeEvents: vi.fn<EventSource["observeEvents"]>(() => ({
         subscriptionId: "sub-boot",
         closed: Promise.resolve(),
         ready: Promise.resolve({ requestId: "req-1", subscriptionId: "sub-boot" }),
-        subscribe: (obs: { snapshot?: (snap: unknown) => void }) => {
+        subscribe: (obs) => {
           obs.snapshot?.({ requestId: "req-1", subscriptionId: "sub-boot" });
           return () => {};
         },
         release: async () => {},
       })),
-      config: {
-        get: configGet,
-        patch: vi.fn(async () => ({ config: configPayload })),
-      },
-      projects: {
-        list: projectsList,
-      },
-    } as unknown as HostConn["api"];
-
-    const rawDaemon = {
-      isConnected: true,
-      subscribeConnectionStatus: () => () => {},
-      getLastServerInfoMessage: () => null,
+    };
+    const hostConnection: ProjectsHostConnection = {
+      daemon: createStubProjectsDaemon(),
+      api: { projects: { list: projectsList } },
+    };
+    const instructionsPlugin = fakePluginClient();
+    const admin = createStubAdminClient({
       invokePluginRpc,
       listLocalSpeechModels,
       getDaemonStatus,
       listConnectedClients,
-    } as unknown as HostConn["daemon"];
+    });
+    const configApi: RenDaemonClient["config"] = {
+      get: configGet,
+      patch: configPatch,
+    };
 
     let releaseStores = () => {};
     const { budgetClient, projectSnapshot, instructions, realSystemStore } = createRoot(
       (disposeStores) => {
         const projectSnapshot = createProjectsHost({
           hostId: null,
-          connection: () => ({ daemon: rawDaemon, api }),
+          connection: () => hostConnection,
           locations: () => [],
           threads: () => [],
           upsertLocation: () => {},
           refreshLocations: async () => {},
           refreshThreads: async () => {},
         });
-        projectSnapshot.observe(api, () => true);
+        projectSnapshot.observe(eventApi, () => true);
 
-        const budgetClient = {
-          admin: rawDaemon,
-          config: api.config,
+        const baseClient = createStrictRenDaemonClient({
+          admin,
+          config: configApi,
           projects: projectSnapshot.projectsHost,
-          schedules: { scheduleList },
-          harnesses: { snapshot },
-        } as unknown as RenDaemonClient;
+          schedules: createStubSchedulesClient({ scheduleList }),
+        });
+        const budgetClient = createStrictRenDaemonClient({
+          ...baseClient,
+          harnesses: {
+            ...baseClient.harnesses,
+            snapshot,
+          },
+        });
 
         const hostConfig = getHostConfigStore(budgetClient);
-        const stopConfig = hostConfig.observe(rawDaemon, api);
+        const stopConfig = hostConfig.observe(admin, eventApi);
         const instructions = createInstructionsStore({
           api: {
             load: instructionsLoad,
             save: vi.fn(async () => emptyInstructions()),
             applied: vi.fn(async () => null),
           },
+          client: () => instructionsPlugin.client,
           hostConfig: () => hostConfig,
         });
         const realSystemStore = createSystemStore(budgetClient);
@@ -1513,16 +1554,47 @@ describe("SettingsDialog", () => {
       },
     );
 
+    const primaryCatalog: HarnessCatalogEntry[] = [
+      {
+        harnessId: "claude",
+        label: "Claude Code",
+        defaultPermissionId: null,
+        permissions: [],
+        models: [
+          {
+            id: "haiku",
+            label: "Haiku",
+            description: null,
+            isDefault: false,
+            legacy: false,
+            reasoningOptions: [],
+            defaultReasoningId: null,
+          },
+        ],
+      },
+    ];
+
     try {
       const hostConfig = getHostConfigStore(budgetClient);
       await vi.advanceTimersByTimeAsync(0);
-      await Promise.all([
-        hostConfig.forceRefresh(),
-        projectSnapshot.forceRefresh(),
-        instructions.forceRefresh(),
-      ]);
+      instructionsPlugin.push(emptyInstructions());
+      await Promise.all([hostConfig.forceRefresh(), projectSnapshot.forceRefresh()]);
       await vi.advanceTimersByTimeAsync(0);
+
+      const remoteEdit: InstructionsFile = {
+        harnesses: {
+          claude: { text: "Updated on another device.", updatedAt: "2026-12-24T11:00:00.000Z" },
+        },
+        families: {},
+        models: {},
+      };
+      instructionsPlugin.push(remoteEdit);
+      flush();
+
       expect(hostConfig.isLive()).toBe(true);
+      expect(projectSnapshot.isLive()).toBe(true);
+      expect(budgetClient.projects.projects().map((p) => p.projectId)).toEqual(["p1"]);
+      expect(instructions.isLive()).toBe(true);
       expect(instructions.status()).toBe("ready");
 
       configGet.mockClear();
@@ -1539,6 +1611,7 @@ describe("SettingsDialog", () => {
       systemStoreFor = (owner) => (owner === budgetClient ? realSystemStore : systemStore);
 
       const { settings } = await open(false, "general", {
+        primaryCatalog,
         instructions,
         daemon: {
           getClient: () => budgetClient,
@@ -1547,9 +1620,13 @@ describe("SettingsDialog", () => {
         },
       });
 
-      for (const tab of ["shortcuts", "about", "instructions", "projects", "general"] as const) {
-        await step(() => settings.setTab(tab));
-      }
+      await step(() => settings.setTab("shortcuts"));
+      await step(() => settings.setTab("about"));
+      await step(() => settings.setTab("instructions"));
+      expect(dialog().textContent).toContain("Updated on another device.");
+      await step(() => settings.setTab("projects"));
+      expect(dialog().querySelector('[data-project-row="p1"]')).not.toBeNull();
+      await step(() => settings.setTab("general"));
 
       expect({
         configGet: configGet.mock.calls.length,
@@ -1578,5 +1655,71 @@ describe("SettingsDialog", () => {
     } finally {
       releaseStores();
     }
+  });
+
+  it("hides the Schedules Running badge when leaving the tab and revalidates external schedule creates on return", async () => {
+    const baseSchedule: StoredSchedule = {
+      id: "nightly",
+      name: "Nightly",
+      prompt: "Report",
+      status: "active",
+      cadence: { type: "cron", expression: "0 7 * * *" },
+      target: { type: "new-agent", config: { provider: "claude", cwd: "/ren" } },
+      createdAt: "",
+      updatedAt: "v1",
+      nextRunAt: null,
+      lastRunAt: null,
+      pausedAt: null,
+      expiresAt: null,
+      maxRuns: null,
+      runs: [],
+    };
+    const runningSchedule: StoredSchedule = {
+      ...baseSchedule,
+      id: "active-run",
+      name: "Active run",
+      runs: [
+        {
+          id: "r1",
+          scheduledFor: "2026-12-15T10:00:00.000Z",
+          startedAt: "2026-12-15T10:00:00.000Z",
+          endedAt: null,
+          status: "running",
+          agentId: null,
+          output: null,
+          error: null,
+        },
+      ],
+    };
+    const hostSchedules: StoredSchedule[] = [runningSchedule];
+    const scheduleList = vi.fn(async () => ({
+      requestId: "req-sched",
+      schedules: [...hostSchedules],
+      error: null,
+    }));
+    const schedulesClient = createStrictRenDaemonClient({
+      schedules: createStubSchedulesClient({ scheduleList }),
+    });
+
+    const { settings } = await open(false, "general", {
+      daemon: {
+        getClient: () => schedulesClient,
+        getClientForHost: () => schedulesClient,
+      },
+    });
+    expect(scheduleList).not.toHaveBeenCalled();
+
+    await step(() => settings.setTab("schedules"));
+    expect(scheduleList).toHaveBeenCalledTimes(1);
+    expect(row("schedules").querySelector('[role="img"][aria-label="Running"]')).not.toBeNull();
+
+    await step(() => settings.setTab("general"));
+    expect(row("schedules").querySelector('[role="img"][aria-label="Running"]')).toBeNull();
+
+    hostSchedules.push({ ...baseSchedule, id: "external", name: "External job" });
+    await step(() => settings.setTab("schedules"));
+    expect(scheduleList).toHaveBeenCalledTimes(2);
+    expect(dialog().textContent).toContain("External job");
+    expect(errors).toEqual([]);
   });
 });

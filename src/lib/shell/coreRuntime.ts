@@ -74,6 +74,7 @@ export function createCoreRuntime() {
 
   const instructions = createInstructionsStore({
     api: createInstructionsApi(primaryAdmin),
+    client: primaryAdmin,
     hostConfig: primaryHostConfigStore,
   });
   const [timelineRefresh, setTimelineRefresh] = createSignal<{ threadId: string } | null>(null);
@@ -114,7 +115,7 @@ export function createCoreRuntime() {
     antigravity: createAntigravityKeyStore(apiKeyStoreOptions),
     claude: createClaudeKeyStore(apiKeyStoreOptions),
   };
-  createConnectionConfigSync({ daemon, reloadInstructions: instructions.forceRefresh });
+  createConnectionConfigSync({ daemon });
 
   createConnectionLifecycle({
     daemon,

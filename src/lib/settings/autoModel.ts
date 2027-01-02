@@ -74,6 +74,7 @@ export function createAutoPick<Source extends object>(
   source: Accessor<Source | null>,
   load: (source: Source) => Promise<AutoPick | null>,
   cacheKey?: Accessor<unknown>,
+  fresh?: Accessor<boolean>,
 ): Accessor<AutoPick | null> {
   const [answer, setAnswer] = createSignal<{
     source: Source;
@@ -82,14 +83,14 @@ export function createAutoPick<Source extends object>(
   createEffect(
     () => {
       const current = source();
-      return current ? { current, key: cacheKey?.() } : null;
+      return current ? { current, key: cacheKey?.(), revalidate: fresh?.() ?? false } : null;
     },
     (target) => {
       if (!target) {
         setAnswer(null);
         return undefined;
       }
-      const { current, key } = target;
+      const { current, key, revalidate } = target;
       let live = true;
       if (!cacheKey) {
         void load(current).then((pick) => {
@@ -100,15 +101,20 @@ export function createAutoPick<Source extends object>(
         };
       }
       const cached = autoPickCache.get(current);
-      if (cached && cached.key === key && cached.pick !== undefined) {
+      if (!revalidate && cached && cached.key === key && cached.pick !== undefined) {
         setAnswer({ source: current, pick: cached.pick });
         return undefined;
+      }
+      if (cached && cached.key === key && cached.pick !== undefined) {
+        setAnswer({ source: current, pick: cached.pick });
       }
       let promise: Promise<AutoPick | null>;
       if (cached && cached.key === key && cached.inFlight) {
         promise = cached.inFlight;
       } else {
-        const entry: AutoPickCacheEntry = { key };
+        const preservedPick = cached && cached.key === key ? cached.pick : undefined;
+        const entry: AutoPickCacheEntry =
+          preservedPick !== undefined ? { key, pick: preservedPick } : { key };
         promise = load(current).then(
           (pick) => {
             if (autoPickCache.get(current) === entry) {
@@ -139,12 +145,13 @@ export function createAutoPick<Source extends object>(
   return () => {
     const current = source();
     if (!current) return null;
+    const known = answer();
+    if (known?.source === current) return known.pick;
     if (cacheKey) {
       const key = cacheKey();
       const cached = autoPickCache.get(current);
       if (cached && cached.key === key && cached.pick !== undefined) return cached.pick;
     }
-    const known = answer();
-    return known?.source === current ? known.pick : null;
+    return null;
   };
 }

@@ -1,12 +1,15 @@
 import { PluginFeaturesContext } from "../pluginFeatures";
-import { createSignal, untrack, useContext, type Accessor } from "solid-js";
+import { createEffect, createSignal, untrack, useContext, type Accessor } from "solid-js";
 import type { StoreAccessors } from "../storeAccessors";
-import type {
-  AppliedOpen,
-  InstructionsChange,
-  InstructionsFile,
+import {
+  INSTRUCTIONS_PLUGIN_ID,
+  parseInstructionsFile,
+  type AppliedOpen,
+  type InstructionsChange,
+  type InstructionsFile,
 } from "@ren/protocol/ren/instructions";
 import { primaryHostConfigStore, type HostConfigStore } from "../daemon/hostConfigStore";
+import { subscribePlugin, type PluginRpcClient } from "../daemon/pluginSubscription";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import type { InstructionsTarget } from "./instructions";
@@ -28,6 +31,7 @@ export type InstructionsStore = StoreAccessors<ReturnType<typeof createInstructi
 
 export function createInstructionsStore(options: {
   api: InstructionsApi;
+  client?: Accessor<PluginRpcClient | null>;
   hostConfig?: Accessor<HostConfigStore | null>;
   open?: OpenInstructions;
 }) {
@@ -36,6 +40,7 @@ export function createInstructionsStore(options: {
   const [file, setFile] = createSignal<InstructionsFile | null>(null);
   const [status, setStatus] = createSignal<InstructionsStatus>("idle");
   const [error, setError] = createSignal<string | null>(null);
+  const [live, setLive] = createSignal(false);
   const [applied, setApplied] = createSignal<ReadonlyMap<string, AppliedOpen | null>>(new Map());
   const appliedRequests = new Map<string, number>();
   let generation = 0;
@@ -69,9 +74,48 @@ export function createInstructionsStore(options: {
     return run;
   };
 
+  if (options.client) {
+    createEffect(options.client, (current) => {
+      setLive(false);
+      if (!current) return undefined;
+      let active = true;
+      const offStatus = current.subscribeConnectionStatus(({ status: conn }) => {
+        if (active && conn !== "connected") setLive(false);
+      });
+      const stopPlugin = subscribePlugin(current, INSTRUCTIONS_PLUGIN_ID, {
+        onStart: () => {
+          if (active) setLive(false);
+        },
+        onEvent: (event) => {
+          if (!active) return;
+          const next = parseInstructionsFile(event);
+          generation++;
+          inFlight = null;
+          setLive(true);
+          setFile(next);
+          setError(null);
+          setStatus("ready");
+        },
+        onUnavailable: () => {
+          if (!active) return;
+          setLive(false);
+          if (untrack(status) === "idle") void forceRefresh();
+        },
+      });
+      return () => {
+        active = false;
+        setLive(false);
+        offStatus();
+        stopPlugin();
+      };
+    });
+  }
+
+  const isLive = () => live() && status() === "ready" && file() !== null;
+
   const ensureLoaded = async () => {
     if (inFlight?.gen === generation) return inFlight.promise;
-    if (untrack(status) === "ready" && untrack(file) !== null) return;
+    if (untrack(isLive)) return;
     return forceRefresh();
   };
 
@@ -100,6 +144,7 @@ export function createInstructionsStore(options: {
     file,
     status,
     error,
+    isLive,
     threadPrompt,
     threadPromptError,
     ensureLoaded,

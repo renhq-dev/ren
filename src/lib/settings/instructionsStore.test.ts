@@ -7,6 +7,7 @@ import {
   setPrimaryHostConfigStore,
   type HostConfigStore,
 } from "../daemon/hostConfigStore";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import type { InstructionsApi } from "./instructionsApi";
 import { createInstructionsStore } from "./instructionsStore";
 
@@ -33,6 +34,7 @@ describe("createInstructionsStore", () => {
       load: vi
         .fn<InstructionsApi["load"]>()
         .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(fileA)
         .mockResolvedValueOnce(fileA),
       save: vi.fn<InstructionsApi["save"]>().mockResolvedValueOnce(fileB),
       applied: vi.fn<InstructionsApi["applied"]>().mockResolvedValue(null),
@@ -76,15 +78,14 @@ describe("createInstructionsStore", () => {
       { status: "ready", file: fileA, error: null },
     ]);
 
+    expect(store.isLive()).toBe(false);
     await store.ensureLoaded();
-    expect(api.load).toHaveBeenCalledTimes(2);
+    expect(api.load).toHaveBeenCalledTimes(3);
 
     snapshots.length = 0;
     await store.save({ scope: "harness", key: "claude", remove: true });
     flush();
     expect(snapshots).toEqual([{ status: "ready", file: fileB, error: null }]);
-    await store.ensureLoaded();
-    expect(api.load).toHaveBeenCalledTimes(2);
   });
 
   it("derives threadPrompt and threadPromptError from its HostConfigStore across refresh, error, patch, and host switch", async () => {
@@ -150,5 +151,58 @@ describe("createInstructionsStore", () => {
     await failingStore.patch({ appendSystemPrompt: "Manual update" });
     flush();
     expect(snapshots).toEqual([{ prompt: "Manual update", error: null }]);
+  });
+
+  it("consumes live instruction pushes from another client, skips RPC while live, and revalidates after disconnect", async () => {
+    const initial = populated();
+    const fromOtherDevice: InstructionsFile = {
+      harnesses: { claude: { text: "Updated on iPad.", updatedAt: "2026-12-24T11:00:00.000Z" } },
+      families: {},
+      models: {},
+    };
+    const afterDisconnect: InstructionsFile = {
+      harnesses: {
+        claude: { text: "Fetched on fallback.", updatedAt: "2026-12-24T12:00:00.000Z" },
+      },
+      families: {},
+      models: {},
+    };
+    const load = vi.fn<InstructionsApi["load"]>(async () => afterDisconnect);
+    const plugin = fakePluginClient();
+    const store = createRoot((d) => {
+      dispose = d;
+      return createInstructionsStore({
+        api: {
+          load,
+          save: vi.fn(async () => emptyInstructions()),
+          applied: vi.fn(async () => null),
+        },
+        client: () => plugin.client,
+      });
+    });
+    flush();
+
+    plugin.push(initial);
+    flush();
+    expect(store.isLive()).toBe(true);
+    expect(store.file()).toEqual(initial);
+
+    await store.ensureLoaded();
+    expect(load).not.toHaveBeenCalled();
+
+    plugin.push(fromOtherDevice);
+    flush();
+    expect(store.file()).toEqual(fromOtherDevice);
+
+    await store.ensureLoaded();
+    expect(load).not.toHaveBeenCalled();
+
+    plugin.setStatus("reconnecting");
+    flush();
+    expect(store.isLive()).toBe(false);
+
+    await store.ensureLoaded();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(store.file()).toEqual(afterDisconnect);
   });
 });

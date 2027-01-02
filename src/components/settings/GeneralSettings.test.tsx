@@ -530,13 +530,45 @@ describe("GeneralSettings contract", () => {
     expect(reopened.errors).toEqual([]);
   });
 
-  it("skips autoPick when explicit fast models are configured and caches autoPick per store and catalog across remounts", async () => {
-    const catalogA = [
-      { harnessId: "claude", label: "Claude Code", models: [{ id: "h", label: "Haiku" }] },
-    ] as unknown as HarnessCatalogEntry[];
-    const catalogB = [
-      { harnessId: "claude", label: "Claude Code", models: [{ id: "h2", label: "Haiku 2" }] },
-    ] as unknown as HarnessCatalogEntry[];
+  it("skips autoPick when explicit fast models are configured, caches list checks by catalog, and revalidates detail pages across cooldown expiry", async () => {
+    const catalogA: HarnessCatalogEntry[] = [
+      {
+        harnessId: "claude",
+        label: "Claude Code",
+        defaultPermissionId: null,
+        permissions: [],
+        models: [
+          {
+            id: "h",
+            label: "Haiku",
+            description: null,
+            isDefault: false,
+            legacy: false,
+            reasoningOptions: [],
+            defaultReasoningId: null,
+          },
+        ],
+      },
+    ];
+    const catalogB: HarnessCatalogEntry[] = [
+      {
+        harnessId: "claude",
+        label: "Claude Code",
+        defaultPermissionId: null,
+        permissions: [],
+        models: [
+          {
+            id: "h2",
+            label: "Haiku 2",
+            description: null,
+            isDefault: false,
+            legacy: false,
+            reasoningOptions: [],
+            defaultReasoningId: null,
+          },
+        ],
+      },
+    ];
 
     const configuredAutoPick = vi.fn(async (): Promise<AutoPick | null> => ({
       kind: "model",
@@ -566,11 +598,8 @@ describe("GeneralSettings contract", () => {
     view = null;
 
     const autoClient = makeClient();
-    const cachedAutoPick = vi.fn(async (): Promise<AutoPick | null> => ({
-      kind: "model",
-      provider: "claude",
-      model: "h",
-    }));
+    let currentAnswer: AutoPick = { kind: "none" };
+    const cachedAutoPick = vi.fn(async (): Promise<AutoPick | null> => currentAnswer);
     stores.set(autoClient, systemStore(undefined, {}, { autoPick: cachedAutoPick }));
     setClient(autoClient);
     flushSync();
@@ -584,12 +613,24 @@ describe("GeneralSettings contract", () => {
     const second = mount(catalogA);
     await flush();
     expect(cachedAutoPick).toHaveBeenCalledTimes(1);
+    second.click('[data-predictions] button:not([role="switch"])');
+    await flush();
+    expect(cachedAutoPick).toHaveBeenCalledTimes(2);
+    expect(second.container.querySelector("[data-auto-hint]")?.textContent).toContain(
+      "No model available right now",
+    );
+    second.back();
+    currentAnswer = { kind: "model", provider: "claude", model: "h" };
+    second.click('[data-predictions] button:not([role="switch"])');
+    await flush();
+    expect(cachedAutoPick).toHaveBeenCalledTimes(3);
+    expect(second.container.querySelector("[data-auto-hint]")?.textContent).toContain("Haiku");
     second.close();
     view = null;
 
     const invalidated = mount(catalogB);
     await flush();
-    expect(cachedAutoPick).toHaveBeenCalledTimes(2);
+    expect(cachedAutoPick).toHaveBeenCalledTimes(4);
     invalidated.close();
     view = null;
   });

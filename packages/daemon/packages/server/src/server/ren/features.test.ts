@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { WorkflowSnapshotSchema, type WorkflowSnapshot } from "@ren/protocol/ren/workflows";
+import { parseInstructionsFile } from "@ren/protocol/ren/instructions";
 import { prWatchWorkId } from "@ren/protocol/ren/pr-watch";
 import type {
   AgentClient,
@@ -324,6 +325,30 @@ describe("native ren features", () => {
       arguments: { folder: "Work" },
     });
     await expect.poll(() => revs).toEqual([rev, rev + 1, rev + 2]);
+    unsubscribe();
+    await subscription.release();
+  }, 60_000);
+
+  it("broadcasts instruction updates over ren-instructions state subscription to connected clients", async () => {
+    const seen: Array<string | undefined> = [];
+    const subscription = client.observePluginRpc("ren-instructions", "state", {});
+    const unsubscribe = subscription.subscribe({
+      snapshot: () => undefined,
+      update: (message) => {
+        if (message.type === "plugin.rpc.event") {
+          seen.push(parseInstructionsFile(message.payload.event).harnesses.claude?.text);
+        }
+      },
+    });
+    await subscription.ready;
+    await expect.poll(() => seen.length).toBe(1);
+
+    await client.invokePluginRpc("ren-instructions", "update", {
+      scope: "harness",
+      key: "claude",
+      text: "Updated from another device.",
+    });
+    await expect.poll(() => seen).toEqual([undefined, "Updated from another device."]);
     unsubscribe();
     await subscription.release();
   }, 60_000);

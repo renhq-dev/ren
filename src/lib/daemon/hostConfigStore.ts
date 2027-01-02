@@ -316,8 +316,11 @@ export function setPrimaryHostConfigStore(store: HostConfigStore | null): void {
 }
 
 export function createConnectionConfigSync(options: {
-  daemon: Pick<DaemonStore, "connState" | "getClientForHost">;
-  reloadInstructions: () => Promise<void>;
+  daemon: {
+    connState: DaemonStore["connState"];
+    getClientForHost: (hostId: null) => ConfigClientLike | null;
+  };
+  reloadInstructions?: () => Promise<void>;
 }): void {
   const { daemon, reloadInstructions } = options;
   const target = createMemo(
@@ -341,7 +344,7 @@ export function createConnectionConfigSync(options: {
     }
     const store = getHostConfigStore(client);
     setPrimaryHostConfigStore(store);
-    void untrack(reloadInstructions);
+    if (reloadInstructions) void untrack(reloadInstructions);
     void store.ensureLoaded();
     return () => {
       store.cancelPending();

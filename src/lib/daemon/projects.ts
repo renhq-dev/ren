@@ -2,7 +2,7 @@ import { createSignal, untrack, type Accessor } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
 import { i18n } from "../i18n/runtime";
-import { rawIdFromKey, type HostConnection, type HostId, type HostKeyInput } from "./hostRef";
+import { rawIdFromKey, type HostId, type HostKeyInput } from "./hostRef";
 import { createCatalogRetry } from "./catalogRetry";
 import { subscribeScopedEvent, type ManagedSub } from "./clientSubscriptions";
 import {
@@ -76,7 +76,7 @@ function applyProjectUpdate(prev: RenProject[], update: RenProjectUpdate): RenPr
 }
 
 export function observeProjects(
-  api: RenApi,
+  api: Pick<RenApi, "observeEvents">,
   isCurrent: () => boolean,
   setProjects: (update: (prev: RenProject[]) => RenProject[]) => void,
   onError?: () => void,
@@ -94,7 +94,31 @@ export function observeProjects(
   );
 }
 
-interface ProjectsHostDeps<C extends HostConnection> {
+export type ProjectsDaemon = Pick<
+  DaemonClient,
+  | "addProject"
+  | "cloneGithubProject"
+  | "createProjectDirectory"
+  | "renameProject"
+  | "setProjectDefaultBaseBranch"
+  | "removeProject"
+  | "readProjectConfig"
+  | "writeProjectConfig"
+  | "setWorkspaceBaseBranch"
+  | "getBranchSuggestions"
+  | "getDirectorySuggestions"
+  | "inspectPath"
+  | "searchGithubRepositories"
+>;
+
+export interface ProjectsHostConnection {
+  daemon: ProjectsDaemon;
+  api: {
+    projects: Pick<RenApi["projects"], "list">;
+  };
+}
+
+interface ProjectsHostDeps<C extends ProjectsHostConnection> {
   hostId?: HostId | null;
   connection: () => C | null;
   locations: Accessor<RenWorkspace[]>;
@@ -104,7 +128,7 @@ interface ProjectsHostDeps<C extends HostConnection> {
   refreshThreads: () => Promise<void>;
 }
 
-export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostDeps<C>) {
+export function createProjectsHost<C extends ProjectsHostConnection>(deps: ProjectsHostDeps<C>) {
   const requireConnection = (): C => {
     const conn = deps.connection();
     if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
@@ -322,7 +346,7 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     invalidate,
     settled: () => state() !== "pending",
     hasSuccessfulList: () => state() === "ready",
-    observe(api: RenApi, current: () => boolean) {
+    observe(api: Pick<RenApi, "observeEvents">, current: () => boolean) {
       if (subscription) return;
       const managed = observeProjects(
         api,
