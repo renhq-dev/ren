@@ -48,6 +48,52 @@ describe("terminal worker frames", () => {
     header.writeUInt32BE(0xffffffff, 0);
     expect(() => new FrameDecoder().push(header)).toThrow(TerminalWorkerFrameError);
   });
+
+  it("rejects an oversized frame header split across chunks", () => {
+    const header = Buffer.alloc(4);
+    header.writeUInt32BE(0x10000001, 0);
+    const decoder = new FrameDecoder();
+    expect(decoder.push(Buffer.alloc(0))).toEqual([]);
+    expect(decoder.push(header.subarray(0, 1))).toEqual([]);
+    expect(decoder.push(header.subarray(1, 3))).toEqual([]);
+    expect(() => decoder.push(header.subarray(3, 4))).toThrow(TerminalWorkerFrameError);
+  });
+
+  it("decodes frames split across 1-byte chunks, empty chunks, and large multi-chunk frames with trailing frames", () => {
+    const tiny = encodeFrame({ type: "tiny", ok: true });
+    const largePayload = Buffer.alloc(128 * 1024, 0x5a);
+    const large = encodeFrame({ type: "large", data: largePayload });
+    const tail = encodeFrame({ type: "tail", seq: 3 });
+
+    const decoder = new FrameDecoder();
+    const received: unknown[] = [];
+    for (let i = 0; i < tiny.length; i += 1) {
+      received.push(...decoder.push(Buffer.alloc(0)));
+      received.push(...decoder.push(tiny.subarray(i, i + 1)));
+    }
+    const combined = Buffer.concat([large, tail]);
+    const chunkSize = 1024;
+    for (let offset = 0; offset < combined.length; offset += chunkSize) {
+      received.push(
+        ...decoder.push(combined.subarray(offset, Math.min(combined.length, offset + chunkSize))),
+      );
+    }
+
+    expect(received).toEqual([
+      { type: "tiny", ok: true },
+      { type: "large", data: largePayload },
+      { type: "tail", seq: 3 },
+    ]);
+  });
+
+  it("throws on a zero-length or corrupt payload frame", () => {
+    const zeroHeader = Buffer.alloc(4);
+    expect(() => new FrameDecoder().push(zeroHeader)).toThrow();
+    const corrupt = Buffer.alloc(8);
+    corrupt.writeUInt32BE(4, 0);
+    corrupt.writeUInt32BE(0xdeadbeef, 4);
+    expect(() => new FrameDecoder().push(corrupt)).toThrow();
+  });
 });
 
 describe("terminal worker authentication", () => {

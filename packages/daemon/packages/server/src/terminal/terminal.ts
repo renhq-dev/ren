@@ -899,14 +899,15 @@ export async function createTerminal(
   }
 
   function serializeReplay(replayOptions?: TerminalReplayOptions) {
+    const { data, retainedHistoryLines } = terminal.serializeReplayWithHistory(replayOptions);
     const metadata = {
       rows: terminal.rows,
       cols: terminal.cols,
-      retainedHistoryLines: terminal.getRetainedHistoryLines(),
+      retainedHistoryLines,
       revision: stateRevision,
       replayPreamble: getReplayPreamble(),
     };
-    return { metadata, data: terminal.serializeReplay(replayOptions) };
+    return { metadata, data };
   }
 
   function getSize(): { rows: number; cols: number } {

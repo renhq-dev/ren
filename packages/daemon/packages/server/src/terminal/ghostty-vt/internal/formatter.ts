@@ -15,6 +15,43 @@ export interface ReplayRequest {
   readonly suffix?: string;
 }
 
+export interface ReplayResult {
+  readonly data: Uint8Array;
+  readonly retainedHistoryLines: number;
+}
+
+export function formatReplayWithHistory(
+  runtime: GhosttyRuntime,
+  terminal: number,
+  request: ReplayRequest,
+): ReplayResult {
+  const parts: Uint8Array[] = [];
+  const mutatedPalette = formatMutatedPalette(runtime, terminal);
+  if (mutatedPalette.length > 0) {
+    parts.push(encoder.encode(mutatedPalette));
+  }
+  let retainedHistoryLines: number;
+  if (runtime.isAlternateScreenActive(terminal)) {
+    // The formatter only sees the active screen. Rebuild the primary screen, and its
+    // history, from a copy of the terminal, then let the live alternate screen follow.
+    retainedHistoryLines = withPrimaryScreen(runtime, terminal, (primary) => {
+      const history = runtime.getScrollbackRows(primary);
+      parts.push(formatScreen(runtime, primary, request.scrollbackLines));
+      return history;
+    });
+  } else {
+    retainedHistoryLines = runtime.getScrollbackRows(terminal);
+  }
+  parts.push(formatScreen(runtime, terminal, request.scrollbackLines));
+  if (request.suffix) {
+    parts.push(encoder.encode(request.suffix));
+  }
+  return {
+    data: concat(parts),
+    retainedHistoryLines,
+  };
+}
+
 /**
  * ANSI that rebuilds the terminal: screen, history, modes, cursor, hyperlinks and the
  * palette entries the program changed.
@@ -24,19 +61,7 @@ export function formatReplay(
   terminal: number,
   request: ReplayRequest,
 ): Uint8Array {
-  const parts: Uint8Array[] = [encoder.encode(formatMutatedPalette(runtime, terminal))];
-  if (runtime.isAlternateScreenActive(terminal)) {
-    // The formatter only sees the active screen. Rebuild the primary screen, and its
-    // history, from a copy of the terminal, then let the live alternate screen follow.
-    withPrimaryScreen(runtime, terminal, (primary) => {
-      parts.push(formatScreen(runtime, primary, request.scrollbackLines));
-    });
-  }
-  parts.push(formatScreen(runtime, terminal, request.scrollbackLines));
-  if (request.suffix) {
-    parts.push(encoder.encode(request.suffix));
-  }
-  return concat(parts);
+  return formatReplayWithHistory(runtime, terminal, request).data;
 }
 
 /** History lines of the primary screen, also while the alternate screen is active. */
@@ -135,7 +160,17 @@ export function formatPlainLines(
 }
 
 function concat(parts: Uint8Array[]): Uint8Array {
-  const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  if (parts.length === 0) {
+    return new Uint8Array(0);
+  }
+  if (parts.length === 1) {
+    return parts[0];
+  }
+  let totalLength = 0;
+  for (const part of parts) {
+    totalLength += part.length;
+  }
+  const result = new Uint8Array(totalLength);
   let offset = 0;
   for (const part of parts) {
     result.set(part, offset);

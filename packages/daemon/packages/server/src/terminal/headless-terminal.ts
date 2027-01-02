@@ -41,6 +41,11 @@ export interface HeadlessTerminalOptions {
   callbacks: HeadlessTerminalCallbacks;
 }
 
+export interface HeadlessTerminalReplayResult {
+  readonly data: Uint8Array;
+  readonly retainedHistoryLines: number;
+}
+
 /**
  * The VT engine behind a terminal session. It owns the parsed screen and
  * history, answers terminal queries, and serializes the screen as ANSI that
@@ -67,6 +72,8 @@ export interface HeadlessTerminalEmulator {
 
   /** Serializes the screen, history and modes as ANSI replay bytes. */
   serializeReplay(options?: TerminalReplayOptions): Uint8Array;
+
+  serializeReplayWithHistory(options?: TerminalReplayOptions): HeadlessTerminalReplayResult;
 
   /**
    * Input modes the program enabled (Kitty keyboard flags, bracketed paste, ...) as bytes a
@@ -226,6 +233,8 @@ export async function createHeadlessTerminalEmulator(
     getRetainedHistoryLines: () => terminal.getRetainedHistoryLines(),
     serializeReplay: (replayOptions) =>
       terminal.serializeReplay({ scrollbackLines: replayOptions?.scrollbackLines }),
+    serializeReplayWithHistory: (replayOptions) =>
+      terminal.serializeReplayWithHistory({ scrollbackLines: replayOptions?.scrollbackLines }),
     getInputModePreamble: () => inputModes.getPreamble(),
     captureLines: (captureOptions) =>
       captureTerminalLines(

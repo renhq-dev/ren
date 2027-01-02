@@ -13,6 +13,7 @@ export type {
   GhosttyVtPalette,
   GhosttyVtPlainRange,
   GhosttyVtReplayOptions,
+  GhosttyVtReplayResult,
   GhosttyVtRgb,
   GhosttyVtTerminalOptions,
 } from "./internal/terminal.js";

@@ -1,6 +1,6 @@
 import { MODE } from "./abi.js";
 import { CursorStyleTracker } from "./cursor-style.js";
-import { countPrimaryHistory, formatPlainLines, formatReplay } from "./formatter.js";
+import { countPrimaryHistory, formatPlainLines, formatReplayWithHistory } from "./formatter.js";
 import {
   GhosttyRuntime,
   type GhosttyCallbackHandlers,
@@ -51,6 +51,11 @@ export interface GhosttyVtTerminalOptions {
 export interface GhosttyVtReplayOptions {
   /** History lines to include above the screen; all retained history when omitted. */
   scrollbackLines?: number;
+}
+
+export interface GhosttyVtReplayResult {
+  readonly data: Uint8Array;
+  readonly retainedHistoryLines: number;
 }
 
 export interface GhosttyVtPlainRange {
@@ -172,10 +177,14 @@ export class GhosttyVtTerminal {
 
   /** ANSI that rebuilds the screen, history, modes and cursor in a fresh terminal. */
   serializeReplay(options: GhosttyVtReplayOptions = {}): Uint8Array {
+    return this.serializeReplayWithHistory(options).data;
+  }
+
+  serializeReplayWithHistory(options: GhosttyVtReplayOptions = {}): GhosttyVtReplayResult {
     return this.read(() => {
       const { runtime, handle } = this.session;
       const style = this.cursorStyle.style;
-      return formatReplay(runtime, handle, {
+      return formatReplayWithHistory(runtime, handle, {
         scrollbackLines: options.scrollbackLines,
         suffix: style === undefined ? undefined : `\x1b[${style} q`,
       });

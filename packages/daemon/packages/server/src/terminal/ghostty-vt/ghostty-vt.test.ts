@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   loadGhosttyVtModule,
   type GhosttyVtModule,
@@ -7,6 +7,7 @@ import {
   type GhosttyVtTerminal,
   type GhosttyVtTerminalOptions,
 } from "./index.js";
+import { GhosttyRuntime } from "./internal/runtime.js";
 import { plainRows } from "./plain-rows.js";
 import { createTempDir, removeTempDir } from "../../test-utils/temp-dir.js";
 import {
@@ -382,6 +383,35 @@ describe("alternate screen", () => {
     harness.terminal.write("\x1b[?1049l");
     expect(plainRows(harness.terminal).at(-2)).toBe("primary-29");
     expect(replay(harness.terminal)).not.toContain("\x1b[?1049h");
+  });
+
+  it("reads primary history in one clone during alternate-screen replay", () => {
+    const primaryHarness = open({ rows: 4, cols: 16 });
+    for (let line = 0; line < 20; line++) {
+      primaryHarness.terminal.write(`line-${line}\r\n`);
+    }
+    const cloneSpy = vi.spyOn(GhosttyRuntime.prototype, "cloneTerminal");
+    try {
+      const primaryReplay = primaryHarness.terminal.serializeReplayWithHistory({
+        scrollbackLines: 5,
+      });
+      expect(cloneSpy).toHaveBeenCalledTimes(0);
+      expect(primaryReplay.retainedHistoryLines).toBe(
+        primaryHarness.terminal.getRetainedHistoryLines(),
+      );
+      expect(primaryReplay.data).toEqual(
+        primaryHarness.terminal.serializeReplay({ scrollbackLines: 5 }),
+      );
+
+      const altHarness = openOnAlternateScreen();
+      cloneSpy.mockClear();
+      const altReplay = altHarness.terminal.serializeReplayWithHistory({ scrollbackLines: 5 });
+      expect(cloneSpy).toHaveBeenCalledTimes(1);
+      expect(altReplay.retainedHistoryLines).toBe(altHarness.terminal.getRetainedHistoryLines());
+      expect(altReplay.data).toEqual(altHarness.terminal.serializeReplay({ scrollbackLines: 5 }));
+    } finally {
+      cloneSpy.mockRestore();
+    }
   });
 });
 
