@@ -140,6 +140,13 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
 
   const onMove = (e: PointerEvent) => {
     if (e.pointerType === "touch") return;
+    if (e.buttons) {
+      if (frame) {
+        host.cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      return;
+    }
     pointer = { x: e.clientX, y: e.clientY };
     if (scrolling) return;
     schedule();

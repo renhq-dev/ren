@@ -377,4 +377,27 @@ describe("glassSheen", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("skips scheduling and cancels pending frames during active pointer drags (buttons !== 0)", () => {
+    const env = fakeHost();
+    const s = createGlassSheen(env.host);
+    const pill = fakeEl(100, 100, 40, 40);
+    const stop = s.register(pill.el);
+
+    env.move(110, 110);
+    expect(env.requested).toBe(1);
+    env.emit("pointermove", { clientX: 115, clientY: 115, pointerType: "mouse", buttons: 1 });
+    env.flush();
+    expect([pill.reads, pill.writes.length]).toEqual([0, 0]);
+
+    env.emit("pointermove", { clientX: 120, clientY: 120, pointerType: "mouse", buttons: 1 });
+    env.flush();
+    expect([env.requested, pill.reads, pill.writes.length]).toEqual([1, 0, 0]);
+
+    env.emit("pointermove", { clientX: 120, clientY: 120, pointerType: "mouse", buttons: 0 });
+    env.flush();
+    expect([pill.reads, pill.props.get("--go")]).toEqual([1, "1"]);
+
+    stop();
+  });
 });

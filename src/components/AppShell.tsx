@@ -34,10 +34,10 @@ export default function AppShell() {
   };
 
   return (
-    <div
-      ref={layout.refs.shell}
-      class={`${styles.shell} ${layout.draggingPane() ? styles.isDragging : ""}`}
-    >
+    <div ref={layout.refs.shell} class={styles.shell}>
+      <Show when={layout.draggingPane()}>
+        <div class={styles.dragShield} aria-hidden="true" />
+      </Show>
       <a href="#main-content" tabindex={0} class={styles.skipLink} onClick={skipToMain}>
         {t("chrome.app.skipToMainContent")}
       </a>

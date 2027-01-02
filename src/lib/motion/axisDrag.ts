@@ -61,6 +61,7 @@ export interface AxisDrag {
 export interface AxisDragSurface {
   hostEl: HTMLElement;
   panelEl: HTMLElement;
+  swipeEl?: HTMLElement | undefined;
   getScrimEl: () => HTMLElement | undefined;
   begin: (e: PointerEvent, inFlight: boolean) => AxisDrag | null;
   onFlightRest?: (() => void) | undefined;
@@ -111,6 +112,7 @@ export function dragTarget({ target }: PointerEvent) {
 export function bindAxisDrag({
   hostEl,
   panelEl,
+  swipeEl,
   getScrimEl,
   begin,
   onFlightRest,
@@ -251,6 +253,7 @@ export function bindAxisDrag({
       delete el.dataset.swiping;
       el.dataset.gliding = "true";
     }
+    if (swipeEl) delete swipeEl.dataset.swiping;
     panelEl.style.transform = "";
     resetScrim(scrimEl);
     const startToken = ++flightToken;
@@ -323,6 +326,7 @@ export function bindAxisDrag({
     panelEl.getBoundingClientRect();
     delete panelEl.dataset.swiping;
     delete scrimEl?.dataset.swiping;
+    if (swipeEl) delete swipeEl.dataset.swiping;
     panelEl.getBoundingClientRect();
     notify(REDUCED_RELEASE_MS);
     if (outcome !== "clear" && restAt !== 0) afterReducedRelease();
@@ -364,6 +368,7 @@ export function bindAxisDrag({
       scrimEl.dataset.swiping = "true";
     }
     panelEl.dataset.swiping = "true";
+    if (swipeEl) swipeEl.dataset.swiping = "true";
     for (const el of held?.layers ?? []) el.style.transition = "";
     const settling = finishRelease;
     settling?.();

@@ -289,6 +289,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
   const control = bindAxisDrag({
     hostEl: shellEl,
     panelEl: asideEl,
+    swipeEl: mainEl,
     getScrimEl,
     guardTouchMove: true,
     onFlightRest: () => onSettle?.(isOpen()),

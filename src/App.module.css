@@ -83,22 +83,17 @@
   }
 }
 
-.isDragging {
+.dragShield {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-resizer);
+  cursor: col-resize;
   -webkit-user-select: none;
   user-select: none;
-  cursor: col-resize;
 }
 
-.isDragging .mainWrap,
-.isDragging .pane {
-  pointer-events: none;
-}
-
-.isDragging [data-selectable="true"],
-.isDragging input,
-.isDragging textarea,
 .leftSidebar[data-swiping="true"] [data-selectable="true"],
-.leftSidebar[data-swiping="true"] ~ .mainWrap [data-selectable="true"] {
+.mainWrap[data-swiping="true"] [data-selectable="true"] {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -118,7 +113,14 @@
 }
 
 .pane:not(.isDrawer):not(.isOpen):not([data-glide]) {
-  display: none;
+  position: absolute;
+  top: 0;
+  left: var(--safe-inline);
+  z-index: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: layout style paint;
+  transform: translate3d(-100%, 0, 0);
 }
 
 .leftSidebar[data-glide] {
@@ -312,7 +314,7 @@
   animation: breatheBrandBloom var(--dur-loader) var(--ease-activity) infinite;
 }
 
-.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) {
+.leftSidebar:not(.isOpen, [data-glide], [data-swiping="true"], [data-gliding="true"]) {
   & :is([data-spinner], [data-status-dot], [data-shimmer-window], [data-shimmer-copy]) {
     animation-play-state: paused;
     will-change: auto;
@@ -556,6 +558,7 @@
   display: flex;
   flex-direction: column;
   background: transparent;
+  pointer-events: none;
   touch-action: pan-y;
 }
 
@@ -569,10 +572,6 @@
   --notice-top: var(--stage-bar-h);
 }
 
-.mainWrap[data-glide] {
-  pointer-events: none;
-}
-
 .mainWrap[data-search-open] {
   --notice-shift: 50px;
 }
@@ -584,6 +583,7 @@
   right: 0;
   height: var(--stage-top);
   z-index: var(--z-titlebar);
+  pointer-events: auto;
 }
 
 .main {
@@ -667,6 +667,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  pointer-events: auto;
 }
 
 .main[data-glide] > .mainLeftEdge,
@@ -676,19 +677,46 @@
 
 .main[data-glide] > .mainLeftEdge > .mainRightEdge > .mainInner {
   will-change: transform;
-  pointer-events: auto;
 }
 
-.main[data-glide] [data-top-bar-edge],
-.main[data-glide] [data-top-bar-edge="start"] > * {
+.main[data-glide]
+  > .mainLeftEdge
+  > .mainRightEdge
+  > .mainInner
+  > .topBar
+  > .barTitle[data-top-bar-edge],
+.main[data-glide]
+  > .mainLeftEdge
+  > .mainRightEdge
+  > .mainInner
+  > .topBar
+  > .barTitle[data-top-bar-edge="start"]
+  > *,
+.main[data-glide]
+  > .mainLeftEdge
+  > .mainRightEdge
+  > .mainInner
+  > .topBar
+  > .barEnd
+  > .barContext[data-top-bar-edge] {
   will-change: transform;
 }
 
-.main[data-glide] [data-top-bar-edge="start"] {
+.main[data-glide]
+  > .mainLeftEdge
+  > .mainRightEdge
+  > .mainInner
+  > .topBar
+  > .barTitle[data-top-bar-edge="start"] {
   overflow: clip;
 }
 
-.main[data-glide] [data-top-bar-edge="start"][data-top-bar-clip="true"] {
+.main[data-glide]
+  > .mainLeftEdge
+  > .mainRightEdge
+  > .mainInner
+  > .topBar
+  > .barTitle[data-top-bar-edge="start"][data-top-bar-clip="true"] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
 }

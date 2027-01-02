@@ -100,6 +100,9 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   const rightSidebarResizer = createMemo(() => rightSidebarSlot() && !rightSidebarGliding());
   const rightSidebarDocked = createMemo(() => rightSidebarSlot() && options.hasThread());
 
+  let lastLeftW = "";
+  let lastRightW = "";
+
   createEffect(
     () => ({
       leftWidth: leftSidebarWidth(),
@@ -109,16 +112,25 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     }),
     (prefs) => {
       saveLayoutPrefs(prefs);
-      document.documentElement.style.setProperty("--left-w", `${prefs.leftWidth}px`);
     },
   );
+
+  createEffect(leftSidebarWidth, (width) => {
+    const next = `${width}px`;
+    if (next === lastLeftW) return;
+    lastLeftW = next;
+    document.documentElement.style.setProperty("--left-w", next);
+  });
 
   const syncedRightWidth = createMemo(() =>
     draggingPane() || rightSidebarGliding() ? null : effectiveRightSidebarWidth(),
   );
   createEffect(syncedRightWidth, (width) => {
     if (width === null) return;
-    document.documentElement.style.setProperty("--right-w", `${width}px`);
+    const next = `${width}px`;
+    if (next === lastRightW) return;
+    lastRightW = next;
+    document.documentElement.style.setProperty("--right-w", next);
   });
 
   createEffect(
