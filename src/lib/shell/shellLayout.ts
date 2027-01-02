@@ -334,7 +334,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
       globalNotices: (el: HTMLDivElement | undefined, prev?: HTMLDivElement) => {
         if (el === undefined && prev && globalNoticesEl !== prev) return;
         globalNoticesEl = el;
-        if (el) panes.syncGlobalNotices();
+        panes.syncGlobalNotices();
       },
     },
   };

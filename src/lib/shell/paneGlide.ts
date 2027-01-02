@@ -68,6 +68,8 @@ interface PaneGlideScene {
   mainLeftEdge?: StyledTarget | undefined;
   mainRightEdge?: StyledTarget | undefined;
   mainInner?: StyledTarget | undefined;
+  noticeOverlay?: StyledTarget | undefined;
+  noticeRest?: Record<ChromeSide, number> | undefined;
   barPlan?: BarGlidePlan | undefined;
   resolveBarPlan?:
     | ((
@@ -109,6 +111,13 @@ export function mainInnerPose(insets: Record<ChromeSide, number>): Keyframe {
 
 export function dividerPose(side: ChromeSide, inset: number): Keyframe {
   return translateX(side === "left" ? inset : -inset);
+}
+
+function noticeOverlayPose(insets: Record<ChromeSide, number>): Keyframe {
+  return {
+    left: `calc(var(--safe-inline) + ${px(insets.left)} + var(--space-3))`,
+    right: `calc(var(--safe-inline) + ${px(insets.right)} + var(--space-3))`,
+  };
 }
 
 const remainingFor = (current: number, from: number, to: number): number => {
@@ -187,6 +196,11 @@ const insetsFor = ([left = 0, right = 0]: readonly number[]) => ({
   right: insetFor("right", right),
 });
 
+const noticeInsetsFor = ([left = 0, right = 0]: readonly number[]) => ({
+  left: tracks.left ? insetFor("left", left) : (scene.noticeRest?.left ?? 0),
+  right: tracks.right ? insetFor("right", right) : (scene.noticeRest?.right ?? 0),
+});
+
 function layers(): SpringLayer[] {
   const active = SIDES.filter((side) => tracks[side]);
   const mainLayers = (
@@ -245,12 +259,22 @@ function layers(): SpringLayer[] {
     el: fade.el,
     pose: (values: readonly number[]) => barFadePose(fade, insetsFor(values)),
   }));
-  return [...mainLayers, ...barEdges, ...barInners, ...barFades, ...dividers, ...panes];
+  const notices: SpringLayer[] =
+    scene.noticeOverlay && typeof scene.noticeOverlay.animate === "function"
+      ? [
+          {
+            el: scene.noticeOverlay,
+            pose: (values: readonly number[]) => noticeOverlayPose(noticeInsetsFor(values)),
+          },
+        ]
+      : [];
+  return [...mainLayers, ...barEdges, ...barInners, ...barFades, ...dividers, ...panes, ...notices];
 }
 
 function settle(): void {
   const settled = tracks;
   tracks = {};
+  scene = {};
   for (const side of SIDES) settled[side]?.onSettle();
 }
 
@@ -280,10 +304,23 @@ export function livePaneWidth(side: ChromeSide, resting: number): number {
   return tracks[side] ? (liveState().value[index(side)] ?? resting) : resting;
 }
 
+export function attachNoticeOverlay(el: StyledTarget | undefined): void {
+  if (scene.noticeOverlay === el) return;
+  scene = { ...scene, noticeOverlay: el };
+  if (el && typeof el.animate === "function" && isPaneGliding()) {
+    launch(liveState());
+  }
+}
+
 export function stopPaneGlide(side?: ChromeSide): void {
   if (!isPaneGliding(side)) return;
   const state = liveState();
   for (const s of SIDES) if (!side || s === side) delete tracks[s];
+  if (!SIDES.some((s) => tracks[s])) {
+    scene = {};
+    motion.stop();
+    return;
+  }
   if (scene.barPlan) {
     scene = {
       ...scene,

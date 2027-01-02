@@ -14,6 +14,7 @@ import {
   saveLayoutPrefs,
 } from "./layout";
 import {
+  attachNoticeOverlay,
   glideChrome,
   glidePanes,
   isPaneGliding,
@@ -162,8 +163,11 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
 
   const syncGlobalNotices = () => {
     const noticesEl = options.refs.globalNotices();
-    setVar(noticesEl, "--left-w", `${currentLeftWidth()}px`);
-    setVar(noticesEl, "--right-w", `${currentRightChromeWidth()}px`);
+    if (noticesEl) {
+      setVar(noticesEl, "--left-w", `${currentLeftWidth()}px`);
+      setVar(noticesEl, "--right-w", `${currentRightChromeWidth()}px`);
+    }
+    attachNoticeOverlay(noticesEl);
   };
 
   createEffect(
@@ -410,6 +414,8 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
           mainLeftEdge: options.refs.mainLeftEdge(),
           mainRightEdge: options.refs.mainRightEdge(),
           mainInner: options.refs.mainInner(),
+          noticeOverlay: options.refs.globalNotices(),
+          noticeRest: { left: to.left, right: to.right },
           resolveBarPlan: beforeBar
             ? (fromInsets, toInsets): BarGlidePlan => {
                 const edges: BarEdgeGlide[] = [];

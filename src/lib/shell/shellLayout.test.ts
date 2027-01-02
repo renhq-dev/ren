@@ -462,6 +462,11 @@ describe("createShellLayout", () => {
     const rightToolsVars = new Map<string, string>();
     const rightToolsWrites: Array<[string, string]> = [];
     const noticeVars = new Map<string, string>();
+    const noticeOverlay = Object.assign(new FakeAnimatable(), {
+      style: {
+        setProperty: (k: string, v: string) => noticeVars.set(k, v),
+      },
+    });
     const rightTools = Object.assign(new FakeAnimatable(), {
       dataset: { chromeSide: "right" },
       style: {
@@ -486,11 +491,7 @@ describe("createShellLayout", () => {
       },
     } as unknown as HTMLDivElement);
     layout.refs.rightTools(rightTools as unknown as HTMLDivElement);
-    layout.refs.globalNotices({
-      style: {
-        setProperty: (k: string, v: string) => noticeVars.set(k, v),
-      },
-    } as unknown as HTMLDivElement);
+    layout.refs.globalNotices(noticeOverlay as unknown as HTMLDivElement);
 
     expect([
       right.el.style.width,
@@ -509,6 +510,16 @@ describe("createShellLayout", () => {
       { transform: "translate3d(0px, 0, 0)" },
       { transform: "translate3d(182px, 0, 0)" },
     ]);
+    expect(noticeOverlay.last()!.ends()).toEqual([
+      {
+        left: "calc(var(--safe-inline) + 0px + var(--space-3))",
+        right: "calc(var(--safe-inline) + 420px + var(--space-3))",
+      },
+      {
+        left: "calc(var(--safe-inline) + 260px + var(--space-3))",
+        right: "calc(var(--safe-inline) + 238px + var(--space-3))",
+      },
+    ]);
     expect(rootWrites.filter(([k]) => k === "--right-w" || k === "--left-w")).toEqual([]);
     expect(right.el.style.width).toBe("420px");
     expect([rightToolsVars.get("--right-w"), noticeVars.get("--right-w")]).toEqual([
@@ -520,6 +531,38 @@ describe("createShellLayout", () => {
       { transform: "translate3d(0px, 0px, 0)" },
     ]);
     expect(mainCard.running.size).toBe(1);
+
+    const parseInset = (expr: string) =>
+      Number.parseFloat(expr.match(/\+\s*(-?\d+(?:\.\d+)?)px\s*\+/)?.[1] ?? "NaN");
+    mainCard.last()!.seek(60);
+    noticeOverlay.last()!.seek(60);
+    const midLeft = livePaneWidth("left", 0);
+    const midRight = livePaneWidth("right", 0);
+    expect(parseInset(noticeOverlay.last()!.sample("left"))).toBeCloseTo(midLeft, 0);
+    expect(parseInset(noticeOverlay.last()!.sample("right"))).toBeCloseTo(midRight, 0);
+
+    layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
+    expect(parseInset(String(noticeOverlay.last()!.ends()[0]?.left ?? ""))).toBeCloseTo(midLeft, 1);
+    expect(parseInset(String(noticeOverlay.last()!.ends()[0]?.right ?? ""))).toBeCloseTo(
+      midRight,
+      1,
+    );
+    expect(noticeOverlay.last()!.ends()[1]).toEqual({
+      left: "calc(var(--safe-inline) + 0px + var(--space-3))",
+      right: "calc(var(--safe-inline) + 420px + var(--space-3))",
+    });
+    mainCard.last()!.seek(60);
+    noticeOverlay.last()!.seek(60);
+    expect(parseInset(noticeOverlay.last()!.sample("left"))).toBeCloseTo(
+      livePaneWidth("left", 0),
+      0,
+    );
+    expect(parseInset(noticeOverlay.last()!.sample("right"))).toBeCloseTo(
+      livePaneWidth("right", 0),
+      0,
+    );
+
+    layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
     rightToolsWrites.length = 0;
     mainCard.last()!.finish();
     flush();
@@ -529,9 +572,64 @@ describe("createShellLayout", () => {
       right.el.style.width,
       rightToolsVars.get("--right-w"),
       noticeVars.get("--right-w"),
-    ]).toEqual([false, true, "238px", "238px", "238px"]);
+      noticeOverlay.running.size,
+    ]).toEqual([false, true, "238px", "238px", "238px", 0]);
     expect(rightToolsWrites.filter(([k]) => k === "--right-w")).toEqual([]);
     expect(rootWrites.filter(([k]) => k === "--right-w" || k === "--left-w")).toEqual([]);
+  });
+
+  it("keeps stationary pane insets on gliding global notices, attaches notices mounted mid-glide, and restores scoped widths on glide cancel", () => {
+    const stored = JSON.stringify({
+      leftWidth: 300,
+      leftOpen: true,
+      detailsOpen: false,
+      detailsWidth: 280,
+    });
+    vi.stubGlobal("window", Object.assign(Object.create(window), { innerWidth: 1440 }));
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem: () => {} });
+    const { layout, mainCard } = mountWithPanes();
+    layout.refs.shell({
+      style: { setProperty: () => {} },
+      querySelectorAll: () => [],
+    } as unknown as HTMLDivElement);
+    layout.refs.chrome({
+      style: { setProperty: () => {}, removeProperty: () => {} },
+    } as unknown as HTMLDivElement);
+
+    const parseInset = (expr: string) =>
+      Number.parseFloat(expr.match(/\+\s*(-?\d+(?:\.\d+)?)px\s*\+/)?.[1] ?? "NaN");
+
+    layout.openRightSidebar({ detail: 1 } as unknown as MouseEvent);
+    mainCard.last()!.seek(60);
+    const liveRightAtMount = livePaneWidth("right", 0);
+
+    const noticeVars = new Map<string, string>();
+    const lateNotice = Object.assign(new FakeAnimatable(), {
+      style: {
+        setProperty: (k: string, v: string) => noticeVars.set(k, v),
+      },
+    });
+    layout.refs.globalNotices(lateNotice as unknown as HTMLDivElement);
+    expect([noticeVars.get("--left-w"), noticeVars.get("--right-w")]).toEqual(["300px", "280px"]);
+    expect(lateNotice.running.size).toBe(1);
+    expect(parseInset(String(lateNotice.last()!.ends()[0]?.left ?? ""))).toBeCloseTo(300, 1);
+    expect(parseInset(String(lateNotice.last()!.ends()[0]?.right ?? ""))).toBeCloseTo(
+      liveRightAtMount,
+      1,
+    );
+    expect(lateNotice.last()!.ends()[1]).toEqual({
+      left: "calc(var(--safe-inline) + 300px + var(--space-3))",
+      right: "calc(var(--safe-inline) + 280px + var(--space-3))",
+    });
+
+    layout.toggleRightSidebar("shortcut");
+    flush();
+    expect([
+      layout.rightSidebarGliding(),
+      lateNotice.running.size,
+      noticeVars.get("--left-w"),
+      noticeVars.get("--right-w"),
+    ]).toEqual([false, 0, "300px", "280px"]);
   });
 
   it("syncs scoped widths across right drag, late-mounted global notices, keyboard resize, viewport clamp, and mobile transitions without touching :root", () => {
