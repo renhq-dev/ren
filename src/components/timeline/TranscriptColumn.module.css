@@ -31,12 +31,13 @@
   @media (max-width: 767px) {
     .column {
       --work-row-gap: var(--space-4);
+      --steps-group-gap: var(--space-4);
     }
   }
 }
 
-.column > [data-steps-group]:has(+ :is([data-steps-group], [data-working-status])) {
-  margin-bottom: var(--work-row-gap);
+.column > [data-steps-group] + :is([data-steps-group], [data-working-status]) {
+  margin-top: calc(var(--work-row-gap) - var(--steps-group-gap, var(--space-3)));
 }
 
 .column > [data-steps-group] + [data-working-status] {

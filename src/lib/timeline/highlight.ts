@@ -1,4 +1,4 @@
-import type { HLJSApi, LanguageFn } from "highlight.js";
+import type { Emitter, HLJSApi, LanguageFn } from "highlight.js";
 import { createRoot, createSignal, untrack } from "solid-js";
 import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
@@ -125,6 +125,56 @@ const BUILT_IN_TYPES: Partial<Record<Language, readonly string[]>> = {
   typescript: "any bigint boolean never number object string symbol unknown void".split(" "),
 };
 
+const SCOPE_KIND_CACHE = new Map<string, TokenKind | null>();
+
+class NoHtmlTokenEmitter implements Emitter {
+  rootNode: ScopeNode = { children: [] };
+  private stack: ScopeNode[] = [this.rootNode];
+
+  get root(): ScopeNode {
+    return this.rootNode;
+  }
+
+  addText(text: string): void {
+    if (text === "") return;
+    this.stack[this.stack.length - 1]?.children.push(text);
+  }
+
+  openNode(scope: string): void {
+    const node: ScopeNode = { scope, children: [] };
+    this.stack[this.stack.length - 1]?.children.push(node);
+    this.stack.push(node);
+  }
+
+  closeNode(): void {
+    if (this.stack.length > 1) this.stack.pop();
+  }
+
+  startScope(scope: string): void {
+    this.openNode(scope);
+  }
+
+  endScope(): void {
+    this.closeNode();
+  }
+
+  __addSublanguage(emitter: Emitter, name: string): void {
+    const rec = asRecord(emitter);
+    const node = rec && (isScopeNode(rec.root) ? rec.root : isScopeNode(rec.rootNode) ? rec.rootNode : null);
+    if (!node) return;
+    if (name) node.scope = `language:${name}`;
+    this.stack[this.stack.length - 1]?.children.push(node);
+  }
+
+  toHTML(): string {
+    return "";
+  }
+
+  finalize(): void {
+    this.stack.length = 1;
+  }
+}
+
 const loads = new Map<Language, Promise<void>>();
 const [loaded, setLoaded] = createRoot(() => createSignal<ReadonlySet<Language>>(new Set()));
 let highlighter: HLJSApi | undefined;
@@ -150,7 +200,10 @@ async function fetchLanguage(language: Language): Promise<void> {
   ]);
   setLoaded((registered) => {
     if (registered.has(language)) return registered;
-    highlighter = core.default;
+    if (highlighter !== core.default) {
+      highlighter = core.default;
+      core.default.configure({ __emitter: NoHtmlTokenEmitter });
+    }
     names.forEach((name, i) => {
       const grammar = grammars[i];
       if (grammar && !registered.has(name)) core.default.registerLanguage(name, grammar.default);
@@ -185,6 +238,22 @@ export function raceGrammar(language: Language | null, timeoutMs: number): Promi
   return settleWithin(loadLanguage(language), timeoutMs);
 }
 
+function lookupScopeKind(scope: string): TokenKind | null {
+  const cached = SCOPE_KIND_CACHE.get(scope);
+  if (cached !== undefined) return cached;
+  const firstDot = scope.indexOf(".");
+  let kind: TokenKind | null = null;
+  if (firstDot === -1) {
+    kind = KIND_BY_SCOPE.get(scope) ?? null;
+  } else {
+    const secondDot = scope.indexOf(".", firstDot + 1);
+    const twoPart = secondDot === -1 ? scope : scope.slice(0, secondDot);
+    kind = KIND_BY_SCOPE.get(twoPart) ?? KIND_BY_SCOPE.get(scope.slice(0, firstDot)) ?? null;
+  }
+  SCOPE_KIND_CACHE.set(scope, kind);
+  return kind;
+}
+
 function kindOf(node: ScopeNode, language: Language, parentScope?: string): TokenKind | null {
   const { scope, children } = node;
   if (!scope) return null;
@@ -196,32 +265,32 @@ function kindOf(node: ScopeNode, language: Language, parentScope?: string): Toke
     BUILT_IN_TYPES[language]?.includes(children[0])
   )
     return "type";
-  const parts = scope.split(".");
-  return (
-    KIND_BY_SCOPE.get(parts.slice(0, 2).join(".")) ?? KIND_BY_SCOPE.get(parts[0] ?? "") ?? null
-  );
+  return lookupScopeKind(scope);
 }
 
 function isScopeNode(value: unknown): value is ScopeNode {
   return isRecord(value) && Array.isArray(value.children);
 }
 
-function flatten(root: ScopeNode, language: Language): CodeToken[] {
+function flatten(root: ScopeNode, language: Language, code: string): CodeToken[] | null {
   const tokens: CodeToken[] = [];
-  const visit = (node: ScopeNode, parentScope?: string) => {
+  let cursor = 0;
+  const visit = (node: ScopeNode, parentScope?: string): boolean => {
     const kind = kindOf(node, language, parentScope);
     for (const child of node.children) {
       if (typeof child !== "string") {
-        if (isScopeNode(child)) visit(child, node.scope);
+        if (isScopeNode(child) && !visit(child, node.scope)) return false;
         continue;
       }
+      if (!code.startsWith(child, cursor)) return false;
+      cursor += child.length;
       const last = tokens.at(-1);
       if (last?.kind === kind) last.text += child;
       else tokens.push({ kind, text: child });
     }
+    return true;
   };
-  visit(root);
-  return tokens;
+  return visit(root) && cursor === code.length ? tokens : null;
 }
 
 const MAX_HIGHLIGHT_CHARS = 200_000;
@@ -245,6 +314,5 @@ export function tokenize(language: Language | null, code: string): CodeToken[] {
   const result = highlighter.highlight(code, { language, ignoreIllegals: true });
   const emitter = asRecord(result._emitter);
   if (!emitter || !isScopeNode(emitter.rootNode)) return plain;
-  const tokens = flatten(emitter.rootNode, language);
-  return tokens.map((token) => token.text).join("") === code ? tokens : plain;
+  return flatten(emitter.rootNode, language, code) ?? plain;
 }

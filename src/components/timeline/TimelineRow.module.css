@@ -3,8 +3,8 @@
   contain: layout style;
 }
 
-.row:has(+ :is([data-steps-group], [data-working-status])) {
-  margin-bottom: var(--turn-attach-gap);
+.row + :is([data-steps-group], [data-working-status]) {
+  margin-top: calc(var(--turn-attach-gap) - var(--space-4));
 }
 
 .row[tabindex] {
@@ -704,18 +704,19 @@
 }
 
 .threadMessageBlock {
-  margin-bottom: var(--space-4);
+  --workflow-launch-gap: var(--space-4);
+  margin-bottom: var(--workflow-launch-gap);
   contain: layout style;
 }
 
 @media (min-width: 768px) {
   [data-workflow-launch] {
-    margin-bottom: var(--space-3);
+    --workflow-launch-gap: var(--space-3);
   }
 }
 
-[data-workflow-launch]:has(+ [data-workflow-launch]) {
-  margin-bottom: var(--space-2);
+[data-workflow-launch] + [data-workflow-launch] {
+  margin-top: calc(var(--space-2) - var(--workflow-launch-gap));
 }
 
 .threadMessageBlock:not([data-workflow-launch]) + .threadMessageBlock {

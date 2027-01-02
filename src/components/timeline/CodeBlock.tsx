@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, For, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { shortTooltip } from "../../lib/timeline/tooltip";
 import { t } from "../../lib/i18n/runtime";
@@ -38,6 +38,69 @@ function splitTrailingNewline(tokens: readonly CodeToken[]): {
   };
 }
 
+function appendTokens(target: Node, tokens: readonly CodeToken[]): void {
+  const doc = target.ownerDocument ?? document;
+  for (const token of tokens) {
+    const cls = token.kind ? styles[token.kind] : undefined;
+    if (cls) {
+      const span = doc.createElement("span");
+      span.className = cls;
+      span.textContent = token.text;
+      target.appendChild(span);
+    } else {
+      target.appendChild(doc.createTextNode(token.text));
+    }
+  }
+}
+
+function renderCodeLineDom(
+  el: HTMLSpanElement,
+  tokens: readonly CodeToken[],
+  isDiff: boolean,
+): void {
+  const kind = diffLineKind(tokens, isDiff);
+  if (kind === 1) el.dataset.diff = "add";
+  else if (kind === -1) el.dataset.diff = "del";
+  else delete el.dataset.diff;
+
+  if (!isDiff) {
+    if (tokens.length === 1 && !tokens[0]?.kind) {
+      el.textContent = tokens[0]?.text ?? "";
+      return;
+    }
+    if (!el.firstChild && !el.isConnected) {
+      appendTokens(el, tokens);
+      return;
+    }
+    const frag = el.ownerDocument.createDocumentFragment();
+    appendTokens(frag, tokens);
+    el.replaceChildren(frag);
+    return;
+  }
+
+  const doc = el.ownerDocument;
+  const { tokens: bodyTokens, trailingNewline } = splitTrailingNewline(tokens);
+  const frag = doc.createDocumentFragment();
+  if (kind !== 0) {
+    let text = "";
+    for (const token of bodyTokens) text += token.text;
+    const signSpan = doc.createElement("span");
+    signSpan.className = (kind === 1 ? styles.addition : styles.deletion) ?? "";
+    signSpan.textContent = text.slice(0, 1);
+    frag.appendChild(signSpan);
+    if (text.length > 1) frag.appendChild(doc.createTextNode(text.slice(1)));
+  } else {
+    appendTokens(frag, bodyTokens);
+  }
+  if (trailingNewline) {
+    const eol = doc.createElement("span");
+    eol.className = styles.eol ?? "";
+    eol.textContent = "\n";
+    frag.appendChild(eol);
+  }
+  el.replaceChildren(frag);
+}
+
 function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff: boolean }) {
   const arrival = untrack(() => props.arrive)
     ? (() => {
@@ -48,60 +111,27 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
         return { fading, settle };
       })()
     : null;
-  const diffKind = createMemo(() => diffLineKind(props.tokens, props.isDiff));
-  const display = createMemo(() =>
-    props.isDiff
-      ? splitTrailingNewline(props.tokens)
-      : { tokens: props.tokens, trailingNewline: false },
+  let lineEl: HTMLSpanElement | undefined;
+
+  createRenderEffect(
+    () => [props.tokens, props.isDiff] as const,
+    ([tokens, isDiff]) => {
+      if (lineEl) renderCodeLineDom(lineEl, tokens, isDiff);
+    },
+    { defer: true },
   );
-  const diffParts = createMemo(() => {
-    const kind = diffKind();
-    if (!kind) return null;
-    const text = display()
-      .tokens.map((token) => token.text)
-      .join("");
-    return {
-      kind,
-      sign: text.slice(0, 1),
-      rest: text.slice(1),
-    };
-  });
 
   return (
     <span
+      ref={(el) => {
+        lineEl = el;
+        renderCodeLineDom(el, untrack(() => props.tokens), untrack(() => props.isDiff));
+      }}
       class={styles.line}
-      data-diff={diffKind() === 1 ? "add" : diffKind() === -1 ? "del" : undefined}
       data-arrive={arrival?.fading() ? "materialize" : undefined}
       onAnimationEnd={arrival?.settle}
       onAnimationCancel={arrival?.settle}
-    >
-      <Show
-        when={diffParts()}
-        fallback={
-          <For keyed={false} each={display().tokens}>
-            {(token) => {
-              const tokenClass = () => {
-                const { kind } = token();
-                return kind ? styles[kind] : undefined;
-              };
-              return <span class={tokenClass()}>{token().text}</span>;
-            }}
-          </For>
-        }
-      >
-        {(parts) => (
-          <>
-            <span class={parts().kind === 1 ? styles.addition : styles.deletion}>
-              {parts().sign}
-            </span>
-            {parts().rest}
-          </>
-        )}
-      </Show>
-      <Show when={display().trailingNewline}>
-        <span class={styles.eol}>{"\n"}</span>
-      </Show>
-    </span>
+    />
   );
 }
 
