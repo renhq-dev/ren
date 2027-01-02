@@ -129,9 +129,13 @@ export function splitFilePath(filePath: string): { dir: string; name: string } {
   return { dir: filePath.slice(0, idx + 1), name: filePath.slice(idx + 1) };
 }
 
+const MAX_FILE_EXTENSION_LENGTH = 9;
+
 export function splitFileExtension(name: string): { stem: string; extension: string } {
   const dot = name.lastIndexOf(".");
-  if (dot <= 0 || dot === name.length - 1) return { stem: name, extension: "" };
+  if (dot <= 0 || dot === name.length - 1 || name.length - dot > MAX_FILE_EXTENSION_LENGTH) {
+    return { stem: name, extension: "" };
+  }
   return { stem: name.slice(0, dot), extension: name.slice(dot) };
 }
 

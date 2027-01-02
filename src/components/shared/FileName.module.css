@@ -4,6 +4,7 @@
     display: flex;
     min-width: 0;
     max-width: 100%;
+    overflow: hidden;
     white-space: nowrap;
     unicode-bidi: isolate;
   }
@@ -24,6 +25,7 @@
   }
 
   .stem {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -31,7 +33,11 @@
   }
 
   .extension {
-    flex-shrink: 0;
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: pre;
   }
 }

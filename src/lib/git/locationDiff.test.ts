@@ -73,6 +73,14 @@ describe("locationDiff pure helpers", () => {
       stem: "Composer.module",
       extension: ".css",
     });
+    expect(splitFileExtension("README.markdown")).toEqual({
+      stem: "README",
+      extension: ".markdown",
+    });
+    expect(splitFileExtension("Dockerfile.production-linux-amd64-cuda12")).toEqual({
+      stem: "Dockerfile.production-linux-amd64-cuda12",
+      extension: "",
+    });
     expect(splitFileExtension(".env")).toEqual({ stem: ".env", extension: "" });
     expect(splitFilePath("src/a/b.tsx")).toEqual({ dir: "src/a/", name: "b.tsx" });
     expect(

@@ -18,6 +18,10 @@ describe("FileName", () => {
       { name: "my  notes.txt", parts: ["my  notes", ".txt"] },
       { name: "draft. final", parts: ["draft", ". final"] },
       { name: "plain  notes", parts: ["plain  notes"] },
+      {
+        name: "Dockerfile.production-linux-amd64-cuda12",
+        parts: ["Dockerfile.production-linux-amd64-cuda12"],
+      },
     ];
 
     dispose = render(
