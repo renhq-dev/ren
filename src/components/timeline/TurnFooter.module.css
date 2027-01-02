@@ -16,7 +16,7 @@
     gap: var(--space-2);
   }
 
-  .footer > :is(button, .actionReserve) + :is(button, .actionReserve) {
+  .footer > [data-footer-action] + [data-footer-action] {
     margin-inline-start: calc(var(--icon-hit-w) - var(--turn-footer-h) - var(--space-2));
   }
 }
@@ -40,7 +40,7 @@
   color: var(--text-primary);
 }
 
-.footer:not(.right):not(:has(button, .actionReserve)) {
+.footer:not(.right):not(:has([data-footer-action])) {
   margin-left: -4px;
 }
 
@@ -50,7 +50,7 @@
   margin-right: calc(-1 * var(--icon-btn-outset-xs));
 }
 
-.right:not(:has(button, .actionReserve)) {
+.right:not(:has([data-footer-action])) {
   margin-right: -4px;
 }
 

@@ -302,7 +302,7 @@
     line-height: 1.25;
   }
 
-  .trigger:has(.parentRow) > span {
+  .triggerStacked > [data-button-label] {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
@@ -310,7 +310,7 @@
     row-gap: 1px;
   }
 
-  .trigger:has(.parentRow) .titleCluster {
+  .triggerStacked .titleCluster {
     grid-row: 1;
     max-width: 100%;
   }

@@ -691,7 +691,7 @@
   > .mainInner
   > .topBar
   > .barTitle[data-top-bar-edge="start"]
-  > *,
+  > [data-top-bar-edge-track],
 .main[data-main-glide]
   > .mainLeftEdge
   > .mainRightEdge
@@ -1037,7 +1037,7 @@
   }
 }
 
-:root[data-window-active="false"] :where(.paneHeader, .topBar) button {
+:root[data-window-active="false"] :where(.paneHeader, .topBar) :where([data-chrome-button]) {
   color: var(--text-muted);
 }
 
@@ -1045,8 +1045,8 @@
   .brand,
   .brandBloom,
   .brandMark::after,
-  .paneHeader button,
-  .topBar button {
+  .paneHeader [data-chrome-button],
+  .topBar [data-chrome-button] {
     transition: none;
   }
 

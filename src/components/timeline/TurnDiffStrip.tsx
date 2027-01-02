@@ -145,7 +145,12 @@ export function TurnDiffStrip(props: {
                     )
                   }
                 >
-                  <Icon size={14} strokeWidth={2} aria-hidden="true" />
+                  <Icon
+                    size={14}
+                    strokeWidth={2}
+                    class={styles.fileIcon ?? ""}
+                    aria-hidden="true"
+                  />
                   <FileName class={styles.name} name={fileBaseName(path())} />
                   <Show when={directory()}>
                     {(dir) => (

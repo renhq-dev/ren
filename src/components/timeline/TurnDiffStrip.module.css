@@ -82,7 +82,7 @@
   gap: var(--space-2);
 }
 
-.file > svg {
+.fileIcon {
   flex: none;
   color: var(--text-muted);
 }
@@ -124,7 +124,7 @@
     transition-duration: 0ms;
   }
 
-  .file:hover:not(:disabled, [aria-disabled="true"]) > svg {
+  .file:hover:not(:disabled, [aria-disabled="true"]) > .fileIcon {
     color: var(--accent);
   }
 }

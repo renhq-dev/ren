@@ -145,6 +145,7 @@ export function TopBar(props: TopBarProps) {
                   actions={workspace.threadActions}
                   onFindInThread={shell.findInThread}
                   interactive={!titlePending()}
+                  track={bar().title}
                   open={layout.barPopover() === "title"}
                   byKeyboard={layout.barPopoverByKeyboard()}
                   onOpenChange={(open, byKeyboard) =>

@@ -57,7 +57,7 @@
     pointer-events: none;
   }
 
-  .frame > *,
+  .frame > :is(.backdrop, .content),
   .frame::before {
     opacity: 0;
     transition: opacity var(--dur-press) var(--ease-exit);
@@ -79,7 +79,7 @@
     transition: transform var(--dur-popover) var(--ease-out);
   }
 
-  .frame[data-state="open"] > *,
+  .frame[data-state="open"] > :is(.backdrop, .content),
   .frame[data-state="open"]::before {
     opacity: 1;
     transition: opacity var(--dur-popover) var(--ease-out);
@@ -93,7 +93,7 @@
   }
 
   .frame[data-state="open"]:not([data-enter]),
-  .frame[data-state="open"]:not([data-enter]) > *,
+  .frame[data-state="open"]:not([data-enter]) > :is(.backdrop, .content),
   .frame[data-state="open"]:not([data-enter])::before,
   .frame[data-state="open"]:not([data-enter])::after {
     transition: none;
@@ -105,10 +105,10 @@
     transition: none;
   }
 
-  .frame[data-motion="none"] > *,
+  .frame[data-motion="none"] > :is(.backdrop, .content),
   .frame[data-motion="none"]::before,
   .frame[data-motion="none"]::after,
-  .frame[data-motion="none"][data-state="open"] > *,
+  .frame[data-motion="none"][data-state="open"] > :is(.backdrop, .content),
   .frame[data-motion="none"][data-state="open"]::before,
   .frame[data-motion="none"][data-state="open"]::after {
     transition: none;

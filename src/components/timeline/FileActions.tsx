@@ -35,7 +35,7 @@ export function CopyPathButton(props: { path: string }) {
       onClick={() => void feedback.copy(props.path, undefined, t("common.actions.copied"))}
     >
       <MiddleTruncate text={displayPath()} class={styles.pathText} />
-      <CopyIcon copied={copied()} size={12} />
+      <CopyIcon copied={copied()} size={12} class={styles.pathIcon} />
     </BaseButton>
   );
 }

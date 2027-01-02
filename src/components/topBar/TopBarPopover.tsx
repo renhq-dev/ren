@@ -39,6 +39,7 @@ interface TopBarPopoverProps {
   leading?: JSX.Element;
   trailing?: JSX.Element;
   groupClass?: string | undefined;
+  groupTrack?: boolean | undefined;
   groupRef?: (el: HTMLDivElement) => void;
   trigger: JSX.Element;
   children: JSX.Element;
@@ -90,7 +91,11 @@ export function TopBarPopover(props: TopBarPopoverProps) {
   );
 
   return (
-    <div ref={(el) => props.groupRef?.(el)} class={`${styles.wrap} ${props.groupClass ?? ""}`}>
+    <div
+      ref={(el) => props.groupRef?.(el)}
+      class={`${styles.wrap} ${props.groupClass ?? ""}`}
+      data-top-bar-edge-track={props.groupTrack ? "" : undefined}
+    >
       {props.leading}
       <Button
         ref={(el) => {
@@ -101,6 +106,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         size={props.triggerSize ?? "lg"}
         icon={props.triggerIcon}
         class={`${styles.trigger} ${props.triggerClass ?? ""}`}
+        data-chrome-button=""
         data-focus-key={props.triggerFocusKey}
         data-tone={props.triggerDataTone}
         data-enter={props.triggerDataEnter}

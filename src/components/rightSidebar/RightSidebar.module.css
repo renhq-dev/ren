@@ -917,7 +917,7 @@
 .bgPrStop {
   position: relative;
   z-index: 1;
-  pointer-events: auto;
+  pointer-events: var(--overlay-pe, auto);
 }
 
 .bgPrNumber {

@@ -164,7 +164,7 @@ button.railRowMain::after {
 
   .railRowWrap:is(:hover, :focus-within) .railClose:not(.railCloseArmed) {
     color: var(--text-muted);
-    pointer-events: auto;
+    pointer-events: var(--overlay-pe, auto);
   }
 
   .railRowWrap .railClose:not(.railCloseArmed):hover:not(:disabled, [aria-disabled="true"]) {

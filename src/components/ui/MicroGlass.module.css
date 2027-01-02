@@ -24,6 +24,10 @@
     pointer-events: none;
   }
 
+  .content {
+    min-width: 0;
+  }
+
   .shell::before {
     content: "";
     position: absolute;
@@ -36,7 +40,7 @@
     pointer-events: none;
   }
 
-  .shell > *,
+  .shell > :is(.backdrop, .content),
   .shell::before {
     opacity: 0;
     transition: opacity var(--dur-tooltip-out) var(--ease-exit);
@@ -55,7 +59,7 @@
     transition: transform var(--dur-press) var(--ease-out);
   }
 
-  .shell[data-state="open"] > *,
+  .shell[data-state="open"] > :is(.backdrop, .content),
   .shell[data-state="open"]::before,
   .shell[data-state="open"]::after {
     opacity: 1;
@@ -64,7 +68,7 @@
 
   .shell[data-instant],
   .shell[data-instant][data-state],
-  .shell[data-instant] > *,
+  .shell[data-instant] > :is(.backdrop, .content),
   .shell[data-instant]::before,
   .shell[data-instant]::after {
     transition-duration: 0s;

@@ -42,7 +42,7 @@ export function SectionHeader(props: SectionHeaderProps) {
       <Show
         when={props.onToggle}
         fallback={
-          <span class={styles.label} translate={props.translate}>
+          <span class={styles.label} data-section-label="" translate={props.translate}>
             {props.children}
           </span>
         }
@@ -54,14 +54,16 @@ export function SectionHeader(props: SectionHeaderProps) {
           aria-controls={props.open ? props.controlsId : undefined}
           onClick={() => props.onToggle?.()}
         >
-          <span class={styles.label} translate={props.translate}>
+          <span class={styles.label} data-section-label="" translate={props.translate}>
             {props.children}
           </span>
           <DisclosureChevron open={Boolean(props.open)} rest={props.open ? "hidden" : undefined} />
         </button>
       </Show>
       <Show when={meta.toArray().length > 0}>
-        <span class={styles.meta}>{meta()}</span>
+        <span class={styles.meta} data-section-meta="">
+          {meta()}
+        </span>
       </Show>
       <Show when={action.toArray().length > 0}>
         <span class={styles.action}>{action()}</span>

@@ -23,6 +23,15 @@
     composes: backdrop from "../ui/MicroGlass.module.css";
   }
 
+  .content {
+    composes: content from "../ui/MicroGlass.module.css";
+    display: flex;
+    align-items: center;
+    gap: var(--gap-inline);
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+
   .preview[data-side="below"] {
     --micro-shift: -3px;
   }

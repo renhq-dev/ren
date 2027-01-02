@@ -114,7 +114,7 @@
     height: 100%;
     object-fit: cover;
     cursor: zoom-in;
-    pointer-events: auto;
+    pointer-events: var(--overlay-pe, auto);
   }
 
   .label {

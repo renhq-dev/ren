@@ -93,7 +93,7 @@ export function Button(props: ButtonProps | IconButtonProps) {
       aria-busy={props.pending ? "true" : undefined}
       {...rest}
     >
-      <span class={styles.label}>
+      <span class={styles.label} data-button-label="">
         {props.children}
         <Show when={props.external && !props.icon}>
           <ExternalMark size={size()} />
@@ -154,7 +154,7 @@ export function ButtonLink(props: ButtonLinkProps) {
       rel={props.external ? "noopener noreferrer" : props.rel}
       {...rest}
     >
-      <span class={styles.label}>
+      <span class={styles.label} data-button-label="">
         {props.children}
         <Show when={props.external && !props.icon}>
           <ExternalMark size={size()} />

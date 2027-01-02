@@ -369,7 +369,7 @@
   .rowWrap:hover .rowActionQuiet,
   .rowWrap:focus-within .rowActionQuiet {
     color: var(--text-muted);
-    pointer-events: auto;
+    pointer-events: var(--overlay-pe, auto);
   }
 
   .rowWrap:has(.rowActionQuiet[aria-pressed]):not(:has(.check, .drill)) > .row {
@@ -536,15 +536,15 @@
 }
 
 .hostHeader [data-tooltip-overflow],
-.placesHeader > span:first-child [data-tooltip-overflow],
-.groupHeader > span {
+.placesHeader > [data-section-label] [data-tooltip-overflow],
+.groupHeader > :is([data-section-label], [data-section-meta]) {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.groupHeader > span + span {
+.groupHeader > [data-section-meta] {
   flex-shrink: 0;
   margin-left: auto;
 }

@@ -51,8 +51,7 @@
     --md-block: var(--md-quote-block);
   }
 
-  .prose :where(p, ul, ol, pre, blockquote, table, details, :global(.ren-table-wrap)),
-  .prose > :where(.block) > :where(*) {
+  .prose :where(p, ul, ol, pre, blockquote, table, details, dl, :global(.ren-table-wrap)) {
     margin-bottom: var(--md-block);
   }
 
@@ -111,7 +110,24 @@
     :where(
       li
         > :is(h1, h2, h3, h4, h5, h6)
-        + :is(p, ul, ol, pre, blockquote, hr, details, div, table, h1, h2, h3, h4, h5, h6)
+        + :is(
+          p,
+          ul,
+          ol,
+          pre,
+          blockquote,
+          hr,
+          details,
+          :global(.ren-table-wrap),
+          :global(.ren-list-code),
+          table,
+          h1,
+          h2,
+          h3,
+          h4,
+          h5,
+          h6
+        )
     ) {
     margin-top: 0;
   }

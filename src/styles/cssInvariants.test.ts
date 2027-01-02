@@ -72,7 +72,7 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
   ],
   "src/components/ui/SplitDialog.module.css": [".window", ".railGlass", ".windowRim"],
   "src/components/ui/FloatingGlass.module.css": [".frame", ".backdrop", ".content"],
-  "src/components/ui/MicroGlass.module.css": [".shell", ".backdrop"],
+  "src/components/ui/MicroGlass.module.css": [".shell", ".backdrop", ".content"],
   "src/components/ui/Notice.module.css": [
     ".floating",
     ".floatingSmoked",
@@ -1455,6 +1455,129 @@ function findPhoneBreakpointOffenders(rules: readonly Rule[]): string[] {
   return [...offenders];
 }
 
+const HOT_STATE_SUBTREE_ATTRS = new Set([
+  "data-main-glide",
+  "data-instant",
+  "data-popover-exiting",
+  "data-exiting",
+  "data-catchable",
+]);
+const BOOT_GLASS_STATE_FILES = new Set([
+  "src/components/ui/MicroGlass.module.css",
+  "src/components/ui/FloatingGlass.module.css",
+  "src/components/ui/Overlay.module.css",
+]);
+const BOOT_GLASS_STATE_ATTRS = new Set(["data-state", "data-motion"]);
+const WINDOW_ACTIVE_ATTRS = new Set(["data-window-active"]);
+const BARE_HOT_TAGS = new Set(["button", "div", "span", "svg"]);
+
+function isConcreteCompound(compound: readonly SelectorPartNode[]): boolean {
+  return compound.some((part) => {
+    if (part.type === "class" || part.type === "id" || part.type === "attribute") return true;
+    if (part.type === "pseudo" && (part.value === ":is" || part.value === ":where")) {
+      const branches = part.nodes ?? [];
+      return (
+        branches.length > 0 &&
+        branches.every((branch) => isConcreteCompound(subjectCompound(branch)))
+      );
+    }
+    return false;
+  });
+}
+
+function bareCompoundTags(compound: readonly SelectorPartNode[]): string[] {
+  if (isConcreteCompound(compound)) return [];
+  const tags: string[] = [];
+  for (const part of compound) {
+    if (part.type === "tag" && part.value) tags.push(part.value.toLowerCase());
+    if (part.type === "pseudo" && (part.value === ":is" || part.value === ":where")) {
+      for (const branch of part.nodes ?? []) {
+        tags.push(...bareCompoundTags(subjectCompound(branch)));
+      }
+    }
+  }
+  return tags;
+}
+
+function compoundHasHover(compound: readonly SelectorPartNode[]): boolean {
+  return compound.some((part) => {
+    if (part.type !== "pseudo") return false;
+    if (part.value === ":hover") return true;
+    if (part.value === ":is" || part.value === ":where") {
+      return (part.nodes ?? []).some((branch) =>
+        selectorCompounds(branch).some((inner) => compoundHasHover(inner)),
+      );
+    }
+    return false;
+  });
+}
+
+function compoundHasAttrIn(
+  compound: readonly SelectorPartNode[],
+  attrs: ReadonlySet<string>,
+): string | null {
+  for (const part of compound) {
+    if (part.type === "attribute" && part.attribute && attrs.has(part.attribute)) {
+      return part.attribute;
+    }
+    if (part.type === "pseudo" && (part.value === ":is" || part.value === ":where")) {
+      for (const branch of part.nodes ?? []) {
+        for (const inner of selectorCompounds(branch)) {
+          const hit = compoundHasAttrIn(inner, attrs);
+          if (hit) return hit;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function findHotPathInvalidatorOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  for (const r of rules) {
+    if (r.file.startsWith("src/components/design/")) continue;
+    for (const sel of parseSelectors(r.selector)) {
+      const compounds = selectorCompounds(sel);
+      if (compounds.length < 2) continue;
+      const subject = compounds.at(-1);
+      if (!subject || isConcreteCompound(subject)) continue;
+      const ancestors = compounds.slice(0, -1);
+      const tags = bareCompoundTags(subject);
+      const isFeatureless = tags.length === 0;
+      const bareHotTag = tags.find((tag) => BARE_HOT_TAGS.has(tag));
+
+      if (ancestors.some((c) => compoundHasHover(c))) {
+        if (isFeatureless || bareHotTag) {
+          offenders.push(
+            `${r.file}:${r.line} :hover -> ${isFeatureless ? "featureless subject" : `bare <${bareHotTag}>`}`,
+          );
+        }
+      }
+
+      for (const ancestor of ancestors) {
+        const hotAttr =
+          compoundHasAttrIn(ancestor, HOT_STATE_SUBTREE_ATTRS) ??
+          (BOOT_GLASS_STATE_FILES.has(r.file)
+            ? compoundHasAttrIn(ancestor, BOOT_GLASS_STATE_ATTRS)
+            : null);
+        if (hotAttr && isFeatureless) {
+          offenders.push(`${r.file}:${r.line} [${hotAttr}] -> featureless subject`);
+          break;
+        }
+      }
+
+      if (ancestors.some((c) => compoundHasAttrIn(c, WINDOW_ACTIVE_ATTRS) !== null)) {
+        if (isFeatureless || bareHotTag) {
+          offenders.push(
+            `${r.file}:${r.line} [data-window-active] -> ${isFeatureless ? "featureless subject" : `bare <${bareHotTag}>`}`,
+          );
+        }
+      }
+    }
+  }
+  return offenders;
+}
+
 describe("CSS browser, minifier, and perf invariants", () => {
   it("writes the phone breakpoint and touch sizes only as the shared media query", () => {
     expect(
@@ -1874,6 +1997,13 @@ describe("CSS browser, minifier, and perf invariants", () => {
     expect(
       findOverlayPaintTransitionOffenders(RULES, OVERLAY_LAYERS),
       "Transition only composited properties (transform, opacity, --go, visibility) on overlay layers in OVERLAY_LAYERS",
+    ).toEqual([]);
+  });
+
+  it("blocks hot-path Blink whole-subtree and document-wide bare-tag CSS invalidators", () => {
+    expect(
+      findHotPathInvalidatorOffenders(RULES),
+      "Use a concrete class or data attribute instead of featureless (*, :last-child) or bare-tag (button/div/span/svg) subjects under :hover, hot state attributes, or [data-window-active]",
     ).toEqual([]);
   });
 
@@ -2313,5 +2443,24 @@ const view = <>
         { "s/ov.module.css": [".pop"] },
       ),
     ).toEqual(["s/ov.module.css:1 .pop background"]);
+
+    expect(
+      findHotPathInvalidatorOffenders([
+        ...parseRules(
+          "s/hot.module.css",
+          '.btn:hover > :last-child { color: red; } .btn:hover > svg { color: red; } .btn:hover > .icon { color: red; } .main[data-main-glide] > * { will-change: transform; } .main[data-main-glide] > [data-track] { will-change: transform; } :root[data-window-active="false"] .bar button { color: gray; } :root[data-window-active="false"] .bar [data-chrome-button] { color: gray; }',
+        ),
+        ...parseRules(
+          "src/components/ui/MicroGlass.module.css",
+          '.shell[data-state="open"] > * { opacity: 1; } .shell[data-state="open"] > :is(.backdrop, .content) { opacity: 1; }',
+        ),
+      ]),
+    ).toEqual([
+      "s/hot.module.css:1 :hover -> featureless subject",
+      "s/hot.module.css:1 :hover -> bare <svg>",
+      "s/hot.module.css:1 [data-main-glide] -> featureless subject",
+      "s/hot.module.css:1 [data-window-active] -> bare <button>",
+      "src/components/ui/MicroGlass.module.css:1 [data-state] -> featureless subject",
+    ]);
   });
 });

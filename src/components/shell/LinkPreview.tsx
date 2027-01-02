@@ -278,46 +278,48 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
               inert
             >
               <span class={styles.glass} aria-hidden="true" />
-              <Switch
-                fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon ?? ""} />}
-              >
-                <Match when={text()?.kind === "thread"}>
-                  <Show when={text()?.glyph}>
-                    {(glyph) => (
-                      <StateGlyph
-                        kind={glyph().kind}
-                        model={glyph().model}
-                        harness={glyph().harness}
-                      />
-                    )}
+              <span class={styles.content}>
+                <Switch
+                  fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon ?? ""} />}
+                >
+                  <Match when={text()?.kind === "thread"}>
+                    <Show when={text()?.glyph}>
+                      {(glyph) => (
+                        <StateGlyph
+                          kind={glyph().kind}
+                          model={glyph().model}
+                          harness={glyph().harness}
+                        />
+                      )}
+                    </Show>
+                  </Match>
+                  <Match when={text()?.kind === "folder"}>
+                    <Folder size={11} strokeWidth={2} class={styles.icon ?? ""} />
+                  </Match>
+                  <Match when={text()?.kind === "file"}>
+                    <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
+                  </Match>
+                </Switch>
+                <span class={styles.target}>
+                  <Show when={text()?.head}>
+                    <span class={styles.head}>{text()?.head}</span>
                   </Show>
-                </Match>
-                <Match when={text()?.kind === "folder"}>
-                  <Folder size={11} strokeWidth={2} class={styles.icon ?? ""} />
-                </Match>
-                <Match when={text()?.kind === "file"}>
-                  <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
-                </Match>
-              </Switch>
-              <span class={styles.target}>
-                <Show when={text()?.head}>
-                  <span class={styles.head}>{text()?.head}</span>
-                </Show>
-                <Show when={text()?.tail}>
-                  <span class={styles.tail}>{text()?.tail}</span>
+                  <Show when={text()?.tail}>
+                    <span class={styles.tail}>{text()?.tail}</span>
+                  </Show>
+                </span>
+                <Show when={text()?.kind === "thread" && text()?.hostLabel}>
+                  {(hostLabel) => (
+                    <HostTag
+                      size="compact"
+                      class={styles.hostTag}
+                      hostId={previewHostId()}
+                      label={hostLabel()}
+                      tooltip={false}
+                    />
+                  )}
                 </Show>
               </span>
-              <Show when={text()?.kind === "thread" && text()?.hostLabel}>
-                {(hostLabel) => (
-                  <HostTag
-                    size="compact"
-                    class={styles.hostTag}
-                    hostId={previewHostId()}
-                    label={hostLabel()}
-                    tooltip={false}
-                  />
-                )}
-              </Show>
             </div>
           </Portal>
         );

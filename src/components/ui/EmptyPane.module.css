@@ -54,7 +54,7 @@
   }
 
   .canvas > * {
-    pointer-events: auto;
+    pointer-events: var(--overlay-pe, auto);
   }
 
   .spinnerAnchor {

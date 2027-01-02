@@ -25,6 +25,7 @@
   }
 
   .content {
+    composes: content from "../ui/MicroGlass.module.css";
     display: flex;
     flex-direction: column;
     min-width: 0;

@@ -24,7 +24,7 @@
     outline-offset: 1px;
   }
 
-  .pathButton > :last-child {
+  .pathButton > .pathIcon {
     color: var(--text-muted);
     transition: color var(--dur-press) var(--ease-out);
   }
@@ -33,7 +33,7 @@
     color: var(--text-secondary);
   }
 
-  .pathCopied > :last-child {
+  .pathCopied > .pathIcon {
     color: var(--success);
   }
 
@@ -43,7 +43,7 @@
       transition-duration: 0ms;
     }
 
-    .pathButton:not(.pathCopied):hover:not(:disabled, [aria-disabled="true"]) > :last-child {
+    .pathButton:not(.pathCopied):hover:not(:disabled, [aria-disabled="true"]) > .pathIcon {
       color: var(--text-primary);
       transition-duration: 0ms;
     }

@@ -76,12 +76,9 @@
   }
 
   .popover[data-popover-exiting="true"] {
+    --overlay-pe: none;
     pointer-events: none !important;
     transition: transform var(--dur-press) var(--ease-out);
-  }
-
-  .popover[data-popover-exiting="true"] * {
-    pointer-events: none !important;
   }
 
   .popover[data-popover-exiting="true"] > .popoverGlass,
@@ -533,8 +530,8 @@
       transform var(--promote-dur) var(--ease-out);
   }
 
-  .panel[data-exiting="true"]:not([data-catchable="true"]),
-  .panel[data-exiting="true"]:not([data-catchable="true"]) * {
+  .panel[data-exiting="true"]:not([data-catchable="true"]) {
+    --overlay-pe: none;
     pointer-events: none !important;
   }
 
@@ -547,8 +544,8 @@
     border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0;
   }
 
-  .sheet[data-catchable="true"] > .panelBody > .content,
-  .sheet[data-catchable="true"] > .panelBody > .content * {
+  .sheet[data-catchable="true"] > .panelBody > .content {
+    --overlay-pe: none;
     pointer-events: none !important;
   }
 

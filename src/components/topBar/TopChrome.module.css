@@ -108,62 +108,66 @@
   transform: none;
 }
 
-.glass > button,
-.glass > * > button {
+.glass > [data-chrome-button],
+.glass > * > [data-chrome-button] {
   position: relative;
   border: 1px solid transparent;
   background-clip: padding-box;
 }
 
-.glass:not([data-collapsed]) > button,
-.glass:not([data-collapsed]) > * > button {
+.glass:not([data-collapsed]) > [data-chrome-button],
+.glass:not([data-collapsed]) > * > [data-chrome-button] {
   color: var(--text-muted);
 }
 
-.glass:not([data-collapsed]) > button[aria-haspopup][aria-expanded="true"],
-.glass:not([data-collapsed]) > * > button[aria-haspopup][aria-expanded="true"] {
+.glass:not([data-collapsed]) > [data-chrome-button][aria-haspopup][aria-expanded="true"],
+.glass:not([data-collapsed]) > * > [data-chrome-button][aria-haspopup][aria-expanded="true"] {
   color: var(--text-primary);
 }
 
 @media (any-hover: hover) {
-  .glass:not([data-collapsed]) > button:hover:not(:disabled, [aria-disabled="true"]),
-  .glass:not([data-collapsed]) > * > button:hover:not(:disabled, [aria-disabled="true"]) {
+  .glass:not([data-collapsed]) > [data-chrome-button]:hover:not(:disabled, [aria-disabled="true"]),
+  .glass:not([data-collapsed])
+    > *
+    > [data-chrome-button]:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
   }
 }
 
-.glass:not([data-collapsed]) > button:active:not(:disabled, [aria-disabled="true"]),
-.glass:not([data-collapsed]) > * > button:active:not(:disabled, [aria-disabled="true"]) {
+.glass:not([data-collapsed]) > [data-chrome-button]:active:not(:disabled, [aria-disabled="true"]),
+.glass:not([data-collapsed])
+  > *
+  > [data-chrome-button]:active:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-primary);
 }
 
-.glass[data-collapsed] > button,
-.glass[data-collapsed] > * > button {
+.glass[data-collapsed] > [data-chrome-button],
+.glass[data-collapsed] > * > [data-chrome-button] {
   color: var(--on-glass-text-pill);
 }
 
-.glass[data-collapsed] > button[aria-expanded="true"],
-.glass[data-collapsed] > * > button[aria-expanded="true"] {
+.glass[data-collapsed] > [data-chrome-button][aria-expanded="true"],
+.glass[data-collapsed] > * > [data-chrome-button][aria-expanded="true"] {
   background: var(--glass-tint-active) padding-box;
   color: var(--text-primary);
 }
 
 @media (any-hover: hover) {
-  .glass[data-collapsed] > button:hover:not(:disabled, [aria-disabled="true"]),
-  .glass[data-collapsed] > * > button:hover:not(:disabled, [aria-disabled="true"]) {
+  .glass[data-collapsed] > [data-chrome-button]:hover:not(:disabled, [aria-disabled="true"]),
+  .glass[data-collapsed] > * > [data-chrome-button]:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--glass-tint-hover) padding-box;
     color: var(--text-primary);
   }
 }
 
-.glass[data-collapsed] > button:focus-visible,
-.glass[data-collapsed] > * > button:focus-visible,
-.mobileSlot > button:focus-visible {
+.glass[data-collapsed] > [data-chrome-button]:focus-visible,
+.glass[data-collapsed] > * > [data-chrome-button]:focus-visible,
+.mobileSlot > [data-chrome-button]:focus-visible {
   outline-offset: -2px;
 }
 
-.glass[data-collapsed] > button:active:not(:disabled, [aria-disabled="true"]),
-.glass[data-collapsed] > * > button:active:not(:disabled, [aria-disabled="true"]) {
+.glass[data-collapsed] > [data-chrome-button]:active:not(:disabled, [aria-disabled="true"]),
+.glass[data-collapsed] > * > [data-chrome-button]:active:not(:disabled, [aria-disabled="true"]) {
   transform: none;
   background: var(--glass-tint-active) padding-box;
   color: var(--text-primary);
@@ -238,7 +242,7 @@
 }
 
 @media (min-width: 768px) {
-  .rightSidebarToggle > * > button::before {
+  .rightSidebarToggle > * > [data-chrome-button]::before {
     content: "";
     position: absolute;
     top: calc(var(--stage-top) * -1 - 2px);
@@ -247,12 +251,14 @@
     left: 0;
   }
 
-  .rightSidebarToggle[data-collapsed] > * > button::before {
+  .rightSidebarToggle[data-collapsed] > * > [data-chrome-button]::before {
     right: calc(var(--chrome-end-out) * -1 - 2px);
   }
 
-  :root:not([data-shell="macos"]) .leftSidebarToggle > button::before,
-  :root[data-shell="macos"][data-fullscreen="true"] .leftSidebarToggle > button::before {
+  :root:not([data-shell="macos"]) .leftSidebarToggle > [data-chrome-button]::before,
+  :root[data-shell="macos"][data-fullscreen="true"]
+    .leftSidebarToggle
+    > [data-chrome-button]::before {
     content: "";
     position: absolute;
     top: calc(var(--stage-top) * -1 - 2px);
@@ -261,15 +267,16 @@
     right: 0;
   }
 
-  :root:not([data-shell="macos"]) .leftSidebarToggle[data-collapsed] > button::before,
+  :root:not([data-shell="macos"]) .leftSidebarToggle[data-collapsed] > [data-chrome-button]::before,
   :root[data-shell="macos"][data-fullscreen="true"]
     .leftSidebarToggle[data-collapsed]
-    > button::before {
+    > [data-chrome-button]::before {
     left: calc(var(--chrome-start-out) * -1 - 2px);
   }
 }
 
-:root[data-window-active="false"] :is(.glass > button, .glass > * > button) {
+:root[data-window-active="false"]
+  :is(.glass > [data-chrome-button], .glass > * > [data-chrome-button]) {
   color: var(--text-muted);
 }
 
@@ -285,8 +292,8 @@
   .pillSurface::after,
   .mobileSlot,
   .soloHidden,
-  .glass > button,
-  .glass > * > button {
+  .glass > [data-chrome-button],
+  .glass > * > [data-chrome-button] {
     transition: none;
   }
 }

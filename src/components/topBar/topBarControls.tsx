@@ -77,6 +77,7 @@ export function LeftSidebarToggleButton(props: {
     <Button
       icon
       size="lg"
+      data-chrome-button=""
       onClick={props.layout.toggleLeftSidebar}
       aria-label={label()}
       data-focus-key="left-sidebar"
@@ -105,6 +106,7 @@ export function QuickSwitcherButton(props: { onOpen: (byKeyboard: boolean) => vo
       icon
       size="lg"
       variant="ghost"
+      data-chrome-button=""
       onClick={(e) => props.onOpen(isKeyboardActivation(e))}
       aria-label={t("chrome.topBar.openQuickSwitcher")}
       data-tooltip={t("chrome.topBar.quickSwitcher")}
@@ -132,6 +134,7 @@ export function NewThreadButton(props: {
     <Button
       icon
       size="lg"
+      data-chrome-button=""
       class={props.class}
       inert={props.inert}
       onClick={() => props.navigation.openNewThread()}
@@ -154,6 +157,7 @@ export function TerminalsButton(props: {
     <Button
       icon
       size="lg"
+      data-chrome-button=""
       data-focus-key="terminals"
       onClick={(e) => {
         const byKeyboard = e.detail === 0 && !("pointerType" in e && Boolean(e.pointerType));

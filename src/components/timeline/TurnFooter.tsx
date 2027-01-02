@@ -77,6 +77,7 @@ function ForkButton(props: {
       icon
       size="xs"
       class={styles.action}
+      data-footer-action=""
       disabled={Boolean(props.blocked) || props.run.forking()}
       pending={forkSlow()}
       aria-label={t("timeline.footer.forkFromHere")}
@@ -126,7 +127,11 @@ export function TurnFooter(props: TurnFooterProps) {
 
   const renderCopyBtn = () => (
     <Show when={props.text.trim().length > 0}>
-      <CopyButton text={props.text} label={t("timeline.footer.copyMessage")} />
+      <CopyButton
+        text={props.text}
+        label={t("timeline.footer.copyMessage")}
+        data-footer-action=""
+      />
     </Show>
   );
 
@@ -135,7 +140,7 @@ export function TurnFooter(props: TurnFooterProps) {
       when={props.onFork}
       fallback={
         <Show when={props.reserveFork}>
-          <span class={styles.actionReserve} aria-hidden="true" />
+          <span class={styles.actionReserve} data-footer-action="" aria-hidden="true" />
         </Show>
       }
     >
@@ -184,6 +189,7 @@ export function TurnFooter(props: TurnFooterProps) {
             icon
             size="xs"
             class={styles.action}
+            data-footer-action=""
             aria-label={t("chrome.notice.dismissError")}
             data-tooltip={t("timeline.footer.dismiss")}
             onClick={(e) => dismissForkError(e.currentTarget)}
@@ -220,7 +226,7 @@ export function TurnFooter(props: TurnFooterProps) {
           when={props.onRewind}
           fallback={
             <Show when={props.reserveRewind}>
-              <span class={styles.actionReserve} aria-hidden="true" />
+              <span class={styles.actionReserve} data-footer-action="" aria-hidden="true" />
             </Show>
           }
         >
@@ -229,6 +235,7 @@ export function TurnFooter(props: TurnFooterProps) {
               icon
               size="xs"
               class={styles.action}
+              data-footer-action=""
               disabled={Boolean(props.rewindBlocked)}
               aria-label={t("timeline.footer.rewindToHere")}
               aria-description={props.rewindBlocked || undefined}

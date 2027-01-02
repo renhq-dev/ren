@@ -35,6 +35,7 @@ interface ThreadTitleMenuProps {
   actions: ThreadActionHandlers;
   onFindInThread: (byKeyboard?: boolean) => void;
   interactive?: boolean;
+  track?: boolean;
   open: boolean;
   byKeyboard?: boolean;
   onOpenChange: (open: boolean, byKeyboard?: boolean) => void;
@@ -198,10 +199,11 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       triggerTooltip={triggerTooltip()}
       triggerTooltipOverflow
       groupClass={styles.group}
+      groupTrack={props.track}
       groupRef={setGroupEl}
       triggerVariant="ghost"
       triggerSize="md"
-      triggerClass={styles.trigger}
+      triggerClass={`${styles.trigger} ${props.parentTitle ? styles.triggerStacked : ""}`}
       triggerFocusKey={STAGE_TITLE_FOCUS_KEY}
       escapeStep={() => escapeStep}
       initialFocus={initialFocus()}
@@ -214,6 +216,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
               size="md"
               variant="ghost"
               class={styles.backButton}
+              data-chrome-button=""
               data-top-bar-back={props.backExiting ? "exit" : "in"}
               inert={props.backExiting}
               tabindex={props.backExiting ? -1 : undefined}

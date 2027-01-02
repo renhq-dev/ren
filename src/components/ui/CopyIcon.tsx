@@ -9,6 +9,7 @@ interface CopyIconProps {
   copied: boolean;
   pending?: boolean | undefined;
   size?: number;
+  class?: string | undefined;
   checkClass?: string | undefined;
 }
 
@@ -21,7 +22,7 @@ export function CopyIcon(props: CopyIconProps) {
   const engaged = () => state.engaged() || pendingState.engaged();
   return (
     <span
-      class={styles.wrap}
+      class={`${styles.wrap} ${props.class ?? ""}`}
       data-copied={state.shown() ? "true" : "false"}
       data-pending={pendingState.shown() ? "true" : undefined}
       data-engaged={engaged() ? "true" : undefined}
