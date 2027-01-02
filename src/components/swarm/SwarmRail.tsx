@@ -19,13 +19,14 @@ import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
-import { peerState } from "../../lib/swarm/board";
+import { peerState, type SwarmWorktreeState } from "../../lib/swarm/board";
 import type { createSwarmGit } from "../../lib/swarm/swarmGit";
 import { formatDuration } from "../../lib/timeFormat";
 import type { SwarmEnvironment } from "./environment";
 import { DiffCounts } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
+import { ErrorBanner } from "../ui/Notice";
 import { SectionHeader } from "../ui/SectionHeader";
 import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./SwarmDialog.module.css";
@@ -38,7 +39,8 @@ export function SwarmRail(props: {
   run: SwarmRun;
   hostId: HostId | null;
   online: boolean;
-  worktreeAvailable: boolean | null;
+  worktreeState: SwarmWorktreeState;
+  retryWorktree: () => void;
   now: number;
   openGit: ReturnType<typeof createSwarmGit>["open"];
 }) {
@@ -58,18 +60,26 @@ export function SwarmRail(props: {
     client: () => app.daemon.getClientForHost(host()),
     clientEpoch: () => app.daemon.epochForHost(host()),
     connState: app.daemon.connState,
-    enabled: () => props.online && props.worktreeAvailable === true,
+    enabled: () => props.online && props.worktreeState === "available",
   });
-  const worktreeUnavailable = createMemo(
-    () =>
-      props.worktreeAvailable === false || (props.run.status !== "active" && Boolean(diff.error())),
+  const effectiveWorktreeState = createMemo<SwarmWorktreeState>(() =>
+    props.worktreeState === "available" && props.run.status !== "active" && Boolean(diff.error())
+      ? "unavailable"
+      : props.worktreeState,
   );
-  const gitBlocked = createMemo(
-    () =>
-      blocked() ?? (worktreeUnavailable() ? t("timeline.swarm.worktreeUnavailable") : undefined),
-  );
+  const gitBlocked = createMemo(() => {
+    const offline = blocked();
+    if (offline) return offline;
+    const state = effectiveWorktreeState();
+    if (state === "checking") return t("timeline.swarm.checkingWorktree");
+    if (state === "unavailable" || state === "error")
+      return t("timeline.swarm.worktreeUnavailable");
+    return undefined;
+  });
   const counts = createMemo(() =>
-    worktreeUnavailable() ? { additions: 0, deletions: 0 } : summarizeDiffFiles(diff.files()),
+    effectiveWorktreeState() === "available"
+      ? summarizeDiffFiles(diff.files())
+      : { additions: 0, deletions: 0 },
   );
   const openGit = createMemo(() => props.openGit);
   const fadeRef = scrollFadeRef({ observeMutations: true });
@@ -237,6 +247,14 @@ export function SwarmRail(props: {
         <span class={styles.meta}>{props.run.commitCount}</span>
         <ChevronRight size={14} strokeWidth={1.85} aria-hidden="true" />
       </BaseButton>
+      <Show when={props.online && effectiveWorktreeState() === "error"}>
+        <ErrorBanner
+          class={styles.railError}
+          message={t("timeline.swarm.worktreeCheckFailed")}
+          action={t("timeline.state.retry")}
+          onAction={props.retryWorktree}
+        />
+      </Show>
       <Show when={props.run.claims.length}>
         <SectionHeader as="h3" class={styles.section}>
           {t("timeline.swarm.claims")}

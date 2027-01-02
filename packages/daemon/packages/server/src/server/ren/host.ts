@@ -21,6 +21,7 @@ export function createRenHost(input: {
   logger: Logger;
   publishStoredRecord(record: StoredAgentRecord): Promise<unknown>;
   publishWorkspaceUpdates(workspaceIds: Iterable<string>): Promise<void>;
+  onWorkspaceBackingChanged?: (listener: (workspaceId: string) => void) => () => void;
 }): RenHost {
   const { daemonConfigStore, builtInSkills, logger } = input;
   const agents = () => ({
@@ -37,6 +38,9 @@ export function createRenHost(input: {
   };
   return {
     ...swarmActivityHost(input),
+    ...(input.onWorkspaceBackingChanged
+      ? { onWorkspaceBackingChanged: input.onWorkspaceBackingChanged }
+      : {}),
     config: () => daemonConfigStore.get().ren,
     builtInSkills,
     profiles: () => daemonConfigStore.get().agentProfiles ?? [],

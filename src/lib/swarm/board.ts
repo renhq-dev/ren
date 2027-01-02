@@ -8,6 +8,8 @@ import type { SwarmStore, SwarmTarget } from "./swarmStore";
 
 export type PeerState = NonNullable<SwarmPeer["activity"]> | "stalled" | "stopped" | "signed_off";
 
+export type SwarmWorktreeState = "checking" | "available" | "unavailable" | "error";
+
 export function peerState(
   peer: SwarmPeer,
   host: HostId | null,
@@ -47,23 +49,26 @@ export function createBoard(
   );
   const [checkedWorktree, setCheckedWorktree] = createSignal<boolean | null>(null);
   const [goalFailed, setGoalFailed] = createSignal(false);
+  const [goalAttempt, setGoalAttempt] = createSignal(0);
   const cursor = createMemo(() => messages().at(-1)?.id ?? 0);
   const behind = createMemo(() => cursor() < run().messageCount);
   const embeddedGoal = createMemo(() => inlineGoal(run()));
   const goal = createMemo(() => embeddedGoal() ?? fetchedGoal());
   createEffect(
-    () => (online() && embeddedGoal() === null ? { runId, retry: retry() } : null),
-    (request) => {
-      if (!request) return undefined;
+    () =>
+      online() && embeddedGoal() === null
+        ? `${runId}\0${goalAttempt()}\0${String(run().worktreeAvailable)}`
+        : null,
+    (requestKey) => {
+      if (!requestKey) return undefined;
       let active = true;
       setGoalFailed(false);
-      void untrack(() => store.getGoal(hostId, request.runId)).then(
+      setCheckedWorktree(null);
+      void untrack(() => store.getGoal(hostId, runId)).then(
         (detail) => {
           if (!active) return;
           setFetchedGoal(detail.goal);
-          if (detail.worktreeAvailable !== undefined) {
-            setCheckedWorktree(detail.worktreeAvailable);
-          }
+          setCheckedWorktree(detail.worktreeAvailable ?? true);
         },
         () => {
           if (active) setGoalFailed(true);
@@ -95,15 +100,15 @@ export function createBoard(
     },
   );
 
-  const worktreeAvailable = createMemo<boolean | null>(() => {
+  const worktreeState = createMemo<SwarmWorktreeState>(() => {
     const current = run();
-    if (current.worktreeAvailable === false) return false;
+    if (current.worktreeAvailable === false) return "unavailable";
     const checked = checkedWorktree();
-    if (checked !== null) return checked;
-    if (current.status !== "active" && embeddedGoal() === null && online() && !goalFailed()) {
-      return null;
-    }
-    return true;
+    if (checked === false) return "unavailable";
+    if (checked === true) return "available";
+    if (current.status === "active" || embeddedGoal() !== null) return "available";
+    if (goalFailed()) return "error";
+    return "checking";
   });
 
   const [draft, setDraft] = createSignal("");
@@ -131,7 +136,8 @@ export function createBoard(
   return {
     messages: feed,
     goal,
-    worktreeAvailable,
+    worktreeState,
+    retryWorktree: () => setGoalAttempt((n) => n + 1),
     online,
     active,
     behind,

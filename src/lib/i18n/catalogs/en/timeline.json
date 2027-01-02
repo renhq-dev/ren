@@ -1116,6 +1116,8 @@
     "description": "Number of idle swarm peers"
   },
   "timeline.swarm.worktreeUnavailable": "Worktree unavailable",
+  "timeline.swarm.checkingWorktree": "Checking worktree…",
+  "timeline.swarm.worktreeCheckFailed": "Couldn't check this worktree.",
   "timeline.turnDiff.close": "Close turn changes",
   "timeline.turnDiff.editStep": {
     "message": "Edit {current} of {total}",

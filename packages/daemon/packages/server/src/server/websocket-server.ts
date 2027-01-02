@@ -318,6 +318,7 @@ interface WebSocketServerConfig {
   suspendGapDetector?: SuspendGapDetector;
   projectConfigStore: ProjectConfigStore;
   mainCheckoutAutoUpdate?: SessionOptions["mainCheckoutAutoUpdate"];
+  onWorkspaceBackingChanged?: (workspaceIds: Iterable<string>) => void;
   /** Holds the creation and message receipts. Close it only after `closeReceiptStores`. */
   database: DaemonDatabase;
 }
@@ -842,6 +843,7 @@ export class VoiceAssistantWebSocketServer {
   private readonly liveHeartbeats: LiveHeartbeatsBackend;
   private readonly projectConfigStore: ProjectConfigStore;
   private readonly mainCheckoutAutoUpdate: SessionOptions["mainCheckoutAutoUpdate"];
+  private readonly onWorkspaceBackingChanged: ((workspaceIds: Iterable<string>) => void) | undefined;
   private readonly creationService: CreationService;
   private readonly projectRegistry: ProjectRegistry;
   private readonly workspaceRegistry: WorkspaceRegistry;
@@ -965,6 +967,7 @@ export class VoiceAssistantWebSocketServer {
     this.logger = logger.child({ module: "websocket-server" });
     this.projectConfigStore = wsConfig.projectConfigStore;
     this.mainCheckoutAutoUpdate = wsConfig.mainCheckoutAutoUpdate;
+    this.onWorkspaceBackingChanged = wsConfig.onWorkspaceBackingChanged;
     this.workspaceSetupRuntime = workspaceSetupRuntime;
     this.workspaceArchiveOperations = resolveWorkspaceArchiveOperations(workspaceArchiveOperations);
     this.singletonAgents =
@@ -1374,6 +1377,7 @@ export class VoiceAssistantWebSocketServer {
 
   public async publishWorkspaceUpdates(workspaceIds: Iterable<string>): Promise<void> {
     const ids = Array.from(workspaceIds);
+    this.onWorkspaceBackingChanged?.(ids);
     await Promise.all(
       this.listSessions().map(async (session) => {
         try {
@@ -2229,6 +2233,7 @@ export class VoiceAssistantWebSocketServer {
       logger: options.connectionLogger.child({ module: "session" }),
       publishWorkspaceArchiveUpdates: (workspaceIds) => this.publishWorkspaceUpdates(workspaceIds),
       onWorkspaceRecovered: async (workspace) => {
+        this.onWorkspaceBackingChanged?.([workspace.workspaceId]);
         await Promise.all(
           this.listSessions().map((activeSession) =>
             activeSession.refreshRecoveredWorkspaceForExternalMutation(workspace),

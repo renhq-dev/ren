@@ -577,6 +577,12 @@ async function assembleRenDaemon({
     logger.error({ err: error }, "Failed to maintain orchestration skills at startup");
   });
   const admitWork = admissionGuard(config.renHome);
+  const workspaceBackingListeners = new Set<(workspaceId: string) => void>();
+  const notifyWorkspaceBackingChanged = (workspaceIds: Iterable<string>) => {
+    for (const workspaceId of workspaceIds) {
+      for (const listener of workspaceBackingListeners) listener(workspaceId);
+    }
+  };
   const renFeatures: RenFeatures | null =
     dependencies.renFeatures === false
       ? null
@@ -594,6 +600,12 @@ async function assembleRenDaemon({
             logger,
             publishStoredRecord: async (record) => wsServer?.publishStoredAgentRecord(record),
             publishWorkspaceUpdates: (workspaceIds) => emitWorkspaceUpdatesExternal(workspaceIds),
+            onWorkspaceBackingChanged: (listener) => {
+              workspaceBackingListeners.add(listener);
+              return () => {
+                workspaceBackingListeners.delete(listener);
+              };
+            },
           }),
           { home: config.renHome, agents: () => agentManager, schedules: () => scheduleService.activeRunCount },
         );
@@ -892,6 +904,9 @@ async function assembleRenDaemon({
       );
       if (!hasActiveWorkspace) workspaceRuntimeStore.remove(cwd);
     }
+    if (mutation.kind === "remove" || (mutation.kind === "upsert" && !mutation.workspace?.archivedAt)) {
+      notifyWorkspaceBackingChanged([mutation.workspaceId]);
+    }
     if (mutation.kind === "archive" && mutation.workspace) {
       pluginRuntime.emit(
         "workspace.archive.after",
@@ -1129,7 +1144,8 @@ async function assembleRenDaemon({
   const clearWorkspaceArchiving = (workspaceIds: Iterable<string>) =>
     workspaceArchiveOperations.clearArchiving(workspaceIds);
   const emitWorkspaceUpdatesExternal = async (workspaceIds: Iterable<string>) => {
-    await wsServer?.publishWorkspaceUpdates(workspaceIds);
+    if (wsServer) await wsServer.publishWorkspaceUpdates(workspaceIds);
+    else notifyWorkspaceBackingChanged(workspaceIds);
   };
   const ensureWorkspaceForCreateAndBroadcastExternal = async (
     cwd: string,
@@ -1859,6 +1875,7 @@ async function assembleRenDaemon({
                 startPaused: true,
                 projectConfigStore,
                 mainCheckoutAutoUpdate,
+                onWorkspaceBackingChanged: notifyWorkspaceBackingChanged,
                 sidebar: renFeatures?.sidebar,
                 database,
               },

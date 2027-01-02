@@ -533,6 +533,8 @@
     }
   },
   "timeline.swarm.worktreeUnavailable": "ワークツリーを利用できません",
+  "timeline.swarm.checkingWorktree": "ワークツリーを確認中…",
+  "timeline.swarm.worktreeCheckFailed": "このワークツリーを確認できませんでした。",
   "timeline.turnDiff.close": "ターンの変更を閉じる",
   "timeline.turnDiff.editStep": "編集 {current} / {total}",
   "timeline.turnDiff.fullWrite": "ファイル全体の書き込み",

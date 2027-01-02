@@ -38,6 +38,7 @@ const ren = {
 } as unknown as RenApi;
 const stateListeners = new Set<(id: string) => void>();
 const stopListeners = new Set<(id: string) => void>();
+const workspaceListeners = new Set<(workspaceId: string) => void>();
 const host: SwarmHost = {
   profiles: () => [],
   canUseTools: () => true,
@@ -67,6 +68,12 @@ const host: SwarmHost = {
     stopListeners.add(listener);
     return () => {
       stopListeners.delete(listener);
+    };
+  },
+  onWorkspaceBackingChanged: (listener) => {
+    workspaceListeners.add(listener);
+    return () => {
+      workspaceListeners.delete(listener);
     };
   },
   onThreadDeleted: () => () => undefined,
@@ -926,7 +933,7 @@ it("skips SQLite writes and change notifications on no-op swarm_read within 30s 
   }
 });
 
-it("emits scoped upsert/delete events and updates worktree availability when a worktree is removed", async () => {
+it("emits scoped upsert/delete events and tracks worktree removal and restoration", async () => {
   const events: SwarmChangeEvent[] = [];
   const off = service.subscribe((event) => events.push(event));
   try {
@@ -937,15 +944,27 @@ it("emits scoped upsert/delete events and updates worktree availability when a w
     });
 
     events.length = 0;
-    await rm(cwd, { recursive: true, force: true });
-    expect(service.goal(runId)).toEqual({ goal: goal.goal, worktreeAvailable: false });
-    expect(service.status(runId, "origin").worktreeAvailable).toBe(false);
+    for (const listener of workspaceListeners) listener("local");
+    expect(events).toEqual([]);
 
-    service.workspaceArchived("local");
+    await rm(cwd, { recursive: true, force: true });
+    for (const listener of workspaceListeners) listener("local");
     expect(events).toEqual([
       expect.objectContaining({
         type: "upsert",
         run: expect.objectContaining({ id: runId, worktreeAvailable: false }),
+      }),
+    ]);
+    expect(service.goal(runId)).toEqual({ goal: goal.goal, worktreeAvailable: false });
+    expect(service.status(runId, "origin").worktreeAvailable).toBe(false);
+
+    events.length = 0;
+    await mkdir(join(cwd, ".git"), { recursive: true });
+    for (const listener of workspaceListeners) listener("local");
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "upsert",
+        run: expect.objectContaining({ id: runId, worktreeAvailable: true }),
       }),
     ]);
 
@@ -954,5 +973,87 @@ it("emits scoped upsert/delete events and updates worktree availability when a w
     expect(events).toEqual([{ type: "delete", runIds: [runId] }]);
   } finally {
     off();
+  }
+});
+
+it("emits rate-limited activity upserts without SQLite writes for working peers with unread messages", async () => {
+  vi.useFakeTimers();
+  await service.stop(runId);
+  await service.dispose();
+  const lastActivity = new Map<string, string>();
+  const lastActivitySpy = vi
+    .spyOn(host, "peerLastActivityAt")
+    .mockImplementation((id) => lastActivity.get(id));
+  try {
+    service = open({
+      staleCheckIntervalMs: 30_000,
+      activityBroadcastIntervalMs: 60_000,
+      stallWithSignalMs: 10 * 60_000,
+      stallSilentMs: 15 * 60_000,
+    });
+    const run = await service.start("origin", goal);
+    const p1 = run.peers.at(0)!.agentId;
+    const p2 = run.peers.at(1)!.agentId;
+    await service.board.post(...service.peer(p2), { body: "heads up" });
+
+    const dbPath = join(root, "swarms", "runs.sqlite");
+    const persistedLastActivityAt = () => {
+      const db = new DatabaseSync(dbPath, { readOnly: true });
+      try {
+        const row = db.prepare("SELECT snapshot FROM runs WHERE id=?").get(run.id) as {
+          snapshot: string;
+        };
+        const parsed = JSON.parse(row.snapshot) as {
+          peers: Array<{ agentId: string; lastActivityAt?: string }>;
+        };
+        return parsed.peers.find((peer) => peer.agentId === p1)?.lastActivityAt;
+      } finally {
+        db.close();
+      }
+    };
+    const initialPersisted = persistedLastActivityAt();
+    const events: SwarmChangeEvent[] = [];
+    const off = service.subscribe((event) => events.push(event));
+    try {
+      await vi.advanceTimersByTimeAsync(20_000);
+      lastActivity.set(p1, new Date().toISOString());
+      for (const listener of stateListeners) listener(p1);
+      expect(events).toEqual([]);
+
+      await vi.advanceTimersByTimeAsync(45_000);
+      const firstStreamTs = new Date().toISOString();
+      lastActivity.set(p1, firstStreamTs);
+      for (const listener of stateListeners) listener(p1);
+      expect(events).toHaveLength(1);
+      const firstUpsert = events[0];
+      if (firstUpsert?.type !== "upsert") throw new Error("Expected upsert");
+      expect(firstUpsert.run.peers[0]?.lastActivityAt).toBe(firstStreamTs);
+      expect(persistedLastActivityAt()).toBe(initialPersisted);
+
+      events.length = 0;
+      await vi.advanceTimersByTimeAsync(30_000);
+      const watchdogEarlyTs = new Date().toISOString();
+      lastActivity.set(p1, watchdogEarlyTs);
+      await vi.advanceTimersByTimeAsync(30_000);
+      const watchdogDueTs = new Date().toISOString();
+      lastActivity.set(p1, watchdogDueTs);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(events).toHaveLength(1);
+      const secondUpsert = events[0];
+      if (secondUpsert?.type !== "upsert") throw new Error("Expected upsert");
+      expect(secondUpsert.run.peers[0]?.lastActivityAt).toBe(watchdogDueTs);
+      expect(persistedLastActivityAt()).toBe(initialPersisted);
+
+      read(p1);
+      events.length = 0;
+      await vi.advanceTimersByTimeAsync(90_000);
+      lastActivity.set(p1, new Date().toISOString());
+      for (const listener of stateListeners) listener(p1);
+      expect(events).toEqual([]);
+    } finally {
+      off();
+    }
+  } finally {
+    lastActivitySpy.mockRestore();
   }
 });

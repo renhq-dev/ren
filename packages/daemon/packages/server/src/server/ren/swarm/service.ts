@@ -30,6 +30,7 @@ export interface SwarmServiceOptions {
   staleCheckIntervalMs?: number;
   stallWithSignalMs?: number;
   stallSilentMs?: number;
+  activityBroadcastIntervalMs?: number;
 }
 
 export type SwarmChangeEvent =
@@ -40,6 +41,7 @@ const DEFAULT_IDLE_GRACE_MS = 2_000;
 const DEFAULT_STALE_CHECK_INTERVAL_MS = 60_000;
 const DEFAULT_STALL_WITH_SIGNAL_MS = 10 * 60_000;
 const DEFAULT_STALL_SILENT_MS = 15 * 60_000;
+const DEFAULT_ACTIVITY_BROADCAST_INTERVAL_MS = 60_000;
 
 const key = (run: SwarmRun) => ({
   agentId: run.originAgentId,
@@ -69,6 +71,8 @@ export function createSwarmService(
   const staleCheckIntervalMs = options?.staleCheckIntervalMs ?? DEFAULT_STALE_CHECK_INTERVAL_MS;
   const stallWithSignalMs = options?.stallWithSignalMs ?? DEFAULT_STALL_WITH_SIGNAL_MS;
   const stallSilentMs = options?.stallSilentMs ?? DEFAULT_STALL_SILENT_MS;
+  const activityBroadcastIntervalMs =
+    options?.activityBroadcastIntervalMs ?? DEFAULT_ACTIVITY_BROADCAST_INTERVAL_MS;
   const store = new SwarmStore(directory);
   const active = new Map<string, SwarmRun>();
   const queues = new Map<string, SerialQueue>();
@@ -78,8 +82,34 @@ export function createSwarmService(
   const pendingStop = new Set<string>();
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const archiveTimers = new Set<ReturnType<typeof setTimeout>>();
+  const worktreeStates = new Map<string, boolean>();
+  const lastBroadcastActivityMs = new Map<string, number>();
   let staleTimer: ReturnType<typeof setInterval> | undefined;
   const notify = (event: SwarmChangeEvent) => listeners.forEach((listener) => listener(event));
+  const recordBroadcastActivity = (projected: SwarmRun) => {
+    for (const p of projected.peers) {
+      if (p.status !== "active") {
+        lastBroadcastActivityMs.delete(p.agentId);
+        continue;
+      }
+      const ts = Date.parse(p.lastActivityAt ?? p.lastReadAt);
+      if (Number.isFinite(ts)) lastBroadcastActivityMs.set(p.agentId, ts);
+    }
+  };
+  const emitUpsert = (run: SwarmRun) => {
+    const projected = projectRun(run);
+    recordBroadcastActivity(projected);
+    notify({ type: "upsert", run: projected });
+  };
+  const shouldBroadcastActivity = (peer: SwarmRun["peers"][number]) => {
+    if (peer.status !== "active" || peer.activity !== "working" || peer.unreadCount <= 0) {
+      return false;
+    }
+    const latestMs = Date.parse(peer.lastActivityAt ?? "");
+    if (!Number.isFinite(latestMs)) return false;
+    const prevMs = lastBroadcastActivityMs.get(peer.agentId) ?? Date.parse(peer.lastReadAt);
+    return !Number.isFinite(prevMs) || latestMs - prevMs >= activityBroadcastIntervalMs;
+  };
   let disposed = false;
   const isDisposed = () => disposed;
   const retries = createWakeRetry(isDisposed);
@@ -137,6 +167,7 @@ export function createSwarmService(
     const currentMs = Date.now();
     for (const run of active.values()) {
       let dirty = false;
+      let activityNotify = false;
       for (const peer of run.peers) {
         if (peer.status !== "active" || peer.activity !== "working" || launching.has(peer.agentId))
           continue;
@@ -150,6 +181,9 @@ export function createSwarmService(
             delete peer.stalledSince;
             dirty = true;
           }
+          if (shouldBroadcastActivity(peer)) activityNotify = true;
+        } else if (shouldBroadcastActivity(peer)) {
+          activityNotify = true;
         }
         const anchor = peer.lastActivityAt ?? peer.lastReadAt;
         const silentMs = currentMs - Date.parse(anchor);
@@ -166,6 +200,8 @@ export function createSwarmService(
       if (dirty) {
         store.save(run);
         changed(run);
+      } else if (activityNotify) {
+        emitUpsert(run);
       }
     }
   }
@@ -261,7 +297,7 @@ export function createSwarmService(
         if (run.status === "finished") void archivePeers(run, true);
       }
     }
-    notify({ type: "upsert", run: projectRun(run) });
+    emitUpsert(run);
   }
 
   const board = createBoard(
@@ -328,13 +364,29 @@ export function createSwarmService(
       peer.activity = value;
       dirty = true;
     }
-    if (!dirty) return;
-    store.save(run);
-    changed(run);
+    if (dirty) {
+      store.save(run);
+      changed(run);
+      return;
+    }
+    if (shouldBroadcastActivity(peer)) emitUpsert(run);
+  }
+
+  function workspaceChanged(workspaceId: string) {
+    if (disposed) return;
+    for (const saved of store.listByWorkspace(workspaceId)) {
+      const prev = worktreeStates.get(saved.id);
+      const projected = projectRun(saved);
+      if (prev === undefined || prev !== projected.worktreeAvailable) {
+        notify({ type: "upsert", run: projected });
+      }
+    }
   }
 
   const unsubscribe = host.onThreadStateChanged(refreshActivity);
   const unsubscribeStop = host.onThreadStopped?.(handleStoppedPeer) ?? (() => undefined);
+  const unsubscribeWorkspace =
+    host.onWorkspaceBackingChanged?.(workspaceChanged) ?? (() => undefined);
 
   function track(run: SwarmRun) {
     active.set(run.id, run);
@@ -553,6 +605,7 @@ export function createSwarmService(
     const live = active.get(saved.id);
     const base = live ?? saved;
     const worktreeAvailable = hasWorktree(base.worktree);
+    worktreeStates.set(base.id, worktreeAvailable);
     if (!live) return { ...base, worktreeAvailable };
     return {
       ...live,
@@ -625,18 +678,18 @@ export function createSwarmService(
       return store.messages(runId, cursor, limit);
     },
     goal(id: string) {
-      const run = store.get(id);
+      const saved = store.get(id);
+      const prev = worktreeStates.get(saved.id);
+      const projected = projectRun(saved);
+      if (prev !== undefined && prev !== projected.worktreeAvailable) {
+        notify({ type: "upsert", run: projected });
+      }
       return {
         goal: store.getGoal(id),
-        worktreeAvailable: hasWorktree(run.worktree),
+        worktreeAvailable: projected.worktreeAvailable,
       };
     },
-    workspaceArchived(workspaceId: string) {
-      if (disposed) return;
-      for (const saved of store.listByWorkspace(workspaceId)) {
-        notify({ type: "upsert", run: projectRun(saved) });
-      }
-    },
+    workspaceChanged,
     list: (agentId?: string) => store.list(agentId).map(projectRun),
     subscribe(listener: (event: SwarmChangeEvent) => void) {
       listeners.add(listener);
@@ -648,6 +701,7 @@ export function createSwarmService(
       await stopFor(agentId);
       if (disposed) return;
       const deletedIds = store.delete(agentId);
+      for (const id of deletedIds) worktreeStates.delete(id);
       if (deletedIds.length) notify({ type: "delete", runIds: deletedIds });
     },
     async dispose() {
@@ -662,7 +716,10 @@ export function createSwarmService(
       archiveTimers.clear();
       unsubscribe();
       unsubscribeStop();
+      unsubscribeWorkspace();
       listeners.clear();
+      worktreeStates.clear();
+      lastBroadcastActivityMs.clear();
       retries.dispose();
       await Promise.all(Array.from(queues.values(), (queue) => queue(async () => {})));
       board.dispose();

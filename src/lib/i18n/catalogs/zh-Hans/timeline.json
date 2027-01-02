@@ -533,6 +533,8 @@
     }
   },
   "timeline.swarm.worktreeUnavailable": "工作树不可用",
+  "timeline.swarm.checkingWorktree": "正在检查工作树…",
+  "timeline.swarm.worktreeCheckFailed": "无法检查此工作树。",
   "timeline.turnDiff.close": "关闭本轮更改",
   "timeline.turnDiff.editStep": "第 {current} / {total} 次编辑",
   "timeline.turnDiff.fullWrite": "完整文件写入",

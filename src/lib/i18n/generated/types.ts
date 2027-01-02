@@ -2326,6 +2326,7 @@ export interface PlainMessageArgs {
   "timeline.steps.regionLabel": never;
   "timeline.steps.runningCount": { readonly count: number };
   "timeline.swarm.board": never;
+  "timeline.swarm.checkingWorktree": never;
   "timeline.swarm.claimed": never;
   "timeline.swarm.claims": never;
   "timeline.swarm.commits": { readonly count: number };
@@ -2349,6 +2350,7 @@ export interface PlainMessageArgs {
   "timeline.swarm.unavailable": never;
   "timeline.swarm.unread": { readonly count: number };
   "timeline.swarm.waitingCount": { readonly count: number };
+  "timeline.swarm.worktreeCheckFailed": never;
   "timeline.swarm.worktreeUnavailable": never;
   "timeline.tool.canceled": never;
   "timeline.tool.checklistDone": { readonly progress: string };

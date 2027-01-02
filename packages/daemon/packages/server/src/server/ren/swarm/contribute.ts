@@ -41,9 +41,6 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
     );
     service = runs;
     const archive = server.addHook("agent.archive.after", ({ agent }) => runs.stopFor(agent.id));
-    const workspaceArchive = server.addHook("workspace.archive.after", async ({ workspace }) => {
-      runs.workspaceArchived(workspace.id);
-    });
     const deleted = host.onThreadDeleted(
       (id) =>
         void runs
@@ -113,7 +110,6 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
     );
     return () => {
       archive();
-      workspaceArchive();
       deleted();
       service = undefined;
       return runs.dispose();

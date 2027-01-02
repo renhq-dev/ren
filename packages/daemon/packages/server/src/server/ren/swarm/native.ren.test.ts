@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import {
   SwarmGoalSchema,
   SwarmRunSchema,
@@ -400,4 +401,112 @@ it("does not auto-nudge a peer cancelled via cancel_agent before its first nudge
   expect(await visible()).toMatchObject([
     { id: thread.id, requiresAttention: true, attentionReason: "error" },
   ]);
+}, 30000);
+
+it("updates subscribed coordinator worktreeAvailable after real child worktree archive and restore", async () => {
+  stateDir = await mkdtemp(join(tmpdir(), "ren-swarm-state-"));
+  cwd = await mkdtemp(join(tmpdir(), "ren-swarm-cwd-"));
+  vi.stubEnv("REN_STATE_DIR", stateDir);
+  vi.stubEnv("HOME", stateDir);
+  await open();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd });
+  git("init", "-b", "main");
+  git(
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "base",
+  );
+  const thread = await client.createAgent({ provider: "claude", cwd });
+  const created = await client.createWorkspace({
+    source: { kind: "worktree", cwd, worktreeSlug: "swarm-child", baseBranch: "main" },
+  });
+  const childWorkspace = created.workspace;
+  if (!childWorkspace?.workspaceDirectory) {
+    throw new Error(created.error ?? "Missing child worktree workspace");
+  }
+  const tool = async (id: string, name: string, args: object = {}) =>
+    callMcp(daemon, id, "tools/call", { name, arguments: args });
+
+  const events: SwarmStateEvent[] = [];
+  const states: SwarmRun[][] = [];
+  const subscription = client.observePluginRpc("ren-swarm", "state", { agentId: thread.id });
+  const unsubscribe = subscription.subscribe({
+    snapshot: () => undefined,
+    update: (message) => {
+      if (message.type !== "plugin.rpc.event") return;
+      const parsed = SwarmStateEventSchema.parse(message.payload.event);
+      events.push(parsed);
+      const prev = states.at(-1) ?? [];
+      if ("runs" in parsed) {
+        states.push(parsed.runs);
+      } else if (parsed.type === "upsert") {
+        const index = prev.findIndex((item) => item.id === parsed.run.id);
+        states.push(
+          index === -1
+            ? [parsed.run, ...prev]
+            : prev.map((item, idx) => (idx === index ? parsed.run : item)),
+        );
+      } else {
+        const removed = new Set(parsed.runIds);
+        states.push(prev.filter((item) => !removed.has(item.id)));
+      }
+    },
+  });
+  await subscription.ready;
+
+  const started = await tool(thread.id, "start_swarm", {
+    name: "child-worktree",
+    goal: "Check archive and restore",
+    workspaceId: childWorkspace.id,
+    peers: [{ name: "one" }, { name: "two" }],
+  });
+  expect(started.isError, JSON.stringify(started.content)).not.toBe(true);
+  const run = SwarmRunSchema.parse(started.structuredContent);
+  const [first, second] = run.peers.map((peer) => peer.agentId);
+  if (!first || !second) throw new Error("Missing peers");
+  await tool(first, "swarm_done", { summary: "done one" });
+  await tool(second, "swarm_done", { summary: "done two" });
+  await expect
+    .poll(() => states.at(-1)?.find((entry) => entry.id === run.id))
+    .toMatchObject({ status: "finished", worktreeAvailable: true });
+  await expect
+    .poll(async () => {
+      const storage = daemon.daemon.agentStorage;
+      const records = await Promise.all([storage.get(first), storage.get(second)]);
+      return records.every((record) => Boolean(record?.archivedAt));
+    })
+    .toBe(true);
+
+  const archived = await client.archiveWorkspace(childWorkspace.id);
+  expect(archived.error).toBeNull();
+  expect(existsSync(childWorkspace.workspaceDirectory)).toBe(false);
+  await expect
+    .poll(() => states.at(-1)?.find((entry) => entry.id === run.id)?.worktreeAvailable)
+    .toBe(false);
+  expect(
+    SwarmGoalSchema.parse(await client.invokePluginRpc("ren-swarm", "get-goal", { runId: run.id })),
+  ).toEqual({
+    goal: "Check archive and restore",
+    worktreeAvailable: false,
+  });
+
+  await client.restoreWorkspace(childWorkspace.id);
+  expect(existsSync(childWorkspace.workspaceDirectory)).toBe(true);
+  await expect
+    .poll(() => states.at(-1)?.find((entry) => entry.id === run.id)?.worktreeAvailable)
+    .toBe(true);
+  expect(
+    SwarmGoalSchema.parse(await client.invokePluginRpc("ren-swarm", "get-goal", { runId: run.id })),
+  ).toEqual({
+    goal: "Check archive and restore",
+    worktreeAvailable: true,
+  });
+
+  unsubscribe();
+  await subscription.release();
 }, 30000);

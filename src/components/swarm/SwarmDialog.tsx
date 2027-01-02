@@ -232,7 +232,8 @@ function Board(props: Props & { run: SwarmRun }) {
             hostId={hostId}
             openGit={openGit}
             online={board.online()}
-            worktreeAvailable={board.worktreeAvailable()}
+            worktreeState={board.worktreeState()}
+            retryWorktree={board.retryWorktree}
             now={now()}
           />
         </div>

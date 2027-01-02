@@ -553,6 +553,8 @@
     }
   },
   "timeline.swarm.worktreeUnavailable": "Worktree nicht verfügbar",
+  "timeline.swarm.checkingWorktree": "Worktree wird geprüft…",
+  "timeline.swarm.worktreeCheckFailed": "Dieser Worktree konnte nicht geprüft werden.",
   "timeline.turnDiff.close": "Turn-Änderungen schließen",
   "timeline.turnDiff.editStep": "Bearbeitung {current} von {total}",
   "timeline.turnDiff.fullWrite": "Vollständiger Dateischreibvorgang",

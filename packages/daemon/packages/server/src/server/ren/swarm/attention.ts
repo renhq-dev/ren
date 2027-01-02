@@ -8,6 +8,7 @@ export interface SwarmActivityHost {
   peerLastActivityAt?(id: string): string | undefined;
   onThreadStateChanged(listener: (id: string) => void): () => void;
   onThreadStopped?(listener: (id: string) => void): () => void;
+  onWorkspaceBackingChanged?(listener: (workspaceId: string) => void): () => void;
 }
 
 export function swarmActivityHost(input: {

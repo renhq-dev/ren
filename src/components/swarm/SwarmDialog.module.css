@@ -63,6 +63,9 @@
 .feedError {
   margin-top: var(--space-3);
 }
+.railError {
+  margin: var(--space-2) var(--pad-row-x) 0;
+}
 .rail {
   padding: var(--space-4) var(--space-2) calc(var(--space-4) + var(--sheet-safe-bottom, 0px));
 }

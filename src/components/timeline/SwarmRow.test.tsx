@@ -166,6 +166,34 @@ it("opens the remote board from a launch and routes terminal highlights to that 
   actions.at(-1)?.click();
   flush();
   expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });
+  store.close();
+
+  peer.push({
+    type: "upsert",
+    run: {
+      id: "r",
+      originAgentId: "owner",
+      name: "test-run",
+      worktree: "/remote/tree",
+      worktreeAvailable: true,
+      branch: "test/branch",
+      status: "finished",
+      peers: [],
+      signedOffCount: 0,
+      commitCount: 1,
+      recentCommits: [{ sha: "abcdef012345", shortSha: "abcdef0", subject: "Fix stream" }],
+    },
+  });
+  flush();
+  expect(commit.getAttribute("aria-disabled")).toBeNull();
+  commit.click();
+  flush();
+  expect(store.gitTarget()).toMatchObject({
+    hostId: "mac",
+    run: { worktree: "/remote/tree", worktreeAvailable: true },
+    tab: "commits",
+    sha: "abcdef012345",
+  });
 
   peer.push({ runs: [] });
   flush();

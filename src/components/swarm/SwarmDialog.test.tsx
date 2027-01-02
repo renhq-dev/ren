@@ -23,6 +23,7 @@ async function mount(
   options?: {
     worktreeAvailable?: boolean;
     goalWorktreeAvailable?: boolean;
+    getGoal?: () => Promise<{ goal: string; worktreeAvailable?: boolean }>;
     inlineGoal?: string;
     peers?: Record<string, unknown>[];
     finished?: boolean;
@@ -43,6 +44,7 @@ async function mount(
   });
   const peer = fakePluginClient(async (_, method, input) => {
     if (method === "get-goal") {
+      if (options?.getGoal) return options.getGoal();
       return {
         goal: paths ? "g".repeat(32768) : "verify",
         worktreeAvailable: options?.goalWorktreeAvailable ?? options?.worktreeAvailable ?? true,
@@ -429,4 +431,90 @@ it("displays legacy inline goals without calling get-goal", async () => {
   const goal = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
   expect(goal.textContent).toBe("legacy goal text");
   expect(peer.invoke.mock.calls.some((call) => call[1] === "get-goal")).toBe(false);
+});
+
+it("blocks Git actions and diff observation while checking a finished worktree until get-goal resolves", async () => {
+  let resolveGoal!: (value: { goal: string; worktreeAvailable: boolean }) => void;
+  const deferred = new Promise<{ goal: string; worktreeAvailable: boolean }>((resolve) => {
+    resolveGoal = resolve;
+  });
+  const { observeDiff, store } = await mount(false, undefined, {
+    finished: true,
+    worktreeAvailable: true,
+    getGoal: () => deferred,
+  });
+
+  const checkingButtons = document.querySelectorAll<HTMLButtonElement>(
+    `button[aria-disabled="true"][data-tooltip="${t("timeline.swarm.checkingWorktree")}"]`,
+  );
+  expect(checkingButtons).toHaveLength(2);
+  expect(observeDiff).not.toHaveBeenCalled();
+  for (const button of checkingButtons) button.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+
+  resolveGoal({ goal: "checked goal", worktreeAvailable: false });
+  await vi.waitFor(() => {
+    flush();
+    const unavailableButtons = document.querySelectorAll<HTMLButtonElement>(
+      `button[aria-disabled="true"][data-tooltip="${t("timeline.swarm.worktreeUnavailable")}"]`,
+    );
+    expect(unavailableButtons).toHaveLength(2);
+  });
+  expect(observeDiff).not.toHaveBeenCalled();
+  const unavailableButtons = document.querySelectorAll<HTMLButtonElement>(
+    `button[aria-disabled="true"][data-tooltip="${t("timeline.swarm.worktreeUnavailable")}"]`,
+  );
+  for (const button of unavailableButtons) button.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+});
+
+it("keeps finished worktree Git actions unavailable on get-goal failure and recovers on retry", async () => {
+  let attempt = 0;
+  const { observeDiff, store } = await mount(false, undefined, {
+    finished: true,
+    worktreeAvailable: true,
+    getGoal: async () => {
+      attempt += 1;
+      if (attempt === 1) throw new Error("rpc failed");
+      return { goal: "recovered goal", worktreeAvailable: true };
+    },
+  });
+
+  await vi.waitFor(() => {
+    flush();
+    const errorButtons = document.querySelectorAll<HTMLButtonElement>(
+      `button[aria-disabled="true"][data-tooltip="${t("timeline.swarm.worktreeUnavailable")}"]`,
+    );
+    expect(errorButtons).toHaveLength(2);
+  });
+  expect(observeDiff).not.toHaveBeenCalled();
+  const failedButtons = document.querySelectorAll<HTMLButtonElement>(
+    `button[aria-disabled="true"][data-tooltip="${t("timeline.swarm.worktreeUnavailable")}"]`,
+  );
+  for (const button of failedButtons) button.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+
+  const alert = document.querySelector<HTMLElement>('[role="alert"]');
+  expect(alert?.textContent).toContain(t("timeline.swarm.worktreeCheckFailed"));
+  const retry = alert?.querySelector<HTMLButtonElement>("button");
+  expect(retry?.textContent).toBe(t("timeline.state.retry"));
+  retry?.click();
+  flush();
+
+  await vi.waitFor(() => {
+    flush();
+    expect(observeDiff).toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+  const goal = document.querySelector<HTMLButtonElement>("button[aria-expanded]");
+  expect(goal?.textContent).toBe("recovered goal");
+  const changes = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+    (button) => button.textContent?.includes(t("rightSidebar.git.changes")),
+  );
+  changes?.click();
+  flush();
+  expect(store.gitTarget()).toMatchObject({ hostId: "mac", tab: "changes" });
 });
