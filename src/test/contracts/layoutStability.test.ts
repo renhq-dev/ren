@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { isNode, jsxAttributes, lineAt, parseTsModule, walk } from "../ast";
+import {
+  childNodes,
+  isNode,
+  jsxAttributes,
+  lineAt,
+  memberPropertyName,
+  parseTsModule,
+  propertyKeyName,
+  unwrapExpr,
+  walk,
+  walkWithAncestors,
+  type AstNode,
+} from "../ast";
 import {
   NON_TEST_SOURCES,
   RULES,
@@ -60,6 +72,275 @@ const LAYOUT_TRANSITION_PROPS = new Set([
   "font-size",
   "font-weight",
 ]);
+
+const WAAPI_LAYOUT_PROPS = new Set([...LAYOUT_TRANSITION_PROPS].filter((prop) => prop !== "all"));
+
+const normalizeCssProp = (name: string) =>
+  name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`).toLowerCase();
+
+function collectModuleBindings(program: AstNode): Map<string, AstNode[]> {
+  const bindings = new Map<string, AstNode[]>();
+  const add = (name: string, node: AstNode) => {
+    const list = bindings.get(name);
+    if (list) list.push(node);
+    else bindings.set(name, [node]);
+  };
+  walk(program, (node) => {
+    if (
+      node.type === "FunctionDeclaration" &&
+      isNode(node.id) &&
+      typeof node.id.name === "string"
+    ) {
+      add(node.id.name, node);
+    } else if (
+      node.type === "VariableDeclarator" &&
+      isNode(node.id) &&
+      node.id.type === "Identifier" &&
+      typeof node.id.name === "string" &&
+      isNode(node.init)
+    ) {
+      add(node.id.name, unwrapExpr(node.init));
+    }
+  });
+  return bindings;
+}
+
+function isFunctionNode(node: AstNode): boolean {
+  return (
+    node.type === "ArrowFunctionExpression" ||
+    node.type === "FunctionExpression" ||
+    node.type === "FunctionDeclaration"
+  );
+}
+
+function walkFunctionBody(node: AstNode, visit: (current: AstNode) => void): void {
+  visit(node);
+  for (const child of childNodes(node)) {
+    if (isFunctionNode(child)) continue;
+    walkFunctionBody(child, visit);
+  }
+}
+
+function collectPatternNames(pattern: unknown, out: Set<string>): void {
+  if (!isNode(pattern)) return;
+  if (pattern.type === "Identifier" && typeof pattern.name === "string") {
+    out.add(pattern.name);
+    return;
+  }
+  if (pattern.type === "AssignmentPattern") {
+    collectPatternNames(pattern.left, out);
+    return;
+  }
+  if (pattern.type === "RestElement") {
+    collectPatternNames(pattern.argument, out);
+    return;
+  }
+  if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
+    for (const el of pattern.elements) collectPatternNames(el, out);
+    return;
+  }
+  if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
+    for (const prop of pattern.properties) {
+      if (!isNode(prop)) continue;
+      if (prop.type === "RestElement") collectPatternNames(prop.argument, out);
+      else if (prop.type === "Property") collectPatternNames(prop.value, out);
+    }
+  }
+}
+
+function collectParamNames(ancestors: readonly AstNode[]): Set<string> {
+  const shadowed = new Set<string>();
+  for (const ancestor of ancestors) {
+    if (isFunctionNode(ancestor) && Array.isArray(ancestor.params)) {
+      for (const param of ancestor.params) collectPatternNames(param, shadowed);
+    }
+  }
+  return shadowed;
+}
+
+function findWaapiLayoutOffenders(file: string, source: string): string[] {
+  if (!source.includes(".animate(") && !source.includes("pose")) return [];
+  const program = parseTsModule(file, source).program;
+  const bindings = collectModuleBindings(program);
+  const offenders: string[] = [];
+
+  const inspectExpr = (
+    raw: unknown,
+    context: string,
+    visited: Set<AstNode>,
+    shadowed: ReadonlySet<string>,
+  ): void => {
+    if (!isNode(raw)) return;
+    const node = unwrapExpr(raw);
+    if (visited.has(node)) return;
+    visited.add(node);
+
+    if (node.type === "ObjectExpression" && Array.isArray(node.properties)) {
+      for (const prop of node.properties) {
+        if (!isNode(prop)) continue;
+        if (prop.type === "SpreadElement") {
+          inspectExpr(prop.argument, context, visited, shadowed);
+          continue;
+        }
+        const key = propertyKeyName(prop);
+        if (key && WAAPI_LAYOUT_PROPS.has(normalizeCssProp(key))) {
+          offenders.push(`${file}:${lineAt(source, prop.start)} ${context} ${key}`);
+        }
+      }
+      return;
+    }
+
+    if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
+      for (const el of node.elements) {
+        if (isNode(el) && el.type === "SpreadElement")
+          inspectExpr(el.argument, context, visited, shadowed);
+        else inspectExpr(el, context, visited, shadowed);
+      }
+      return;
+    }
+
+    if (node.type === "ConditionalExpression") {
+      inspectExpr(node.consequent, context, visited, shadowed);
+      inspectExpr(node.alternate, context, visited, shadowed);
+      return;
+    }
+
+    if (node.type === "LogicalExpression") {
+      inspectExpr(node.left, context, visited, shadowed);
+      inspectExpr(node.right, context, visited, shadowed);
+      return;
+    }
+
+    if (node.type === "SequenceExpression" && Array.isArray(node.expressions)) {
+      inspectExpr(node.expressions.at(-1), context, visited, shadowed);
+      return;
+    }
+
+    if (node.type === "Identifier" && typeof node.name === "string" && !shadowed.has(node.name)) {
+      for (const target of bindings.get(node.name) ?? []) {
+        inspectExpr(target, context, visited, shadowed);
+      }
+      return;
+    }
+
+    if (node.type === "CallExpression" && isNode(node.callee)) {
+      const callee = unwrapExpr(node.callee);
+      const args = Array.isArray(node.arguments) ? node.arguments : [];
+      if (callee.type === "MemberExpression") {
+        const method = memberPropertyName(callee);
+        if (method === "from" && args.length >= 2) {
+          inspectFunction(args[1], context, visited, shadowed);
+          return;
+        }
+        if (method === "map" && args.length >= 1) {
+          inspectFunction(args[0], context, visited, shadowed);
+          return;
+        }
+      }
+      if (
+        callee.type === "Identifier" &&
+        typeof callee.name === "string" &&
+        !shadowed.has(callee.name)
+      ) {
+        for (const target of bindings.get(callee.name) ?? []) {
+          inspectFunction(target, context, visited, shadowed);
+        }
+      }
+    }
+  };
+
+  const inspectFunction = (
+    raw: unknown,
+    context: string,
+    visited: Set<AstNode>,
+    shadowed: ReadonlySet<string>,
+  ): void => {
+    if (!isNode(raw)) return;
+    const node = unwrapExpr(raw);
+    if (visited.has(node)) return;
+    if (node.type === "Identifier" && typeof node.name === "string" && !shadowed.has(node.name)) {
+      visited.add(node);
+      for (const target of bindings.get(node.name) ?? []) {
+        inspectFunction(target, context, visited, shadowed);
+      }
+      return;
+    }
+    if (!isFunctionNode(node) || !isNode(node.body)) return;
+    visited.add(node);
+    const nextShadowed = new Set(shadowed);
+    if (Array.isArray(node.params)) {
+      for (const param of node.params) collectPatternNames(param, nextShadowed);
+    }
+    if (node.body.type !== "BlockStatement") {
+      inspectExpr(node.body, context, visited, nextShadowed);
+      return;
+    }
+    const localObjects = new Set<string>();
+    walkFunctionBody(node.body, (inner) => {
+      if (
+        inner.type === "VariableDeclarator" &&
+        isNode(inner.id) &&
+        inner.id.type === "Identifier" &&
+        typeof inner.id.name === "string" &&
+        isNode(inner.init) &&
+        unwrapExpr(inner.init).type === "ObjectExpression"
+      ) {
+        localObjects.add(inner.id.name);
+      }
+    });
+    walkFunctionBody(node.body, (inner) => {
+      if (inner.type === "ReturnStatement" && isNode(inner.argument)) {
+        inspectExpr(inner.argument, context, visited, nextShadowed);
+      } else if (
+        inner.type === "AssignmentExpression" &&
+        isNode(inner.left) &&
+        inner.left.type === "MemberExpression" &&
+        isNode(inner.left.object) &&
+        inner.left.object.type === "Identifier" &&
+        typeof inner.left.object.name === "string" &&
+        localObjects.has(inner.left.object.name)
+      ) {
+        const key = memberPropertyName(inner.left);
+        if (key && WAAPI_LAYOUT_PROPS.has(normalizeCssProp(key))) {
+          offenders.push(`${file}:${lineAt(source, inner.left.start)} ${context} ${key}`);
+        }
+      }
+    });
+  };
+
+  walkWithAncestors(program, (node, ancestors) => {
+    if (
+      node.type === "CallExpression" &&
+      isNode(node.callee) &&
+      node.callee.type === "MemberExpression" &&
+      memberPropertyName(node.callee) === "animate" &&
+      Array.isArray(node.arguments) &&
+      node.arguments.length >= 1
+    ) {
+      inspectExpr(node.arguments[0], ".animate()", new Set(), collectParamNames(ancestors));
+      return;
+    }
+    if (node.type === "ObjectExpression" && Array.isArray(node.properties)) {
+      let hasEl = false;
+      let poseProp: AstNode | null = null;
+      for (const prop of node.properties) {
+        if (!isNode(prop) || prop.type !== "Property") continue;
+        const key = propertyKeyName(prop);
+        if (key === "el") hasEl = true;
+        else if (key === "pose") poseProp = prop;
+      }
+      if (
+        poseProp &&
+        isNode(poseProp.value) &&
+        (hasEl || poseProp.method === true || isFunctionNode(unwrapExpr(poseProp.value)))
+      ) {
+        inspectFunction(poseProp.value, "pose:", new Set(), collectParamNames(ancestors));
+      }
+    }
+  });
+
+  return [...new Set(offenders)];
+}
 
 function isNullishFallbackAttr(attr: unknown): boolean {
   if (!isNode(attr) || attr.type !== "JSXAttribute") return true;
@@ -217,6 +498,19 @@ describe("layout stability contracts", () => {
       "Remove stale entries from LAYOUT_TRANSITION_ALLOWLIST in src/test/contracts/layoutStability.test.ts",
     ).toEqual([]);
   });
+
+  it("bans layout-property WAAPI animations in pose callbacks and .animate() keyframes", () => {
+    const offenders: string[] = [];
+    for (const [file, source] of Object.entries(NON_TEST_SOURCES)) {
+      if (!file.startsWith("src/lib/") && !file.startsWith("src/components/")) continue;
+      if (!file.endsWith(".ts") && !file.endsWith(".tsx")) continue;
+      offenders.push(...findWaapiLayoutOffenders(file, source));
+    }
+    expect(
+      offenders,
+      "Animate only compositor properties (transform, opacity, clipPath) in WAAPI .animate() keyframes and SpringLayer pose callbacks",
+    ).toEqual([]);
+  });
 });
 
 describe("layout stability detector non-vacuity", () => {
@@ -282,6 +576,58 @@ describe("layout stability detector non-vacuity", () => {
         ],
         new Set(),
       ).offenders,
+    ).toEqual([]);
+  });
+
+  it("flags WAAPI layout-property keyframes in .animate() and pose callbacks while allowing compositor properties", () => {
+    expect(
+      findWaapiLayoutOffenders(
+        "src/lib/motion/Bad.ts",
+        `
+        const makeFrames = () => [{ top: "0px" }, { top: "10px" }];
+        const keyframe = ([x, w]: readonly number[]) => ({ width: w + "px", transform: "none" });
+        const mutatedPose = ([h]: readonly number[]) => {
+          const out: Record<string, string> = { transform: "none" };
+          out.paddingTop = h + "px";
+          return out;
+        };
+        el.animate([{ height: "10px" }, { height: "20px" }], { duration: 150 });
+        el.animate({ marginLeft: ["0px", "8px"], opacity: [0, 1] }, { duration: 150 });
+        el.animate(makeFrames(), { duration: 150 });
+        play({
+          layers: [
+            { el, pose: ([x]) => ({ left: x + "px", bottom: "0px", right: "0px" }) },
+            { el, pose: keyframe },
+            { el, pose: mutatedPose },
+          ],
+        });
+        `,
+      ),
+    ).toEqual([
+      "src/lib/motion/Bad.ts:9 .animate() height",
+      "src/lib/motion/Bad.ts:10 .animate() marginLeft",
+      "src/lib/motion/Bad.ts:2 .animate() top",
+      "src/lib/motion/Bad.ts:14 pose: left",
+      "src/lib/motion/Bad.ts:14 pose: bottom",
+      "src/lib/motion/Bad.ts:14 pose: right",
+      "src/lib/motion/Bad.ts:3 pose: width",
+      "src/lib/motion/Bad.ts:6 pose: paddingTop",
+    ]);
+
+    expect(
+      findWaapiLayoutOffenders(
+        "src/lib/motion/Good.ts",
+        `
+        const frames = [{ transform: "translate3d(0, 0, 0)" }, { transform: "translate3d(10px, 0, 0)" }];
+        el.animate(frames, { duration: 150 });
+        el.animate({ opacity: [0, 1], clipPath: ["inset(0 100% 0 0)", "inset(0 0 0 0)"] }, { duration: 150 });
+        play({
+          layers: [
+            { el, pose: ([x]) => ({ transform: "translate3d(" + x + "px, 0, 0)", opacity: "1" }) },
+          ],
+        });
+        `,
+      ),
     ).toEqual([]);
   });
 });

@@ -34,7 +34,6 @@ import { LazyBoundary } from "../shared/LazyBoundary";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { createTimelineBindings, type TimelineProps } from "./timelineBindings";
 import { ownedRef } from "../../lib/ownedRef";
-import { glassSheen } from "../../lib/motion/glassSheen";
 import searchStyles from "./TimelineSearchBar.module.css";
 import styles from "./Timeline.module.css";
 
@@ -582,14 +581,8 @@ export function Timeline(props: TimelineProps) {
         <Button
           icon
           variant="secondary"
-          ref={ownedRef((el) => {
-            const stopSheen = glassSheen(el);
-            const stopFlight = bindings.bindJump(el);
-            return () => {
-              stopFlight();
-              stopSheen();
-            };
-          })}
+          sheen
+          ref={ownedRef((el) => bindings.bindJump(el))}
           class={styles.jumpBtn}
           data-timeline-jump=""
           data-state={timeline.jumpEntered() ? "open" : "closed"}

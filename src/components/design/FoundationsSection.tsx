@@ -591,16 +591,14 @@ export function FoundationsSection() {
                   {MATERIAL_PROSE}
                 </p>
                 <div
-                  ref={
-                    row.kind !== "opaque" && row.kind !== "micro" && row.kind !== "rail"
-                      ? glassSheenRef()
-                      : undefined
-                  }
                   class={`${styles.material} ${MATERIAL_RIM[row.kind]}`}
                   data-material={row.kind}
                 >
                   <Show when={row.kind !== "opaque"}>
                     <span class={styles.materialBackdrop} aria-hidden="true" />
+                  </Show>
+                  <Show when={row.kind !== "opaque" && row.kind !== "micro" && row.kind !== "rail"}>
+                    <span ref={glassSheenRef()} class={styles.materialRim} aria-hidden="true" />
                   </Show>
                   <span class={styles.tierName}>{row.name}</span>
                   <For each={row.tokens}>{(token) => <Caption>{token}</Caption>}</For>
@@ -635,12 +633,12 @@ export function FoundationsSection() {
                   {MATERIAL_PROSE}
                 </p>
                 <div
-                  ref={row.tier === "A" ? glassSheenRef() : undefined}
                   class={`${styles.rimSample} ${row.tier === "A" ? styles.rimGlass : ""}`}
                   data-tier={row.tier}
                 >
                   <Show when={row.tier === "A"}>
                     <span class={styles.rimBackdrop} aria-hidden="true" />
+                    <span ref={glassSheenRef()} class={styles.materialRim} aria-hidden="true" />
                   </Show>
                   <span class={styles.tierHead}>
                     <span class={styles.tierLabel}>{`Tier ${row.tier}`}</span>

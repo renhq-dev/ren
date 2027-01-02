@@ -516,14 +516,8 @@ describe("createShellLayout", () => {
       { transform: "translate3d(182px, 0, 0)" },
     ]);
     expect(noticeOverlay.last()!.ends()).toEqual([
-      {
-        left: "calc(var(--safe-inline) + 0px + var(--space-3))",
-        right: "calc(var(--safe-inline) + 420px + var(--space-3))",
-      },
-      {
-        left: "calc(var(--safe-inline) + 260px + var(--space-3))",
-        right: "calc(var(--safe-inline) + 238px + var(--space-3))",
-      },
+      { transform: "translate3d(-221px, 0, 0)" },
+      { transform: "translate3d(0px, 0, 0)" },
     ]);
     expect(rootWrites.filter(([k]) => k === "--right-w" || k === "--left-w")).toEqual([]);
     expect(right.el.style.width).toBe("420px");
@@ -537,33 +531,29 @@ describe("createShellLayout", () => {
     ]);
     expect(mainCard.running.size).toBe(1);
 
-    const parseInset = (expr: string) =>
-      Number.parseFloat(expr.match(/\+\s*(-?\d+(?:\.\d+)?)px\s*\+/)?.[1] ?? "NaN");
+    const parseShift = (expr: string) =>
+      Number.parseFloat(expr.match(/translate3d\((-?\d+(?:\.\d+)?)px,/)?.[1] ?? "NaN");
     mainCard.last()!.seek(60);
     noticeOverlay.last()!.seek(60);
     const midLeft = livePaneWidth("left", 0);
     const midRight = livePaneWidth("right", 0);
-    expect(parseInset(noticeOverlay.last()!.sample("left"))).toBeCloseTo(midLeft, 0);
-    expect(parseInset(noticeOverlay.last()!.sample("right"))).toBeCloseTo(midRight, 0);
+    expect(parseShift(noticeOverlay.last()!.sample("transform"))).toBeCloseTo(
+      (midLeft - midRight - (260 - 238)) / 2,
+      0,
+    );
 
     layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
-    expect(parseInset(String(noticeOverlay.last()!.ends()[0]?.left ?? ""))).toBeCloseTo(midLeft, 1);
-    expect(parseInset(String(noticeOverlay.last()!.ends()[0]?.right ?? ""))).toBeCloseTo(
-      midRight,
+    expect(parseShift(String(noticeOverlay.last()!.ends()[0]?.transform ?? ""))).toBeCloseTo(
+      (midLeft - midRight - (0 - 420)) / 2,
       1,
     );
     expect(noticeOverlay.last()!.ends()[1]).toEqual({
-      left: "calc(var(--safe-inline) + 0px + var(--space-3))",
-      right: "calc(var(--safe-inline) + 420px + var(--space-3))",
+      transform: "translate3d(0px, 0, 0)",
     });
     mainCard.last()!.seek(60);
     noticeOverlay.last()!.seek(60);
-    expect(parseInset(noticeOverlay.last()!.sample("left"))).toBeCloseTo(
-      livePaneWidth("left", 0),
-      0,
-    );
-    expect(parseInset(noticeOverlay.last()!.sample("right"))).toBeCloseTo(
-      livePaneWidth("right", 0),
+    expect(parseShift(noticeOverlay.last()!.sample("transform"))).toBeCloseTo(
+      (livePaneWidth("left", 0) - livePaneWidth("right", 0) - (0 - 420)) / 2,
       0,
     );
 
@@ -601,8 +591,8 @@ describe("createShellLayout", () => {
       style: { setProperty: () => {}, removeProperty: () => {} },
     } as unknown as HTMLDivElement);
 
-    const parseInset = (expr: string) =>
-      Number.parseFloat(expr.match(/\+\s*(-?\d+(?:\.\d+)?)px\s*\+/)?.[1] ?? "NaN");
+    const parseShift = (expr: string) =>
+      Number.parseFloat(expr.match(/translate3d\((-?\d+(?:\.\d+)?)px,/)?.[1] ?? "NaN");
 
     layout.openRightSidebar({ detail: 1 } as unknown as MouseEvent);
     mainCard.last()!.seek(60);
@@ -617,14 +607,12 @@ describe("createShellLayout", () => {
     layout.refs.globalNotices(lateNotice as unknown as HTMLDivElement);
     expect([noticeVars.get("--left-w"), noticeVars.get("--right-w")]).toEqual(["300px", "280px"]);
     expect(lateNotice.running.size).toBe(1);
-    expect(parseInset(String(lateNotice.last()!.ends()[0]?.left ?? ""))).toBeCloseTo(300, 1);
-    expect(parseInset(String(lateNotice.last()!.ends()[0]?.right ?? ""))).toBeCloseTo(
-      liveRightAtMount,
+    expect(parseShift(String(lateNotice.last()!.ends()[0]?.transform ?? ""))).toBeCloseTo(
+      (280 - liveRightAtMount) / 2,
       1,
     );
     expect(lateNotice.last()!.ends()[1]).toEqual({
-      left: "calc(var(--safe-inline) + 300px + var(--space-3))",
-      right: "calc(var(--safe-inline) + 280px + var(--space-3))",
+      transform: "translate3d(0px, 0, 0)",
     });
 
     layout.toggleRightSidebar("shortcut");

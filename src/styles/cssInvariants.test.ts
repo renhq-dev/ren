@@ -78,30 +78,26 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
   ],
   "src/components/ui/DialogBackdrop.module.css": [".scrim"],
   "src/components/ui/SplitDialog.module.css": [".window", ".railGlass", ".windowRim"],
-  "src/components/ui/FloatingGlass.module.css": [".frame", ".backdrop", ".content"],
+  "src/components/ui/FloatingGlass.module.css": [".frame", ".backdrop", ".content", ".rim"],
   "src/components/ui/MicroGlass.module.css": [".shell", ".backdrop", ".content"],
   "src/components/ui/Notice.module.css": [
     ".floating",
     ".floatingSmoked",
     ".floatingInline",
     ".floatingGlass",
+    ".floatingRim",
     ".floatingContent",
     ".floatingDanger",
   ],
-  "src/components/timeline/TimelineSearchBar.module.css": [".bar", ".barGlass", ".barContent"],
+  "src/components/timeline/TimelineSearchBar.module.css": [
+    ".bar",
+    ".barGlass",
+    ".barRim",
+    ".barContent",
+  ],
   "src/components/shell/TooltipHost.module.css": [".positioner", ".tooltip", ".glass", ".content"],
   "src/components/shell/LinkPreview.module.css": [".preview", ".glass"],
 };
-
-const SHEEN_PROP_LEAF_CLASSES = new Set([
-  ".sheenRim",
-  ".modalGlint",
-  ".windowRim",
-  ".dialogRim",
-  ".popoverRim",
-  ".cardRim",
-  ".rimGlint",
-]);
 
 function selectorHasPseudoName(selector: string, target: string): boolean {
   return parseSelectors(selector).some((sel) => {
@@ -1317,15 +1313,7 @@ function findInheritedSheenTransitionOffenders(rules: readonly Rule[]): string[]
     );
     if (!transitionsSheen) continue;
     for (const sel of parseSelectors(r.selector)) {
-      const subject = subjectCompound(sel);
-      const last = subject.at(-1);
-      if (last?.type === "pseudo" && (last.value === "::before" || last.value === "::after")) {
-        continue;
-      }
-      const firstClass = subjectClasses(sel)[0] ?? "";
-      if (!SHEEN_PROP_LEAF_CLASSES.has(firstClass)) {
-        offenders.push(`${label(r)} (${sel.toString().trim()})`);
-      }
+      offenders.push(`${label(r)} (${sel.toString().trim()})`);
     }
   }
   return offenders;
@@ -1411,7 +1399,7 @@ function findSettingsDefinitionListStyleOffenders(rules: readonly Rule[]): strin
     .map(label);
 }
 
-const COMPOSITED_OVERLAY_PROPS = new Set(["transform", "opacity", "--go", "visibility", "none"]);
+const COMPOSITED_OVERLAY_PROPS = new Set(["transform", "opacity", "visibility", "none"]);
 
 function findOverlayPaintTransitionOffenders(
   rules: readonly Rule[],
@@ -2236,7 +2224,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     }
     expect(
       findOverlayPaintTransitionOffenders(RULES, OVERLAY_LAYERS),
-      "Transition only composited properties (transform, opacity, --go, visibility) on overlay layers in OVERLAY_LAYERS",
+      "Transition only composited properties (transform, opacity, visibility) on overlay layers in OVERLAY_LAYERS",
     ).toEqual([]);
   });
 
@@ -2499,20 +2487,17 @@ describe("spring parity and compositor guardrails", () => {
     ).toEqual([]);
   });
 
-  it("bans new inherited @property rules and container sheen transitions", () => {
+  it("bans inherited @property rules and --go/--gx/--gy sheen transitions", () => {
     expect(
       RULES.filter(
-        (r) =>
-          r.selector.startsWith("@property ") &&
-          r.selector !== "@property --go" &&
-          r.decls.get("inherits") === "true",
+        (r) => r.selector.startsWith("@property ") && r.decls.get("inherits") === "true",
       ).map(label),
-      "Set inherits: false on new @property rules (only --go may inherit) to prevent subtree style recalculation",
+      "Set inherits: false on all @property rules to prevent subtree style recalculation",
     ).toEqual([]);
 
     expect(
       findInheritedSheenTransitionOffenders(RULES),
-      "Transition --go/--gx/--gy only on leaf sheen/rim elements (::before/::after, .sheenRim in src/styles/material.module.css, or SHEEN_PROP_LEAF_CLASSES in src/styles/cssInvariants.test.ts), never on containers",
+      "Never transition --go/--gx/--gy; use GPU-composited .sheenRim spot layers instead",
     ).toEqual([]);
   });
 
@@ -2794,7 +2779,10 @@ const view = <>
       "s/sn.module.css",
       ".box { transition: --go 150ms; } .box::after { transition: --go 150ms; }",
     );
-    expect(findInheritedSheenTransitionOffenders(sheen)).toEqual(["s/sn.module.css:1 .box (.box)"]);
+    expect(findInheritedSheenTransitionOffenders(sheen)).toEqual([
+      "s/sn.module.css:1 .box (.box)",
+      "s/sn.module.css:1 .box::after (.box::after)",
+    ]);
 
     const bp = parseRules(
       "s/bp.module.css",

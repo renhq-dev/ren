@@ -7,7 +7,7 @@ import {
   subscribeMediaQuery,
   supportsMatchMedia,
 } from "../platform/media";
-import { createSpringSlot, REST_PX, SPRING_CONTROL } from "./spring";
+import { createSpringSlot, REST_PX, SPRING_CONTROL, springPeak, type SpringLayer } from "./spring";
 
 export const HOVER_GLIDE_GRACE_MS = 120;
 export const HOVER_GLIDE_LEAVE_MS = 150;
@@ -105,6 +105,15 @@ export function attachHoverGlide(
   plane.className = styles.plane ?? "";
   plane.setAttribute("aria-hidden", "true");
   plane.setAttribute("data-hover-glide-plane", "");
+  const clipX = document.createElement("span");
+  clipX.className = styles.clip ?? "";
+  const clipY = document.createElement("span");
+  clipY.className = styles.clip ?? "";
+  const fill = document.createElement("span");
+  fill.className = styles.fill ?? "";
+  clipY.append(fill);
+  clipX.append(clipY);
+  plane.append(clipX);
 
   let enabled = false;
   let phase: Phase = "idle";
@@ -164,6 +173,12 @@ export function attachHoverGlide(
     };
   };
 
+  const resetClip = () => {
+    clipX.style.transform = "";
+    clipY.style.transform = "";
+    fill.style.transform = "";
+  };
+
   const write = (next: Pose) => {
     const prev = pose;
     pose = next;
@@ -172,6 +187,7 @@ export function attachHoverGlide(
     if (!prev || prev.height !== next.height) plane.style.height = px(next.height);
     if (!prev || prev.radius !== next.radius) plane.style.borderRadius = next.radius;
     if (!prev || prev.corner !== next.corner) plane.style.setProperty("corner-shape", next.corner);
+    resetClip();
   };
 
   const glideTo = (next: Pose) => {
@@ -187,9 +203,55 @@ export function attachHoverGlide(
     glideMotion.stop();
     write(next);
     if (typeof plane.animate !== "function") return;
-    const tw = next.width || 1;
-    const th = next.height || 1;
-    const sizeChanged = fromW !== next.width || fromH !== next.height || vw !== 0 || vh !== 0;
+    const widthChanged = fromW !== next.width || vw !== 0;
+    const heightChanged = fromH !== next.height || vh !== 0;
+    const spanW = widthChanged
+      ? Math.ceil(springPeak(SPRING_CONTROL, fromW, next.width, vw) * 100) / 100
+      : next.width;
+    const spanH = heightChanged
+      ? Math.ceil(springPeak(SPRING_CONTROL, fromH, next.height, vh) * 100) / 100
+      : next.height;
+    if (spanW > next.width) {
+      plane.style.width = px(spanW);
+      clipX.style.transform = `translate3d(${px(next.width - spanW)}, 0, 0)`;
+      if (heightChanged) fill.style.transform = `translate3d(${px(spanW - next.width)}, 0, 0)`;
+    }
+    if (spanH > next.height) {
+      plane.style.height = px(spanH);
+      clipY.style.transform = `translate3d(0, ${px(next.height - spanH)}, 0)`;
+    }
+    const layers: SpringLayer[] = [
+      {
+        el: plane,
+        pose: ([x = 0, y = 0]) => ({
+          transform: `translate3d(${px(x)}, ${px(y)}, 0)`,
+        }),
+      },
+    ];
+    if (widthChanged) {
+      layers.push({
+        el: clipX,
+        pose: ([, , w = next.width]) => ({
+          transform: `translate3d(${px(Math.max(0, w) - spanW)}, 0, 0)`,
+        }),
+      });
+    }
+    if (heightChanged) {
+      layers.push({
+        el: clipY,
+        pose: ([, , , h = next.height]) => ({
+          transform: `translate3d(0, ${px(Math.max(0, h) - spanH)}, 0)`,
+        }),
+      });
+    }
+    if (widthChanged && heightChanged) {
+      layers.push({
+        el: fill,
+        pose: ([, , w = next.width]) => ({
+          transform: `translate3d(${px(spanW - Math.max(0, w))}, 0, 0)`,
+        }),
+      });
+    }
     glideMotion.play({
       channels: [
         { from: fromX, to: next.x, velocity: vx, rest: REST_PX },
@@ -197,23 +259,16 @@ export function attachHoverGlide(
         { from: fromW, to: next.width, velocity: vw, rest: REST_PX },
         { from: fromH, to: next.height, velocity: vh, rest: REST_PX },
       ],
-      layers: [
-        {
-          el: plane,
-          pose: ([x = 0, y = 0, w = tw, h = th]) =>
-            sizeChanged
-              ? {
-                  transform: `translate3d(${px(x)}, ${px(y)}, 0)`,
-                  width: px(Math.max(0, w)),
-                  height: px(Math.max(0, h)),
-                }
-              : {
-                  transform: `translate3d(${px(x)}, ${px(y)}, 0)`,
-                },
-        },
-      ],
+      layers,
       preset: SPRING_CONTROL,
       reducedMotion: () => reducedMotion,
+      onRest: () => {
+        if (spanW !== next.width || spanH !== next.height) {
+          plane.style.width = px(next.width);
+          plane.style.height = px(next.height);
+          resetClip();
+        }
+      },
     });
   };
 
@@ -221,6 +276,7 @@ export function attachHoverGlide(
     if (!pressed) return;
     pressed = false;
     plane.removeAttribute("data-pressed");
+    fill.removeAttribute("data-pressed");
     window.removeEventListener("pointerup", clearPressed);
     window.removeEventListener("pointercancel", clearPressed);
     window.removeEventListener("blur", clearPressed);
@@ -233,7 +289,10 @@ export function attachHoverGlide(
     return first instanceof HTMLButtonElement && first.contains(target);
   };
 
-  const setInstant = (on: boolean) => plane.toggleAttribute("data-instant", on);
+  const setInstant = (on: boolean) => {
+    plane.toggleAttribute("data-instant", on);
+    fill.toggleAttribute("data-instant", on);
+  };
 
   const snap = (next: Pose) => {
     glideMotion.stop();
@@ -251,8 +310,13 @@ export function attachHoverGlide(
   };
 
   const tint = (el: HTMLElement) => {
-    if (isDanger(el)) plane.dataset.tone = "danger";
-    else delete plane.dataset.tone;
+    if (isDanger(el)) {
+      plane.dataset.tone = "danger";
+      fill.dataset.tone = "danger";
+    } else {
+      delete plane.dataset.tone;
+      delete fill.dataset.tone;
+    }
   };
 
   const show = (el: HTMLElement) => {
@@ -287,6 +351,7 @@ export function attachHoverGlide(
     sizes();
     setInstant(true);
     hide();
+    resetClip();
     plane.removeAttribute("style");
   };
 
@@ -473,6 +538,7 @@ export function attachHoverGlide(
     if (!isPressTarget(e.target)) return;
     pressed = true;
     plane.setAttribute("data-pressed", "");
+    fill.setAttribute("data-pressed", "");
     window.addEventListener("pointerup", clearPressed, { passive: true });
     window.addEventListener("pointercancel", clearPressed, { passive: true });
     window.addEventListener("blur", clearPressed);

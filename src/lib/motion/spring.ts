@@ -34,6 +34,21 @@ export function launchVelocity(preset: SpringPreset, from: number, to: number): 
   return Math.sqrt(preset.stiffness / preset.mass) * (to - from);
 }
 
+export function springPeak(preset: SpringPreset, from: number, to: number, velocity = 0): number {
+  let max = Math.max(from, to);
+  if (velocity === 0 || preset.stiffness <= 0 || preset.mass <= 0) return max;
+  const w0 = Math.sqrt(preset.stiffness / preset.mass);
+  const a = from - to;
+  const b = velocity + w0 * a;
+  if (b !== 0) {
+    const t = velocity / (w0 * b);
+    if (t > 0 && Number.isFinite(t)) {
+      max = Math.max(max, to + evaluateSpring(preset, a, velocity, t)[0]);
+    }
+  }
+  return max;
+}
+
 const SETTLE_STEP_SEC = 1 / 120;
 const SETTLE_LIMIT_MS = 2000;
 

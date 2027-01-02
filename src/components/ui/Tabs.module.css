@@ -187,8 +187,19 @@
     bottom: var(--rail-frame);
     border-radius: var(--tab-r);
     corner-shape: var(--corner-shape, round);
+    overflow: hidden;
+    isolation: isolate;
+    transform-origin: left center;
+  }
+
+  .indicatorFill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
     background: var(--bg-control);
     box-shadow: var(--specular);
+    pointer-events: none;
   }
 
   .inkLayer {

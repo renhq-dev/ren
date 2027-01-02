@@ -165,29 +165,63 @@ describe("attachHoverGlide", () => {
     }
   });
 
-  it("glides across unequal row heights using true width/height without non-uniform scale distortion", () => {
+  it("glides across unequal row heights with pure translate3d clip layers (no width/height or scale keyframes)", () => {
     addRow("a", { "data-h": "30" });
     addRow("b", { "data-h": "56" });
     const orig = Element.prototype.animate;
-    const calls: { frames: Keyframe[]; duration: number }[] = [];
-    Element.prototype.animate = function (frames, options) {
+    const calls: { el: Element; frames: Keyframe[]; duration: number; finish: () => void }[] = [];
+    Element.prototype.animate = function (this: Element, frames, options) {
+      const anim: {
+        currentTime: number;
+        onfinish: (() => void) | null;
+        oncancel: (() => void) | null;
+        cancel: () => void;
+      } = {
+        currentTime: 0,
+        onfinish: null,
+        oncancel: null,
+        cancel() {},
+      };
+      const duration = typeof options === "number" ? options : Number(options?.duration ?? 0);
+      const list = Array.isArray(frames) ? frames : [];
       calls.push({
-        frames: frames as Keyframe[],
-        duration: Number((options as KeyframeAnimationOptions).duration),
+        el: this,
+        frames: list,
+        duration,
+        finish: () => anim.onfinish?.(),
       });
-      return { currentTime: 0, onfinish: null, cancel() {} } as unknown as Animation;
+      return anim as unknown as Animation;
     };
     try {
       const handle = attach();
       move("a", 1);
       expect(plane()!.style.height).toBe("30px");
       move("b", 2);
-      expect(calls).toHaveLength(1);
-      const frames = must(calls[0]).frames;
-      expect(frames.every((frame) => !String(frame.transform).includes("scale("))).toBe(true);
-      expect(frames[0]).toMatchObject({ width: "200px", height: "30px" });
-      expect(frames.at(-1)).toMatchObject({ width: "200px", height: "56px" });
+      expect(calls).toHaveLength(2);
+      for (const call of calls) {
+        expect(
+          call.frames.every(
+            (frame) =>
+              !("width" in frame) &&
+              !("height" in frame) &&
+              !String(frame.transform).includes("scale("),
+          ),
+        ).toBe(true);
+      }
+      expect(must(calls[0]).el).toBe(plane());
+      expect(must(calls[1]).frames[0]).toEqual({ transform: "translate3d(0, -26px, 0)" });
+      expect(must(calls[1]).frames.at(-1)).toEqual({ transform: "translate3d(0, 0px, 0)" });
       expect(plane()!.style.height).toBe("56px");
+      must(calls[0]).finish();
+
+      calls.length = 0;
+      move("a", 3);
+      expect(calls).toHaveLength(2);
+      expect(plane()!.style.height).toBe("56px");
+      expect(must(calls[1]).frames[0]).toEqual({ transform: "translate3d(0, 0px, 0)" });
+      expect(must(calls[1]).frames.at(-1)).toEqual({ transform: "translate3d(0, -26px, 0)" });
+      must(calls[0]).finish();
+      expect(plane()!.style.height).toBe("30px");
       handle.reset();
     } finally {
       Element.prototype.animate = orig;

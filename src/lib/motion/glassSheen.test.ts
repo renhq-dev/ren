@@ -131,15 +131,16 @@ describe("glassSheen", () => {
 
     const env = fakeHost();
     const s = createGlassSheen(env.host);
-    const pill = fakeEl(100, 100, 40, 40);
+    const pill = fakeEl(100, 100, 40, 40, true);
     const stop = s.register(pill.el);
     env.move(10, 10, "touch");
     expect(env.requested).toBe(0);
     env.move(120, 120);
     env.flush();
-    expect(pill.props.get("--go")).toBe("1");
+    expect(pill.beamProps.get("opacity")).toBe("1");
+    expect(pill.props.size).toBe(0);
     env.setMedia(SHEEN_QUERIES.reducedMotion, true);
-    expect([s.listening, env.listeners(), pill.props.size]).toEqual([false, 0, 0]);
+    expect([s.listening, env.listeners(), pill.beamProps.size]).toEqual([false, 0, 0]);
     env.setMedia(SHEEN_QUERIES.reducedMotion, false);
     stop();
     expect([s.size, s.listening, env.listeners()]).toEqual([0, false, 0]);
@@ -148,48 +149,49 @@ describe("glassSheen", () => {
   it("coalesces bursts into one rAF, writes only deltas within reach, and clears on leave/blur/unmount", () => {
     const env = fakeHost();
     const s = createGlassSheen(env.host);
-    const near = fakeEl(100, 100, 40, 40);
-    const far = fakeEl(100 + 40 + SHEEN_PROXIMITY_PX + 1, 100, 40, 40);
+    const near = fakeEl(100, 100, 40, 40, true);
+    const far = fakeEl(100 + 40 + SHEEN_PROXIMITY_PX + 1, 100, 40, 40, true);
     const stopNear = s.register(near.el);
     s.register(far.el);
     env.move(101, 101);
     env.move(120, 120);
     env.flush();
-    expect([near.reads, near.props.get("--gx"), near.props.get("--go"), far.writes]).toEqual([
-      1,
-      "20px",
-      "1",
-      [],
-    ]);
-    near.writes.length = 0;
+    expect([
+      near.reads,
+      near.writes,
+      near.beamProps.get("transform"),
+      near.beamProps.get("opacity"),
+      far.beamWrites,
+    ]).toEqual([1, [], "translate3d(20px, 20px, 0)", "1", []]);
+    near.beamWrites.length = 0;
     env.move(120, 125);
     env.flush();
-    expect(near.writes).toEqual([["--gy", "25px"]]);
+    expect(near.beamWrites).toEqual([["transform", "translate3d(20px, 25px, 0)"]]);
     env.emit("blur", {});
     env.flush();
-    expect(near.props.get("--go")).toBe("0");
+    expect(near.beamProps.get("opacity")).toBe("0");
     stopNear();
-    expect(near.props.size).toBe(0);
+    expect(near.beamProps.size).toBe(0);
   });
 
   it("sleeps inside perimeter surface center and lights near all four edges only", () => {
     const env = fakeHost();
     const s = createGlassSheen(env.host);
-    const stage = fakeEl(0, 0, 1000, 800);
+    const stage = fakeEl(0, 0, 1000, 800, true);
     s.register(stage.el, { perimeter: true });
     env.move(500, 400);
     env.flush();
-    expect(stage.writes).toEqual([]);
+    expect(stage.beamWrites).toEqual([]);
     env.move(SHEEN_PROXIMITY_PX, 400);
     env.flush();
-    expect([stage.props.get("--go"), stage.props.get("--gx")]).toEqual([
+    expect([stage.beamProps.get("opacity"), stage.beamProps.get("transform")]).toEqual([
       "1",
-      `${SHEEN_PROXIMITY_PX}px`,
+      `translate3d(${SHEEN_PROXIMITY_PX}px, 400px, 0)`,
     ]);
-    stage.writes.length = 0;
+    stage.beamWrites.length = 0;
     env.move(500, 400);
     env.flush();
-    expect(stage.writes).toEqual([["--go", "0"]]);
+    expect(stage.beamWrites).toEqual([["opacity", "0"]]);
   });
 
   it("gates pointermove reads and writes during active scroll plus 150ms cooldown", () => {
@@ -197,32 +199,32 @@ describe("glassSheen", () => {
     try {
       const env = fakeHost();
       const s = createGlassSheen(env.host);
-      const pill = fakeEl(100, 100, 40, 40);
+      const pill = fakeEl(100, 100, 40, 40, true);
       s.register(pill.el);
 
       env.move(110, 110);
       env.emit("scroll", {});
       env.flush();
-      expect([pill.reads, pill.writes]).toEqual([0, []]);
+      expect([pill.reads, pill.beamWrites]).toEqual([0, []]);
 
       env.move(120, 120);
       env.flush();
-      expect([pill.reads, pill.writes]).toEqual([0, []]);
+      expect([pill.reads, pill.beamWrites]).toEqual([0, []]);
 
       vi.advanceTimersByTime(SHEEN_SCROLL_COOLDOWN_MS - 1);
       env.move(122, 122);
       env.flush();
-      expect([pill.reads, pill.writes]).toEqual([0, []]);
+      expect([pill.reads, pill.beamWrites]).toEqual([0, []]);
 
       vi.advanceTimersByTime(1);
       env.move(124, 124);
       env.flush();
       expect([
         pill.reads,
-        pill.props.get("--gx"),
-        pill.props.get("--gy"),
-        pill.props.get("--go"),
-      ]).toEqual([1, "24px", "24px", "1"]);
+        pill.writes,
+        pill.beamProps.get("transform"),
+        pill.beamProps.get("opacity"),
+      ]).toEqual([1, [], "translate3d(24px, 24px, 0)", "1"]);
     } finally {
       vi.useRealTimers();
     }
@@ -354,7 +356,7 @@ describe("glassSheen", () => {
       const dataset: Record<string, string | undefined> = { shell: "macos" };
       const env = fakeHost({ dataset, nodeType: 1 });
       const s = createGlassSheen(env.host);
-      const pill = fakeEl(100, 100, 40, 40);
+      const pill = fakeEl(100, 100, 40, 40, true);
       const stop = s.register(pill.el);
 
       expect([s.listening, env.listeners(), observers.length]).toEqual([false, 0, 1]);
@@ -365,11 +367,11 @@ describe("glassSheen", () => {
 
       env.move(120, 120);
       env.flush();
-      expect(pill.props.get("--go")).toBe("1");
+      expect(pill.beamProps.get("opacity")).toBe("1");
 
       delete dataset.vibrancy;
       for (const cb of observers) cb();
-      expect([s.listening, env.listeners(), pill.props.size]).toEqual([false, 0, 0]);
+      expect([s.listening, env.listeners(), pill.beamProps.size]).toEqual([false, 0, 0]);
 
       stop();
       expect(observers).toHaveLength(0);
@@ -381,31 +383,31 @@ describe("glassSheen", () => {
   it("skips scheduling and cancels pending frames during active pointer drags (buttons !== 0)", () => {
     const env = fakeHost();
     const s = createGlassSheen(env.host);
-    const pill = fakeEl(100, 100, 40, 40);
+    const pill = fakeEl(100, 100, 40, 40, true);
     const stop = s.register(pill.el);
 
     env.move(110, 110);
     expect(env.requested).toBe(1);
     env.emit("pointermove", { clientX: 115, clientY: 115, pointerType: "mouse", buttons: 1 });
     env.flush();
-    expect([pill.reads, pill.writes.length]).toEqual([0, 0]);
+    expect([pill.reads, pill.beamWrites.length]).toEqual([0, 0]);
 
     env.emit("pointermove", { clientX: 120, clientY: 120, pointerType: "mouse", buttons: 1 });
     env.flush();
-    expect([env.requested, pill.reads, pill.writes.length]).toEqual([1, 0, 0]);
+    expect([env.requested, pill.reads, pill.beamWrites.length]).toEqual([1, 0, 0]);
 
     env.emit("pointermove", { clientX: 120, clientY: 120, pointerType: "mouse", buttons: 0 });
     env.flush();
-    expect([pill.reads, pill.props.get("--go")]).toEqual([1, "1"]);
+    expect([pill.reads, pill.beamProps.get("opacity")]).toEqual([1, "1"]);
 
     stop();
   });
 
-  it("drives spot rims with compositor-only transform/opacity and zero custom-property writes", () => {
+  it("drives spot rims by default with compositor-only transform/opacity and zero custom-property writes", () => {
     const env = fakeHost();
     const s = createGlassSheen(env.host);
     const rim = fakeEl(100, 200, 500, 80, true);
-    const stop = s.register(rim.el, { spot: true });
+    const stop = s.register(rim.el);
 
     env.move(140, 230);
     env.flush();

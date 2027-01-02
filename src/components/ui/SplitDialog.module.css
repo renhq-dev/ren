@@ -84,28 +84,17 @@
 
   .window:not([data-state="open"])::before,
   .window:not([data-state="open"])::after,
-  .window:not([data-state="open"]) .railGlass {
-    transition: opacity var(--dur-popover) var(--ease-exit);
-  }
-
+  .window:not([data-state="open"]) .railGlass,
   .window:not([data-state="open"]) > .windowRim {
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-popover) var(--ease-exit);
+    transition: opacity var(--dur-popover) var(--ease-exit);
   }
 
   .window[data-state="open"]::before,
   .window[data-state="open"]::after,
-  .window[data-state="open"] .railGlass {
-    opacity: 1;
-    transition: opacity var(--dur-popover) var(--ease-out);
-  }
-
+  .window[data-state="open"] .railGlass,
   .window[data-state="open"] > .windowRim {
     opacity: 1;
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-popover) var(--ease-out);
+    transition: opacity var(--dur-popover) var(--ease-out);
   }
 
   .window[data-motion="none"]::before,

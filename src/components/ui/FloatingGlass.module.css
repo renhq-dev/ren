@@ -45,6 +45,11 @@
     min-width: 0;
   }
 
+  .rim {
+    composes: sheenRim from "../../styles/material.module.css";
+    z-index: 0;
+  }
+
   .frame::before {
     content: "";
     position: absolute;
@@ -57,7 +62,7 @@
     pointer-events: none;
   }
 
-  .frame > :is(.backdrop, .content),
+  .frame > :is(.backdrop, .content, .rim),
   .frame::before {
     opacity: 0;
     transition: opacity var(--dur-press) var(--ease-exit);
@@ -68,9 +73,7 @@
   }
 
   .frame:not([data-state="open"])::after {
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-press) var(--ease-exit);
+    transition: opacity var(--dur-press) var(--ease-exit);
   }
 
   .frame[data-state="open"] {
@@ -79,21 +82,15 @@
     transition: transform var(--dur-popover) var(--ease-out);
   }
 
-  .frame[data-state="open"] > :is(.backdrop, .content),
-  .frame[data-state="open"]::before {
+  .frame[data-state="open"] > :is(.backdrop, .content, .rim),
+  .frame[data-state="open"]::before,
+  .frame[data-state="open"]::after {
     opacity: 1;
     transition: opacity var(--dur-popover) var(--ease-out);
   }
 
-  .frame[data-state="open"]::after {
-    opacity: 1;
-    transition:
-      --go var(--dur-morph) ease,
-      opacity var(--dur-popover) var(--ease-out);
-  }
-
   .frame[data-state="open"]:not([data-enter]),
-  .frame[data-state="open"]:not([data-enter]) > :is(.backdrop, .content),
+  .frame[data-state="open"]:not([data-enter]) > :is(.backdrop, .content, .rim),
   .frame[data-state="open"]:not([data-enter])::before,
   .frame[data-state="open"]:not([data-enter])::after {
     transition: none;
@@ -105,10 +102,10 @@
     transition: none;
   }
 
-  .frame[data-motion="none"] > :is(.backdrop, .content),
+  .frame[data-motion="none"] > :is(.backdrop, .content, .rim),
   .frame[data-motion="none"]::before,
   .frame[data-motion="none"]::after,
-  .frame[data-motion="none"][data-state="open"] > :is(.backdrop, .content),
+  .frame[data-motion="none"][data-state="open"] > :is(.backdrop, .content, .rim),
   .frame[data-motion="none"][data-state="open"]::before,
   .frame[data-motion="none"][data-state="open"]::after {
     transition: none;

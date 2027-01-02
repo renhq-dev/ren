@@ -2,6 +2,7 @@ import { moveListIndex, type ListMove } from "./listNav";
 import {
   createSpringSlot,
   springChannels,
+  springPeak,
   SPRING_CONTROL,
   type SpringAnimatable,
   type SpringLayer,
@@ -34,8 +35,10 @@ export interface TabIndicatorPose {
 interface TabIndicatorOptions {
   variant: () => "underline" | "rail";
   write: (pose: TabIndicatorPose, ready: boolean) => void;
+  writeFill?: ((transform: string) => void) | undefined;
   writeClip?: ((clipPath: string | null) => void) | undefined;
   target?: (() => SpringAnimatable | undefined) | undefined;
+  fillTarget?: (() => SpringAnimatable | undefined) | undefined;
   clipTarget?: (() => SpringAnimatable | undefined) | undefined;
   reducedMotion?: (() => boolean) | undefined;
   onMotionChange?: ((running: boolean) => void) | undefined;
@@ -50,6 +53,8 @@ const RADIO_STEPS: Partial<Record<string, ListMove>> = {
 };
 
 const roundPx = (n: number) => Math.round(n * 100) / 100;
+const translateX = (x: number) => `translate3d(${x}px, 0, 0)`;
+const scaleTransform = (x: number, scale: number) => [translateX(x), `scaleX(${scale})`].join(" ");
 
 export function isPointerTabActivation(
   event: Pick<MouseEvent, "detail"> & { pointerType?: string },
@@ -109,7 +114,7 @@ export function indicatorPose(
   variant: "underline" | "rail",
   tab: { x: number; width: number },
 ): { width: string; transform: string } {
-  const move = `translate3d(${tab.x}px, 0, 0)`;
+  const move = translateX(tab.x);
   if (variant === "rail") return { width: `${tab.width}px`, transform: move };
   const scale = Math.round((tab.width / UNDERLINE_BASE_PX) * 10000) / 10000;
   return { width: `${UNDERLINE_BASE_PX}px`, transform: `${move} scaleX(${scale})` };
@@ -176,21 +181,12 @@ export function createTabIndicator(options: TabIndicatorOptions) {
     options.writeClip(indicatorClipPath(rect, rect.clip));
   };
 
-  const keyframe = ([x = 0, width = 0]: readonly number[]): Keyframe => {
-    const pose = indicatorPose(options.variant(), {
-      x: roundPx(x),
-      width: Math.max(0, roundPx(width)),
-    });
-    return options.variant() === "rail"
-      ? { width: pose.width, transform: pose.transform }
-      : { transform: pose.transform };
-  };
-
   const snapTo = (next: TabIndicatorRect) => {
     halt();
     setRunning(false);
     placed = next;
     options.write(indicatorPose(options.variant(), next), true);
+    options.writeFill?.("");
     syncClip(next);
   };
 
@@ -199,6 +195,7 @@ export function createTabIndicator(options: TabIndicatorOptions) {
     setRunning(false);
     placed = null;
     options.write({ width: "", transform: "" }, false);
+    options.writeFill?.("");
     syncClip(null);
   };
 
@@ -221,16 +218,69 @@ export function createTabIndicator(options: TabIndicatorOptions) {
         return;
       }
       const from = halt();
+      const variant = options.variant();
       placed = next;
-      options.write(indicatorPose(options.variant(), next), true);
-      syncClip(next);
       const channels = springChannels(from, [next.x, next.width], REST_TAB);
       if (channels.every((c) => Math.abs(c.from - c.to) <= 0.5 && c.velocity === 0)) {
+        options.write(indicatorPose(variant, next), true);
+        options.writeFill?.("");
+        syncClip(next);
         setRunning(false);
         return;
       }
-      const layers: SpringLayer[] = [{ el: options.target?.(), pose: keyframe }];
-      const clipBounds = options.variant() === "rail" ? next.clip : undefined;
+      const fromW = from.value[1] ?? next.width;
+      const vw = from.velocity[1] ?? 0;
+      const widthChanged = fromW !== next.width || vw !== 0;
+      const fillEl = variant === "rail" ? options.fillTarget?.() : undefined;
+      const spanW =
+        variant === "rail" && fillEl && widthChanged
+          ? roundPx(springPeak(SPRING_CONTROL, fromW, next.width, vw))
+          : next.width;
+      if (variant === "rail" && fillEl) {
+        options.write({ width: `${spanW}px`, transform: translateX(next.x) }, true);
+        options.writeFill?.(spanW > next.width ? translateX(roundPx(next.width - spanW)) : "");
+      } else {
+        options.write(indicatorPose(variant, next), true);
+        options.writeFill?.("");
+      }
+      syncClip(next);
+      const layers: SpringLayer[] = [];
+      if (variant === "rail" && fillEl) {
+        layers.push({
+          el: options.target?.(),
+          pose: ([x = 0]) => ({ transform: translateX(roundPx(x)) }),
+        });
+        if (widthChanged) {
+          layers.push({
+            el: fillEl,
+            pose: ([, width = 0]) => ({
+              transform: translateX(roundPx(Math.max(0, width) - spanW)),
+            }),
+          });
+        }
+      } else if (variant === "rail") {
+        const targetWidth = next.width || 1;
+        layers.push({
+          el: options.target?.(),
+          pose: ([x = 0, width = targetWidth]) => {
+            const pos = roundPx(x);
+            if (!widthChanged) return { transform: translateX(pos) };
+            const scale = Math.round((Math.max(0, width) / targetWidth) * 10000) / 10000;
+            return { transform: scaleTransform(pos, scale) };
+          },
+        });
+      } else {
+        layers.push({
+          el: options.target?.(),
+          pose: ([x = 0, width = 0]) => ({
+            transform: indicatorPose("underline", {
+              x: roundPx(x),
+              width: Math.max(0, roundPx(width)),
+            }).transform,
+          }),
+        });
+      }
+      const clipBounds = variant === "rail" ? next.clip : undefined;
       const clipEl =
         clipBounds && clipBounds.containerWidth > 0 ? options.clipTarget?.() : undefined;
       if (clipEl && clipBounds) {
@@ -250,6 +300,10 @@ export function createTabIndicator(options: TabIndicatorOptions) {
         preset: SPRING_CONTROL,
         reducedMotion: reduced,
         onRest: () => {
+          if (variant === "rail" && fillEl && spanW !== next.width) {
+            options.write(indicatorPose("rail", next), true);
+            options.writeFill?.("");
+          }
           setRunning(false);
           options.onRest?.();
         },

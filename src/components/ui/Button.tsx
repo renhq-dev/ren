@@ -3,6 +3,7 @@ import { omit, Show } from "solid-js";
 import Check from "@lucide/solid/icons/check";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import { createSwapState } from "../../lib/motion/copyIcon";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Spinner } from "./Spinner";
 import styles from "./Button.module.css";
@@ -20,6 +21,7 @@ export interface ButtonProps extends BaseButtonProps {
   external?: boolean | undefined;
   pending?: boolean | undefined;
   done?: boolean | undefined;
+  sheen?: boolean | undefined;
 }
 
 export interface IconButtonProps extends Omit<ButtonProps, "size" | "icon"> {
@@ -66,6 +68,7 @@ export function Button(props: ButtonProps | IconButtonProps) {
     "class",
     "pending",
     "done",
+    "sheen",
     "children",
   );
 
@@ -118,6 +121,9 @@ export function Button(props: ButtonProps | IconButtonProps) {
         >
           <Check size={14} strokeWidth={2} />
         </span>
+      </Show>
+      <Show when={props.sheen}>
+        <span ref={glassSheenRef()} class={styles.sheenRim} aria-hidden="true" />
       </Show>
     </BaseButton>
   );

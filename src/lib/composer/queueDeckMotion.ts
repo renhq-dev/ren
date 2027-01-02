@@ -111,6 +111,17 @@ function keyedCards(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>(`[${FLIP_KEY}]`)];
 }
 
+function stripSheenSpots(root: Element): void {
+  for (const layer of root.children) {
+    let child = layer.firstElementChild;
+    while (child) {
+      const next = child.nextElementSibling;
+      if (child.hasAttribute("data-sheen-spot")) child.remove();
+      child = next;
+    }
+  }
+}
+
 export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
   const preset = options.preset ?? SPRING_UI;
   const reducedMotion = options.reducedMotion ?? prefersReducedMotion;
@@ -252,12 +263,7 @@ export function createQueueDeckMotion(options: QueueDeckMotionOptions = {}) {
         clone.setAttribute("aria-hidden", "true");
         clone.inert = true;
         clone.classList.add(ghostClass);
-        for (const layer of [clone, ...clone.children]) {
-          if (!(layer instanceof HTMLElement)) continue;
-          layer.style.removeProperty("--go");
-          layer.style.removeProperty("--gx");
-          layer.style.removeProperty("--gy");
-        }
+        stripSheenSpots(clone);
         const baseLeft = snap.centerX - snap.unscaledWidth / 2 - afterZoneRect.left;
         const baseTop = snap.centerY - snap.unscaledHeight / 2 - afterZoneRect.top;
         clone.style.left = `${round(baseLeft)}px`;

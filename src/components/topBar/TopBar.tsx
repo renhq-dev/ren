@@ -146,7 +146,9 @@ export function TopBar(props: TopBarProps) {
                   class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
                   data-collapsed={bar().title ? undefined : ""}
                 >
-                  <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                  <span class={chrome.pillSurface} aria-hidden="true">
+                    <span ref={glassSheenRef()} class={chrome.pillRim} />
+                  </span>
                   <LeftSidebarToggleButton
                     layout={layout}
                     open={layout.leftSidebarVisible()}
@@ -244,7 +246,9 @@ export function TopBar(props: TopBarProps) {
                   class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
                   data-collapsed={bar().title ? undefined : ""}
                 >
-                  <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                  <span class={chrome.pillSurface} aria-hidden="true">
+                    <span ref={glassSheenRef()} class={chrome.pillRim} />
+                  </span>
                   <TerminalsButton
                     hasTerminals={shell.threadDialogs.terminals.hasTerminals()}
                     onOpen={shell.onOpenTerminals}

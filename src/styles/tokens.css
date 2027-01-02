@@ -1,9 +1,3 @@
-@property --go {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-
 @property --focus-ring-frame {
   syntax: "<integer>";
   inherits: false;

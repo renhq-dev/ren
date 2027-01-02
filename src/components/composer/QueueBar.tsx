@@ -41,7 +41,7 @@ import { placeMenu } from "../../lib/interaction/placement";
 import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath } from "../../lib/links";
 import { imageZoomLabel, videoPlayLabel } from "../../lib/media/mediaViewerGallery";
-import { glassSheen, glassSheenRef } from "../../lib/motion/glassSheen";
+import { glassSheenRef } from "../../lib/motion/glassSheen";
 import { SCROLL_FADE_SM, scrollFadeRef } from "../../lib/motion/scrollFade";
 import { ownedRef } from "../../lib/ownedRef";
 import { createDelayedPending } from "../../lib/pending";
@@ -193,11 +193,12 @@ export function QueueBar(props: QueueBarProps) {
             <div ref={ctrl.ref("ghostLayer")} class={styles.ghostLayer} aria-hidden="true" />
             <Show when={expanded()}>
               {(() => {
-                const collapseBtnRef = ctrl.ref("collapse", glassSheen);
+                const collapseBtnRef = ctrl.ref("collapse");
                 return (
                   <div class={styles.deckBar}>
                     <Button
                       ref={collapseBtnRef}
+                      sheen
                       size="sm"
                       variant="ghost"
                       class={styles.deckToggle}
@@ -265,11 +266,7 @@ export function QueueBar(props: QueueBarProps) {
                       onClick={(e) => ctrl.onCardClick(e, isInteractiveFront())}
                     >
                       <span class={styles.glass} aria-hidden="true" />
-                      <span
-                        ref={glassSheenRef({ spot: true })}
-                        class={styles.cardRim}
-                        aria-hidden="true"
-                      />
+                      <span ref={glassSheenRef()} class={styles.cardRim} aria-hidden="true" />
                       <Show when={isInteractiveFront() && !ctrl.locked()}>
                         {(() => {
                           const deckHitRef = ctrl.ref("deckHit");

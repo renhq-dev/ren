@@ -59,6 +59,7 @@ interface TabsProps<T extends string> {
 export function Tabs<T extends string>(props: TabsProps<T>) {
   let list: HTMLDivElement | undefined;
   let indicator: HTMLSpanElement | undefined;
+  let indicatorFill: HTMLSpanElement | undefined;
   let inkLayer: HTMLDivElement | undefined;
   const buttons = new Map<T, HTMLButtonElement>();
   const inkTabs = new Map<T, HTMLSpanElement>();
@@ -72,6 +73,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   const controller = createTabIndicator({
     variant: () => props.variant,
     target: () => indicator,
+    fillTarget: () => indicatorFill,
     clipTarget: () => inkLayer,
     write: (pose, ready) => {
       if (!indicator) return;
@@ -84,6 +86,10 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       indicator.style.transform = pose.transform;
       indicator.dataset.ready = "";
       if (list) list.dataset.ready = "";
+    },
+    writeFill: (transform) => {
+      if (!indicatorFill) return;
+      indicatorFill.style.transform = transform;
     },
     writeClip: (clipPath) => {
       if (!inkLayer) return;
@@ -308,7 +314,20 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
         }}
         class={styles.indicator}
         aria-hidden="true"
-      />
+      >
+        <Show when={props.variant === "rail"}>
+          <span
+            ref={ownedRef<HTMLSpanElement>((el) => {
+              indicatorFill = el;
+              return () => {
+                if (indicatorFill === el) indicatorFill = undefined;
+              };
+            })}
+            class={styles.indicatorFill}
+            aria-hidden="true"
+          />
+        </Show>
+      </span>
       <Keyed each={props.items} by={(item) => item.id}>
         {(item, index) => {
           const active = () => isActive(item().id);

@@ -113,10 +113,6 @@
   padding: 0;
 }
 
-.card::after {
-  transition: none;
-}
-
 .cardRim {
   composes: sheenRim from "../../styles/material.module.css";
   z-index: 0;

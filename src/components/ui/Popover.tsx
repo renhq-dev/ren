@@ -717,7 +717,7 @@ export function Popover<T>(props: PopoverProps<T>) {
         if (rimEl === el) rimEl = undefined;
       };
     });
-    const rimSheenRef = glassSheenRef({ spot: true });
+    const rimSheenRef = glassSheenRef();
     const backdropRef = ownedRef<HTMLDivElement>((el) => {
       const onPointerDown = (e: Event) => {
         e.stopPropagation();

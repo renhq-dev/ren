@@ -177,10 +177,6 @@
   pointer-events: none;
 }
 
-.card::after {
-  transition: none;
-}
-
 .cardRim {
   composes: sheenRim from "../../styles/material.module.css";
   composes: sheenSmoked from "../../styles/material.module.css";

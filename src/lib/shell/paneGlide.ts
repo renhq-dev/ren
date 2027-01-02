@@ -113,11 +113,11 @@ export function dividerPose(side: ChromeSide, inset: number): Keyframe {
   return translateX(side === "left" ? inset : -inset);
 }
 
-function noticeOverlayPose(insets: Record<ChromeSide, number>): Keyframe {
-  return {
-    left: `calc(var(--safe-inline) + ${px(insets.left)} + var(--space-3))`,
-    right: `calc(var(--safe-inline) + ${px(insets.right)} + var(--space-3))`,
-  };
+function noticeOverlayPose(
+  insets: Record<ChromeSide, number>,
+  rest: Record<ChromeSide, number>,
+): Keyframe {
+  return translateX((insets.left - insets.right - (rest.left - rest.right)) / 2);
 }
 
 const remainingFor = (current: number, from: number, to: number): number => {
@@ -259,12 +259,17 @@ function layers(): SpringLayer[] {
     el: fade.el,
     pose: (values: readonly number[]) => barFadePose(fade, insetsFor(values)),
   }));
+  const noticeRest = {
+    left: tracks.left ? tracks.left.to : (scene.noticeRest?.left ?? 0),
+    right: tracks.right ? tracks.right.to : (scene.noticeRest?.right ?? 0),
+  };
   const notices: SpringLayer[] =
     scene.noticeOverlay && typeof scene.noticeOverlay.animate === "function"
       ? [
           {
             el: scene.noticeOverlay,
-            pose: (values: readonly number[]) => noticeOverlayPose(noticeInsetsFor(values)),
+            pose: (values: readonly number[]) =>
+              noticeOverlayPose(noticeInsetsFor(values), noticeRest),
           },
         ]
       : [];

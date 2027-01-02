@@ -47,7 +47,7 @@ interface FileActionsMenuProps extends Pick<IconButtonProps, "class" | "style"> 
   directory?: boolean;
   iconSize?: number;
   place?: Place;
-  triggerRef?: (el: HTMLButtonElement) => void;
+  sheen?: boolean;
   onError: (message: string | null) => void;
 }
 
@@ -116,9 +116,10 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         icon
         size={props.size}
         variant={props.variant}
+        sheen={props.sheen}
         style={props.style}
         class={[styles.menuButton, props.class]}
-        ref={[(el) => (triggerEl = el), props.triggerRef]}
+        ref={(el) => (triggerEl = el)}
         aria-label={t("ui.fileActions.menuLabel")}
         data-tooltip={t("ui.fileActions.menuLabel")}
         aria-haspopup="menu"

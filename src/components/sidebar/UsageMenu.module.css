@@ -500,8 +500,9 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   width: 100%;
   height: 100%;
   background: var(--accent);
-  clip-path: inset(0 var(--fill-inset, 100%) 0 0);
-  transition: clip-path var(--dur-popover) var(--ease-out);
+  transform-origin: left center;
+  transform: scaleX(var(--fill-scale, 0));
+  transition: transform var(--dur-popover) var(--ease-out);
 }
 
 .warning .fill {

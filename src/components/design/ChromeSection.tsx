@@ -551,11 +551,9 @@ function ThreadHeaderSpecimen() {
                       when={!phone()}
                       fallback={
                         <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}>
-                          <span
-                            ref={glassSheenRef()}
-                            class={chrome.pillSurface}
-                            aria-hidden="true"
-                          />
+                          <span class={chrome.pillSurface} aria-hidden="true">
+                            <span ref={glassSheenRef()} class={chrome.pillRim} />
+                          </span>
                           <LeftSidebarToggleButton layout={specimenLayout} open={false} />
                           <Show when={!backTarget()}>
                             <NewThreadButton navigation={specimenNavigation} />
@@ -564,11 +562,15 @@ function ThreadHeaderSpecimen() {
                       }
                     >
                       <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <span class={chrome.pillSurface} aria-hidden="true">
+                          <span ref={glassSheenRef()} class={chrome.pillRim} />
+                        </span>
                         <LeftSidebarToggleButton layout={specimenLayout} open={false} />
                       </div>
                       <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <span class={chrome.pillSurface} aria-hidden="true">
+                          <span ref={glassSheenRef()} class={chrome.pillRim} />
+                        </span>
                         <QuickSwitcherButton onOpen={() => {}} />
                         <NewThreadButton navigation={specimenNavigation} />
                       </div>
@@ -623,11 +625,9 @@ function ThreadHeaderSpecimen() {
                       when={!phone()}
                       fallback={
                         <div class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}>
-                          <span
-                            ref={glassSheenRef()}
-                            class={chrome.pillSurface}
-                            aria-hidden="true"
-                          />
+                          <span class={chrome.pillSurface} aria-hidden="true">
+                            <span ref={glassSheenRef()} class={chrome.pillRim} />
+                          </span>
                           <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
                           <RightSidebarButton
                             layout={specimenLayout}
@@ -643,11 +643,15 @@ function ThreadHeaderSpecimen() {
                       }
                     >
                       <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <span class={chrome.pillSurface} aria-hidden="true">
+                          <span ref={glassSheenRef()} class={chrome.pillRim} />
+                        </span>
                         <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
                       </div>
                       <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
-                        <span ref={glassSheenRef()} class={chrome.pillSurface} aria-hidden="true" />
+                        <span class={chrome.pillSurface} aria-hidden="true">
+                          <span ref={glassSheenRef()} class={chrome.pillRim} />
+                        </span>
                         <RightSidebarButton
                           layout={specimenLayout}
                           thread={thread()}

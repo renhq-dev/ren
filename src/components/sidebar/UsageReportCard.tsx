@@ -94,7 +94,10 @@ function WindowTrack(props: { label: string; remainingPct: number; timeLeftPct: 
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      <div class={styles.fill} style={{ "--fill-inset": `${100 - props.remainingPct}%` }} />
+      <div
+        class={styles.fill}
+        style={{ "--fill-scale": String(Math.max(0, Math.min(1, props.remainingPct / 100))) }}
+      />
       <Show when={paceTick()}>
         {(tick) => (
           <div

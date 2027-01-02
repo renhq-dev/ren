@@ -43,6 +43,10 @@
     composes: backdrop from "./FloatingGlass.module.css";
   }
 
+  .floatingRim {
+    composes: rim from "./FloatingGlass.module.css";
+  }
+
   .floatingContent {
     composes: content from "./FloatingGlass.module.css";
     display: inline-flex;

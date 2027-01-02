@@ -1913,13 +1913,7 @@ describe("design system CSS guardrails", () => {
 
     const allowedSheenSelectorsByFile: Readonly<Record<string, ReadonlySet<string>>> = {
       "src/App.module.css": new Set([".railGlintBeam"]),
-      "src/styles/material.module.css": new Set([
-        ".glassPill::after",
-        ".glassBar::after",
-        ".glassSmoked::after",
-        ":where(.sheenRim) > [data-sheen-spot]",
-      ]),
-      "src/components/design/FoundationsSection.module.css": new Set([".rimGlint"]),
+      "src/styles/material.module.css": new Set([":where(.sheenRim) > [data-sheen-spot]"]),
     };
     const sheenOffenders = RULES.filter((r) =>
       Object.hasOwn(allowedSheenSelectorsByFile, r.file),

@@ -43,13 +43,13 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
         inert={bar.exiting()}
       >
         <div
-          ref={glassSheenRef()}
           class={styles.bar}
           data-state={bar.entered() ? "open" : "closed"}
           data-enter={bar.animated() && props.motion !== "none" ? "true" : undefined}
           data-motion={props.motion}
         >
           <span class={styles.barGlass} aria-hidden="true" />
+          <span ref={glassSheenRef()} class={styles.barRim} aria-hidden="true" />
           <div class={styles.barContent}>
             <SearchField
               variant="bare"

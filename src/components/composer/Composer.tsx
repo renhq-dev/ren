@@ -325,7 +325,7 @@ export function Composer(props: ComposerProps) {
           >
             <ComposerPopoverContext value={ctrl.popoverReturnFocus}>
               <span class={styles.cardGlass} aria-hidden="true" />
-              <span ref={glassSheenRef({ spot: true })} class={styles.cardRim} aria-hidden="true" />
+              <span ref={glassSheenRef()} class={styles.cardRim} aria-hidden="true" />
               <div
                 class={styles.cardContent}
                 data-transfer-bar={ctrl.transferBar() ? "true" : undefined}

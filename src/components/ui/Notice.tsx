@@ -204,7 +204,7 @@ export function FloatingNotice(props: FloatingNoticeProps) {
 
   return (
     <div
-      ref={[noticeMountRef, sheenRef]}
+      ref={noticeMountRef}
       class={`${styles.floating} ${props.inline ? styles.floatingInline : styles.floatingSmoked} ${props.danger ? styles.floatingDanger : ""}`}
       data-state={entered() ? "open" : "closed"}
       data-enter={(props.animated ?? true) ? "true" : undefined}
@@ -214,6 +214,7 @@ export function FloatingNotice(props: FloatingNoticeProps) {
       role={props.danger ? "alert" : "status"}
     >
       <span class={styles.floatingGlass} aria-hidden="true" />
+      <span ref={sheenRef} class={styles.floatingRim} aria-hidden="true" />
       <span class={styles.floatingContent}>
         <Show when={props.busy}>
           <span class={styles.spinnerSlot}>

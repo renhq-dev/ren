@@ -56,13 +56,11 @@ type RailAxis = "vertical" | "horizontal";
 interface SheenOptions {
   perimeter?: boolean;
   rail?: boolean | RailAxis;
-  spot?: boolean;
 }
 
 interface Lit {
   perimeter: boolean;
   rail: false | RailAxis;
-  spot: boolean;
   spotEl: HTMLSpanElement | null;
   active: boolean;
   touched: boolean;
@@ -275,22 +273,7 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
         lit.scale = scale;
         continue;
       }
-      if (lit.spot) {
-        applySpotWrite(el, lit, x, y, near);
-        continue;
-      }
-      if (!near) {
-        lit.active = false;
-        el.style.setProperty("--go", "0");
-        continue;
-      }
-      if (x !== lit.x || !lit.active) el.style.setProperty("--gx", `${x}px`);
-      if (y !== lit.y || !lit.active) el.style.setProperty("--gy", `${y}px`);
-      if (!lit.active) el.style.setProperty("--go", "1");
-      lit.active = true;
-      lit.touched = true;
-      lit.x = x;
-      lit.y = y;
+      applySpotWrite(el, lit, x, y, near);
     }
   }
 
@@ -302,12 +285,6 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
     if (!lit.touched) return;
     lit.active = false;
     lit.touched = false;
-    if (lit.spot) {
-      const spot = beamStyle(el);
-      spot?.removeProperty("transform");
-      spot?.removeProperty("opacity");
-      return;
-    }
     if (lit.rail) {
       el.style.removeProperty("opacity");
       const beam = beamStyle(el);
@@ -315,9 +292,9 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
       beam?.removeProperty("opacity");
       return;
     }
-    el.style.removeProperty("--go");
-    el.style.removeProperty("--gx");
-    el.style.removeProperty("--gy");
+    const spot = beamStyle(el);
+    spot?.removeProperty("transform");
+    spot?.removeProperty("opacity");
   };
 
   const sync = () => {
@@ -326,7 +303,7 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
     listening = wanted;
     if (wanted) {
       for (const [el, lit] of registered) {
-        if (lit.spot) ensureSpotStyle(el, lit);
+        if (!lit.rail) ensureSpotStyle(el, lit);
       }
       host.addEventListener("pointermove", onMove, { passive: true });
       host.addEventListener("pointerout", onOut, { passive: true });
@@ -381,11 +358,9 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
     register(el, options = {}) {
       if (registered.has(el)) return () => {};
       const rail = options.rail === true ? "vertical" : (options.rail ?? false);
-      const spot = !rail && Boolean(options.spot);
       const lit: Lit = {
         perimeter: options.perimeter ?? false,
         rail,
-        spot,
         spotEl: null,
         active: false,
         touched: false,
@@ -397,7 +372,7 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
       registered.set(el, lit);
       if (registered.size === 1) watchMedia(true);
       sync();
-      if (listening && spot) ensureSpotStyle(el, lit);
+      if (listening && !rail) ensureSpotStyle(el, lit);
       if (listening && pointer) schedule();
       return () => {
         const lit = registered.get(el);

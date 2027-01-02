@@ -28,6 +28,10 @@
   composes: backdrop from "../ui/FloatingGlass.module.css";
 }
 
+.barRim {
+  composes: rim from "../ui/FloatingGlass.module.css";
+}
+
 .barContent {
   composes: content from "../ui/FloatingGlass.module.css";
   display: flex;

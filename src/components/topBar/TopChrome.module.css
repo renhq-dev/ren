@@ -92,18 +92,22 @@
   transform: scale(0.92);
   transition:
     opacity var(--chrome-morph, 0ms) var(--ease-drawer),
-    transform var(--chrome-morph, 0ms) var(--ease-drawer),
-    --go var(--dur-morph) ease;
+    transform var(--chrome-morph, 0ms) var(--ease-drawer);
 }
 
-@media (any-hover: none) {
-  .pillSurface::after {
-    transition-property: opacity, transform;
-  }
+.pillRim {
+  composes: sheenRim from "../../styles/material.module.css";
+  --glass-rim-inset: 0px;
+  opacity: 0;
+  transform: scale(0.92);
+  transition:
+    opacity var(--chrome-morph, 0ms) var(--ease-drawer),
+    transform var(--chrome-morph, 0ms) var(--ease-drawer);
 }
 
 .glass[data-collapsed] > .pillSurface::before,
-.glass[data-collapsed] > .pillSurface::after {
+.glass[data-collapsed] > .pillSurface::after,
+.glass[data-collapsed] > .pillSurface > .pillRim {
   opacity: 1;
   transform: none;
 }
@@ -282,7 +286,8 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .pillSurface::before,
-  .pillSurface::after {
+  .pillSurface::after,
+  .pillRim {
     transform: none;
   }
 }
@@ -290,6 +295,7 @@
 @media (prefers-reduced-motion: reduce) {
   .pillSurface::before,
   .pillSurface::after,
+  .pillRim,
   .mobileSlot,
   .soloHidden,
   .glass > [data-chrome-button],

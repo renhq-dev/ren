@@ -36,11 +36,9 @@ function Unit(props: UnitProps) {
       data-alone={props.alone ? "" : undefined}
       hidden={props.hidden}
     >
-      <span
-        ref={glassSheenRef({ enabled: () => props.collapsed })}
-        class={styles.pillSurface}
-        aria-hidden="true"
-      />
+      <span class={styles.pillSurface} aria-hidden="true">
+        <span ref={glassSheenRef({ enabled: () => props.collapsed })} class={styles.pillRim} />
+      </span>
       {props.children}
     </div>
   );

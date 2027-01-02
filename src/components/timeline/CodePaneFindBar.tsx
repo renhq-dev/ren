@@ -63,13 +63,13 @@ export function CodePaneFindBar(props: CodePaneFindBarProps) {
         inert={presence.exiting()}
       >
         <div
-          ref={glassSheenRef()}
           class={styles.bar}
           data-state={entered() ? "open" : "closed"}
           data-enter={presence.animated() && !instant() ? "true" : undefined}
           data-motion={find.motion()}
         >
           <span class={styles.barGlass} aria-hidden="true" />
+          <span ref={glassSheenRef()} class={styles.barRim} aria-hidden="true" />
           <div class={styles.barContent}>
             <SearchField
               variant="bare"

@@ -57,13 +57,6 @@
   }
 }
 
-@media (any-hover: none) {
-  :root {
-    --glass-sheen-image: none;
-    --glass-sheen-transition: none;
-  }
-}
-
 .titlebarDrag {
   display: none;
 }

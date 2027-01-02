@@ -446,6 +446,11 @@
   pointer-events: none;
 }
 
+.materialRim {
+  composes: sheenRim from "../../styles/material.module.css";
+  z-index: 0;
+}
+
 .materialGlass {
   composes: onGlass from "../../styles/material.module.css";
 }
@@ -639,36 +644,18 @@
 }
 
 .rimGlint {
+  composes: sheenRim from "../../styles/material.module.css";
+  --glass-rim-inset: 0px;
+  --glass-rim-radius: calc(var(--radius-xl) - 1px);
+  --glass-sheen-r: 175px;
+  --glass-sheen-peak-alpha: 0.2;
+  --glass-sheen-tail-alpha: 0.07;
   display: none;
 }
 
 @media (min-width: 768px) and (any-hover: hover) {
   .rimGlint {
-    --go: 0;
-    --gx: 50%;
-    --gy: 50%;
     display: block;
-    position: absolute;
-    inset: 0;
-    padding: 1px;
-    border-radius: calc(var(--radius-xl) - 1px);
-    corner-shape: var(--corner-shape, round);
-    background: radial-gradient(
-      circle 175px at var(--gx) var(--gy),
-      rgba(var(--glass-sheen-peak), calc(0.2 * var(--go))) 0%,
-      rgba(var(--glass-sheen-tail), calc(0.07 * var(--go))) 55%,
-      transparent 100%
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-    transition: --go var(--dur-morph) ease;
   }
 }
 

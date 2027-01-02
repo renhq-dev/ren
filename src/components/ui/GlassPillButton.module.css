@@ -10,6 +10,10 @@
     box-shadow: var(--shadow-floating-glass);
   }
 
+  .pillRim {
+    composes: sheenRim from "../../styles/material.module.css";
+  }
+
   .floatingPill,
   button.pillButton {
     border-radius: var(--radius-full);

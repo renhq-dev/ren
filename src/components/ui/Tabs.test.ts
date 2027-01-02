@@ -90,18 +90,74 @@ describe("createTabIndicator", () => {
     expect(onRest).toHaveBeenCalledOnce();
   });
 
-  it("glides rail tabs on real width and transform together with zero overshoot from rest", () => {
+  it("glides rail tabs on GPU-composited translate3d clip layers with zero width or scale keyframes and zero overshoot from rest", () => {
+    const writes: Array<{ pose: TabIndicatorPose; ready: boolean }> = [];
+    const fillWrites: string[] = [];
+    const el = new FakeAnimatable();
+    const fillEl = new FakeAnimatable();
+    const ctrl = createTabIndicator({
+      variant: () => "rail",
+      target: () => el,
+      fillTarget: () => fillEl,
+      write: (pose, ready) => writes.push({ pose, ready }),
+      writeFill: (transform) => fillWrites.push(transform),
+    });
+    ctrl.place({ x: 4, width: 60 }, false);
+    writes.length = 0;
+    fillWrites.length = 0;
+    ctrl.place({ x: 100, width: 84 }, true);
+    expect(el.last()!.ends()).toEqual([
+      { transform: "translate3d(4px, 0, 0)" },
+      { transform: "translate3d(100px, 0, 0)" },
+    ]);
+    expect(fillEl.last()!.ends()).toEqual([
+      { transform: "translate3d(-24px, 0, 0)" },
+      { transform: "translate3d(0px, 0, 0)" },
+    ]);
+    expect(
+      el
+        .last()!
+        .keyframes.every(
+          (frame) => !("width" in frame) && !String(frame.transform).includes("scale"),
+        ),
+    ).toBe(true);
+    expect(
+      Math.max(...el.last()!.keyframes.map((frame) => parseTransform(String(frame.transform)).x)),
+    ).toBeLessThanOrEqual(100);
+    expect(writes).toEqual([
+      { pose: { width: "84px", transform: "translate3d(100px, 0, 0)" }, ready: true },
+    ]);
+    el.last()!.finish();
+
+    writes.length = 0;
+    fillWrites.length = 0;
+    ctrl.place({ x: 4, width: 60 }, true);
+    expect(writes).toEqual([
+      { pose: { width: "84px", transform: "translate3d(4px, 0, 0)" }, ready: true },
+    ]);
+    expect(fillWrites).toEqual(["translate3d(-24px, 0, 0)"]);
+    expect(fillEl.last()!.ends()).toEqual([
+      { transform: "translate3d(0px, 0, 0)" },
+      { transform: "translate3d(-24px, 0, 0)" },
+    ]);
+    el.last()!.finish();
+    expect(writes.at(-1)).toEqual({
+      pose: { width: "60px", transform: "translate3d(4px, 0, 0)" },
+      ready: true,
+    });
+    expect(fillWrites.at(-1)).toBe("");
+  });
+
+  it("falls back to compositor-only transform scaleX on rail tabs when no fillTarget is provided", () => {
     const { writes, el, ctrl } = setup("rail");
     ctrl.place({ x: 4, width: 60 }, false);
     writes.length = 0;
     ctrl.place({ x: 100, width: 84 }, true);
+    expect(el.last()!.keyframes.every((frame) => !("width" in frame))).toBe(true);
     expect(el.last()!.ends()).toEqual([
-      { width: "60px", transform: "translate3d(4px, 0, 0)" },
-      { width: "84px", transform: "translate3d(100px, 0, 0)" },
+      { transform: "translate3d(4px, 0, 0) scaleX(0.7143)" },
+      { transform: "translate3d(100px, 0, 0) scaleX(1)" },
     ]);
-    expect(
-      Math.max(...el.last()!.keyframes.map((frame) => parseTransform(String(frame.transform)).x)),
-    ).toBeLessThanOrEqual(100);
     expect(writes).toEqual([
       { pose: { width: "84px", transform: "translate3d(100px, 0, 0)" }, ready: true },
     ]);

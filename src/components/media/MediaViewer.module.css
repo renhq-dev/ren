@@ -144,8 +144,16 @@
     letter-spacing: var(--text-sm-tracking);
   }
 
+  .pillRim {
+    composes: pillRim from "../ui/GlassPillButton.module.css";
+  }
+
   .fileInfo > * {
     max-width: 100%;
+  }
+
+  .fileInfo > .pillRim {
+    max-width: none;
   }
 
   .fileTitle {

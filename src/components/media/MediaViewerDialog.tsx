@@ -107,7 +107,7 @@ function ViewerButton(props: {
       variant="secondary"
       icon
       size="lg"
-      ref={glassSheenRef()}
+      sheen
       class={styles.actionBtn}
       style={{ "--button-lg": "40px" }}
       disabled={props.disabled}
@@ -307,12 +307,8 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
               {liveStatus()}
             </div>
             <Show when={!hasMediaInfo() && position()}>
-              <div
-                ref={glassSheenRef()}
-                class={styles.counter}
-                data-media-viewer-counter=""
-                aria-hidden="true"
-              >
+              <div class={styles.counter} data-media-viewer-counter="" aria-hidden="true">
+                <span ref={glassSheenRef()} class={styles.pillRim} aria-hidden="true" />
                 {position()}
               </div>
             </Show>
@@ -346,7 +342,8 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
               class={`${styles.actions} ${hasMediaInfo() ? styles.fileBar : ""}`}
             >
               <Show when={hasMediaInfo()}>
-                <div ref={glassSheenRef()} class={styles.fileInfo}>
+                <div class={styles.fileInfo}>
+                  <span ref={glassSheenRef()} class={styles.pillRim} aria-hidden="true" />
                   <div class={styles.fileTitle}>
                     <span
                       class={styles.fileName}
@@ -370,7 +367,8 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                 </div>
               </Show>
               <Show when={save.failed()}>
-                <span ref={glassSheenRef()} class={styles.saveError} role="status">
+                <span class={styles.saveError} role="status">
+                  <span ref={glassSheenRef()} class={styles.pillRim} aria-hidden="true" />
                   {t("ui.mediaViewer.saveFailed")}
                 </span>
               </Show>
@@ -384,7 +382,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     place={placeMenu}
                     class={styles.actionBtn}
                     style={{ "--button-lg": "40px" }}
-                    triggerRef={glassSheenRef()}
+                    sheen
                     onError={setOpenError}
                   />
                 )}
@@ -394,7 +392,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                 variant="secondary"
                 icon
                 size="lg"
-                ref={glassSheenRef()}
+                sheen
                 class={`${styles.actionBtn} ${styles.saveBtn}`}
                 style={{ "--button-lg": "40px" }}
                 aria-disabled={saveDisabled() ? "true" : undefined}
@@ -411,7 +409,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                 variant="secondary"
                 icon
                 size="lg"
-                ref={glassSheenRef()}
+                sheen
                 class={styles.actionBtn}
                 style={{ "--button-lg": "40px" }}
                 onClick={ctrl.requestClose}
@@ -471,7 +469,7 @@ export default function MediaViewerDialog(props: MediaViewerProps) {
                     type="button"
                     variant="secondary"
                     size="lg"
-                    ref={glassSheenRef()}
+                    sheen
                     class={styles.zoomReset}
                     style={{ "--button-lg": "40px" }}
                     disabled={!zoomed()}

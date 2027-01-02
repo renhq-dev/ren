@@ -77,6 +77,10 @@
     filter: var(--swap-blur-rest);
   }
 
+  .sheenRim {
+    composes: sheenRim from "../../styles/material.module.css";
+  }
+
   :is(.covered, [aria-busy="true"]):is(:disabled, [aria-disabled="true"]) {
     opacity: 1;
   }
