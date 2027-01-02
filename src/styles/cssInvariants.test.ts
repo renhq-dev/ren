@@ -1466,6 +1466,7 @@ const BOOT_GLASS_STATE_FILES = new Set([
   "src/components/ui/MicroGlass.module.css",
   "src/components/ui/FloatingGlass.module.css",
   "src/components/ui/Overlay.module.css",
+  "src/components/ui/DialogBackdrop.module.css",
 ]);
 const BOOT_GLASS_STATE_ATTRS = new Set(["data-state", "data-motion"]);
 const WINDOW_ACTIVE_ATTRS = new Set(["data-window-active"]);
@@ -1585,6 +1586,7 @@ const TOP_LEVEL_POINTER_EVENTS_FILES = new Set([
   "src/components/sidebar/ThreadList.module.css",
   "src/components/media/MediaViewer.module.css",
   "src/components/ui/Overlay.module.css",
+  "src/components/ui/DialogBackdrop.module.css",
 ]);
 
 function findRawOverlayPointerEventsAutoOffenders(rules: readonly Rule[]): string[] {
