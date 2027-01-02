@@ -799,6 +799,96 @@ describe("Composer", () => {
     expect(suggestedReply({ status: "closed", archivedAt: "2026-12-23T01:00:00.000Z" })).toBeNull();
   });
 
+  it("lets Escape from the focused textarea cancel a pending cold dictation start even when a prediction is visible", async () => {
+    const primary = createHostConfigStore(
+      fakeRoutedClient({
+        config: {
+          get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+          patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+        },
+      }),
+    );
+    setPrimaryHostConfigStore(primary);
+    await primary.refresh();
+    onTestFinished(() => setPrimaryHostConfigStore(null));
+
+    const getUserMedia = vi.fn(async () => {
+      throw new Error("should not open microphone");
+    });
+    const prevSecure = Object.getOwnPropertyDescriptor(window, "isSecureContext");
+    const prevMediaDevices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
+    const prevAudioContext = Object.getOwnPropertyDescriptor(window, "AudioContext");
+    Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia },
+    });
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      value: class {
+        resume = vi.fn(async () => {});
+        close = vi.fn(async () => {});
+      },
+    });
+    onTestFinished(() => {
+      if (prevSecure) Object.defineProperty(window, "isSecureContext", prevSecure);
+      if (prevMediaDevices) Object.defineProperty(navigator, "mediaDevices", prevMediaDevices);
+      if (prevAudioContext) Object.defineProperty(window, "AudioContext", prevAudioContext);
+    });
+
+    const thread = {
+      id: "t-pred-dictation",
+      provider: "claude",
+      model: "claude-m",
+      currentModeId: "auto",
+      availableModes: [],
+      cwd: "/repo",
+      pendingPermissions: [],
+      labels: {},
+      archivedAt: null,
+      status: "idle",
+    } as unknown as Thread;
+    let handle: ComposerHandle | null = null;
+    const el = mountComposer({
+      thread,
+      client: fakeRoutedClient({
+        subscribeDictationEvents: () => () => {},
+        cancelDictationStream: vi.fn(async () => {}),
+      }),
+      catalog: [entry("claude", "Claude")],
+      latestReply: { threadId: "t-pred-dictation", turnKey: "ep-1:4" },
+      promptPredictions: {
+        forThread: () => ({
+          turnKey: "ep-1:4",
+          predictions: ["Ship it"],
+          updatedAt: "2026-12-23T00:00:00.000Z",
+        }),
+      },
+      handleRef: (next) => {
+        handle = next;
+      },
+    });
+    const textarea = el.querySelector<HTMLTextAreaElement>("textarea")!;
+    textarea.focus();
+    expect(el.querySelector("[data-suggested-reply]")?.textContent).toContain("Ship it");
+
+    handle!.toggleDictation();
+    flush();
+    expect(el.querySelector("[data-suggested-reply]")).toBeNull();
+
+    const escapeEvent = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    textarea.dispatchEvent(escapeEvent);
+    flush();
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(el.querySelector("[data-suggested-reply]")?.textContent).toContain("Ship it");
+  });
+
   it("lifts the composer to its centered slot, glides it to the dock only on a launch, and snaps on other exits", () => {
     const pending = {
       id: "t-new",

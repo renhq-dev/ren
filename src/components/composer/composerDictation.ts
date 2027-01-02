@@ -30,6 +30,7 @@ export function createComposerDictation(
   let disposed = false;
   let startEpoch = 0;
   let pendingStart = false;
+  const [pending, setPending] = createSignal(false);
   let pendingCleanup: (() => void) | null = null;
   let disposeRuntime: (() => void) | null = null;
   let currentRuntime: DictationRuntime | null = null;
@@ -107,16 +108,23 @@ export function createComposerDictation(
     return loading;
   };
 
-  const clearPending = () => {
+  const clearPending = (inOwnedScope = false) => {
     pendingStart = false;
     pendingCleanup?.();
     pendingCleanup = null;
+    if (!inOwnedScope) {
+      setPending(false);
+    } else if (!disposed) {
+      queueMicrotask(() => {
+        if (!disposed && !pendingStart) setPending(false);
+      });
+    }
   };
 
   onCleanup(() => {
     disposed = true;
     startEpoch++;
-    clearPending();
+    clearPending(true);
     disposeRuntime?.();
     disposeRuntime = null;
     currentRuntime = null;
@@ -164,10 +172,10 @@ export function createComposerDictation(
     );
   };
 
-  const cancelPending = () => {
+  const cancelPending = (inOwnedScope = false) => {
     if (!pendingStart) return;
     startEpoch++;
-    clearPending();
+    clearPending(inOwnedScope);
   };
 
   const toggle = (viaKeyboard = true) => {
@@ -183,6 +191,7 @@ export function createComposerDictation(
       return;
     }
     if (input.held()) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     const targetKey = input.sessionKey();
     const selection = input.field()?.selection();
     if (!dictationAvailable() || !ready() || !targetKey || !selection) return;
@@ -201,6 +210,7 @@ export function createComposerDictation(
     const epoch = ++startEpoch;
     clearPending();
     pendingStart = true;
+    setPending(true);
     const detachEscape = attachOverlay({
       modal: false,
       contains: () => true,
@@ -264,21 +274,22 @@ export function createComposerDictation(
   bindObserver(input.sessionKey, (key) => {
     if (key === lastSessionKey) return;
     lastSessionKey = key;
-    cancelPending();
+    cancelPending(true);
     currentRuntime?.dictation.dismissNotice();
   });
 
   bindObserver(input.held, () => {
-    cancelPending();
+    cancelPending(true);
   });
 
   bindObserver(input.locked, () => {
-    cancelPending();
+    cancelPending(true);
   });
 
   return {
     phase,
     active,
+    pending,
     transcribing,
     ready,
     preview,

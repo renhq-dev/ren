@@ -207,6 +207,7 @@ export function Composer(props: ComposerProps) {
     return id && reply?.threadId === id ? reply : null;
   });
   const prediction = createMemo<string | null>(() => {
+    if (dictation.pending()) return null;
     const reply = predictionReply();
     return predictionFor(reply, props.promptPredictions?.forThread(reply?.threadId ?? null));
   });
