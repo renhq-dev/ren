@@ -46,11 +46,13 @@
 }
 
 .line[data-diff="add"] {
+  box-shadow: inset 2px 0 0 var(--diff-add-rail);
   background: var(--diff-add-bg);
   color: var(--text-primary);
 }
 
 .line[data-diff="del"] {
+  box-shadow: inset 2px 0 0 var(--diff-del-rail);
   background: var(--diff-del-bg);
   color: var(--text-primary);
 }
@@ -93,5 +95,5 @@
 }
 
 .deletion {
-  color: var(--diff-del);
+  color: var(--diff-del-sign);
 }

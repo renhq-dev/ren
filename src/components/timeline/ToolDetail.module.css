@@ -3,6 +3,12 @@
   corner-shape: inherit;
 }
 
+.wrap:not(:first-child) {
+  border-top: 1px solid var(--border-subtle);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 .header {
   composes: header from "./EmbeddedCard.module.css";
   align-items: flex-start;

@@ -1,9 +1,9 @@
 .strip {
   margin-top: var(--space-4);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
-  background: var(--bg-raised);
+  background: var(--bg-surface);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
@@ -30,11 +30,17 @@
 .file {
   min-height: 32px;
   padding-inline: var(--pad-row-x);
-  border-radius: calc(var(--radius-lg) - var(--space-1) - 1px);
+  border-radius: calc(var(--radius-md) - var(--space-1) - 1px);
   corner-shape: var(--corner-shape, round);
   color: var(--text-primary);
   text-align: start;
   transition: background-color var(--dur-press) var(--ease-out);
+}
+
+.summary:is(:disabled, [aria-disabled="true"]),
+.file:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .summary:focus-visible,
@@ -49,13 +55,14 @@
 
 .summary svg {
   flex: none;
-  color: var(--text-muted-raised);
+  color: var(--text-muted);
 }
 
 .label {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .review {
@@ -66,8 +73,7 @@
 .files {
   padding: var(--space-1);
   border-top: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+  border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px);
   corner-shape: inherit;
 }
 
@@ -77,6 +83,7 @@
 }
 
 .file > svg {
+  flex: none;
   color: var(--text-muted);
 }
 
@@ -107,12 +114,7 @@
 .chevron {
   flex: none;
   color: var(--text-muted);
-  opacity: 0;
   transition: opacity var(--dur-press) var(--ease-out);
-}
-
-.file:focus-visible .chevron {
-  opacity: 1;
 }
 
 @media (any-hover: hover) {
@@ -125,14 +127,15 @@
   .file:hover:not(:disabled, [aria-disabled="true"]) > svg {
     color: var(--accent);
   }
-
-  .file:hover:not(:disabled, [aria-disabled="true"]) .chevron {
-    opacity: 1;
-  }
 }
 
-@media (any-hover: none) {
+@media (any-hover: hover) and (min-width: 768px) {
   .chevron {
+    opacity: 0;
+  }
+
+  .file:hover:not(:disabled, [aria-disabled="true"]) .chevron,
+  .file:focus-visible .chevron {
     opacity: 1;
   }
 }
@@ -170,5 +173,15 @@
   .file > svg {
     forced-color-adjust: none;
     color: ButtonText;
+  }
+
+  .summary:is(:disabled, [aria-disabled="true"]),
+  .file:is(:disabled, [aria-disabled="true"]) {
+    opacity: 1;
+    color: GrayText;
+  }
+
+  .file:is(:disabled, [aria-disabled="true"]) > svg {
+    color: GrayText;
   }
 }

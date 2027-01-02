@@ -131,6 +131,16 @@ describe("TimelineBlocks", () => {
       flushSync();
       expect(summary.getAttribute("aria-expanded")).toBe("true");
       const row = document.querySelector<HTMLButtonElement>('button[data-file-kind="code"]')!;
+      expect(row.getAttribute("translate")).toBeNull();
+      expect(Array.from(row.querySelectorAll('[translate="no"]'), (el) => el.textContent)).toEqual([
+        "a.ts",
+        "src",
+      ]);
+      expect(
+        Array.from(row.querySelectorAll('[translate="no"] > [data-text]'), (el) =>
+          el.getAttribute("data-text"),
+        ),
+      ).toEqual(["a", ".ts", "src", ""]);
       expect(row.querySelector(':scope > svg[aria-hidden="true"]')).not.toBeNull();
       expect(row.dataset.tooltipOverflow).toBe("true");
       row.click();

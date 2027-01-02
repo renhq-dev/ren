@@ -15,7 +15,7 @@ import {
   resolvePosixPath,
 } from "../../lib/links";
 import type { TurnDiff } from "../../lib/timeline/stepsSummary";
-import { DiffCounts, diffRemovalColWidth } from "../shared/EntityTags";
+import { DiffCounts, diffRemovalColWidth, FileName } from "../shared/EntityTags";
 import { fileLinkIcon } from "../shared/fileLinkIcons";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -126,7 +126,6 @@ export function TurnDiffStrip(props: {
                   class={styles.file}
                   data-file-kind={kind()}
                   data-file-path={preview()}
-                  translate="no"
                   disabled={Boolean(rowBlocked()) || (!openDiff() && !preview())}
                   data-tooltip={
                     rowBlocked() ?? (openDiff() || preview() ? displayPath() : undefined)
@@ -147,7 +146,7 @@ export function TurnDiffStrip(props: {
                   }
                 >
                   <Icon size={14} strokeWidth={2} aria-hidden="true" />
-                  <MiddleTruncate class={styles.name} text={fileBaseName(path())} tooltip={false} />
+                  <FileName class={styles.name} name={fileBaseName(path())} />
                   <Show when={directory()}>
                     {(dir) => (
                       <MiddleTruncate class={styles.directory} text={dir()} tooltip={false} />

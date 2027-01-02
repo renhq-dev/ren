@@ -109,7 +109,7 @@ function StaticVisual(props: StaticVisualProps) {
             props.onOpen(openBtnEl ?? cardEl ?? e.currentTarget, isKeyboardActivation(e))
           }
         >
-          <Maximize2 size={14} strokeWidth={1.85} />
+          <Maximize2 size={14} strokeWidth={1.85} aria-hidden="true" />
         </Button>
       </div>
       <VisualShadow
@@ -231,7 +231,7 @@ export function VisualFrame(props: VisualFrameProps) {
           </span>
           <span class={styles.cue} aria-hidden="true">
             {t("timeline.visual.openAction")}
-            <Maximize2 size={13} strokeWidth={1.85} />
+            <Maximize2 size={14} strokeWidth={1.85} aria-hidden="true" />
           </span>
         </BaseButton>
       </Match>

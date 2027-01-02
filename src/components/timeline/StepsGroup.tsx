@@ -432,11 +432,7 @@ function StepRow(props: StepRowProps) {
               </span>
             )}
           </Show>
-          <DisclosureChevron
-            open={props.open}
-            rest={props.standalone ? undefined : "open"}
-            class={styles.stepChevron}
-          />
+          <DisclosureChevron open={props.open} rest={props.standalone ? undefined : "open"} />
         </span>
       </BaseButton>
       <Disclosure id={detailId} open={props.open}>

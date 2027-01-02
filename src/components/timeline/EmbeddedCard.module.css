@@ -4,6 +4,7 @@
     corner-shape: var(--corner-shape, round);
     background: var(--bg-surface);
     border: 1px solid var(--code-card-border);
+    box-shadow: var(--shadow-code-card);
     overflow: hidden;
   }
 
@@ -19,5 +20,12 @@
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-muted);
+  }
+
+  @media (max-width: 767px) {
+    .header {
+      padding-block: 9px;
+      padding-right: 9px;
+    }
   }
 }

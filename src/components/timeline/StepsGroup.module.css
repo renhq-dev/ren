@@ -371,11 +371,6 @@
   color: var(--danger-text);
 }
 
-.stepChevron {
-  height: 1lh;
-  align-self: start;
-}
-
 @media (any-hover: hover) {
   .stepBtn:hover {
     color: var(--text-primary);
@@ -521,7 +516,11 @@
 
 .detailActions {
   display: flex;
-  padding: var(--space-1) var(--space-1) 0;
+  padding: var(--space-1);
+}
+
+.detailActions + .detailImages {
+  border-top: 1px solid var(--border-subtle);
 }
 
 .detailImages {

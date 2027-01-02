@@ -1,4 +1,5 @@
 .card {
+  --surface-muted-ink: var(--text-muted-raised);
   position: relative;
   width: 100%;
   border-radius: var(--radius-lg);
@@ -36,6 +37,7 @@
 
 .envelope,
 .unavailable {
+  --surface-muted-ink: var(--text-muted-raised);
   position: relative;
   display: flex;
   align-items: center;
@@ -46,7 +48,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
-  background: var(--bg-surface);
+  background: var(--bg-raised);
   color: var(--text-primary);
   text-align: start;
 }
@@ -65,15 +67,17 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: calc(var(--radius-lg) - var(--gap-row));
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
 }
 
 .badge {
+  border-color: var(--accent-border);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .unavailable {
@@ -83,15 +87,16 @@
 
 .unavailableInfo {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
   flex: 1 1 220px;
   min-width: 0;
 }
 
 .unavailableBadge {
+  border-color: var(--danger-border);
   background: var(--danger-soft);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .retryAction {
@@ -124,7 +129,7 @@
 }
 
 .subtitle {
-  color: var(--text-muted);
+  color: var(--surface-muted-ink);
 }
 
 .unavailable .subtitle {
@@ -177,7 +182,22 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card {
+  .card,
+  .envelope,
+  .cue {
     transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .card,
+  .unavailable,
+  .badge,
+  .unavailableBadge {
+    border-color: CanvasText;
+  }
+
+  .envelope {
+    border-color: ButtonBorder;
   }
 }

@@ -591,6 +591,7 @@
     --glass-hover: var(--bg-hover);
     --glass-active: var(--bg-active);
     --glass-danger-bg: #2d181c;
+    --code-card-header-bg: var(--bg-card-soft);
     --bg-media-overlay: var(--bg-media);
     --on-glass-surface: var(--bg-surface);
     --on-glass-card-soft: var(--bg-card-soft);
@@ -649,6 +650,7 @@
     --on-glass-text-muted: var(--text-muted);
     --on-glass-text-placeholder: #808897;
     --glass-danger-bg: #261115;
+    --code-card-header-bg: var(--bg-card-soft);
     --window-edge: var(--border-default);
     --edge-fade-top-bg: linear-gradient(
       to bottom,
