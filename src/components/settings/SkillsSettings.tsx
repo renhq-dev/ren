@@ -217,7 +217,7 @@ function SkillRow(props: {
           data-tooltip={props.skill.name}
           data-tooltip-overflow="true"
         >
-          {props.skill.name}
+          <bdi>{props.skill.name}</bdi>
         </span>
         <Show
           when={props.warning}

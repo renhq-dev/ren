@@ -148,6 +148,7 @@ export function HostUpdateCard(props: {
               <Button
                 variant="secondary"
                 size="sm"
+                external
                 onClick={() => openExternalUrl(changelogUrlForVersion(version()))}
               >
                 {t("platform.updates.actionWhatsNew")}

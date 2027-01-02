@@ -32,19 +32,20 @@
   }
 
   .actions {
+    --tabs-frame: 2px;
+    --tabs-h: calc(var(--dialog-close-size) - 6px);
     display: flex;
     align-items: center;
     gap: var(--space-2);
     flex-shrink: 0;
   }
 
-  .actions:has(> button + button) {
-    --icon-hit-w: calc(var(--dialog-close-size) + var(--space-2));
+  .actions > button:not([data-dialog-close]) {
+    height: var(--dialog-close-size);
   }
 
-  .iconAction {
-    --icon-hit-w: 32px;
-    margin-inline-end: 4px;
+  .actions:has(> button + button) {
+    --icon-hit-w: calc(var(--dialog-close-size) + var(--space-2));
   }
 
   .tabbed > .top {

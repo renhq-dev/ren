@@ -1,5 +1,4 @@
 import { createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
-import ExternalLink from "@lucide/solid/icons/external-link";
 import { ACP_CATALOG, type AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import {
   buildAddHarnessRows,
@@ -15,8 +14,7 @@ import { createDelayedPending } from "../../lib/pending";
 import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { createRovingFocus } from "../../lib/interaction/rovingFocus";
-import { Button } from "../ui/Button";
-import buttons from "../ui/Button.module.css";
+import { Button, ButtonLink } from "../ui/Button";
 import { SearchField } from "../ui/SearchField";
 import list from "../ui/SettingsList.module.css";
 import { ErrorBanner } from "../ui/Notice";
@@ -226,11 +224,12 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                           control={
                             <Show when={host().installUrl}>
                               {(href) => (
-                                <a
-                                  class={`${buttons.button} ${buttons.ghost} ${buttons.sm} ${styles.action} ${styles.install}`}
+                                <ButtonLink
+                                  variant="ghost"
+                                  size="sm"
+                                  external
+                                  class={`${styles.action} ${styles.install}`}
                                   href={href()}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
                                   data-add-focus
                                   data-install-link={host().id}
                                   aria-label={t("settings.harnesses.installAria", {
@@ -238,8 +237,7 @@ export default function AddHarnessList(props: AddHarnessListProps) {
                                   })}
                                 >
                                   {t("settings.harnesses.install")}
-                                  <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
-                                </a>
+                                </ButtonLink>
                               )}
                             </Show>
                           }

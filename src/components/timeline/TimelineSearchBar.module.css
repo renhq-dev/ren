@@ -79,6 +79,10 @@
   gap: var(--gap-list);
 }
 
+.retryBtn {
+  height: 26px;
+}
+
 @media (max-width: 767px) {
   .bar {
     gap: var(--gap-inline);

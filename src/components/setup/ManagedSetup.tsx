@@ -57,7 +57,9 @@ export function ManagedSetup(props: {
         class={`${styles.choice} ${styles.management}`}
         title={title()}
         tone={step() === "failed" ? "danger" : approval() ? "warn" : "neutral"}
-        icon={pending() ? <Spinner size={18} /> : <Laptop size={18} aria-hidden="true" />}
+        icon={
+          pending() ? <Spinner size={18} /> : <Laptop size={18} strokeWidth={1.85} aria-hidden="true" />
+        }
         detail={
           <span role="status" aria-live="polite">
             {text()}

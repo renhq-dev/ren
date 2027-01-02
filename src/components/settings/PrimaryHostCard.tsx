@@ -279,9 +279,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                   icon={(option, place) =>
                     place === "menu" &&
                     (option.value ? (
-                      <Laptop size={16} aria-hidden="true" />
+                      <Laptop size={16} strokeWidth={1.85} aria-hidden="true" />
                     ) : (
-                      <Monitor size={16} aria-hidden="true" />
+                      <Monitor size={16} strokeWidth={1.85} aria-hidden="true" />
                     ))
                   }
                   description={(option) => option.description}
@@ -436,7 +436,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             fallback={
               <div class={list.row}>
                 <span class={styles.glyph}>
-                  <Terminal size={15} aria-hidden="true" />
+                  <Terminal size={15} strokeWidth={1.85} aria-hidden="true" />
                 </span>
                 <div class={list.body}>
                   <span class={list.title}>{t("platform.host.managed")}</span>
@@ -451,7 +451,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               onClick={openManagement}
             >
               <span class={styles.glyph}>
-                <Laptop size={15} aria-hidden="true" />
+                <Laptop size={15} strokeWidth={1.85} aria-hidden="true" />
               </span>
               <span class={list.body}>
                 <span class={`${list.title} ${styles.management}`}>
@@ -471,7 +471,12 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                         : t("platform.host.tools")}
                 </span>
               </span>
-              <ChevronRight size={15} class={list.chevron ?? ""} aria-hidden="true" />
+              <ChevronRight
+                size={15}
+                strokeWidth={1.85}
+                class={list.chevron ?? ""}
+                aria-hidden="true"
+              />
             </BaseButton>
           </Show>
         )}

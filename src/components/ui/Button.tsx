@@ -1,5 +1,7 @@
+import type { JSX } from "@solidjs/web";
 import { omit, Show } from "solid-js";
 import Check from "@lucide/solid/icons/check";
+import ExternalLink from "@lucide/solid/icons/external-link";
 import { createSwapState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Spinner } from "./Spinner";
@@ -15,6 +17,7 @@ export interface ButtonProps extends BaseButtonProps {
   tone?: ButtonTone | undefined;
   size?: ButtonSize | undefined;
   icon?: boolean | undefined;
+  external?: boolean | undefined;
   pending?: boolean | undefined;
   done?: boolean | undefined;
 }
@@ -24,11 +27,32 @@ export interface IconButtonProps extends Omit<ButtonProps, "size" | "icon"> {
   size?: IconButtonSize | undefined;
 }
 
+export interface ButtonLinkProps extends Omit<
+  JSX.AnchorHTMLAttributes<HTMLAnchorElement>,
+  "title"
+> {
+  variant?: ButtonVariant | undefined;
+  tone?: ButtonTone | undefined;
+  size?: ButtonSize | undefined;
+  icon?: boolean | undefined;
+  external?: boolean | undefined;
+}
+
 const TONE_CLASSES: Record<ButtonTone, string | undefined> = {
   accent: styles.toneAccent,
   warn: styles.toneWarn,
   danger: styles.toneDanger,
 };
+
+function ExternalMark(props: { size: IconButtonSize }) {
+  return (
+    <ExternalLink
+      size={props.size === "sm" ? 12 : 14}
+      strokeWidth={props.size === "sm" ? 2 : 1.85}
+      aria-hidden="true"
+    />
+  );
+}
 
 export function Button(props: ButtonProps | IconButtonProps) {
   const rest = omit(
@@ -37,6 +61,7 @@ export function Button(props: ButtonProps | IconButtonProps) {
     "tone",
     "size",
     "icon",
+    "external",
     "class",
     "pending",
     "done",
@@ -67,7 +92,12 @@ export function Button(props: ButtonProps | IconButtonProps) {
       aria-busy={props.pending ? "true" : undefined}
       {...rest}
     >
-      <span class={styles.label}>{props.children}</span>
+      <span class={styles.label}>
+        {props.children}
+        <Show when={props.external && !props.icon}>
+          <ExternalMark size={size()} />
+        </Show>
+      </span>
       <Show when={pendingState.engaged()}>
         <span
           class={styles.overlay}
@@ -89,5 +119,46 @@ export function Button(props: ButtonProps | IconButtonProps) {
         </span>
       </Show>
     </BaseButton>
+  );
+}
+
+export function ButtonLink(props: ButtonLinkProps) {
+  const rest = omit(
+    props,
+    "variant",
+    "tone",
+    "size",
+    "icon",
+    "external",
+    "class",
+    "target",
+    "rel",
+    "children",
+  );
+  const variant = () => props.variant ?? "ghost";
+  const size = () => props.size ?? "md";
+
+  return (
+    <a
+      class={[
+        styles.button,
+        styles[variant()],
+        props.tone ? TONE_CLASSES[props.tone] : undefined,
+        styles[size()],
+        props.icon && styles.icon,
+        props.class,
+      ]}
+      data-tone={props.tone}
+      target={props.external ? "_blank" : props.target}
+      rel={props.external ? "noopener noreferrer" : props.rel}
+      {...rest}
+    >
+      <span class={styles.label}>
+        {props.children}
+        <Show when={props.external && !props.icon}>
+          <ExternalMark size={size()} />
+        </Show>
+      </span>
+    </a>
   );
 }

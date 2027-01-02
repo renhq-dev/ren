@@ -556,6 +556,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                               <Show when={row().projectId === pinnedProject()}>
                                 <Star
                                   size={13}
+                                  strokeWidth={1.85}
                                   fill="currentColor"
                                   class={styles.star ?? ""}
                                   aria-label={t("settings.projects.defaultProject")}

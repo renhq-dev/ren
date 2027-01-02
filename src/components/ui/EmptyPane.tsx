@@ -11,13 +11,13 @@ import { isDiagnosticText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";
 import { createSwapState } from "../../lib/motion/copyIcon";
 import { SCROLL_FADE_SM, scrollFadeRef } from "../../lib/motion/scrollFade";
-import { Button } from "./Button";
+import { Button, type ButtonProps } from "./Button";
 import { DiagnosticBlock } from "./Callout";
 import { Shimmer } from "./Shimmer";
 import { Spinner, type SpinnerProps } from "./Spinner";
 import styles from "./EmptyPane.module.css";
 
-type ActionProps = Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "title">;
+type ActionProps = Omit<ButtonProps, "variant" | "icon">;
 
 export function PaneAction(props: ActionProps & { primary?: boolean }) {
   const rest = omit(props, "class", "primary");

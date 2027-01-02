@@ -11,7 +11,7 @@ import Star from "@lucide/solid/icons/star";
 import Check from "@lucide/solid/icons/check";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import GitBranch from "@lucide/solid/icons/git-branch";
-import RotateCw from "@lucide/solid/icons/rotate-cw";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import Plus from "@lucide/solid/icons/plus";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { attachRovingTabIndex } from "../../lib/interaction/rovingFocus";
@@ -391,7 +391,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                 {(retry) => (
                   <PickRow
                     icon={
-                      <RotateCw
+                      <RefreshCw
                         size={14}
                         strokeWidth={1.85}
                         class={`${rows.rowIcon} ${styles.rowIcon}`}

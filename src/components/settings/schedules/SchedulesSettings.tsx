@@ -24,7 +24,6 @@ import { ModelIcon } from "../../shared/BrandIcons";
 import { StatusDot } from "../../ui/StatusDot";
 import { BaseButton } from "../../ui/BaseButton";
 import { Button } from "../../ui/Button";
-import dialogHeader from "../../ui/DialogHeader.module.css";
 import { useDialogTrail, useTrailRoot, useTrailStep } from "../../ui/DialogTrail";
 import { glideSettingsRowsRef } from "../settingsGlide";
 import { ErrorBanner } from "../../ui/Notice";
@@ -283,7 +282,6 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
           icon
           size="xs"
           variant="ghost"
-          class={dialogHeader.iconAction}
           disabled={!store.connected() || store.pending() !== null || store.startingId() !== null}
           aria-label={t("settings.schedules.editScheduleAria")}
           data-tooltip={t("settings.actions.edit")}

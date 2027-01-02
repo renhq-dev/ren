@@ -1,6 +1,6 @@
 @layer primitives {
   .tabs {
-    --rail-frame: 3px;
+    --rail-frame: var(--tabs-frame, 3px);
     position: relative;
     isolation: isolate;
     display: flex;
@@ -133,7 +133,7 @@
   }
 
   .rail {
-    --tab-h: 26px;
+    --tab-h: var(--tabs-h, 26px);
     --tab-pad-x: 9px;
     --rail-r: var(--radius-sm);
     --tab-r: calc(var(--rail-r) - var(--rail-frame) - 1px);
@@ -230,7 +230,7 @@
   }
 
   .shell {
-    --rail-frame: 3px;
+    --rail-frame: var(--tabs-frame, 3px);
     min-width: 0;
     overflow: hidden;
   }

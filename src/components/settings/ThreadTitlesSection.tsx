@@ -41,10 +41,9 @@ import { useTrailStep } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import { ModelField, type ModelFieldTarget } from "./ModelField";
 import list from "../ui/SettingsList.module.css";
-import { LoadingPane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { TargetLabel } from "./TargetLabel";
-import { OfflinePane, SettingsScroll } from "./SettingsParts";
+import { SettingsAsyncView, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
 export function AutoHint(props: { id?: string; line: AutoLine }) {
@@ -303,13 +302,10 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
   return (
     <>
       {props.banner()}
-      <Show
+      <SettingsAsyncView
         when={store.titles()}
-        fallback={
-          <Show when={props.connected} fallback={<OfflinePane />}>
-            <LoadingPane label={t("settings.threadTitles.loading")} />
-          </Show>
-        }
+        connected={props.connected}
+        loadingLabel={t("settings.threadTitles.loading")}
       >
         {(titles) => (
           <>
@@ -352,7 +348,7 @@ export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {
             </Show>
           </>
         )}
-      </Show>
+      </SettingsAsyncView>
     </>
   );
 }

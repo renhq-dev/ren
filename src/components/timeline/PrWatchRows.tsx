@@ -10,7 +10,7 @@ import { prNumberFromUrl } from "../../lib/prWatch/prWatch";
 import type { UserItem } from "../../lib/timeline/timeline";
 import { MessageCard, type MessageCardMotion, type MessageCardRowProps } from "./MessageCard";
 import { PrGlyphIcon } from "../shared/EntityTags";
-import inlineLink from "../ui/InlineLink.module.css";
+import { InlineExternalLink } from "../ui/InlineLink";
 import row from "./TimelineRow.module.css";
 import styles from "./PrWatchRows.module.css";
 
@@ -93,14 +93,9 @@ function CardBody(props: { card: PrWakeCard }) {
             <span class={styles.links}>
               <Keyed each={current().links} by={(link) => link.url}>
                 {(link) => (
-                  <a
-                    class={`${inlineLink.link} ${styles.link}`}
-                    href={link().url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
+                  <InlineExternalLink href={link().url} class={styles.link}>
                     {link().label}
-                  </a>
+                  </InlineExternalLink>
                 )}
               </Keyed>
             </span>

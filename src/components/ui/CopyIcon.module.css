@@ -31,19 +31,22 @@
     filter: var(--swap-blur-rest);
   }
 
-  .check {
+  .check,
+  .pending {
     opacity: 0;
     transform: scale(0.75);
     filter: var(--swap-blur);
   }
 
-  .wrap[data-engaged="true"][data-copied="true"] .copy {
+  .wrap[data-engaged="true"][data-copied="true"] .copy,
+  .wrap[data-engaged="true"][data-pending="true"] .copy {
     opacity: 0;
     transform: scale(0.75);
     filter: var(--swap-blur);
   }
 
-  .wrap[data-engaged="true"][data-copied="true"] .check {
+  .wrap[data-engaged="true"][data-copied="true"] .check,
+  .wrap[data-engaged="true"][data-pending="true"] .pending {
     opacity: 1;
     transform: scale(1);
     filter: var(--swap-blur-rest);
@@ -56,8 +59,11 @@
 
     .wrap[data-engaged="true"] .copy,
     .check,
+    .pending,
     .wrap[data-engaged="true"][data-copied="true"] .copy,
-    .wrap[data-engaged="true"][data-copied="true"] .check {
+    .wrap[data-engaged="true"][data-pending="true"] .copy,
+    .wrap[data-engaged="true"][data-copied="true"] .check,
+    .wrap[data-engaged="true"][data-pending="true"] .pending {
       transform: none;
       filter: none;
     }

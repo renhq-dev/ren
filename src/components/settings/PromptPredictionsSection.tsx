@@ -11,10 +11,9 @@ import { formatModelPickString, type PromptPredictions } from "../../lib/setting
 import { useTrailStep } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import list from "../ui/SettingsList.module.css";
-import { LoadingPane } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { ModelField } from "./ModelField";
-import { OfflinePane, SettingsScroll } from "./SettingsParts";
+import { SettingsAsyncView, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import {
   AutoHint,
@@ -129,13 +128,10 @@ export function PromptPredictionsSection(props: AutoModelSectionProps) {
   return (
     <>
       {props.banner()}
-      <Show
+      <SettingsAsyncView
         when={props.store.predictions()}
-        fallback={
-          <Show when={props.connected} fallback={<OfflinePane />}>
-            <LoadingPane label={t("settings.promptPredictions.loading")} />
-          </Show>
-        }
+        connected={props.connected}
+        loadingLabel={t("settings.promptPredictions.loading")}
       >
         {(predictions) => (
           <PredictionsForm
@@ -147,7 +143,7 @@ export function PromptPredictionsSection(props: AutoModelSectionProps) {
             connected={props.connected}
           />
         )}
-      </Show>
+      </SettingsAsyncView>
     </>
   );
 }

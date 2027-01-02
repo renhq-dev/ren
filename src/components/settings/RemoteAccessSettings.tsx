@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, Match, Show, Switch } from "solid-js";
-import ExternalLink from "@lucide/solid/icons/external-link";
 import Lock from "@lucide/solid/icons/lock";
 import MonitorSmartphone from "@lucide/solid/icons/monitor-smartphone";
 import Server from "@lucide/solid/icons/server";
@@ -13,8 +12,7 @@ import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/
 import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { CopyButton } from "../ui/CopyButton";
-import { Button } from "../ui/Button";
-import buttonStyles from "../ui/Button.module.css";
+import { Button, ButtonLink } from "../ui/Button";
 import { CollapseToggle } from "../ui/CollapseToggle";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { Disclosure } from "../ui/Disclosure";
@@ -381,22 +379,19 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
           actions={
             <>
               <Show when={props.status.state === "missing"}>
-                <Button variant="primary" onClick={() => openExternalUrl(DOWNLOAD_URL)}>
+                <Button variant="primary" external onClick={() => openExternalUrl(DOWNLOAD_URL)}>
                   {t("settings.remoteAccess.actions.getTailscale")}
                 </Button>
               </Show>
               <Show when={props.status.state === "no_https"}>
-                <a
-                  class={`${buttonStyles.button} ${buttonStyles.md} ${buttonStyles.primary} ${styles.adminAction}`}
+                <ButtonLink
+                  variant="primary"
+                  external
+                  class={styles.adminAction}
                   href={props.store.adminUrl() ?? HTTPS_ADMIN_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
                 >
-                  <span class={buttonStyles.label}>
-                    {t("settings.remoteAccess.actions.openAdmin")}
-                    <ExternalLink size={14} strokeWidth={1.85} aria-hidden="true" />
-                  </span>
-                </a>
+                  {t("settings.remoteAccess.actions.openAdmin")}
+                </ButtonLink>
               </Show>
               <Show
                 when={canSwitch()}

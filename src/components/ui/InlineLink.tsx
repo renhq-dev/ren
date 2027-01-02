@@ -1,13 +1,12 @@
 import type { JSX } from "@solidjs/web";
 import { omit } from "solid-js";
 import ExternalLink from "@lucide/solid/icons/external-link";
+import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./InlineLink.module.css";
 
-export function InlineAction(
-  props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "type" | "title">,
-) {
+export function InlineAction(props: Omit<BaseButtonProps, "type">) {
   const rest = omit(props, "class");
-  return <button {...rest} type="button" class={[styles.link, styles.action, props.class]} />;
+  return <BaseButton {...rest} class={[styles.link, styles.action, props.class]} />;
 }
 
 export function InlineExternalLink(props: {

@@ -23,7 +23,6 @@ import { subscribeMediaQuery } from "../../lib/platform/media";
 import type { SystemLoadSource, SystemStore } from "../../lib/settings/systemStore";
 import { BaseButton, type BaseButtonProps } from "../ui/BaseButton";
 import { Button, type ButtonProps } from "../ui/Button";
-import dialogHeader from "../ui/DialogHeader.module.css";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import { ErrorBanner } from "../ui/Notice";
@@ -140,7 +139,6 @@ export function HeaderAddButton(props: HeaderAddButtonProps) {
             icon: true as const,
             variant: "ghost" as const,
             size: "xs" as const,
-            class: dialogHeader.iconAction,
           }
         : {
             icon: false as const,

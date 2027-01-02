@@ -390,7 +390,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
                         onSettled(() => focusKey(index));
                       }}
                     >
-                      <Trash size={14} aria-hidden="true" />
+                      <Trash size={14} strokeWidth={1.85} aria-hidden="true" />
                     </Button>
                   </div>
                 )}
@@ -407,7 +407,7 @@ export function AddAccountForm(props: AddAccountFormProps) {
                   onSettled(() => focusKey(rows().length - 1));
                 }}
               >
-                <Plus size={14} aria-hidden="true" />
+                <Plus size={14} strokeWidth={1.85} aria-hidden="true" />
                 {t("settings.harnesses.accounts.addVariable")}
               </Button>
             </div>

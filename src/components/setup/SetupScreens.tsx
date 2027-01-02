@@ -16,6 +16,7 @@ import { CrashDetails } from "../shared/CrashDetails";
 import { ReleasesLabel } from "../shared/ReleasesLabel";
 import { Button } from "../ui/Button";
 import { BaseButton } from "../ui/BaseButton";
+import { Callout } from "../ui/Callout";
 import list from "../ui/SettingsList.module.css";
 import { EditorialCommand, EditorialCompactCard, EditorialList } from "../ui/EditorialCard";
 import styles from "./HostSetup.module.css";
@@ -71,7 +72,7 @@ export function UpdateRequired(props: { hostUrl?: string | undefined; onChangeHo
         as="h1"
         class={styles.update}
         tone="warn"
-        icon={<ArrowUpCircle size={16} aria-hidden="true" />}
+        icon={<ArrowUpCircle size={16} strokeWidth={1.85} aria-hidden="true" />}
         title={
           hostUrl()
             ? t("platform.updates.iosRequiredTitle")
@@ -97,6 +98,7 @@ export function UpdateRequired(props: { hostUrl?: string | undefined; onChangeHo
               ref={(el) => (primary = el)}
               variant="primary"
               size="sm"
+              external={Boolean(hostUrl())}
               onClick={() => openExternalUrl(hostUrl() ?? RELEASES_URL)}
             >
               <Show when={hostUrl()} fallback={<ReleasesLabel />}>
@@ -104,7 +106,12 @@ export function UpdateRequired(props: { hostUrl?: string | undefined; onChangeHo
               </Show>
             </Button>
             <Show when={hostUrl()}>
-              <Button variant="secondary" size="sm" onClick={() => openExternalUrl(TESTFLIGHT_URL)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                external
+                onClick={() => openExternalUrl(TESTFLIGHT_URL)}
+              >
                 {t("platform.updates.actionTestFlight")}
               </Button>
             </Show>
@@ -140,22 +147,32 @@ export function MacChoice(props: { managed: boolean; onLocal: () => void; onRemo
             class={`${list.row} ${styles.choiceRow}`}
             onClick={() => props.onLocal()}
           >
-            <Laptop class={list.icon ?? ""} size={18} aria-hidden="true" />
+            <Laptop class={list.icon ?? ""} size={18} strokeWidth={1.85} aria-hidden="true" />
             <span class={list.body}>
               <span class={list.title}>{t("settings.hosts.useThisMac")}</span>
               <span class={list.subtitle}>
                 {props.managed ? t("platform.host.detail") : t("platform.setup.localDetail")}
               </span>
             </span>
-            <ChevronRight class={list.chevron ?? ""} size={16} aria-hidden="true" />
+            <ChevronRight
+              class={list.chevron ?? ""}
+              size={16}
+              strokeWidth={1.85}
+              aria-hidden="true"
+            />
           </BaseButton>
           <BaseButton class={`${list.row} ${styles.choiceRow}`} onClick={() => props.onRemote()}>
-            <Server class={list.icon ?? ""} size={18} aria-hidden="true" />
+            <Server class={list.icon ?? ""} size={18} strokeWidth={1.85} aria-hidden="true" />
             <span class={list.body}>
               <span class={list.title}>{t("platform.setup.otherComputer")}</span>
               <span class={list.subtitle}>{t("platform.setup.remoteDetail")}</span>
             </span>
-            <ChevronRight class={list.chevron ?? ""} size={16} aria-hidden="true" />
+            <ChevronRight
+              class={list.chevron ?? ""}
+              size={16}
+              strokeWidth={1.85}
+              aria-hidden="true"
+            />
           </BaseButton>
         </EditorialList>
       </EditorialCompactCard>
@@ -200,7 +217,9 @@ export function MacLocalSetup(props: {
         <EditorialCommand command={props.commands.install} />
         <EditorialCommand command={props.commands.start} />
         <Show when={props.retryFailed}>
-          <p role="alert">{t("platform.setup.localHint")}</p>
+          <Callout variant="filled" tone="danger" role="alert">
+            {t("platform.setup.localHint")}
+          </Callout>
         </Show>
       </EditorialCompactCard>
     </SetupScreen>

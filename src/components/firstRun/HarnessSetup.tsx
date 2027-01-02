@@ -22,7 +22,7 @@ import { EditorialList, EditorialPoints, EditorialSplitCard } from "../ui/Editor
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import { ErrorBanner } from "../ui/Notice";
-import { LoadingPane, MessagePane } from "../ui/EmptyPane";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import styles from "./HarnessSetup.module.css";
 
@@ -234,15 +234,14 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessSetu
               title={t("chrome.firstRun.lookForHarnessesError")}
               detail={message()}
             >
-              <Button
-                variant="secondary"
+              <PaneAction
                 class={styles.retry}
                 disabled={check.busy()}
                 pending={check.slow()}
                 onClick={(e) => void recheck(e.currentTarget)}
               >
                 {t("chrome.firstRun.retry")}
-              </Button>
+              </PaneAction>
             </MessagePane>
           )}
         </Match>

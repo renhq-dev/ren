@@ -69,7 +69,7 @@ export function WorkflowHeading(props: {
         data-tooltip={props.name}
         data-tooltip-overflow="true"
       >
-        {props.name}
+        <bdi>{props.name}</bdi>
       </span>
       <Show when={props.label}>
         {(label) => (

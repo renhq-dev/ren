@@ -1,7 +1,5 @@
 import { createMemo, lazy, Match, merge, Show, Switch, untrack } from "solid-js";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
-import Check from "@lucide/solid/icons/check";
-import Copy from "@lucide/solid/icons/copy";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import Plus from "@lucide/solid/icons/plus";
 import RefreshCw from "@lucide/solid/icons/refresh-cw";
@@ -32,8 +30,8 @@ import { StatusDot } from "../ui/StatusDot";
 import { ArmedButton } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { CopyIcon } from "../ui/CopyIcon";
 import { DialogFooter } from "../ui/DialogFooter";
-import dialogHeader from "../ui/DialogHeader.module.css";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { InlineAction } from "../ui/InlineLink";
@@ -42,7 +40,6 @@ import { LazyBoundary } from "../shared/LazyBoundary";
 import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
-import { Spinner } from "../ui/Spinner";
 import { ErrorBanner } from "../ui/Notice";
 import { MessagePane, PaneAction } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
@@ -379,14 +376,7 @@ function HarnessDetail(props: HarnessDetailProps) {
                     <span class={list.title}>{t("settings.harnesses.copyDiagnostic")}</span>
                   </span>
                   <span class={styles.diagnosticIcon} aria-hidden="true">
-                    <Switch fallback={<Copy size={14} strokeWidth={1.85} />}>
-                      <Match when={ctrl.copy.slow()}>
-                        <Spinner size={14} />
-                      </Match>
-                      <Match when={ctrl.copy.done()}>
-                        <Check size={14} strokeWidth={2} />
-                      </Match>
-                    </Switch>
+                    <CopyIcon copied={ctrl.copy.done()} pending={ctrl.copy.slow()} size={14} />
                   </span>
                 </BaseButton>
               </div>
@@ -529,7 +519,6 @@ function HarnessesView(props: HarnessesViewProps) {
           icon
           size="xs"
           variant="ghost"
-          class={dialogHeader.iconAction}
           disabled={ctrl.refresh.busy() || !props.connected}
           pending={ctrl.refresh.slow()}
           aria-busy={ctrl.refresh.busy() ? "true" : undefined}
@@ -608,14 +597,13 @@ function HarnessesView(props: HarnessesViewProps) {
                 <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
                 {t("settings.harnesses.addEllipsis")}
               </PaneAction>
-              <Button
-                variant="secondary"
+              <PaneAction
                 disabled={ctrl.refresh.busy() || !props.connected}
                 pending={ctrl.refresh.slow()}
                 onClick={() => void ctrl.refresh.start()}
               >
                 {t("settings.actions.refresh")}
-              </Button>
+              </PaneAction>
             </div>
           </MessagePane>
         }

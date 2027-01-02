@@ -74,6 +74,7 @@ interface UpdateCardModel {
   primaryAction: {
     label: string;
     variant: ButtonVariant;
+    external?: boolean | undefined;
     disabled?: boolean | undefined;
     pending?: boolean | undefined;
     done?: boolean | undefined;
@@ -82,6 +83,7 @@ interface UpdateCardModel {
   secondaryAction?:
     | {
         label: string;
+        external?: boolean | undefined;
         onClick: () => void;
       }
     | undefined;
@@ -298,6 +300,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
     { defer: true },
   );
 
+  const isExternalNonReleases = (kind: SidebarUpdateActionKind) =>
+    kind === "open-safari" || kind === "open-testflight" || kind === "open-changelog";
+
   const primaryReleases = createMemo(() => spec()?.action.kind === "open-releases");
   const secondaryReleases = createMemo(() => spec()?.secondaryAction?.kind === "open-releases");
 
@@ -382,6 +387,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       primaryAction: {
         label: card.action.label,
         variant: card.action.variant,
+        external: isExternalNonReleases(primaryKind),
         disabled: primaryDisabled(),
         pending: primaryPending(),
         done: primaryDone(),
@@ -390,6 +396,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       secondaryAction: secondary
         ? {
             label: secondary.label,
+            external: isExternalNonReleases(secondary.kind),
             onClick: () =>
               runAction(
                 secondary.kind,
@@ -548,6 +555,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                   <Button
                     variant={card().primaryAction.variant}
                     size="sm"
+                    external={card().primaryAction.external}
                     class={styles.actionBtn}
                     disabled={card().primaryAction.disabled}
                     pending={card().primaryAction.pending}
@@ -563,6 +571,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       <Button
                         variant="secondary"
                         size="sm"
+                        external={secondary().external}
                         class={styles.actionBtn}
                         onClick={() => secondary().onClick()}
                       >

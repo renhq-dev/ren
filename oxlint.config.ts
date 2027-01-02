@@ -15,7 +15,20 @@ const componentImports = [
     allowTypeImports: true,
     message: "Use CopyIcon or CopyButton from src/components/ui/.",
   },
+  {
+    name: "@lucide/solid/icons/rotate-cw",
+    allowTypeImports: true,
+    message: "Use RefreshCw (@lucide/solid/icons/refresh-cw) for refresh and retry actions.",
+  },
 ];
+const noUiButtonCss = {
+  group: ["**/ui/Button.module.css", "./Button.module.css"],
+  message: "Use Button or ButtonLink from src/components/ui/Button.tsx instead of Button.module.css.",
+};
+const noUiDialogHeaderCss = {
+  group: ["**/ui/DialogHeader.module.css", "./DialogHeader.module.css"],
+  message: "Use DialogHeader from src/components/ui/DialogHeader.tsx instead of DialogHeader.module.css.",
+};
 const primitiveImports = {
   group: [
     "@ren/**",
@@ -536,7 +549,10 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { paths: componentImports, patterns: [internalClient, ...noDirectCopy] },
+          {
+            paths: componentImports,
+            patterns: [internalClient, noUiButtonCss, noUiDialogHeaderCss, ...noDirectCopy],
+          },
         ],
       },
     },
@@ -555,15 +571,6 @@ export default defineConfig({
         "eslint/no-restricted-imports": [
           "error",
           { paths: [lucide], patterns: [primitiveImports, ...noDirectCopy] },
-        ],
-      },
-    },
-    {
-      files: ["src/components/settings/HarnessesSettings.tsx"],
-      rules: {
-        "eslint/no-restricted-imports": [
-          "error",
-          { paths: [lucide], patterns: [internalClient, ...noDirectCopy] },
         ],
       },
     },

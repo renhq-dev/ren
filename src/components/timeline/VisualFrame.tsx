@@ -90,7 +90,7 @@ function StaticVisual(props: StaticVisualProps) {
     >
       <div class={styles.header}>
         <span class={styles.title} data-tooltip={props.title} data-tooltip-overflow="true">
-          {props.title}
+          <bdi>{props.title}</bdi>
         </span>
         <Button
           ref={ownedRef((el) => {
