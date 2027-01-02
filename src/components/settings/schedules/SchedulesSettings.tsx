@@ -99,7 +99,13 @@ function ScheduleRow(props: {
       <span class={list.body}>
         <span class={styles.rowLine}>
           <span class={styles.rowTitleGroup}>
-            <span class={`${list.title} ${styles.rowTitle}`}>{props.schedule.title}</span>
+            <span
+              class={`${list.title} ${styles.rowTitle}`}
+              data-tooltip={props.schedule.title}
+              data-tooltip-overflow="true"
+            >
+              <bdi>{props.schedule.title}</bdi>
+            </span>
             <AccountTag label={identity().accountTag} />
           </span>
           <Show

@@ -130,18 +130,34 @@ interface HeaderAddButtonProps extends ButtonProps {
 export function HeaderAddButton(props: HeaderAddButtonProps) {
   const button = omit(props, "label", "isMobile", "data-tooltip");
   return (
-    <Button
-      {...button}
-      icon={props.isMobile}
-      variant="secondary"
-      size="sm"
-      class={props.isMobile ? dialogHeader.iconAction : styles.toolButton}
-      aria-label={props.label}
-      data-tooltip={props["data-tooltip"] ?? (props.isMobile ? props.label : undefined)}
+    <Show
+      when={props.isMobile}
+      fallback={
+        <Button
+          {...button}
+          variant="secondary"
+          size="sm"
+          class={styles.toolButton}
+          aria-label={props.label}
+          data-tooltip={props["data-tooltip"]}
+        >
+          <Plus size={14} strokeWidth={1.85} aria-hidden="true" />
+          {props.label}
+        </Button>
+      }
     >
-      <Plus size={14} strokeWidth={1.85} aria-hidden="true" />
-      <Show when={!props.isMobile}>{props.label}</Show>
-    </Button>
+      <Button
+        {...button}
+        icon
+        variant="ghost"
+        size="xs"
+        class={dialogHeader.iconAction}
+        aria-label={props.label}
+        data-tooltip={props["data-tooltip"] ?? props.label}
+      >
+        <Plus size={16} strokeWidth={1.85} aria-hidden="true" />
+      </Button>
+    </Show>
   );
 }
 

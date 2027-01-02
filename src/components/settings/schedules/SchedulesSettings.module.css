@@ -380,6 +380,45 @@ button.run:active:not(:disabled, [aria-disabled="true"])
 }
 
 @media (max-width: 480px) {
+  .rowLine {
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--gap-list) var(--gap-row);
+  }
+
+  .rowTitleGroup {
+    flex: 1 1 160px;
+  }
+
+  .rowTitle {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .rowMeta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--gap-list);
+  }
+
+  .rowSummary {
+    flex-wrap: wrap;
+    gap: var(--gap-list) var(--space-3);
+    height: auto;
+    overflow: visible;
+    width: 100%;
+  }
+
+  .rowCadence {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .rowFailed {
+    margin-left: 0;
+  }
+
   .run {
     align-content: start;
     padding-block: 10px;

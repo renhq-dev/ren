@@ -494,6 +494,7 @@ export function QueueBar(props: QueueBarProps) {
                             <Button
                               icon
                               size="xs"
+                              tone="accent"
                               data-queue-action="send-now"
                               class={styles.action}
                               disabled={busy()}
