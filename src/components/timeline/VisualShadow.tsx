@@ -1,4 +1,4 @@
-import { createMemo, onSettled } from "solid-js";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { mountVisualShadow, type SanitizedVisual } from "../../lib/visuals/visualShadow";
@@ -13,15 +13,17 @@ interface VisualShadowProps {
 
 export function VisualShadow(props: VisualShadowProps) {
   let host: HTMLDivElement | undefined;
-  const onAddDraft = createMemo(() => props.onAddDraft);
-  onSettled(() => {
-    if (!host) return undefined;
-    const dispose = mountVisualShadow(host, props.visual, {
-      onAddDraft: (text) => onAddDraft()?.(text),
-    });
-    host.dispatchEvent(new Event(VISUAL_LOAD_EVENT, { bubbles: true }));
-    return dispose;
-  });
+  bindObserver(
+    () => props.visual,
+    (visual) => {
+      if (!host) return undefined;
+      const dispose = mountVisualShadow(host, visual, {
+        onAddDraft: (text) => props.onAddDraft?.(text),
+      });
+      host.dispatchEvent(new Event(VISUAL_LOAD_EVENT, { bubbles: true }));
+      return dispose;
+    },
+  );
   return (
     <div class={props.class ? `${styles.container} ${props.class}` : styles.container}>
       <div

@@ -167,7 +167,7 @@ export function createTerminalStream<C, S>(options: {
       void options.attempt();
       const client = options.client();
       const screen = options.screen();
-      return { client, screen, open: untrack(options.open) };
+      return { client, screen, open: options.open() };
     },
     ({ client, screen, open }) => {
       if (!client || !screen || !open) return undefined;

@@ -15,6 +15,7 @@ import { turnDiffs } from "../../lib/timeline/stepsSummary";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { groupTimelineBlocks } from "../../lib/timeline/turns";
 import type { TurnDiffTarget } from "../../lib/timeline/turnDiff";
+import { must } from "../../test/assert";
 import { makeToolItem } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { defaultHostRuntime, HostRuntimeContext } from "../../lib/hostRuntime";
@@ -339,6 +340,32 @@ describe("TurnDiffDialog", () => {
     const scroller = document.querySelector<HTMLElement>('[aria-label="Diff for src/large.ts"]')!;
     Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
     expect(scroller.getAttribute("data-virtualized")).toBe("true");
+
+    const scrollTo = (top: number) => {
+      scroller.scrollTop = top;
+      scroller.dispatchEvent(new Event("scroll"));
+      flushSync();
+    };
+    const renderedRows = () => Array.from(scroller.querySelectorAll("[data-kind]"));
+    scrollTo(5000);
+    const slot = must(renderedRows()[5]);
+    const previous = slot.textContent;
+    const row = (index: number) =>
+      must(renderedRows().find((el) => el.textContent?.includes(`row_${index} `)));
+    const selection = must(window.getSelection() ?? undefined);
+    const range = document.createRange();
+    range.setStartBefore(row(270));
+    range.setEndAfter(row(272));
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const selected = selection.toString();
+    expect(selected).toContain("row_271");
+    scrollTo(5700);
+    expect(renderedRows()[5]).toBe(slot);
+    expect(slot.textContent).not.toBe(previous);
+    expect(selection.toString()).toBe(selected);
+    scrollTo(0);
+    expect(selection.rangeCount).toBe(0);
 
     const isMac = /^(Mac|iPhone|iPad|iPod)/i.test(navigator.platform);
     const findEvent = new KeyboardEvent("keydown", {

@@ -708,6 +708,29 @@ describe("visual Shadow DOM mount", () => {
     }
   });
 
+  it("excludes clipped roots and inline scrolling overridden by computed styles from the resize cache", () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(el: Element) {
+          observed.push(el);
+        }
+        disconnect() {}
+      },
+    );
+    vi.spyOn(dom.window, "getComputedStyle").mockImplementation((el) => {
+      const style = dom.window.document.createElement("div").style;
+      style.overflowX = el.id === "visible" ? "auto" : "hidden";
+      return style;
+    });
+    const { root, unmount } = mount(
+      '<div id="hidden" style="overflow-x:auto">Clipped</div><div id="visible" style="overflow-x:auto">Visible</div>',
+    );
+    expect(observed).toEqual([root.getElementById("visible")]);
+    unmount();
+  });
+
   it("skips non-HTML nodes on mount, avoids getComputedStyle during resize, and batches reads before writes", () => {
     let roCb: (() => void) | null = null;
     const observed: Element[] = [];

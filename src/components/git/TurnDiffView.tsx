@@ -103,10 +103,13 @@ function TurnFileDiffPane(props: {
     return file ? buildTurnFileEdits(file, props.cwd) : [];
   });
   const rows = createMemo(() => buildTurnDiffRows(edits()));
+  const filePath = () => props.file?.path ?? null;
   let linesEl: HTMLDivElement | undefined;
   const virtual = createVirtualLineScroller({
     items: rows,
-    resetKey: () => props.file?.path ?? null,
+    resetKey: filePath,
+    selectionKey: filePath,
+    selectionItemKey: (row) => row,
     paddingTop: DIFF_PADDING_TOP_PX,
     paddingBottom: DIFF_PADDING_BOTTOM_PX,
     rowHeight: (row) =>
@@ -120,7 +123,7 @@ function TurnFileDiffPane(props: {
   });
   const find = createCodePaneFind({
     active: () => (props.active ?? true) && rows().length > 0,
-    resetKey: () => props.file?.path ?? null,
+    resetKey: filePath,
     lines: () =>
       rows().map((row) => (row.kind === "gap" || row.kind === "section" ? null : row.text)),
     scrollerEl: virtual.element,
@@ -253,7 +256,7 @@ function TurnFileDiffPane(props: {
                       class={fileDiffStyles.rows}
                       style={{ transform: `translate3d(0,${win().topSpacerPx}px,0)` }}
                     >
-                      <For keyed={(row) => row} each={virtual.visibleItems()}>
+                      <For keyed={false} each={virtual.visibleItems()}>
                         {renderTurnRow}
                       </For>
                     </div>

@@ -24,6 +24,8 @@ import {
 } from "../../lib/timeline/timeline";
 import { ContextMenuHost } from "../shell/ContextMenu";
 import { stubMatchMedia } from "../../test/domStubs";
+import { areTimelineRowsWarm } from "../../lib/shell/timelinePreload";
+import { visualDocs } from "../../lib/visuals/visualStore";
 import { TimelineRow } from "./TimelineRow";
 
 let host: HTMLDivElement;
@@ -42,6 +44,21 @@ afterEach(() => {
   host.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("counts lazy rows and visuals rendered without preloading as warm on return", async () => {
+  stubMatchMedia();
+  const path = "/v/organic.html";
+  const items: TimelineItem[] = [
+    { type: "user_message", key: "s", text: "", messageId: "swarm:a:terminal" },
+    { type: "assistant_message", key: "v", text: `[Chart](file://${path} "visual")` },
+  ];
+  await visualDocs.fetchDoc(path, undefined, { hostId: "peer", readFile: null });
+  dispose = render(
+    () => <For each={items}>{(item) => <TimelineRow item={item} hostId="peer" connected />}</For>,
+    host,
+  );
+  await vi.waitFor(() => expect(areTimelineRowsWarm(items, "peer:thread")).toBe(true));
 });
 
 describe("TimelineRow user images", () => {

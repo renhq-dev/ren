@@ -39,6 +39,11 @@ export function registerVisualFramePreloader(load: () => Promise<unknown>): () =
   };
 }
 
+export function visualFrameLoaded<T>(chunk: T): T {
+  visualFrameReady = true;
+  return chunk;
+}
+
 export function visualPaths(items: readonly TimelineItem[]): string[] {
   const paths = new Set<string>();
   for (const item of items) {
@@ -82,12 +87,7 @@ export async function preloadVisuals(
   if (!paths.length) return;
   const frameLoad =
     !docs && !visualFrameReady && visualFramePreloader
-      ? visualFramePreloader().then(
-          () => {
-            visualFrameReady = true;
-          },
-          () => {},
-        )
+      ? visualFramePreloader().then(visualFrameLoaded, () => {})
       : null;
   const docWork =
     hostId && !readFile

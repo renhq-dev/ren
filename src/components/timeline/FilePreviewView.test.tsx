@@ -438,6 +438,8 @@ describe("FilePreviewView CodeView DOM stability", () => {
     const freshSolid = await import("solid-js");
     const freshWeb = await import("@solidjs/web");
     const { default: FreshFilePreviewView } = await import("./FilePreviewView");
+    const highlight = await import("../../lib/timeline/highlight");
+    const preload = vi.spyOn(highlight, "raceGrammar");
     const freshPreview = await import("../../lib/media/filePreview");
 
     const pathA = "/Users/me/worker-a.ts";
@@ -450,10 +452,6 @@ describe("FilePreviewView CodeView DOM stability", () => {
       { length: 900 },
       (_, i) => `export function beta_${i + 1}(): string { return "${i + 1}"; }`,
     ).join("\n");
-    freshPreview.cachePreview(freshPreview.previewCacheKey(pathA, null), {
-      text: textA,
-      size: textA.length,
-    });
     freshPreview.cachePreview(freshPreview.previewCacheKey(pathB, null), {
       text: textB,
       size: textB.length,
@@ -465,7 +463,17 @@ describe("FilePreviewView CodeView DOM stability", () => {
       endLine: null,
       origin: freshPreview.LOCAL_FILE_ORIGIN,
     });
-    const readFile = vi.fn(() => new Promise<never>(() => {}));
+    const readFile: Parameters<typeof FilePreviewView>[0]["readFile"] = async (_cwd, path) => {
+      const text = path === pathA ? textA : textB;
+      return {
+        kind: "text",
+        bytes: new TextEncoder().encode(text),
+        mime: "text/plain",
+        size: text.length,
+        path,
+        modifiedAt: "",
+      };
+    };
 
     try {
       dispose = freshWeb.render(
@@ -483,8 +491,9 @@ describe("FilePreviewView CodeView DOM stability", () => {
         host,
       );
 
-      const line1Before = host.querySelector<HTMLDivElement>('[data-line="1"]')!;
-      expect(line1Before).not.toBeNull();
+      const line1Before = await vi.waitFor(() =>
+        must(host.querySelector<HTMLDivElement>('[data-line="1"]') ?? undefined),
+      );
       expect(
         host
           .querySelector<HTMLElement>('[aria-label="worker-a.ts contents"]')
@@ -494,6 +503,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       expect(line1Before.lastElementChild?.querySelectorAll("span").length).toBe(0);
 
       await vi.waitFor(() => expect(pending).toHaveLength(1));
+      expect(preload).not.toHaveBeenCalled();
 
       setTarget({
         path: pathB,
@@ -538,6 +548,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
       expect(sel.rangeCount).toBe(1);
       expect(sel.toString()).toBe(selectedBefore);
     } finally {
+      preload.mockRestore();
       freshPreview.forgetPreview(freshPreview.previewCacheKey(pathA, null));
       freshPreview.forgetPreview(freshPreview.previewCacheKey(pathB, null));
       vi.resetModules();

@@ -16,7 +16,7 @@ let workerClientLoaded: HighlightWorkerClient | null = null;
 let workerClientPromise: Promise<HighlightWorkerClient> | null = null;
 const pendingSlotSeq = new Map<number, number>();
 
-export function canUseHighlightWorker(): boolean {
+function canUseHighlightWorker(): boolean {
   if (workerModuleBroken || typeof Worker !== "function") return false;
   return workerClientLoaded ? workerClientLoaded.isAvailable() : true;
 }

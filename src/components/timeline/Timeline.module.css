@@ -89,7 +89,7 @@
 }
 
 .scroll[data-search-pad] {
-  --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px) + 52px);
+  padding-top: max(var(--timeline-pad-top), calc(var(--timeline-notice-inset) + var(--space-4)));
 }
 
 .scrollAnchored {

@@ -40,6 +40,13 @@ export function registerTimelineChunkPreloader(
   };
 }
 
+export function timelineChunkLoaded(kind: TimelineChunkKind) {
+  return <T>(chunk: T) => {
+    loadedChunks.add(kind);
+    return chunk;
+  };
+}
+
 function isChunkWarm(kind: TimelineChunkKind): boolean {
   return !chunkPreloaders.has(kind) || loadedChunks.has(kind);
 }
@@ -48,12 +55,7 @@ function preloadChunk(kind: TimelineChunkKind): Promise<unknown> | false {
   if (loadedChunks.has(kind)) return false;
   const load = chunkPreloaders.get(kind);
   if (!load) return false;
-  return load().then(
-    () => {
-      loadedChunks.add(kind);
-    },
-    () => {},
-  );
+  return load().then(timelineChunkLoaded(kind), () => {});
 }
 
 export function swarmReference(item: TimelineItem) {

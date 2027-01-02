@@ -18,7 +18,7 @@ import { openExternalUrl } from "../../lib/links";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { copyText } from "../../lib/platform/clipboard";
 import { prefersMoreContrast } from "../../lib/platform/media";
-import { visualFrameSrc } from "../../lib/visuals/visualDocs";
+import { instantiateVisualDoc, visualFrameSrc } from "../../lib/visuals/visualDocs";
 import {
   bindVisualFrameTheme,
   createVisualDialogMessageSession,
@@ -31,7 +31,7 @@ import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { VisualShadow } from "./VisualShadow";
 import styles from "./VisualDialog.module.css";
 
-interface VisualDialogFrameProps {
+interface VisualDialogViewProps {
   target: VisualDialogTarget;
   panelEl: Accessor<HTMLDivElement | undefined>;
   onInteractiveChange?: (interactive: boolean) => void;
@@ -39,35 +39,27 @@ interface VisualDialogFrameProps {
   onAddDraft: (text: string) => void;
 }
 
-function VisualDialogFrame(props: VisualDialogFrameProps) {
+function VisualDialogFrame(props: VisualDialogViewProps & { template: VisualDoc["template"] }) {
   const frameToken = crypto.randomUUID();
-  const remoteSource = () =>
-    props.target.hostId
-      ? { hostId: props.target.hostId, readFile: props.target.readFile ?? null }
-      : null;
-  const isRemote = () => Boolean(props.target.hostId);
   const [ready, setReady] = createSignal(false);
   const [trusted, setTrusted] = createSignal(false);
   const [mounted, setMounted] = createSignal(false);
   const [frameFocusVisible, setFrameFocusVisible] = createSignal(false);
   const interactive = createMemo(() => ready() && trusted());
-  const [doc, setDoc] = createSignal<string | null | undefined>(
-    untrack(() =>
-      visualDocs.cached(
-        props.target.path,
+  const template = untrack(() => props.template);
+  const doc = template
+    ? instantiateVisualDoc(
+        template,
         frameToken,
-        props.target.hostId,
         readBlackVisualThemeVars(document, { highContrast: prefersMoreContrast() }),
-      ),
-    ) ?? undefined,
-  );
+      )
+    : null;
 
   let frameEl: HTMLIFrameElement | undefined;
   let messageBound = false;
   let disposed = false;
   let tabFocusPending = false;
   let tabFocusTimer = 0;
-  let docLoad = new AbortController();
 
   const clearTabFocusPending = () => {
     tabFocusPending = false;
@@ -111,25 +103,6 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
       return;
     }
     setFrameFocusVisible(false);
-  };
-
-  const loadDoc = (force = false) => {
-    docLoad.abort();
-    docLoad = new AbortController();
-    setReady(false);
-    setDoc(undefined);
-    void visualDocs
-      .load(
-        props.target.path,
-        frameToken,
-        docLoad.signal,
-        remoteSource(),
-        readBlackVisualThemeVars(document, { highContrast: prefersMoreContrast() }),
-        force,
-      )
-      .then((html) => {
-        if (!disposed) setDoc(html);
-      });
   };
 
   const revealGate = createVisualRevealGate(() => {
@@ -183,16 +156,11 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     document.addEventListener("focus", onDocumentFocus, true);
     messageBound = true;
     setMounted(true);
-
-    if (doc() === undefined) {
-      loadDoc();
-    }
   });
 
   onCleanup(() => {
     disposed = true;
     clearTabFocusPending();
-    docLoad.abort();
     if (messageBound) {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("blur", onWindowBlur);
@@ -208,23 +176,14 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
 
   return (
     <div class={styles.canvas}>
-      <Show when={!ready() && !(isRemote() && doc() === null)}>
+      <Show when={!ready()}>
         <LoadingPane class={styles.pending} label={t("timeline.visual.loading")} />
       </Show>
-      <Show when={isRemote() && doc() === null}>
-        <MessagePane
-          error
-          title={t("timeline.visual.loadErrorTitle")}
-          detail={t("timeline.visual.loadErrorDetail")}
-        >
-          <PaneAction onClick={() => loadDoc(true)}>{t("ui.actions.retry")}</PaneAction>
-        </MessagePane>
-      </Show>
-      <Show when={mounted() && doc() !== undefined && !(isRemote() && doc() === null)}>
+      <Show when={mounted()}>
         <iframe
           ref={ownedRef((el) => {
             frameEl = el;
-            const clearFallback = revealGate.onFrameMount(untrack(doc) !== null);
+            const clearFallback = revealGate.onFrameMount(doc !== null);
             return () => {
               if (frameEl === el) frameEl = undefined;
               clearFallback();
@@ -233,14 +192,14 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
           class={`${styles.frame} ${ready() ? styles.frameReady : ""}`}
           title={title()}
           src={
-            !isRemote() && untrack(doc) === null
+            !props.target.hostId && doc === null
               ? visualFrameSrc(
                   untrack(() => props.target.path),
                   frameToken,
                 )
               : undefined
           }
-          srcdoc={untrack(doc) ?? undefined}
+          srcdoc={doc ?? undefined}
           sandbox="allow-scripts"
           tabindex={interactive() ? 0 : -1}
           inert={!interactive()}
@@ -259,7 +218,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   );
 }
 
-export default function VisualDialogView(props: VisualDialogFrameProps) {
+export default function VisualDialogView(props: VisualDialogViewProps) {
   const remoteSource = () =>
     props.target.hostId
       ? { hostId: props.target.hostId, readFile: props.target.readFile ?? null }
@@ -270,18 +229,22 @@ export default function VisualDialogView(props: VisualDialogFrameProps) {
   const docLoad = new AbortController();
   let bodyEl: HTMLDivElement | undefined;
 
+  const loadDoc = (force = false) => {
+    setEntry(undefined);
+    void visualDocs
+      .fetchDoc(props.target.path, docLoad.signal, remoteSource(), force)
+      .then((next) => {
+        if (!docLoad.signal.aborted) {
+          setEntry(next);
+          if (next !== null) props.onInteractiveChange?.(!next.visual);
+        }
+      });
+  };
+
   onSettled(() => {
     const cached = entry();
-    if (cached !== undefined) {
-      if (cached !== null) props.onInteractiveChange?.(!cached.visual);
-      return;
-    }
-    void visualDocs.fetchDoc(props.target.path, docLoad.signal, remoteSource()).then((next) => {
-      if (!docLoad.signal.aborted) {
-        setEntry(next);
-        if (next !== null) props.onInteractiveChange?.(!next.visual);
-      }
-    });
+    if (cached === undefined) loadDoc();
+    else if (cached) props.onInteractiveChange?.(!cached.visual);
   });
 
   onCleanup(() => docLoad.abort());
@@ -314,8 +277,20 @@ export default function VisualDialogView(props: VisualDialogFrameProps) {
             </div>
           )}
         </Match>
+        <Match when={entry() === null && props.target.hostId}>
+          <div class={styles.canvas}>
+            <MessagePane
+              error
+              title={t("timeline.visual.loadErrorTitle")}
+              detail={t("timeline.visual.loadErrorDetail")}
+            >
+              <PaneAction onClick={() => loadDoc(true)}>{t("ui.actions.retry")}</PaneAction>
+            </MessagePane>
+          </div>
+        </Match>
         <Match when={entry() !== undefined}>
           <VisualDialogFrame
+            template={entry()?.template ?? null}
             target={props.target}
             panelEl={props.panelEl}
             onClose={props.onClose}

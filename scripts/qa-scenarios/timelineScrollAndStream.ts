@@ -196,6 +196,34 @@ export const timelineScrollAndStreamScenario: QaScenario = {
       return Boolean(row && button && row.y + row.height < button.y);
     }, "reply footer above the jump button");
 
+    await page.keyboard.press("ControlOrMeta+f");
+    const closeSearch = page.getByRole("button", { name: "Close search" });
+    await waitForVisible(closeSearch);
+    const searchInput = page.getByLabel("Find in thread", { exact: true });
+    await waitForCondition(
+      () => searchInput.evaluate((el) => el === el.ownerDocument.activeElement),
+      "search input focus handoff",
+    );
+    await waitForCondition(atBottom, "search opening at the tail");
+    const paddingDelta = await scroller.evaluate((el) => {
+      const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+      if (!style) throw new Error("Missing timeline style");
+      return Number.parseFloat(style.scrollPaddingTop) - Number.parseFloat(style.paddingTop);
+    });
+    assertScenario(
+      Math.abs(paddingDelta) <= 1,
+      `search adds ${paddingDelta}px of extra jump clearance`,
+    );
+    await topBtn.press("Enter");
+    await waitForCondition(
+      async () => Math.abs(await readAnchorOffset()) <= 2,
+      "jump to align the reply with the timeline padding while search is open",
+    );
+    await closeSearch.click();
+    await waitForHidden(closeSearch);
+    await latestBtn.click();
+    await waitForCondition(atBottom, "resume following after search");
+
     const settled = await readMetrics();
     await scroller.focus();
     await page.keyboard.press("PageUp");

@@ -125,9 +125,13 @@ describe("terminalProtocol", () => {
     setOpen(false);
     flushSync();
     expect(stream.live()).toBe(false);
+    expect(log.at(-1)).toBe("detach host-b");
     setClient(null);
     flushSync();
     setClient("host-c");
+    flushSync();
+    expect(log.at(-1)).toBe("detach host-b");
+    setOpen(true);
     flushSync();
     expect(log).toEqual([
       "attach host-a xterm",
@@ -136,8 +140,10 @@ describe("terminalProtocol", () => {
       "detach host-a",
       "attach host-b xterm",
       "detach host-b",
+      "attach host-c xterm",
     ]);
     stream.dispose();
+    expect(log.at(-1)).toBe("detach host-c");
 
     let time = 0;
     const sent: unknown[] = [];

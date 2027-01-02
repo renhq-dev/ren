@@ -811,6 +811,73 @@ it("renders failed visual fetches as an unavailable card with Retry instead of I
   }
 });
 
+it.each([
+  ["fragment", '<a href="#section">Section</a><p id="section">Recovered</p>'],
+  ["plain", "<p>Recovered</p>"],
+  ["interactive", "<canvas></canvas>"],
+])("reclassifies a failed remote %s visual on dialog retry", async (name, body) => {
+  const path = `/v/retry-${name}.html`;
+  const hostId = asHostId("srv_mini");
+  const bytes = new TextEncoder().encode(`<!doctype html><body>${body}</body>`);
+  const readFile = vi
+    .fn<NonNullable<VisualDialogTarget["readFile"]>>()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({
+      kind: "text",
+      bytes,
+      mime: "text/html",
+      size: bytes.length,
+      path,
+      modifiedAt: "",
+    });
+  expect(await visualDocs.fetchDoc(path, undefined, { hostId, readFile })).toBeNull();
+  const target = { path, hostId, readFile, title: "Chart", interactive: name !== "interactive" };
+  dispose = render(
+    () => <VisualDialog target={target} isMobile={false} onClose={() => {}} />,
+    host,
+  );
+  const retry = await vi.waitFor(() =>
+    must(
+      Array.from(document.querySelectorAll("button")).find(
+        (button) => button.textContent === "Retry",
+      ),
+    ),
+  );
+  expect(readFile).toHaveBeenCalledTimes(1);
+  retry.click();
+  await vi.waitFor(() => {
+    const dialog = document.querySelector('[role="dialog"]');
+    const iframe = dialog?.querySelector("iframe");
+    const shadow = dialog?.querySelector("[data-shadow-focus]")?.shadowRoot;
+    const interactive = name === "interactive";
+    expect(Boolean(iframe)).toBe(interactive);
+    expect(Boolean(dialog?.querySelector("svg.lucide-play"))).toBe(interactive);
+    expect(iframe?.srcdoc ?? shadow?.textContent).toContain(interactive ? "<canvas" : "Recovered");
+  });
+  expect(readFile).toHaveBeenCalledTimes(2);
+  expect(visualDocs.peek(path, hostId).doc?.template === null).toBe(name === "fragment");
+});
+
+it("updates a mounted inline shadow when the visual path changes between cache hits", () => {
+  const peek = vi.spyOn(visualDocs, "peek").mockImplementation((path) => {
+    const content = document.createDocumentFragment();
+    content.append(path);
+    return { kind: "hit", doc: { mode: "static", template: null, visual: { css: "", content } } };
+  });
+  const [path, setPath] = createSignal("/first.html");
+  try {
+    dispose = render(() => <VisualFrame title="Chart" path={path()} />, host);
+    const shadow = host.querySelector("[data-shadow-focus]")?.shadowRoot;
+    expect(shadow?.textContent).toContain("/first.html");
+    setPath("/second.html");
+    flushSync();
+    expect(shadow?.textContent).toContain("/second.html");
+    expect(shadow?.textContent).not.toContain("/first.html");
+  } finally {
+    peek.mockRestore();
+  }
+});
+
 it("keeps remote static visuals inline once readFile arrives instead of getting stuck on Interactive prototype", async () => {
   const content = document.createDocumentFragment();
   const body = document.createElement("div");

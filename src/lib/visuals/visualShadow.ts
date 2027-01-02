@@ -528,14 +528,8 @@ export function mountVisualShadow(
   const cssHasOverflow = /overflow/i.test(visual.css);
   const conditionalOverflow = collectConditionalOverflowRules(visual.css);
   const isHorizontallyScrollable = (el: Element): boolean => {
-    if (el === visualRoot || el.classList.contains(VISUAL_ROOT_CLASS)) return true;
-    const rawInline = readInlineOverflow(el);
-    if (rawInline) {
-      const inlineX = rawInline.trim().split(/\s+/)[0]?.toLowerCase();
-      if (isOverflowScrollable(inlineX)) return true;
-    }
-    if (!readComputed) return false;
     if (
+      el !== visualRoot &&
       !cssHasOverflow &&
       el.localName !== "textarea" &&
       el.localName !== "select" &&
@@ -543,13 +537,10 @@ export function mountVisualShadow(
     ) {
       return false;
     }
-    return isOverflowScrollable(readComputed(el).overflowX);
-  };
-  const isDynamicOverflowScrollable = (el: Element): boolean => {
-    if (readComputed) return isOverflowScrollable(readComputed(el).overflowX);
-    const rawInline = readInlineOverflow(el);
-    if (!rawInline) return false;
-    return isOverflowScrollable(rawInline.trim().split(/\s+/)[0]?.toLowerCase());
+    const overflow = readComputed?.(el).overflowX || readInlineOverflow(el);
+    return overflow
+      ? isOverflowScrollable(overflow.trim().split(/\s+/)[0]?.toLowerCase())
+      : el === visualRoot;
   };
 
   interface ManagedScrollRegion {
@@ -595,7 +586,12 @@ export function mountVisualShadow(
   const refreshCandidates = () => {
     if (!visualRoot) return;
     const { set: dynamicSet, matchAllHtml } = collectDynamicSet(visualRoot);
-    const nextFixed: Element[] = [visualRoot];
+    const nextFixed: Element[] = [];
+    if (conditionalOverflow.hasConditionalOverflow || conditionalOverflow.hasConditionalVar) {
+      dynamicSet.add(visualRoot);
+    } else if (isHorizontallyScrollable(visualRoot)) {
+      nextFixed.push(visualRoot);
+    }
     const htmlNodes = visualRoot.getElementsByTagNameNS(HTML_NS, "*");
     for (let i = 0; i < htmlNodes.length; i++) {
       const node = htmlNodes[i];
@@ -655,7 +651,7 @@ export function mountVisualShadow(
       }
       const clientWidth = el.clientWidth;
       const overflows =
-        clientWidth > 0 && el.scrollWidth - clientWidth > 1 && isDynamicOverflowScrollable(el);
+        clientWidth > 0 && el.scrollWidth - clientWidth > 1 && isHorizontallyScrollable(el);
       active.push(el);
       overflowing.push(overflows);
     }

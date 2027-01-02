@@ -22,11 +22,9 @@ import {
 } from "../timeline/highlight";
 import {
   allocateHighlightSlot,
-  canUseHighlightWorker,
   cancelHighlightJob,
   scheduleHighlightJob,
   shouldUseHighlightWorker,
-  WORKER_HIGHLIGHT_MIN_CHARS,
 } from "../timeline/highlightOffload";
 import { computeLineRangeScrollTop, LINE_HEIGHT_PX } from "../timeline/virtualLines";
 import { childNameWithin, sortDirectoryEntries, type DirectoryEntry } from "./directoryPreview";
@@ -41,7 +39,6 @@ import {
   MAX_PREVIEW_BYTES,
   MAX_REMOTE_VIDEO_BYTES,
   previewCacheKey,
-  previewLanguage,
   readCachedPreview,
   reloadOnReconnect,
   splitTokenLines,
@@ -534,7 +531,6 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
         });
       return;
     }
-    const grammar = directory ? null : raceGrammar(previewLanguage(path), GRAMMAR_WAIT_MS);
     try {
       const result = await fetchPreview();
       if (current !== token) return;
@@ -554,27 +550,28 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
         showFile({ kind: "video", path, blob });
         return;
       }
-      const waitForGrammar =
-        result.kind === "text" &&
-        highlightLanguage(path, result.size) !== null &&
-        !(canUseHighlightWorker() && result.size >= WORKER_HIGHLIGHT_MIN_CHARS) &&
-        !(
-          canPreviewMarkdown(path, result.size) &&
-          (options.mode() ?? defaultFilePreviewMode(target)) === "preview"
-        );
-      if (waitForGrammar) {
-        await grammar;
-        if (current !== token) return;
-      }
-      setReveal(state().status === "loading");
       if (result.kind === "text") {
         const text = utf8Decoder.decode(result.bytes);
+        const language = highlightLanguage(path, result.size);
+        if (
+          language &&
+          !shouldUseHighlightWorker(text) &&
+          !(
+            canPreviewMarkdown(path, result.size) &&
+            (options.mode() ?? defaultFilePreviewMode(target)) === "preview"
+          )
+        ) {
+          await raceGrammar(language, GRAMMAR_WAIT_MS);
+          if (current !== token) return;
+        }
+        setReveal(state().status === "loading");
         cachePreview(cacheKey, { text, size: result.size });
         const shown = shownText();
         if (shown?.text === text && shown.size === result.size) return;
         showFile({ kind: "text", text, size: result.size });
         return;
       }
+      setReveal(state().status === "loading");
       forgetPreview(cacheKey);
       showFile({ kind: "binary", mime: result.mime, size: result.size });
     } catch (err) {

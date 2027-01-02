@@ -310,11 +310,7 @@ export function createTimelineController(
   });
   const scrollLabel = createMemo(() => props.scrollLabel ?? t("timeline.scroll.defaultLabel"));
   const scrollPaddingTop = createMemo(() => {
-    const base = embedded
-      ? "var(--space-4)"
-      : props.searchOpen
-        ? "calc(var(--space-4) + var(--bar-inset, 0px) + 52px)"
-        : "calc(var(--space-4) + var(--bar-inset, 0px))";
+    const base = embedded ? "var(--space-4)" : "var(--timeline-pad-top)";
     return topOverlays.height()
       ? `max(${base}, calc(var(--timeline-notice-inset) + var(--space-4)))`
       : base;
@@ -341,9 +337,7 @@ export function createTimelineController(
   );
   const focusTop = createMemo(() => {
     if (embedded) return undefined;
-    const base = props.searchOpen
-      ? "calc(var(--timeline-focus-top, var(--space-2)) + 52px)"
-      : "var(--timeline-focus-top, var(--space-2))";
+    const base = "var(--timeline-focus-top, var(--space-2))";
     return topOverlays.height()
       ? `max(${base}, calc(var(--timeline-notice-inset) + var(--space-2)))`
       : base;

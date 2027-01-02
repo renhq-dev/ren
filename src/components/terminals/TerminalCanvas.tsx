@@ -368,7 +368,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
       }
       const localReveal = !reclaim || fitScheduled;
       const focused = focusTerminal({ localReveal });
-      if (initialClaim && needsInitialClaim) claimActiveOwnership();
+      if (needsViewerReclaim && (initialClaim || !untrack(autofocus))) claimActiveOwnership();
       if (!focused) {
         focusFrames.replace(() => void focusTerminal({ localReveal: localReveal || initialClaim }));
       }

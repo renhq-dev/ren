@@ -74,15 +74,18 @@ import { MessageSegmentView } from "./MessageSegmentView";
 import {
   registerTimelineChunkPreloader,
   swarmReference,
+  timelineChunkLoaded,
   workflowReference,
 } from "../../lib/shell/timelinePreload";
 
 const TurnDiffStrip = lazy(() =>
-  import("./TurnDiffStrip").then((m) => ({ default: m.TurnDiffStrip })),
+  import("./TurnDiffStrip")
+    .then(timelineChunkLoaded("turnDiff"))
+    .then((m) => ({ default: m.TurnDiffStrip })),
 );
-const SwarmRow = lazy(() => import("./SwarmRow"));
-const WorkflowRow = lazy(() => import("./WorkflowRow"));
-const PrTimelineRow = lazy(() => import("./PrWatchRows"));
+const SwarmRow = lazy(() => import("./SwarmRow").then(timelineChunkLoaded("swarm")));
+const WorkflowRow = lazy(() => import("./WorkflowRow").then(timelineChunkLoaded("workflow")));
+const PrTimelineRow = lazy(() => import("./PrWatchRows").then(timelineChunkLoaded("prWatch")));
 
 registerTimelineChunkPreloader("swarm", () => SwarmRow.preload());
 registerTimelineChunkPreloader("workflow", () => WorkflowRow.preload());

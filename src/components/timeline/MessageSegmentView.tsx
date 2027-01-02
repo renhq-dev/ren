@@ -4,13 +4,15 @@ import { t } from "../../lib/i18n/runtime";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { renderVideoFileBlock } from "../../lib/timeline/markdown";
 import type { MessageSegment } from "../../lib/timeline/segments";
-import { registerVisualFramePreloader } from "../../lib/visuals/visualPreload";
+import { registerVisualFramePreloader, visualFrameLoaded } from "../../lib/visuals/visualPreload";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { Markdown } from "../shared/Markdown";
 import { CodeBlock } from "./CodeBlock";
 import { StandaloneImage, StandaloneVideo } from "./TimelineMedia";
 
-const VisualFrame = lazy(() => import("./VisualFrame").then((m) => ({ default: m.VisualFrame })));
+const VisualFrame = lazy(() =>
+  import("./VisualFrame").then((m) => visualFrameLoaded({ default: m.VisualFrame })),
+);
 registerVisualFramePreloader(() => VisualFrame.preload());
 
 interface MessageSegmentViewProps {
