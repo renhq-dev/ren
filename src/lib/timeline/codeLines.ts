@@ -57,9 +57,10 @@ export function splitCodeTokenLines(tokens: readonly CodeToken[]): CodeToken[][]
 }
 
 interface CodeLinesState {
-  language: Language | null;
-  code: string;
-  lines: CodeToken[][];
+  readonly language: Language | null;
+  readonly code: string;
+  readonly lines: CodeToken[][];
+  readonly complete: boolean;
 }
 
 export const reconcileCodeTokenLines = createListReconciler<CodeToken[]>(
@@ -68,16 +69,21 @@ export const reconcileCodeTokenLines = createListReconciler<CodeToken[]>(
     a.every(({ kind, text }, i) => kind === b[i]?.kind && text === b[i].text),
 );
 
-function appendPlainTail(prev: CodeLinesState, code: string): CodeLinesState | null {
+function appendPlainTail(
+  prev: CodeLinesState,
+  code: string,
+  complete: boolean,
+): CodeLinesState | null {
   if (!prev.code || !code.startsWith(prev.code)) return null;
   const lastNewline = prev.code.lastIndexOf("\n");
   if (lastNewline === -1) return null;
-  const complete = prev.code.endsWith("\n") ? prev.lines : prev.lines.slice(0, -1);
+  const kept = prev.code.endsWith("\n") ? prev.lines : prev.lines.slice(0, -1);
   const tailLines = splitCodeTokenLines([{ kind: null, text: code.slice(lastNewline + 1) }]);
   return {
     language: prev.language,
     code,
-    lines: [...complete, ...tailLines],
+    lines: [...kept, ...tailLines],
+    complete,
   };
 }
 
@@ -86,9 +92,9 @@ export function computeCodeLines(
   language: Language | null,
   code: string,
 ): CodeLinesState {
-  if (prev?.language === language && prev.code === code) return prev;
+  if (prev?.complete && prev.language === language && prev.code === code) return prev;
   if (language === null && prev?.language === null) {
-    const appended = appendPlainTail(prev, code);
+    const appended = appendPlainTail(prev, code, true);
     if (appended) return appended;
   }
   const nextLines = splitCodeTokenLines(tokenize(language, code));
@@ -96,6 +102,7 @@ export function computeCodeLines(
     language,
     code,
     lines: prev ? reconcileCodeTokenLines(prev.lines, nextLines) : nextLines,
+    complete: true,
   };
 }
 
@@ -203,11 +210,12 @@ export function createCodeBlockLines(options: CodeBlockLinesOptions) {
         language: wanted,
         code,
         lines: prev ? reconcileCodeTokenLines(prev.lines, result.lines) : result.lines,
+        complete: true,
       };
     }
     if (prev && (prev.language === wanted || prev.language === null)) {
       if (prev.code === code) return prev;
-      const appended = appendPlainTail(prev, code);
+      const appended = appendPlainTail(prev, code, false);
       if (appended) return appended;
     }
     const nextLines = splitCodeTokenLines([{ kind: null, text: code }]);
@@ -215,6 +223,7 @@ export function createCodeBlockLines(options: CodeBlockLinesOptions) {
       language: null,
       code,
       lines: prev ? reconcileCodeTokenLines(prev.lines, nextLines) : nextLines,
+      complete: false,
     };
   });
   const lines = createMemo(() => lineState().lines);

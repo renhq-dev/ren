@@ -41,6 +41,7 @@ interface ActiveHighlightJob {
 }
 
 export interface HighlightWorkerClient {
+  isAvailable(): boolean;
   schedule(
     slotId: number,
     language: Language,
@@ -96,8 +97,10 @@ export function createHighlightWorkerClient(
           break;
         }
         case "plain":
-        case "error":
           job.onLines(null);
+          break;
+        case "error":
+          job.onFallback();
           break;
       }
     }
@@ -148,6 +151,7 @@ export function createHighlightWorkerClient(
   }
 
   return {
+    isAvailable: () => !broken && isSupported(),
     schedule(slotId, language, code, mode, callbacks) {
       if (broken || !isSupported()) return false;
       if (

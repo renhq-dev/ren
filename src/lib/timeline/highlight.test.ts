@@ -458,7 +458,7 @@ describe("highlight worker client scheduling", () => {
     ).toBe(false);
   });
 
-  it("keeps the worker alive on per-request plain/error responses and falls back when worker construction throws", () => {
+  it("keeps the worker alive on per-request plain/error responses, falls back on worker error responses, and falls back when worker construction throws", () => {
     const throwingClient = createHighlightWorkerClient(
       () => {
         throw new Error("blocked by CSP");
@@ -477,27 +477,65 @@ describe("highlight worker client scheduling", () => {
       () => fake.port,
       () => true,
     );
-    const first = vi.fn();
-    const second = vi.fn();
+    const firstLines = vi.fn();
+    const firstFallback = vi.fn();
+    const plainLines = vi.fn();
+    const plainFallback = vi.fn();
+    const secondLines = vi.fn();
     client.schedule(1, "typescript", "const a = 1;", "code", {
-      onLines: first,
-      onFallback: vi.fn(),
+      onLines: firstLines,
+      onFallback: firstFallback,
     });
     fake.emitMessage({ kind: "error", id: fake.sent[0]!.id });
-    expect(first).toHaveBeenCalledWith(null);
+    expect(firstLines).not.toHaveBeenCalled();
+    expect(firstFallback).toHaveBeenCalledTimes(1);
+    expect(client.isAvailable()).toBe(true);
+
+    client.schedule(2, "typescript", "const p = 1;", "code", {
+      onLines: plainLines,
+      onFallback: plainFallback,
+    });
+    fake.emitMessage({ kind: "plain", id: fake.sent[1]!.id });
+    expect(plainLines).toHaveBeenCalledWith(null);
+    expect(plainFallback).not.toHaveBeenCalled();
+    expect(client.isAvailable()).toBe(true);
 
     expect(
-      client.schedule(2, "typescript", "const b = 2;", "code", {
-        onLines: second,
+      client.schedule(3, "typescript", "const b = 2;", "code", {
+        onLines: secondLines,
         onFallback: vi.fn(),
       }),
     ).toBe(true);
     fake.emitMessage({
       kind: "spans",
-      id: fake.sent[1]!.id,
+      id: fake.sent[2]!.id,
       buffer: new Uint32Array([12]).buffer,
       length: 1,
     });
-    expect(second).toHaveBeenCalledWith([[{ kind: null, text: "const b = 2;" }]]);
+    expect(secondLines).toHaveBeenCalledWith([[{ kind: null, text: "const b = 2;" }]]);
+  });
+
+  it("posts error (not plain) from the worker handler when grammar loading fails, and recovers on retry", async () => {
+    vi.resetModules();
+    vi.doMock("highlight.js/lib/languages/python", () => {
+      throw new Error("worker chunk offline");
+    });
+    try {
+      const { createHighlightWorkerHandler: freshHandler } =
+        await import("./highlightWorkerRuntime");
+      const posted: HighlightWorkerResponse[] = [];
+      const handle = freshHandler((response) => posted.push(response));
+      await handle({ id: 1, language: "python", code: "return None" });
+      expect(posted).toEqual([{ kind: "error", id: 1 }]);
+
+      vi.doUnmock("highlight.js/lib/languages/python");
+      posted.length = 0;
+      await handle({ id: 2, language: "python", code: "return None" });
+      expect(posted).toHaveLength(1);
+      expect(posted[0]?.kind).toBe("spans");
+    } finally {
+      vi.doUnmock("highlight.js/lib/languages/python");
+      vi.resetModules();
+    }
   });
 });

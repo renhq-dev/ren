@@ -1,39 +1,89 @@
 import { createRoot, createSignal, untrack } from "solid-js";
-import { createHighlightRuntime, isLanguage, type Language } from "./highlightEngine";
+import type { HighlightRuntime, Language } from "./highlightEngine";
 import type { CodeToken } from "./highlightSpans";
 
 export type { CodeToken, Language };
 
-function aliases<T extends string>(groups: [T, ...string[]][]): Map<string, T> {
-  const names = new Map<string, T>();
-  for (const [value, ...keys] of groups) {
-    for (const key of keys) names.set(key, value);
-  }
-  return names;
+const CANONICAL_LANGUAGES: ReadonlySet<string> = new Set([
+  "bash",
+  "c",
+  "cpp",
+  "css",
+  "diff",
+  "dockerfile",
+  "go",
+  "graphql",
+  "ini",
+  "java",
+  "javascript",
+  "json",
+  "markdown",
+  "python",
+  "ruby",
+  "rust",
+  "scss",
+  "sql",
+  "swift",
+  "typescript",
+  "xml",
+  "yaml",
+]);
+
+function isCanonicalLanguage(name: string): name is Language {
+  return CANONICAL_LANGUAGES.has(name);
 }
 
-const LANGUAGE_BY_NAME = aliases<Language>([
-  ["bash", "sh", "shell", "zsh", "console"],
-  ["c", "h"],
-  ["cpp", "c++", "cc", "cxx", "hpp"],
-  ["diff", "patch"],
-  ["dockerfile", "docker"],
-  ["go", "golang"],
-  ["graphql", "gql"],
-  ["ini", "toml"],
-  ["javascript", "js", "mjs", "cjs", "jsx"],
-  ["json", "jsonc"],
-  ["markdown", "md"],
-  ["python", "py"],
-  ["ruby", "rb"],
-  ["rust", "rs"],
-  ["typescript", "ts", "mts", "cts", "tsx"],
-  ["xml", "html", "svg"],
-  ["yaml", "yml"],
+const LANGUAGE_BY_NAME: ReadonlyMap<string, Language> = new Map([
+  ["sh", "bash"],
+  ["shell", "bash"],
+  ["zsh", "bash"],
+  ["console", "bash"],
+  ["h", "c"],
+  ["c++", "cpp"],
+  ["cc", "cpp"],
+  ["cxx", "cpp"],
+  ["hpp", "cpp"],
+  ["patch", "diff"],
+  ["docker", "dockerfile"],
+  ["golang", "go"],
+  ["gql", "graphql"],
+  ["toml", "ini"],
+  ["js", "javascript"],
+  ["mjs", "javascript"],
+  ["cjs", "javascript"],
+  ["jsx", "javascript"],
+  ["jsonc", "json"],
+  ["md", "markdown"],
+  ["py", "python"],
+  ["rb", "ruby"],
+  ["rs", "rust"],
+  ["ts", "typescript"],
+  ["mts", "typescript"],
+  ["cts", "typescript"],
+  ["tsx", "typescript"],
+  ["html", "xml"],
+  ["svg", "xml"],
+  ["yml", "yaml"],
 ]);
 
 const [loaded, setLoaded] = createRoot(() => createSignal<ReadonlySet<Language>>(new Set()));
-const runtime = createHighlightRuntime((registered) => setLoaded(new Set(registered)));
+let runtime: HighlightRuntime | null = null;
+let runtimePromise: Promise<HighlightRuntime> | null = null;
+
+function loadRuntime(): Promise<HighlightRuntime> {
+  if (runtime) return Promise.resolve(runtime);
+  runtimePromise ??= import("./highlightEngine").then(
+    (mod) => {
+      runtime = mod.createHighlightRuntime((registered) => setLoaded(new Set(registered)));
+      return runtime;
+    },
+    (err: unknown) => {
+      runtimePromise = null;
+      throw err;
+    },
+  );
+  return runtimePromise;
+}
 
 export function normalizeLanguage(info: string): Language | null {
   const name =
@@ -41,7 +91,7 @@ export function normalizeLanguage(info: string): Language | null {
       .trim()
       .toLowerCase()
       .split(/[\s{,:]/)[0] ?? "";
-  return isLanguage(name) ? name : (LANGUAGE_BY_NAME.get(name) ?? null);
+  return isCanonicalLanguage(name) ? name : (LANGUAGE_BY_NAME.get(name) ?? null);
 }
 
 export function isLanguageLoaded(language: Language): boolean {
@@ -50,7 +100,12 @@ export function isLanguageLoaded(language: Language): boolean {
 
 export function loadLanguage(language: Language): Promise<void> {
   if (untrack(loaded).has(language)) return Promise.resolve();
-  return runtime.loadLanguage(language);
+  return loadRuntime()
+    .then((engine) => engine.loadLanguage(language))
+    .then(
+      () => {},
+      () => {},
+    );
 }
 
 export function settleWithin(work: Promise<unknown>, timeoutMs: number): Promise<void> {
@@ -70,6 +125,8 @@ export function raceGrammar(language: Language | null, timeoutMs: number): Promi
 }
 
 export function tokenize(language: Language | null, code: string): CodeToken[] {
-  if (!language || !untrack(loaded).has(language)) return [{ kind: null, text: code }];
+  if (!runtime || !language || !untrack(loaded).has(language)) {
+    return [{ kind: null, text: code }];
+  }
   return runtime.tokenize(language, code);
 }

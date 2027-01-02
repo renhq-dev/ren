@@ -1,4 +1,5 @@
 import { isRecord } from "@ren/protocol/ren/records";
+import { exceedsHighlightBudget } from "./highlightBudget";
 import {
   createHighlightRuntime,
   isLanguage,
@@ -90,7 +91,15 @@ export function createHighlightWorkerHandler(
     const request = parseHighlightWorkerRequest(data);
     if (!request) return;
     try {
-      await runtime.loadLanguage(request.language);
+      const loaded = await runtime.loadLanguage(request.language);
+      if (!loaded) {
+        post({ kind: "error", id: request.id }, []);
+        return;
+      }
+      if (exceedsHighlightBudget(request.code)) {
+        post({ kind: "plain", id: request.id }, []);
+        return;
+      }
       const root = runtime.highlightRoot(request.language, request.code);
       const spans = root ? flattenToSpans(root, request.language, request.code) : null;
       if (!spans) {

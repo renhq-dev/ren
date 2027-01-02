@@ -430,4 +430,66 @@ describe("codeLines worker offload", () => {
       block.dispose();
     }
   });
+
+  it("re-tokenizes the provisional tail when streaming crosses the worker threshold and the worker fails with a warm grammar", async () => {
+    const errorListeners: (() => void)[] = [];
+
+    class FailingWorker {
+      postMessage() {}
+
+      addEventListener(type: string, fn: () => void) {
+        if (type === "error") errorListeners.push(fn);
+      }
+
+      terminate() {}
+    }
+
+    vi.stubGlobal("Worker", FailingWorker);
+    vi.resetModules();
+    const freshSolid = await import("solid-js");
+    const freshCodeLines = await import("./codeLines");
+    const freshHighlight = await import("./highlight");
+
+    await freshHighlight.loadLanguage("typescript");
+    const unit = "const x = 1;\n";
+    const beforeCount = Math.floor((WORKER_HIGHLIGHT_MIN_CHARS - 10) / unit.length);
+    const beforeThreshold = unit.repeat(beforeCount);
+    const afterThreshold = beforeThreshold + "const finalTailValue = 42;\n";
+    expect(beforeThreshold.length).toBeLessThan(WORKER_HIGHLIGHT_MIN_CHARS);
+    expect(afterThreshold.length).toBeGreaterThanOrEqual(WORKER_HIGHLIGHT_MIN_CHARS);
+
+    const stream = freshSolid.createRoot((dispose) => {
+      const [code, setCode] = freshSolid.createSignal(beforeThreshold);
+      const state = freshCodeLines.createCodeBlockLines({
+        code,
+        language: () => freshHighlight.normalizeLanguage("ts"),
+        streaming: () => true,
+        hydrating: () => false,
+        arrive: false,
+      });
+      return { state, setCode, dispose };
+    });
+
+    try {
+      expect(stream.state.lines()[0]?.[0]).toEqual({ kind: "keyword", text: "const" });
+
+      stream.setCode(afterThreshold);
+      freshSolid.flush();
+      expect(stream.state.lines().at(-1)).toEqual([
+        { kind: null, text: "const finalTailValue = 42;\n" },
+      ]);
+
+      await vi.waitFor(() => expect(errorListeners.length).toBeGreaterThan(0));
+      for (const fn of errorListeners) fn();
+      freshSolid.flush();
+
+      const lastLine = stream.state.lines().at(-1);
+      expect(lastLine?.[0]).toEqual({ kind: "keyword", text: "const" });
+      expect(stream.state.lines()).toEqual(
+        freshCodeLines.splitCodeTokenLines(freshHighlight.tokenize("typescript", afterThreshold)),
+      );
+    } finally {
+      stream.dispose();
+    }
+  });
 });

@@ -1,8 +1,14 @@
-import { createMemo, createRenderEffect, createSignal, For, untrack } from "solid-js";
+import { createMemo, createRenderEffect, createSignal, For, onCleanup, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { shortTooltip } from "../../lib/timeline/tooltip";
 import { t } from "../../lib/i18n/runtime";
 import { normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
+import { preserveRowTextSelection } from "../../lib/timeline/rowSelection";
+import {
+  createVisibleLinePainter,
+  VISIBLE_PAINT_MIN_LINES,
+  type VisibleLinePainter,
+} from "../../lib/timeline/visibleLinePaint";
 import type { MarkdownCodeProps } from "../shared/Markdown";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./CodeBlock.module.css";
@@ -36,6 +42,17 @@ function splitTrailingNewline(tokens: readonly CodeToken[]): {
     tokens: trimmed ? [...head, { kind: last.kind, text: trimmed }] : head,
     trailingNewline: true,
   };
+}
+
+function joinTokenText(tokens: readonly CodeToken[]): string {
+  if (tokens.length === 1) return tokens[0]?.text ?? "";
+  let out = "";
+  for (const token of tokens) out += token.text;
+  return out;
+}
+
+function isPlainTokens(tokens: readonly CodeToken[], isDiff: boolean): boolean {
+  return !isDiff && tokens.length <= 1 && !tokens[0]?.kind;
 }
 
 function appendTokens(target: Node, tokens: readonly CodeToken[]): void {
@@ -82,8 +99,7 @@ function renderCodeLineDom(
   const { tokens: bodyTokens, trailingNewline } = splitTrailingNewline(tokens);
   const frag = doc.createDocumentFragment();
   if (kind !== 0) {
-    let text = "";
-    for (const token of bodyTokens) text += token.text;
+    const text = joinTokenText(bodyTokens);
     const signSpan = doc.createElement("span");
     signSpan.className = (kind === 1 ? styles.addition : styles.deletion) ?? "";
     signSpan.textContent = text.slice(0, 1);
@@ -101,7 +117,13 @@ function renderCodeLineDom(
   el.replaceChildren(frag);
 }
 
-function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff: boolean }) {
+function CodeLine(props: {
+  tokens: readonly CodeToken[];
+  arrive: boolean;
+  isDiff: boolean;
+  shouldDeferOffscreen: () => boolean;
+  painter: VisibleLinePainter;
+}) {
   const arrival = untrack(() => props.arrive)
     ? (() => {
         const [fading, setFading] = createSignal(true);
@@ -111,12 +133,39 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
         return { fading, settle };
       })()
     : null;
+  const painter = untrack(() => props.painter);
+  const shouldDeferOffscreen = untrack(() => props.shouldDeferOffscreen);
   let lineEl: HTMLSpanElement | undefined;
+  let renderedText: string | null = null;
+
+  onCleanup(() => {
+    if (lineEl) painter.clear(lineEl);
+  });
+
+  const applyTokens = (el: HTMLSpanElement, tokens: readonly CodeToken[], isDiff: boolean) => {
+    const nextText = joinTokenText(tokens);
+    if (!shouldDeferOffscreen() || isPlainTokens(tokens, isDiff)) {
+      painter.clear(el);
+      renderedText = nextText;
+      preserveRowTextSelection(el, el, () => renderCodeLineDom(el, tokens, isDiff));
+      return;
+    }
+    if (renderedText !== nextText) {
+      renderedText = nextText;
+      preserveRowTextSelection(el, el, () => {
+        delete el.dataset.diff;
+        el.textContent = nextText;
+      });
+    }
+    painter.enqueue(el, () => {
+      preserveRowTextSelection(el, el, () => renderCodeLineDom(el, tokens, isDiff));
+    });
+  };
 
   createRenderEffect(
     () => [props.tokens, props.isDiff] as const,
     ([tokens, isDiff]) => {
-      if (lineEl) renderCodeLineDom(lineEl, tokens, isDiff);
+      if (lineEl) applyTokens(lineEl, tokens, isDiff);
     },
     { defer: true },
   );
@@ -125,7 +174,7 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
     <span
       ref={(el) => {
         lineEl = el;
-        renderCodeLineDom(
+        applyTokens(
           el,
           untrack(() => props.tokens),
           untrack(() => props.isDiff),
@@ -161,6 +210,10 @@ export function CodeBlock(props: CodeBlockProps) {
     hydrating: () => Boolean(props.hydrating),
     arrive,
   });
+  const shouldDeferOffscreen = () => untrack(state.lines).length > VISIBLE_PAINT_MIN_LINES;
+  let codeEl: HTMLElement | undefined;
+  const painter = createVisibleLinePainter(() => codeEl);
+  onCleanup(() => painter.dispose());
 
   return (
     <div
@@ -195,10 +248,21 @@ export function CodeBlock(props: CodeBlockProps) {
         data-search-text=""
         translate="no"
       >
-        <code class={styles.code}>
+        <code
+          ref={(el) => {
+            codeEl = el;
+          }}
+          class={styles.code}
+        >
           <For keyed={false} each={state.lines()}>
             {(line, index) => (
-              <CodeLine tokens={line()} arrive={state.shouldFadeLine(index)} isDiff={isDiff()} />
+              <CodeLine
+                tokens={line()}
+                arrive={state.shouldFadeLine(index)}
+                isDiff={isDiff()}
+                shouldDeferOffscreen={shouldDeferOffscreen}
+                painter={painter}
+              />
             )}
           </For>
         </code>

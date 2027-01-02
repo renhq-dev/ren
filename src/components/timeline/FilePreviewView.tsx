@@ -62,6 +62,7 @@ import { formatBytes } from "../../lib/composer/queue";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
 import type { CodeToken } from "../../lib/timeline/highlight";
+import { shouldUseHighlightWorker } from "../../lib/timeline/highlightOffload";
 import { fileBaseName, isVideoPath } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import {
@@ -70,6 +71,11 @@ import {
   LINE_HEIGHT_PX,
   maxTextColumns,
 } from "../../lib/timeline/virtualLines";
+import { preserveRowTextSelection } from "../../lib/timeline/rowSelection";
+import {
+  createVisibleLinePainter,
+  VISIBLE_PAINT_MIN_LINES,
+} from "../../lib/timeline/visibleLinePaint";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
@@ -217,6 +223,18 @@ function fillTokenLine(el: HTMLSpanElement, tokens: readonly CodeToken[]): void 
   }
 }
 
+function joinPreviewTokenText(tokens: readonly CodeToken[]): string {
+  if (tokens.length === 0) return "";
+  if (tokens.length === 1) return tokens[0]?.text ?? "";
+  let out = "";
+  for (const token of tokens) out += token.text;
+  return out;
+}
+
+function isPlainPreviewTokens(tokens: readonly CodeToken[]): boolean {
+  return tokens.length === 0 || (tokens.length === 1 && !tokens[0]?.kind);
+}
+
 interface PreviewLineEntry {
   lineNumber: number;
   tokens: CodeToken[];
@@ -230,6 +248,9 @@ function CodeView(
   },
 ) {
   const highlight = createMemo(() => highlightLanguage(props.target.path, props.size));
+  const forceVirtualize = createMemo(
+    () => highlight() !== null && shouldUseHighlightWorker(props.text),
+  );
   const lines = useHighlightedPreviewLines(highlight, () => props.text);
   const lineCount = createMemo(() => countTextLines(props.text));
   const fileName = createMemo(() => fileBaseName(props.target.path));
@@ -274,11 +295,17 @@ function CodeView(
   const virtual = createVirtualLineScroller({
     items: shownLines,
     enabled: () => !props.wrap,
+    force: forceVirtualize,
     paddingTop: CODE_PADDING_TOP_PX,
     paddingBottom: CODE_PADDING_BOTTOM_PX,
     maxCols: rawMaxCols,
     selectionKey,
   });
+  const shouldDeferOffscreen = () =>
+    !untrack(virtual.virtualized) && untrack(shownLines).length > VISIBLE_PAINT_MIN_LINES;
+  let codeEl: HTMLDivElement | undefined;
+  const painter = createVisibleLinePainter(() => codeEl);
+  onCleanup(() => painter.dispose());
 
   let pendingWrapAnchor: VisibleLineAnchor | null = null;
   const toggleWrap = () => {
@@ -324,10 +351,16 @@ function CodeView(
     let renderedLineNumber = -1;
     let renderedHighlighted = false;
     let renderedTokens: readonly CodeToken[] | undefined;
+    let renderedPlainText: string | null = null;
+
+    onCleanup(() => {
+      if (rowEl) painter.clear(rowEl);
+    });
 
     const sync = (entry: PreviewLineEntry, highlighted: boolean) => {
       if (!rowEl || !numText || !textEl) return;
-      if (renderedLineNumber !== entry.lineNumber) {
+      const sameLine = renderedLineNumber === entry.lineNumber;
+      if (!sameLine) {
         renderedLineNumber = entry.lineNumber;
         const label = String(entry.lineNumber);
         rowEl.setAttribute("data-line", label);
@@ -340,14 +373,45 @@ function CodeView(
       }
       if (renderedTokens !== entry.tokens) {
         renderedTokens = entry.tokens;
-        fillTokenLine(textEl, entry.tokens);
+        const targetRow = rowEl;
+        const targetText = textEl;
+        const tokens = entry.tokens;
+        const nextPlain = joinPreviewTokenText(tokens);
+        if (!shouldDeferOffscreen() || isPlainPreviewTokens(tokens)) {
+          painter.clear(targetRow);
+          renderedPlainText = nextPlain;
+          if (sameLine) {
+            preserveRowTextSelection(targetRow, targetText, () =>
+              fillTokenLine(targetText, tokens),
+            );
+          } else {
+            fillTokenLine(targetText, tokens);
+          }
+          return;
+        }
+        if (renderedPlainText !== nextPlain) {
+          renderedPlainText = nextPlain;
+          if (sameLine) {
+            preserveRowTextSelection(targetRow, targetText, () =>
+              setElementText(targetText, nextPlain),
+            );
+          } else {
+            setElementText(targetText, nextPlain);
+          }
+        }
+        painter.enqueue(targetRow, () => {
+          preserveRowTextSelection(targetRow, targetText, () => fillTokenLine(targetText, tokens));
+        });
       }
     };
 
     createRenderEffect(
       () => {
         const entry = line();
-        return { entry, highlighted: isHighlighted(entry.lineNumber) };
+        return {
+          entry,
+          highlighted: isHighlighted(entry.lineNumber),
+        };
       },
       ({ entry, highlighted }) => sync(entry, highlighted),
       { defer: true },
@@ -433,7 +497,13 @@ function CodeView(
           aria-label={t("timeline.preview.fileContents", { name: fileName() })}
           data-selectable="true"
         >
-          <div class={styles.code} translate="no">
+          <div
+            ref={(el) => {
+              codeEl = el;
+            }}
+            class={styles.code}
+            translate="no"
+          >
             <Show
               when={virtual.window()}
               fallback={

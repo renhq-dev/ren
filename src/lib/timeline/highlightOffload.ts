@@ -1,4 +1,5 @@
-import { exceedsHighlightBudget, type Language } from "./highlightEngine";
+import { exceedsHighlightBudget } from "./highlightBudget";
+import type { Language } from "./highlightEngine";
 import type {
   HighlightJobCallbacks,
   HighlightLineMode,
@@ -10,13 +11,14 @@ export const WORKER_HIGHLIGHT_MIN_CHARS = 20_000;
 
 let nextWorkerSlotId = 0;
 let workerSeq = 0;
-let workerDisabled = false;
+let workerModuleBroken = false;
 let workerClientLoaded: HighlightWorkerClient | null = null;
 let workerClientPromise: Promise<HighlightWorkerClient> | null = null;
 const pendingSlotSeq = new Map<number, number>();
 
 export function canUseHighlightWorker(): boolean {
-  return !workerDisabled && typeof Worker === "function";
+  if (workerModuleBroken || typeof Worker !== "function") return false;
+  return workerClientLoaded ? workerClientLoaded.isAvailable() : true;
 }
 
 export function shouldUseHighlightWorker(code: string): boolean {
@@ -44,18 +46,9 @@ export function scheduleHighlightJob(
   callbacks: HighlightJobCallbacks,
 ): boolean {
   if (!canUseHighlightWorker()) return false;
-  const wrapped: HighlightJobCallbacks = {
-    onLines: callbacks.onLines,
-    onFallback: () => {
-      workerDisabled = true;
-      callbacks.onFallback();
-    },
-  };
   if (workerClientLoaded) {
     pendingSlotSeq.delete(slotId);
-    const ok = workerClientLoaded.schedule(slotId, language, code, mode, wrapped);
-    if (!ok) workerDisabled = true;
-    return ok;
+    return workerClientLoaded.schedule(slotId, language, code, mode, callbacks);
   }
   const seq = ++workerSeq;
   pendingSlotSeq.set(slotId, seq);
@@ -69,13 +62,12 @@ export function scheduleHighlightJob(
     (client) => {
       if (pendingSlotSeq.get(slotId) !== seq) return;
       pendingSlotSeq.delete(slotId);
-      if (!client.schedule(slotId, language, code, mode, wrapped)) {
-        workerDisabled = true;
+      if (!client.schedule(slotId, language, code, mode, callbacks)) {
         callbacks.onFallback();
       }
     },
     () => {
-      workerDisabled = true;
+      workerModuleBroken = true;
       workerClientPromise = null;
       if (pendingSlotSeq.get(slotId) !== seq) return;
       pendingSlotSeq.delete(slotId);

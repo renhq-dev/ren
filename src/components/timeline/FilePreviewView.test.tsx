@@ -485,6 +485,11 @@ describe("FilePreviewView CodeView DOM stability", () => {
 
       const line1Before = host.querySelector<HTMLDivElement>('[data-line="1"]')!;
       expect(line1Before).not.toBeNull();
+      expect(
+        host
+          .querySelector<HTMLElement>('[aria-label="worker-a.ts contents"]')
+          ?.getAttribute("data-virtualized"),
+      ).toBe("true");
       expect(line1Before.lastElementChild?.textContent).toBe("const alpha_1: number = 1;");
       expect(line1Before.lastElementChild?.querySelectorAll("span").length).toBe(0);
 
@@ -507,6 +512,19 @@ describe("FilePreviewView CodeView DOM stability", () => {
         host.querySelector('[data-line="1"]')?.lastElementChild?.querySelectorAll("span").length,
       ).toBe(0);
 
+      const line1TextBefore =
+        host.querySelector<HTMLDivElement>('[data-line="1"]')!.lastElementChild!;
+      const line2TextBefore =
+        host.querySelector<HTMLDivElement>('[data-line="2"]')!.lastElementChild!;
+      const sel = window.getSelection()!;
+      const range = document.createRange();
+      range.setStart(line1TextBefore.firstChild!, 7);
+      range.setEnd(line2TextBefore.firstChild!, 22);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const selectedBefore = sel.toString();
+      expect(selectedBefore).toContain("function beta_1()");
+
       await vi.waitFor(() => expect(pending).toHaveLength(1));
       await pending.shift()!();
       freshSolid.flush();
@@ -517,9 +535,100 @@ describe("FilePreviewView CodeView DOM stability", () => {
         'export function beta_1(): string { return "1"; }',
       );
       expect(line1After.lastElementChild?.querySelectorAll("span").length).toBeGreaterThan(0);
+      expect(sel.rangeCount).toBe(1);
+      expect(sel.toString()).toBe(selectedBefore);
     } finally {
       freshPreview.forgetPreview(freshPreview.previewCacheKey(pathA, null));
       freshPreview.forgetPreview(freshPreview.previewCacheKey(pathB, null));
+      vi.resetModules();
+    }
+  });
+
+  it("preserves user selection across async syntax coloring in non-virtualized wrapped FilePreviewView", async () => {
+    const pending: (() => Promise<void>)[] = [];
+    class FakeWorker {
+      private listeners = new Map<string, ((event: MessageEvent<unknown>) => void)[]>();
+      private handler = createHighlightWorkerHandler((response) => {
+        const event = { data: response } as MessageEvent<unknown>;
+        for (const fn of this.listeners.get("message") ?? []) fn(event);
+      });
+
+      postMessage(data: unknown) {
+        pending.push(() => this.handler(data));
+      }
+
+      addEventListener(type: string, fn: (event: MessageEvent<unknown>) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+
+      terminate() {}
+    }
+
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.resetModules();
+    const freshSolid = await import("solid-js");
+    const freshWeb = await import("@solidjs/web");
+    const { default: FreshFilePreviewView } = await import("./FilePreviewView");
+    const freshPreview = await import("../../lib/media/filePreview");
+
+    const path = "/Users/me/wrapped-selection.ts";
+    const text = Array.from(
+      { length: 700 },
+      (_, i) => `const wrapped_${i + 1}: number = ${i + 1};`,
+    ).join("\n");
+    freshPreview.cachePreview(freshPreview.previewCacheKey(path, null), {
+      text,
+      size: text.length,
+    });
+    const readFile = vi.fn(() => new Promise<never>(() => {}));
+
+    try {
+      dispose = freshWeb.render(
+        () => (
+          <FreshFilePreviewView
+            target={{ path, line: null, endLine: null, origin: freshPreview.LOCAL_FILE_ORIGIN }}
+            readFile={readFile}
+            listDirectory={null}
+            connected
+            onOpen={() => {}}
+            onOpenMediaViewer={() => {}}
+            onListing={() => {}}
+          />
+        ),
+        host,
+      );
+
+      host.querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')!.click();
+      freshSolid.flush();
+      const scroller = host.querySelector<HTMLElement>(
+        '[aria-label="wrapped-selection.ts contents"]',
+      )!;
+      expect(scroller.getAttribute("data-virtualized")).toBeNull();
+      expect(scroller.getAttribute("data-wrap")).toBe("true");
+
+      const row1 = scroller.querySelector<HTMLDivElement>('[data-line="1"]')!;
+      const row2 = scroller.querySelector<HTMLDivElement>('[data-line="2"]')!;
+      const sel = window.getSelection()!;
+      const range = document.createRange();
+      range.setStart(row1.lastElementChild!.firstChild!, 6);
+      range.setEnd(row2.lastElementChild!.firstChild!, 15);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const beforeText = sel.toString();
+      expect(beforeText).toContain("wrapped_1");
+
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      await pending.shift()!();
+      freshSolid.flush();
+      await Promise.resolve();
+
+      expect(row1.lastElementChild!.querySelectorAll("span").length).toBeGreaterThan(0);
+      expect(sel.rangeCount).toBe(1);
+      expect(sel.toString()).toBe(beforeText);
+    } finally {
+      freshPreview.forgetPreview(freshPreview.previewCacheKey(path, null));
       vi.resetModules();
     }
   });

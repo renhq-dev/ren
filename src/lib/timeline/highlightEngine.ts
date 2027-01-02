@@ -1,5 +1,6 @@
 import type { Emitter, HLJSApi, LanguageFn } from "highlight.js";
 import { asRecord, isRecord } from "@ren/protocol/ren/records";
+import { exceedsHighlightBudget } from "./highlightBudget";
 import type { CodeToken, TokenKind } from "./highlightSpans";
 
 export interface ScopeNode {
@@ -223,28 +224,22 @@ function flattenToTokens(root: ScopeNode, language: Language, code: string): Cod
   return visit(root) && cursor === code.length ? tokens : null;
 }
 
-const MAX_HIGHLIGHT_CHARS = 200_000;
-const MAX_LINE_CHARS = 4096;
-
-export function exceedsHighlightBudget(code: string): boolean {
-  if (code.length > MAX_HIGHLIGHT_CHARS) return true;
-  let start = 0;
-  while (code.length - start > MAX_LINE_CHARS) {
-    const end = code.indexOf("\n", start);
-    if (end === -1 || end - start > MAX_LINE_CHARS) return true;
-    start = end + 1;
-  }
-  return false;
-}
-
 export interface HighlightWorkerRequest {
   readonly id: number;
   readonly language: Language;
   readonly code: string;
 }
 
-export function createHighlightRuntime(onLoaded?: (registered: ReadonlySet<Language>) => void) {
-  const loads = new Map<Language, Promise<void>>();
+export interface HighlightRuntime {
+  loadLanguage(language: Language): Promise<boolean>;
+  highlightRoot(language: Language, code: string): ScopeNode | null;
+  tokenize(language: Language | null, code: string): CodeToken[];
+}
+
+export function createHighlightRuntime(
+  onLoaded?: (registered: ReadonlySet<Language>) => void,
+): HighlightRuntime {
+  const loads = new Map<Language, Promise<boolean>>();
   const registered = new Set<Language>();
   let highlighter: HLJSApi | undefined;
 
@@ -269,11 +264,17 @@ export function createHighlightRuntime(onLoaded?: (registered: ReadonlySet<Langu
     onLoaded?.(registered);
   }
 
-  function loadLanguage(language: Language): Promise<void> {
-    if (registered.has(language)) return Promise.resolve();
+  function loadLanguage(language: Language): Promise<boolean> {
+    if (registered.has(language)) return Promise.resolve(true);
     let load = loads.get(language);
     if (!load) {
-      load = fetchLanguage(language).catch(() => void loads.delete(language));
+      load = fetchLanguage(language).then(
+        () => true,
+        () => {
+          loads.delete(language);
+          return false;
+        },
+      );
       loads.set(language, load);
     }
     return load;

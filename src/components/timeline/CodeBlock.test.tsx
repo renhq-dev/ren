@@ -6,6 +6,8 @@ import {
   COPY_FEEDBACK_MS,
   COPY_REANNOUNCE_DELAY_MS,
 } from "../../lib/copyFeedback";
+import { WORKER_HIGHLIGHT_MIN_CHARS } from "../../lib/timeline/highlightOffload";
+import { createHighlightWorkerHandler } from "../../lib/timeline/highlightWorkerRuntime";
 import { findRowRanges } from "../../lib/timeline/searchHighlight";
 import { buildSearchPattern } from "../../lib/timeline/timelineSearch";
 import { CodeBlock } from "./CodeBlock";
@@ -157,5 +159,127 @@ describe("CodeBlock accessibility", () => {
     regions[1]?.dispatchEvent(new Event("animationend"));
     flush();
     expect(regions[1]?.hasAttribute("data-arrive")).toBe(false);
+  });
+
+  it("preserves user selection across async worker syntax coloring and defers offscreen line spans while keeping full searchable text", async () => {
+    vi.useRealTimers();
+    const pending: (() => Promise<void>)[] = [];
+
+    class FakeWorker {
+      private listeners = new Map<string, ((event: MessageEvent<unknown>) => void)[]>();
+      private handler = createHighlightWorkerHandler((response) => {
+        const event = { data: response } as MessageEvent<unknown>;
+        for (const fn of this.listeners.get("message") ?? []) fn(event);
+      });
+
+      postMessage(data: unknown) {
+        pending.push(() => this.handler(data));
+      }
+
+      addEventListener(type: string, fn: (event: MessageEvent<unknown>) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+
+      terminate() {}
+    }
+
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.resetModules();
+    const freshSolid = await import("solid-js");
+    const freshWeb = await import("@solidjs/web");
+    const { CodeBlock: FreshCodeBlock } = await import("./CodeBlock");
+
+    const lines = Array.from(
+      { length: 720 },
+      (_, i) => `const row_${i + 1}: number = ${i + 1};`,
+    ).join("\n");
+    expect(lines.length).toBeGreaterThanOrEqual(WORKER_HIGHLIGHT_MIN_CHARS);
+
+    const scroller = document.createElement("div");
+    scroller.style.overflowY = "auto";
+    host.append(scroller);
+
+    let scrollTop = 0;
+    Object.defineProperty(scroller, "getBoundingClientRect", {
+      value: () => ({
+        top: 0,
+        bottom: 400,
+        left: 0,
+        right: 800,
+        width: 800,
+        height: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }),
+    });
+
+    try {
+      dispose = freshWeb.render(() => <FreshCodeBlock lang="ts" code={lines} />, scroller);
+      const codeEl = scroller.querySelector<HTMLElement>("code")!;
+      Object.defineProperty(codeEl, "getBoundingClientRect", {
+        value: () => ({
+          top: -scrollTop,
+          bottom: 720 * 20 - scrollTop,
+          left: 0,
+          right: 800,
+          width: 800,
+          height: 720 * 20,
+          x: 0,
+          y: -scrollTop,
+          toJSON: () => {},
+        }),
+      });
+      const rowEls = [...codeEl.children] as HTMLElement[];
+      rowEls.forEach((el, idx) => {
+        Object.defineProperty(el, "getBoundingClientRect", {
+          value: () => ({
+            top: idx * 20 - scrollTop,
+            bottom: (idx + 1) * 20 - scrollTop,
+            left: 0,
+            right: 800,
+            width: 800,
+            height: 20,
+            x: 0,
+            y: idx * 20 - scrollTop,
+            toJSON: () => {},
+          }),
+        });
+      });
+
+      expect(rowEls).toHaveLength(720);
+      expect(rowEls[0]?.querySelectorAll("span").length).toBe(0);
+      expect(findRowRanges(scroller, buildSearchPattern("row_640")!)).toHaveLength(1);
+
+      const sel = window.getSelection()!;
+      const range = document.createRange();
+      range.setStart(rowEls[1]!.firstChild!, 6);
+      range.setEnd(rowEls[3]!.firstChild!, 11);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const beforeSelection = sel.toString();
+      expect(beforeSelection).toContain("row_2: number = 2;");
+      expect(beforeSelection).toContain("const row_4");
+
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
+      await pending.shift()!();
+      freshSolid.flush();
+      await Promise.resolve();
+
+      expect(rowEls[0]?.querySelectorAll("span").length).toBeGreaterThan(0);
+      expect(rowEls[500]?.querySelectorAll("span").length).toBe(0);
+      expect(sel.rangeCount).toBe(1);
+      expect(sel.toString()).toBe(beforeSelection);
+      expect(findRowRanges(scroller, buildSearchPattern("row_640")!)).toHaveLength(1);
+
+      scrollTop = 500 * 20;
+      scroller.dispatchEvent(new Event("scroll"));
+      expect(rowEls[500]?.querySelectorAll("span").length).toBeGreaterThan(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });
