@@ -59,6 +59,17 @@
   max-width: 100%;
 }
 
+.accessState {
+  text-align: end;
+}
+
+.accessState::before {
+  content: attr(data-needs-setup);
+  display: block;
+  height: 0;
+  visibility: hidden;
+}
+
 .accessState[data-tone="ok"] {
   color: var(--success);
   font-weight: 500;

@@ -493,13 +493,13 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 {remoteAccess().subtitle}
               </span>
             </span>
-            <Show when={remoteAccess().state}>
-              {(state) => (
-                <span class={`${list.state} ${styles.accessState}`} data-tone={remoteAccess().tone}>
-                  {state()}
-                </span>
-              )}
-            </Show>
+            <span
+              class={`${list.state} ${styles.accessState}`}
+              data-needs-setup={t("settings.hosts.remoteAccess.state.needsSetup")}
+              data-tone={remoteAccess().state ? remoteAccess().tone : undefined}
+            >
+              {remoteAccess().state}
+            </span>
             <ChevronRight
               size={15}
               strokeWidth={1.85}
