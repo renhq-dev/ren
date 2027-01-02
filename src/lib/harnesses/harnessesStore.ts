@@ -34,6 +34,8 @@ import {
   type AccountProbeOptions,
 } from "./harnessAccountFlow";
 import { createHarnessDiscovery } from "./harnessDiscovery";
+import type { HarnessSnapshotInput } from "./harnesses";
+import { getLiveHarnessSnapshot } from "./hostCatalog";
 
 export interface HarnessEnvironment {
   baseUrl: string;
@@ -104,7 +106,7 @@ export function createHarnessesStore(
   let openCount = 0;
   const isOpen = () => openCount > 0;
   let activeLoad: Promise<void> | null = null;
-  let queuedReload = false;
+  let queued: { kind: "reload" } | { kind: "push"; snapshot: HarnessSnapshotInput } | null = null;
   let pendingForceDetails = false;
 
   const discovery = createHarnessDiscovery({
@@ -136,8 +138,10 @@ export function createHarnessesStore(
     accountFlow.pruneRemovedAccountStates(parsed);
   };
 
-  const readHarnessConfigs = async (): Promise<Record<string, unknown>> => {
-    const res = await hostConfig.capture();
+  const readHarnessConfigs = async (options?: {
+    reuseLoaded?: boolean;
+  }): Promise<Record<string, unknown>> => {
+    const res = await hostConfig.capture(options);
     if (res.status === "fulfilled") {
       res.commit();
       return asRecord(res.config.providers) ?? {};
@@ -176,10 +180,18 @@ export function createHarnessesStore(
     }
   };
 
-  const load = async (refreshDetails = false): Promise<void> => {
+  const load = async (
+    refreshDetails = false,
+    preloaded?: HarnessSnapshotInput,
+    options?: { skipConfig?: boolean },
+  ): Promise<void> => {
     if (refreshDetails) pendingForceDetails = true;
     if (harnesses() === null && activeLoad) {
-      queuedReload = true;
+      if (preloaded && queued?.kind !== "reload") {
+        queued = { kind: "push", snapshot: preloaded };
+      } else {
+        queued = { kind: "reload" };
+      }
       await activeLoad;
       return;
     }
@@ -187,10 +199,13 @@ export function createHarnessesStore(
     const current: { run?: Promise<void> } = {};
     const run = (async () => {
       try {
-        const [snapshot, harnessConfigs] = await Promise.all([
-          client.harnesses.snapshot(),
-          readHarnessConfigs().catch(() => undefined),
-        ]);
+        const snapshotPromise = preloaded
+          ? Promise.resolve(preloaded)
+          : client.harnesses.snapshot();
+        const configPromise = options?.skipConfig
+          ? Promise.resolve(undefined)
+          : readHarnessConfigs({ reuseLoaded: hostConfig.isLive() }).catch(() => undefined);
+        const [snapshot, harnessConfigs] = await Promise.all([snapshotPromise, configPromise]);
         if (seq !== listSeq) {
           if (activeLoad && activeLoad !== current.run) await activeLoad;
           return;
@@ -234,10 +249,21 @@ export function createHarnessesStore(
     current.run = run;
     activeLoad = run;
     await run;
-    if (queuedReload) {
-      queuedReload = false;
-      await load(false);
+    if (queued) {
+      const next = queued;
+      queued = null;
+      if (next.kind === "push") await load(false, next.snapshot, { skipConfig: true });
+      else await load(false);
     }
+  };
+
+  const applyPush = (snap?: HarnessSnapshotInput) => {
+    if (snap?.cwd) return;
+    if (snap && Array.isArray(snap.entries)) {
+      void load(false, snap, { skipConfig: true });
+      return;
+    }
+    void load(false);
   };
 
   const acpHarnessIds = () => {
@@ -289,11 +315,13 @@ export function createHarnessesStore(
       setActionFailure(null);
       diagnostics.clear();
       discovery.resetOnOpen();
-      const offProviders = client.harnesses.subscribe(() => void load(false));
+      const offProviders = client.harnesses.subscribe(applyPush, {
+        onRestored: () => void load(false),
+      });
       const offConfig = hostConfig.subscribe((cfg) => {
         if (cfg) syncConfigSideEffects(asRecord(cfg.providers) ?? {});
       });
-      void load(false);
+      void load(false, getLiveHarnessSnapshot(client) ?? undefined);
       return () => {
         offProviders();
         offConfig();

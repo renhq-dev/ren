@@ -39,12 +39,17 @@ export function createHostConfigStore(client: ConfigClientLike) {
   let committedPatchSeq = 0;
   let inFlight: { seq: number; promise: Promise<DaemonConfig> } | null = null;
   let observedApi: Pick<RenApi, "observeEvents"> | null = null;
+  let observedDaemon: Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected"> | null = null;
+  let live = false;
+
+  const canBeLive = () => observedApi !== null && (observedDaemon?.isConnected ?? false);
 
   const notify = (next: DaemonConfig | null) => {
     for (const listener of listeners) listener(next);
   };
 
-  const commitConfig = (next: DaemonConfig) => {
+  const commitConfig = (next: DaemonConfig, nextLive: boolean) => {
+    live = nextLive;
     setConfig(next);
     setError(null);
     notify(next);
@@ -77,6 +82,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
       if (pending) await pending;
       return (await api.get()).config;
     };
+    const startedLive = canBeLive();
     const request = active ?? {
       seq: ++seq,
       promise: api
@@ -97,7 +103,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
         isCurrent: () => mySeq === seq,
         commit: () => {
           if (mySeq !== seq) return;
-          commitConfig(next);
+          commitConfig(next, startedLive && canBeLive());
         },
       };
     } catch (err) {
@@ -117,6 +123,14 @@ export function createHostConfigStore(client: ConfigClientLike) {
     }
   };
 
+  const isLive = () => live && config() !== null;
+
+  const ensureLoaded = async (): Promise<DaemonConfig | null> => {
+    const res = await capture({ reuseLoaded: isLive() });
+    res.commit();
+    return res.status === "fulfilled" ? res.config : null;
+  };
+
   const refresh = async (): Promise<DaemonConfig | null> => {
     const res = await capture();
     res.commit();
@@ -127,6 +141,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
   const patch = async (change: DaemonConfigPatch): Promise<DaemonConfig> => {
     const api = client.config;
     if (!api) throw new Error(i18n().t("locations.host.error.settingsUnavailable"));
+    const startedLive = canBeLive();
     const writeId = ++patchSeq;
     seq++;
     inFlight = null;
@@ -135,7 +150,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
       committedPatchSeq = writeId;
       seq++;
       inFlight = null;
-      commitConfig(next);
+      commitConfig(next, startedLive && canBeLive());
     }
     return next;
   };
@@ -143,7 +158,7 @@ export function createHostConfigStore(client: ConfigClientLike) {
   const applyRemote = (next: DaemonConfig) => {
     seq++;
     inFlight = null;
-    commitConfig(next);
+    commitConfig(next, canBeLive());
   };
 
   const observe = (
@@ -151,6 +166,11 @@ export function createHostConfigStore(client: ConfigClientLike) {
     api: Pick<RenApi, "observeEvents">,
   ) => {
     observedApi = api;
+    observedDaemon = daemon;
+    live = false;
+    const offStatus = daemon.subscribeConnectionStatus(({ status }) => {
+      if (status !== "connected") live = false;
+    });
     const release = subscribeRenewedEvent(
       daemon,
       api,
@@ -162,10 +182,22 @@ export function createHostConfigStore(client: ConfigClientLike) {
         if (!isDaemonConfig(payload.config)) return;
         applyRemote(payload.config);
       },
-      {},
+      {
+        onFailed: () => {
+          live = false;
+        },
+        onRestored: () => {
+          live = false;
+        },
+      },
     ).release;
     return () => {
-      if (observedApi === api) observedApi = null;
+      if (observedApi === api) {
+        observedApi = null;
+        observedDaemon = null;
+        live = false;
+      }
+      offStatus();
       release();
     };
   };
@@ -179,12 +211,14 @@ export function createHostConfigStore(client: ConfigClientLike) {
 
   const cancelPending = () => {
     const hadPending = inFlight !== null;
+    live = false;
     seq++;
     inFlight = null;
     return hadPending;
   };
 
   const clear = () => {
+    live = false;
     seq++;
     committedPatchSeq = ++patchSeq;
     inFlight = null;
@@ -196,8 +230,10 @@ export function createHostConfigStore(client: ConfigClientLike) {
   return {
     config,
     loaded,
+    isLive,
     error,
     capture,
+    ensureLoaded,
     refresh,
     patch,
     applyRemote,

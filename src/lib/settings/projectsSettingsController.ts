@@ -378,7 +378,7 @@ export function createProjectsViewController(options: ProjectsViewControllerOpti
   bindHostResource(
     () => (options.connected() ? system() : null),
     (store) => {
-      void store.loadConfig();
+      void store.ensureConfig();
     },
   );
 

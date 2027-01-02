@@ -1,11 +1,16 @@
 import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import { createCatalogRetry } from "../daemon/catalogRetry";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { hostHarnessCatalog, primaryHarnessCatalog } from "./harnesses";
+import { hostHarnessCatalog, primaryHarnessCatalog, type HarnessSnapshotInput } from "./harnesses";
 import type { HarnessCatalogEntry } from "./models";
 
 type CatalogClient = Pick<RenDaemonClient, "harnesses">;
 const EMPTY_LOADING: readonly string[] = [];
+const liveSnapshots = new WeakMap<RenDaemonClient["harnesses"], HarnessSnapshotInput>();
+
+export function getLiveHarnessSnapshot(client: CatalogClient): HarnessSnapshotInput | null {
+  return liveSnapshots.get(client.harnesses) ?? null;
+}
 
 function createHostCatalog(client: CatalogClient, primary: boolean) {
   const cache = primary ? primaryHarnessCatalog : hostHarnessCatalog(client);
@@ -23,6 +28,10 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
     if (!settled) {
       retry.schedule();
       return;
+    }
+    const rawSnapshot = cache.getRawSnapshot();
+    if (rawSnapshot && !rawSnapshot.cwd) {
+      liveSnapshots.set(client.harnesses, rawSnapshot);
     }
     retry.reset();
     setLoaded(true);
@@ -53,10 +62,15 @@ function createHostCatalog(client: CatalogClient, primary: boolean) {
     }
     refresh();
   };
-  const unsubscribe = client.harnesses.subscribe(applyPush, { onRestored: refresh });
+  const restore = () => {
+    liveSnapshots.delete(client.harnesses);
+    refresh();
+  };
+  const unsubscribe = client.harnesses.subscribe(applyPush, { onRestored: restore });
   refresh();
   const close = () => {
     active = false;
+    liveSnapshots.delete(client.harnesses);
     retry.reset();
     unsubscribe();
   };

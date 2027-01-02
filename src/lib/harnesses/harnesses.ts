@@ -142,7 +142,7 @@ export function compareHarnesses(a: HarnessSortKey, b: HarnessSortKey): number {
   );
 }
 
-type HarnessSnapshotInput = Pick<
+export type HarnessSnapshotInput = Pick<
   Awaited<ReturnType<RenDaemonClient["harnesses"]["snapshot"]>>,
   "entries"
 > & { cwd?: string | null | undefined };
@@ -167,6 +167,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
   let generation = 0;
   let commits = 0;
   let latest: Promise<HarnessCatalogLoad | null> | undefined;
+  let latestRawSnapshot: HarnessSnapshotInput | null = null;
 
   const persist = () => persistence?.save(entries, known);
 
@@ -209,6 +210,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
       .filter((entry) => entry.status === "loading")
       .map((entry) => entry.provider);
     if (nonEmpty.length > 0 || loading.length === 0) {
+      if (!snap.cwd) latestRawSnapshot = snap;
       commit(nonEmpty);
       return { entries: nonEmpty, settled: true, loading };
     }
@@ -234,6 +236,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
   return {
     getCached: () => entries,
     getKnown: (harnessId: string) => known.get(harnessId) ?? null,
+    getRawSnapshot: () => latestRawSnapshot,
     fetchEntry: async (
       client: Pick<RenDaemonClient, "harnesses">,
       harnessId: string,

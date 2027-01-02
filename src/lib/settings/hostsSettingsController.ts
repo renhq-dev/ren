@@ -382,6 +382,13 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     return client ? getSystemStore(client) : null;
   });
 
+  bindHostResource(
+    () => (options.connected() ? primaryStore() : null),
+    (store) => {
+      void store.refreshSummary();
+    },
+  );
+
   onSettled(() => remoteAccess.open());
 
   createEffect(options.entryPage, (entry) => {

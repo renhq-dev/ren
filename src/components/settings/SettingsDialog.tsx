@@ -274,22 +274,35 @@ export function SettingsDialog(props: SettingsDialogProps) {
         ?.some((schedule) => schedule.isRunning) ?? false,
   );
 
-  const activeHostWarmTarget = createMemo(
+  type HostWarmTarget = { client: RenDaemonClient; key: string; remote: boolean };
+  const sameHostWarmTarget = (a: HostWarmTarget | null, b: HostWarmTarget | null) =>
+    a === b ||
+    (a !== null && b !== null && a.client === b.client && a.key === b.key && a.remote === b.remote);
+
+  const activeHostWarmTarget = createMemo<HostWarmTarget | null>(
     () =>
       props.open && props.connected && props.client
         ? { client: props.client, key: hostScopeKey(), remote: isRemoteHost() }
         : null,
-    {
-      equals: (a, b) =>
-        a === b ||
-        (a !== null &&
-          b !== null &&
-          a.client === b.client &&
-          a.key === b.key &&
-          a.remote === b.remote),
-    },
+    { equals: sameHostWarmTarget },
   );
-  bindHostResource(activeHostWarmTarget, async ({ client, remote }, isLive) => {
+  const visitedHarnessesHosts = createMemo<ReadonlySet<string>>((prev = new Set()) => {
+    if (!props.open) return prev.size === 0 ? prev : new Set();
+    if (props.tab !== "harnesses") return prev;
+    const key = hostScopeKey();
+    if (prev.has(key)) return prev;
+    const next = new Set(prev);
+    next.add(key);
+    return next;
+  });
+  const harnessesWarmTarget = createMemo<HostWarmTarget | null>(
+    () => {
+      const target = activeHostWarmTarget();
+      return target && visitedHarnessesHosts().has(target.key) ? target : null;
+    },
+    { equals: sameHostWarmTarget },
+  );
+  bindHostResource(harnessesWarmTarget, async ({ client, remote }, isLive) => {
     const { getHarnessesStore } = await import("../../lib/harnesses/harnessesStore");
     return isLive() ? getHarnessesStore(client, { syncGlobalRegistry: !remote }).open() : undefined;
   });

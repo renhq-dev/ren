@@ -20,8 +20,16 @@ import { fakePluginClient } from "../../test/fakePluginClient";
 import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 
 vi.mock("../../lib/harnesses/harnesses", () => ({
-  primaryHarnessCatalog: { getCached: () => [], load: async () => null },
-  hostHarnessCatalog: () => ({ getCached: () => [], load: async () => null }),
+  primaryHarnessCatalog: {
+    getCached: () => [],
+    getRawSnapshot: () => null,
+    load: async () => null,
+  },
+  hostHarnessCatalog: () => ({
+    getCached: () => [],
+    getRawSnapshot: () => null,
+    load: async () => null,
+  }),
 }));
 
 const ren = (): Project => ({

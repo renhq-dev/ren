@@ -28,9 +28,10 @@ import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fak
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubMatchMedia } from "../../test/domStubs";
 
+const openSystem = vi.fn((_options?: unknown) => () => {});
 const systemStore = fakeStore({
   loaded: () => true,
-  open: () => () => {},
+  open: openSystem,
   dictation: () => ({ enabled: true }),
   models: () => [],
   pendingModels: () => new Map(),
@@ -42,6 +43,8 @@ const systemStore = fakeStore({
   savingPredictions: () => false,
   autoPick: async () => null,
 });
+const closeHarnesses = vi.fn();
+const openHarnesses = vi.fn(() => closeHarnesses);
 const harnessStore = fakeStore({
   harnesses: () => [
     {
@@ -62,7 +65,7 @@ const harnessStore = fakeStore({
   accountStates: () => new Map(),
   defaultConfigDirs: () => new Map(),
   refresh: async () => {},
-  open: () => () => {},
+  open: openHarnesses,
 });
 const dictationStore = fakeStore({
   loaded: () => true,
@@ -84,8 +87,16 @@ vi.mock("../../lib/harnesses/harnessesStore", async (load) => ({
   getHarnessesStore: () => harnessStore,
 }));
 vi.mock("../../lib/harnesses/harnesses", () => ({
-  primaryHarnessCatalog: { getCached: () => [], load: async () => null },
-  hostHarnessCatalog: () => ({ getCached: () => [], load: async () => null }),
+  primaryHarnessCatalog: {
+    getCached: () => [],
+    getRawSnapshot: () => null,
+    load: async () => null,
+  },
+  hostHarnessCatalog: () => ({
+    getCached: () => [],
+    getRawSnapshot: () => null,
+    load: async () => null,
+  }),
 }));
 
 const profile = (id: string) =>
@@ -148,6 +159,9 @@ const [profiles, setProfiles] = createRoot(() => createSignal<Profile[]>([]));
 beforeEach(() => {
   errors = [];
   systemStoreFor = () => systemStore;
+  openSystem.mockClear();
+  openHarnesses.mockClear();
+  closeHarnesses.mockClear();
   setProfiles([profile("Reviewer"), profile("Builder")]);
   window.addEventListener("error", onError);
   stubMatchMedia();
@@ -1286,6 +1300,31 @@ describe("SettingsDialog", () => {
 
     await step(() => setPeerOnline(true));
     expect(modalLayers().at(-1)?.offline?.hasOwnOfflinePane?.()).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  it("defers harnesses store opening until Harnesses is visited, reuses it across tab switches, and warms system store with config scope", async () => {
+    const { settings } = await open(false, "general");
+    expect(openSystem).toHaveBeenCalledWith({ scope: "config" });
+    expect(openHarnesses).not.toHaveBeenCalled();
+
+    await step(() => row("profiles").click());
+    expect(openHarnesses).not.toHaveBeenCalled();
+
+    await step(() => row("harnesses").click());
+    expect(openHarnesses).toHaveBeenCalledTimes(1);
+    expect(closeHarnesses).not.toHaveBeenCalled();
+
+    await step(() => row("projects").click());
+    await step(() => row("harnesses").click());
+    expect(openHarnesses).toHaveBeenCalledTimes(1);
+    expect(closeHarnesses).not.toHaveBeenCalled();
+
+    await step(() => settings.close());
+    expect(closeHarnesses).toHaveBeenCalledTimes(1);
+
+    await step(() => settings.openSettings("general"));
+    expect(openHarnesses).toHaveBeenCalledTimes(1);
     expect(errors).toEqual([]);
   });
 });

@@ -34,6 +34,7 @@ import {
   getDictationConfigStore,
   type DictationConfigStore,
 } from "../dictation/dictationConfigStore";
+import { bindHostResource } from "./hostResource";
 import { createDirtyGuard, useCloseGuard, type RegisterCloseGuard } from "./settingsDirtyGuard";
 
 export function createSpeechModelsController(props: {
@@ -145,6 +146,13 @@ export function createDictationSettingsController(props: {
 }) {
   const store = untrack(() => props.store);
   const dictationConfig = getDictationConfigStore();
+  bindHostResource(
+    () => (props.connected ? store : null),
+    (activeStore) => {
+      void activeStore.ensureConfig();
+      return activeStore.openModels();
+    },
+  );
   const [edit, setEdit] = createSignal<DictationEdit>(NO_DICTATION_EDIT);
   const [choice, setChoice] = createSignal<DictationChoice | null>(null);
   const [keepHostBodyOpen, setKeepHostBodyOpen] = createSignal(false);

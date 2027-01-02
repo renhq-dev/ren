@@ -174,7 +174,9 @@ export function createSettingsController(options: SettingsControllerOptions) {
     if (!open()) setOpenedByKeyboard(byKeyboard);
     if (opener || !open()) returnFocusEl = opener;
     options.beforeOpen();
-    hostRegistry.harnessCatalog.refresh();
+    if (!hostRegistry.harnessCatalog.loaded()) {
+      hostRegistry.harnessCatalog.refresh();
+    }
     if (daemon.getClient() && !daemon.profiles.loaded()) {
       void daemon.profiles.refresh().catch(() => {});
     }

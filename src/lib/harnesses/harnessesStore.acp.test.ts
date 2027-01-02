@@ -127,11 +127,7 @@ describe("harnessesStore ACP contract", () => {
     let onChanged: (() => void) | undefined;
     let qwenStatus: "loading" | "unavailable" = "loading";
     const { store, client, host } = setup();
-    vi.mocked(client.harnesses.subscribe).mockImplementation((cb) => {
-      onChanged = () => cb({ entries: [], generatedAt: "2026-12-20T00:00:00.000Z" });
-      return () => {};
-    });
-    vi.mocked(client.harnesses.snapshot).mockImplementation(async () => ({
+    const currentSnapshot = () => ({
       requestId: "snap",
       generatedAt: "2026-12-20T00:00:00.000Z",
       entries: [
@@ -146,7 +142,12 @@ describe("harnessesStore ACP contract", () => {
             source: "custom" as const,
           })),
       ],
-    }));
+    });
+    vi.mocked(client.harnesses.subscribe).mockImplementation((cb) => {
+      onChanged = () => cb(currentSnapshot());
+      return () => {};
+    });
+    vi.mocked(client.harnesses.snapshot).mockImplementation(async () => currentSnapshot());
     const stop = store.open();
     await vi.waitFor(() => expect(store.harnesses()).not.toBeNull());
 

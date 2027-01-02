@@ -149,27 +149,20 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
     return DICTATION_CHOICE_LABELS[chosen];
   });
 
-  const titlesAutoPick = createAutoPick(
-    () => {
-      const current = store();
-      return props.connected && current?.titles() ? current : null;
-    },
-    (current) => current.autoPick("ren-thread-titles"),
-  );
-  const predictionsAutoPick = createAutoPick(
-    () => {
-      const current = store();
-      return props.connected && current?.predictions() ? current : null;
-    },
-    (current) => current.autoPick("ren-prompt-predictions"),
+  const autoPickSource = createMemo(() => {
+    const current = store();
+    return props.connected && (current?.titles() || current?.predictions()) ? current : null;
+  });
+  const autoPick = createAutoPick(autoPickSource, (current) =>
+    current.autoPick("ren-thread-titles"),
   );
   const titlesLackModel = createMemo(() => {
     const titles = store()?.titles();
-    return !!titles && lacksFastModel(titles.primary, titlesAutoPick());
+    return !!titles && lacksFastModel(titles.primary, autoPick());
   });
   const predictionsLackModel = createMemo(() => {
     const predictions = store()?.predictions();
-    return !!predictions && lacksFastModel(predictions.model, predictionsAutoPick());
+    return !!predictions && lacksFastModel(predictions.model, autoPick());
   });
 
   const goBack = () => {
@@ -427,7 +420,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
             <ThreadTitlesSection
               store={current}
               catalog={props.harnessCatalog}
-              autoPick={titlesAutoPick()}
+              autoPick={autoPick()}
               connected={props.connected}
               banner={banner}
               onBack={goBack}
@@ -441,7 +434,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
             <PromptPredictionsSection
               store={current}
               catalog={props.harnessCatalog}
-              autoPick={predictionsAutoPick()}
+              autoPick={autoPick()}
               connected={props.connected}
               banner={banner}
               onBack={goBack}

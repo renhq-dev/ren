@@ -535,4 +535,47 @@ describe("createSystemStore", () => {
     flush();
     expect(shared.store.loadError()).toBeNull();
   });
+
+  it("scopes open({ scope: 'config' }) to config only, reuses live config, and polls models independently via openModels()", async () => {
+    const { client, store, admin, config, setStatus } = setup();
+    const hostConfig = getHostConfigStore(client);
+    const stopObserve = hostConfig.observe(
+      { isConnected: true, subscribeConnectionStatus: () => () => {} },
+      {
+        observeEvents: () => ({
+          subscriptionId: "sub-1",
+          closed: Promise.resolve(),
+          ready: Promise.resolve({ requestId: "req-1", subscriptionId: "sub-1" }),
+          subscribe: () => () => {},
+          release: async () => {},
+        }),
+      },
+    );
+    await hostConfig.refresh();
+    await settle();
+    expect(config.get).toHaveBeenCalledTimes(1);
+
+    const stopConfig = store.open({ scope: "config" });
+    await settle();
+    expect(config.get).toHaveBeenCalledTimes(1);
+    expect(admin.listLocalSpeechModels).not.toHaveBeenCalled();
+    expect(admin.getDaemonStatus).not.toHaveBeenCalled();
+    expect(admin.listConnectedClients).not.toHaveBeenCalled();
+    expect(store.loaded()).toBe(true);
+    expect(store.summary()).toBeNull();
+
+    setStatus("b", "downloading");
+    const stopModels = store.openModels();
+    await settle();
+    expect(admin.listLocalSpeechModels).toHaveBeenCalledTimes(1);
+    expect(store.models()?.find((m) => m.id === "b")?.status).toBe("downloading");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(admin.listLocalSpeechModels).toHaveBeenCalledTimes(2);
+    stopModels();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(admin.listLocalSpeechModels).toHaveBeenCalledTimes(2);
+
+    stopConfig();
+    stopObserve();
+  });
 });

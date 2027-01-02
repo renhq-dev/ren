@@ -116,6 +116,8 @@ export function createSystemStore(client: RenDaemonClient) {
   const [actionError, setActionError] = createSignal<string | null>(null);
 
   let isOpen = false;
+  let modelsOpenCount = 0;
+  const isPollingModels = () => isOpen || modelsOpenCount > 0;
   let loadSeq = 0;
   let modelSeq = 0;
   let summarySeq = 0;
@@ -148,7 +150,7 @@ export function createSystemStore(client: RenDaemonClient) {
     return ++modelSeq;
   };
   const pollModels = (seq: number) => {
-    if (seq === modelSeq && isOpen && latestModels?.some(isInstalling)) {
+    if (seq === modelSeq && isPollingModels() && latestModels?.some(isInstalling)) {
       pollTimer = setTimeout(() => void loadModels().catch(() => {}), MODEL_POLL_MS);
     }
   };
@@ -162,6 +164,29 @@ export function createSystemStore(client: RenDaemonClient) {
     } finally {
       pollModels(seq);
     }
+  };
+  const refreshModels = async () => {
+    const seq = startModels();
+    setModelError(null);
+    try {
+      const next = await client.admin.listLocalSpeechModels();
+      if (seq !== modelSeq) return;
+      setModels(next);
+      setModelError(null);
+    } catch (err) {
+      if (seq !== modelSeq) return;
+      setModelError(errorText(err));
+    } finally {
+      pollModels(seq);
+    }
+  };
+  const openModels = () => {
+    modelsOpenCount += 1;
+    void refreshModels();
+    return () => {
+      modelsOpenCount -= 1;
+      if (!isPollingModels()) clearTimeout(pollTimer);
+    };
   };
 
   const readStatus = () => client.admin.getDaemonStatus({ includeProviders: false });
@@ -332,14 +357,17 @@ export function createSystemStore(client: RenDaemonClient) {
     }
   };
 
-  const loadConfig = async () => {
-    const res = await hostConfig.capture();
+  const loadConfig = async (options?: { reuseLoaded?: boolean }) => {
+    const res = await hostConfig.capture(options);
     if (!res.isCurrent()) return;
     res.commit();
+    if (res.status === "fulfilled" || hostConfig.loaded()) setLoaded(true);
   };
 
+  const ensureConfig = () => loadConfig({ reuseLoaded: hostConfig.isLive() });
+
   const store = {
-    loaded,
+    loaded: () => loaded() || hostConfig.loaded(),
     dictation,
     pendingDictation,
     models,
@@ -363,14 +391,21 @@ export function createSystemStore(client: RenDaemonClient) {
     dismissError: () => setActionError(null),
     load,
     loadConfig,
+    ensureConfig,
+    refreshModels,
+    openModels,
     refreshSummary,
-    open: () => {
-      isOpen = true;
+    open: (options?: { scope?: "all" | "config" }) => {
       setActionError(null);
-      void load();
+      if (options?.scope === "config") {
+        void ensureConfig();
+        return () => {};
+      }
+      isOpen = true;
+      void load({ reuseConfig: hostConfig.isLive() });
       return () => {
         isOpen = false;
-        clearTimeout(pollTimer);
+        if (!isPollingModels()) clearTimeout(pollTimer);
       };
     },
     setDictationEnabled: async (enabled: boolean) => {

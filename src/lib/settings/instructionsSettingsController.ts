@@ -205,7 +205,7 @@ export function createInstructionsSettingsController(props: InstructionsSettings
   bindHostResource(
     () => (props.connected ? hostConfig() : null),
     (configStore) => {
-      void configStore.refresh().catch(() => {});
+      void configStore.ensureLoaded();
     },
   );
 

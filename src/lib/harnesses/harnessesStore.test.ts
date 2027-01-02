@@ -4,6 +4,8 @@ import { registeredAlternateAccounts, setRegisteredAlternateAccounts } from "./a
 import { canUpdateHarness } from "./harnessesAdmin";
 import { SIGNED_IN_LINGER_MS } from "./harnessAccountFlow";
 import { createHarnessesStore, getHarnessesStore } from "./harnessesStore";
+import { createPrimaryCatalog } from "./hostCatalog";
+import { getHostConfigStore } from "../daemon/hostConfigStore";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { UsageReportEntry } from "../daemon/client";
 import { must } from "../../test/assert";
@@ -33,7 +35,8 @@ const usageOk = (sourceId: string, pct = 96): UsageReportEntry => ({
 
 function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> } = {}) {
   const observers = new Map<string, Observer>();
-  const onSnapshot: Array<() => void> = [];
+  const onSnapshot: Array<(snap?: { entries: unknown[]; cwd?: string }) => void> = [];
+  const onRestored: Array<() => void> = [];
   const harnessConfigs: Record<string, Record<string, unknown>> = opts.harnessConfigs
     ? structuredClone(opts.harnessConfigs)
     : { claude: { enabled: true } };
@@ -84,10 +87,16 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
     })),
     refresh: vi.fn(async () => {}),
     diagnostic: vi.fn(async () => ({ diagnostic: "Codex\n  Status: Ready" })),
-    subscribe: vi.fn((handler: () => void) => {
-      onSnapshot.push(handler);
-      return () => {};
-    }),
+    subscribe: vi.fn(
+      (
+        handler: (snap?: { entries: unknown[]; cwd?: string }) => void,
+        options?: { onRestored?: () => void },
+      ) => {
+        onSnapshot.push(handler);
+        if (options?.onRestored) onRestored.push(options.onRestored);
+        return () => {};
+      },
+    ),
   };
   const config = {
     get: vi.fn(async () => ({ config: { providers: { ...harnessConfigs } } })),
@@ -124,6 +133,7 @@ function setup(opts: { harnessConfigs?: Record<string, Record<string, unknown>> 
     applyConfig: () => Object.assign(state.applied, state.enabled),
     observers,
     onSnapshot,
+    onRestored,
     state,
     release,
     progress,
@@ -675,5 +685,70 @@ describe("createHarnessesStore", () => {
     expect(codexChecks).toEqual([false, true]);
     expect(store.details().get("codex")?.updateCheck?.status).toBe("current");
     close();
+  });
+
+  it("applies pushed providers_snapshot_update directly, ignores cwd-scoped pushes, seeds from live hostCatalog, and reloads on restore", async () => {
+    const { store, client, admin, providers, config, onSnapshot, onRestored } = setup();
+    const stopCatalog = createPrimaryCatalog(() => client);
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(1);
+
+    const hostConfig = getHostConfigStore(client);
+    const stopConfig = hostConfig.observe(
+      { isConnected: true, subscribeConnectionStatus: () => () => {} },
+      {
+        observeEvents: () => ({
+          subscriptionId: "sub-1",
+          closed: Promise.resolve(),
+          ready: Promise.resolve({ requestId: "req-1", subscriptionId: "sub-1" }),
+          subscribe: () => () => {},
+          release: async () => {},
+        }),
+      },
+    );
+    await hostConfig.refresh();
+    await settle();
+    expect(config.get).toHaveBeenCalledTimes(1);
+
+    const close = store.open();
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(1);
+    expect(config.get).toHaveBeenCalledTimes(1);
+    expect(store.harnesses()?.map((h) => h.harnessId)).toEqual(["antigravity", "claude", "codex"]);
+
+    admin.inspectProviderInstallation.mockClear();
+    admin.checkProviderUpdates.mockClear();
+    onSnapshot.forEach((fn) =>
+      fn({
+        cwd: "/tmp/workspace",
+        entries: [{ provider: "claude", status: "ready", enabled: true }],
+      }),
+    );
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(1);
+    expect(config.get).toHaveBeenCalledTimes(1);
+    expect(store.harnesses()?.map((h) => h.harnessId)).toEqual(["antigravity", "claude", "codex"]);
+
+    onSnapshot.forEach((fn) =>
+      fn({
+        entries: [
+          { provider: "claude", status: "ready", enabled: true },
+          { provider: "codex", status: "ready", enabled: false },
+          { provider: "antigravity", status: "ready", enabled: true },
+        ],
+      }),
+    );
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(1);
+    expect(config.get).toHaveBeenCalledTimes(1);
+    expect(store.harnesses()?.find((h) => h.harnessId === "codex")?.enabled).toBe(false);
+
+    onRestored.at(-1)?.();
+    await settle();
+    expect(providers.snapshot).toHaveBeenCalledTimes(2);
+
+    close();
+    stopConfig();
+    expect(stopCatalog.loaded()).toBe(true);
   });
 });

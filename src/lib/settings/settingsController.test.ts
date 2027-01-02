@@ -25,6 +25,7 @@ const catalogs = vi.hoisted(() => ({
 vi.mock("../harnesses/harnesses", () => ({
   hostHarnessCatalog: () => ({
     getCached: () => catalogs.hostCached,
+    getRawSnapshot: () => null,
     load: () =>
       new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean; loading: string[] } | null>(
         (resolve) =>
@@ -35,6 +36,7 @@ vi.mock("../harnesses/harnesses", () => ({
   }),
   primaryHarnessCatalog: {
     getCached: () => [],
+    getRawSnapshot: () => null,
     load: () =>
       new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean; loading: string[] } | null>(
         (resolve) =>
@@ -268,6 +270,7 @@ describe("createSettingsController", () => {
       client?: boolean;
       onlinePeer?: string;
       profilesLoaded?: boolean;
+      catalogLoaded?: boolean;
       mobile?: boolean;
     } = {},
   ) {
@@ -331,7 +334,7 @@ describe("createSettingsController", () => {
       const hostRegistry = fakeHostRegistry(
         daemon,
         () => [entry("claude")],
-        undefined,
+        () => options.catalogLoaded ?? true,
         refreshCatalog,
       );
       const settings = createSettingsController({
@@ -416,15 +419,20 @@ describe("createSettingsController", () => {
     return out;
   }
 
-  it("opens on requested tab/page, refreshes catalog/profiles once when connected, and tracks host scope", () => {
-    const ctx = setup({ onlinePeer: "peer-1" });
+  it("opens on requested tab/page, refreshes catalog only when unloaded and profiles once when connected, and tracks host scope", () => {
+    const unloaded = setup({ catalogLoaded: false });
+    unloaded.settings.openSettings("shortcuts");
+    expect(unloaded.refreshCatalog).toHaveBeenCalledTimes(1);
+    unloaded.dispose();
+
+    const ctx = setup({ onlinePeer: "peer-1", catalogLoaded: true });
     const button = {} as HTMLElement;
     ctx.settings.openSettings("shortcuts", button);
     expect([
       ctx.beforeOpen.mock.calls.length,
       ctx.refreshCatalog.mock.calls.length,
       ctx.refreshProfiles.mock.calls.length,
-    ]).toEqual([1, 1, 1]);
+    ]).toEqual([1, 0, 1]);
     expect([
       ctx.settings.open(),
       ctx.settings.tab(),

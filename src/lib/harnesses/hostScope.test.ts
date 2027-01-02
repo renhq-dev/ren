@@ -20,6 +20,7 @@ const catalogs = vi.hoisted(() => ({
 vi.mock("./harnesses", () => ({
   hostHarnessCatalog: () => ({
     getCached: () => catalogs.cached,
+    getRawSnapshot: () => null,
     load: () =>
       new Promise<{ entries: HarnessCatalogEntry[]; settled: boolean; loading: string[] } | null>(
         (resolve) => {

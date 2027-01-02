@@ -447,6 +447,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
             store={ctrl.primaryStore()}
             connected={props.connected}
             sources={["status", "clients"]}
+            onRetry={() => void ctrl.primaryStore()?.refreshSummary()}
           />
           <ErrorBanner
             class={parts.banner}

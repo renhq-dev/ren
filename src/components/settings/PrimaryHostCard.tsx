@@ -223,7 +223,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const isLoading = () =>
     props.connected &&
     !!props.store &&
-    !props.store.loaded() &&
+    !props.store.summary() &&
     !props.store.loadError(["status", "clients"]);
   const pairedShell = () => (props.shell?.platform === "ios" ? props.shell : null);
   const buildTooltip = createMemo(() =>

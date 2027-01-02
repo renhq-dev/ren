@@ -475,4 +475,73 @@ describe("hostConfigStore", () => {
     staleDispose.session.releaseObservers();
     staleDispose.dispose();
   });
+
+  it("reuses live-observed config in ensureLoaded and invalidates liveness across disconnects, failures, and unobserve", async () => {
+    const get = vi.fn(async () => ({ config: makeConfig({ appendSystemPrompt: "Fresh." }) }));
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    let connected = true;
+    const daemon = {
+      get isConnected() {
+        return connected;
+      },
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+    };
+    const subs: Array<{
+      update?: ((msg: unknown) => void) | undefined;
+      error?: ((err: unknown) => void) | undefined;
+    }> = [];
+    const api = {
+      observeEvents: vi.fn(() => {
+        const entry: (typeof subs)[number] = {};
+        subs.push(entry);
+        return {
+          ready: Promise.resolve({}),
+          subscribe: (obs: { update?: (msg: unknown) => void; error?: (err: unknown) => void }) => {
+            entry.update = obs.update;
+            entry.error = obs.error;
+            return () => {};
+          },
+          release: vi.fn(async () => {}),
+        };
+      }),
+    };
+    const client = { config: { get, patch: vi.fn() } } as unknown as RenDaemonClient;
+    const store = createHostConfigStore(client);
+
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(store.isLive()).toBe(false);
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(2);
+
+    const stop = store.observe(daemon as never, api as never);
+    await vi.waitFor(() => expect(subs).toHaveLength(1));
+    expect(store.isLive()).toBe(false);
+
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(store.isLive()).toBe(true);
+
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(3);
+
+    connected = false;
+    for (const listener of statusListeners) listener({ status: "reconnecting" });
+    expect(store.isLive()).toBe(false);
+
+    connected = true;
+    for (const listener of statusListeners) listener({ status: "connected" });
+    await store.ensureLoaded();
+    expect(get).toHaveBeenCalledTimes(4);
+    expect(store.isLive()).toBe(true);
+
+    subs[0]!.error?.(new Error("dropped"));
+    expect(store.isLive()).toBe(false);
+
+    stop();
+    expect(store.isLive()).toBe(false);
+  });
 });
