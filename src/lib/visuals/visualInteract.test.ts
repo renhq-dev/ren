@@ -147,12 +147,14 @@ describe("visualInteract", () => {
     const onOpenUrl = vi.fn();
     const onEscape = vi.fn();
     const onAddDraft = vi.fn();
+    const onFocusVisibleChange = vi.fn();
     const s = createVisualDialogMessageSession("tok-1", () => frame, {
       onReady,
       onCopyText,
       onOpenUrl,
       onEscape,
       onAddDraft,
+      onFocusVisibleChange,
     });
 
     s.handleMessage({
@@ -238,12 +240,33 @@ describe("visualInteract", () => {
       source: frame,
       data: { type: "ren-visual:add-draft", token: "tok-1", text: "Line 1\u0000\r\n\tLine 2" },
     });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:focus", token: "bad", focused: true },
+    });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:focus", token: "tok-1", focused: "yes" },
+    });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:focus", token: "tok-1", focused: true },
+    });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:focus", token: "tok-1", focused: false },
+    });
     expect([
       onCopyText.mock.calls,
       onOpenUrl.mock.calls,
       onEscape.mock.calls.length,
       onAddDraft.mock.calls,
-    ]).toEqual([[["ok"]], [["https://example.com"]], 1, [["Line 1\n\tLine 2"]]]);
+      onFocusVisibleChange.mock.calls,
+    ]).toEqual([[["ok"]], [["https://example.com"]], 1, [["Line 1\n\tLine 2"]], [[true], [false]]]);
 
     s.onFrameLoad();
     s.handleMessage({

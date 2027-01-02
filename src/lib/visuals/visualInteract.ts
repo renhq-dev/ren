@@ -236,6 +236,7 @@ interface VisualDialogMessageCallbacks {
   onOpenUrl: (url: string) => void;
   onEscape: () => void;
   onAddDraft?: (text: string) => void;
+  onFocusVisibleChange?: (focused: boolean) => void;
 }
 
 interface VisualDialogMessageSession {
@@ -283,6 +284,15 @@ export function createVisualDialogMessageSession(
 
       if (data.type === "ren-visual:escape" && data.token === frameToken) {
         callbacks.onEscape();
+        return;
+      }
+
+      if (
+        data.type === "ren-visual:focus" &&
+        data.token === frameToken &&
+        typeof data.focused === "boolean"
+      ) {
+        callbacks.onFocusVisibleChange?.(data.focused);
         return;
       }
 

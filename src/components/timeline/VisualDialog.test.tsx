@@ -179,11 +179,64 @@ it("keeps an interactive iframe inert and untabbable until verified handshake, a
     expect(iframe.hasAttribute("inert")).toBe(false);
   });
 
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:focus", token, focused: true },
+    }),
+  );
+  flushSync();
+  expect(iframe.getAttribute("data-focus-visible")).toBeNull();
+
+  iframe.focus();
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:focus", token, focused: true },
+    }),
+  );
+  flushSync();
+  expect(iframe.getAttribute("data-focus-visible")).toBe("true");
+
+  document.querySelector<HTMLButtonElement>('[role="dialog"] [data-dialog-close]')!.focus();
+  flushSync();
+  expect(iframe.getAttribute("data-focus-visible")).toBeNull();
+
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  iframe.focus();
+  iframe.dispatchEvent(new FocusEvent("focus"));
+  flushSync();
+  expect(iframe.getAttribute("data-focus-visible")).toBe("true");
+
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:focus", token, focused: false },
+    }),
+  );
+  flushSync();
+  expect(iframe.getAttribute("data-focus-visible")).toBeNull();
+
+  iframe.focus();
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "null",
+      source: iframe.contentWindow,
+      data: { type: "ren-visual:focus", token, focused: true },
+    }),
+  );
+  flushSync();
+  expect(iframe.getAttribute("data-focus-visible")).toBe("true");
+
   iframe.dispatchEvent(new Event("load"));
   flushSync();
   await vi.waitFor(() => {
     expect(iframe.tabIndex).toBe(-1);
     expect(iframe.hasAttribute("inert")).toBe(true);
+    expect(iframe.getAttribute("data-focus-visible")).toBeNull();
   });
 });
 

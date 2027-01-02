@@ -99,6 +99,31 @@ describe("buildVisualBridge", () => {
     ]);
   });
 
+  it("reports keyboard focus visibility changes from the embedded document and clears on pointerdown or blur", () => {
+    const bridge = runBridge();
+    const focusin = (focusVisible: boolean) =>
+      bridge.docListeners.get("focusin")?.fn({
+        target: { matches: (selector: string) => selector === ":focus-visible" && focusVisible },
+      });
+
+    focusin(false);
+    expect(bridge.posted.filter((m) => m.type === "ren-visual:focus")).toEqual([]);
+
+    focusin(true);
+    focusin(true);
+    bridge.docListeners.get("pointerdown")?.fn({});
+    focusin(true);
+    bridge.listeners.get("blur")?.fn({});
+    bridge.listeners.get("blur")?.fn({});
+
+    expect(bridge.posted.filter((m) => m.type === "ren-visual:focus")).toEqual([
+      { type: "ren-visual:focus", token: "tok123", focused: true },
+      { type: "ren-visual:focus", token: "tok123", focused: false },
+      { type: "ren-visual:focus", token: "tok123", focused: true },
+      { type: "ren-visual:focus", token: "tok123", focused: false },
+    ]);
+  });
+
   it("posts ren-visual:add-draft only on trusted primary clicks of enabled [data-ren-draft] controls", () => {
     const bridge = runBridge();
     const makeBtn = (

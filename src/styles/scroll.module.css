@@ -93,6 +93,7 @@
   }
 
   .focusFrame:has(> .focusPane:focus-visible)::after,
+  .focusFrame:has(> .focusPane[data-focus-visible="true"])::after,
   .focusFrame:has(> .edgeFade > .focusPane:focus-visible)::after,
   .focusFrame:has(> .edgeFade > * > .focusPane:focus-visible)::after {
     content: "";

@@ -49,6 +49,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   const [ready, setReady] = createSignal(false);
   const [trusted, setTrusted] = createSignal(false);
   const [mounted, setMounted] = createSignal(false);
+  const [frameFocusVisible, setFrameFocusVisible] = createSignal(false);
   const interactive = createMemo(() => ready() && trusted());
   const [doc, setDoc] = createSignal<string | null | undefined>(
     untrack(() =>
@@ -64,7 +65,53 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   let frameEl: HTMLIFrameElement | undefined;
   let messageBound = false;
   let disposed = false;
+  let tabFocusPending = false;
+  let tabFocusTimer = 0;
   let docLoad = new AbortController();
+
+  const clearTabFocusPending = () => {
+    tabFocusPending = false;
+    if (tabFocusTimer) {
+      window.clearTimeout(tabFocusTimer);
+      tabFocusTimer = 0;
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Tab" && event.key !== "F6") return;
+    clearTabFocusPending();
+    tabFocusPending = true;
+    tabFocusTimer = window.setTimeout(() => {
+      tabFocusPending = false;
+      tabFocusTimer = 0;
+    }, 0);
+  };
+
+  const onPointerDown = () => {
+    clearTabFocusPending();
+  };
+
+  const onWindowBlur = () => {
+    if (frameEl && document.activeElement === frameEl) {
+      if (tabFocusPending || frameEl.matches(":focus-visible")) {
+        setFrameFocusVisible(true);
+      }
+      clearTabFocusPending();
+      return;
+    }
+    setFrameFocusVisible(false);
+  };
+
+  const onDocumentFocus = (event: FocusEvent) => {
+    if (frameEl && event.target === frameEl) {
+      if (tabFocusPending || frameEl.matches(":focus-visible")) {
+        setFrameFocusVisible(true);
+      }
+      clearTabFocusPending();
+      return;
+    }
+    setFrameFocusVisible(false);
+  };
 
   const loadDoc = (force = false) => {
     docLoad.abort();
@@ -106,6 +153,9 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     onAddDraft: (text) => {
       props.onAddDraft(text);
     },
+    onFocusVisibleChange: (focused) => {
+      setFrameFocusVisible(focused && document.activeElement === frameEl);
+    },
     onEscape: () => {
       const top = topModalPanel();
       if (top && top !== props.panelEl()) return;
@@ -127,6 +177,10 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   bindVisualFrameTheme({ frameToken, trusted, frame: () => frameEl?.contentWindow });
   onSettled(() => {
     window.addEventListener("message", onMessage);
+    window.addEventListener("blur", onWindowBlur);
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("focus", onDocumentFocus, true);
     messageBound = true;
     setMounted(true);
 
@@ -137,9 +191,14 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
 
   onCleanup(() => {
     disposed = true;
+    clearTabFocusPending();
     docLoad.abort();
     if (messageBound) {
       window.removeEventListener("message", onMessage);
+      window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("focus", onDocumentFocus, true);
       messageBound = false;
     }
     revealGate.dispose();
@@ -185,9 +244,13 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
           sandbox="allow-scripts"
           tabindex={interactive() ? 0 : -1}
           inert={!interactive()}
+          data-focus-visible={frameFocusVisible() ? "true" : undefined}
+          onBlur={() => setFrameFocusVisible(false)}
           onLoad={() => {
             session.onFrameLoad();
-            setTrusted(session.isTrusted());
+            const isTrusted = session.isTrusted();
+            setTrusted(isTrusted);
+            if (!isTrusted) setFrameFocusVisible(false);
             revealGate.reveal();
           }}
         />
