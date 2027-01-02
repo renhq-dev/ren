@@ -1,5 +1,5 @@
 import type { TimelineHandle } from "../../lib/shell/stageControls";
-import { createMemo, lazy, Show } from "solid-js";
+import { createMemo, lazy, onSettled, Show } from "solid-js";
 import ArrowDown from "@lucide/solid/icons/arrow-down";
 import ArrowUpToLine from "@lucide/solid/icons/arrow-up-to-line";
 import WifiOff from "@lucide/solid/icons/wifi-off";
@@ -10,17 +10,25 @@ import {
   findNextNoticeAction,
   focusFirstAvailable,
 } from "../../lib/interaction/focusHandoff";
-import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { isImeComposing, isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { attachOverlay, canTakeFocus, popoverOpener } from "../../lib/interaction/overlay";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { prefersReducedMotion } from "../../lib/platform/media";
+import type {
+  SearchHandoffState,
+  TimelineSearchView,
+} from "../../lib/timeline/searchBarController";
 import { Button } from "../ui/Button";
 import { NoticeDismiss } from "../ui/Callout";
 import { ErrorBanner, FloatingNotice, NoticeAction } from "../ui/Notice";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
+import { SearchField } from "../ui/SearchField";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { createTimelineBindings, type TimelineProps } from "./timelineBindings";
 import { ownedRef } from "../../lib/ownedRef";
 import { glassSheen } from "../../lib/motion/glassSheen";
+import searchStyles from "./TimelineSearchBar.module.css";
 import styles from "./Timeline.module.css";
 
 const RewindDialog = lazy(() =>
@@ -29,6 +37,104 @@ const RewindDialog = lazy(() =>
 const TimelineSearchBar = lazy(() =>
   import("./TimelineSearchBar").then((m) => ({ default: m.TimelineSearchBar })),
 );
+
+function TimelineSearchBarLoading(props: {
+  motion?: "none" | undefined;
+  search: TimelineSearchView;
+  onClose: () => void;
+  barRef: (el: HTMLElement) => void;
+  focusRef: (focus: () => void) => void;
+  scrollEl: () => HTMLElement | undefined;
+  onHandoff: (state: SearchHandoffState | null) => void;
+  onSelection: (start: number | null, end: number | null) => void;
+}) {
+  let barEl: HTMLElement | undefined;
+  let inputEl: HTMLInputElement | undefined;
+  let opener: HTMLElement | null = null;
+  let closed = false;
+
+  const focusInput = () => {
+    inputEl?.focus({ preventScroll: true });
+    inputEl?.select();
+  };
+
+  onSettled(() => {
+    props.focusRef(focusInput);
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && active !== document.body ? active : null;
+    opener = (focused && popoverOpener(focused)) ?? focused;
+    props.onHandoff({ opener, selectionStart: null, selectionEnd: null });
+    inputEl?.focus({ preventScroll: true });
+    const remove = attachOverlay({
+      modal: false,
+      persistent: true,
+      contains: () => true,
+      opener: () => (barEl?.contains(document.activeElement) ? (opener ?? undefined) : undefined),
+      onClose: (reason) => {
+        closed = true;
+        props.onHandoff(null);
+        props.search.reset();
+        props.onClose();
+        if (reason !== "escape") return;
+        const scroll = props.scrollEl();
+        if (opener && canTakeFocus(opener)) {
+          opener.focus({ preventScroll: true });
+        } else if (scroll && canTakeFocus(scroll)) {
+          scroll.focus({ preventScroll: true });
+        }
+      },
+    });
+    return () => {
+      if (!closed) {
+        props.onSelection(inputEl?.selectionStart ?? null, inputEl?.selectionEnd ?? null);
+      }
+      remove();
+    };
+  });
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" || isImeComposing(e)) return;
+    e.preventDefault();
+    if (!e.repeat) props.search.step(e.shiftKey ? -1 : 1);
+  };
+
+  return (
+    <search
+      ref={ownedRef<HTMLElement>((el) => {
+        barEl = el;
+        props.barRef(el);
+        return () => {
+          if (barEl === el) {
+            barEl = undefined;
+            inputEl = undefined;
+          }
+        };
+      })}
+      class={searchStyles.wrap}
+      aria-label={t("timeline.search.regionLabel")}
+    >
+      <div class={searchStyles.bar} data-state="open" data-motion={props.motion}>
+        <span class={searchStyles.barGlass} aria-hidden="true" />
+        <div class={searchStyles.barContent}>
+          <SearchField
+            variant="bare"
+            inputRef={(el) => {
+              inputEl = el;
+            }}
+            query={props.search.query()}
+            onQuery={(value) => props.search.setQuery(value)}
+            clear="none"
+            busy
+            busyLabel={t("timeline.search.searching")}
+            placeholder={t("timeline.search.placeholder")}
+            aria-label={t("timeline.search.inputLabel")}
+            onKeyDown={onKeyDown}
+          />
+        </div>
+      </div>
+    </search>
+  );
+}
 
 export type { TimelineHandle };
 
@@ -50,6 +156,13 @@ export function Timeline(props: TimelineProps) {
     (mounted = false) => mounted || bindings.rewindTarget() !== null,
   );
   const searchBarMounted = createMemo<boolean>((mounted = false) => mounted || props.searchOpen);
+  let pendingSearchHandoff: SearchHandoffState | null = null;
+  bindObserver(
+    () => !props.searchOpen,
+    () => {
+      pendingSearchHandoff = null;
+    },
+  );
   const stateClass = embedded ? styles.embeddedState : undefined;
   const columnClass = () => {
     if (!timeline.columnVisible()) return props.offstage ? styles.columnReady : styles.columnHidden;
@@ -192,7 +305,37 @@ export function Timeline(props: TimelineProps) {
         </Show>
 
         <Show when={searchBarMounted()}>
-          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+          <LazyBoundary
+            inline
+            title={t("startup.somethingWentWrong")}
+            fallback={
+              <Show when={props.searchOpen}>
+                <TimelineSearchBarLoading
+                  motion={props.searchMotion}
+                  search={searchView.search}
+                  onClose={props.onCloseSearch}
+                  barRef={(el) => {
+                    searchView.barRef(el);
+                    bindings.observeSearch(el);
+                  }}
+                  focusRef={(focus) => (refs.focusSearch = focus)}
+                  scrollEl={() => refs.scroll}
+                  onHandoff={(state) => {
+                    pendingSearchHandoff = state;
+                  }}
+                  onSelection={(selectionStart, selectionEnd) => {
+                    if (pendingSearchHandoff) {
+                      pendingSearchHandoff = {
+                        ...pendingSearchHandoff,
+                        selectionStart,
+                        selectionEnd,
+                      };
+                    }
+                  }}
+                />
+              </Show>
+            }
+          >
             <TimelineSearchBar
               open={props.searchOpen}
               motion={props.searchMotion}
@@ -203,6 +346,11 @@ export function Timeline(props: TimelineProps) {
                 bindings.observeSearch(el);
               }}
               focusRef={(focus) => (refs.focusSearch = focus)}
+              takeInitialOpener={() => {
+                const state = pendingSearchHandoff;
+                pendingSearchHandoff = null;
+                return state;
+              }}
               scrollEl={() => refs.scroll}
               bottomInset={() => props.bottomInset}
             />

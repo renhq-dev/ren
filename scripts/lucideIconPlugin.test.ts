@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import solid from "@solidjs/vite-plugin";
+import { build, type Plugin } from "vite";
 import { describe, expect, it } from "vitest";
-import { createLucideIconPlugin } from "./lucideIconPlugin.mjs";
+import { createLucideIconPlugin, findBundleLucideRuntimeLeaks } from "./lucideIconPlugin.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const ICONS_DIR = path.join(ROOT, "node_modules/@lucide/solid/dist/source/icons");
@@ -83,5 +85,95 @@ var Unsupported = (props) => {
 export { Unsupported as default };
 `;
     expect(plugin.transform(dynamicAttr, id)).toBeNull();
+  });
+
+  it("fails minified production Vite builds when a skipped icon leaks mangled Lucide runtime into entry or lazy chunks", async () => {
+    const entryId = path.join(ROOT, "src/__virtual_lucide_entry__.tsx");
+    const lazyId = path.join(ROOT, "src/__virtual_lucide_lazy__.tsx");
+    const virtualSources = new Map<string, string>([
+      [
+        lazyId,
+        [
+          'import Plus from "@lucide/solid/icons/plus";',
+          "export default function LazyPanel() { return <Plus size={16} strokeWidth={1.85} />; }",
+        ].join("\n"),
+      ],
+      [
+        entryId,
+        [
+          'import Check from "@lucide/solid/icons/check";',
+          `const loadLazy = () => import(${JSON.stringify(lazyId)});`,
+          "function Entry() { return <Check size={16} strokeWidth={2} />; }",
+          "Object.assign(globalThis, { __lucideFixture: [Entry, loadLazy] });",
+        ].join("\n"),
+      ],
+    ]);
+    const virtualFixture: Plugin = {
+      name: "test:virtual-lucide-fixture",
+      enforce: "pre",
+      resolveId(id) {
+        return virtualSources.has(id) ? id : null;
+      },
+      load(id) {
+        return virtualSources.get(id) ?? null;
+      },
+    };
+
+    const buildWith = (extraPlugins: Plugin[], includeGuard: boolean) => {
+      const lucide = createLucideIconPlugin(ROOT);
+      const lucidePlugin: Plugin = {
+        name: lucide.name,
+        enforce: "pre",
+        transform: lucide.transform,
+        ...(includeGuard ? { generateBundle: lucide.generateBundle } : {}),
+      };
+      return build({
+        root: ROOT,
+        configFile: false,
+        logLevel: "silent",
+        plugins: [virtualFixture, ...extraPlugins, lucidePlugin, solid()],
+        build: {
+          write: false,
+          minify: true,
+          rolldownOptions: { input: entryId },
+        },
+      });
+    };
+
+    const cleanResult = await buildWith([], true);
+    const cleanOutput = Array.isArray(cleanResult) ? cleanResult[0] : cleanResult;
+    expect(cleanOutput && "output" in cleanOutput).toBe(true);
+
+    const breakLazyIconTransform: Plugin = {
+      name: "test:break-plus-icon-transform",
+      enforce: "pre",
+      transform(code, id) {
+        if (/[\\/]@lucide[\\/]solid[\\/]dist[\\/]source[\\/]icons[\\/]plus\.jsx(?:$|\?)/.test(id)) {
+          return code.replace(/\bvar iconData\b/, "const iconData");
+        }
+        return null;
+      },
+    };
+
+    const unguarded = await buildWith([breakLazyIconTransform], false);
+    const unguardedOutput = Array.isArray(unguarded) ? unguarded[0] : unguarded;
+    if (!unguardedOutput || !("output" in unguardedOutput)) {
+      throw new Error("Expected RollupOutput from Vite build");
+    }
+    const bundleRecord = Object.fromEntries(
+      unguardedOutput.output.map((item) => [item.fileName, item]),
+    );
+    const emittedJs = unguardedOutput.output
+      .filter((item) => item.type === "chunk")
+      .map((item) => item.code)
+      .join("\n");
+    expect(/\buseLucideIcon\b/.test(emittedJs)).toBe(false);
+    expect(findBundleLucideRuntimeLeaks(bundleRecord)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/useLucideIcon\.jsx \(\d+ B\)$/)]),
+    );
+
+    await expect(buildWith([breakLazyIconTransform], true)).rejects.toThrow(
+      /lucideIconPlugin: @lucide\/solid runtime leaked into built chunks[\s\S]*useLucideIcon\.jsx/,
+    );
   });
 });

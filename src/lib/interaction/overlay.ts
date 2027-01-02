@@ -1,4 +1,4 @@
-import { createSignal, getOwner, onCleanup, untrack } from "solid-js";
+import { createRenderEffect, createSignal, getOwner, onCleanup, untrack } from "solid-js";
 import { isImeKeyEvent } from "./inputGuards";
 import { isEditableTarget } from "../platform/viewport";
 
@@ -561,5 +561,70 @@ export function attachFocusTrap(options: FocusTrapOptions): () => void {
   return () => {
     document.removeEventListener("focusin", onFocusIn, true);
     document.removeEventListener("keydown", onKeyDown, true);
+  };
+}
+
+export function bindDialogScrim() {
+  const top = () => dialogLayers().at(-1);
+  let pressed: PortaledLayer | undefined;
+  let pressedPopover: PopoverLayer | undefined;
+  createRenderEffect(top, () => {
+    pressed = undefined;
+    pressedPopover = undefined;
+  });
+  return (el: HTMLElement) => {
+    const onPointerDown = (e: Event) => {
+      const pop = topPopover();
+      if (pop) {
+        pressed = undefined;
+        const mouse = e instanceof MouseEvent;
+        pressedPopover =
+          pop.absorbs && (!mouse || (e.button === 0 && !e.ctrlKey)) ? pop : undefined;
+        return;
+      }
+      pressedPopover = undefined;
+      pressed = top();
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button === 0 && !e.ctrlKey && topPopover()?.absorbs) e.preventDefault();
+    };
+    const onPointerCancel = () => {
+      pressed = undefined;
+      pressedPopover = undefined;
+    };
+    const onClick = () => {
+      const pop = pressedPopover;
+      pressedPopover = undefined;
+      if (pop) {
+        pressed = undefined;
+        if (pop === topPopover()) pop.onClose("dismiss", el);
+        return;
+      }
+      const owner = pressed;
+      pressed = undefined;
+      if (owner && owner === top() && !owner.host()?.inert) owner.onClose("dismiss");
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      const pop = topPopover();
+      if (!pop?.absorbs) return;
+      e.preventDefault();
+      pressed = undefined;
+      pressedPopover = undefined;
+      pop.onClose("dismiss", el);
+    };
+    el.addEventListener("pointerdown", onPointerDown);
+    el.addEventListener("mousedown", onMouseDown);
+    el.addEventListener("pointercancel", onPointerCancel);
+    el.addEventListener("click", onClick);
+    el.addEventListener("contextmenu", onContextMenu);
+    return () => {
+      pressed = undefined;
+      pressedPopover = undefined;
+      el.removeEventListener("pointerdown", onPointerDown);
+      el.removeEventListener("mousedown", onMouseDown);
+      el.removeEventListener("pointercancel", onPointerCancel);
+      el.removeEventListener("click", onClick);
+      el.removeEventListener("contextmenu", onContextMenu);
+    };
   };
 }

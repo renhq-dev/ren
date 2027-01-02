@@ -1,10 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { lazy, Loading } from "solid-js";
+import { flush, lazy, Loading } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyInitialBootLocale, bootClient, RootErrorBoundary } from "./index";
 import { SplashScreen } from "./components/shell/SplashScreen";
+import { DialogBackdrop } from "./components/ui/DialogBackdrop";
 import { startupText, setLocale, t } from "./lib/i18n/runtime";
+import { attachOverlay } from "./lib/interaction/overlay";
 import { clearCrashLog, readCrashLog } from "./lib/platform/crashLog";
 
 let host: HTMLDivElement;
@@ -374,5 +376,123 @@ describe("zero-flash boot and bootstrap recovery", () => {
     applyInitialBootLocale(document, "es");
     expect(document.documentElement.lang).toBe("es");
     expect(splash.getAttribute("aria-label")).toBe(startupText("es", "startup.splash.ariaLabel"));
+  });
+
+  it("renders a synchronous portaled scrim while DialogBackdrop is delayed, intercepts clicks and popovers, and hands off once loaded", async () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    const pendingBackdrop = Promise.withResolvers<() => JSX.Element>();
+    const handle = bootClient({
+      root: host,
+      screen: "app",
+      initCatalog: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
+      loadApp: async () => () => <div data-test="app-body">ready</div>,
+      loadDialogBackdrop: () => pendingBackdrop.promise,
+    });
+    dispose = handle.dispose;
+    await handle.ready;
+    expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
+
+    const modalHost = document.createElement("div");
+    const modalOpener = document.createElement("button");
+    modalHost.append(modalOpener);
+    document.body.append(modalHost);
+    const onDialogClose = vi.fn();
+    const onPopoverClose = vi.fn();
+    const detachModal = attachOverlay({
+      modal: true,
+      host: () => modalHost,
+      panel: () => modalHost,
+      backdrop: { sheet: () => false, motion: () => undefined, progress: () => 1 },
+      onClose: onDialogClose,
+    });
+    let detachPopover = () => {};
+    try {
+      flush();
+      const scrim = document.querySelector<HTMLDivElement>("[data-dialog-backdrop]");
+      expect(scrim).not.toBeNull();
+      expect(scrim?.style.pointerEvents).toBe("auto");
+
+      detachPopover = attachOverlay({
+        modal: false,
+        absorbs: true,
+        opener: () => modalOpener,
+        contains: () => false,
+        onClose: onPopoverClose,
+      });
+      flush();
+      scrim!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      scrim!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      expect(onPopoverClose).toHaveBeenCalledWith("dismiss", scrim);
+      expect(onDialogClose).not.toHaveBeenCalled();
+
+      detachPopover();
+      detachPopover = () => {};
+      flush();
+      scrim!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      scrim!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      expect(onDialogClose).toHaveBeenCalledWith("dismiss");
+
+      pendingBackdrop.resolve(DialogBackdrop);
+      await vi.waitFor(() => {
+        const live = document.querySelector<HTMLDivElement>("[data-dialog-backdrop]");
+        expect(live).not.toBeNull();
+        expect(live?.dataset.state).toBeDefined();
+      });
+      detachModal();
+      flush();
+    } finally {
+      detachPopover();
+      detachModal();
+      modalHost.remove();
+    }
+  });
+
+  it("keeps the fallback scrim active for current and subsequent dialogs when DialogBackdrop fails to load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    host = document.createElement("div");
+    document.body.append(host);
+    const handle = bootClient({
+      root: host,
+      screen: "app",
+      initCatalog: async () => ({ ok: true, locale: "en", formatLocale: "en" }),
+      loadApp: async () => () => <div data-test="app-body">ready</div>,
+      loadDialogBackdrop: () => Promise.reject(new Error("backdrop 404")),
+    });
+    dispose = handle.dispose;
+    await handle.ready;
+
+    const openAndDismiss = async () => {
+      const modalHost = document.createElement("div");
+      document.body.append(modalHost);
+      const onClose = vi.fn();
+      const detach = attachOverlay({
+        modal: true,
+        host: () => modalHost,
+        backdrop: { sheet: () => false, motion: () => undefined, progress: () => 1 },
+        onClose,
+      });
+      try {
+        flush();
+        await Promise.resolve();
+        await Promise.resolve();
+        flush();
+        const scrim = document.querySelector<HTMLDivElement>("[data-dialog-backdrop]");
+        expect(scrim).not.toBeNull();
+        expect(scrim?.style.pointerEvents).toBe("auto");
+        scrim!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+        scrim!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+        expect(onClose).toHaveBeenCalledWith("dismiss");
+        detach();
+        flush();
+        expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
+      } finally {
+        detach();
+        modalHost.remove();
+      }
+    };
+
+    await openAndDismiss();
+    await openAndDismiss();
   });
 });

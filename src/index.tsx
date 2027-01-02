@@ -1,10 +1,20 @@
 import "./lib/platform/polyfills";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Errored, lazy, Loading, Show, type Component } from "solid-js";
-import { render } from "@solidjs/web";
+import {
+  createMemo,
+  createSignal,
+  Errored,
+  lazy,
+  Loading,
+  Show,
+  untrack,
+  type Component,
+} from "solid-js";
+import { Portal, render } from "@solidjs/web";
 import "./styles/global.css";
 import App, { preloadAppShell } from "./App";
-import { dialogLayers } from "./lib/interaction/overlay";
+import { bindDialogScrim, dialogLayers } from "./lib/interaction/overlay";
+import { ownedRef } from "./lib/ownedRef";
 import {
   ensureI18nNamespaces,
   i18n,
@@ -34,13 +44,37 @@ const DialogBackdrop = lazy(() =>
   import("./components/ui/DialogBackdrop").then((m) => ({ default: m.DialogBackdrop })),
 );
 
-function LazyDialogBackdrop() {
+function FallbackDialogScrim() {
+  const top = createMemo(() => dialogLayers().at(-1));
+  const scrimRef = ownedRef<HTMLDivElement>(bindDialogScrim());
+  return (
+    <Portal>
+      <Show when={top()}>
+        <div
+          ref={scrimRef}
+          data-dialog-backdrop=""
+          data-active="true"
+          style={{
+            position: "fixed",
+            inset: "0",
+            "z-index": "calc(var(--z-dialog) - 2)",
+            background: "var(--bg-scrim)",
+            "pointer-events": "auto",
+          }}
+        />
+      </Show>
+    </Portal>
+  );
+}
+
+function LazyDialogBackdrop(props: { Backdrop?: Component }) {
   const mounted = createMemo<boolean>((ever = false) => ever || dialogLayers().length > 0);
+  const Backdrop = untrack(() => props.Backdrop) ?? DialogBackdrop;
   return (
     <Show when={mounted()}>
-      <Errored fallback={() => null}>
-        <Loading fallback={null}>
-          <DialogBackdrop />
+      <Errored fallback={() => <FallbackDialogScrim />}>
+        <Loading fallback={<FallbackDialogScrim />}>
+          <Backdrop />
         </Loading>
       </Errored>
     </Show>
@@ -227,6 +261,7 @@ export interface BootClientOptions {
   readonly loadApp?: () => Promise<Component>;
   readonly loadDesign?: () => Promise<DesignComponent>;
   readonly loadSetup?: () => Promise<SetupComponent>;
+  readonly loadDialogBackdrop?: () => Promise<Component>;
   readonly onReload?: () => void;
 }
 
@@ -251,6 +286,10 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
       : undefined);
   const loadSetup =
     options.loadSetup ?? (() => import("./components/setup/HostSetup").then((mod) => mod.default));
+  const customBackdrop = options.loadDialogBackdrop;
+  const Backdrop = customBackdrop
+    ? lazy(() => customBackdrop().then((Comp) => ({ default: Comp })))
+    : DialogBackdrop;
   const onReload = options.onReload ?? (() => location.reload());
 
   let disposed = false;
@@ -330,7 +369,7 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
     disposeRender = render(
       () => (
         <>
-          <LazyDialogBackdrop />
+          <LazyDialogBackdrop Backdrop={Backdrop} />
           <RootErrorBoundary onReload={onReload}>{result.view()}</RootErrorBoundary>
         </>
       ),

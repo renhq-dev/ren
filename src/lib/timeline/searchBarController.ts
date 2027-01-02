@@ -23,6 +23,12 @@ export type TimelineSearchView = Pick<
   "query" | "state" | "setQuery" | "reset" | "step" | "retry"
 >;
 
+export interface SearchHandoffState {
+  opener: HTMLElement | null;
+  selectionStart: number | null;
+  selectionEnd: number | null;
+}
+
 export interface TimelineSearchBarProps {
   open: boolean;
   motion?: "none" | undefined;
@@ -30,6 +36,7 @@ export interface TimelineSearchBarProps {
   onClose: () => void;
   barRef: (el: HTMLElement) => void;
   focusRef?: (focus: () => void) => void;
+  takeInitialOpener?: () => SearchHandoffState | null;
   scrollEl?: () => HTMLElement | undefined;
   bottomInset?: () => number;
 }
@@ -171,10 +178,15 @@ export function createTimelineSearchBar(props: TimelineSearchBarProps) {
         search.reset();
         return undefined;
       }
+      const handoff = untrack(() => props.takeInitialOpener?.() ?? null);
       if (!focusIsInside()) {
-        const active = document.activeElement;
-        const focused = active instanceof HTMLElement && active !== document.body ? active : null;
-        previousFocus = (focused && popoverOpener(focused)) ?? focused;
+        if (handoff) {
+          previousFocus = handoff.opener;
+        } else {
+          const active = document.activeElement;
+          const focused = active instanceof HTMLElement && active !== document.body ? active : null;
+          previousFocus = (focused && popoverOpener(focused)) ?? focused;
+        }
       }
       const remove = attachOverlay({
         modal: false,
@@ -183,6 +195,23 @@ export function createTimelineSearchBar(props: TimelineSearchBarProps) {
         opener: () => (focusIsInside() ? (previousFocus ?? undefined) : undefined),
         onClose: close,
       });
+      if (handoff) {
+        let active = true;
+        const applyFocus = () => {
+          if (!active || !inputEl) return;
+          inputEl.focus({ preventScroll: true });
+          const len = inputEl.value.length;
+          const start = handoff.selectionStart ?? len;
+          const end = handoff.selectionEnd ?? len;
+          inputEl.setSelectionRange(start, end);
+        };
+        if (inputEl) applyFocus();
+        else queueMicrotask(applyFocus);
+        return () => {
+          active = false;
+          remove();
+        };
+      }
       const frame = requestAnimationFrame(focusInput);
       return () => {
         cancelAnimationFrame(frame);

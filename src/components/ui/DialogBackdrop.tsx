@@ -1,6 +1,6 @@
-import { createEffect, createMemo, createRenderEffect, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 import { Portal } from "@solidjs/web";
-import { dialogLayers, topPopover } from "../../lib/interaction/overlay";
+import { bindDialogScrim, dialogLayers } from "../../lib/interaction/overlay";
 import { createEnterPhase, createPresence, SHEET_EXIT_MS } from "../../lib/motion/presence";
 import { ownedRef } from "../../lib/ownedRef";
 import { prefersReducedMotion } from "../../lib/platform/media";
@@ -32,67 +32,7 @@ export function DialogBackdrop() {
     },
   );
   onCleanup(theme.dispose);
-  let pressed: ReturnType<typeof top>;
-  let pressedPopover: ReturnType<typeof topPopover>;
-  createRenderEffect(top, () => {
-    pressed = undefined;
-    pressedPopover = undefined;
-  });
-  const scrimRef = ownedRef<HTMLDivElement>((el) => {
-    const onPointerDown = (e: Event) => {
-      const pop = topPopover();
-      if (pop) {
-        pressed = undefined;
-        const mouse = e instanceof MouseEvent;
-        pressedPopover =
-          pop.absorbs && (!mouse || (e.button === 0 && !e.ctrlKey)) ? pop : undefined;
-        return;
-      }
-      pressedPopover = undefined;
-      pressed = top();
-    };
-    const onMouseDown = (e: MouseEvent) => {
-      if (e.button === 0 && !e.ctrlKey && topPopover()?.absorbs) e.preventDefault();
-    };
-    const onPointerCancel = () => {
-      pressed = undefined;
-      pressedPopover = undefined;
-    };
-    const onClick = () => {
-      const pop = pressedPopover;
-      pressedPopover = undefined;
-      if (pop) {
-        pressed = undefined;
-        if (pop === topPopover()) pop.onClose("dismiss", el);
-        return;
-      }
-      const owner = pressed;
-      pressed = undefined;
-      if (owner && owner === top() && !owner.host()?.inert) owner.onClose("dismiss");
-    };
-    const onContextMenu = (e: MouseEvent) => {
-      const pop = topPopover();
-      if (!pop?.absorbs) return;
-      e.preventDefault();
-      pressed = undefined;
-      pressedPopover = undefined;
-      pop.onClose("dismiss", el);
-    };
-    el.addEventListener("pointerdown", onPointerDown);
-    el.addEventListener("mousedown", onMouseDown);
-    el.addEventListener("pointercancel", onPointerCancel);
-    el.addEventListener("click", onClick);
-    el.addEventListener("contextmenu", onContextMenu);
-    return () => {
-      pressed = undefined;
-      pressedPopover = undefined;
-      el.removeEventListener("pointerdown", onPointerDown);
-      el.removeEventListener("mousedown", onMouseDown);
-      el.removeEventListener("pointercancel", onPointerCancel);
-      el.removeEventListener("click", onClick);
-      el.removeEventListener("contextmenu", onContextMenu);
-    };
-  });
+  const scrimRef = ownedRef<HTMLDivElement>(bindDialogScrim());
   return (
     <Portal>
       <Show when={presence.mounted()}>

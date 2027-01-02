@@ -2,6 +2,8 @@ import path from "node:path";
 
 const LUCIDE_ICON_RE =
   /[\\/]@lucide[\\/]solid[\\/]dist[\\/]source[\\/]icons[\\/][^\\/]+\.jsx(?:$|\?)/;
+const LUCIDE_RUNTIME_MODULE_RE =
+  /[\\/]@lucide[\\/]solid[\\/]dist[\\/](?:source|esm|cjs)[\\/](?:(?:useLucideIcon|Icon|context|defaultAttributes|iconProps|lucide-solid|types)\.(?:jsx?|mjs|cjs)|icons[\\/]index\.(?:jsx?|mjs|cjs))(?:$|\?)/;
 
 const ICON_DATA_RE = /\bvar\s+iconData\s*=\s*\{([\s\S]*?)\};/;
 const ELEMENTS_RE = /\bconst\s+elements\s*=\s*\[([\s\S]*?)\];/;
@@ -131,6 +133,20 @@ function transformLucideIconSource(code, runtimeImportPath) {
   );
 }
 
+export function findBundleLucideRuntimeLeaks(bundle) {
+  const leaks = [];
+  for (const [fileName, output] of Object.entries(bundle)) {
+    if (output?.type !== "chunk" || !output.modules) continue;
+    for (const [id, info] of Object.entries(output.modules)) {
+      if (!LUCIDE_RUNTIME_MODULE_RE.test(id)) continue;
+      if ((info?.renderedLength ?? 0) > 0) {
+        leaks.push(`${fileName} <- ${id} (${info.renderedLength} B)`);
+      }
+    }
+  }
+  return leaks.sort();
+}
+
 export function createLucideIconPlugin(rootDir) {
   const runtimePath = path
     .resolve(rootDir, "src/components/ui/lucideIcon.ts")
@@ -145,6 +161,14 @@ export function createLucideIconPlugin(rootDir) {
       const transformed = transformLucideIconSource(code, runtimePath);
       if (!transformed) return null;
       return { code: transformed, map: null };
+    },
+    generateBundle(_options, bundle) {
+      const leaks = findBundleLucideRuntimeLeaks(bundle);
+      if (leaks.length > 0) {
+        this.error(
+          `lucideIconPlugin: @lucide/solid runtime leaked into built chunks:\n${leaks.join("\n")}\nImport icons directly from @lucide/solid/icons/<kebab-name> and ensure lucideIconPlugin transforms them.`,
+        );
+      }
     },
   };
 }
