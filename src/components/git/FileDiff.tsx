@@ -58,6 +58,8 @@ export function FileDiff(props: FileDiffProps) {
   const virtual = createVirtualLineScroller({
     items: lines,
     resetKey: () => props.path,
+    selectionKey: diffKey,
+    selectionItemKey: (line) => line,
     paddingTop: DIFF_PADDING_TOP_PX,
     paddingBottom: DIFF_PADDING_BOTTOM_PX,
     rowHeight: (line) =>

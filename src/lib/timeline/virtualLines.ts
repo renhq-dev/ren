@@ -332,8 +332,9 @@ type CapturedSelectionEndpoint =
   | { readonly kind: "row"; readonly rowIndex: number; readonly charOffset: number }
   | { readonly kind: "external"; readonly node: Node; readonly offset: number };
 
-interface CapturedVirtualSelection {
+interface CapturedVirtualSelection<T> {
   readonly key: unknown;
+  readonly items: readonly T[];
   readonly anchor: CapturedSelectionEndpoint;
   readonly focus: CapturedSelectionEndpoint;
 }
@@ -446,12 +447,13 @@ function captureSelectionEndpoint(
   };
 }
 
-function captureVirtualSelection(
+function captureVirtualSelection<T>(
   rowsEl: HTMLDivElement | undefined,
   win: VirtualWindow | null,
+  items: readonly T[] | null,
   key: unknown,
-): CapturedVirtualSelection | null {
-  if (!rowsEl || !rowsEl.isConnected || !win) return null;
+): CapturedVirtualSelection<T> | null {
+  if (!rowsEl || !rowsEl.isConnected || !win || !items) return null;
   const selection = rowsEl.ownerDocument.getSelection();
   if (!selection || selection.rangeCount === 0) return null;
   const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
@@ -460,18 +462,81 @@ function captureVirtualSelection(
   const anchor = captureSelectionEndpoint(rowsEl, win.start, anchorNode, anchorOffset);
   const focus = captureSelectionEndpoint(rowsEl, win.start, focusNode, focusOffset);
   if (!anchor || !focus) return null;
-  return { key, anchor, focus };
+  return { key, items, anchor, focus };
+}
+
+function remapSelectionRows<T>(
+  saved: CapturedVirtualSelection<T>,
+  nextItems: readonly T[],
+  win: VirtualWindow,
+  matchItemKey: ((item: T) => unknown) | undefined,
+): { anchorRow: number; focusRow: number } | null {
+  const anchorRow = saved.anchor.kind === "row" ? saved.anchor.rowIndex : null;
+  const focusRow = saved.focus.kind === "row" ? saved.focus.rowIndex : null;
+  if (anchorRow === null && focusRow === null) return null;
+
+  if (saved.items === nextItems || !matchItemKey) {
+    if (anchorRow !== null && (anchorRow < win.start || anchorRow >= win.end)) return null;
+    if (focusRow !== null && (focusRow < win.start || focusRow >= win.end)) return null;
+    return { anchorRow: anchorRow ?? -1, focusRow: focusRow ?? -1 };
+  }
+
+  const minRow =
+    anchorRow !== null && focusRow !== null
+      ? Math.min(anchorRow, focusRow)
+      : (anchorRow ?? focusRow ?? 0);
+  const maxRow =
+    anchorRow !== null && focusRow !== null
+      ? Math.max(anchorRow, focusRow)
+      : (anchorRow ?? focusRow ?? 0);
+  const spanLen = maxRow - minRow + 1;
+  if (minRow < 0 || maxRow >= saved.items.length || spanLen > win.end - win.start) return null;
+
+  const spanMatchesAt = (candidateStart: number): boolean => {
+    if (candidateStart < win.start || candidateStart + spanLen > win.end) return false;
+    for (let k = 0; k < spanLen; k++) {
+      const prevItem = saved.items[minRow + k];
+      const nextItem = nextItems[candidateStart + k];
+      if (prevItem === undefined || nextItem === undefined) return false;
+      if (matchItemKey(prevItem) !== matchItemKey(nextItem)) return false;
+    }
+    return true;
+  };
+
+  let nextMinRow = -1;
+  if (spanMatchesAt(minRow)) {
+    nextMinRow = minRow;
+  } else {
+    const firstPrev = saved.items[minRow];
+    if (firstPrev === undefined) return null;
+    const firstKey = matchItemKey(firstPrev);
+    const maxStart = win.end - spanLen;
+    for (let candidate = win.start; candidate <= maxStart; candidate++) {
+      const item = nextItems[candidate];
+      if (item !== undefined && matchItemKey(item) === firstKey && spanMatchesAt(candidate)) {
+        nextMinRow = candidate;
+        break;
+      }
+    }
+  }
+  if (nextMinRow === -1) return null;
+  const delta = nextMinRow - minRow;
+  return {
+    anchorRow: anchorRow !== null ? anchorRow + delta : -1,
+    focusRow: focusRow !== null ? focusRow + delta : -1,
+  };
 }
 
 function resolveSelectionEndpoint(
   rowsEl: HTMLDivElement,
   win: VirtualWindow,
   endpoint: CapturedSelectionEndpoint,
+  rowIndex: number,
 ): { node: Node; offset: number } | null {
   if (endpoint.kind === "external") {
     return endpoint.node.isConnected ? { node: endpoint.node, offset: endpoint.offset } : null;
   }
-  const slotIndex = endpoint.rowIndex - win.start;
+  const slotIndex = rowIndex - win.start;
   if (slotIndex < 0 || slotIndex >= rowsEl.children.length) return null;
   const rowEl = rowsEl.children[slotIndex];
   return rowEl ? resolveRowCharOffset(rowEl, endpoint.charOffset) : null;
@@ -508,21 +573,26 @@ function applySelectionEndpoints(
   selection.addRange(range);
 }
 
-function restoreVirtualSelection(
+function restoreVirtualSelection<T>(
   rowsEl: HTMLDivElement | undefined,
   win: VirtualWindow | null,
+  nextItems: readonly T[],
   currentKey: unknown,
-  saved: CapturedVirtualSelection,
+  saved: CapturedVirtualSelection<T>,
+  matchItemKey: ((item: T) => unknown) | undefined,
 ): void {
   const doc = rowsEl?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
   const selection = doc?.getSelection();
   if (!doc || !selection) return;
   if (rowsEl && rowsEl.isConnected && win && saved.key === currentKey) {
-    const anchor = resolveSelectionEndpoint(rowsEl, win, saved.anchor);
-    const focus = resolveSelectionEndpoint(rowsEl, win, saved.focus);
-    if (anchor && focus) {
-      applySelectionEndpoints(doc, selection, anchor, focus);
-      return;
+    const mapped = remapSelectionRows(saved, nextItems, win, matchItemKey);
+    if (mapped) {
+      const anchor = resolveSelectionEndpoint(rowsEl, win, saved.anchor, mapped.anchorRow);
+      const focus = resolveSelectionEndpoint(rowsEl, win, saved.focus, mapped.focusRow);
+      if (anchor && focus) {
+        applySelectionEndpoints(doc, selection, anchor, focus);
+        return;
+      }
     }
   }
   if (
@@ -545,6 +615,7 @@ export function createVirtualLineScroller<T>(options: {
   lineCols?: (item: T) => number;
   maxCols?: Accessor<number>;
   selectionKey?: Accessor<unknown>;
+  selectionItemKey?: (item: T) => unknown;
 }) {
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewportHeight, setViewportHeight] = createSignal(0);
@@ -556,7 +627,7 @@ export function createVirtualLineScroller<T>(options: {
   let committedWindow: VirtualWindow | null = null;
   let committedItems: readonly T[] | null = null;
   let committedSelectionKey: unknown = undefined;
-  let pendingSelection: CapturedVirtualSelection | null = null;
+  let pendingSelection: CapturedVirtualSelection<T> | null = null;
 
   const syncVerticalPadding = (el: HTMLDivElement) => {
     const outer = readElementVerticalPadding(el);
@@ -640,7 +711,12 @@ export function createVirtualLineScroller<T>(options: {
       committedWindow !== null &&
       (committedWindow !== win || committedItems !== list || committedSelectionKey !== nextKey)
     ) {
-      pendingSelection = captureVirtualSelection(rowsEl, committedWindow, committedSelectionKey);
+      pendingSelection = captureVirtualSelection(
+        rowsEl,
+        committedWindow,
+        committedItems,
+        committedSelectionKey,
+      );
     }
     return win ? list.slice(win.start, win.end) : list;
   });
@@ -695,7 +771,9 @@ export function createVirtualLineScroller<T>(options: {
       committedWindow = win;
       committedItems = list;
       committedSelectionKey = key;
-      if (saved) restoreVirtualSelection(rowsEl, win, key, saved);
+      if (saved) {
+        restoreVirtualSelection(rowsEl, win, list, key, saved, options.selectionItemKey);
+      }
     },
   );
 

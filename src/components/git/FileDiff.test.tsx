@@ -319,4 +319,60 @@ describe("FileDiff contract", () => {
     expect(sel.rangeCount).toBe(0);
     expect(sel.toString()).toBe("");
   });
+
+  it("preserves native selection across same-file offscreen updates and clears it if a selected row changes", () => {
+    const makeAddedFile = (overrides: Readonly<Record<number, string>> = {}, prependCount = 0) =>
+      diffFile("src/live.ts", [
+        ...Array.from({ length: prependCount }, (_, i) => ({
+          type: "remove" as const,
+          content: `removed_${i + 1}`,
+        })),
+        ...Array.from({ length: 3000 }, (_, i) => ({
+          type: "add" as const,
+          content: overrides[i + 1] ?? `added_${i + 1} payload_${i + 1}`,
+        })),
+      ]);
+    const [active, setActive] = createSignal(makeAddedFile());
+    dispose = render(
+      () => <FileDiff path={active().path} file={active()} loading={false} fallback="Empty" />,
+      host,
+    );
+    const region = host.querySelector<HTMLElement>('[role="region"]')!;
+    Object.defineProperty(region, "clientHeight", { value: 800, configurable: true });
+    region.scrollTop = 10_000;
+    region.dispatchEvent(new Event("scroll"));
+    flushSync();
+
+    const findRow = (label: string) =>
+      Array.from(region.querySelectorAll<HTMLDivElement>("[data-kind]")).find((el) =>
+        el.textContent?.includes(label),
+      )!;
+    const row535 = findRow("added_535 ");
+    const row537 = findRow("added_537 ");
+    const sel = window.getSelection()!;
+    const range = document.createRange();
+    range.setStart(row535.lastChild!, 0);
+    range.setEnd(row537.lastChild!, "added_537 payload_537".length);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const beforeText = sel.toString();
+    expect(beforeText).toContain("added_535 payload_535");
+    expect(beforeText).toContain("added_536 payload_536");
+    expect(beforeText).toContain("added_537 payload_537");
+
+    setActive(makeAddedFile({ 3000: "added_3000 edited_tail" }));
+    flushSync();
+    expect(sel.toString()).toBe(beforeText);
+
+    setActive(makeAddedFile({ 3000: "added_3000 edited_tail_2" }, 3));
+    flushSync();
+    expect(sel.toString()).toBe(beforeText);
+
+    setActive(
+      makeAddedFile({ 536: "added_536 mutated_middle", 3000: "added_3000 edited_tail_2" }, 3),
+    );
+    flushSync();
+    expect(sel.rangeCount).toBe(0);
+    expect(sel.toString()).toBe("");
+  });
 });
