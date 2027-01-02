@@ -1,4 +1,4 @@
-import { flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -10,6 +10,7 @@ import {
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { must } from "../../test/assert";
 import { CopyButton } from "./CopyButton";
+import { CopyIcon } from "./CopyIcon";
 
 let host: HTMLDivElement;
 let dispose: () => void;
@@ -122,5 +123,30 @@ describe("CopyButton", () => {
     await vi.advanceTimersByTimeAsync(COPY_REANNOUNCE_DELAY_MS);
     flush();
     expect(announcer.textContent).toBe("Confirm remove");
+  });
+
+  it("swaps CopyIcon between idle, pending spinner, and copied check states", async () => {
+    const [pending, setPending] = createSignal(false);
+    const [copied, setCopied] = createSignal(false);
+    dispose = render(() => <CopyIcon copied={copied()} pending={pending()} size={14} />, host);
+    const wrap = must(host.querySelector<HTMLElement>("[data-copied]") ?? undefined, "wrap");
+    expect(wrap.getAttribute("data-copied")).toBe("false");
+    expect(wrap.getAttribute("data-pending")).toBeNull();
+
+    setPending(true);
+    flush();
+    await vi.advanceTimersByTimeAsync(32);
+    flush();
+    expect(wrap.getAttribute("data-pending")).toBe("true");
+    expect(wrap.getAttribute("data-copied")).toBe("false");
+    expect(wrap.querySelector("svg")).not.toBeNull();
+
+    setPending(false);
+    setCopied(true);
+    flush();
+    await vi.advanceTimersByTimeAsync(32);
+    flush();
+    expect(wrap.getAttribute("data-pending")).toBeNull();
+    expect(wrap.getAttribute("data-copied")).toBe("true");
   });
 });

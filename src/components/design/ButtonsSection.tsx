@@ -18,6 +18,7 @@ import { createDelayedPending } from "../../lib/pending";
 import { ArmedButton } from "../ui/ArmedButton";
 import {
   Button,
+  ButtonLink,
   type ButtonSize,
   type ButtonTone,
   type ButtonVariant,
@@ -549,6 +550,36 @@ export function ButtonsSection() {
               </>
             )}
           </For>
+        </div>
+      </Specimen>
+
+      <Specimen
+        title="ButtonLink and external actions"
+        source="ButtonLink Button external"
+        note="Link-styled buttons use ButtonLink instead of reaching into Button.module.css. Set external on Button or ButtonLink whenever an action opens an external web destination so the trailing ExternalLink mark stays consistent."
+      >
+        <div class={s.row}>
+          <ButtonLink
+            variant="primary"
+            size="md"
+            external
+            href="#external-admin"
+            onClick={(e) => e.preventDefault()}
+          >
+            {copy("Open admin", "Open remote access admin console")}
+          </ButtonLink>
+          <ButtonLink
+            variant="ghost"
+            size="sm"
+            external
+            href="#external-install"
+            onClick={(e) => e.preventDefault()}
+          >
+            Install
+          </ButtonLink>
+          <Button variant="secondary" size="sm" external>
+            {copy("What's new", "View release changelog on GitHub")}
+          </Button>
         </div>
       </Specimen>
 

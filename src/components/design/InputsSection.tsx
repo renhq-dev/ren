@@ -3,7 +3,6 @@ import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from
 import { Portal } from "@solidjs/web";
 import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
-import ExternalLink from "@lucide/solid/icons/external-link";
 import GitCompareArrows from "@lucide/solid/icons/git-compare-arrows";
 import GripVertical from "@lucide/solid/icons/grip-vertical";
 import Mic from "@lucide/solid/icons/mic";
@@ -20,8 +19,7 @@ import {
   type ListDragSnapshot,
 } from "../../lib/motion/listDrag";
 import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";
-import { Button } from "../ui/Button";
-import buttons from "../ui/Button.module.css";
+import { Button, ButtonLink } from "../ui/Button";
 import addHarness from "../settings/AddHarnessList.module.css";
 import { ReorderRow } from "../settings/ReorderRow";
 import reorder from "../settings/ReorderRow.module.css";
@@ -798,14 +796,16 @@ export function InputsSection() {
                     <span class={list.title}>Oh My Pi</span>
                     <span class={list.subtitle}>Not installed</span>
                   </span>
-                  <a
-                    class={`${buttons.button} ${buttons.ghost} ${buttons.sm} ${addHarness.install}`}
+                  <ButtonLink
+                    variant="ghost"
+                    size="sm"
+                    external
+                    class={addHarness.install}
                     href="#install"
                     onClick={(e) => e.preventDefault()}
                   >
                     Install
-                    <ExternalLink size={12} strokeWidth={2} aria-hidden="true" />
-                  </a>
+                  </ButtonLink>
                 </div>
                 <div class={list.row}>
                   <HarnessIcon brand="cursor" label="Cursor" size={18} class={list.icon} />
