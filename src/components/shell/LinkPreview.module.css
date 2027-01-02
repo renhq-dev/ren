@@ -43,9 +43,14 @@
   }
 
   .target {
+    flex: 1 1 auto;
     display: flex;
     min-width: 0;
     overflow: hidden;
+  }
+
+  .hostTag {
+    flex-shrink: 1;
   }
 
   .head,

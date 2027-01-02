@@ -627,9 +627,9 @@ describe("QuickSwitcher search", () => {
       expect(new Set(rows.map((row) => row.id)).size).toBe(4);
       expect(rows.map((row) => row.dataset.hostId)).toEqual(["", "srv", "", "srv"]);
       expect(rows.map((row) => row.querySelector("[data-host-tag]")?.textContent)).toEqual([
-        "Studio",
+        undefined,
         "Mini",
-        "Studio",
+        undefined,
         "Mini",
       ]);
       const key = (key: string) =>

@@ -4,7 +4,13 @@ import { isFullThreadId, threadRefKey, resolveThreadRef } from "../daemon/thread
 import { formatOfflineHostNotice } from "../daemon/hostsAdmin";
 import { getThreadStatusKind } from "../daemon/threads";
 import { hostHarnessCatalog } from "../harnesses/harnesses";
-import { hostIdFromKey, relativeHost, type HostId } from "../daemon/hostRef";
+import {
+  crossHostLabel,
+  hostIdFromKey,
+  relativeHost,
+  toHostKey,
+  type HostId,
+} from "../daemon/hostRef";
 import type { HostScope } from "../harnesses/hostScope";
 import { focusOpenedThread } from "./mainFocus";
 import { formatMentionContext } from "../composer/mentionPicker";
@@ -138,12 +144,20 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
       if (lookable) queueMicrotask(() => threadLookup.request(id));
       const thread = listed ?? (lookable ? (threadLookup.get(id) ?? null) : null);
       const summary = thread && !thread.archivedAt ? summarizeThread(thread) : null;
-      return describeThreadTarget({
-        thread,
-        statusKind: summary?.statusKind ?? "idle",
-        context: summary?.context ?? null,
-        pending: lookable && threadLookup.get(id) === undefined,
-      });
+      const originKey =
+        source === RESOLVED_THREAD || source === undefined
+          ? daemon.selectedId()
+          : toHostKey(source, "origin");
+      const linkHostLabel = crossHostLabel(id, originKey, daemon.hostPool.hostLabelFor);
+      return {
+        ...describeThreadTarget({
+          thread,
+          statusKind: summary?.statusKind ?? "idle",
+          context: summary?.context ?? null,
+          pending: lookable && threadLookup.get(id) === undefined,
+        }),
+        ...(linkHostLabel ? { hostId: hostId ?? null, hostLabel: linkHostLabel } : {}),
+      };
     },
   };
 

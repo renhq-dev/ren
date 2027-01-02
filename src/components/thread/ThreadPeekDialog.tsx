@@ -383,7 +383,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
             }
             meta={
               <HostTag
-                status={hostStatus()}
+                hostId={hostIdFromKey(entryTargetId(entry())) ?? undefined}
+                status={hostStatus() ?? undefined}
                 label={
                   props.scope.hostLabel() ??
                   crossHostLabel(entryTargetId(entry()), props.stageThreadId, hostLabelFor)

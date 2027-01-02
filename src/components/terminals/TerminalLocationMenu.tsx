@@ -1,7 +1,9 @@
 import { ownedRef } from "../../lib/ownedRef";
-import Server from "@lucide/solid/icons/server";
-import { createMemo, createUniqueId, onSettled, Show, type Accessor } from "solid-js";
-import type { HostOption } from "../../lib/daemon/hostOptions";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createUniqueId, onSettled, Show, useContext, type Accessor } from "solid-js";
+import { decodeHostValue, type HostOption } from "../../lib/daemon/hostOptions";
+import type { HostStatusTone } from "../../lib/daemon/hostsAdmin";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import type { Translator } from "../../lib/i18n/messages.ts";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
@@ -17,7 +19,7 @@ import type {
   TerminalLocation,
   TerminalLocationSections,
 } from "../../lib/terminals/terminalLocations";
-import { LocationKindIcon } from "../shared/EntityTags";
+import { HostGlyph, LocationKindIcon } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -30,7 +32,14 @@ export function terminalLocationMenuTitle(translator: Translator = i18n()): stri
   return translator.t("terminals.locationMenu.title");
 }
 
-const hostTabIcon = () => <Server size={13} strokeWidth={1.85} aria-hidden="true" />;
+const HOST_TAB_ICONS: Record<HostStatusTone, () => JSX.Element> = {
+  online: () => <HostGlyph tone="online" size={13} />,
+  connecting: () => <HostGlyph tone="connecting" size={13} />,
+  retrying: () => <HostGlyph tone="retrying" size={13} />,
+  offline: () => <HostGlyph tone="offline" size={13} />,
+  error: () => <HostGlyph tone="error" size={13} />,
+  disabled: () => <HostGlyph tone="disabled" size={13} />,
+};
 
 interface TerminalLocationMenuProps {
   sections: TerminalLocationSections;
@@ -45,6 +54,7 @@ interface TerminalLocationMenuProps {
 export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
   let listEl: HTMLDivElement | undefined;
   let hostsEl: HTMLDivElement | undefined;
+  const hostRuntime = useContext(HostRuntimeContext);
   const moveInMenu = createRovingFocus({ items: MENU_ITEMS, reveal: true });
   const currentId = createUniqueId();
   const worktreesId = createUniqueId();
@@ -53,12 +63,29 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
   const hostItems = createMemo(() => {
     const hosts = props.hosts;
     if (!hosts || hosts.length < 2 || !props.onHostChange) return null;
-    return hosts.map((host) => ({
-      id: host.value,
-      label: host.label,
-      icon: hostTabIcon,
-      disabled: host.disabled,
-    }));
+    return hosts.map((host) => {
+      const decoded = decodeHostValue(host.value);
+      const live =
+        decoded.kind === "host"
+          ? hostRuntime.hostStatus(decoded.hostId)
+          : decoded.kind === "unregistered"
+            ? hostRuntime.registrationStatus(decoded.registrationId)
+            : null;
+      const status =
+        live ??
+        (host.online && !host.disabled
+          ? { tone: "online" as const, label: "" }
+          : { tone: "offline" as const, label: t("settings.nav.hostOffline") });
+      const tone = status.tone;
+      return {
+        id: host.value,
+        label: host.label,
+        noTranslate: true,
+        icon: HOST_TAB_ICONS[tone],
+        disabled: host.disabled,
+        tooltip: tone === "online" ? undefined : status.label || undefined,
+      };
+    });
   });
 
   onSettled(() => {

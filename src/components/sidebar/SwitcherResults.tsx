@@ -29,6 +29,7 @@ import {
   type QuickSwitcherItem,
 } from "../../lib/shell/quickSwitcher";
 import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
+import { asHostId, hostIdFromKey, type HostId } from "../../lib/daemon/hostRef";
 import { formatThreadStatusLabel } from "../../lib/daemon/threads";
 import { HostTag, SubagentStatusIcon, LocationKindIcon, TerminalGlyph } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
@@ -193,6 +194,24 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
       const current = item();
       return "hostLabel" in current ? current.hostLabel : null;
     };
+    const hostId = (): HostId | undefined => {
+      const current = item();
+      if (current.kind === "thread") return hostIdFromKey(current.threadId) ?? undefined;
+      if (current.kind === "harnessSubagent") {
+        return hostIdFromKey(current.parentThreadId) ?? undefined;
+      }
+      if (current.kind === "terminal") return hostIdFromKey(current.terminalId) ?? undefined;
+      if (current.kind === "project") {
+        if (current.location.kind === "workspace") {
+          return hostIdFromKey(current.location.workspaceId) ?? undefined;
+        }
+        return (
+          hostIdFromKey(current.location.projectId) ??
+          (current.location.serverId ? asHostId(current.location.serverId) : undefined)
+        );
+      }
+      return undefined;
+    };
     const shortId = () => thread()?.shortId ?? subagent()?.shortId;
     const compactDetail = () => item().compactDetail ?? null;
     return (
@@ -282,6 +301,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
           <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
         </Show>
         <HostTag
+          hostId={hostId()}
           class={item().detail || compactDetail() || shortId() ? undefined : styles.hostTagEnd}
           label={hostLabel()}
         />

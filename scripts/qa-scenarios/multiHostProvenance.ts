@@ -140,7 +140,9 @@ export const multiHostProvenanceScenario: QaScenario = {
 
     await expectHost(hostSurface(main.getByText(childMessage)), "");
     const title = page.getByRole("button", {
-      name: `Actions for ${childTitle} in ${parentTitle}`,
+      name: isMobile
+        ? `Actions for ${childTitle} ${primaryLabel} in ${parentTitle}`
+        : `Actions for ${childTitle} ${primaryLabel} in ${parentTitle} buildbox`,
       exact: true,
     });
     await waitForVisible(title);

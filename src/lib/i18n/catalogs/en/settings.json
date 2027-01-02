@@ -540,17 +540,7 @@
       }
     }
   },
-  "settings.harnesses.leadNamedHost": {
-    "message": "The coding CLIs ren runs on {host}. Turn them on, keep them updated, or add alternate accounts.",
-    "description": "Lead paragraph at the top of Harnesses settings for a named remote host",
-    "placeholders": {
-      "host": {
-        "type": "string",
-        "description": "Remote host display name"
-      }
-    }
-  },
-  "settings.harnesses.leadPrimaryHost": "The coding CLIs ren runs on the primary host. Turn them on, keep them updated, or add alternate accounts.",
+  "settings.harnesses.lead": "The coding CLIs ren runs. Turn them on, keep them updated, or add alternate accounts.",
   "settings.harnesses.loadErrorTitle": "Couldn't load harnesses",
   "settings.harnesses.loadFailed": {
     "message": "Couldn't load harnesses. {error}",

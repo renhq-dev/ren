@@ -11,6 +11,7 @@ import {
   splitFilePath,
   type GitViewKey,
 } from "../../lib/git/locationDiff";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { HostTag, FileName } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
@@ -147,12 +148,18 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
         ) : undefined
       }
       meta={
-        <>
-          <Show when={depth() === 0 && props.branch}>
-            {(name) => <BranchPill branch={name()} />}
-          </Show>
-          <HostTag compact label={props.hostLabel} status={props.hostStatus} />
-        </>
+        <Show when={depth() === 0}>
+          <Show when={props.branch}>{(name) => <BranchPill branch={name()} />}</Show>
+          <HostTag
+            hostId={(() => {
+              const id = props.diff.hostId();
+              return id ? asHostId(id) : undefined;
+            })()}
+            size="compact"
+            label={props.hostLabel}
+            status={props.hostStatus}
+          />
+        </Show>
       }
       trail={trail()}
       tabs={props.navigation.items()}

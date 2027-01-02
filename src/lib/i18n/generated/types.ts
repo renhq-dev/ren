@@ -1307,8 +1307,7 @@ export interface PlainMessageArgs {
   "settings.harnesses.installCliToUse": never;
   "settings.harnesses.instructionsSetCount": { readonly count: number; readonly names: string };
   "settings.harnesses.instructionsSetNone": { readonly names: string };
-  "settings.harnesses.leadNamedHost": { readonly host: string };
-  "settings.harnesses.leadPrimaryHost": never;
+  "settings.harnesses.lead": never;
   "settings.harnesses.loadErrorTitle": never;
   "settings.harnesses.loadFailed": { readonly error: string };
   "settings.harnesses.loading": never;

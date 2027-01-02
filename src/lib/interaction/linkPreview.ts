@@ -31,10 +31,18 @@ export interface LinkPreviewText {
   head: string;
   tail: string;
   glyph?: ThreadLinkGlyph | null;
+  hostId?: string | null;
+  hostLabel?: string | null;
 }
 
 export function describeThreadPreview(info: ThreadLinkInfo): LinkPreviewText {
-  return { kind: "thread", head: info.title, tail: info.detail, glyph: info.glyph };
+  return {
+    kind: "thread",
+    head: info.title,
+    tail: info.detail,
+    glyph: info.glyph,
+    ...(info.hostLabel ? { hostId: info.hostId ?? null, hostLabel: info.hostLabel } : {}),
+  };
 }
 
 type PreviewAnchor = Pick<ClipBox, "left" | "top" | "bottom">;

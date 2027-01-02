@@ -13,6 +13,7 @@ import type { createSwarmGit } from "../../lib/swarm/swarmGit";
 import type { SwarmStore, SwarmTarget } from "../../lib/swarm/swarmStore";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import type { SwarmEnvironment } from "./environment";
+import { HostTag } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Callout } from "../ui/Callout";
@@ -42,6 +43,13 @@ export default function SwarmDialog(props: Props) {
         <>
           <DialogHeader
             title={t("timeline.swarm.board")}
+            meta={
+              <Show when={props.target.hostId}>
+                {(id) => (
+                  <HostTag size={props.env.mobile() ? "compact" : "default"} hostId={id()} />
+                )}
+              </Show>
+            }
             closeLabel={t("common.actions.close")}
             onClose={props.store.close}
           />
@@ -141,6 +149,11 @@ function Board(props: Props & { run: SwarmRun }) {
                 <bdi>{run().name}</bdi>
               </span>
             ) : undefined
+          }
+          meta={
+            <Show when={hostId}>
+              {(id) => <HostTag size={mobile() ? "compact" : "default"} hostId={id()} />}
+            </Show>
           }
           subtitle={
             <Show when={mobile()}>

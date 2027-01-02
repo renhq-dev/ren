@@ -2,12 +2,14 @@ import { ownedRef } from "../../lib/ownedRef";
 import { untrack, createMemo, Match, onSettled, Show, Switch } from "solid-js";
 import Plus from "@lucide/solid/icons/plus";
 import TerminalIcon from "@lucide/solid/icons/terminal";
+import { asHostId, toHostKey } from "../../lib/daemon/hostRef";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { isCoarsePointer } from "../../lib/platform/media";
 import type { TerminalLocation } from "../../lib/terminals/terminalLocations";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import type { TerminalCreatePress } from "../../lib/terminals/terminalViewController";
+import { HostTag } from "../shared/EntityTags";
 import { Button } from "../ui/Button";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import styles from "./TerminalDialog.module.css";
@@ -59,6 +61,15 @@ function ConfirmedEmpty(props: EmptyStateProps) {
     return untrack(triggerRef)(el);
   });
   const opensPicker = createMemo(() => !props.location && props.opensPicker);
+  const remoteHostId = createMemo(() => {
+    if (props.hasTabs) return null;
+    const hostId = props.location?.scope.hostId ?? props.store.quickCreateScope()?.hostId ?? null;
+    return hostId ? asHostId(hostId) : null;
+  });
+  const remoteHostLabel = createMemo(() => {
+    const hostId = remoteHostId();
+    return hostId ? props.store.keyHostLabelFor(toHostKey(hostId, "empty")) : null;
+  });
   onSettled(() => {
     const frame = requestAnimationFrame(() => {
       const active = document.activeElement;
@@ -76,6 +87,13 @@ function ConfirmedEmpty(props: EmptyStateProps) {
       title={props.hasTabs ? t("terminals.empty.chooseTitle") : t("terminals.empty.noneTitle")}
       detail={props.hasTabs ? null : t("terminals.empty.noneDetail")}
     >
+      <Show when={remoteHostId()}>
+        {(hostId) => (
+          <div class={styles.emptyHost}>
+            <HostTag hostId={hostId()} label={remoteHostLabel()} />
+          </div>
+        )}
+      </Show>
       <PaneAction
         primary
         ref={bindButton}

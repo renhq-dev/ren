@@ -56,13 +56,24 @@ function GitLoadingHeader(props: GitWindowProps) {
   const label = createMemo(() =>
     gitViewLabel(gitViewKey(props.view.tab, props.diff.mode()), props.diff.baseRef()),
   );
+  const hostId = createMemo(() => {
+    const id = props.diff.hostId();
+    return id ? asHostId(id) : undefined;
+  });
   return (
     <Show
       when={!props.isMobile}
       fallback={
         <DialogHeader
           title={GIT_BRAND}
-          meta={<HostTag compact label={props.hostLabel} status={props.hostStatus} />}
+          meta={
+            <HostTag
+              hostId={hostId()}
+              size="compact"
+              label={props.hostLabel}
+              status={props.hostStatus}
+            />
+          }
           class={styles.header}
           closeLabel={t("git.dialog.close")}
           onClose={() => props.onClose()}
@@ -72,15 +83,11 @@ function GitLoadingHeader(props: GitWindowProps) {
       <div class={split.headers}>
         <GitRailHeader
           branch={props.branch}
-          action={
-            <>
-              <HostTag compact label={props.hostLabel} status={props.hostStatus} />
-              <GitRefreshButton pending={false} disabled onRefresh={() => {}} />
-            </>
-          }
+          action={<GitRefreshButton pending={false} disabled onRefresh={() => {}} />}
         />
         <DialogHeader
           title={label()}
+          meta={<HostTag hostId={hostId()} label={props.hostLabel} status={props.hostStatus} />}
           closeLabel={t("git.dialog.close")}
           class={split.paneHeader}
           onClose={() => props.onClose()}

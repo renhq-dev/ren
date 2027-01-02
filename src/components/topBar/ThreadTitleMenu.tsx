@@ -107,9 +107,17 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
     const threadTitle = title();
     const parent = props.parentTitle;
     if (parent) {
+      const ownHost = (props.isMobile ? showOwnHost() : isCrossHostChild())
+        ? hostLabel()?.trim()
+        : undefined;
+      const parentHost = hasInlineCrossHostHeading()
+        ? runtime.hostLabel(parentHostId())?.trim()
+        : undefined;
+      const titleText = ownHost ? [threadTitle, ownHost].join(" ") : threadTitle;
+      const parentText = parentHost ? [parent, parentHost].join(" ") : parent;
       return t("chrome.threadTitle.actionsForInParent", {
-        title: threadTitle,
-        mainThread: parent,
+        title: titleText,
+        mainThread: parentText,
       });
     }
     return t("chrome.threadTitle.actionsFor", { title: threadTitle });
@@ -154,6 +162,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       <span class={styles.titleCluster}>
         {renderTitleSlot()}
         <Show when={!props.isMobile && isCrossHostChild()}>
+          {" "}
           <HostTag hostId={threadHostId()} class={styles.inlineHost} />
         </Show>
       </span>
@@ -163,10 +172,12 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
         class={`${styles.parentRow} ${hasInlineCrossHostHeading() ? styles.parentRowCrossHost : ""}`}
       >
         <Show when={props.isMobile && showOwnHost()}>
+          {" "}
           <HostTag hostId={threadHostId()} size="compact" class={styles.inlineHost} />
         </Show>
         <span class={styles.parent}>{children}</span>
         <Show when={hasInlineCrossHostHeading()}>
+          {" "}
           <HostTag hostId={parentHostId()} muted class={styles.inlineHost} />
         </Show>
       </span>

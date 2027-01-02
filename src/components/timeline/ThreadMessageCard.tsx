@@ -148,7 +148,11 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
                     truncate
                     class={styles.threadMessageSenderLink}
                   />
-                  <HostTag compact label={crossHostLabel(id(), receiverKey(), hostLabelFor)} />
+                  <HostTag
+                    size="compact"
+                    hostId={hostId() ?? undefined}
+                    label={crossHostLabel(id(), receiverKey(), hostLabelFor)}
+                  />
                 </>
               )}
             </Show>

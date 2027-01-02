@@ -61,7 +61,7 @@ const titles = (items: readonly QuickSwitcherItem[], query: string) =>
   searchQuickSwitcher(items, query).flatMap((g) => g.items.map((i) => i.title));
 
 describe("quickSwitcher", () => {
-  it("indexes primary subagents by host for remote parents and remote switcher anchors", () => {
+  it("tags only remote threads in Active results and drops primary subagent exceptions", () => {
     const agents = [
       makeThread("mini:parent", { title: "Animation" }),
       makeThread("local", { title: "Local" }),
@@ -80,7 +80,6 @@ describe("quickSwitcher", () => {
           { isParentHostUnavailable: () => offline },
         ),
         currentThreadId,
-        primaryHostLabel: "MBP",
         keyHostLabelFor: (key) => (key.startsWith("mini:") ? "mini" : null),
         threadFolders: {},
         catalog: buildNewThreadCatalog([], [], agents),
@@ -89,18 +88,13 @@ describe("quickSwitcher", () => {
         hasGit: false,
       });
     const local = items("local");
-    expect(titles(local, "mbp")).toEqual(["Profile"]);
     expect(find(local, "thread:mini:parent")).toMatchObject({ hostLabel: "mini" });
+    expect(find(local, "thread:child")).not.toHaveProperty("hostLabel");
     expect(find(local, "thread:same")).not.toHaveProperty("hostLabel");
     const remote = items("mini:parent");
-    expect(titles(remote, "mbp").sort()).toEqual(["Profile", "Review"]);
     expect(find(remote, "thread:local")).not.toHaveProperty("hostLabel");
-    expect(searchQuickSwitcher(remote, "", "mini:parent")[0]?.items[0]).toMatchObject({
-      threadId: "child",
-      hostLabel: "MBP",
-    });
+    expect(find(remote, "thread:child")).not.toHaveProperty("hostLabel");
     const offline = items("local", true);
-    expect(titles(offline, "mbp profile")).toEqual(["Profile"]);
     expect(titles(offline, "")).not.toContain("Profile");
     expect(titles(offline, "")).toContain("Local");
   });

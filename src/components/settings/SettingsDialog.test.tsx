@@ -955,7 +955,7 @@ describe("SettingsDialog", () => {
     expect(errors).toEqual([]);
   });
 
-  it("roots phone drill-ins at the configuring host when peers exist and returns to the index", async () => {
+  it("keeps phone Settings breadcrumb clean and shows HostTag in header meta only for remote host tabs", async () => {
     const peerClient = {
       projects: client.projects,
       schedules: client.schedules,
@@ -966,16 +966,36 @@ describe("SettingsDialog", () => {
         hostPool: makePool(peerClient, () => true),
       },
     });
-    expect(crumbs()).toEqual(["Mac Studio"]);
+    expect(crumbs()).toEqual(["Settings"]);
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
 
     await step(() => settings.hostScope()!.onChange("srv_gpu"));
-    expect(crumbs()).toEqual(["GPU Box"]);
+    expect(crumbs()).toEqual(["Settings"]);
+    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
 
     await step(() => back().click());
     expect(settings.tab()).toBe("index");
 
     await step(() => row("general").click());
     expect(crumbs()).toEqual(["Settings"]);
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
+  });
+
+  it("hides desktop right-pane HostTag while remote host is online and shows it when degraded", async () => {
+    const peerClient = {
+      projects: client.projects,
+      schedules: client.schedules,
+      harnesses: { subscribe: () => () => {} },
+    } as unknown as RenDaemonClient;
+    const { hostPool, setPeerOnline } = makeTogglePool(peerClient, true);
+    const { settings } = await open(false, "projects", {
+      daemon: { hostPool },
+    });
+    await step(() => settings.hostScope()!.onChange("srv_gpu"));
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
+
+    await step(() => setPeerOnline(false));
+    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
   });
 
   it("keeps primary host content mounted when the first peer host joins", async () => {

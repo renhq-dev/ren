@@ -34,7 +34,8 @@ import { rovingTabIndexRef, LISTBOX_OPTIONS } from "../../lib/interaction/roving
 import { hoverGlideRef } from "../../lib/motion/hoverGlide";
 import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
-import { DiffCounts } from "../shared/EntityTags";
+import { asHostId } from "../../lib/daemon/hostRef";
+import { DiffCounts, HostTag } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
@@ -358,6 +359,11 @@ export function CommitsHeader(props: CommitsPaneProps) {
     return props.state.path() ?? commit.shortSha;
   });
 
+  const hostId = createMemo(() => {
+    const id = props.diff.hostId();
+    return id ? asHostId(id) : undefined;
+  });
+
   bindDeferredFocus(drilled, (next) =>
     next ? headerEl?.querySelector<HTMLElement>("[data-crumb-back]") : null,
   );
@@ -369,6 +375,7 @@ export function CommitsHeader(props: CommitsPaneProps) {
       }}
       title={title()}
       titleContent={<CommitTitle state={props.state} />}
+      meta={<HostTag hostId={hostId()} label={props.hostLabel} status={props.hostStatus} />}
       trail={trail()}
       action={
         <>

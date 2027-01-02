@@ -143,13 +143,13 @@ describe("ThreadTitleMenu", () => {
   });
 
   it.each([
-    ["worker", "mini:parent", "mini", ["MBP", "mini"]],
-    ["mini:worker", "parent", "MBP", ["mini", "MBP"]],
-    ["mini:worker", "mini:parent", null, ["mini"]],
-    ["worker", "parent", null, []],
+    ["worker", "mini:parent", "mini", ["MBP", "mini"], "Actions for profile MBP in animation mini"],
+    ["mini:worker", "parent", "MBP", ["mini", "MBP"], "Actions for profile mini in animation MBP"],
+    ["mini:worker", "mini:parent", null, ["mini"], "Actions for profile in animation"],
+    ["worker", "parent", null, [], "Actions for profile in animation"],
   ] as const)(
     "renders cross-host and remote provenance tags alongside Back destinations for %s in %s",
-    (id, parentId, destination, expectedTags) => {
+    (id, parentId, destination, expectedTags, expectedAria) => {
       const root = document.createElement("div");
       document.body.append(root);
       dispose = render(
@@ -182,7 +182,7 @@ describe("ThreadTitleMenu", () => {
       expect([...root.querySelectorAll("[data-host-tag]")].map((el) => el.textContent)).toEqual(
         expectedTags,
       );
-      expect(trigger.getAttribute("aria-label")).toBe("Actions for profile in animation");
+      expect(trigger.getAttribute("aria-label")).toBe(expectedAria);
       const back = root.querySelector<HTMLButtonElement>("button[data-tooltip-detail]")!;
       expect(back.dataset.tooltipDetail).toBe(
         destination ? `animation on ${destination}` : "animation",

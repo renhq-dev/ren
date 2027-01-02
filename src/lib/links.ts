@@ -75,6 +75,8 @@ export interface ThreadLinkInfo {
   title: string;
   detail: string;
   glyph: ThreadLinkGlyph | null;
+  hostId?: string | null;
+  hostLabel?: string | null;
 }
 
 export interface FileLink {

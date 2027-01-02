@@ -107,7 +107,17 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
         }}
         title={fileBaseName(path())}
         trail={trail()}
-        meta={<Show when={hostId()}>{(id) => <HostTag label={hostLabelFor(id())} />}</Show>}
+        meta={
+          <Show when={hostId()}>
+            {(id) => (
+              <HostTag
+                size={props.isMobile ? "compact" : "default"}
+                hostId={id()}
+                label={hostLabelFor(id())}
+              />
+            )}
+          </Show>
+        }
         subtitle={
           <div class={styles.path}>
             <Show when={path()} keyed>

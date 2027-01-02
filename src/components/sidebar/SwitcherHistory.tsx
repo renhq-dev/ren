@@ -102,7 +102,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   };
   const hosts = untrack(() => {
     const connected: ArchiveHost[] = [...(props.peers ?? [])];
-    if (client) connected.unshift({ client, hostId: null, label: props.hostLabel ?? null });
+    if (client) connected.unshift({ client, hostId: null, label: null });
     return connected;
   });
   const threads = createArchivedList(hosts, archivedThreads);
@@ -438,7 +438,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             <Show when={option().harnessId}>
               {(harnessId) => <AccountTag harnessId={harnessId()} />}
             </Show>
-            <HostTag label={option().hostLabel} />
           </span>
           <span class={styles.historyMeta}>
             <For keyed={false} each={details()}>
@@ -453,6 +452,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             {(message) => <span class={styles.historyError}>{message()}</span>}
           </Show>
         </span>
+        <HostTag hostId={option().hostId ?? undefined} label={option().hostLabel} />
         <span class={styles.historyAction}>
           <BusyLabel
             busy={pending()}

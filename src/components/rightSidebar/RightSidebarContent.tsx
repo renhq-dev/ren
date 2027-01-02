@@ -1,6 +1,14 @@
 import { ownedRef } from "../../lib/ownedRef";
 import type { JSX } from "@solidjs/web";
-import { dynamicComponent, createMemo, createSignal, Show, untrack, type Accessor } from "solid-js";
+import {
+  dynamicComponent,
+  createMemo,
+  createSignal,
+  Show,
+  untrack,
+  useContext,
+  type Accessor,
+} from "solid-js";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import Folder from "@lucide/solid/icons/folder";
@@ -13,6 +21,7 @@ import GitPullRequest from "@lucide/solid/icons/git-pull-request";
 import ScrollText from "@lucide/solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { formatGitCount } from "../../lib/git/locationDiff";
 import { resolveRepoRow } from "../../lib/git/locationGitStore";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
@@ -189,6 +198,7 @@ export function RightSidebarContent(
   },
 ) {
   const [revealError, setRevealError] = createSignal<string | null>(null);
+  const hostRuntime = useContext(HostRuntimeContext);
   const copy = createCopyFeedback();
   const instructions = useInstructions();
   const threadId = createMemo(() => props.thread?.id ?? null);
@@ -334,21 +344,43 @@ export function RightSidebarContent(
               <Show when={hostInfo()}>
                 {(host) => {
                   const status = createMemo(() => describeHostStatus(host(), hostNowMs()));
+                  const targetDetail = createMemo(() => {
+                    const id = host().hostId;
+                    return id ? (hostRuntime.hostRawTarget(id) ?? undefined) : undefined;
+                  });
                   return (
                     <MetaRow
                       label={t("rightSidebar.location.host")}
                       value={host().label}
                       icon={<HostGlyph tone={status().tone} size={14} />}
                     >
-                      <span
-                        class={styles.metaVal}
-                        data-host-row=""
-                        translate="no"
-                        data-tooltip={host().label}
-                        data-tooltip-overflow="true"
+                      <Show
+                        when={targetDetail()}
+                        fallback={
+                          <span
+                            class={styles.metaVal}
+                            data-host-row=""
+                            translate="no"
+                            data-tooltip={host().label}
+                            data-tooltip-overflow="true"
+                          >
+                            <bdi>{host().label}</bdi>
+                          </span>
+                        }
                       >
-                        <bdi>{host().label}</bdi>
-                      </span>
+                        {(detail) => (
+                          <span
+                            class={styles.metaVal}
+                            data-host-row=""
+                            translate="no"
+                            tabindex={0}
+                            data-tooltip={host().label}
+                            data-tooltip-detail={detail()}
+                          >
+                            <bdi>{host().label}</bdi>
+                          </span>
+                        )}
+                      </Show>
                       <span class={status().tone === "online" ? styles.srOnly : styles.hostState}>
                         {status().label}
                       </span>

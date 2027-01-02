@@ -7,6 +7,7 @@ import {
   PREVIEW_LEAVE_DELAY_MS,
   SHARED_HOVER_CHANNEL,
 } from "../../lib/interaction/linkPreview";
+import { setThreadLinkHandler } from "../../lib/threads/threadLinks";
 import { LinkPreview } from "./LinkPreview";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -328,5 +329,38 @@ describe("LinkPreview", () => {
     vi.advanceTimersByTime(20);
     flush();
     expect(bubble.style.top).not.toBe(topBefore);
+  });
+
+  it("renders a compact HostTag inside cross-host thread link previews", () => {
+    const clearHandler = setThreadLinkHandler({
+      resolve: (ref) => ref,
+      follow: () => {},
+      describe: () => ({
+        title: "Remote worker",
+        detail: "Working",
+        glyph: null,
+        hostId: "srv_gpu",
+        hostLabel: "GPU Box",
+      }),
+    });
+    try {
+      const threadBtn = document.createElement("button");
+      threadBtn.className = "ren-thread-link";
+      threadBtn.dataset.threadId = "srv_gpu:t1";
+      threadBtn.textContent = "Remote worker";
+      threadBtn.getClientRects = () => [new DOMRect(80, 200, 120, 18)] as unknown as DOMRectList;
+      threadBtn.getBoundingClientRect = () => new DOMRect(80, 200, 120, 18);
+      scrollEl.append(threadBtn);
+
+      threadBtn.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, clientY: 208, pointerType: "mouse" }),
+      );
+      vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+      flush();
+      const bubble = document.querySelector<HTMLElement>("[data-kind='thread']");
+      expect(bubble?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    } finally {
+      clearHandler();
+    }
   });
 });

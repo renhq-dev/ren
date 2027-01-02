@@ -708,10 +708,6 @@
   padding-inline-start: calc(var(--sidebar-icon-slot) + var(--gap-row));
 }
 
-.threadHostLine > [data-host-tag] {
-  max-width: 100%;
-}
-
 .threadMeta {
   max-width: 66%;
   gap: var(--gap-inline);

@@ -28,6 +28,7 @@ import {
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import { HostTag } from "../shared/EntityTags";
 import { DialogHeader } from "../ui/DialogHeader";
@@ -152,6 +153,10 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
     return shown ? fileChangeTag(shown) : null;
   });
   const label = createMemo(() => gitViewLabel(props.diff.mode(), props.diff.baseRef()));
+  const hostId = createMemo(() => {
+    const id = props.diff.hostId();
+    return id ? asHostId(id) : undefined;
+  });
   return (
     <DialogHeader
       title={props.state.diffPath() ?? label()}
@@ -168,6 +173,7 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
           )}
         </Show>
       }
+      meta={<HostTag hostId={hostId()} label={props.hostLabel} status={props.hostStatus} />}
       closeLabel={t("git.dialog.close")}
       class={split.paneHeader}
       onClose={() => props.onClose()}
@@ -422,13 +428,10 @@ export default function GitView(props: GitViewProps) {
       stageRef={props.stageRef}
       onSelect={select}
       railHeaderAction={
-        <>
-          <HostTag compact label={props.hostLabel} status={props.hostStatus} />
-          <GitRefreshButton
-            pending={hasPendingRefresh()}
-            onRefresh={(trigger) => applyPendingRefresh(trigger)}
-          />
-        </>
+        <GitRefreshButton
+          pending={hasPendingRefresh()}
+          onRefresh={(trigger) => applyPendingRefresh(trigger)}
+        />
       }
       header={
         <Show when={isCommits()} fallback={<ChangesHeader {...props} state={changes} />}>

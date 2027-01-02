@@ -114,11 +114,13 @@ button.railRowMain::after {
 
 .hostTag {
   justify-self: end;
-  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.railNav .hostTag {
+  max-width: 88px;
 }
 
 .paneHostTag {
-  max-width: 110px;
   align-self: center;
 }
 
@@ -170,16 +172,15 @@ button.railRowMain::after {
     color: var(--text-primary);
   }
 
+  .railRowWrap:has(.railClose:not(.railCloseArmed)) .railRowMain:has(.hostTag) {
+    padding-right: 34px;
+  }
+
   .railRowWrap:is(:hover, :focus-within):has(.railClose:not(.railCloseArmed))
     .railRowMain:not(:has(.hostTag))
     .railRowName {
     -webkit-mask-image: linear-gradient(to left, transparent 24px, #000 52px);
     mask-image: linear-gradient(to left, transparent 24px, #000 52px);
-  }
-
-  .railRowWrap:is(:hover, :focus-within):has(.railClose:not(.railCloseArmed)) .hostTag {
-    opacity: 0;
-    pointer-events: none;
   }
 }
 
@@ -327,6 +328,16 @@ button.railRowMain::after {
 
 .emptyCreate[aria-expanded="true"] {
   background: var(--accent-active);
+}
+
+.emptyHost {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-3);
+}
+
+.emptyHost + .emptyCreate {
+  margin-top: var(--space-3);
 }
 
 .emptyCreate {

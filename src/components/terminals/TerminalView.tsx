@@ -1,5 +1,5 @@
 import { ownedRef } from "../../lib/ownedRef";
-import { createMemo, createUniqueId, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch, untrack, useContext } from "solid-js";
 import ChevronsUpDown from "@lucide/solid/icons/chevrons-up-down";
 import PanelLeft from "@lucide/solid/icons/panel-left";
 import Pencil from "@lucide/solid/icons/pencil";
@@ -8,6 +8,7 @@ import TerminalIcon from "@lucide/solid/icons/terminal";
 import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { hostValue } from "../../lib/daemon/hostOptions";
 import { hostIdFromKey, rawIdFromKey } from "../../lib/daemon/hostRef";
+import { HostRuntimeContext } from "../../lib/hostRuntime";
 import { t } from "../../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
@@ -191,7 +192,12 @@ function TerminalListItem(props: TerminalListItemProps) {
         <span class={styles.railRowName} translate="no">
           {label()}
         </span>
-        <HostTag compact class={styles.hostTag} label={props.hostLabel} />
+        <HostTag
+          size="compact"
+          hostId={hostIdFromKey(terminalId()) ?? undefined}
+          class={styles.hostTag}
+          label={props.hostLabel}
+        />
         <Show when={alias()}>
           {(name) => (
             <span class={styles.railRowAlias} translate="no">
@@ -324,6 +330,7 @@ function TerminalNoticeItem(props: {
 }
 
 export default function TerminalView(props: TerminalViewProps) {
+  const hostRuntime = useContext(HostRuntimeContext);
   const railId = createUniqueId();
   const store = untrack(() => props.store);
   const onClose = createMemo(() => props.onClose);
@@ -441,6 +448,17 @@ export default function TerminalView(props: TerminalViewProps) {
       onPress={ctrl.pressCreate}
     />
   );
+
+  const activeHostId = createMemo(() => {
+    const id = store.activeId();
+    return id ? hostIdFromKey(id) : null;
+  });
+  const activeHostDegraded = createMemo(() => {
+    const id = activeHostId();
+    if (!id) return false;
+    const status = hostRuntime.hostStatus(id);
+    return Boolean(status && status.tone !== "online");
+  });
 
   const switcherAriaLabel = createMemo(() => {
     const host = ctrl.activeHostLabel();
@@ -630,7 +648,11 @@ export default function TerminalView(props: TerminalViewProps) {
                         />
                       </Show>
                       <span class={styles.switcherTitle}>{ctrl.activeTitle()}</span>
-                      <HostTag compact label={ctrl.activeHostLabel()} />
+                      <HostTag
+                        size="compact"
+                        hostId={activeHostId() ?? undefined}
+                        label={ctrl.activeHostLabel()}
+                      />
                       <Show when={ctrl.tabs().length > 1}>
                         <Pill size="sm" tone="neutral" aria-hidden="true">
                           {ctrl.tabs().length}
@@ -763,7 +785,15 @@ export default function TerminalView(props: TerminalViewProps) {
                   <span class={styles.srOnly}>{t("terminals.singleTitle")}</span>
                 ) : undefined
               }
-              meta={<HostTag class={styles.paneHostTag} label={ctrl.activeHostLabel()} />}
+              meta={
+                <Show when={props.railCollapsed || activeHostDegraded()}>
+                  <HostTag
+                    hostId={activeHostId() ?? undefined}
+                    class={styles.paneHostTag}
+                    label={ctrl.activeHostLabel()}
+                  />
+                </Show>
+              }
               action={
                 <>
                   <Show when={ctrl.starting()}>{starting()}</Show>

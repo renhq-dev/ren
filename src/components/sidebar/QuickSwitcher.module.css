@@ -283,14 +283,6 @@
   min-width: 0;
 }
 
-.historyTitleLine:has([data-host-tag]) [data-account-tag] {
-  max-width: min(110px, 30%);
-}
-
-.historyTitleLine [data-host-tag] {
-  max-width: min(96px, 40%);
-}
-
 .historyTitle {
   min-width: 0;
   overflow: hidden;

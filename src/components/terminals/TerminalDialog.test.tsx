@@ -394,7 +394,7 @@ describe("TerminalDialog behavior", () => {
   });
 
   it.each([false, true])(
-    "keeps remote aliases and identifies the active host (phone: %s)",
+    "keeps remote aliases and avoids duplicate desktop pane host tags while the rail is open (phone: %s)",
     (mobile) => {
       const id = "srv_gpu:one";
       const { dialog } = openDialog(false, id, {
@@ -410,9 +410,23 @@ describe("TerminalDialog behavior", () => {
       const row = dialog.querySelector("[data-terminal-row]")!;
       expect(row.textContent).toContain("~/worker-service");
       expect(row.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
-      expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(2);
+      expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(mobile ? 2 : 1);
     },
   );
+
+  it("shows the remote HostTag in the desktop pane header once the rail is collapsed", () => {
+    const id = "srv_gpu:one";
+    const { dialog } = openDialog(false, id, {
+      isMobile: false,
+      local: [term(id, { title: "zsh", name: "~/worker-service" })],
+      keyHostLabelFor: () => "GPU Box",
+    });
+    expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(1);
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Hide terminal list"]')!.click();
+    flushSync();
+    expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(1);
+    expect(dialog.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+  });
 
   it("navigates context menu with keyboard, returns focus on Escape, renames via NameDialog, and retains focus on arrow nav", async () => {
     const { dialog, rename, onClose } = openDialog(false, "t1", {
@@ -1917,7 +1931,8 @@ describe("TerminalDialog phone switcher", () => {
     flushSync();
     expect(hostTabs().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
     expect(hostTabs()[0]?.disabled).toBe(false);
-    expect(hostTabs()[1]?.disabled).toBe(true);
+    expect(hostTabs()[1]?.getAttribute("aria-disabled")).toBe("true");
+    expect(hostTabs()[1]?.dataset.tooltip).toBe("Offline");
   });
 
   it("portals TerminalView popovers directly into the dialog root and mirrors PasteField text in its sizer", () => {

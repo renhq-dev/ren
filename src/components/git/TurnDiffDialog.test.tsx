@@ -17,6 +17,8 @@ import { groupTimelineBlocks } from "../../lib/timeline/turns";
 import type { TurnDiffTarget } from "../../lib/timeline/turnDiff";
 import { makeToolItem } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
+import { defaultHostRuntime, HostRuntimeContext } from "../../lib/hostRuntime";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { TurnDiffDialog } from "./TurnDiffDialog";
 
 let host: HTMLDivElement;
@@ -234,5 +236,51 @@ describe("TurnDiffDialog", () => {
     escape();
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+  });
+
+  it("shows a remote HostTag on desktop and at phone depth 0 only", () => {
+    const diff = sampleTurnDiff();
+    const [target, setTarget] = createSignal<TurnDiffTarget | null>({
+      diff,
+      path: null,
+      hostId: "srv_gpu",
+      cwd: "/repo",
+    });
+    const [isMobile, setIsMobile] = createSignal(false);
+
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (id) => (id === asHostId("srv_gpu") ? "GPU Box" : "Mac Studio"),
+            hostStatus: () => ({ tone: "online", label: "Online" }),
+          }}
+        >
+          <TurnDiffDialog
+            target={target()}
+            isMobile={isMobile()}
+            hasGit={false}
+            connected
+            onSelectPath={(path) => setTarget((cur) => (cur ? { ...cur, path } : null))}
+            onClose={() => setTarget(null)}
+          />
+        </HostRuntimeContext>
+      ),
+      host,
+    );
+    flushSync();
+
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+
+    setIsMobile(true);
+    flushSync();
+    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+
+    setTarget((cur) => (cur ? { ...cur, path: "src/a.ts" } : null));
+    flushSync();
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
   });
 });

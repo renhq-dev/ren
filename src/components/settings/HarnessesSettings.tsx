@@ -552,12 +552,7 @@ function HarnessesView(props: HarnessesViewProps) {
       ? t("settings.harnesses.emptyDetailNamedHost", { host })
       : t("settings.harnesses.emptyDetailPrimaryHost");
   };
-  const leadText = () => {
-    const host = namedHost();
-    return host
-      ? t("settings.harnesses.leadNamedHost", { host })
-      : t("settings.harnesses.leadPrimaryHost");
-  };
+  const leadText = () => t("settings.harnesses.lead");
 
   const harnessList = () => (
     <SettingsAsyncView

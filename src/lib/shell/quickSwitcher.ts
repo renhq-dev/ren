@@ -258,11 +258,7 @@ function buildThreadItems(input: QuickSwitcherInput, translator: Translator) {
   ) => {
     const { thread } = node;
     const title = threadDisplayName(thread);
-    const hostLabel = isRemoteHostKey(thread.id)
-      ? input.keyHostLabelFor?.(thread.id)
-      : node.parentId && (isRemoteHostKey(node.parentId) || isRemoteHostKey(input.currentThreadId))
-        ? input.primaryHostLabel
-        : null;
+    const hostLabel = isRemoteHostKey(thread.id) ? input.keyHostLabelFor?.(thread.id) : null;
     const described = describeThread(node, folderName, parentTitle, translator);
     threads.push({
       kind: "thread",

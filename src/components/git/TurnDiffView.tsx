@@ -30,7 +30,7 @@ import {
   LINE_HEIGHT_PX,
   lineColumns,
 } from "../../lib/timeline/virtualLines";
-import { DiffCounts, FileName } from "../shared/EntityTags";
+import { DiffCounts, FileName, HostTag } from "../shared/EntityTags";
 import { renderDiffRow } from "../timeline/ToolDetail";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -234,10 +234,8 @@ export default function TurnDiffView(
 ) {
   let listEl: HTMLDivElement | undefined;
   let mobileHeaderEl: HTMLDivElement | undefined;
-  const blocked = useBlockedAction(
-    () => (props.target.hostId ? asHostId(props.target.hostId) : null),
-    () => props.connected !== false,
-  );
+  const hostId = createMemo(() => (props.target.hostId ? asHostId(props.target.hostId) : null));
+  const blocked = useBlockedAction(hostId, () => props.connected !== false);
   const sourceFiles = createMemo<readonly TurnTreeFile[]>(() =>
     props.target.diff.files.map((file) => ({
       ...file,
@@ -443,6 +441,7 @@ export default function TurnDiffView(
                   removed={props.target.diff.removed}
                   hideZero
                 />
+                <Show when={hostId()}>{(id) => <HostTag size="compact" hostId={id()} />}</Show>
               </Show>
             }
             trail={mobileTrail()}
@@ -526,6 +525,7 @@ export default function TurnDiffView(
               )}
             </Show>
           }
+          meta={<Show when={hostId()}>{(id) => <HostTag hostId={id()} />}</Show>}
           action={
             <Show when={canOpenFile()}>
               <Button

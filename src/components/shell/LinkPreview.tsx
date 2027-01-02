@@ -4,6 +4,7 @@ import { Portal } from "@solidjs/web";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import FileIcon from "@lucide/solid/icons/file";
 import Folder from "@lucide/solid/icons/folder";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { clipsAround, createHoverSurface } from "../../lib/interaction/hoverSurface";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import {
@@ -27,6 +28,7 @@ import {
   threadLinkSource,
   type ThreadLinkSource,
 } from "../../lib/threads/threadLinks";
+import { HostTag } from "../shared/EntityTags";
 import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./LinkPreview.module.css";
 
@@ -84,6 +86,10 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
     return current && "threadRef" in current
       ? describeThread(current.threadRef, current.threadSource)
       : current;
+  });
+  const previewHostId = createMemo(() => {
+    const id = text()?.hostId;
+    return id ? asHostId(id) : undefined;
   });
   const [state, setState] = createSignal<"open" | "closed">("closed");
   let el: HTMLDivElement | undefined;
@@ -299,6 +305,16 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
                   <span class={styles.tail}>{text()?.tail}</span>
                 </Show>
               </span>
+              <Show when={text()?.kind === "thread" && text()?.hostLabel}>
+                {(hostLabel) => (
+                  <HostTag
+                    size="compact"
+                    class={styles.hostTag}
+                    hostId={previewHostId()}
+                    label={hostLabel()}
+                  />
+                )}
+              </Show>
             </div>
           </Portal>
         );

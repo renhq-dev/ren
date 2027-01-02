@@ -266,4 +266,17 @@ describe("createThreadLinkRouting", () => {
     await Promise.resolve();
     expect(ctx.request.mock.calls.some(([id]) => id === "dddddddd")).toBe(false);
   });
+
+  it("attaches cross-host metadata for online cross-host thread links and omits it on same-host links", () => {
+    const ctx = setup();
+    expect(ctx.linkHandler.describe(`gpu:${REMOTE}`, "")).toMatchObject({
+      hostId: "gpu",
+      hostLabel: "gpu",
+    });
+    expect(ctx.linkHandler.describe(REMOTE, "gpu")).not.toHaveProperty("hostLabel");
+    expect(ctx.linkHandler.describe(`self:${LOCAL}`, "gpu")).toMatchObject({
+      hostId: null,
+      hostLabel: "Home",
+    });
+  });
 });

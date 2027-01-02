@@ -113,9 +113,6 @@ export default function AppDialogs() {
           }))
         : undefined,
       currentThreadId: navigation.routeThreadId(),
-      primaryHostLabel: daemon.hostPool.multiHostActive()
-        ? daemon.hostPool.hostLabelFor(null)
-        : null,
       keyHostLabelFor: daemon.hostPool.multiHostActive()
         ? (key) => {
             const hostId = hostIdFromKey(key);
