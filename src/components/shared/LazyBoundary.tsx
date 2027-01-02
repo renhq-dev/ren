@@ -12,6 +12,8 @@ interface LazyBoundaryProps {
   label?: string;
   inline?: boolean | undefined;
   fallback?: JSX.Element | undefined;
+  errorWhen?: boolean | undefined;
+  onError?: () => void;
   stageClass?: string | undefined;
   header?: JSX.Element;
   children: JSX.Element;
@@ -39,6 +41,7 @@ export function LazyBoundary(props: LazyBoundaryProps) {
   const startedAt = performance.now();
   const title = createMemo(() => props.title);
   const showPane = createMemo(() => !props.inline);
+  const showError = createMemo(() => props.errorWhen ?? true);
 
   return (
     <Errored
@@ -46,8 +49,14 @@ export function LazyBoundary(props: LazyBoundaryProps) {
         const entry = recordClientCrash("lazy-boundary", readError(), {
           boundary: untrack(title),
         });
+        const onError = untrack(() => props.onError);
+        if (onError) {
+          onSettled(() => {
+            onError();
+          });
+        }
         return (
-          <>
+          <Show when={showError()}>
             {props.header}
             <MessagePane error title={props.title} class={props.stageClass}>
               <PaneAction onClick={() => window.location.reload()}>
@@ -55,7 +64,7 @@ export function LazyBoundary(props: LazyBoundaryProps) {
               </PaneAction>
               <CrashDetails details={formatCrashEntry(entry)} />
             </MessagePane>
-          </>
+          </Show>
         );
       }}
     >

@@ -1,5 +1,5 @@
 import type { TimelineHandle } from "../../lib/shell/stageControls";
-import { createMemo, lazy, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, lazy, onSettled, Show } from "solid-js";
 import ArrowDown from "@lucide/solid/icons/arrow-down";
 import ArrowUpToLine from "@lucide/solid/icons/arrow-up-to-line";
 import WifiOff from "@lucide/solid/icons/wifi-off";
@@ -123,6 +123,7 @@ function createManagedSearchOverlay(options: {
   open: () => boolean;
   search: TimelineSearchView;
   onClose: () => void;
+  onLoaded?: () => void;
   scrollEl: () => HTMLElement | undefined;
 }) {
   let activeBarEl: HTMLElement | undefined;
@@ -206,6 +207,7 @@ function createManagedSearchOverlay(options: {
     clearBarEl,
     setRestoreFocus: (restore) => {
       restoreFocus = restore;
+      if (restore) options.onLoaded?.();
     },
     close,
     consumeFocusTransfer: () => {
@@ -260,11 +262,13 @@ export function Timeline(props: TimelineProps) {
   const rewindDialogMounted = createMemo<boolean>(
     (mounted = false) => mounted || bindings.rewindTarget() !== null,
   );
-  const searchBarMounted = createMemo<boolean>((mounted = false) => mounted || props.searchOpen);
+  const [searchBarLoaded, setSearchBarLoaded] = createSignal(false);
+  const searchBarMounted = createMemo(() => props.searchOpen || searchBarLoaded());
   const managedSearch = createManagedSearchOverlay({
     open: () => props.searchOpen,
     search: searchView.search,
     onClose: () => props.onCloseSearch(),
+    onLoaded: () => setSearchBarLoaded(true),
     scrollEl: () => refs.scroll,
   });
   const stateClass = embedded ? styles.embeddedState : undefined;
@@ -412,6 +416,8 @@ export function Timeline(props: TimelineProps) {
           <LazyBoundary
             inline
             title={t("startup.somethingWentWrong")}
+            errorWhen={props.searchOpen}
+            onError={() => setSearchBarLoaded(false)}
             fallback={
               <Show when={props.searchOpen}>
                 <TimelineSearchBarLoading
