@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveVisualsDirForHome, storeVisual } from "@ren/server/sandbox";
 import { createRenServer, parseCliArgs } from "./index.ts";
 import { parseByteRange } from "./localMediaRoutes.ts";
 import { instantiateVisualDoc, prepareVisualDoc } from "../src/lib/visuals/visualDocs.ts";
@@ -674,6 +675,33 @@ describe("standalone ren server", () => {
     expect((await visual(path.join(renDir, "notes.txt"))).status).toBe(403);
     await fsp.symlink(path.join(stateDir, "loose.html"), path.join(renDir, "link.html"));
     expect((await visual(path.join(renDir, "link.html"))).status).toBe(403);
+
+    const primaryHome = path.join(stateDir, "daemon");
+    const customHome = path.join(tmpRoot, "custom-home");
+    const primaryVisual = await storeVisual(
+      "Primary route",
+      "<p>primary-home</p>",
+      resolveVisualsDirForHome(primaryHome, stateDir),
+    );
+    const customVisual = await storeVisual(
+      "Custom route",
+      "<p>custom-home</p>",
+      resolveVisualsDirForHome(customHome, stateDir),
+    );
+    const stateDirHomeVisual = await storeVisual(
+      "State dir home route",
+      "<p>state-dir-home</p>",
+      resolveVisualsDirForHome(stateDir, stateDir),
+    );
+    for (const [stored, expected] of [
+      [primaryVisual, "<p>primary-home</p>"],
+      [customVisual, "<p>custom-home</p>"],
+      [stateDirHomeVisual, "<p>state-dir-home</p>"],
+    ] as const) {
+      const res = await visual(stored.path);
+      expect(res.status, stored.path).toBe(200);
+      expect(res.body.toString("utf8")).toContain(expected);
+    }
     await fsp.mkdir(path.join(renDir, "dir.html"));
     expect((await visual(path.join(renDir, "dir.html"))).status).toBe(403);
     expect((await visual(path.join(renDir, "missing.html"))).status).toBe(404);

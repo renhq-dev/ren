@@ -31,7 +31,7 @@ import type { RenTool } from "./tools.js";
 import { createVisualTools } from "./visuals/tools.js";
 import { resolveVisualsDirForHome } from "./state-gc.js";
 import { createLimitSkips } from "./warm-helper/limits.js";
-import type { SwarmPruneCandidate, SwarmPruneResult } from "./swarm/store.js";
+import type { SwarmPruneCandidate, SwarmPruneOptions, SwarmPruneResult } from "./swarm/store.js";
 import type { WorkflowHistoryPruneResult } from "./workflows/store.js";
 import type { SwarmActivityHost } from "./swarm/attention.js";
 import { createSwarm } from "./swarm/contribute.js";
@@ -54,7 +54,7 @@ export interface RenFeatures {
   isWorkflowWorker(agentId: string): boolean;
   pruneSwarms(
     canPruneRun: (run: SwarmPruneCandidate) => boolean,
-    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+    options?: SwarmPruneOptions,
   ): SwarmPruneResult | null;
   pruneWorkflows(
     isOriginArchivedBefore: (originAgentId: string) => boolean,

@@ -27,7 +27,12 @@ import {
   timelineSchema,
 } from "../agent/timeline/internal/sqlite-backend.js";
 import { providerImagesRoot, uploadDirectory } from "../attachment-files.js";
-import { openDaemonDatabase, type DaemonDatabase } from "../database/index.js";
+import {
+  openDaemonDatabase,
+  type DaemonDatabase,
+  type ReadSql,
+  type SqlValue,
+} from "../database/index.js";
 import { SwarmStore } from "./swarm/store.js";
 import { WorkflowStore } from "./workflows/store.js";
 import { storeVisual } from "./visuals/store.js";
@@ -510,6 +515,93 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     expect(second.prunedRuns).toBe(0);
   });
 
+  it("budgets nested swarm scratch tree traversal and removal across passes and rechecks eligibility before resuming", async () => {
+    const dir = await makeTempDir("ren-state-gc-swarm-bounded-");
+    const store = new SwarmStore(path.join(dir, "swarms"));
+    openStores.push(store);
+
+    const makeFinished = (id: string, originAgentId: string) => ({
+      id,
+      name: `swarm-${id}`,
+      originAgentId,
+      workspaceId: "wks_1",
+      worktree: "/tmp/wt",
+      branch: "main",
+      baseCommit: "0".repeat(40),
+      startedAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:10:00.000Z",
+      status: "finished" as const,
+      claims: [],
+      signedOffCount: 1,
+      messageCount: 0,
+      commitCount: 0,
+      recentCommits: [],
+      peers: [],
+    });
+
+    store.create(makeFinished("nested-run", "origin-aged"), "nested goal");
+    const deepDir = path.join(dir, "swarms", "nested-run", "scratch", "a", "b", "c", "d", "e");
+    mkdirSync(deepDir, { recursive: true });
+    for (let i = 0; i < 12; i += 1) {
+      writeFileSync(path.join(deepDir, `file-${i}.txt`), `payload-${i}`);
+    }
+    const siblingDir = path.join(dir, "swarms", "nested-run", "scratch", "s1", "s2");
+    mkdirSync(siblingDir, { recursive: true });
+    for (let i = 0; i < 6; i += 1) {
+      writeFileSync(path.join(siblingDir, `sib-${i}.txt`), `sib-${i}`);
+    }
+    writeFileSync(path.join(dir, "swarms", "nested-run", "attachments", "img.png"), "png");
+
+    let afterRowId = 0;
+    let passes = 0;
+    let totalRemovedEntries = 0;
+    let totalPrunedRuns = 0;
+    for (let i = 0; i < 40; i += 1) {
+      const res = store.pruneArtifacts((run) => run.origin === "origin-aged", {
+        limit: 1,
+        entryLimit: 4,
+        afterRowId,
+      });
+      expect(res.removedEntries).toBeLessThanOrEqual(4);
+      totalRemovedEntries += res.removedEntries;
+      totalPrunedRuns += res.prunedRuns;
+      passes += 1;
+      afterRowId = res.done ? 0 : res.nextAfterRowId;
+      if (res.done) break;
+    }
+    expect(passes).toBeGreaterThan(4);
+    expect(totalPrunedRuns).toBe(1);
+    expect(totalRemovedEntries).toBeGreaterThanOrEqual(19);
+    expect(existsSync(path.join(dir, "swarms", "nested-run"))).toBe(false);
+
+    store.create(makeFinished("rechecked-run", "origin-aged"), "recheck goal");
+    const recheckDir = path.join(dir, "swarms", "rechecked-run", "scratch", "sub");
+    mkdirSync(recheckDir, { recursive: true });
+    for (let i = 0; i < 10; i += 1) {
+      writeFileSync(path.join(recheckDir, `keep-${i}.txt`), `data-${i}`);
+    }
+
+    let eligible = true;
+    const firstPartial = store.pruneArtifacts(() => eligible, {
+      limit: 1,
+      entryLimit: 3,
+      afterRowId: 0,
+    });
+    expect(firstPartial.done).toBe(false);
+    expect(firstPartial.prunedRuns).toBe(0);
+    expect(existsSync(recheckDir)).toBe(true);
+
+    eligible = false;
+    const afterFlip = store.pruneArtifacts(() => eligible, {
+      limit: 1,
+      entryLimit: 50,
+      afterRowId: firstPartial.nextAfterRowId,
+    });
+    expect(afterFlip.removedEntries).toBe(0);
+    expect(afterFlip.prunedRuns).toBe(0);
+    expect(existsSync(recheckDir)).toBe(true);
+  });
+
   it("protects finished swarms referenced by another active thread, with an active peer, or when reference scan is incomplete", async () => {
     const dir = await makeTempDir("ren-state-gc-swarm-protect-");
     const renHome = path.join(dir, "daemon");
@@ -847,9 +939,15 @@ describe("pruneUnreferencedArtifacts", () => {
 
     const primaryVisualsDir = resolveVisualsDirForHome(primaryHome, stateDir);
     const scratchVisualsDir = resolveVisualsDirForHome(scratchHome, stateDir);
+    const stateDirHomeVisualsDir = resolveVisualsDirForHome(stateDir, stateDir);
     const legacyVisualsDir = path.join(stateDir, "visuals");
     expect(primaryVisualsDir).toBe(path.join(stateDir, "visuals", "primary"));
-    expect(scratchVisualsDir).toBe(path.join(scratchHome, "visuals"));
+    expect(scratchVisualsDir).toContain(path.join(stateDir, "visuals", "homes"));
+    expect(stateDirHomeVisualsDir).toContain(path.join(stateDir, "visuals", "homes"));
+    expect(scratchVisualsDir).not.toBe(legacyVisualsDir);
+    expect(stateDirHomeVisualsDir).not.toBe(legacyVisualsDir);
+    expect(stateDirHomeVisualsDir).not.toBe(primaryVisualsDir);
+    expect(stateDirHomeVisualsDir).not.toBe(scratchVisualsDir);
 
     const primaryDb = openTestDb(path.join(primaryHome, "ren.db"));
     const primaryStorage = new AgentStorage(path.join(primaryHome, "agents"), silentLogger, {
@@ -865,6 +963,13 @@ describe("pruneUnreferencedArtifacts", () => {
     await scratchStorage.initialize();
     await scratchStorage.upsert(makeAgentRecord({ id: "scratch-active", archivedAt: null }));
 
+    const stateDirHomeDb = openTestDb(path.join(stateDir, "ren.db"));
+    const stateDirHomeStorage = new AgentStorage(path.join(stateDir, "agents"), silentLogger, {
+      database: stateDirHomeDb,
+    });
+    await stateDirHomeStorage.initialize();
+    await stateDirHomeStorage.upsert(makeAgentRecord({ id: "statedir-active", archivedAt: null }));
+
     const primaryVisual = await storeVisual("Primary figure", "<p>p</p>", primaryVisualsDir);
     const primaryOrphan = await storeVisual("Primary orphan", "<p>po</p>", primaryVisualsDir);
     const scratchVisual = await storeVisual("Scratch figure", "<p>s</p>", scratchVisualsDir);
@@ -879,10 +984,19 @@ describe("pruneUnreferencedArtifacts", () => {
       "<p>legacy-shared</p>",
       primaryVisualsDir,
     );
+    const stateDirReusedNameVisual = await storeVisual(
+      "Shared figure",
+      "<p>legacy-shared</p>",
+      stateDirHomeVisualsDir,
+    );
     expect(path.basename(primaryReusedNameVisual.path)).toBe(
       path.basename(legacySharedVisual.path),
     );
+    expect(path.basename(stateDirReusedNameVisual.path)).toBe(
+      path.basename(legacySharedVisual.path),
+    );
     expect(primaryReusedNameVisual.path).not.toBe(legacySharedVisual.path);
+    expect(stateDirReusedNameVisual.path).not.toBe(legacySharedVisual.path);
     for (const file of [
       primaryVisual.path,
       primaryOrphan.path,
@@ -890,6 +1004,7 @@ describe("pruneUnreferencedArtifacts", () => {
       scratchOrphan.path,
       legacySharedVisual.path,
       primaryReusedNameVisual.path,
+      stateDirReusedNameVisual.path,
     ]) {
       setMtime(file, BASE_NOW - 20 * DAY_MS);
     }
@@ -947,6 +1062,17 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(existsSync(legacySharedVisual.path)).toBe(true);
     expect(existsSync(scratchVisual.path)).toBe(true);
     expect(existsSync(scratchOrphan.path)).toBe(true);
+
+    const stateDirHomePass = runStateGcPass({
+      database: stateDirHomeDb,
+      renHome: stateDir,
+      visualsDir: stateDirHomeVisualsDir,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+    });
+    expect(stateDirHomePass.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(stateDirReusedNameVisual.path)).toBe(false);
+    expect(existsSync(legacySharedVisual.path)).toBe(true);
 
     const scratchPass = runStateGcPass({
       database: scratchDb,
@@ -1149,11 +1275,11 @@ describe("pruneUnreferencedArtifacts", () => {
     );
 
     let passedScopeWhileArchived = false;
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 15; i += 1) {
       const pass = runPass();
       expect(pass.referenceScanComplete).toBe(false);
       const scan = cursorState.referenceScan;
-      if (scan?.stage === "timeline_text" && scan.initialTextScopeIndex >= 2) {
+      if (scan?.stage === "scopes" && scan.lastScopeId >= 3) {
         passedScopeWhileArchived = true;
         break;
       }
@@ -1170,7 +1296,7 @@ describe("pruneUnreferencedArtifacts", () => {
     );
 
     let completedPass = null;
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 40; i += 1) {
       const pass = runPass();
       if (pass.referenceScanComplete) {
         completedPass = pass;
@@ -1182,6 +1308,214 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(existsSync(path.join(visualsDir, visRow))).toBe(true);
     expect(existsSync(path.join(visualsDir, visText))).toBe(true);
     expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+  });
+
+  it("rescans a child timeline scope from the beginning when child removal and replacement reuse the scope id and next_seq with a new epoch", async () => {
+    const dir = await makeTempDir("ren-state-gc-scope-epoch-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    mkdirSync(renHome, { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    await storage.upsert(makeAgentRecord({ id: "parent-active", archivedAt: null }));
+
+    const visReplacementRow = "child-row-0123456789abcdef.html";
+    const visReplacementText = "child-text-0123456789abcdef.html";
+    const visOrphan = "child-orphan-0123456789abcdef.html";
+    for (const name of [visReplacementRow, visReplacementText, visOrphan]) {
+      const full = path.join(visualsDir, name);
+      writeFileSync(full, "<html></html>");
+      setMtime(full, oldMs);
+    }
+
+    timeline.create({ agentId: "parent-active" }, { epoch: "e-parent" });
+    timeline.append({ agentId: "parent-active" }, [{ item: { type: "user_message", text: "p" } }]);
+    timeline.create({ agentId: "parent-active", subagentId: "child-1" }, { epoch: "e-child-1" });
+    timeline.append({ agentId: "parent-active", subagentId: "child-1" }, [
+      { item: { type: "assistant_message", text: "old chunk 1 " } },
+      { item: { type: "assistant_message", text: "old chunk 2" } },
+    ]);
+
+    const beforeScope = db.read((sql) =>
+      sql.get<{ id: number; epoch: string; next_seq: number }>(
+        "SELECT id, epoch, next_seq FROM timeline_scopes WHERE agent_id = ? AND subagent_id = ?",
+        "parent-active",
+        "child-1",
+      ),
+    );
+    expect(beforeScope).toEqual({ id: 2, epoch: "e-child-1", next_seq: 3 });
+
+    const cursorState = makeCursorState();
+    const runPass = () =>
+      runStateGcPass(
+        {
+          database: db,
+          renHome,
+          visualsDir,
+          logger: silentLogger,
+          now: () => BASE_NOW,
+          referenceBudget: { maxRows: 3 },
+        },
+        cursorState,
+      );
+
+    let pausedOnChild = false;
+    for (let i = 0; i < 10; i += 1) {
+      const pass = runPass();
+      expect(pass.referenceScanComplete).toBe(false);
+      const activeScope = cursorState.referenceScan?.activeScope;
+      if (activeScope?.scopeId === 2) {
+        pausedOnChild = true;
+        break;
+      }
+    }
+    expect(pausedOnChild).toBe(true);
+
+    timeline.delete({ agentId: "parent-active", subagentId: "child-1" });
+    timeline.create({ agentId: "parent-active", subagentId: "child-2" }, { epoch: "e-child-2" });
+    timeline.append({ agentId: "parent-active", subagentId: "child-2" }, [
+      {
+        item: {
+          type: "assistant_message",
+          text: `Keep ${path.join(visualsDir, visReplacementRow)} ${visualsDir}/child-text-012345`,
+        },
+      },
+      { item: { type: "assistant_message", text: "6789abcdef.html done" } },
+    ]);
+
+    const afterScope = db.read((sql) =>
+      sql.get<{ id: number; epoch: string; next_seq: number }>(
+        "SELECT id, epoch, next_seq FROM timeline_scopes WHERE agent_id = ? AND subagent_id = ?",
+        "parent-active",
+        "child-2",
+      ),
+    );
+    expect(afterScope).toEqual({ id: 2, epoch: "e-child-2", next_seq: 3 });
+
+    let completedPass = null;
+    for (let i = 0; i < 20; i += 1) {
+      const pass = runPass();
+      if (pass.referenceScanComplete) {
+        completedPass = pass;
+        break;
+      }
+    }
+    expect(completedPass).not.toBeNull();
+    expect(completedPass?.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(path.join(visualsDir, visReplacementRow))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visReplacementText))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+  });
+
+  it("keeps metadata reads strictly bounded under a small budget even with tens of thousands of empty queue recipients", async () => {
+    const db = openTestDb(":memory:");
+    const storage = new AgentStorage(
+      path.join(await makeTempDir("ren-state-gc-mem-"), "agents"),
+      silentLogger,
+      { database: db },
+    );
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    for (let i = 0; i < 5; i += 1) {
+      const id = `active-${String(i).padStart(2, "0")}`;
+      await storage.upsert(makeAgentRecord({ id, archivedAt: null }));
+      timeline.create({ agentId: id }, { epoch: `e-${i}` });
+      timeline.append({ agentId: id }, [{ item: { type: "user_message", text: `msg ${i}` } }]);
+    }
+
+    db.write((sql) => {
+      for (let i = 0; i < 50_000; i += 1) {
+        sql.run(
+          "INSERT INTO agent_message_queue_recipients (recipient_id, next_seq) VALUES (?, ?)",
+          `historical-recipient-${i}`,
+          5,
+        );
+      }
+    });
+
+    let visitedDataRows = 0;
+    const countingDb: DaemonDatabase = {
+      write: (fn) => db.write(fn),
+      writeGeneration: () => db.writeGeneration?.() ?? 0,
+      close: () => db.close(),
+      read: (fn) =>
+        db.read((sql) => {
+          const countedSql: ReadSql = {
+            get: new Proxy(sql.get, {
+              apply(target, thisArg, argArray: [string, ...SqlValue[]]) {
+                const row: unknown = Reflect.apply(target, thisArg, argArray);
+                if (
+                  row !== undefined &&
+                  !argArray[0].includes("sqlite_master") &&
+                  !argArray[0].startsWith("PRAGMA ")
+                ) {
+                  visitedDataRows += 1;
+                }
+                return row;
+              },
+            }),
+            all: new Proxy(sql.all, {
+              apply(target, thisArg, argArray: [string, ...SqlValue[]]) {
+                const rows: unknown = Reflect.apply(target, thisArg, argArray);
+                if (Array.isArray(rows)) visitedDataRows += rows.length;
+                return rows;
+              },
+            }),
+            iterate: new Proxy(sql.iterate, {
+              apply(target, thisArg, argArray: [string, ...SqlValue[]]) {
+                const iter: unknown = Reflect.apply(target, thisArg, argArray);
+                if (typeof iter !== "object" || iter === null || !(Symbol.iterator in iter)) {
+                  return iter;
+                }
+                const iterable = iter as Iterable<unknown>;
+                return {
+                  *[Symbol.iterator]() {
+                    for (const row of iterable) {
+                      visitedDataRows += 1;
+                      yield row;
+                    }
+                  },
+                };
+              },
+            }),
+          };
+          return fn(countedSql);
+        }),
+    };
+
+    const t0 = performance.now();
+    const first = collectActiveArtifactReferences(countingDb, { maxRows: 1, maxDurationMs: 5 });
+    const elapsedMs = performance.now() - t0;
+    expect(first.complete).toBe(false);
+    expect(first.scannedRows).toBe(1);
+    expect(visitedDataRows).toBe(1);
+    expect(elapsedMs).toBeLessThan(100);
+
+    let state = first.state;
+    let totalSlices = 1;
+    let complete = false;
+    while (!complete && totalSlices < 60) {
+      const before = visitedDataRows;
+      const slice = collectActiveArtifactReferences(
+        countingDb,
+        { maxRows: 1, maxDurationMs: 5 },
+        state,
+      );
+      expect(slice.scannedRows).toBeLessThanOrEqual(1);
+      expect(visitedDataRows - before).toBeLessThanOrEqual(1);
+      complete = slice.complete;
+      state = slice.state;
+      totalSlices += 1;
+    }
+    expect(complete).toBe(true);
+    expect(visitedDataRows).toBeLessThan(30);
   });
 
   it("revisits queue recipients when a held message is withdrawn and replaced with reused rowid during paused catch-up", async () => {
@@ -1268,7 +1602,7 @@ describe("pruneUnreferencedArtifacts", () => {
     });
 
     let pausedInCatchupQueue = false;
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 20; i += 1) {
       const pass = runPass();
       expect(pass.referenceScanComplete).toBe(false);
       if (
@@ -1318,7 +1652,7 @@ describe("pruneUnreferencedArtifacts", () => {
     });
 
     let completedPass = null;
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 40; i += 1) {
       const pass = runPass();
       if (pass.referenceScanComplete) {
         completedPass = pass;

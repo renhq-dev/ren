@@ -1,4 +1,13 @@
-import { lstatSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  opendirSync,
+  realpathSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync,
+  type Dir,
+} from "node:fs";
 import { join, sep } from "node:path";
 import {
   checkpointRunDb,
@@ -26,13 +35,225 @@ export interface SwarmPruneCandidate {
   peerAgentIds: readonly string[];
 }
 
+export interface SwarmPruneOptions {
+  limit?: number;
+  scanLimit?: number;
+  entryLimit?: number;
+  afterRowId?: number;
+}
+
 export interface SwarmPruneResult {
   prunedRuns: number;
   removedPaths: number;
+  removedEntries: number;
   scannedRuns: number;
   nextAfterRowId: number;
   done: boolean;
   checkpoint: RunDbCheckpointResult;
+}
+
+const DEFAULT_SWARM_ENTRY_LIMIT = 500;
+
+interface SwarmSubtreeResume {
+  runId: string;
+  sub: "scratch" | "attachments";
+  relDirs: string[];
+  hadRemoval: boolean;
+}
+
+function closeDirQuietly(dir: Dir): void {
+  try {
+    dir.closeSync();
+  } catch {
+    return;
+  }
+}
+
+function tryRemoveEmptyDir(dirPath: string): boolean {
+  try {
+    rmdirSync(dirPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function tryUnlinkEntry(targetPath: string): boolean {
+  try {
+    unlinkSync(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function stepDirectoryPrune(
+  currentDir: string,
+  relDirs: string[],
+  budget: { remaining: number },
+): {
+  removedEntries: number;
+  descended: boolean;
+  reachedEnd: boolean;
+  hadUnremovable: boolean;
+} {
+  let dir: Dir;
+  try {
+    dir = opendirSync(currentDir);
+  } catch {
+    budget.remaining -= 1;
+    return { removedEntries: 0, descended: false, reachedEnd: true, hadUnremovable: true };
+  }
+
+  let removedEntries = 0;
+  let descended = false;
+  let reachedEnd = false;
+  let hadUnremovable = false;
+
+  try {
+    while (budget.remaining > 0) {
+      const dirent = dir.readSync();
+      if (dirent === null) {
+        reachedEnd = true;
+        break;
+      }
+      const childPath = join(currentDir, dirent.name);
+      const childStat = lstatSync(childPath, { throwIfNoEntry: false });
+      budget.remaining -= 1;
+      if (!childStat) continue;
+      if (childStat.isSymbolicLink() || !childStat.isDirectory()) {
+        if (tryUnlinkEntry(childPath)) removedEntries += 1;
+        else hadUnremovable = true;
+      } else {
+        relDirs.push(dirent.name);
+        descended = true;
+        break;
+      }
+    }
+  } catch {
+    hadUnremovable = true;
+    reachedEnd = true;
+  } finally {
+    closeDirQuietly(dir);
+  }
+
+  return { removedEntries, descended, reachedEnd, hadUnremovable };
+}
+
+function pruneSubtreeBounded(
+  baseReal: string,
+  subRoot: string,
+  relDirs: string[],
+  budget: { remaining: number },
+): { removedEntries: number; complete: boolean; existed: boolean } {
+  const rootStat = lstatSync(subRoot, { throwIfNoEntry: false });
+  if (!rootStat) {
+    relDirs.length = 0;
+    return { removedEntries: 0, complete: true, existed: false };
+  }
+  if (budget.remaining <= 0) {
+    return { removedEntries: 0, complete: false, existed: true };
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    budget.remaining -= 1;
+    relDirs.length = 0;
+    return {
+      removedEntries: tryUnlinkEntry(subRoot) ? 1 : 0,
+      complete: true,
+      existed: true,
+    };
+  }
+  if (!isContainedDir(baseReal, subRoot)) {
+    relDirs.length = 0;
+    return { removedEntries: 0, complete: true, existed: false };
+  }
+
+  let removedEntries = 0;
+
+  while (budget.remaining > 0) {
+    const currentDir = relDirs.length > 0 ? join(subRoot, ...relDirs) : subRoot;
+    if (relDirs.length > 0 && !isContainedDir(baseReal, currentDir)) {
+      budget.remaining -= 1;
+      relDirs.pop();
+      continue;
+    }
+
+    const step = stepDirectoryPrune(currentDir, relDirs, budget);
+    removedEntries += step.removedEntries;
+
+    if (step.descended) continue;
+    if (!step.reachedEnd) {
+      return { removedEntries, complete: false, existed: true };
+    }
+    if (step.hadUnremovable) {
+      if (relDirs.length === 0) return { removedEntries, complete: true, existed: true };
+      relDirs.pop();
+      continue;
+    }
+
+    budget.remaining -= 1;
+    if (tryRemoveEmptyDir(currentDir)) {
+      removedEntries += 1;
+      if (relDirs.length === 0) return { removedEntries, complete: true, existed: true };
+      relDirs.pop();
+    } else if (relDirs.length === 0) {
+      return { removedEntries, complete: false, existed: true };
+    } else {
+      relDirs.pop();
+    }
+  }
+
+  return { removedEntries, complete: false, existed: true };
+}
+
+function resolveSwarmsBaseReal(directory: string): string | null {
+  try {
+    const stat = lstatSync(directory);
+    return stat.isDirectory() && !stat.isSymbolicLink() ? realpathSync(directory) : null;
+  } catch {
+    return null;
+  }
+}
+
+function pruneRunSubtrees(
+  baseReal: string,
+  runDir: string,
+  runId: string,
+  resuming: SwarmSubtreeResume | null,
+  budget: { remaining: number },
+): {
+  removedPaths: number;
+  removedEntries: number;
+  hadRemoval: boolean;
+  nextResume: SwarmSubtreeResume | null;
+} {
+  const subs: readonly ("scratch" | "attachments")[] =
+    resuming?.sub === "attachments" ? ["attachments"] : ["scratch", "attachments"];
+  let removedPaths = 0;
+  let removedEntries = 0;
+  let hadRemoval = resuming?.hadRemoval ?? false;
+
+  for (const sub of subs) {
+    const target = join(runDir, sub);
+    const relDirs = resuming?.sub === sub ? resuming.relDirs : [];
+    const outcome = pruneSubtreeBounded(baseReal, target, relDirs, budget);
+    removedEntries += outcome.removedEntries;
+    if (outcome.removedEntries > 0) hadRemoval = true;
+    if (outcome.complete && outcome.existed) {
+      removedPaths += 1;
+      hadRemoval = true;
+    }
+    if (!outcome.complete) {
+      return {
+        removedPaths,
+        removedEntries,
+        hadRemoval,
+        nextResume: { runId, sub, relDirs, hadRemoval },
+      };
+    }
+  }
+
+  return { removedPaths, removedEntries, hadRemoval, nextResume: null };
 }
 
 function extractPeerAgentIds(snapshotJson: string): string[] {
@@ -66,6 +287,7 @@ function isContainedDir(baseReal: string, target: string): boolean {
 export class SwarmStore {
   readonly directory: string;
   private readonly db;
+  private pruneResume: SwarmSubtreeResume | null = null;
   constructor(directory: string) {
     this.directory = directory;
     this.db = openRunDb(
@@ -206,26 +428,20 @@ export class SwarmStore {
 
   pruneArtifacts(
     canPruneRun: (run: SwarmPruneCandidate) => boolean,
-    options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+    options?: SwarmPruneOptions,
   ): SwarmPruneResult {
     const limit = Math.max(0, Math.floor(options?.limit ?? 100));
     const scanLimit = Math.max(0, Math.floor(options?.scanLimit ?? Math.max(limit * 4, 200)));
+    const entryLimit = Math.max(0, Math.floor(options?.entryLimit ?? DEFAULT_SWARM_ENTRY_LIMIT));
     const afterRowId = Math.max(0, Math.floor(options?.afterRowId ?? 0));
     let prunedRuns = 0;
     let removedPaths = 0;
+    let removedEntries = 0;
     let scannedRuns = 0;
     let nextAfterRowId = afterRowId;
     let done = true;
-    let baseReal: string | null = null;
-    try {
-      const stat = lstatSync(this.directory);
-      if (stat.isDirectory() && !stat.isSymbolicLink()) {
-        baseReal = realpathSync(this.directory);
-      }
-    } catch {
-      baseReal = null;
-    }
-    if (baseReal && limit > 0 && scanLimit > 0) {
+    const baseReal = resolveSwarmsBaseReal(this.directory);
+    if (baseReal && limit > 0 && scanLimit > 0 && entryLimit > 0) {
       const rows = this.db
         .prepare(
           "SELECT rowid AS row_id, id, origin, snapshot FROM runs " +
@@ -233,41 +449,52 @@ export class SwarmStore {
             "ORDER BY rowid ASC LIMIT ?",
         )
         .all(afterRowId, scanLimit);
+      const budget = { remaining: entryLimit };
       let stoppedEarly = false;
       for (const row of rows) {
-        if (prunedRuns >= limit) {
+        if (prunedRuns >= limit || budget.remaining <= 0) {
           stoppedEarly = true;
           break;
         }
         scannedRuns += 1;
-        nextAfterRowId = Number(row.row_id);
+        const rowId = Number(row.row_id);
         const id = String(row.id);
         const origin = String(row.origin);
         const peerAgentIds = extractPeerAgentIds(String(row.snapshot));
-        if (!canPruneRun({ id, origin, peerAgentIds })) continue;
         const runDir = join(this.directory, id);
-        if (!isContainedDir(baseReal, runDir)) continue;
-        let removedForRun = 0;
-        for (const sub of ["scratch", "attachments"]) {
-          const target = join(runDir, sub);
-          if (lstatSync(target, { throwIfNoEntry: false }) === undefined) continue;
-          rmSync(target, { recursive: true, force: true });
-          removedForRun += 1;
-        }
-        if (removedForRun > 0) {
-          prunedRuns += 1;
-          removedPaths += removedForRun;
-        }
-        try {
-          if (readdirSync(runDir).length === 0) rmdirSync(runDir);
-        } catch {
+        if (!canPruneRun({ id, origin, peerAgentIds }) || !isContainedDir(baseReal, runDir)) {
+          if (this.pruneResume?.runId === id) this.pruneResume = null;
+          nextAfterRowId = rowId;
           continue;
         }
+
+        const resuming = this.pruneResume?.runId === id ? this.pruneResume : null;
+        this.pruneResume = null;
+        const runResult = pruneRunSubtrees(baseReal, runDir, id, resuming, budget);
+        removedPaths += runResult.removedPaths;
+        removedEntries += runResult.removedEntries;
+        if (runResult.nextResume) {
+          this.pruneResume = runResult.nextResume;
+          stoppedEarly = true;
+          break;
+        }
+
+        if (runResult.hadRemoval) prunedRuns += 1;
+        tryRemoveEmptyDir(runDir);
+        nextAfterRowId = rowId;
       }
       done = !stoppedEarly && rows.length < scanLimit;
     }
     const checkpoint = checkpointRunDb(this.db);
-    return { prunedRuns, removedPaths, scannedRuns, nextAfterRowId, done, checkpoint };
+    return {
+      prunedRuns,
+      removedPaths,
+      removedEntries,
+      scannedRuns,
+      nextAfterRowId,
+      done,
+      checkpoint,
+    };
   }
 
   close() {

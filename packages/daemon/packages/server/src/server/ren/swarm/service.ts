@@ -19,7 +19,12 @@ import { createWakeRetry } from "../wake-retry.js";
 import { createSerialQueue, type SerialQueue } from "../utils.js";
 import { createBoard, now } from "./board.js";
 import { checkout } from "./git.js";
-import { SwarmStore, type SwarmPruneCandidate, type SwarmPruneResult } from "./store.js";
+import {
+  SwarmStore,
+  type SwarmPruneCandidate,
+  type SwarmPruneOptions,
+  type SwarmPruneResult,
+} from "./store.js";
 
 export type SwarmHost = AgentRunHost & SwarmActivityHost;
 
@@ -725,7 +730,7 @@ export function createSwarmService(
     },
     pruneArtifacts(
       canPruneRun: (run: SwarmPruneCandidate) => boolean,
-      options?: { limit?: number; scanLimit?: number; afterRowId?: number },
+      options?: SwarmPruneOptions,
     ): SwarmPruneResult | null {
       if (disposed) return null;
       return store.pruneArtifacts(canPruneRun, options);

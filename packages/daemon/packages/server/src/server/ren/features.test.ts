@@ -291,7 +291,7 @@ describe("native ren features", () => {
       arguments: { title: "Queue", html: "<p>depth</p>" },
     });
     expect((visual.structuredContent as { path: string }).path).toContain(
-      path.join(path.basename(daemon.renHome), "visuals"),
+      path.join(path.basename(stateDir), "visuals", "homes"),
     );
   }, 60_000);
 
