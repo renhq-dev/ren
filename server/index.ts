@@ -222,10 +222,17 @@ async function trySendPrecompressed(
 async function resolveStaticFile(appRoot: string, pathname: string) {
   const tryFile = async (rel: string, isIndex: boolean) => {
     const candidate = path.resolve(appRoot, rel);
-    if (!isInsideDir(candidate, appRoot)) return null;
+    if (
+      !isInsideDir(candidate, appRoot) ||
+      isPrecompressedSidecarPath(path.relative(appRoot, candidate))
+    ) {
+      return null;
+    }
     try {
       const real = await fsp.realpath(candidate);
-      if (!isInsideDir(real, appRoot)) return null;
+      if (!isInsideDir(real, appRoot) || isPrecompressedSidecarPath(path.relative(appRoot, real))) {
+        return null;
+      }
       const stat = await fsp.stat(real);
       if (!stat.isFile()) return null;
       return { filePath: real, isIndex, stat };
@@ -237,6 +244,9 @@ async function resolveStaticFile(appRoot: string, pathname: string) {
   const trimmed = pathname.replace(/^\/+/, "");
   if (!trimmed) {
     return tryFile("index.html", true);
+  }
+  if (isPrecompressedSidecarPath(path.relative(appRoot, path.resolve(appRoot, trimmed)))) {
+    return null;
   }
   const direct = await tryFile(trimmed, trimmed === "index.html");
   if (direct) return direct;
@@ -284,12 +294,6 @@ export function createRenServer(options: RenServerOptions = {}): {
     if (pathname.includes("\0")) {
       res.statusCode = 400;
       res.end("Bad request");
-      return;
-    }
-
-    if (isPrecompressedSidecarPath(pathname)) {
-      res.statusCode = 404;
-      res.end("Not found");
       return;
     }
 

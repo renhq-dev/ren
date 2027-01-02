@@ -550,33 +550,57 @@ describe("standalone ren server", () => {
     }
 
     for (const name of publicEntries) {
-      for (const directSidecar of [`/${name}.br`, `/${name}.gz`, `/${name}.BR`, `/${name}.GZ`]) {
+      for (const directSidecar of [
+        `/${name}.br`,
+        `/${name}.gz`,
+        `/${name}.br/`,
+        `/${name}.gz/`,
+        `/${name}.br/.`,
+        `/${name}.BR`,
+        `/${name}.BR/`,
+        `/${name}.GZ`,
+      ]) {
         const directRes = await httpRequest(port, directSidecar);
         expect(directRes.status, directSidecar).toBe(404);
       }
-      const headSidecar = await httpRequest(port, `/${name}.br`, { method: "HEAD" });
-      expect(headSidecar.status, `HEAD /${name}.br`).toBe(404);
+      for (const headSidecarPath of [`/${name}.br`, `/${name}.br/`]) {
+        const headSidecar = await httpRequest(port, headSidecarPath, { method: "HEAD" });
+        expect(headSidecar.status, `HEAD ${headSidecarPath}`).toBe(404);
+      }
     }
+
+    await fsp.symlink(
+      path.join(appDir, "favicon.svg.br"),
+      path.join(appDir, "assets", "linked-sidecar.bin"),
+    );
 
     for (const directSidecar of [
       "/index.html.br",
+      "/index.html.br/",
       "/index.html.gz",
       "/manifest.json.br",
       "/manifest.json.gz",
       "/assets/app-abc123.js.br",
+      "/assets/app-abc123.js.br/",
+      "/assets/app-abc123.js.br/.",
       "/assets/app-abc123.js.gz",
+      "/assets/app-abc123.js.gz/",
       "/assets/app-abc123.js.BR",
+      "/assets/app-abc123.js.GZ/",
       "/assets/app-abc123.js%2ebr",
+      "/assets/app-abc123.js%2ebr/",
       "/assets/app-abc123.js.br?v=1",
+      "/assets/linked-sidecar.bin",
       "/nonexistent.br",
+      "/nonexistent.br/",
       "/nonexistent.gz",
     ]) {
       const directRes = await httpRequest(port, directSidecar);
       expect(directRes.status, directSidecar).toBe(404);
     }
-    expect((await httpRequest(port, "/assets/app-abc123.js.br", { method: "HEAD" })).status).toBe(
-      404,
-    );
+    for (const headPath of ["/assets/app-abc123.js.br", "/assets/app-abc123.js.gz/"]) {
+      expect((await httpRequest(port, headPath, { method: "HEAD" })).status, headPath).toBe(404);
+    }
   });
 
   it("does not cache a failed asset read as immutable JavaScript", async () => {
