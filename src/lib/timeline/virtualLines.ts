@@ -135,7 +135,10 @@ export function computeLineRangeScrollTop(input: {
   return Math.max(0, span < room * 0.6 ? top - (room - span) / 3 : top - rowHeight * 2);
 }
 
+const WIDE_OR_TAB_RE = /[\t\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/;
+
 export function lineColumns(text: string, tabSize = 4, startCol = 0): number {
+  if (!WIDE_OR_TAB_RE.test(text)) return startCol + text.length;
   const width = tabSize > 0 ? tabSize : 4;
   let col = startCol;
   for (let i = 0; i < text.length; i++) {
@@ -203,7 +206,20 @@ export function createVirtualLineScroller<T>(options: {
     const list = options.items();
     if (!shouldVirtualizeLines(list.length)) return null;
     const measure = options.rowHeight;
-    return buildRowOffsets(list.map((item) => (measure ? measure(item) : LINE_HEIGHT_PX)));
+    const offsets = new Float64Array(list.length + 1);
+    if (measure) {
+      let total = 0;
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        total += item !== undefined ? measure(item) : LINE_HEIGHT_PX;
+        offsets[i + 1] = total;
+      }
+    } else {
+      for (let i = 0; i < list.length; i++) {
+        offsets[i + 1] = (i + 1) * LINE_HEIGHT_PX;
+      }
+    }
+    return offsets;
   });
   const virtualized = createMemo(() => rowOffsets() !== null);
   const windowState = createMemo<{

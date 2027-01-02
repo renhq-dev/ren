@@ -280,48 +280,129 @@ export interface KeyedDiffLine {
 const contentKey = (line: DiffLine) =>
   line.kind === "gap" ? `gap\0${line.count}` : `${line.kind}\0${line.text}`;
 
+function sameDiffSegments(a: DiffLine, b: DiffLine): boolean {
+  const prev = a.kind !== "gap" ? a.segments : undefined;
+  const parts = b.kind !== "gap" ? b.segments : undefined;
+  if (prev === parts) return true;
+  if (prev?.length !== parts?.length) return false;
+  if (!parts || !prev) return true;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const old = prev[i];
+    if (!part || !old || part.changed !== old.changed || part.text !== old.text) return false;
+  }
+  return true;
+}
+
+function pushReusedRange(
+  out: KeyedDiffLine[],
+  previous: readonly KeyedDiffLine[],
+  prevStart: number,
+  next: readonly KeyedDiffLine[],
+  nextStart: number,
+  count: number,
+): void {
+  for (let i = 0; i < count; i++) {
+    const p = previous[prevStart + i];
+    const n = next[nextStart + i];
+    if (!p || !n) continue;
+    out.push(sameDiffSegments(p.line, n.line) ? { key: n.key, line: p.line } : n);
+  }
+}
+
 export function reuseDiffLines(
   previous: readonly KeyedDiffLine[],
   next: readonly KeyedDiffLine[],
 ): KeyedDiffLine[] {
-  if (previous.length === 0) return [...next];
-  const byKey = new Map(previous.map((entry) => [entry.key, entry]));
-  const used = new Set<KeyedDiffLine>();
-  const matched = next.map((entry) => {
-    const hit = byKey.get(entry.key);
-    if (!hit || used.has(hit)) return null;
-    used.add(hit);
-    return hit;
-  });
-  const pool = new Map<string, KeyedDiffLine[]>();
-  for (let i = previous.length - 1; i >= 0; i--) {
-    const entry = previous[i];
-    if (!entry || used.has(entry)) continue;
-    const key = contentKey(entry.line);
-    const list = pool.get(key);
-    if (list) list.push(entry);
-    else pool.set(key, [entry]);
+  const prevLen = previous.length;
+  const nextLen = next.length;
+  if (prevLen === 0) return [...next];
+  const minLen = prevLen < nextLen ? prevLen : nextLen;
+  let prefix = 0;
+  while (prefix < minLen) {
+    const p = previous[prefix];
+    const n = next[prefix];
+    if (!p || !n || p.key !== n.key) break;
+    prefix++;
   }
-  return next.map((entry, i) => {
-    const hit = matched[i] ?? pool.get(contentKey(entry.line))?.pop();
-    if (!hit) return entry;
-    const prev = hit.line.kind !== "gap" ? hit.line.segments : undefined;
-    const parts = entry.line.kind !== "gap" ? entry.line.segments : undefined;
-    if (
-      prev?.length !== parts?.length ||
-      parts?.some((part, index) => {
-        const old = prev?.[index];
-        return part.changed !== old?.changed || part.text !== old.text;
-      })
-    )
-      return entry;
-    return { key: entry.key, line: hit.line };
-  });
+  let suffix = 0;
+  const maxSuffix = minLen - prefix;
+  while (suffix < maxSuffix) {
+    const p = previous[prevLen - 1 - suffix];
+    const n = next[nextLen - 1 - suffix];
+    if (!p || !n || p.key !== n.key) break;
+    suffix++;
+  }
+  const prevMidEnd = prevLen - suffix;
+  const nextMidEnd = nextLen - suffix;
+  if (prefix === nextMidEnd && prefix === prevMidEnd) {
+    const out: KeyedDiffLine[] = [];
+    pushReusedRange(out, previous, 0, next, 0, nextLen);
+    return out;
+  }
+
+  const prevMidLen = prevMidEnd - prefix;
+  const nextMidLen = nextMidEnd - prefix;
+  const byKey = new Map<string, number>();
+  for (let i = prefix; i < prevMidEnd; i++) {
+    const entry = previous[i];
+    if (entry) byKey.set(entry.key, i);
+  }
+  const used = new Uint8Array(prevMidLen);
+  const matchedIdx = new Int32Array(nextMidLen);
+  let unmatchedNext = 0;
+  for (let i = 0; i < nextMidLen; i++) {
+    const entry = next[prefix + i];
+    const hitIdx = entry ? byKey.get(entry.key) : undefined;
+    if (hitIdx !== undefined && !used[hitIdx - prefix]) {
+      used[hitIdx - prefix] = 1;
+      matchedIdx[i] = hitIdx;
+    } else {
+      matchedIdx[i] = -1;
+      unmatchedNext++;
+    }
+  }
+
+  let pool: Map<string, KeyedDiffLine[]> | null = null;
+  if (unmatchedNext > 0) {
+    pool = new Map<string, KeyedDiffLine[]>();
+    for (let i = prevMidEnd - 1; i >= prefix; i--) {
+      if (used[i - prefix]) continue;
+      const entry = previous[i];
+      if (!entry) continue;
+      const key = contentKey(entry.line);
+      const list = pool.get(key);
+      if (list) list.push(entry);
+      else pool.set(key, [entry]);
+    }
+  }
+
+  const out: KeyedDiffLine[] = [];
+  pushReusedRange(out, previous, 0, next, 0, prefix);
+  for (let i = 0; i < nextMidLen; i++) {
+    const entry = next[prefix + i];
+    if (!entry) continue;
+    const idx = matchedIdx[i] ?? -1;
+    const hit = idx >= 0 ? previous[idx] : pool?.get(contentKey(entry.line))?.pop();
+    if (!hit || !sameDiffSegments(hit.line, entry.line)) {
+      out.push(entry);
+    } else {
+      out.push({ key: entry.key, line: hit.line });
+    }
+  }
+  pushReusedRange(out, previous, prevMidEnd, next, nextMidEnd, suffix);
+  return out;
 }
 
 const note = (text: string): KeyedDiffLine[] => [
   { key: `note\0${text}`, line: { kind: "note", text } },
 ];
+
+function stripLineEnding(content: string): string {
+  const len = content.length;
+  if (len === 0 || content.charCodeAt(len - 1) !== 10) return content;
+  return content.slice(0, len >= 2 && content.charCodeAt(len - 2) === 13 ? len - 2 : len - 1);
+}
 
 export function keyedDiffLines(
   file: LocationDiffFile,
@@ -335,25 +416,40 @@ export function keyedDiffLines(
   if (file.status === "too_large") return note(translator.t("format.git.note.tooLarge"));
 
   const lines: KeyedDiffLine[] = [];
-  if (file.oldPath && file.oldPath !== file.path)
-    lines.push(...note(translator.t("format.git.note.renamedFrom", { path: file.oldPath })));
+  const rawLines: DiffLine[] = [];
+  if (file.oldPath && file.oldPath !== file.path) {
+    const renamed = note(translator.t("format.git.note.renamedFrom", { path: file.oldPath }));
+    for (const entry of renamed) {
+      lines.push(entry);
+      rawLines.push(entry.line);
+    }
+  }
 
-  const usedKeys = new Set<string>();
+  let usedKeys: Set<string> | null = null;
   const pushKeyed = (baseKey: string, line: DiffLine) => {
     let key = baseKey;
-    let suffix = 0;
-    while (usedKeys.has(key)) key = `${baseKey}\0#${++suffix}`;
-    usedKeys.add(key);
+    if (usedKeys) {
+      let suffix = 0;
+      while (usedKeys.has(key)) key = `${baseKey}\0#${++suffix}`;
+      usedKeys.add(key);
+    }
     lines.push({ key, line });
+    rawLines.push(line);
   };
 
   let nextOldLine = 1;
+  let maxOldSeen = 0;
+  let maxNewSeen = 0;
   for (const hunk of file.hunks) {
     const oldCount = Number.isFinite(hunk.oldCount) ? Math.max(0, Math.floor(hunk.oldCount)) : 0;
     const oldStart = Number.isFinite(hunk.oldStart)
       ? Math.max(0, Math.floor(hunk.oldStart))
       : Math.max(0, nextOldLine - (oldCount === 0 ? 1 : 0));
     const newStart = Number.isFinite(hunk.newStart) ? Math.max(0, Math.floor(hunk.newStart)) : 1;
+    if (!usedKeys && (oldStart <= maxOldSeen || newStart <= maxNewSeen)) {
+      usedKeys = new Set<string>();
+      for (const entry of lines) usedKeys.add(entry.key);
+    }
     const start = oldStart + (oldCount === 0 ? 1 : 0);
     if (start > nextOldLine) {
       const count = start - nextOldLine;
@@ -364,11 +460,17 @@ export function keyedDiffLines(
     let newLine = newStart;
     for (const line of hunk.lines) {
       if (line.type === "header") continue;
-      const text = line.content.replace(/\r?\n$/, "");
+      const text = stripLineEnding(line.content);
       const at = line.type === "add" ? `+${newLine}` : `${oldLine}`;
       pushKeyed(`${line.type}\0${at}\0${text}`, { kind: line.type, text });
-      if (line.type !== "add") oldLine++;
-      if (line.type !== "remove") newLine++;
+      if (line.type !== "add") {
+        if (oldLine > maxOldSeen) maxOldSeen = oldLine;
+        oldLine++;
+      }
+      if (line.type !== "remove") {
+        if (newLine > maxNewSeen) maxNewSeen = newLine;
+        newLine++;
+      }
     }
   }
 
@@ -379,7 +481,7 @@ export function keyedDiffLines(
     return note(translator.t("format.git.note.noLineChanges"));
   }
 
-  markInlineChanges(lines.map((entry) => entry.line));
+  markInlineChanges(rawLines);
   return lines;
 }
 

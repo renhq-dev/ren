@@ -38,17 +38,22 @@ interface FileDiffProps {
 
 export function FileDiff(props: FileDiffProps) {
   const diffKey = createMemo(() => (props.file ? (props.path ?? props.file.path) : null));
-  const keyed = createMemo<{ path: string | null; lines: KeyedDiffLine[] }>(
-    (previous = { path: null, lines: [] }) => {
-      if (!props.file) return { path: null, lines: [] };
-      const path = props.path ?? props.file.path;
-      const next = keyedDiffLines(props.file);
-      return {
-        path,
-        lines: previous.path === path ? reuseDiffLines(previous.lines, next) : next,
-      };
-    },
-  );
+  const keyed = createMemo<{
+    path: string | null;
+    file: LocationDiffFile | null;
+    lines: KeyedDiffLine[];
+  }>((previous = { path: null, file: null, lines: [] }) => {
+    const file = props.file;
+    if (!file) return { path: null, file: null, lines: [] };
+    const path = props.path ?? file.path;
+    if (previous.file === file && previous.path === path) return previous;
+    const next = keyedDiffLines(file);
+    return {
+      path,
+      file,
+      lines: previous.path === path ? reuseDiffLines(previous.lines, next) : next,
+    };
+  });
   const lines = createMemo(() => keyed().lines.map((entry) => entry.line));
   const virtual = createVirtualLineScroller({
     items: lines,

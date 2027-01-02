@@ -35,46 +35,76 @@ function toLines(kind: ChangedLine["kind"], texts: readonly string[]): ChangedLi
   return texts.map((text) => ({ kind, text }));
 }
 
+const MAX_SCRATCH_TRACE_INTS = 16_384;
+const scratchFurthest = new Int32Array(2 * MAX_EDITS + 3);
+const scratchTrace = new Int32Array(MAX_SCRATCH_TRACE_INTS);
+
+function stepsDown(frontier: Int32Array, center: number, k: number, edits: number): boolean {
+  return (
+    k === -edits ||
+    (k !== edits && (frontier[center + k - 1] ?? 0) < (frontier[center + k + 1] ?? 0))
+  );
+}
+
 function alignLines(
   before: readonly string[],
   after: readonly string[],
   maxEdits = MAX_EDITS,
 ): ChangedLine[] {
-  const replaced = [...toLines("remove", before), ...toLines("add", after)];
-  if (before.length === 0 || after.length === 0) return replaced;
-  if (Math.abs(before.length - after.length) > maxEdits) return replaced;
-  const limit = Math.min(before.length + after.length, maxEdits);
+  const beforeLen = before.length;
+  const afterLen = after.length;
+  if (beforeLen === 0 || afterLen === 0 || Math.abs(beforeLen - afterLen) > maxEdits) {
+    return [...toLines("remove", before), ...toLines("add", after)];
+  }
+  const limit = Math.min(beforeLen + afterLen, maxEdits);
   const origin = limit + 1;
-  const furthest = new Int32Array(2 * limit + 3);
-  const rounds: Int32Array[] = [];
-  const stepsDown = (frontier: Int32Array, center: number, k: number, edits: number) =>
-    k === -edits ||
-    (k !== edits && (frontier[center + k - 1] ?? 0) < (frontier[center + k + 1] ?? 0));
+  const furthest = limit <= MAX_EDITS ? scratchFurthest : new Int32Array(2 * limit + 3);
+  furthest[origin - 1] = 0;
+  furthest[origin] = 0;
+  furthest[origin + 1] = 0;
 
-  const isAligned = () => {
-    for (let edits = 0; edits <= limit; edits++) {
-      rounds.push(furthest.slice(origin - edits - 1, origin + edits + 2));
-      for (let k = -edits; k <= edits; k += 2) {
-        let x = stepsDown(furthest, origin, k, edits)
-          ? (furthest[origin + k + 1] ?? 0)
-          : (furthest[origin + k - 1] ?? 0) + 1;
-        while (x < before.length && x - k < after.length && before[x] === after[x - k]) x++;
-        furthest[origin + k] = x;
-        if (x >= before.length && x - k >= after.length) return true;
+  let trace = scratchTrace;
+  let foundEdits = -1;
+  for (let edits = 0; edits <= limit; edits++) {
+    furthest[origin - edits - 1] = 0;
+    furthest[origin + edits + 1] = 0;
+    const roundOffset = edits * (edits + 2);
+    const roundLen = 2 * edits + 3;
+    const needed = roundOffset + roundLen;
+    if (needed > trace.length) {
+      let nextSize = trace.length * 2;
+      while (nextSize < needed) nextSize *= 2;
+      const grown = new Int32Array(nextSize);
+      for (let i = 0; i < roundOffset; i++) grown[i] = trace[i] ?? 0;
+      trace = grown;
+    }
+    const srcStart = origin - edits - 1;
+    for (let i = 0; i < roundLen; i++) {
+      trace[roundOffset + i] = furthest[srcStart + i] ?? 0;
+    }
+    for (let k = -edits; k <= edits; k += 2) {
+      const idx = origin + k;
+      const down =
+        k === -edits || (k !== edits && (furthest[idx - 1] ?? 0) < (furthest[idx + 1] ?? 0));
+      let x = down ? (furthest[idx + 1] ?? 0) : (furthest[idx - 1] ?? 0) + 1;
+      while (x < beforeLen && x - k < afterLen && before[x] === after[x - k]) x++;
+      furthest[idx] = x;
+      if (x >= beforeLen && x - k >= afterLen) {
+        foundEdits = edits;
+        break;
       }
     }
-    return false;
-  };
-  if (!isAligned()) return replaced;
+    if (foundEdits !== -1) break;
+  }
+  if (foundEdits === -1) return [...toLines("remove", before), ...toLines("add", after)];
 
   const lines: ChangedLine[] = [];
-  let x = before.length;
-  let y = after.length;
-  for (let edits = rounds.length - 1; edits >= 0; edits--) {
-    const round = rounds[edits];
-    if (!round) continue;
-    const down = stepsDown(round, edits + 1, x - y, edits);
-    const startX = (round[edits + 1 + x - y + (down ? 1 : -1)] ?? 0) + (down ? 0 : 1);
+  let x = beforeLen;
+  let y = afterLen;
+  for (let edits = foundEdits; edits >= 0; edits--) {
+    const center = edits * (edits + 2) + edits + 1;
+    const down = stepsDown(trace, center, x - y, edits);
+    const startX = (trace[center + x - y + (down ? 1 : -1)] ?? 0) + (down ? 0 : 1);
     while (x > startX) {
       lines.push({ kind: "context", text: before[--x] ?? "" });
       y--;
@@ -136,19 +166,76 @@ function foldContext(lines: readonly ChangedLine[]): DiffLine[] {
   return folded;
 }
 
-function segmentsFor(tokens: ChangedLine[], side: "remove" | "add"): DiffSegment[] {
-  const segments: DiffSegment[] = [];
-  for (const token of tokens) {
-    if (token.kind !== "context" && token.kind !== side) continue;
-    const changed = token.kind === side;
-    const last = segments.at(-1);
-    if (last?.changed === changed) last.text += token.text;
-    else segments.push({ text: token.text, changed });
-  }
-  return segments;
+const TOKENIZE_RE = /[\p{ID_Continue}$]+|\s+|./gu;
+
+function isAsciiIdentContinue(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95 ||
+    code === 36
+  );
 }
 
-const tokenize = (text: string) => text.match(/[\p{ID_Continue}$]+|\s+|./gu) ?? [];
+function isAsciiSpace(code: number): boolean {
+  return code === 32 || (code >= 9 && code <= 13);
+}
+
+function tokenize(text: string): string[] {
+  const len = text.length;
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < len) {
+    const code = text.charCodeAt(i);
+    if (code >= 128) return text.match(TOKENIZE_RE) ?? [];
+    const start = i;
+    if (isAsciiIdentContinue(code)) {
+      i++;
+      while (i < len) {
+        const next = text.charCodeAt(i);
+        if (next >= 128) return text.match(TOKENIZE_RE) ?? [];
+        if (!isAsciiIdentContinue(next)) break;
+        i++;
+      }
+    } else if (isAsciiSpace(code)) {
+      i++;
+      while (i < len) {
+        const next = text.charCodeAt(i);
+        if (next >= 128) return text.match(TOKENIZE_RE) ?? [];
+        if (!isAsciiSpace(next)) break;
+        i++;
+      }
+    } else {
+      i++;
+    }
+    tokens.push(text.slice(start, i));
+  }
+  return tokens;
+}
+
+function pushSegment(segments: DiffSegment[], text: string, changed: boolean): void {
+  if (!text) return;
+  const last = segments.at(-1);
+  if (last?.changed === changed) last.text += text;
+  else segments.push({ text, changed });
+}
+
+function segmentsForTrimmed(
+  prefixText: string,
+  middleTokens: readonly ChangedLine[],
+  suffixText: string,
+  side: "remove" | "add",
+): DiffSegment[] {
+  const segments: DiffSegment[] = [];
+  pushSegment(segments, prefixText, false);
+  for (const token of middleTokens) {
+    if (token.kind !== "context" && token.kind !== side) continue;
+    pushSegment(segments, token.text, token.kind === side);
+  }
+  pushSegment(segments, suffixText, false);
+  return segments;
+}
 
 export function markInlineChanges(lines: readonly DiffLine[]): void {
   let remaining = MAX_INLINE_PAIRS;
@@ -171,14 +258,39 @@ export function markInlineChanges(lines: readonly DiffLine[]): void {
       if (before?.kind !== "remove" || after?.kind !== "add") continue;
       const length = Math.max(before.text.length, after.text.length);
       if (length > MAX_INLINE_LENGTH || before.text === after.text) continue;
-      const tokens = alignLines(tokenize(before.text), tokenize(after.text), MAX_TOKEN_EDITS);
-      let common = 0;
-      for (const token of tokens) {
+      const beforeTokens = tokenize(before.text);
+      const afterTokens = tokenize(after.text);
+      const minLen = Math.min(beforeTokens.length, afterTokens.length);
+      let head = 0;
+      let prefixChars = 0;
+      while (head < minLen && beforeTokens[head] === afterTokens[head]) {
+        prefixChars += beforeTokens[head]?.length ?? 0;
+        head++;
+      }
+      let tail = 0;
+      let suffixChars = 0;
+      while (
+        tail < minLen - head &&
+        beforeTokens[beforeTokens.length - 1 - tail] === afterTokens[afterTokens.length - 1 - tail]
+      ) {
+        suffixChars += beforeTokens[beforeTokens.length - 1 - tail]?.length ?? 0;
+        tail++;
+      }
+      const midBefore = beforeTokens.slice(head, beforeTokens.length - tail);
+      const midAfter = afterTokens.slice(head, afterTokens.length - tail);
+      const midTokens =
+        midBefore.length === 0 || midAfter.length === 0
+          ? [...toLines("remove", midBefore), ...toLines("add", midAfter)]
+          : alignLines(midBefore, midAfter, MAX_TOKEN_EDITS);
+      let common = prefixChars + suffixChars;
+      for (const token of midTokens) {
         if (token.kind === "context") common += token.text.length;
       }
       if (common < MIN_OVERLAP * length) continue;
-      before.segments = segmentsFor(tokens, "remove");
-      after.segments = segmentsFor(tokens, "add");
+      const prefixText = prefixChars > 0 ? before.text.slice(0, prefixChars) : "";
+      const suffixText = suffixChars > 0 ? before.text.slice(before.text.length - suffixChars) : "";
+      before.segments = segmentsForTrimmed(prefixText, midTokens, suffixText, "remove");
+      after.segments = segmentsForTrimmed(prefixText, midTokens, suffixText, "add");
     }
   }
 }
@@ -211,15 +323,20 @@ export function countDiffLines(
 
   const limit = Math.min(m + n, MAX_EDITS);
   const origin = limit + 1;
-  const furthest = new Int32Array(2 * limit + 3);
+  const furthest = scratchFurthest;
+  furthest[origin - 1] = 0;
+  furthest[origin] = 0;
+  furthest[origin + 1] = 0;
   for (let edits = 0; edits <= limit; edits++) {
+    furthest[origin - edits - 1] = 0;
+    furthest[origin + edits + 1] = 0;
     for (let k = -edits; k <= edits; k += 2) {
+      const idx = origin + k;
       const down =
-        k === -edits ||
-        (k !== edits && (furthest[origin + k - 1] ?? 0) < (furthest[origin + k + 1] ?? 0));
-      let x = down ? (furthest[origin + k + 1] ?? 0) : (furthest[origin + k - 1] ?? 0) + 1;
+        k === -edits || (k !== edits && (furthest[idx - 1] ?? 0) < (furthest[idx + 1] ?? 0));
+      let x = down ? (furthest[idx + 1] ?? 0) : (furthest[idx - 1] ?? 0) + 1;
       while (x < m && x - k < n && before[head + x] === after[head + x - k]) x++;
-      furthest[origin + k] = x;
+      furthest[idx] = x;
       if (x >= m && x - k >= n) {
         return { added: (edits + (n - m)) / 2, removed: (edits - (n - m)) / 2 };
       }
