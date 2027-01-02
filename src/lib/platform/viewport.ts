@@ -31,6 +31,9 @@ const MIN_VIEWPORT_HEIGHT_PX = 120;
 const WIDTH_CHANGE_EPSILON_PX = 2;
 const ROTATION_SWAP_TOLERANCE_PX = 80;
 const MAX_CACHED_WIDTHS = 4;
+const VIEWPORT_OFFSET_EPSILON_PX = 0.5;
+const STUCK_OFFSET_RESET_COOLDOWN_MS = 100;
+const MAX_STUCK_OFFSET_RESETS = 4;
 const SETTLE_DELAYS_MS = [120, 320, 550] as const;
 const NATIVE_KEYBOARD_EVENT = "ren-native-keyboard";
 
@@ -291,9 +294,48 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     else delete appRoot.dataset.keyboardOpen;
   };
 
+  const isZoomed = () => Boolean(vv && isPinchZoomed(vv.scale));
+
+  const hasViewportOffset = () =>
+    Boolean(
+      vv &&
+      (vv.offsetTop > VIEWPORT_OFFSET_EPSILON_PX || vv.offsetLeft > VIEWPORT_OFFSET_EPSILON_PX),
+    );
+
+  let resettingScroll = false;
+  let stuckOffsetResets = 0;
+  let lastStuckOffsetResetAt = Number.NEGATIVE_INFINITY;
+
+  const resetNativeOffsetBudget = () => {
+    stuckOffsetResets = 0;
+    lastStuckOffsetResetAt = Number.NEGATIVE_INFINITY;
+  };
+
+  const scrollWindowToOrigin = () => {
+    if (resettingScroll) return false;
+    resettingScroll = true;
+    try {
+      window.scrollTo(0, 0);
+    } finally {
+      resettingScroll = false;
+    }
+    return true;
+  };
+
   const flight = createKeyboardFlight({
     write: writeAppRoot,
-    afterCommit: notifyViewportResize,
+    afterCommit: () => {
+      if (
+        nativeInset !== null &&
+        !isZoomed() &&
+        hasViewportOffset() &&
+        performance.now() - lastStuckOffsetResetAt >= STUCK_OFFSET_RESET_COOLDOWN_MS
+      ) {
+        resetNativeOffsetBudget();
+        apply();
+      }
+      notifyViewportResize();
+    },
     instant: () => prefersReducedMotion() || Boolean(options.instantKeyboard?.()),
     onFlyingChange: (flying) => {
       if (!appRoot) return;
@@ -377,7 +419,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
       !prevKeyboardOpen &&
       !editableFocused &&
       Math.abs(window.innerHeight - vv.height) <= ACTIVE_HEIGHT_DELTA_PX &&
-      vv.offsetTop <= 0.5
+      vv.offsetTop <= VIEWPORT_OFFSET_EPSILON_PX
     ) {
       baselineHeight = curMaxHeight;
       rememberBaseline(baselineWidth, baselineHeight);
@@ -396,17 +438,48 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   };
 
   const apply = () => {
-    const zoomed = Boolean(vv && isPinchZoomed(vv.scale));
+    const zoomed = isZoomed();
+    let scrolledToOrigin = false;
     if (!zoomed && window.scrollY !== 0) {
-      window.scrollTo(0, 0);
+      scrolledToOrigin = scrollWindowToOrigin();
+    }
+
+    if (nativeInset !== null) {
+      shouldResetScrollOnClose = false;
+      if (!hasViewportOffset()) {
+        resetNativeOffsetBudget();
+      } else if (!zoomed) {
+        const now = performance.now();
+        if (scrolledToOrigin) {
+          stuckOffsetResets += 1;
+          lastStuckOffsetResetAt = now;
+        } else if (
+          stuckOffsetResets < MAX_STUCK_OFFSET_RESETS &&
+          now - lastStuckOffsetResetAt >= STUCK_OFFSET_RESET_COOLDOWN_MS &&
+          scrollWindowToOrigin()
+        ) {
+          if (hasViewportOffset()) {
+            stuckOffsetResets += 1;
+            lastStuckOffsetResetAt = now;
+          } else {
+            resetNativeOffsetBudget();
+          }
+        }
+      }
     }
 
     let state = readState();
 
-    if (shouldResetScrollOnClose && !state.keyboardOpen && !state.heightShrunk && !zoomed) {
+    if (
+      nativeInset === null &&
+      shouldResetScrollOnClose &&
+      !state.keyboardOpen &&
+      !state.heightShrunk &&
+      !zoomed
+    ) {
       shouldResetScrollOnClose = false;
-      if (vv && vv.offsetTop > 0.5) {
-        window.scrollTo(0, 0);
+      if (vv && vv.offsetTop > VIEWPORT_OFFSET_EPSILON_PX) {
+        scrollWindowToOrigin();
         state = readState();
       }
     }
@@ -489,6 +562,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   };
 
   const onTransitionEvent = () => {
+    resetNativeOffsetBudget();
     scheduleApply();
     scheduleSettle();
   };
@@ -502,9 +576,11 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     if (!next || (next.inset === nativeInset && !flight.isInteractive())) return;
     if (nativeInset === null) writeAppRoot(0);
     nativeInset = next.inset;
+    resetNativeOffsetBudget();
     clearSettle();
     clearResync();
     apply();
+    if (!isZoomed() && hasViewportOffset()) scheduleSettle();
     const easing = readFlightEasing(next.ease ?? root.style.getPropertyValue("--kb-ease"));
     if (next.duration === 0) flight.set(next.inset);
     else flight.to(next.inset, next.duration, easing, next.spring);

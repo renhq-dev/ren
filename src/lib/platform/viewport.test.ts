@@ -44,6 +44,7 @@ function createViewportHarness(initial?: {
   vvHeight?: number;
   vvWidth?: number;
   vvOffsetTop?: number;
+  vvOffsetLeft?: number;
   vvScale?: number;
   scrollY?: number;
   touch?: boolean;
@@ -55,6 +56,7 @@ function createViewportHarness(initial?: {
     vvHeight: initial?.vvHeight ?? 793,
     vvWidth: initial?.vvWidth ?? 393,
     vvOffsetTop: initial?.vvOffsetTop ?? 0,
+    vvOffsetLeft: initial?.vvOffsetLeft ?? 0,
     vvScale: initial?.vvScale ?? 1,
     scrollY: initial?.scrollY ?? 0,
     activeElement: null as Element | null,
@@ -62,7 +64,7 @@ function createViewportHarness(initial?: {
   Object.defineProperties(vv, {
     height: { get: () => state.vvHeight },
     offsetTop: { get: () => state.vvOffsetTop },
-    offsetLeft: { get: () => 0 },
+    offsetLeft: { get: () => state.vvOffsetLeft },
     width: { get: () => state.vvWidth },
     scale: { get: () => state.vvScale },
   });
@@ -453,6 +455,91 @@ describe("bindVisualViewport & keyboard.js", () => {
     runShellKeyboard(301, 0);
     expect(getVisualViewportBounds().height).toBe(543);
     expect(h.rootProps.get("--vv-height")).toBe("max(120px, calc(100dvh - 301px))");
+    unbind();
+  });
+
+  it("resets drifted visualViewport offsets on the native-keyboard path outside pinch zoom and bounds stuck retries", () => {
+    vi.useFakeTimers();
+    const h = createViewportHarness({
+      innerHeight: 844,
+      innerWidth: 390,
+      vvHeight: 844,
+      vvWidth: 390,
+    });
+    let clearOnScrollTo = true;
+    let echoScrollOnReset = false;
+    h.scrollTo.mockImplementation((_x: number, y: number) => {
+      h.state.scrollY = y;
+      if (y === 0 && clearOnScrollTo) {
+        h.state.vvOffsetTop = 0;
+        h.state.vvOffsetLeft = 0;
+      }
+      if (echoScrollOnReset) h.vv.dispatchEvent(new Event("scroll"));
+    });
+
+    runShellKeyboard(301, 0);
+    const unbind = bindVisualViewport();
+    expect(h.scrollTo).not.toHaveBeenCalled();
+
+    h.state.vvOffsetTop = 0.5;
+    h.vv.dispatchEvent(new Event("scroll"));
+    expect(h.scrollTo).not.toHaveBeenCalled();
+
+    h.state.vvOffsetTop = 44;
+    h.vv.dispatchEvent(new Event("scroll"));
+    expect(h.scrollTo).toHaveBeenCalledTimes(1);
+    expect(h.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    expect(h.state.vvOffsetTop).toBe(0);
+
+    h.state.vvOffsetLeft = 18;
+    h.vv.dispatchEvent(new Event("scroll"));
+    expect(h.scrollTo).toHaveBeenCalledTimes(2);
+    expect(h.state.vvOffsetLeft).toBe(0);
+
+    h.state.vvScale = 1.4;
+    h.state.vvOffsetTop = 60;
+    h.vv.dispatchEvent(new Event("scroll"));
+    expect(h.scrollTo).toHaveBeenCalledTimes(2);
+
+    h.state.vvScale = 1;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect(h.scrollTo).toHaveBeenCalledTimes(3);
+    expect(h.state.vvOffsetTop).toBe(0);
+
+    h.scrollTo.mockClear();
+    clearOnScrollTo = false;
+    echoScrollOnReset = true;
+    h.state.vvOffsetTop = 44;
+    h.vv.dispatchEvent(new Event("scroll"));
+    expect(h.scrollTo).toHaveBeenCalledTimes(1);
+
+    h.vv.dispatchEvent(new Event("scroll"));
+    expect(h.scrollTo).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1000);
+    expect(h.scrollTo).toHaveBeenCalledTimes(4);
+
+    vi.advanceTimersByTime(1000);
+    h.vv.dispatchEvent(new Event("scroll"));
+    expect(h.scrollTo).toHaveBeenCalledTimes(4);
+
+    clearOnScrollTo = true;
+    echoScrollOnReset = false;
+    h.docTarget.dispatchEvent(new Event("focusout"));
+    vi.advanceTimersByTime(16);
+    expect(h.scrollTo).toHaveBeenCalledTimes(5);
+    expect(h.state.vvOffsetTop).toBe(0);
+
+    h.scrollTo.mockClear();
+    clearOnScrollTo = false;
+    h.state.vvOffsetTop = 36;
+    runShellKeyboard(0, 0);
+    expect(h.scrollTo).toHaveBeenCalledTimes(1);
+    clearOnScrollTo = true;
+    vi.advanceTimersByTime(120);
+    expect(h.scrollTo).toHaveBeenCalledTimes(2);
+    expect(h.state.vvOffsetTop).toBe(0);
+
     unbind();
   });
 

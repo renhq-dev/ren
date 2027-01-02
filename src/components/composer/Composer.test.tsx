@@ -9,6 +9,7 @@ import type { Thread } from "../../lib/daemon/domain";
 import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { createComposerDock } from "../../lib/composer/composerDock";
+import { bindMobileDrawerDrag } from "../../lib/motion/gestures";
 import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { stubFrames } from "../../test/domStubs";
@@ -2165,5 +2166,86 @@ describe("Composer", () => {
     await Promise.resolve();
     frames.flush();
     expect(panel.style.bottom).toBe("");
+  });
+
+  it("ignores mobile drawer drags starting on composer controls so thumb rolls submit Send while canvas swipes still open the drawer", async () => {
+    const onSubmit = vi.fn(async () => {});
+    const composerMount = mountComposer({
+      draft: newThreadDraft(onSubmit),
+      initialText: "hello",
+      catalog: [entry("claude", "Claude")] as unknown as ComposerProps["harnessCatalog"],
+    });
+    const shell = document.createElement("div");
+    const aside = document.createElement("aside");
+    const main = document.createElement("main");
+    const canvas = document.createElement("div");
+    main.append(canvas, composerMount);
+    shell.append(aside, main);
+    document.body.append(shell);
+    host = shell;
+
+    let drawerOpen = false;
+    const onOpen = vi.fn(() => {
+      drawerOpen = true;
+    });
+    const onOpenCommit = vi.fn();
+
+    const binding = bindMobileDrawerDrag({
+      shellEl: shell,
+      mainEl: main,
+      asideEl: aside,
+      getScrimEl: () => undefined,
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => drawerOpen,
+      onOpen,
+      onClose: () => {
+        drawerOpen = false;
+      },
+      onOpenCommit,
+    });
+    onTestFinished(() => binding.dispose());
+
+    const sendBtn = must(
+      composerMount.querySelector<HTMLButtonElement>('button[type="submit"]') ?? undefined,
+      "send button",
+    );
+    const sendIcon = must(sendBtn.querySelector("svg") ?? undefined, "send icon");
+    const firePointer = (
+      target: Element,
+      type: string,
+      x: number,
+      y: number,
+      pointerId: number,
+    ) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(ev, {
+        pointerId,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        clientX: x,
+        clientY: y,
+      });
+      target.dispatchEvent(ev);
+    };
+
+    firePointer(sendIcon, "pointerdown", 340, 480, 1);
+    firePointer(sendIcon, "pointermove", 356, 480, 1);
+    firePointer(sendIcon, "pointerup", 356, 480, 1);
+    expect([
+      aside.dataset.swiping,
+      onOpen.mock.calls.length,
+      onOpenCommit.mock.calls.length,
+    ]).toEqual([undefined, 0, 0]);
+
+    sendBtn.click();
+    await Promise.resolve();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    firePointer(canvas, "pointerdown", 40, 220, 2);
+    firePointer(canvas, "pointermove", 220, 220, 2);
+    firePointer(canvas, "pointerup", 220, 220, 2);
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });

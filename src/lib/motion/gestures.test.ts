@@ -1167,4 +1167,54 @@ describe("gestures", () => {
       axisCtrl.dispose();
     }
   });
+
+  it("does not capture mobile drawer drags or suppress clicks on fast rightward thumb flicks inside data-gesture-ignore", () => {
+    const shell = new FakeElement();
+    const aside = Object.assign(new FakeElement(), {
+      isConnected: true,
+      computed: { transform: "matrix(1, 0, 0, 1, -300, 0)" },
+    });
+    const main = new FakeElement();
+    const ignoredCard = new FakeElement();
+    ignoredCard.dataset.gestureIgnore = "true";
+    const sendButton = new FakeElement();
+    const canvasButton = new FakeElement();
+    ignoredCard.append(sendButton);
+    shell.append(aside, main.append(canvasButton, ignoredCard));
+
+    const onOpen = vi.fn();
+    const onOpenCommit = vi.fn();
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => undefined,
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => false,
+      onOpen,
+      onOpenCommit,
+      onClose: () => {},
+    }).dispose;
+
+    fire(sendButton, "pointerdown", 340, 480, { pointerId: 1 });
+    vi.advanceTimersByTime(16);
+    fire(sendButton, "pointermove", 356, 480, { pointerId: 1 });
+    vi.advanceTimersByTime(16);
+    fire(sendButton, "pointerup", 356, 480, { pointerId: 1 });
+    expect([
+      shell.capturedPointer,
+      aside.dataset.swiping,
+      onOpen.mock.calls.length,
+      onOpenCommit.mock.calls.length,
+      fire(sendButton, "click").defaultPrevented,
+    ]).toEqual([null, undefined, 0, 0, false]);
+
+    fire(canvasButton, "pointerdown", 340, 220, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    fire(canvasButton, "pointermove", 356, 220, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    fire(canvasButton, "pointerup", 356, 220, { pointerId: 2 });
+    expect(fire(canvasButton, "click").defaultPrevented).toBe(true);
+  });
 });

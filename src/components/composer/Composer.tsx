@@ -314,6 +314,7 @@ export function Composer(props: ComposerProps) {
               ctrl.fileDrop.active() ? styles.cardDropActive : ""
             }`}
             data-dictation={dictation.active() ? dictation.phase() : undefined}
+            data-gesture-ignore="true"
             onPointerDown={ctrl.cardHandlers.onPointerDown}
             onMouseDown={ctrl.cardHandlers.onMouseDown}
             onClick={ctrl.cardHandlers.onClick}
