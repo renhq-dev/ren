@@ -79,7 +79,7 @@ export function RightSidebarPanel() {
       ref={layout.refs.rightAside}
       tabindex={-1}
       class={styles.panel}
-      data-glide={glide()}
+      data-panel-glide={glide()}
       aria-label={t("rightSidebar.landmark")}
       onClick={onContentClick}
     >

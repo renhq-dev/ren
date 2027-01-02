@@ -233,7 +233,6 @@ export function AppMainStage() {
       }
       ref={shell.layout.refs.main}
       class={styles.mainWrap}
-      data-glide={shell.layout.mainGliding() ? "" : undefined}
       data-top-bar={shell.topBar() ? "" : undefined}
       data-top-bar-title={shell.topBar()?.title ? "" : undefined}
       data-notice-below-bar={shell.noticeBelowBar() ? "" : undefined}
@@ -253,7 +252,7 @@ export function AppMainStage() {
       <div
         ref={setStageEl}
         class={styles.main}
-        data-glide={shell.layout.mainGliding() ? "" : undefined}
+        data-main-glide={shell.layout.mainGliding() ? "" : undefined}
       >
         <div
           ref={shell.layout.refs.mainLeftEdge}

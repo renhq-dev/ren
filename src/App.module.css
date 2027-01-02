@@ -670,29 +670,29 @@
   pointer-events: auto;
 }
 
-.main[data-glide] > .mainLeftEdge,
-.main[data-glide] > .mainLeftEdge > .mainRightEdge {
+.main[data-main-glide] > .mainLeftEdge,
+.main[data-main-glide] > .mainLeftEdge > .mainRightEdge {
   will-change: transform;
 }
 
-.main[data-glide] > .mainLeftEdge > .mainRightEdge > .mainInner {
+.main[data-main-glide] > .mainLeftEdge > .mainRightEdge > .mainInner {
   will-change: transform;
 }
 
-.main[data-glide]
+.main[data-main-glide]
   > .mainLeftEdge
   > .mainRightEdge
   > .mainInner
   > .topBar
   > .barTitle[data-top-bar-edge],
-.main[data-glide]
+.main[data-main-glide]
   > .mainLeftEdge
   > .mainRightEdge
   > .mainInner
   > .topBar
   > .barTitle[data-top-bar-edge="start"]
   > *,
-.main[data-glide]
+.main[data-main-glide]
   > .mainLeftEdge
   > .mainRightEdge
   > .mainInner
@@ -702,7 +702,7 @@
   will-change: transform;
 }
 
-.main[data-glide]
+.main[data-main-glide]
   > .mainLeftEdge
   > .mainRightEdge
   > .mainInner
@@ -711,7 +711,7 @@
   overflow: clip;
 }
 
-.main[data-glide]
+.main[data-main-glide]
   > .mainLeftEdge
   > .mainRightEdge
   > .mainInner

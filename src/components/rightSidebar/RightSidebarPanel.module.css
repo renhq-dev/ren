@@ -18,7 +18,7 @@
   height: calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad));
 }
 
-.panel[data-glide] {
+.panel[data-panel-glide] {
   position: absolute;
   top: 0;
   right: var(--safe-inline);
