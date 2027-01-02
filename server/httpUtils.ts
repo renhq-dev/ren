@@ -4,6 +4,7 @@ import zlib from "node:zlib";
 import { EDGE_ERROR_CODE_HEADER, type EdgeErrorCode } from "../src/lib/platform/edgeContract.ts";
 import { isLoopbackHost, type ServerMode } from "../src/lib/platform/devServer.ts";
 import { formatHost } from "./layout.ts";
+import { PRECOMPRESS_MIN_BYTES } from "./precompress.ts";
 
 type ContentEncoding = "br" | "gzip";
 
@@ -212,7 +213,6 @@ export const IMAGE_MIME: Record<string, string> = {
 };
 
 const OVERSIZED_DISCARD_MS = 1000;
-export const MIN_COMPRESS_BYTES = 1024;
 const BROTLI_OPTIONS: zlib.BrotliOptions = {
   params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
 };
@@ -380,7 +380,9 @@ export function sendCompressed(res: http.ServerResponse, body: string | Buffer):
   }
   res.setHeader("Vary", "Accept-Encoding");
   const encoding =
-    raw.length >= MIN_COMPRESS_BYTES ? selectContentEncoding(req.headers["accept-encoding"]) : null;
+    raw.length >= PRECOMPRESS_MIN_BYTES
+      ? selectContentEncoding(req.headers["accept-encoding"])
+      : null;
   if (!encoding) {
     res.end(raw);
     return;

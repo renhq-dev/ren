@@ -4,12 +4,12 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { Duplex } from "node:stream";
+import { BUNDLE_MANIFEST_FILE } from "../src/lib/platform/bundleManifest.ts";
 import {
   buildAllowedHosts,
   DEFAULT_DAEMON_URL,
   isAllowedHost,
   isCompressibleContentType,
-  MIN_COMPRESS_BYTES,
   parseDaemonTarget,
   resolveDaemonUrl,
   resolveServerMode,
@@ -24,9 +24,28 @@ import { canonicalPath, formatHost, parsePort, resolveStateDir } from "./layout.
 import { field } from "./json.ts";
 import { isInsideDir } from "./fsAtomic.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
+import {
+  isPrecompressibleAsset,
+  isPrecompressedSidecarPath,
+  normalizeDistRelPath,
+  PRECOMPRESS_MIN_BYTES,
+} from "./precompress.ts";
 
 const DOCUMENT_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
+const CACHE_CONTROL_NO_CACHE = "no-cache";
+const CACHE_CONTROL_PUBLIC_ASSET = "public, max-age=86400";
+const CACHE_CONTROL_IMMUTABLE_ASSET = "public, max-age=31536000, immutable";
 const TUNNEL_CLOSE_GRACE_MS = 1000;
+
+function resolveStaticCacheControl(normalizedRelPath: string, isHtmlDocument: boolean): string {
+  if (isHtmlDocument || normalizedRelPath === BUNDLE_MANIFEST_FILE) {
+    return CACHE_CONTROL_NO_CACHE;
+  }
+  if (normalizedRelPath.startsWith("assets/")) {
+    return CACHE_CONTROL_IMMUTABLE_ASSET;
+  }
+  return CACHE_CONTROL_PUBLIC_ASSET;
+}
 
 const STATIC_MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -156,12 +175,16 @@ async function trySendPrecompressed(
   res: http.ServerResponse,
   appRoot: string,
   filePath: string,
-  isHashedAsset: boolean,
+  allowPrecompressedSidecar: boolean,
   stat: { size: number; mtimeMs: number },
   mime: string,
   etag: string,
 ): Promise<boolean> {
-  if (!isHashedAsset || !isCompressibleContentType(mime) || stat.size < MIN_COMPRESS_BYTES) {
+  if (
+    !allowPrecompressedSidecar ||
+    !isCompressibleContentType(mime) ||
+    stat.size < PRECOMPRESS_MIN_BYTES
+  ) {
     return false;
   }
   const encoding = selectContentEncoding(req.headers["accept-encoding"]);
@@ -264,6 +287,12 @@ export function createRenServer(options: RenServerOptions = {}): {
       return;
     }
 
+    if (isPrecompressedSidecarPath(pathname)) {
+      res.statusCode = 404;
+      res.end("Not found");
+      return;
+    }
+
     const resolved = await resolveStaticFile(appRoot, pathname);
     if (!resolved) {
       res.statusCode = 404;
@@ -277,16 +306,14 @@ export function createRenServer(options: RenServerOptions = {}): {
       const mime = STATIC_MIME[ext] ?? "application/octet-stream";
       const etag = `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
       const isHtmlDocument = resolved.isIndex || ext === ".html";
-      const relPath = path.relative(appRoot, resolved.filePath);
-      const isHashedAsset = !isHtmlDocument && relPath.startsWith(`assets${path.sep}`);
+      const normalizedRelPath = normalizeDistRelPath(path.relative(appRoot, resolved.filePath));
+      const allowPrecompressedSidecar =
+        !resolved.isIndex && isPrecompressibleAsset(normalizedRelPath);
 
       res.setHeader("Content-Type", mime);
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("ETag", etag);
-      res.setHeader(
-        "Cache-Control",
-        isHashedAsset ? "public, max-age=31536000, immutable" : "no-cache",
-      );
+      res.setHeader("Cache-Control", resolveStaticCacheControl(normalizedRelPath, isHtmlDocument));
       if (isHtmlDocument) {
         res.setHeader("Content-Security-Policy", DOCUMENT_CSP);
         res.setHeader("X-Frame-Options", "DENY");
@@ -306,7 +333,7 @@ export function createRenServer(options: RenServerOptions = {}): {
           res,
           appRoot,
           resolved.filePath,
-          isHashedAsset,
+          allowPrecompressedSidecar,
           stat,
           mime,
           etag,

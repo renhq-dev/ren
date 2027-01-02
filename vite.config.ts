@@ -12,6 +12,12 @@ import { promisify } from "node:util";
 import zlib from "node:zlib";
 import { buildAllowedHosts, hasAllowedOrigin, resolveDaemonUrl } from "./server/httpUtils.ts";
 import { createLocalRoutes } from "./server/localRoutes.ts";
+import {
+  createPrecompressBrotliOptions,
+  isPrecompressibleAsset,
+  PRECOMPRESS_GZIP_LEVEL,
+  PRECOMPRESS_MIN_BYTES,
+} from "./server/precompress.ts";
 import { BUNDLE_MANIFEST_FILE, createBundleManifest } from "./src/lib/platform/bundleManifest.ts";
 import { createCatalogPlugin } from "./scripts/i18n/catalogs.mjs";
 import { createWhatsNewPlugin } from "./scripts/i18n/whats-new.mjs";
@@ -46,8 +52,6 @@ const lucideIconPlugin = createLucideIconPlugin(import.meta.dirname);
 const BROWSER_TARGET = ["chrome121", "edge121", "firefox128", "safari17", "ios17"];
 const brotliCompressAsync = promisify(zlib.brotliCompress);
 const gzipAsync = promisify(zlib.gzip);
-const PRECOMPRESS_EXT_RE = /\.(?:js|mjs|css|html|svg|json|webmanifest)$/i;
-const PRECOMPRESS_MIN_BYTES = 1024;
 
 const BUNDLE_MANIFEST = createBundleManifest({
   revision: gitRevision(),
@@ -98,26 +102,23 @@ export default defineConfig({
       name: "precompress-assets",
       apply: "build",
       enforce: "post",
-      async writeBundle(outputOptions, bundle) {
+      async writeBundle(outputOptions) {
         const outDir = outputOptions.dir;
         if (!outDir) return;
+        const entries = await fsp.readdir(outDir, { recursive: true, withFileTypes: true });
         const tasks: Promise<void>[] = [];
-        for (const fileName of Object.keys(bundle)) {
-          if (!fileName.startsWith("assets/") || !PRECOMPRESS_EXT_RE.test(fileName)) continue;
-          const fullPath = path.join(outDir, fileName);
+        for (const entry of entries) {
+          if (!entry.isFile()) continue;
+          const fullPath = path.join(entry.parentPath, entry.name);
+          const relPath = path.relative(outDir, fullPath);
+          if (!isPrecompressibleAsset(relPath)) continue;
           tasks.push(
             (async () => {
               const raw = await fsp.readFile(fullPath);
               if (raw.length < PRECOMPRESS_MIN_BYTES) return;
               const [br, gz] = await Promise.all([
-                brotliCompressAsync(raw, {
-                  params: {
-                    [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
-                    [zlib.constants.BROTLI_PARAM_QUALITY]: 9,
-                    [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length,
-                  },
-                }),
-                gzipAsync(raw, { level: 9 }),
+                brotliCompressAsync(raw, createPrecompressBrotliOptions(raw.length)),
+                gzipAsync(raw, { level: PRECOMPRESS_GZIP_LEVEL }),
               ]);
               await Promise.all([
                 br.length < raw.length ? fsp.writeFile(`${fullPath}.br`, br) : undefined,

@@ -383,7 +383,7 @@ describe("server/index adversarial boundary checks", () => {
 
     const linkedSvg = await httpRequest(fixture.port, "/assets/logo-link.svg");
     expect(linkedSvg.status).toBe(200);
-    expect(linkedSvg.headers["cache-control"]).toBe("no-cache");
+    expect(linkedSvg.headers["cache-control"]).toBe("public, max-age=86400");
 
     expect((await httpRequest(fixture.port, "/index.html%00.js")).status).toBe(400);
     expect((await httpRequest(fixture.port, "//evil.test/index.html")).status).toBe(400);

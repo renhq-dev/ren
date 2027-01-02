@@ -10,8 +10,15 @@ import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createVisualTools, resolveVisualsDirForHome, storeVisual } from "@ren/server/sandbox";
 import { createRenServer, parseCliArgs } from "./index.ts";
+import { isCompressibleContentType } from "./httpUtils.ts";
 import { field } from "./json.ts";
 import { parseByteRange } from "./localMediaRoutes.ts";
+import {
+  createPrecompressBrotliOptions,
+  isPrecompressibleAsset,
+  PRECOMPRESS_GZIP_LEVEL,
+  PRECOMPRESS_MIN_BYTES,
+} from "./precompress.ts";
 import { instantiateVisualDoc, prepareVisualDoc } from "../src/lib/visuals/visualDocs.ts";
 import { httpRequest } from "./test/rawHttp.ts";
 
@@ -371,6 +378,205 @@ describe("standalone ren server", () => {
     });
     expect(htmlRes.status).toBe(200);
     expect(zlib.brotliDecompressSync(htmlRes.body).toString("utf8")).toBe(publishedHtml);
+  });
+
+  it("enforces static asset Cache-Control, root and hashed precompression sidecars, and 404 rejection for direct .br/.gz requests", async () => {
+    const publicDir = path.resolve(import.meta.dirname, "../public");
+    const publicEntries = (await fsp.readdir(publicDir, { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+    expect(publicEntries).toContain("favicon.svg");
+    expect(publicEntries).toContain("manifest.webmanifest");
+    expect(publicEntries.some((name) => name.endsWith(".png"))).toBe(true);
+
+    const precompressedPublic: Array<{ name: string; raw: Buffer; br: Buffer; gz: Buffer }> = [];
+    const uncompressedPublic: Array<{ name: string; raw: Buffer }> = [];
+    for (const name of publicEntries) {
+      const raw = await fsp.readFile(path.join(publicDir, name));
+      const dest = path.join(appDir, name);
+      await fsp.writeFile(dest, raw);
+      if (isPrecompressibleAsset(name) && raw.length >= PRECOMPRESS_MIN_BYTES) {
+        const br = zlib.brotliCompressSync(raw, createPrecompressBrotliOptions(raw.length));
+        const gz = zlib.gzipSync(raw, { level: PRECOMPRESS_GZIP_LEVEL });
+        if (br.length < raw.length && gz.length < raw.length) {
+          await fsp.writeFile(`${dest}.br`, br);
+          await fsp.writeFile(`${dest}.gz`, gz);
+          precompressedPublic.push({ name, raw, br, gz });
+          continue;
+        }
+      }
+      uncompressedPublic.push({ name, raw });
+    }
+    expect(precompressedPublic.map((entry) => entry.name)).toContain("favicon.svg");
+    expect(uncompressedPublic.map((entry) => entry.name)).toContain("manifest.webmanifest");
+
+    const indexPath = path.join(appDir, "index.html");
+    const indexHtml = `<!doctype html><html><body>${"index-body-".repeat(150)}</body></html>`;
+    await fsp.writeFile(indexPath, indexHtml);
+    await fsp.writeFile(`${indexPath}.br`, zlib.brotliCompressSync(Buffer.from("stale-index")));
+    await fsp.writeFile(`${indexPath}.gz`, zlib.gzipSync(Buffer.from("stale-index")));
+
+    const manifestPath = path.join(appDir, "manifest.json");
+    const manifestJson = JSON.stringify({
+      bundleId: "edge-cache-test",
+      builtAt: "2027-01-01T00:00:00.000Z",
+      minNativeApi: 1,
+      appVersion: "0.7.0",
+      pad: "m".repeat(1200),
+    });
+    await fsp.writeFile(manifestPath, manifestJson);
+    await fsp.writeFile(
+      `${manifestPath}.br`,
+      zlib.brotliCompressSync(Buffer.from('{"bundleId":"stale"}')),
+    );
+    await fsp.writeFile(`${manifestPath}.gz`, zlib.gzipSync(Buffer.from('{"bundleId":"stale"}')));
+
+    const hashedPath = path.join(appDir, "assets", "app-abc123.js");
+    const hashedRaw = await fsp.readFile(hashedPath);
+    const hashedBr = zlib.brotliCompressSync(
+      hashedRaw,
+      createPrecompressBrotliOptions(hashedRaw.length),
+    );
+    const hashedGz = zlib.gzipSync(hashedRaw, { level: PRECOMPRESS_GZIP_LEVEL });
+    await fsp.writeFile(`${hashedPath}.br`, hashedBr);
+    await fsp.writeFile(`${hashedPath}.gz`, hashedGz);
+
+    for (const htmlRoute of ["/", "/index.html", "/thread/42"]) {
+      const res = await httpRequest(port, htmlRoute, {
+        headers: { "Accept-Encoding": "br, gzip" },
+      });
+      expect(res.status, htmlRoute).toBe(200);
+      expect(res.headers["cache-control"], htmlRoute).toBe("no-cache");
+      expect(zlib.brotliDecompressSync(res.body).toString("utf8"), htmlRoute).toBe(indexHtml);
+    }
+
+    const manifestRes = await httpRequest(port, "/manifest.json", {
+      headers: { "Accept-Encoding": "br, gzip" },
+    });
+    expect(manifestRes.status).toBe(200);
+    expect(manifestRes.headers["cache-control"]).toBe("no-cache");
+    expect(zlib.brotliDecompressSync(manifestRes.body).toString("utf8")).toBe(manifestJson);
+
+    const hashedBrRes = await httpRequest(port, "/assets/app-abc123.js", {
+      headers: { "Accept-Encoding": "br, gzip" },
+    });
+    expect(hashedBrRes.status).toBe(200);
+    expect(hashedBrRes.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(hashedBrRes.headers["content-encoding"]).toBe("br");
+    expect(hashedBrRes.headers["vary"]).toBe("Accept-Encoding");
+    expect(hashedBrRes.body).toEqual(hashedBr);
+
+    const hashedGzRes = await httpRequest(port, "/assets/app-abc123.js", {
+      headers: { "Accept-Encoding": "gzip" },
+    });
+    expect(hashedGzRes.status).toBe(200);
+    expect(hashedGzRes.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(hashedGzRes.headers["content-encoding"]).toBe("gzip");
+    expect(hashedGzRes.body).toEqual(hashedGz);
+
+    const hashedIdentityRes = await httpRequest(port, "/assets/app-abc123.js");
+    expect(hashedIdentityRes.status).toBe(200);
+    expect(hashedIdentityRes.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
+    expect(hashedIdentityRes.headers["content-encoding"]).toBeUndefined();
+    expect(hashedIdentityRes.headers["vary"]).toBe("Accept-Encoding");
+    expect(hashedIdentityRes.body).toEqual(hashedRaw);
+
+    for (const { name, raw, br, gz } of precompressedPublic) {
+      const res = await httpRequest(port, `/${name}`, {
+        headers: { "Accept-Encoding": "br, gzip" },
+      });
+      expect(res.status, name).toBe(200);
+      expect(res.headers["cache-control"], name).toBe("public, max-age=86400");
+      expect(res.headers["x-content-type-options"], name).toBe("nosniff");
+      expect(res.headers["content-encoding"], name).toBe("br");
+      expect(res.headers["vary"], name).toBe("Accept-Encoding");
+      expect(res.headers["content-length"], name).toBe(String(br.length));
+      expect(res.body, name).toEqual(br);
+
+      const gzRes = await httpRequest(port, `/${name}`, {
+        headers: { "Accept-Encoding": "gzip" },
+      });
+      expect(gzRes.status, `${name} gzip`).toBe(200);
+      expect(gzRes.headers["cache-control"], `${name} gzip`).toBe("public, max-age=86400");
+      expect(gzRes.headers["content-encoding"], `${name} gzip`).toBe("gzip");
+      expect(gzRes.headers["vary"], `${name} gzip`).toBe("Accept-Encoding");
+      expect(gzRes.body, `${name} gzip`).toEqual(gz);
+
+      const headRes = await httpRequest(port, `/${name}`, {
+        method: "HEAD",
+        headers: { "Accept-Encoding": "br" },
+      });
+      expect(
+        [
+          headRes.status,
+          headRes.headers["cache-control"],
+          headRes.headers["content-encoding"],
+          headRes.headers["content-length"],
+          headRes.body.length,
+        ],
+        `${name} HEAD`,
+      ).toEqual([200, "public, max-age=86400", "br", String(br.length), 0]);
+
+      const notModified = await httpRequest(port, `/${name}`, {
+        headers: { "If-None-Match": String(res.headers["etag"]) },
+      });
+      expect(notModified.status, `${name} 304`).toBe(304);
+      expect(notModified.headers["cache-control"], `${name} 304`).toBe("public, max-age=86400");
+      expect(notModified.headers["vary"], `${name} 304`).toBe("Accept-Encoding");
+
+      const identityRes = await httpRequest(port, `/${name}`);
+      expect(identityRes.status, `${name} identity`).toBe(200);
+      expect(identityRes.headers["cache-control"], `${name} identity`).toBe(
+        "public, max-age=86400",
+      );
+      expect(identityRes.headers["content-encoding"], `${name} identity`).toBeUndefined();
+      expect(identityRes.headers["vary"], `${name} identity`).toBe("Accept-Encoding");
+      expect(identityRes.body, `${name} identity`).toEqual(raw);
+    }
+
+    for (const { name, raw } of uncompressedPublic) {
+      const res = await httpRequest(port, `/${name}`, {
+        headers: { "Accept-Encoding": "br, gzip" },
+      });
+      expect(res.status, name).toBe(200);
+      expect(res.headers["cache-control"], name).toBe("public, max-age=86400");
+      expect(res.headers["x-content-type-options"], name).toBe("nosniff");
+      expect(res.headers["content-encoding"], name).toBeUndefined();
+      expect(res.body, name).toEqual(raw);
+      expect(res.headers["vary"], name).toBe(
+        isCompressibleContentType(res.headers["content-type"]) ? "Accept-Encoding" : undefined,
+      );
+    }
+
+    for (const name of publicEntries) {
+      for (const directSidecar of [`/${name}.br`, `/${name}.gz`, `/${name}.BR`, `/${name}.GZ`]) {
+        const directRes = await httpRequest(port, directSidecar);
+        expect(directRes.status, directSidecar).toBe(404);
+      }
+      const headSidecar = await httpRequest(port, `/${name}.br`, { method: "HEAD" });
+      expect(headSidecar.status, `HEAD /${name}.br`).toBe(404);
+    }
+
+    for (const directSidecar of [
+      "/index.html.br",
+      "/index.html.gz",
+      "/manifest.json.br",
+      "/manifest.json.gz",
+      "/assets/app-abc123.js.br",
+      "/assets/app-abc123.js.gz",
+      "/assets/app-abc123.js.BR",
+      "/assets/app-abc123.js%2ebr",
+      "/assets/app-abc123.js.br?v=1",
+      "/nonexistent.br",
+      "/nonexistent.gz",
+    ]) {
+      const directRes = await httpRequest(port, directSidecar);
+      expect(directRes.status, directSidecar).toBe(404);
+    }
+    expect((await httpRequest(port, "/assets/app-abc123.js.br", { method: "HEAD" })).status).toBe(
+      404,
+    );
   });
 
   it("does not cache a failed asset read as immutable JavaScript", async () => {

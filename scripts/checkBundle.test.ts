@@ -1,26 +1,68 @@
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import zlib, { brotliCompressSync, gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  isPrecompressibleAsset,
+  PRECOMPRESS_EXT_RE,
+  PRECOMPRESS_MIN_BYTES,
+} from "../server/precompress.ts";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
-import { findLucideRuntimeLeaks, measureInitialStaticGraph } from "./check-bundle.mjs";
+import {
+  findLucideRuntimeLeaks,
+  measureInitialStaticGraph,
+  verifyPrecompressedSidecars,
+} from "./check-bundle.mjs";
 
 const script = path.resolve(import.meta.dirname, "check-bundle.mjs");
 const dirs: string[] = [];
 
-function createDist(files: Record<string, string | Buffer>, html: string) {
+function createDist(
+  files: Record<string, string | Buffer>,
+  html: string,
+  options?: { sidecars?: boolean },
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "check-bundle-"));
   dirs.push(dir);
   fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), html);
+  const autoSidecars = options?.sidecars ?? true;
   for (const [rel, content] of Object.entries(files)) {
     const full = path.join(dir, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, content);
+    const raw = typeof content === "string" ? Buffer.from(content) : content;
+    fs.writeFileSync(full, raw);
+    if (!autoSidecars || !isPrecompressibleAsset(rel) || raw.length < PRECOMPRESS_MIN_BYTES) {
+      continue;
+    }
+    if (!Object.hasOwn(files, `${rel}.br`)) {
+      const br = brotliCompressSync(raw, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 },
+      });
+      if (br.length < raw.length) fs.writeFileSync(`${full}.br`, br);
+    }
+    if (!Object.hasOwn(files, `${rel}.gz`)) {
+      const gz = gzipSync(raw, { level: 1 });
+      if (gz.length < raw.length) fs.writeFileSync(`${full}.gz`, gz);
+    }
   }
   return dir;
+}
+
+function deterministicIncompressibleBytes(length: number): Buffer {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  let counter = 0;
+  while (total < length) {
+    const block = crypto.createHash("sha256").update(`incompressible-${counter}`).digest();
+    chunks.push(block);
+    total += block.length;
+    counter += 1;
+  }
+  return Buffer.concat(chunks).subarray(0, length);
 }
 
 function runWithEntry(bytes: number) {
@@ -448,5 +490,98 @@ describe("check-bundle", () => {
     const cli = spawnSync(process.execPath, [script, shellLeak], { encoding: "utf8" });
     expect(cli.status).toBe(1);
     expect(cli.stderr).toContain("_i18n-catalog-en-settings-Ab12Cd34.js (en/settings)");
+  });
+
+  it("verifies precompressed sidecar presence for assets and root statics while skipping index.html, manifest.json, and incompressible files", () => {
+    const faviconSvg = fs.readFileSync(path.resolve(import.meta.dirname, "../public/favicon.svg"));
+    expect(faviconSvg.length).toBeGreaterThanOrEqual(PRECOMPRESS_MIN_BYTES);
+    expect(PRECOMPRESS_EXT_RE.test("favicon.svg")).toBe(true);
+
+    const jsAsset = Buffer.from(`export const payload = "${"compressible-".repeat(200)}";`);
+    const webmanifest = Buffer.from(
+      JSON.stringify({ name: "ren", description: "manifest-".repeat(200) }),
+    );
+    const largeHtml = `<!doctype html><html><body>${"index-".repeat(300)}<script type="module" src="/assets/index-abc123.js"></script></body></html>`;
+    const largeManifest = JSON.stringify({ bundleId: "b1", pad: "m".repeat(1500) });
+    const incompressibleJs = deterministicIncompressibleBytes(PRECOMPRESS_MIN_BYTES + 512);
+
+    const validDir = createDist(
+      {
+        "assets/index-abc123.js": jsAsset,
+        "assets/random-abc123.js": incompressibleJs,
+        "favicon.svg": faviconSvg,
+        "manifest.webmanifest": webmanifest,
+        "manifest.json": largeManifest,
+        "icon-512.png": Buffer.alloc(4096, 0x89),
+      },
+      largeHtml,
+    );
+    expect(fs.existsSync(path.join(validDir, "favicon.svg.br"))).toBe(true);
+    expect(fs.existsSync(path.join(validDir, "favicon.svg.gz"))).toBe(true);
+    expect(fs.existsSync(path.join(validDir, "assets/random-abc123.js.br"))).toBe(false);
+    expect(fs.existsSync(path.join(validDir, "assets/random-abc123.js.gz"))).toBe(false);
+    expect(verifyPrecompressedSidecars(validDir)).toEqual([]);
+    expect(spawnSync(process.execPath, [script, validDir], { encoding: "utf8" }).status).toBe(0);
+
+    const missingSidecarsDir = createDist(
+      {
+        "assets/index-abc123.js": jsAsset,
+        "favicon.svg": faviconSvg,
+        "manifest.json": largeManifest,
+        "icon-512.png": Buffer.alloc(4096, 0x89),
+      },
+      largeHtml,
+      { sidecars: false },
+    );
+    expect(verifyPrecompressedSidecars(missingSidecarsDir)).toEqual([
+      "assets/index-abc123.js.br (missing sidecar)",
+      "assets/index-abc123.js.gz (missing sidecar)",
+      "favicon.svg.br (missing sidecar)",
+      "favicon.svg.gz (missing sidecar)",
+    ]);
+    const missingCli = spawnSync(process.execPath, [script, missingSidecarsDir], {
+      encoding: "utf8",
+    });
+    expect(missingCli.status).toBe(1);
+    expect(missingCli.stderr).toContain("favicon.svg.br (missing sidecar)");
+    expect(missingCli.stderr).toContain("assets/index-abc123.js.gz (missing sidecar)");
+  });
+
+  it("rejects corrupt, mismatched, orphan, bloated, below-threshold, and unexpected sidecars", () => {
+    const jsAsset = Buffer.from(`export const payload = "${"sidecar-check-".repeat(150)}";`);
+    const validBr = brotliCompressSync(jsAsset);
+    const validGz = gzipSync(jsAsset);
+
+    const brokenDir = createDist(
+      {
+        "assets/index-abc123.js": jsAsset,
+        "assets/index-abc123.js.br": Buffer.from("not-valid-brotli"),
+        "assets/index-abc123.js.gz": gzipSync(Buffer.from("different payload")),
+        "assets/bloated-123.js": jsAsset,
+        "assets/bloated-123.js.br": Buffer.concat([validBr, Buffer.alloc(jsAsset.length)]),
+        "assets/bloated-123.js.gz": validGz,
+        "assets/small-123.js": "export const s = 1;",
+        "assets/small-123.js.br": brotliCompressSync(Buffer.from("export const s = 1;")),
+        "assets/orphan-123.js.gz": validGz,
+        "index.html.br": brotliCompressSync(Buffer.from("<!doctype html>")),
+        "manifest.json": JSON.stringify({ bundleId: "b1", pad: "m".repeat(1500) }),
+        "manifest.json.gz": validGz,
+        "icon-512.png": Buffer.alloc(4096, 1),
+        "icon-512.png.br": validBr,
+      },
+      '<script type="module" src="/assets/index-abc123.js"></script>',
+      { sidecars: false },
+    );
+
+    expect(verifyPrecompressedSidecars(brokenDir)).toEqual([
+      "assets/bloated-123.js.br (not smaller than source)",
+      "assets/index-abc123.js.br (corrupt)",
+      "assets/index-abc123.js.gz",
+      "assets/orphan-123.js.gz (missing source)",
+      "assets/small-123.js.br (below threshold)",
+      "icon-512.png.br (unexpected sidecar)",
+      "index.html.br (unexpected sidecar)",
+      "manifest.json.gz (unexpected sidecar)",
+    ]);
   });
 });

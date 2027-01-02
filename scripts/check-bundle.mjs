@@ -1,9 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { parseModule } from "./lib/ast.mjs";
 import { postcss, createSelectorParser } from "./lib/postcss.mjs";
+import {
+  createPrecompressBrotliOptions,
+  isPrecompressibleAsset,
+  isPrecompressedSidecarPath,
+  normalizeDistRelPath,
+  PRECOMPRESS_GZIP_LEVEL,
+  PRECOMPRESS_MIN_BYTES,
+} from "../server/precompress.ts";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 import { LAZY_I18N_NAMESPACES } from "../src/lib/i18n/namespaces.ts";
 
@@ -195,37 +203,70 @@ function findLazyCssCollisions(outDir) {
   return collisions;
 }
 
-function verifyPrecompressedSidecars(outDir) {
-  const mismatches = [];
+export function verifyPrecompressedSidecars(outDir) {
+  const issues = [];
   const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of fs
+      .readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(fullPath);
         continue;
       }
-      const isBr = entry.name.endsWith(".br");
-      const isGz = entry.name.endsWith(".gz");
-      if (!isBr && !isGz) continue;
-      const sourcePath = fullPath.slice(0, -3);
-      if (!fs.existsSync(sourcePath)) {
-        mismatches.push(`${path.relative(outDir, fullPath)} (missing source)`);
+      if (!entry.isFile()) continue;
+      const rel = normalizeDistRelPath(path.relative(outDir, fullPath));
+      if (isPrecompressedSidecarPath(entry.name)) {
+        const isBr = entry.name.toLowerCase().endsWith(".br");
+        const sourcePath = fullPath.slice(0, -3);
+        const sourceRel = normalizeDistRelPath(path.relative(outDir, sourcePath));
+        if (!fs.existsSync(sourcePath)) {
+          issues.push(`${rel} (missing source)`);
+          continue;
+        }
+        if (!isPrecompressibleAsset(sourceRel)) {
+          issues.push(`${rel} (unexpected sidecar)`);
+          continue;
+        }
+        try {
+          const raw = fs.readFileSync(sourcePath);
+          if (raw.length < PRECOMPRESS_MIN_BYTES) {
+            issues.push(`${rel} (below threshold)`);
+            continue;
+          }
+          const compressed = fs.readFileSync(fullPath);
+          if (compressed.length >= raw.length) {
+            issues.push(`${rel} (not smaller than source)`);
+            continue;
+          }
+          const decoded = isBr ? brotliDecompressSync(compressed) : gunzipSync(compressed);
+          if (!raw.equals(decoded)) {
+            issues.push(rel);
+          }
+        } catch {
+          issues.push(`${rel} (corrupt)`);
+        }
         continue;
       }
-      try {
-        const raw = fs.readFileSync(sourcePath);
-        const compressed = fs.readFileSync(fullPath);
-        const decoded = isBr ? brotliDecompressSync(compressed) : gunzipSync(compressed);
-        if (!raw.equals(decoded)) {
-          mismatches.push(path.relative(outDir, fullPath));
+      if (!isPrecompressibleAsset(rel)) continue;
+      const raw = fs.readFileSync(fullPath);
+      if (raw.length < PRECOMPRESS_MIN_BYTES) continue;
+      if (!fs.existsSync(`${fullPath}.br`)) {
+        const br = brotliCompressSync(raw, createPrecompressBrotliOptions(raw.length));
+        if (br.length < raw.length) {
+          issues.push(`${rel}.br (missing sidecar)`);
         }
-      } catch {
-        mismatches.push(`${path.relative(outDir, fullPath)} (corrupt)`);
+      }
+      if (!fs.existsSync(`${fullPath}.gz`)) {
+        const gz = gzipSync(raw, { level: PRECOMPRESS_GZIP_LEVEL });
+        if (gz.length < raw.length) {
+          issues.push(`${rel}.gz (missing sidecar)`);
+        }
       }
     }
   };
   walk(outDir);
-  return mismatches;
+  return issues;
 }
 
 export function findLucideRuntimeLeaks(outDir) {
@@ -293,11 +334,9 @@ function main() {
     process.exit(1);
   }
 
-  const sidecarMismatches = verifyPrecompressedSidecars(outDir);
-  if (sidecarMismatches.length) {
-    console.error(
-      `check-bundle: precompressed sidecars do not match source bytes: ${sidecarMismatches.join(", ")}`,
-    );
+  const sidecarIssues = verifyPrecompressedSidecars(outDir);
+  if (sidecarIssues.length) {
+    console.error(`check-bundle: precompressed sidecar check failed: ${sidecarIssues.join(", ")}`);
     process.exit(1);
   }
 
