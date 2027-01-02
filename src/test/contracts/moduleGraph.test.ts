@@ -63,6 +63,21 @@ function findMissingFolderBoundaries(
   return folders.filter((area) => !Object.hasOwn(boundaries, area));
 }
 
+function findTsTsxStemCollisions(files: readonly string[]): string[] {
+  const byStem = new Map<string, string[]>();
+  for (const file of files) {
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx")) continue;
+    const stem = file.endsWith(".tsx") ? file.slice(0, -4) : file.slice(0, -3);
+    const group = byStem.get(stem);
+    if (group) group.push(file);
+    else byStem.set(stem, [file]);
+  }
+  return [...byStem.entries()]
+    .filter(([, group]) => group.length > 1)
+    .map(([stem, group]) => `${stem}: ${group.sort().join(", ")}`)
+    .sort();
+}
+
 describe("module graph", () => {
   const srcFiles = filesUnder("src");
   const serverFiles = filesUnder("server");
@@ -407,5 +422,17 @@ describe("module graph", () => {
       'server/a.ts: literal Node import "./missing.ts" does not exist at server/missing.ts',
       'server/b.ts: Node requires an explicit file extension on "./nested"',
     ]);
+  });
+
+  it("prevents sibling .ts/.tsx stem collisions that cause tsc to silently drop the .tsx file", () => {
+    const allTsFiles = [...srcFiles, ...serverFiles, ...filesUnder("scripts"), ...shippedDaemonRen];
+    expect(
+      findTsTsxStemCollisions(allTsFiles),
+      "Rename one file in each colliding .ts/.tsx pair so TypeScript compiles both files",
+    ).toEqual([]);
+    expect(
+      findTsTsxStemCollisions(["src/foo.test.ts", "src/foo.test.tsx", "src/bar.ts"]),
+      "Stem-collision detector must catch sibling .ts/.tsx pairs",
+    ).toEqual(["src/foo.test: src/foo.test.ts, src/foo.test.tsx"]);
   });
 });

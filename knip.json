@@ -4,59 +4,26 @@
   "ignoreWorkspaces": [
     "packages/daemon",
     "packages/daemon/plugins",
-    "packages/daemon/packages/{cli,plugin}"
+    "packages/daemon/packages/cli"
   ],
   "workspaces": {
     ".": {
-      "entry": [
-        "src/index.tsx!",
-        "scripts/*.{mjs,ts}!",
-        "scripts/sandbox/daemon-host.ts!"
-      ],
-      "project": [
-        "src/**/*.{ts,tsx}!",
-        "server/**/*.ts!",
-        "scripts/**/*.{mjs,ts}!"
-      ],
-      "ignore": [
-        "scripts/fuzz/*.spec.ts"
-      ],
-      "ignoreDependencies": [
-        "@antithesishq/bombadil",
-        "@ren/cli"
-      ]
+      "entry": ["src/index.tsx!", "scripts/*.{mjs,ts}!", "scripts/sandbox/daemon-host.ts!"],
+      "project": ["src/**/*.{ts,tsx}!", "server/**/*.ts!", "scripts/**/*.{mjs,ts}!"],
+      "ignore": ["scripts/fuzz/*.spec.ts"],
+      "ignoreDependencies": ["@antithesishq/bombadil", "@ren/cli"]
     },
     "packages/daemon/packages/*": {
       "includeEntryExports": false,
-      "entry": [
-        "src/**/*.ts",
-        "!src/**/ren/**/*.ts"
-      ],
-      "project": [
-        "src/**/ren/**/*.ts"
-      ],
-      "ignore": [
-        "package.json",
-        "src/!(server|ren)/**",
-        "src/server/!(ren)/**"
-      ]
+      "entry": ["src/**/*.ts", "!src/**/ren/**/*.ts"],
+      "project": ["src/**/ren/**/*.ts"],
+      "ignore": ["package.json", "src/!(server|ren)/**", "src/server/!(ren)/**"]
     },
     "packages/daemon/packages/protocol": {
       "ignoreExportsUsedInFile": true,
-      "entry": [
-        "src/**/*.ts",
-        "!src/ren/**/*.ts"
-      ],
-      "project": [
-        "src/ren/**/*.ts"
-      ],
-      "ignore": [
-        "package.json",
-        "src/*.ts",
-        "src/!(ren)/**",
-        "scripts/**",
-        "*.ts"
-      ]
+      "entry": ["src/**/*.ts", "!src/ren/**/*.ts"],
+      "project": ["src/ren/**/*.ts"],
+      "ignore": ["package.json", "src/*.ts", "src/!(ren)/**", "scripts/**", "*.ts"]
     }
   }
 }
