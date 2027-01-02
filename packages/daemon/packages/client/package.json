@@ -15,10 +15,15 @@
     "README.md"
   ],
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./api": {
+      "types": "./dist/api.d.ts",
+      "default": "./dist/api.js"
     },
     "./internal/daemon-client": {
       "types": "./dist/daemon-client.d.ts",

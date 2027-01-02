@@ -174,19 +174,7 @@ import type {
   WSHelloChallengeMessage,
 } from "@ren/protocol/messages";
 import type { DeviceKeypair, DeviceKeyStore } from "./device-auth.js";
-export {
-  buildDeviceAuthTranscript,
-  createMemoryDeviceKeyStore,
-  DEVICE_AUTH_TRANSCRIPT_PREFIX,
-  deriveEd25519PublicKeyB64,
-  generateDeviceKeypair,
-  parseDeviceKeypairJson,
-  serializeDeviceKeypairJson,
-  signDeviceAuthChallenge,
-  type DeviceKeypair,
-  type DeviceKeyStore,
-  type PerDaemonDeviceKeys,
-} from "./device-auth.js";
+export type { DeviceKeypair, DeviceKeyStore, PerDaemonDeviceKeys } from "./device-auth.js";
 import type {
   AgentPermissionRequest,
   AgentPermissionResponse,

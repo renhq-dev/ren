@@ -1,6 +1,7 @@
 import type { StoreAccessors } from "../storeAccessors";
 import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
-import { createRenApi, type RenAgent, type RenWorkspace } from "@ren/client";
+import type { RenAgent, RenWorkspace } from "@ren/client";
+import { createRenApi } from "@ren/client/api";
 import { DaemonClient, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import type { FrameCodec } from "@ren/protocol/frame-transport";

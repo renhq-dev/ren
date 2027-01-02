@@ -8,16 +8,16 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import {
-  createRenApi,
-  type HostAdd,
-  type HostDirectory,
-  type HostSummary,
-  type HostUpdate,
-  type RenAgent,
-  type RenProject,
-  type RenWorkspace,
+import type {
+  HostAdd,
+  HostDirectory,
+  HostSummary,
+  HostUpdate,
+  RenAgent,
+  RenProject,
+  RenWorkspace,
 } from "@ren/client";
+import { createRenApi } from "@ren/client/api";
 import { openRoutedHostClient, type RoutedHostClient } from "@ren/client/internal/hosts";
 import {
   asHostId,
