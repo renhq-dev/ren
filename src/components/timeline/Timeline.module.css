@@ -88,7 +88,6 @@
 
 .column {
   composes: column from "./TranscriptColumn.module.css";
-  position: relative;
   margin-top: var(--timeline-notice-gap);
   --timeline-pad-top: 0px;
   --timeline-clearance: 0px;
@@ -122,12 +121,10 @@
   transition: opacity var(--dur-press) var(--ease-exit);
 }
 
-.columnSwitching::after,
-.columnLeaving::after {
-  content: "";
+.switchShield {
   position: absolute;
   inset: 0;
-  z-index: var(--z-menu);
+  z-index: var(--z-raised);
 }
 
 .noticeWrap {

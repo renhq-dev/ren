@@ -70,6 +70,20 @@ describe("searchHighlight fuzzing", () => {
       "<div data-search-skip><p data-search-text>foobar</p></div><div data-search-text data-search-skip>foobar</div>";
     expect(findRowRanges(skippedAncestor, pattern!)).toEqual([]);
 
+    const emptySkip = document.createElement("div");
+    emptySkip.innerHTML = "<p data-search-text>foo<span data-search-skip></span>bar</p>";
+    expect(serializeRanges(findRowRanges(emptySkip, pattern!))).toEqual(
+      serializeRanges(referenceFindRowRanges(emptySkip, pattern!)),
+    );
+    expect(findRowRanges(emptySkip, pattern!)).toHaveLength(1);
+
+    const iconSkip = document.createElement("div");
+    iconSkip.innerHTML = "<p data-search-text>foo<span data-search-skip><svg></svg></span>bar</p>";
+    expect(serializeRanges(findRowRanges(iconSkip, pattern!))).toEqual(
+      serializeRanges(referenceFindRowRanges(iconSkip, pattern!)),
+    );
+    expect(findRowRanges(iconSkip, pattern!)).toHaveLength(1);
+
     await runSeeded("search-highlight-fuzz", 0x5ea2_0427, (rng) => {
       const words = ["foo", "bar", "baz", "alpha", "beta", "😀", "a\u0301", "123", "   "];
       const tags = [
@@ -92,13 +106,20 @@ describe("searchHighlight fuzzing", () => {
         const parts = 2 + rng.int(8);
         for (let p = 0; p < parts; p++) {
           const el = document.createElement(rng.pick(tags));
-          if (rng.bool(0.35)) el.setAttribute("data-search-skip", "");
+          const isSkip = rng.bool(0.35);
+          if (isSkip) el.setAttribute("data-search-skip", "");
           if (rng.bool(0.2)) el.setAttribute("data-search-text", "");
-          el.textContent = rng.pick(words) + (rng.bool(0.3) ? rng.pick(words) : "");
-          if (rng.bool(0.35)) {
-            const inner = document.createElement(rng.pick(tags));
-            inner.textContent = rng.pick(words);
-            el.append(inner);
+          if (isSkip && rng.bool(0.5)) {
+            if (rng.bool(0.5)) {
+              el.append(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
+            }
+          } else {
+            el.textContent = rng.pick(words) + (rng.bool(0.3) ? rng.pick(words) : "");
+            if (rng.bool(0.35)) {
+              const inner = document.createElement(rng.pick(tags));
+              inner.textContent = rng.pick(words);
+              el.append(inner);
+            }
           }
           block.append(el);
         }
@@ -115,13 +136,15 @@ describe("searchHighlight fuzzing", () => {
           expect(startParent?.closest("[data-search-skip]")).toBeNull();
           expect(endParent?.closest("[data-search-skip]")).toBeNull();
           const ancestor = range.commonAncestorContainer;
-          const intersectedSkips =
+          const intersectedTextSkips =
             ancestor instanceof Element
-              ? Array.from(ancestor.querySelectorAll("[data-search-skip]")).filter((skip) =>
-                  range.intersectsNode(skip),
+              ? Array.from(ancestor.querySelectorAll("[data-search-skip]")).filter(
+                  (skip) =>
+                    range.intersectsNode(skip) &&
+                    document.createTreeWalker(skip, NodeFilter.SHOW_TEXT).nextNode() !== null,
                 )
               : [];
-          expect(intersectedSkips).toEqual([]);
+          expect(intersectedTextSkips).toEqual([]);
         }
       }
     });

@@ -8,6 +8,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { focusablesInScope } from "../interaction/focusHandoff";
 import { observeSize } from "../motion/observeSize";
 import {
   bindBottomAnchor,
@@ -340,6 +341,117 @@ export function bindTimelineViewportEffects(options: {
       atLatest: options.atLatest(),
     }),
   );
+}
+
+export function bindTimelineSwitchFocusGuard(options: {
+  switching: Accessor<boolean>;
+  scrollEl: () => HTMLElement | undefined;
+  columnEl: () => HTMLElement | undefined;
+}): void {
+  createEffect(options.switching, (isSwitching) => {
+    if (!isSwitching) return undefined;
+    const scroll = options.scrollEl();
+    const column = options.columnEl();
+    if (!scroll || !column) return undefined;
+    const doc = column.ownerDocument;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    const getStops = () => focusablesInScope(doc.body);
+    const focusAfterColumn = (stops = getStops()) => {
+      const next =
+        stops.find(
+          (el) =>
+            el !== scroll &&
+            !column.contains(el) &&
+            Boolean(column.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+        ) ?? stops.find((el) => el !== scroll && !column.contains(el));
+      if (next) next.focus({ preventScroll: true });
+      else scroll.focus({ preventScroll: true });
+    };
+    const focusBeforeColumn = (stops = getStops()) => {
+      if (stops.includes(scroll)) {
+        scroll.focus({ preventScroll: true });
+        return;
+      }
+      const prev = stops.findLast(
+        (el) =>
+          !column.contains(el) &&
+          Boolean(column.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING),
+      );
+      (prev ?? scroll).focus({ preventScroll: true });
+    };
+
+    const current = doc.activeElement;
+    if (current instanceof HTMLElement && column.contains(current)) {
+      scroll.focus({ preventScroll: true });
+    }
+
+    doc.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.defaultPrevented || e.key !== "Tab" || e.metaKey || e.ctrlKey || e.altKey) return;
+        const active = doc.activeElement;
+        if (!active) return;
+        if (!e.shiftKey) {
+          if (active === scroll || column.contains(active)) {
+            e.preventDefault();
+            focusAfterColumn();
+          }
+          return;
+        }
+        if (column.contains(active)) {
+          e.preventDefault();
+          focusBeforeColumn();
+          return;
+        }
+        const stops = getStops();
+        const index = active instanceof HTMLElement ? stops.indexOf(active) : -1;
+        if (index < 0) return;
+        const prevStop = index > 0 ? stops[index - 1] : stops.at(-1);
+        if (prevStop === scroll) {
+          e.preventDefault();
+          focusBeforeColumn(stops);
+        }
+      },
+      { capture: true, signal },
+    );
+
+    column.addEventListener(
+      "focusin",
+      (e) => {
+        const from = e.relatedTarget;
+        const cameFromBefore =
+          from instanceof Node &&
+          (from === scroll ||
+            Boolean(column.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_PRECEDING));
+        if (cameFromBefore) focusAfterColumn();
+        else focusBeforeColumn();
+      },
+      { capture: true, signal },
+    );
+
+    column.addEventListener(
+      "click",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      { capture: true, signal },
+    );
+
+    column.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      { capture: true, signal },
+    );
+
+    return () => controller.abort();
+  });
 }
 
 export function bindTimelineSearchEffects(options: {

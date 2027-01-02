@@ -36,7 +36,10 @@ import {
 } from "../../lib/timeline/timeline";
 import { readCachedTimeline } from "../../lib/timeline/timelineCache";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
-import { createReplyClearance } from "../../lib/timeline/timelineEffects";
+import {
+  bindTimelineSwitchFocusGuard,
+  createReplyClearance,
+} from "../../lib/timeline/timelineEffects";
 import {
   createTimelineController,
   type TimelineControllerProps,
@@ -273,11 +276,10 @@ export function createTimelineBindings(props: TimelineProps) {
   onSettled(() =>
     refs.scroll && refs.column ? props.scrollRef?.(refs.scroll, refs.column) : undefined,
   );
-  bindObserver(switching, () => {
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && refs.column?.contains(active)) {
-      refs.scroll?.focus({ preventScroll: true });
-    }
+  bindTimelineSwitchFocusGuard({
+    switching,
+    scrollEl: () => refs.scroll,
+    columnEl: () => refs.column,
   });
 
   const observeSearch = topOverlays.createObserver(searchOpen);

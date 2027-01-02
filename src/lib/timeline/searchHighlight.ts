@@ -22,6 +22,10 @@ interface TextBlock {
   chunks: string[];
 }
 
+function hasTextNode(root: Element): boolean {
+  return document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode() !== null;
+}
+
 function collectTextBlocks(root: Element): TextBlock[] {
   if (root.closest("[data-search-skip]")) return [];
   const blocks: TextBlock[] = [];
@@ -46,8 +50,10 @@ function collectTextBlocks(root: Element): TextBlock[] {
       }
       if (!(child instanceof Element)) continue;
       if (child.hasAttribute("data-search-skip")) {
-        current = null;
-        active = null;
+        if (current !== null && hasTextNode(child)) {
+          current = null;
+          active = null;
+        }
         continue;
       }
       const nextBlock =

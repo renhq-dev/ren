@@ -539,20 +539,128 @@ it("handles synchronous onChange when createTimelineAnchor initializes while alr
   }
 });
 
-it("marks the outgoing column aria-hidden without inert during a held switch and moves focus to the scroll region", async () => {
-  const setThreadId = await mountLoaded();
-  const scroll = document.querySelector<HTMLElement>("[data-timeline-scroll]")!;
+it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout switching and fade, and cleans up on resume or completion", async () => {
+  const beforeBtn = document.createElement("button");
+  beforeBtn.textContent = "Before timeline";
+  const afterBtn = document.createElement("button");
+  afterBtn.textContent = "After timeline";
+  const timelineHost = document.createElement("div");
+  document.body.append(beforeBtn, timelineHost, afterBtn);
+
+  const pendingArrival = Promise.withResolvers<unknown>();
+  const localClient = fakeRoutedClient({
+    threads: {
+      ref: (id: string) => ({
+        timeline: {
+          subscribe: (emit: (event: unknown) => void) => {
+            subscriptions.push({ id, emit });
+            return Object.assign(() => {}, { ready: Promise.resolve() });
+          },
+          refetch: () => (id === "guard-loaded" ? Promise.resolve(page) : pendingArrival.promise),
+        },
+      }),
+    },
+  });
+
+  const [threadId, setThreadId] = createSignal("guard-loaded");
+  dispose = render(
+    () => (
+      <Timeline
+        client={localClient}
+        hostOffline={null}
+        threadId={threadId()}
+        thread={{ status: "idle" } as Thread}
+        creating={false}
+        creatingStatus={null}
+        optimistic={createOptimisticStore()}
+        connState="connected"
+        bottomInset={0}
+        searchOpen={false}
+        onCloseSearch={() => {}}
+        isMobile={false}
+        refresh={null}
+        historyDiverged={false}
+        onDismissHistoryDiverged={() => {}}
+        onRewind={() => Promise.resolve()}
+        onFork={() => Promise.resolve()}
+      />
+    ),
+    timelineHost,
+  );
+  await vi.waitFor(() => expect(timelineHost.textContent).toContain("Loaded message"));
+  vi.useFakeTimers();
+
+  const scroll = timelineHost.querySelector<HTMLElement>("[data-timeline-scroll]")!;
   const column = scroll.firstElementChild as HTMLElement;
   const copyBtn = column.querySelector<HTMLButtonElement>("button")!;
   expect(copyBtn).not.toBeNull();
+  const clicks = vi.fn();
+  copyBtn.addEventListener("click", clicks);
   copyBtn.focus();
   expect(document.activeElement).toBe(copyBtn);
 
-  setThreadId("stalled");
+  setThreadId("guard-stalled");
   flushSync();
 
   expect(column.hasAttribute("inert")).toBe(false);
   expect(column.getAttribute("aria-hidden")).toBe("true");
-  expect(column.contains(document.activeElement)).toBe(false);
+  expect(timelineHost.querySelector("[data-timeline-switch-shield]")).not.toBeNull();
   expect(document.activeElement).toBe(scroll);
+
+  const forwardTab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  scroll.dispatchEvent(forwardTab);
+  expect(forwardTab.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(afterBtn);
+
+  const backwardTab = new KeyboardEvent("keydown", {
+    key: "Tab",
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  afterBtn.dispatchEvent(backwardTab);
+  expect(backwardTab.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(scroll);
+
+  copyBtn.focus();
+  expect(column.contains(document.activeElement)).toBe(false);
+
+  await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS + 40);
+  expect(timelineHost.querySelector("[data-timeline-switch-shield]")).not.toBeNull();
+  copyBtn.focus();
+  expect(column.contains(document.activeElement)).toBe(false);
+
+  const enterKey = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  copyBtn.dispatchEvent(enterKey);
+  expect(enterKey.defaultPrevented).toBe(true);
+  copyBtn.click();
+  expect(clicks).not.toHaveBeenCalled();
+
+  setThreadId("guard-loaded");
+  flushSync();
+  expect(column.getAttribute("aria-hidden")).toBeNull();
+  expect(timelineHost.querySelector("[data-timeline-switch-shield]")).toBeNull();
+  copyBtn.focus();
+  expect(document.activeElement).toBe(copyBtn);
+  copyBtn.click();
+  expect(clicks).toHaveBeenCalledTimes(1);
+
+  setThreadId("guard-completing");
+  flushSync();
+  expect(timelineHost.querySelector("[data-timeline-switch-shield]")).not.toBeNull();
+  pendingArrival.resolve({
+    ...page,
+    entries: [
+      {
+        ...page.entries[0],
+        item: { type: "user_message", text: "Completed thread", messageId: "u-done" },
+      },
+    ],
+  });
+  await vi.advanceTimersByTimeAsync(20);
+  expect(column.getAttribute("aria-hidden")).toBeNull();
+  expect(timelineHost.querySelector("[data-timeline-switch-shield]")).toBeNull();
+  const nextBtn = column.querySelector<HTMLButtonElement>("button")!;
+  nextBtn.focus();
+  expect(document.activeElement).toBe(nextBtn);
 });

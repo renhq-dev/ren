@@ -314,6 +314,10 @@ export function Timeline(props: TimelineProps) {
         />
       </div>
 
+      <Show when={switching()}>
+        <div class={styles.switchShield} data-timeline-switch-shield="" aria-hidden="true" />
+      </Show>
+
       <Show when={timeline.jumpMounted()}>
         <Button
           icon
