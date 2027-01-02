@@ -353,13 +353,14 @@ export class AgentTimeline {
     if (ids) {
       const requested = [...ids];
       return this.run({ agentId }, async () => {
+        if (requested.length === 0) return [];
         const backend = this.backendFor({ agentId });
-        const children: TimelineChild[] = [];
-        for (const subagentId of requested) {
-          const child = await backend.child({ agentId, subagentId });
-          if (child) children.push(child);
+        const onlyId = requested[0];
+        if (requested.length === 1 && onlyId !== undefined) {
+          const child = await backend.child({ agentId, subagentId: onlyId });
+          return child ? [child] : [];
         }
-        return children;
+        return backend.childrenByIds(agentId, requested);
       });
     }
     return this.run({ agentId }, () => this.backendFor({ agentId }).children(agentId));

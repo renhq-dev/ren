@@ -94,8 +94,13 @@ interface CursorStateDatabase {
   prepare(sql: string): CursorStateStatement;
   close(): void;
 }
+const SQLITE_BUSY_TIMEOUT_MS = 5000;
+
 interface NodeSqliteModule {
-  DatabaseSync: new (path: string, options?: { readOnly?: boolean }) => CursorStateDatabase;
+  DatabaseSync: new (
+    path: string,
+    options?: { readOnly?: boolean; timeout?: number },
+  ) => CursorStateDatabase;
 }
 
 const CursorBillingCycleTimestampSchema = z.preprocess(
@@ -185,7 +190,7 @@ async function readCursorTokenFromSqlite(path: string): Promise<string | null> {
   if (!existsSync(path)) return null;
   let db: CursorStateDatabase | undefined;
   try {
-    db = new sqlite.DatabaseSync(path, { readOnly: true });
+    db = new sqlite.DatabaseSync(path, { readOnly: true, timeout: SQLITE_BUSY_TIMEOUT_MS });
     return cursorTokenFromDb(db);
   } catch {
     return null;

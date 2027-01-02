@@ -1718,4 +1718,52 @@ describe("timeline write byte bounds", () => {
 
     raw.close();
   });
+
+  it("batches listChildren(agentId, ids) and childrenByAgents in a single read transaction", async () => {
+    const raw = openTestTimelineDatabase();
+    let readCalls = 0;
+    const counted: DaemonDatabase = {
+      write: (fn) => raw.write(fn),
+      read: (fn) => {
+        readCalls += 1;
+        return raw.read(fn);
+      },
+      close: () => raw.close(),
+    };
+    const backend = new SqliteTimelineBackend(counted);
+    const timeline = new AgentTimeline(backend);
+    try {
+      await timeline.create({ agentId: "parent" }, { epoch: "e-batch" });
+      for (const id of ["c1", "c2", "c3"]) {
+        await timeline.recordChild({ agentId: "parent", subagentId: id }, () =>
+          descriptor(id, `call-${id}`),
+        );
+      }
+
+      readCalls = 0;
+      const subset = await timeline.listChildren("parent", new Set(["c1", "c3", "missing"]));
+      expect(readCalls).toBe(1);
+      expect(subset.map((child) => child.subagentId).sort()).toEqual(["c1", "c3"]);
+
+      readCalls = 0;
+      expect(await timeline.listChildren("parent", new Set())).toEqual([]);
+      expect(readCalls).toBe(0);
+
+      const manyAgentIds: string[] = [];
+      for (let i = 0; i < 520; i++) {
+        const agentId = `bulk-agent-${i}`;
+        manyAgentIds.push(agentId);
+        if (i === 0 || i === 519) {
+          backend.setChild({ agentId, subagentId: `sub-${i}` }, descriptor(`sub-${i}`, null));
+        }
+      }
+      readCalls = 0;
+      const byAgents = backend.childrenByAgents(manyAgentIds);
+      expect(readCalls).toBe(1);
+      expect([...byAgents.keys()].sort()).toEqual(["bulk-agent-0", "bulk-agent-519"]);
+    } finally {
+      await timeline.close();
+      raw.close();
+    }
+  });
 });

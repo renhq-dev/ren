@@ -282,7 +282,14 @@ impl Host {
             return Ok(BTreeMap::new());
         }
         let result = Command::new("/usr/bin/sqlite3")
-            .args(["-init", "/dev/null", "-readonly", "-json"])
+            .args([
+                "-init",
+                "/dev/null",
+                "-readonly",
+                "-cmd",
+                ".timeout 5000",
+                "-json",
+            ])
             .arg(db)
             .arg("SELECT module, min_reader_version FROM schema_versions")
             .output()

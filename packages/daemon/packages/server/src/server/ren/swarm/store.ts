@@ -469,13 +469,12 @@ export class SwarmStore {
     kinds: readonly SwarmMessage["kind"][],
   ) {
     if (!kinds.length) return false;
-    const placeholders = kinds.map(() => "?").join(",");
     const row = this.sql.get(
-      `SELECT 1 FROM messages WHERE run=? AND id>? AND sender!=? AND json_extract(entry,'$.kind') IN (${placeholders}) LIMIT 1`,
+      "SELECT 1 FROM messages WHERE run=? AND id>? AND sender!=? AND json_extract(entry,'$.kind') IN (SELECT value FROM json_each(?)) LIMIT 1",
       runId,
       cursor,
       exclude,
-      ...kinds,
+      JSON.stringify(kinds),
     );
     return row !== undefined;
   }

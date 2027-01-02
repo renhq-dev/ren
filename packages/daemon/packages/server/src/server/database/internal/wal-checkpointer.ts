@@ -1,7 +1,7 @@
 import { Worker } from "node:worker_threads";
 import type { Logger } from "pino";
+import { SQLITE_BUSY_TIMEOUT_MS } from "../../ren/sqlite-primitives.js";
 
-const BUSY_TIMEOUT_MS = 5000;
 const CHECKPOINT_INTERVAL_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
 const DEGRADED_FAILURE_THRESHOLD = 5;
@@ -138,7 +138,7 @@ export class WalCheckpointer {
         intervalMs,
         maxBackoffMs,
         degradedThreshold,
-        busyTimeoutMs: input.busyTimeoutMs ?? BUSY_TIMEOUT_MS,
+        busyTimeoutMs: input.busyTimeoutMs ?? SQLITE_BUSY_TIMEOUT_MS,
         pragmas: CHECKPOINTER_PRAGMAS,
       },
       // Node 22 prints an experimental warning when the worker loads node:sqlite; the daemon

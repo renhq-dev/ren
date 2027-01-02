@@ -261,11 +261,13 @@ export async function managedEnvironment({
   return { ...env, PATH };
 }
 
+const SQLITE_BUSY_TIMEOUT_MS = 5000;
+
 function schemaFloors(home: string) {
   const db = path.join(home, "ren.db");
   if (!existsSync(db)) return new Map<string, number>();
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
-  const connection = new DatabaseSync(db, { readOnly: true });
+  const connection = new DatabaseSync(db, { readOnly: true, timeout: SQLITE_BUSY_TIMEOUT_MS });
   try {
     const rows = connection.prepare("SELECT module, min_reader_version FROM schema_versions").all();
     return new Map(rows.map((row) => [String(row.module), Number(row.min_reader_version)]));

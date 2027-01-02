@@ -1,6 +1,14 @@
 import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import type { Logger } from "pino";
 import { createPrivateFileIfMissing, ensurePrivateFile } from "../../private-files.js";
+import {
+  SQLITE_BUSY_TIMEOUT_MS,
+  SqliteStatementCache,
+  checkpointSqliteWal,
+  configureSqliteRwPragmas,
+  isSqliteFilePath,
+  openSqliteConnection,
+} from "../../ren/sqlite-primitives.js";
 import { WalCheckpointer } from "./wal-checkpointer.js";
 
 export type SqlValue = SQLInputValue;
@@ -90,14 +98,9 @@ export class DatabaseSchemaTooNewError extends Error {
   }
 }
 
-const BUSY_TIMEOUT_MS = 5000;
-const JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024;
-const CACHE_SIZE_KIB = -32_000;
-const MMAP_SIZE_BYTES = 128 * 1024 * 1024;
 const SQLITE_DEFAULT_AUTOCHECKPOINT_PAGES = 1000;
 const OFF_THREAD_AUTOCHECKPOINT_BACKSTOP_PAGES = 10_000;
 const STATEMENT_CACHE_MAX_ENTRIES = 256;
-const STATEMENT_CACHE_MAX_PARAM_BYTES = 64 * 1024;
 
 /**
  * Opens the database at `path`, creating the file when absent in a directory that must exist, and
@@ -110,11 +113,9 @@ export function openDaemonDatabase(input: {
 }): DaemonDatabase {
   let connection: DatabaseSync | undefined;
   try {
-    const sqlite = loadSqlite();
-    const isFile = input.path !== ":memory:" && input.path !== "";
+    const isFile = isSqliteFilePath(input.path);
     if (isFile) createPrivateFileIfMissing(input.path);
-    connection = new sqlite.DatabaseSync(input.path, { timeout: BUSY_TIMEOUT_MS });
-    assertSupported(connection);
+    connection = openSqliteConnection(input.path);
     // SQLite's built-in LOWER() folds ASCII only; Windows cwd queries need JS Unicode lowercasing.
     connection.function("unicode_lower", { deterministic: true }, (value) =>
       typeof value === "string" ? value.toLowerCase() : value,
@@ -123,20 +124,7 @@ export function openDaemonDatabase(input: {
     // The file holds every prompt and reply. Tighten existing files before WAL mode creates
     // sidecars that inherit the database file's mode, and again after migration creates them.
     if (isFile) ensurePrivateDatabaseFiles(input.path);
-    if (isEmptyDatabase(connection)) {
-      connection.exec("PRAGMA auto_vacuum = INCREMENTAL");
-    }
-    const journalMode = enableWalMode(connection);
-    const pragmas = [
-      "PRAGMA synchronous = NORMAL",
-      "PRAGMA checkpoint_fullfsync = ON",
-      "PRAGMA foreign_keys = ON",
-      "PRAGMA temp_store = MEMORY",
-      `PRAGMA journal_size_limit = ${JOURNAL_SIZE_LIMIT_BYTES}`,
-      `PRAGMA cache_size = ${CACHE_SIZE_KIB}`,
-      ...(isFile ? [`PRAGMA mmap_size = ${MMAP_SIZE_BYTES}`] : []),
-    ];
-    connection.exec(pragmas.join(";"));
+    const { journalMode } = configureSqliteRwPragmas(connection, { isFile });
     const database = new SqliteDaemonDatabase(connection, input.logger);
     migrate({ database, file: input.path, modules: input.modules });
     if (isFile) ensurePrivateDatabaseFiles(input.path);
@@ -173,18 +161,6 @@ function ensurePrivateDatabaseFiles(filePath: string): void {
   }
 }
 
-function isEmptyDatabase(connection: DatabaseSync): boolean {
-  const row = connection.prepare("PRAGMA page_count").get() as { page_count?: number } | undefined;
-  return row?.page_count === 0;
-}
-
-function enableWalMode(connection: DatabaseSync): string {
-  const row = connection.prepare("PRAGMA journal_mode = WAL").get() as
-    | { journal_mode?: string }
-    | undefined;
-  return row?.journal_mode?.toLowerCase() ?? "";
-}
-
 /**
  * Checks `schema_versions` using read-only queries before running mutating PRAGMAs so an older
  * daemon never alters page 1 or creates WAL sidecars on a newer database.
@@ -211,27 +187,6 @@ function assertCompatibleSchema(input: {
         module.migrations.length,
       );
     }
-  }
-}
-
-function loadSqlite(): typeof import("node:sqlite") {
-  // Loaded on open, not imported: Node 22 warns that the module is experimental when it loads, and
-  // CLI commands import this package without opening a database.
-  // Node before 20.16 has no getBuiltinModule; the engines field does not stop a global install.
-  const sqlite =
-    typeof process.getBuiltinModule === "function"
-      ? process.getBuiltinModule("node:sqlite")
-      : undefined;
-  if (!sqlite) {
-    throw new Error(`node:sqlite is unavailable in Node ${process.versions.node}; use >= 22.16`);
-  }
-  return sqlite;
-}
-
-/** Node 22.13 has node:sqlite without `isTransaction`, which rollback needs. */
-function assertSupported(connection: DatabaseSync): void {
-  if (typeof connection.isTransaction !== "boolean") {
-    throw new Error(`node:sqlite in Node ${process.versions.node} is too old; use >= 22.16`);
   }
 }
 
@@ -300,11 +255,6 @@ interface OpenIteration {
   close(): void;
 }
 
-interface PreparedStatement {
-  statement: StatementSync;
-  cached: boolean;
-}
-
 interface IterateInput {
   sql: string;
   prepared: StatementSync;
@@ -318,14 +268,15 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
   private state: TransactionState = "none";
   private savepoints = 0;
   private closed = false;
-  private readonly statements = new Map<string, StatementSync>();
-  private readonly iterating = new Set<StatementSync>();
+  private readonly statementCache: SqliteStatementCache;
   private checkpointer: CheckpointerState = { kind: "on_thread" };
 
   constructor(
     private readonly connection: DatabaseSync,
     private readonly logger: Logger,
-  ) {}
+  ) {
+    this.statementCache = new SqliteStatementCache(connection, STATEMENT_CACHE_MAX_ENTRIES);
+  }
 
   write<T>(fn: (sql: WriteSql) => T): T {
     this.assertOpen();
@@ -355,15 +306,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     if (this.state !== "none") {
       throw new Error("Cannot checkpoint WAL inside a transaction");
     }
-    const row = this.connection.prepare("PRAGMA wal_checkpoint(PASSIVE)").get() as
-      | { busy?: number; log?: number; checkpointed?: number }
-      | undefined;
-    if (!row) return null;
-    return {
-      busy: Number(row.busy ?? 0),
-      log: Number(row.log ?? 0),
-      checkpointed: Number(row.checkpointed ?? 0),
-    };
+    return checkpointSqliteWal(this.connection);
   }
 
   /**
@@ -391,7 +334,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     } catch (error) {
       this.logger.warn({ err: error }, "Database WAL checkpoint failed before close");
     }
-    this.statements.clear();
+    this.statementCache.clear();
     this.connection.close();
   }
 
@@ -442,13 +385,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
       run: (prepared: StatementSync) => R,
     ): R => {
       assertValid();
-      const { statement, cached } = this.prepareStatement(sql, params);
-      try {
-        return run(statement);
-      } catch (error) {
-        if (cached) this.evictStatement({ sql, statement });
-        throw error;
-      }
+      return this.statementCache.execute(sql, params, run);
     };
     const handle: WriteSql = {
       get: <R>(sql: string, ...params: SqlValue[]) =>
@@ -457,7 +394,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
         execute(sql, params, (prepared) => prepared.all(...params) as R[]),
       iterate: <R>(sql: string, ...params: SqlValue[]) => {
         assertValid();
-        const { statement, cached } = this.prepareStatement(sql, params);
+        const { statement, cached } = this.statementCache.prepare(sql, params);
         const iterations = (state.iterations ??= new Set<OpenIteration>());
         return this.iterate<R>({
           sql,
@@ -495,7 +432,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     try {
       rows = prepared.iterate(...params);
     } catch (error) {
-      if (cached) this.evictStatement({ sql, statement: prepared });
+      if (cached) this.statementCache.evict(sql, prepared);
       throw error;
     }
     let done = false;
@@ -503,12 +440,12 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
       close: () => {
         if (done) return;
         done = true;
-        this.iterating.delete(prepared);
+        this.statementCache.unmarkIterating(prepared);
         iterations.delete(iteration);
         rows.return?.();
       },
     };
-    this.iterating.add(prepared);
+    this.statementCache.markIterating(prepared);
     iterations.add(iteration);
     const iterator: Iterator<R> = {
       next: () => {
@@ -521,7 +458,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
             ? { done: true, value: undefined }
             : { done: false, value: next.value as R };
         } catch (error) {
-          if (cached) this.evictStatement({ sql, statement: prepared });
+          if (cached) this.statementCache.evict(sql, prepared);
           try {
             iteration.close();
           } catch {
@@ -546,7 +483,7 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
         path: this.checkpointer.path,
         logger: this.logger,
         onExit: () => this.checkpointOnThread(),
-        busyTimeoutMs: BUSY_TIMEOUT_MS,
+        busyTimeoutMs: SQLITE_BUSY_TIMEOUT_MS,
       });
       this.checkpointer = { kind: "worker", worker };
     } catch (error) {
@@ -570,74 +507,9 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     }
   }
 
-  private prepareStatement(sql: string, params: readonly SqlValue[]): PreparedStatement {
-    // node:sqlite has no clearBindings(); bypass the cache when bound buffers exceed 64 KiB so
-    // cached statements do not pin large payloads in native memory indefinitely.
-    if (exceedsStatementCacheParamBudget(params)) {
-      return { statement: this.connection.prepare(sql), cached: false };
-    }
-    const existing = this.statements.get(sql);
-    if (existing) {
-      if (this.iterating.has(existing)) {
-        throw new Error(`A statement is already iterating: ${sql}`);
-      }
-      this.statements.delete(sql);
-      this.statements.set(sql, existing);
-      return { statement: existing, cached: true };
-    }
-    const prepared = this.connection.prepare(sql);
-    if (
-      this.statements.size >= STATEMENT_CACHE_MAX_ENTRIES &&
-      !this.evictLeastRecentlyUsedStatement()
-    ) {
-      return { statement: prepared, cached: false };
-    }
-    this.statements.set(sql, prepared);
-    return { statement: prepared, cached: true };
-  }
-
-  private evictLeastRecentlyUsedStatement(): boolean {
-    for (const [oldestSql, oldestStatement] of this.statements) {
-      if (this.iterating.has(oldestStatement)) continue;
-      this.statements.delete(oldestSql);
-      return true;
-    }
-    return false;
-  }
-
-  private evictStatement(input: { sql: string; statement: StatementSync }): void {
-    if (this.statements.get(input.sql) === input.statement) {
-      this.statements.delete(input.sql);
-    }
-  }
-
   private assertOpen(): void {
     if (this.closed) throw new DatabaseClosedError();
   }
-}
-
-function exceedsStatementCacheParamBudget(params: readonly SqlValue[]): boolean {
-  let maxPossibleBytes = 0;
-  for (const param of params) {
-    if (typeof param === "string") {
-      if (param.length > STATEMENT_CACHE_MAX_PARAM_BYTES) return true;
-      maxPossibleBytes += param.length * 3;
-    } else if (ArrayBuffer.isView(param)) {
-      if (param.byteLength > STATEMENT_CACHE_MAX_PARAM_BYTES) return true;
-      maxPossibleBytes += param.byteLength;
-    }
-  }
-  if (maxPossibleBytes <= STATEMENT_CACHE_MAX_PARAM_BYTES) return false;
-  let exactBytes = 0;
-  for (const param of params) {
-    if (typeof param === "string") {
-      exactBytes += Buffer.byteLength(param, "utf8");
-    } else if (ArrayBuffer.isView(param)) {
-      exactBytes += param.byteLength;
-    }
-    if (exactBytes > STATEMENT_CACHE_MAX_PARAM_BYTES) return true;
-  }
-  return false;
 }
 
 function isThenable(value: unknown): boolean {

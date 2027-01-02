@@ -175,10 +175,15 @@ export class WorkflowStore {
       cursor,
       limit + 1,
     );
+    if (rows.length === 0) return { entries: [], nextCursor: null };
+    const callsByIndex = new Map<number, WorkflowRun["calls"][number]>();
+    for (const call of run.calls) {
+      if (!callsByIndex.has(call.callIndex)) callsByIndex.set(call.callIndex, call);
+    }
     const entries = rows.slice(0, limit).map((row) => {
       const entry = WorkflowHistoryEntrySchema.parse(JSON.parse(String(row.entry)));
       if (entry.kind !== "call") return entry;
-      const merged = { ...entry, ...run.calls.find((c) => c.callIndex === entry.callIndex) };
+      const merged = { ...entry, ...callsByIndex.get(entry.callIndex) };
       if (!includePrompts) {
         delete merged.prompt;
         delete merged.options;
@@ -217,8 +222,9 @@ export class WorkflowStore {
     let done = true;
     if (limit > 0 && scanLimit > 0) {
       const rows = this.sql.all(
-        "SELECT rowid AS row_id, id, origin, json_extract(snapshot,'$.status') AS status " +
-          "FROM runs WHERE rowid > ? AND json_extract(snapshot,'$.originServerId') IS NULL ORDER BY rowid ASC LIMIT ?",
+        "SELECT r.rowid AS row_id, r.id, r.origin, json_extract(r.snapshot,'$.status') AS status, " +
+          "EXISTS (SELECT 1 FROM history h WHERE h.run = r.id) AS has_history " +
+          "FROM runs r WHERE r.rowid > ? AND json_extract(r.snapshot,'$.originServerId') IS NULL ORDER BY r.rowid ASC LIMIT ?",
         afterRowId,
         scanLimit,
       );
@@ -231,18 +237,20 @@ export class WorkflowStore {
         scannedRuns += 1;
         nextAfterRowId = Number(row.row_id);
         if (String(row.status) === "running") continue;
-        const id = String(row.id);
-        if (!this.sql.get("SELECT 1 FROM history WHERE run=? LIMIT 1", id)) continue;
-        if (isOriginArchivedBefore(String(row.origin))) ids.push(id);
+        if (Number(row.has_history) !== 1) continue;
+        if (isOriginArchivedBefore(String(row.origin))) ids.push(String(row.id));
       }
       done = !stoppedEarly && rows.length < scanLimit;
     }
     let removedHistoryRows = 0;
     if (ids.length > 0) {
       inTransaction(this.db, () => {
-        for (const id of ids) {
-          removedHistoryRows += Number(this.sql.run("DELETE FROM history WHERE run=?", id).changes);
-        }
+        removedHistoryRows = Number(
+          this.sql.run(
+            "DELETE FROM history WHERE run IN (SELECT value FROM json_each(?))",
+            JSON.stringify(ids),
+          ).changes,
+        );
       });
     }
     const checkpoint = checkpointRunDb(this.db);

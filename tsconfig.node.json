@@ -37,6 +37,7 @@
     "src/test/contracts/layoutStability.test.ts",
     "src/test/contracts/securityBoundaries.test.ts",
     "src/test/contracts/settingsBoundary.test.ts",
+    "src/test/contracts/sqliteInvariants.test.ts",
     "src/test/contracts/tooltipHost.test.ts",
     "src/styles/cssInvariants.test.ts",
     "src/styles/cssInvariants/**/*.ts"

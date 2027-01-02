@@ -16,8 +16,10 @@ interface Database {
   prepare(sql: string): { all(...args: string[]): unknown[] };
   close(): void;
 }
+const SQLITE_BUSY_TIMEOUT_MS = 5000;
+
 export interface Sqlite {
-  DatabaseSync: new (path: string, options: { readOnly: boolean }) => Database;
+  DatabaseSync: new (path: string, options: { readOnly: boolean; timeout: number }) => Database;
 }
 export const oauthSchema = z.object({
   access: z.string().min(1),
@@ -104,7 +106,7 @@ export function readOpencodeOauth(path: string, lookup: StoreLookup = {}): Openc
   if (!sqlite || !existsSync(path)) return [];
   let db: Database | undefined;
   try {
-    db = new sqlite.DatabaseSync(path, { readOnly: true });
+    db = new sqlite.DatabaseSync(path, { readOnly: true, timeout: SQLITE_BUSY_TIMEOUT_MS });
     const columns = db
       .prepare("PRAGMA table_info(credential)")
       .all()

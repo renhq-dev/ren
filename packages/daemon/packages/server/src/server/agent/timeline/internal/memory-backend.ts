@@ -110,6 +110,18 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
     return children;
   }
 
+  childrenByIds(agentId: string, ids: readonly string[]): TimelineChild[] {
+    const children: TimelineChild[] = [];
+    const seen = new Set<string>();
+    for (const subagentId of ids) {
+      if (seen.has(subagentId)) continue;
+      seen.add(subagentId);
+      const child = this.child({ agentId, subagentId });
+      if (child) children.push(child);
+    }
+    return children;
+  }
+
   childrenByAgents(agentIds: readonly string[]): Map<string, TimelineChild[]> {
     const byAgent = new Map<string, TimelineChild[]>();
     if (agentIds.length === 0) return byAgent;
