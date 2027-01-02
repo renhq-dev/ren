@@ -546,7 +546,9 @@ describe("RightSidebar", () => {
     expect(buttons()[0]).toBe(card);
     expect(background.textContent).toContain("Due now");
     stop.click();
+    flush();
     expect(stopWork).not.toHaveBeenCalled();
+    expect(stop.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
     setItems([provider]);
     flush();
     expect(background.textContent).toContain("Completed");

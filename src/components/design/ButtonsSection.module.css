@@ -388,6 +388,10 @@
   transition: background-color var(--dur-press) var(--ease-out);
 }
 
+.hoverSingleTitle {
+  flex: 1;
+}
+
 .hoverSingleTitle,
 .hoverTwoLineName,
 .hoverTwoLineAlias,

@@ -490,7 +490,7 @@ function RunWaitingRow(props: {
             onBlur={() => confirm().blur()}
           />
         </Show>
-        <Show when={live() && !confirming()}>
+        <Show when={live()}>
           <ArrowUpRight
             size={13}
             strokeWidth={1.85}
@@ -713,7 +713,7 @@ function BackgroundRow(props: BackgroundRowProps) {
             onBlur={() => confirm().blur()}
           />
         </Show>
-        <Show when={clickable() && !confirming()}>
+        <Show when={clickable()}>
           <ChevronRight
             size={13}
             strokeWidth={1.85}

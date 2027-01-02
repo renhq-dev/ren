@@ -398,5 +398,11 @@ describe("design workbench sections and URL state", () => {
     expect(termStop.textContent).toBe("Confirm stop");
     expect(specimen!.textContent).toContain("mini");
     expect(specimen!.textContent).toContain("~/Dev/ren");
+
+    const cardStop = specimen!.querySelector<HTMLButtonElement>('[data-arm="specimen-card"]')!;
+    expect(cardStop.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
+    cardStop.click();
+    flushSync();
+    expect(cardStop.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
   });
 });

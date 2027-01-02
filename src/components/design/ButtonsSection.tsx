@@ -447,14 +447,12 @@ function HoverRevealDemo() {
                 onClick={() => confirm.press("specimen-card")}
                 onBlur={() => confirm.blur()}
               />
-              <Show when={!cardConfirming()}>
-                <ChevronRight
-                  size={13}
-                  strokeWidth={1.85}
-                  class={styles.hoverCardCue ?? ""}
-                  aria-hidden="true"
-                />
-              </Show>
+              <ChevronRight
+                size={13}
+                strokeWidth={1.85}
+                class={styles.hoverCardCue ?? ""}
+                aria-hidden="true"
+              />
             </div>
           </div>
         </div>

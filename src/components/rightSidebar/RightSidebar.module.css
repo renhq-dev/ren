@@ -470,7 +470,7 @@
   margin-right: 0;
 }
 
-.bgStopArmed::after {
+.bgStopArmed:last-child::after {
   content: "";
   position: absolute;
   inset: 0 calc(-1 * var(--icon-btn-outset-xs)) 0 0;
