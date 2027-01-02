@@ -799,6 +799,7 @@ describe("i18n contracts", () => {
         "export const label = (tab: Tab) => t(`settings.nav.${tab}`);",
         "export const dyn = (raw: string) => t(`settings.nav.${raw}`);",
         'export const due = () => t("schedules.timeUntil.dueNow");',
+        'export const withDefault = (value = t("switcher.tabs.active")) => value;',
       ].join("\n"),
       "src/dialog.tsx": [
         'const ready = createMemo(() => hasI18nNamespaces(["whatsNew"]));',
@@ -854,6 +855,10 @@ describe("i18n contracts", () => {
         'src/boot.ts: unresolvable dynamic "settings" key `settings.nav.${raw}`',
       ],
     });
+    expect(byNs.get("switcher")).toMatchObject({
+      missing: ["switcher.tabs.active"],
+      stale: [],
+    });
     expect(byNs.get("schedules")).toMatchObject({
       missing: [],
       stale: ["schedules.preset.daily"],
@@ -864,6 +869,20 @@ describe("i18n contracts", () => {
     });
     expect(byNs.get("whatsNew")).toMatchObject({
       missing: ["whatsNew.loadFailed"],
+      stale: [],
+    });
+
+    const withDeclaredDefault = analyzeBootSharedKeyParity({
+      entries: ["src/index.tsx"],
+      namespaces: ["switcher"],
+      bootSharedKeys: { ...syntheticBootKeys, switcher: ["switcher.tabs.active"] },
+      validKeysByNamespace,
+      readFile: (rel) => files[rel] ?? "",
+      resolveImport: resolveSynthetic,
+    });
+    expect(withDeclaredDefault[0]).toMatchObject({
+      namespace: "switcher",
+      missing: [],
       stale: [],
     });
   });

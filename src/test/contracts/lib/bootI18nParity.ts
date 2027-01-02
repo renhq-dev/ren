@@ -460,7 +460,13 @@ function extractFileNamespaceKeys(
           }
         }
       }
-      if (isNode(node.body)) visit(node.body, nextScoped ?? scopedValues, exclusions);
+      const fnScoped = nextScoped ?? scopedValues;
+      if (Array.isArray(node.params)) {
+        for (const param of node.params) {
+          if (isNode(param)) visit(param, fnScoped, exclusions);
+        }
+      }
+      if (isNode(node.body)) visit(node.body, fnScoped, exclusions);
       return;
     }
 
