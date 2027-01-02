@@ -104,6 +104,11 @@ export function createComposerSettings(input: {
     const harnessId = input.draft() ? undefined : input.thread()?.provider;
     return input.catalog().some((entry) => entry.harnessId === harnessId) ? undefined : harnessId;
   });
+  const catalogLoaded = createMemo(() => input.catalogLoaded?.() ?? true);
+  const missingHarnessLoading = createMemo(() => {
+    const harnessId = missingHarness();
+    return Boolean(harnessId && input.catalogLoading?.().includes(harnessId));
+  });
   const effectiveEntry = createMemo(() =>
     resolveHarnessEntry(
       input.catalog(),
@@ -113,22 +118,19 @@ export function createComposerSettings(input: {
   );
 
   createEffect(
-    () => {
-      const harnessId = missingHarness();
-      return {
-        current: input.client(),
-        epoch: input.clientEpoch(),
-        harnessId,
-        hostId: input.hostId(),
-        creating: input.creating(),
-        catalogLoaded: input.catalogLoaded?.() ?? true,
-        harnessLoading: Boolean(harnessId && input.catalogLoading?.().includes(harnessId)),
-      };
-    },
-    ({ current, harnessId, hostId, creating, catalogLoaded, harnessLoading }) => {
+    () => ({
+      current: input.client(),
+      epoch: input.clientEpoch(),
+      harnessId: missingHarness(),
+      hostId: input.hostId(),
+      creating: input.creating(),
+      catalogLoaded: catalogLoaded(),
+      harnessLoading: missingHarnessLoading(),
+    }),
+    ({ current, harnessId, hostId, creating, catalogLoaded: loaded, harnessLoading }) => {
       const catalog = hostId ? current && hostHarnessCatalog(current) : primaryHarnessCatalog;
       setFallbackEntry((harnessId && catalog?.getKnown(harnessId)) || null);
-      if (!current || !catalog || !harnessId || creating || !catalogLoaded || harnessLoading) {
+      if (!current || !catalog || !harnessId || creating || !loaded || harnessLoading) {
         return undefined;
       }
 

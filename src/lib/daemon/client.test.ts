@@ -788,4 +788,102 @@ describe("providers.subscribe renewal", () => {
     await flushEvents();
     expect(handoff.created[1]!.released).toHaveBeenCalledOnce();
   });
+
+  it("notifies surviving established listeners once on reconnect after an offline shrink regardless of ack order, while suppressing online handoff", async () => {
+    type Obs = { snapshot?: (snap: unknown) => void; update?: (msg: unknown) => void };
+    const runScenario = async (ackOrder: "retiring-first" | "replacement-first") => {
+      let connected = true;
+      const statusListeners = new Set<(state: { status: string }) => void>();
+      const emitStatus = (status: string) => {
+        connected = status === "connected";
+        for (const listener of Array.from(statusListeners)) listener({ status });
+      };
+      const subs: Array<{ events: string[]; obs: Obs; release: ReturnType<typeof vi.fn> }> = [];
+      const daemon = {
+        get isConnected() {
+          return connected;
+        },
+        subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+          statusListeners.add(listener);
+          return () => statusListeners.delete(listener);
+        },
+      } as unknown as DaemonClient;
+      const api = {
+        config: {} as RenApi["config"],
+        agents: { ref: vi.fn() },
+        providers: {
+          snapshot: vi.fn(async () => ({ entries: [] })),
+        } as unknown as RenApi["providers"],
+        observeEvents: vi.fn((events: string[]) => {
+          const entry: (typeof subs)[number] = {
+            events,
+            obs: {},
+            release: vi.fn(async () => {}),
+          };
+          subs.push(entry);
+          return {
+            ready: Promise.resolve({ subscriptionId: `sub-${subs.length}` }),
+            subscribe: (obs: Obs) => {
+              entry.obs = obs;
+              return () => {};
+            },
+            release: entry.release,
+          };
+        }),
+      } as unknown as RenApi;
+      const client = createRenDaemonClient({
+        daemon,
+        api,
+        projectsHost: {} as ProjectsHost,
+        confirmLocalThread: vi.fn(async () => {}),
+        mergeLocalOptions: vi.fn(() => ({ options: {} })),
+        upsertLocalThread: vi.fn(),
+      });
+
+      const onCatalogRestored = vi.fn();
+      const offCatalog = client.harnesses.subscribe(() => {}, { onRestored: onCatalogRestored });
+      const offUsage = client.subscribeUsageReportChanges(() => {});
+      await flushEvents();
+      expect(subs).toHaveLength(1);
+      subs[0]!.obs.snapshot?.({ subscriptionId: "sub-1" });
+      expect(onCatalogRestored).toHaveBeenCalledTimes(0);
+
+      emitStatus("disconnected");
+      offUsage();
+      await flushEvents();
+      expect(subs).toHaveLength(2);
+      expect(subs[1]!.events).toEqual(["providers_snapshot_update"]);
+      expect(subs[0]!.release).not.toHaveBeenCalled();
+
+      emitStatus("connected");
+      const [first, second] =
+        ackOrder === "retiring-first"
+          ? [
+              { sub: subs[0]!, snap: { subscriptionId: "sub-1-reconnected" } },
+              { sub: subs[1]!, snap: { subscriptionId: "sub-2" } },
+            ]
+          : [
+              { sub: subs[1]!, snap: { subscriptionId: "sub-2" } },
+              { sub: subs[0]!, snap: { subscriptionId: "sub-1-reconnected" } },
+            ];
+      first.sub.obs.snapshot?.(first.snap);
+      expect(onCatalogRestored).toHaveBeenCalledTimes(1);
+      second.sub.obs.snapshot?.(second.snap);
+      expect(onCatalogRestored).toHaveBeenCalledTimes(1);
+      expect(subs[0]!.release).toHaveBeenCalledOnce();
+
+      const offUsageOnline = client.subscribeUsageReportChanges(() => {});
+      await flushEvents();
+      offUsageOnline();
+      await flushEvents();
+      expect(onCatalogRestored).toHaveBeenCalledTimes(1);
+
+      offCatalog();
+      await flushEvents();
+      expect(statusListeners.size).toBe(0);
+    };
+
+    await runScenario("retiring-first");
+    await runScenario("replacement-first");
+  });
 });

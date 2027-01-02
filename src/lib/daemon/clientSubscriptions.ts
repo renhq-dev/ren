@@ -93,6 +93,7 @@ type EventMessageHandler = Parameters<
   ReturnType<RenApi["observeEvents"]>["subscribe"]
 >[0]["update"];
 type EventApi = Pick<RenApi, "observeEvents">;
+type DaemonStatusSource = Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">;
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -131,6 +132,7 @@ interface EventListener {
   onSnapshot: (() => void) | undefined;
   disposed: boolean;
   notifiedInitialSnapshot: boolean;
+  needsRestore: boolean;
   readySettled: boolean;
   resolveReady: (value: unknown) => void;
   rejectReady: (reason: unknown) => void;
@@ -172,8 +174,43 @@ function createEventMux(api: EventApi) {
   const groupByEvent = new Map<EventSubscriptionName, EventGroup>();
   const groups = new Set<EventGroup>();
   const pendingAdd = new Set<EventSubscriptionName>();
+  const daemonWatchers = new Map<DaemonStatusSource, { count: number; off: () => void }>();
   let flushScheduled = false;
   let flushDeferred: Deferred<void> | null = null;
+
+  const markEstablishedForRestore = () => {
+    for (const set of listenersByEvent.values()) {
+      for (const listener of set) {
+        if (!listener.disposed && listener.notifiedInitialSnapshot) {
+          listener.needsRestore = true;
+        }
+      }
+    }
+  };
+
+  const retainDaemon = (daemon: DaemonStatusSource) => {
+    const existing = daemonWatchers.get(daemon);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      const off = daemon.subscribeConnectionStatus(({ status }) => {
+        if (status !== "connected") markEstablishedForRestore();
+      });
+      daemonWatchers.set(daemon, { count: 1, off });
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const entry = daemonWatchers.get(daemon);
+      if (!entry) return;
+      entry.count -= 1;
+      if (entry.count === 0) {
+        daemonWatchers.delete(daemon);
+        entry.off();
+      }
+    };
+  };
 
   const releaseGroup = (group: EventGroup) => {
     if (group.disposed) return;
@@ -292,8 +329,9 @@ function createEventMux(api: EventApi) {
         if (group.retiring) {
           for (const listener of Array.from(group.listeners)) {
             if (listener.disposed || listener.handingOffFrom !== group) continue;
-            if (!listener.notifiedInitialSnapshot) {
+            if (!listener.notifiedInitialSnapshot || wasEstablished || listener.needsRestore) {
               listener.notifiedInitialSnapshot = true;
+              listener.needsRestore = false;
               listener.onSnapshot?.();
             }
             settleListenerReady(listener, { kind: "fulfilled", result: snap });
@@ -303,8 +341,11 @@ function createEventMux(api: EventApi) {
         finishHandoff(group);
         for (const listener of Array.from(group.listeners)) {
           if (listener.disposed || listener.group !== group) continue;
-          if (!wasEstablished && listener.notifiedInitialSnapshot) continue;
+          if (!wasEstablished && listener.notifiedInitialSnapshot && !listener.needsRestore) {
+            continue;
+          }
           listener.notifiedInitialSnapshot = true;
+          listener.needsRestore = false;
           listener.onSnapshot?.();
         }
       },
@@ -377,6 +418,14 @@ function createEventMux(api: EventApi) {
         continue;
       }
       for (const ev of stillNeeded) pendingAdd.add(ev);
+      const anyDisconnected = Array.from(daemonWatchers.keys()).some((d) => !d.isConnected);
+      if (anyDisconnected) {
+        for (const listener of group.listeners) {
+          if (!listener.disposed && listener.notifiedInitialSnapshot) {
+            listener.needsRestore = true;
+          }
+        }
+      }
       if (!group.established && group.retiringGroups.length > 0) {
         retiringGroups.push(...group.retiringGroups);
         group.retiringGroups = [];
@@ -424,6 +473,7 @@ function createEventMux(api: EventApi) {
       onSnapshot,
       disposed: false,
       notifiedInitialSnapshot: false,
+      needsRestore: false,
       readySettled: false,
       resolveReady: readyDeferred.resolve,
       rejectReady: readyDeferred.reject,
@@ -513,6 +563,7 @@ function createEventMux(api: EventApi) {
 
   return {
     subscribe,
+    retainDaemon,
     flushPromise: () => flushDeferred?.promise,
   };
 }
@@ -645,6 +696,7 @@ export function subscribeRenewedEvent(
   let disposed = false;
   let ready: Promise<unknown> = Promise.resolve();
   let disconnectedBeforeEstablish = restoreOnInitialConnect && !daemon.isConnected;
+  const releaseDaemonWatch = getEventMux(api).retainDaemon(daemon);
   const offStatus = restoreOnInitialConnect
     ? daemon.subscribeConnectionStatus(({ status }) => {
         if (!disposed && status !== "connected") disconnectedBeforeEstablish = true;
@@ -679,6 +731,7 @@ export function subscribeRenewedEvent(
       if (disposed) return;
       disposed = true;
       offStatus?.();
+      releaseDaemonWatch();
       releaseRenewal();
     },
   };

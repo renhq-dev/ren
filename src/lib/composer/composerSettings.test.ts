@@ -2,6 +2,7 @@ import { createRoot, createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Thread, ThreadQueueItem } from "../daemon/domain";
 import { createComposerSettings } from "./composerSettings";
+import { createPrimaryCatalog } from "../harnesses/hostCatalog";
 import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
@@ -543,5 +544,102 @@ describe("createComposerSettings contract", () => {
     await vi.waitFor(() => expect(settings.effectiveEntry()?.harnessId).toBe("claude"));
     expect(listModels).toHaveBeenCalledTimes(2);
     expect(listModels).toHaveBeenLastCalledWith("claude");
+  });
+
+  it("keeps an absent harness at one fallback pair when unrelated providers finish loading in separate pushes", async () => {
+    const pushes: Array<(snap?: unknown) => void> = [];
+    const listModels = vi.fn(async (provider: string) => ({
+      models: [{ id: `${provider}-m1`, label: provider }],
+    }));
+    const listModes = vi.fn(async () => ({ modes: [{ id: "ask", label: "Ask" }] }));
+    const readySnap = (provider: string, modelId: string) => ({
+      provider,
+      label: provider,
+      status: "ready",
+      enabled: true,
+      defaultModeId: "ask",
+      models: [{ id: modelId, label: modelId }],
+      modes: [{ id: "ask", label: "Ask" }],
+    });
+    const loadingSnap = (provider: string) => ({
+      provider,
+      label: provider,
+      status: "loading",
+      enabled: true,
+      models: [],
+    });
+    const client = {
+      setThreadModel: vi.fn(async () => {}),
+      setThreadReasoning: vi.fn(async () => {}),
+      setThreadPermissions: vi.fn(async () => {}),
+      setThreadOptions: vi.fn(async () => {}),
+      applyThreadConfig: vi.fn(async () => {}),
+      harnesses: {
+        snapshot: vi.fn(async () => ({
+          entries: [readySnap("codex", "gpt"), loadingSnap("gemini"), loadingSnap("claude")],
+        })),
+        subscribe: vi.fn((handler: (snap?: unknown) => void) => {
+          pushes.push(handler);
+          return () => {};
+        }),
+        listControls: vi.fn(() => new Promise(() => {})),
+        listModels,
+        listModes,
+      },
+    };
+
+    const { catalog, settings } = createRoot((d) => {
+      dispose = d;
+      const catalog = createPrimaryCatalog(() => client as never);
+      const settings = createComposerSettings({
+        thread: () => thread({ id: "abs-1", provider: "uninstalled-boot-harness" }),
+        threadId: () => "abs-1",
+        draft: () => null,
+        creating: () => false,
+        catalog: catalog.catalog,
+        catalogLoaded: catalog.loaded,
+        catalogLoading: catalog.loading,
+        profiles: () => [],
+        harnessPrefs: () => ({}),
+        client: () => client as never,
+        clientEpoch: () => 1,
+        hostId: () => null,
+        connState: () => "connected",
+        running: () => false,
+        sendState: () => "idle",
+        queuedSwitch: () => null,
+        setError: () => {},
+        setComposerError: () => {},
+      });
+      return { catalog, settings };
+    });
+    flush();
+
+    await vi.waitFor(() => expect(catalog.loaded()).toBe(true));
+    await vi.waitFor(() =>
+      expect(settings.effectiveEntry()?.harnessId).toBe("uninstalled-boot-harness"),
+    );
+    expect(listModels).toHaveBeenCalledTimes(1);
+    expect(listModes).toHaveBeenCalledTimes(1);
+
+    pushes[0]!({
+      entries: [readySnap("codex", "gpt"), readySnap("gemini", "flash"), loadingSnap("claude")],
+    });
+    flush();
+    expect(catalog.loading()).toEqual(["claude"]);
+
+    pushes[0]!({
+      entries: [
+        readySnap("codex", "gpt"),
+        readySnap("gemini", "flash"),
+        readySnap("claude", "sonnet"),
+      ],
+    });
+    flush();
+    expect(catalog.loading()).toEqual([]);
+
+    await new Promise((r) => setTimeout(r));
+    expect(listModels).toHaveBeenCalledTimes(1);
+    expect(listModes).toHaveBeenCalledTimes(1);
   });
 });

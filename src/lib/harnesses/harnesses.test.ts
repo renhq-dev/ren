@@ -5,6 +5,8 @@ import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { fakeHostRegistry } from "../../test/fakeHostRegistry";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHarnessEntry } from "./models";
+import { createRenDaemonClient } from "../daemon/client";
+import type { ProjectsHost } from "../daemon/projects";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { createPrimaryCatalog } from "./hostCatalog";
 import { compareHarnesses, hostHarnessCatalog, primaryHarnessCatalog } from "./harnesses";
@@ -449,6 +451,93 @@ describe("harnesses contract", () => {
       flush();
       expect(catalog.loading()).toEqual([]);
       expect(catalog.catalog().map((e) => e.harnessId)).toEqual(["codex", "gemini"]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("refreshes createPrimaryCatalog to the updated model on reconnect after usage releases while offline", async () => {
+    type Obs = { snapshot?: (snap: unknown) => void; update?: (msg: unknown) => void };
+    let connected = true;
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const emitStatus = (status: string) => {
+      connected = status === "connected";
+      for (const listener of Array.from(statusListeners)) listener({ status });
+    };
+    const subs: Array<{ events: string[]; obs: Obs; release: ReturnType<typeof vi.fn> }> = [];
+    let currentModel = "model-v1";
+    const snapshot = vi.fn(async () => ({ entries: [ready("codex", currentModel)] }));
+    type ClientDeps = Parameters<typeof createRenDaemonClient>[0];
+    const daemon = {
+      get isConnected() {
+        return connected;
+      },
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+    } as unknown as ClientDeps["daemon"];
+    const api = {
+      config: {} as ClientDeps["api"]["config"],
+      agents: { ref: vi.fn() },
+      providers: { snapshot } as unknown as ClientDeps["api"]["providers"],
+      observeEvents: vi.fn((events: string[]) => {
+        const entry: (typeof subs)[number] = {
+          events,
+          obs: {},
+          release: vi.fn(async () => {}),
+        };
+        subs.push(entry);
+        return {
+          ready: Promise.resolve({ subscriptionId: `s-${subs.length}` }),
+          subscribe: (obs: Obs) => {
+            entry.obs = obs;
+            return () => {};
+          },
+          release: entry.release,
+        };
+      }),
+    } as unknown as ClientDeps["api"];
+
+    const renClient = createRenDaemonClient({
+      daemon,
+      api,
+      projectsHost: {} as ProjectsHost,
+      confirmLocalThread: vi.fn(async () => {}),
+      mergeLocalOptions: vi.fn(() => ({ options: {} })),
+      upsertLocalThread: vi.fn(),
+    });
+
+    let dispose = () => {};
+    const catalog = createRoot((d) => {
+      dispose = d;
+      return createPrimaryCatalog(() => renClient);
+    });
+    const offUsage = renClient.subscribeUsageReportChanges(() => {});
+    flush();
+    try {
+      await vi.waitFor(() => expect(subs).toHaveLength(1));
+      subs[0]!.obs.snapshot?.({ subscriptionId: "s-1" });
+      await vi.waitFor(() =>
+        expect(catalog.catalog().find((e) => e.harnessId === "codex")?.models[0]?.id).toBe(
+          "model-v1",
+        ),
+      );
+      expect(snapshot).toHaveBeenCalledTimes(1);
+
+      emitStatus("disconnected");
+      currentModel = "model-v2";
+      offUsage();
+      await vi.waitFor(() => expect(subs).toHaveLength(2));
+
+      emitStatus("connected");
+      subs[1]!.obs.snapshot?.({ subscriptionId: "s-2" });
+      await vi.waitFor(() =>
+        expect(catalog.catalog().find((e) => e.harnessId === "codex")?.models[0]?.id).toBe(
+          "model-v2",
+        ),
+      );
+      expect(snapshot).toHaveBeenCalledTimes(2);
     } finally {
       dispose();
     }
