@@ -2014,4 +2014,41 @@ describe("TerminalDialog phone switcher", () => {
     unmount();
     host.remove();
   });
+
+  it("omits the remote empty-state HostTag when the peer is offline and only shows it for a resolved remote location", () => {
+    const remoteScope: TerminalScope = {
+      locationId: "srv_gpu:loc-1",
+      cwd: "/srv/worker",
+      hostId: "srv_gpu",
+    };
+    const remotePlace = place(remoteScope, "worker-service");
+    const primaryOnly: TerminalLocationSections = { current: null, worktrees: [], home: HOME };
+    const { dialog, create, setOnlineHosts } = openDialog(false, null, {
+      local: [],
+      other: [],
+      scope: remoteScope,
+      onlineHosts: [],
+      keyHostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
+      locationsFor: (hostId) =>
+        hostId === "srv_gpu" ? { current: remotePlace, worktrees: [], home: null } : primaryOnly,
+    });
+    flushSync();
+
+    expect(dialog.querySelector("[data-host-tag]")).toBeNull();
+    const createBtn = dialog.querySelector<HTMLButtonElement>("[data-terminal-create]")!;
+    expect(createBtn.textContent).toBe("New terminal");
+    createBtn.click();
+    flushSync();
+    expect(create).toHaveBeenCalledWith(HOME.scope);
+
+    setOnlineHosts(
+      buildHostOptions({
+        primaryLabel: "Mac Studio",
+        remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+      }),
+    );
+    flushSync();
+    expect(dialog.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    expect(createBtn.textContent).toBe("New terminal in worker-service");
+  });
 });

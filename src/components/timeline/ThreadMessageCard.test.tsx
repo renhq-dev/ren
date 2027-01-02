@@ -226,6 +226,48 @@ describe("thread message on a remote thread", () => {
     expect(firstCall[2]).toBe(RESOLVED_THREAD);
   });
 
+  it("tracks live primary host status on a primary sender tag inside a remote thread", () => {
+    const [primaryTone, setPrimaryTone] = createSignal<"connecting" | "online">("connecting");
+    const client = fakeRoutedClient({ fetchThread: vi.fn(async () => null) });
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : (id ?? "Studio")),
+            hostStatus: (id) =>
+              id === null
+                ? primaryTone() === "connecting"
+                  ? { tone: "connecting", label: "Connecting…" }
+                  : { tone: "online", label: "Online" }
+                : { tone: "online", label: "Online" },
+            primaryHostId: () => asHostId("srv_self"),
+          }}
+        >
+          <div data-host-id="srv_gpu">
+            <TimelineRow
+              item={senderFrom("srv_self")}
+              hostId="srv_gpu"
+              client={client}
+              threads={[]}
+            />
+          </div>
+        </HostRuntimeContext>
+      ),
+      document.body,
+    );
+    flushSync();
+
+    const tag = document.querySelector<HTMLElement>("[data-host-tag]")!;
+    expect(tag.textContent).toBe("Studio");
+    expect(tag.dataset.tone).toBe("connecting");
+
+    setPrimaryTone("online");
+    flushSync();
+    expect(tag.dataset.tone).toBeUndefined();
+  });
+
   it("omits the host for another sender on the same remote", () => {
     mountFollowing("srv_gpu");
     expect(document.querySelector("[data-host-tag]")).toBeNull();

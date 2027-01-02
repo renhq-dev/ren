@@ -2484,4 +2484,89 @@ describe("RightSidebar", () => {
       rafSpy.mockRestore();
     }
   });
+
+  it("tracks live primary host status on a primary child row viewed from a remote thread", () => {
+    const [primaryTone, setPrimaryTone] = createSignal<"connecting" | "online">("connecting");
+    const remoteParent: Thread = { ...thread, id: "srv_gpu:parent", title: "Remote parent" };
+    const primaryChild: SidebarNode = {
+      thread: { ...thread, id: "t-primary-child", title: "Primary child" },
+      parentId: "srv_gpu:parent",
+      children: [],
+      ownStatus: "idle",
+      effectiveStatus: "idle",
+      unread: false,
+      location: null,
+      latestActivityAt: "2026-12-20T00:00:00Z",
+    };
+    const view = {
+      location: () => baseLoc,
+      isGit: () => true,
+      changes: () => ({ kind: "clean" }),
+      baseRef: () => "origin/main",
+      error: () => null,
+      retry: () => {},
+    } as unknown as RightSidebarView;
+
+    dispose = render(
+      () => (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : "Studio"),
+            hostStatus: (id) =>
+              id === null
+                ? primaryTone() === "connecting"
+                  ? { tone: "connecting", label: "Connecting…" }
+                  : { tone: "online", label: "Online" }
+                : { tone: "online", label: "Online" },
+          }}
+        >
+          <RightSidebar
+            class=""
+            thread={remoteParent}
+            remote
+            host={null}
+            sameWorktreeThreads={[]}
+            view={view}
+            activity={{
+              ...baseActivity,
+              subagents: () => [primaryChild],
+              subagentTree: () => ({
+                hasTree: true,
+                activeEntries: [
+                  {
+                    kind: "thread",
+                    key: "thread:t-primary-child",
+                    node: primaryChild,
+                    depth: 0,
+                    isCurrent: false,
+                    isRoot: false,
+                    quiet: false,
+                    hostLabel: "Studio",
+                  },
+                ],
+                completedEntries: [],
+              }),
+            }}
+            actions={{
+              onOpenSubagent: () => {},
+              onOpenGit: () => {},
+              onOpenFiles: () => {},
+            }}
+          />
+        </HostRuntimeContext>
+      ),
+      host,
+    );
+    flush();
+
+    const tag = host.querySelector<HTMLElement>("[data-host-tag]")!;
+    expect(tag.textContent).toBe("Studio");
+    expect(tag.dataset.tone).toBe("connecting");
+
+    setPrimaryTone("online");
+    flush();
+    expect(tag.dataset.tone).toBeUndefined();
+  });
 });

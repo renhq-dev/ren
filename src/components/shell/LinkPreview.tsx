@@ -4,7 +4,7 @@ import { Portal } from "@solidjs/web";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import FileIcon from "@lucide/solid/icons/file";
 import Folder from "@lucide/solid/icons/folder";
-import { asHostId } from "../../lib/daemon/hostRef";
+import { asHostId, type HostId } from "../../lib/daemon/hostRef";
 import { clipsAround, createHoverSurface } from "../../lib/interaction/hoverSurface";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import {
@@ -87,9 +87,10 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
       ? describeThread(current.threadRef, current.threadSource)
       : current;
   });
-  const previewHostId = createMemo(() => {
+  const previewHostId = createMemo<HostId | null | undefined>(() => {
     const id = text()?.hostId;
-    return id ? asHostId(id) : undefined;
+    if (id === undefined) return undefined;
+    return id ? asHostId(id) : null;
   });
   const [state, setState] = createSignal<"open" | "closed">("closed");
   let el: HTMLDivElement | undefined;
@@ -274,6 +275,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
               data-kind={text()?.kind}
               data-instant={instant() ? "" : undefined}
               aria-hidden="true"
+              inert
             >
               <span class={styles.glass} aria-hidden="true" />
               <Switch

@@ -83,7 +83,8 @@ interface ThreadPeekDialogProps extends Omit<
 }
 
 export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
-  const hostLabelFor = useContext(HostRuntimeContext).hostLabel;
+  const hostRuntime = useContext(HostRuntimeContext);
+  const hostLabelFor = hostRuntime.hostLabel;
   const peek = untrack(() => props.peek);
   const hostStatus = createHostStatus(() => (peek.open() ? (props.host ?? null) : null));
   const [panel, setPanel] = createSignal<HTMLDivElement>();
@@ -290,6 +291,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
 
   const entryTargetId = (entry: PeekEntry) =>
     entry.kind === "thread" ? entry.threadId : entry.parentThreadId;
+  const resolvedHostStatus = (entry: PeekEntry) =>
+    hostRuntime.hostStatus(hostIdFromKey(entryTargetId(entry))) ?? hostStatus() ?? undefined;
 
   return (
     <ReadingDialog
@@ -383,8 +386,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
             }
             meta={
               <HostTag
-                hostId={hostIdFromKey(entryTargetId(entry())) ?? undefined}
-                status={hostStatus() ?? undefined}
+                hostId={hostIdFromKey(entryTargetId(entry()))}
+                status={resolvedHostStatus(entry())}
                 label={
                   props.scope.hostLabel() ??
                   crossHostLabel(entryTargetId(entry()), props.stageThreadId, hostLabelFor)

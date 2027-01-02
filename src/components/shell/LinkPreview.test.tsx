@@ -1,4 +1,4 @@
-import { flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -7,6 +7,7 @@ import {
   PREVIEW_LEAVE_DELAY_MS,
   SHARED_HOVER_CHANNEL,
 } from "../../lib/interaction/linkPreview";
+import { defaultHostRuntime, HostRuntimeContext } from "../../lib/hostRuntime";
 import { setThreadLinkHandler } from "../../lib/threads/threadLinks";
 import { LinkPreview } from "./LinkPreview";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -258,6 +259,7 @@ describe("LinkPreview", () => {
   it("works globally across open modal dialogs while ignoring inert subtrees, and repositions when sibling media shifts layout", () => {
     dispose?.();
     dispose = null;
+    host.append(scrollEl);
 
     const main = document.createElement("main");
     const siblingImg = document.createElement("img");
@@ -331,34 +333,94 @@ describe("LinkPreview", () => {
     expect(bubble.style.top).not.toBe(topBefore);
   });
 
-  it("renders a compact HostTag inside cross-host thread link previews", () => {
+  it("renders a compact HostTag inside cross-host thread link previews without creating focusable descendants and tracks primary status", () => {
+    dispose?.();
+    dispose = null;
+    host.append(scrollEl);
+    const [primaryTone, setPrimaryTone] = createSignal<"connecting" | "online">("connecting");
     const clearHandler = setThreadLinkHandler({
       resolve: (ref) => ref,
       follow: () => {},
-      describe: () => ({
-        title: "Remote worker",
-        detail: "Working",
-        glyph: null,
-        hostId: "srv_gpu",
-        hostLabel: "GPU Box",
-      }),
+      describe: (ref) =>
+        ref === "primary-child"
+          ? {
+              title: "Primary child",
+              detail: "Working",
+              glyph: null,
+              hostId: null,
+              hostLabel: "Studio",
+            }
+          : {
+              title: "Remote worker",
+              detail: "Working",
+              glyph: null,
+              hostId: "srv_gpu",
+              hostLabel: "GPU Box",
+            },
     });
     try {
-      const threadBtn = document.createElement("button");
-      threadBtn.className = "ren-thread-link";
-      threadBtn.dataset.threadId = "srv_gpu:t1";
-      threadBtn.textContent = "Remote worker";
-      threadBtn.getClientRects = () => [new DOMRect(80, 200, 120, 18)] as unknown as DOMRectList;
-      threadBtn.getBoundingClientRect = () => new DOMRect(80, 200, 120, 18);
-      scrollEl.append(threadBtn);
+      dispose = render(
+        () => (
+          <HostRuntimeContext
+            value={{
+              ...defaultHostRuntime,
+              multiHostActive: () => true,
+              hostLabel: (id) => (id === null ? "Studio" : "GPU Box"),
+              hostStatus: (id) =>
+                id === null
+                  ? primaryTone() === "connecting"
+                    ? { tone: "connecting", label: "Connecting…" }
+                    : { tone: "online", label: "Online" }
+                  : { tone: "retrying", label: "Retrying in 4s" },
+              hostRawTarget: (id) => (id === null ? null : "wss://gpu.tail9f82a.ts.net:6768"),
+            }}
+          >
+            <LinkPreview root={() => scrollEl} />
+          </HostRuntimeContext>
+        ),
+        host,
+      );
+      const remoteBtn = document.createElement("button");
+      remoteBtn.className = "ren-thread-link";
+      remoteBtn.dataset.threadId = "srv_gpu:t1";
+      remoteBtn.textContent = "Remote worker";
+      remoteBtn.getClientRects = () => [new DOMRect(80, 200, 120, 18)] as unknown as DOMRectList;
+      remoteBtn.getBoundingClientRect = () => new DOMRect(80, 200, 120, 18);
 
-      threadBtn.dispatchEvent(
+      const primaryBtn = document.createElement("button");
+      primaryBtn.className = "ren-thread-link";
+      primaryBtn.dataset.threadId = "primary-child";
+      primaryBtn.textContent = "Primary child";
+      primaryBtn.getClientRects = () => [new DOMRect(80, 230, 120, 18)] as unknown as DOMRectList;
+      primaryBtn.getBoundingClientRect = () => new DOMRect(80, 230, 120, 18);
+      scrollEl.append(remoteBtn, primaryBtn);
+
+      remoteBtn.dispatchEvent(
         new PointerEvent("pointerover", { bubbles: true, clientY: 208, pointerType: "mouse" }),
       );
       vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
       flush();
-      const bubble = document.querySelector<HTMLElement>("[data-kind='thread']");
-      expect(bubble?.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+      const remoteBubble = document.querySelector<HTMLElement>("[data-kind='thread']")!;
+      expect(remoteBubble.hasAttribute("inert")).toBe(true);
+      expect(remoteBubble.querySelectorAll("[tabindex]")).toHaveLength(0);
+      const remoteTag = remoteBubble.querySelector<HTMLElement>("[data-host-tag]")!;
+      expect(remoteTag.textContent).toBe("GPU Box");
+      expect(remoteTag.dataset.tone).toBe("retrying");
+
+      primaryBtn.dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, clientY: 238, pointerType: "mouse" }),
+      );
+      flush();
+      const primaryTag = document.querySelector<HTMLElement>(
+        "[data-kind='thread'] [data-host-tag]",
+      )!;
+      expect(primaryTag.textContent).toBe("Studio");
+      expect(primaryTag.dataset.tone).toBe("connecting");
+      expect(document.querySelectorAll("[data-kind='thread'] [tabindex]")).toHaveLength(0);
+
+      setPrimaryTone("online");
+      flush();
+      expect(primaryTag.dataset.tone).toBeUndefined();
     } finally {
       clearHandler();
     }

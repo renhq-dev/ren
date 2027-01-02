@@ -150,7 +150,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
                   />
                   <HostTag
                     size="compact"
-                    hostId={hostId() ?? undefined}
+                    hostId={hostId()}
                     label={crossHostLabel(id(), receiverKey(), hostLabelFor)}
                   />
                 </>

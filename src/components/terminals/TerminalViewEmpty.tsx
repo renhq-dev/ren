@@ -63,7 +63,7 @@ function ConfirmedEmpty(props: EmptyStateProps) {
   const opensPicker = createMemo(() => !props.location && props.opensPicker);
   const remoteHostId = createMemo(() => {
     if (props.hasTabs) return null;
-    const hostId = props.location?.scope.hostId ?? props.store.quickCreateScope()?.hostId ?? null;
+    const hostId = props.location?.scope.hostId ?? null;
     return hostId ? asHostId(hostId) : null;
   });
   const remoteHostLabel = createMemo(() => {

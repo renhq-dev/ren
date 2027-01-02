@@ -1244,4 +1244,80 @@ describe("ThreadPeekDialog", () => {
     expect(restoreBtn.getAttribute("aria-disabled")).toBe("true");
     expect(restoreBtn.dataset.tooltip).toBe(t("errors.common.notConnected"));
   });
+
+  it("prefers live runtime primary status over hostInfo fallback when peeking a primary child from a remote thread", () => {
+    const [primaryTone, setPrimaryTone] = createSignal<"connecting" | "online">("connecting");
+    const lookup = createThreadLookup(async () => null);
+    let peek!: ReturnType<typeof createThreadPeek>;
+    dispose = render(() => {
+      peek = createThreadPeek();
+      return (
+        <HostRuntimeContext
+          value={{
+            ...defaultHostRuntime,
+            multiHostActive: () => true,
+            hostLabel: (id) => (id === null ? "Studio" : "GPU Box"),
+            hostStatus: (id) =>
+              id === null
+                ? primaryTone() === "connecting"
+                  ? { tone: "connecting", label: "Connecting…" }
+                  : { tone: "online", label: "Online" }
+                : { tone: "online", label: "Online" },
+          }}
+        >
+          <ThreadPeekDialog
+            peek={peek}
+            lookup={lookup}
+            host={{
+              isPrimary: true,
+              hostId: null,
+              label: "Studio",
+              status: "online",
+              enabled: true,
+              nextRetryAt: null,
+            }}
+            stageThreadId="srv_gpu:parent"
+            scope={{
+              client: () => null,
+              epoch: () => 0,
+              catalog: () => [],
+              alternateAccounts: () => [],
+              hostLabel: () => null,
+              offlineNotice: () => null,
+              offlineBusy: () => false,
+            }}
+            connState="connected"
+            threads={[
+              {
+                id: ID,
+                title: "Primary child",
+                provider: "codex",
+                model: "gpt-5",
+                status: "idle",
+              } as Thread,
+            ]}
+            skillCache={createSkillCache()}
+            isMobile={false}
+            summarize={() => ({ statusKind: "idle", context: null, modelLabel: null })}
+            canOpen={() => true}
+            onOpen={() => {}}
+            onClick={() => {}}
+            onTurnStatusChange={() => {}}
+            onRespond={() => Promise.resolve()}
+            onRestore={() => Promise.resolve()}
+          />
+        </HostRuntimeContext>
+      );
+    }, host);
+    peek.peek(ID);
+    flush();
+
+    const tag = document.querySelector<HTMLElement>('[role="dialog"] [data-host-tag]')!;
+    expect(tag.textContent).toBe("Studio");
+    expect(tag.dataset.tone).toBe("connecting");
+
+    setPrimaryTone("online");
+    flush();
+    expect(tag.dataset.tone).toBeUndefined();
+  });
 });

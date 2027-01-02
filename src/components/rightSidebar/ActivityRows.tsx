@@ -190,7 +190,7 @@ export function ThreadRow(props: ThreadRowProps) {
       <Show when={props.hostLabel}>
         {(host) => (
           <span class={styles.threadHostLine}>
-            <HostTag size="wide" hostId={hostIdFromKey(threadId()) ?? undefined} label={host()} />
+            <HostTag size="wide" hostId={hostIdFromKey(threadId())} label={host()} />
           </span>
         )}
       </Show>
