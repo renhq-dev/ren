@@ -7,7 +7,7 @@ export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 export const REDUCED_TRANSPARENCY_QUERY = "(prefers-reduced-transparency: reduce)";
 export const MORE_CONTRAST_QUERY = "(prefers-contrast: more)";
 const STANDALONE_DISPLAY_QUERY = "(display-mode: standalone)";
-const FULLSCREEN_DISPLAY_QUERY = "(display-mode: fullscreen)";
+export const FULLSCREEN_DISPLAY_QUERY = "(display-mode: fullscreen)";
 
 type MediaQueryHandle = {
   readonly matches: boolean;
