@@ -567,7 +567,7 @@ describe("renderMarkdownDocument", () => {
     expect(tableHtml).toContain('<th scope="row">R</th>');
     expect(tableHtml).toContain("<th>X</th>");
     expect(tableHtml).toContain("<td>D</td>");
-    expect(tableHtml).toContain("<div>N</div>");
+    expect(tableHtml).toContain('<div class="ren-html-block">N</div>');
     expect(tableHtml).not.toContain('scope="invalid"');
     expect(tableHtml).not.toContain('<form scope="col">');
     expect(tableHtml).not.toContain("onclick");
