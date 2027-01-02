@@ -273,7 +273,9 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   const vvTarget = document.body;
   const appRoot = document.getElementById("root");
   const vv = window.visualViewport;
-  const initialInset = Number.parseFloat(root.style.getPropertyValue("--kb-inset"));
+  const initialInset = Number.parseFloat(
+    vvTarget.style.getPropertyValue("--kb-inset") || root.style.getPropertyValue("--kb-inset"),
+  );
   let nativeInset: number | null =
     root.dataset.nativeKeyboard === "true"
       ? Number.isFinite(initialInset)

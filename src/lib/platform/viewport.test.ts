@@ -447,9 +447,10 @@ describe("bindVisualViewport & keyboard.js", () => {
     runShellKeyboard(328);
     expect([
       h.dataset.nativeKeyboard,
-      h.props.get("--kb-inset"),
+      h.bodyProps.get("--kb-inset"),
+      h.props.has("--kb-inset"),
       h.props.has("--vv-height"),
-    ]).toEqual(["true", "328px", false]);
+    ]).toEqual(["true", "328px", false, false]);
 
     const unbind = bindVisualViewport();
     expect([
@@ -463,7 +464,12 @@ describe("bindVisualViewport & keyboard.js", () => {
     const stop = onVisualViewportResize(() => {
       flush();
       heights.push(getVisualViewportBounds().height);
-      snapshots.push([h.props.get("--kb-inset"), h.dataset.keyboardOpen, touchKeyboardOpen()]);
+      snapshots.push([
+        h.bodyProps.get("--kb-inset"),
+        h.props.has("--kb-inset"),
+        h.dataset.keyboardOpen,
+        touchKeyboardOpen(),
+      ]);
     });
     runShellKeyboard(680);
     expect(heights).toEqual([194]);
@@ -474,8 +480,8 @@ describe("bindVisualViewport & keyboard.js", () => {
       [194, 874],
     ]);
     expect(snapshots).toEqual([
-      ["680px", "true", true],
-      ["0px", undefined, false],
+      ["680px", false, "true", true],
+      ["0px", false, undefined, false],
     ]);
     stop();
 
@@ -483,6 +489,40 @@ describe("bindVisualViewport & keyboard.js", () => {
     expect(h.dataset.keyboardOpen).toBeUndefined();
     unbind();
     expect([h.dataset.keyboardOpen, h.rootProps.has("--vv-height")]).toEqual([undefined, false]);
+  });
+
+  it("falls back to documentElement for early pre-body keyboard.js injection and older shells, migrating --kb-inset onto body once ready", () => {
+    const h = createViewportHarness({
+      innerHeight: 844,
+      innerWidth: 390,
+      vvHeight: 844,
+      vvWidth: 390,
+    });
+    const savedBody = document.body;
+    Object.defineProperty(document, "body", { configurable: true, value: null });
+    runShellKeyboard(336);
+    expect([
+      h.dataset.nativeKeyboard,
+      h.props.get("--kb-inset"),
+      h.bodyProps.has("--kb-inset"),
+    ]).toEqual(["true", "336px", false]);
+
+    Object.defineProperty(document, "body", { configurable: true, value: savedBody });
+    const unbind = bindVisualViewport();
+    expect([
+      h.dataset.keyboardOpen,
+      h.rootProps.get("--vv-height"),
+      getVisualViewportBounds().height,
+    ]).toEqual(["true", "max(120px, calc(100dvh - 336px))", 508]);
+
+    runShellKeyboard(0, 0);
+    expect([
+      h.props.has("--kb-inset"),
+      h.bodyProps.get("--kb-inset"),
+      h.dataset.keyboardOpen,
+      h.rootProps.get("--vv-height"),
+    ]).toEqual([false, "0px", undefined, "100dvh"]);
+    unbind();
   });
 
   it("immediately follows the keyboard when typing dismisses the recent paste row", () => {
