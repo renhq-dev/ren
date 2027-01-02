@@ -295,6 +295,14 @@ describe("createOverlayRegistry", () => {
     hostTarget.dispatchEvent(pressAttr("data-popover-backdrop").event);
     expect(localClosed).toEqual(["absorb:dismiss", "pass:dismiss"]);
     rmPass();
+    let disposeOwned: (() => void) | undefined;
+    createRoot((dispose) => {
+      disposeOwned = dispose;
+      const removeOwned = localRegistry.add({ modal: true, onClose: () => {} });
+      removeOwned();
+    });
+    disposeOwned?.();
+    expect(localRegistry.hasAbsorbingPopover()).toBe(false);
     expect(closed).toEqual([]);
     expect(registry.hasOpen()).toBe(false);
   });

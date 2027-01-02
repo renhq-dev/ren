@@ -252,6 +252,7 @@ export function createOverlayRegistry(
   const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([]);
   const [modals, setModals] = createSignal<readonly PortaledLayer[]>([]);
   const [absorbingPopover, setAbsorbingPopover] = createSignal(false);
+  let absorbing = false;
   const modalsClosed = new Set<() => void>();
   let hiddenRoot: OverlayRoot | null = null;
   let inertRoot: OverlayRoot | null = null;
@@ -300,7 +301,11 @@ export function createOverlayRegistry(
       setModals(portaled);
       if (changed.backdrop) setDialogs(portaled.filter((layer) => layer.backdrop));
     }
-    setAbsorbingPopover(Boolean(topPopover()?.absorbs));
+    const nextAbsorbing = Boolean(topPopover()?.absorbs);
+    if (nextAbsorbing !== absorbing) {
+      setAbsorbingPopover(nextAbsorbing);
+      absorbing = nextAbsorbing;
+    }
     syncRoot(portaled);
     const top = portaled.at(-1);
     for (const layer of portaled) {
