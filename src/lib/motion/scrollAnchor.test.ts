@@ -2451,4 +2451,102 @@ describe("scrollAnchor", () => {
       h.anchor.dispose();
     }
   });
+
+  it("avoids double-compensating fallback reading anchors when a tap or downward touch scroll ends before ResizeObserver", () => {
+    for (const userScrollDelta of [0, 40]) {
+      const rowHeights = [400, 400, 400, 400, 400];
+      vi.stubGlobal("getComputedStyle", () => ({
+        getPropertyValue: () => "none",
+        scrollPaddingTop: "0px",
+      }));
+      const rows: Array<{
+        isConnected: boolean;
+        tagName: string;
+        children: never[];
+        firstElementChild: null;
+        hasAttribute: () => boolean;
+        getAttribute: (name: string) => string | null;
+        getBoundingClientRect: () => { top: number; bottom: number; height: number };
+      }> = [];
+      const h = makeHarness({
+        scrollHeight: 2000,
+        clientHeight: 500,
+        scrollTop: 1500,
+        getBoundingClientRect: () => ({ top: 0 }),
+        children: rows,
+      });
+      const rowTop = (index: number) => {
+        let y = 0;
+        for (let i = 0; i < index; i++) y += rowHeights[i]!;
+        return y - h.scrollEl.scrollTop;
+      };
+      for (let i = 0; i < rowHeights.length; i++) {
+        rows.push({
+          isConnected: true,
+          tagName: "DIV",
+          children: [],
+          firstElementChild: null,
+          hasAttribute: () => false,
+          getAttribute: (name: string) => (name === "data-timeline-key" ? `r-${i}` : null),
+          getBoundingClientRect: () => {
+            const top = rowTop(i);
+            return { top, bottom: top + rowHeights[i]!, height: rowHeights[i]! };
+          },
+        });
+      }
+      h.flushFrame(16);
+
+      h.anchor.wheel(-80);
+      h.scrollEl.scrollTop = 900;
+      h.scrollEl.emit("scroll");
+      h.flushFrame(16);
+
+      const expectedRow2Top = rowTop(2) - userScrollDelta;
+      const expectedScrollTop = 900 + userScrollDelta + 120;
+
+      h.scrollEl.emit("touchstart", {
+        touches: [{ identifier: 1, clientY: 300 }],
+        changedTouches: [{ identifier: 1, clientY: 300 }],
+      });
+      if (userScrollDelta !== 0) {
+        h.scrollEl.emit("touchmove", {
+          touches: [{ identifier: 1, clientY: 300 - userScrollDelta }],
+          changedTouches: [{ identifier: 1, clientY: 300 - userScrollDelta }],
+        });
+        h.scrollEl.scrollTop = 900 + userScrollDelta;
+        h.scrollEl.emit("scroll");
+      }
+
+      rowHeights[0] = 520;
+      h.setScrollHeight(2120);
+
+      h.scrollEl.emit("touchend", {
+        touches: [],
+        changedTouches: [{ identifier: 1, clientY: 300 - userScrollDelta }],
+      });
+      expect([h.anchor.mode(), h.scrollEl.scrollTop, rowTop(2), h.pendingRafs()]).toEqual([
+        "reading",
+        expectedScrollTop,
+        expectedRow2Top,
+        0,
+      ]);
+
+      h.flushFrame(16);
+      expect([h.anchor.mode(), h.scrollEl.scrollTop, rowTop(2)]).toEqual([
+        "reading",
+        expectedScrollTop,
+        expectedRow2Top,
+      ]);
+
+      h.triggerResize();
+      h.flushFrame(16);
+      expect([h.anchor.mode(), h.scrollEl.scrollTop, rowTop(2)]).toEqual([
+        "reading",
+        expectedScrollTop,
+        expectedRow2Top,
+      ]);
+
+      h.anchor.dispose();
+    }
+  });
 });

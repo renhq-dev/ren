@@ -144,7 +144,7 @@ export function createReadingAnchor({
     return { anchors, height: scrollEl.scrollHeight, scrollTop: scrollEl.scrollTop };
   };
 
-  const restoreReadingAnchor = (position: ReadingPosition, movement = 0) => {
+  const restoreReadingAnchor = (position: ReadingPosition, movement = 0): boolean => {
     const viewTop = anchorViewTop();
     for (let i = position.anchors.length - 1; i >= 0; i--) {
       const anchor = position.anchors[i];
@@ -162,21 +162,25 @@ export function createReadingAnchor({
       const delta = top - anchor.top + movement;
       if (Math.abs(delta) > 0.5) {
         adjustBy(delta);
+        return true;
       }
-      return;
+      return false;
     }
+    return false;
   };
 
-  const compensate = (lastScrollTop: number, force = false, observedHeight?: number) => {
-    if (!saved || !isEnabled() || document.hidden || !needsFallback()) return;
+  const compensate = (lastScrollTop: number, force = false, observedHeight?: number): boolean => {
+    if (!saved || !isEnabled() || document.hidden || !needsFallback()) return false;
     if (!force) {
       const currentHeight = observedHeight ?? scrollEl.scrollHeight;
-      if (currentHeight === saved.height) return;
+      if (currentHeight === saved.height) return false;
     }
     const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
     const clampedTop = Math.min(lastScrollTop, maxTop);
     const movement = lastScrollTop - saved.scrollTop + (scrollEl.scrollTop - clampedTop);
-    restoreReadingAnchor(saved, movement);
+    const adjusted = restoreReadingAnchor(saved, movement);
+    if (adjusted) saved = captureReadingAnchor();
+    return adjusted;
   };
 
   return {

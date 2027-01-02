@@ -340,14 +340,15 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       setTop(Math.max(0, scrollEl.scrollTop + delta));
     },
   });
-  const compensateReadingResize = (force = false, live = false) => {
-    if (state.kind === "reading" && viewport.top !== null) {
-      reading.compensate(
-        viewport.top,
-        force,
-        force || live || dims.dirty ? undefined : dims.scrollHeight,
-      );
-    }
+  const compensateReadingResize = (force = false, live = false): boolean => {
+    if (state.kind !== "reading" || viewport.top === null) return false;
+    const adjusted = reading.compensate(
+      viewport.top,
+      force,
+      force || live || dims.dirty ? undefined : dims.scrollHeight,
+    );
+    if (adjusted) cancelRememberFrame();
+    return adjusted;
   };
   const refreshReadingState = (force = false) => {
     compensateReadingResize(force, true);
@@ -365,8 +366,10 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     rememberFrame = requestAnimationFrame(() => {
       rememberFrame = 0;
       if (!isEnabled() || document.hidden || state.kind !== "reading") return;
-      refreshReadingState();
-      reading.remember();
+      const adjusted = compensateReadingResize(false, true);
+      const cur = measure();
+      viewport.top = cur.scrollTop;
+      if (!adjusted) reading.remember();
     });
   };
   const cancelFollowConfirm = () => {
@@ -491,12 +494,11 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       if (hadDeferred && isFollowing()) chaseBottom();
       return;
     }
-    if (!interrupted) compensateReadingResize(false, true);
-    const cur = measure();
-    const dist = effectiveDistance(cur);
-    if (!interrupted) viewport.top = cur.scrollTop;
+    const cur = interrupted ? measure() : refreshReadingState();
+    const dist = effectiveDistance(cur, !interrupted);
     if (movedUp) {
       if (dist > STICK_EPSILON_PX) exitToReading(dist);
+      else if (!interrupted && state.kind === "reading") report(dist);
       return;
     }
     if (hadDeferred && isFollowing()) {
@@ -506,6 +508,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (interactiveObscured === null && state.kind === "reading" && dist <= STICK_EPSILON_PX) {
       enterFollow();
       report(0);
+    } else if (!interrupted && state.kind === "reading") {
+      report(dist);
     }
   };
   const cancelTouch = () => finishTouch(true);
