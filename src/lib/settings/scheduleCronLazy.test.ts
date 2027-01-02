@@ -62,4 +62,30 @@ describe("scheduleCronLazy", () => {
     expect(await pending).toBe(describeRepeats);
     expect(lazyCron.getDescribeRepeats()).toBe(describeRepeats);
   });
+
+  it("reactively notifies tracking memos when describeRepeats is registered", async () => {
+    vi.resetModules();
+    vi.doMock("../i18n/runtime", () => ({
+      ensureI18nNamespaces: async () => {},
+      hasI18nNamespaces: () => true,
+    }));
+
+    const { createMemo, createRoot, flush } = await import("solid-js");
+    const lazyCron = await import("./scheduleCronLazy");
+    const describeRepeats = () => ({ label: "Every hour" });
+
+    const { current, dispose } = createRoot((dispose) => ({
+      current: createMemo(() => lazyCron.getDescribeRepeats()),
+      dispose,
+    }));
+
+    try {
+      expect(current()).toBeNull();
+      lazyCron.registerDescribeRepeats(describeRepeats);
+      flush();
+      expect(current()).toBe(describeRepeats);
+    } finally {
+      dispose();
+    }
+  });
 });
