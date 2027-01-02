@@ -37,6 +37,7 @@ interface ThreadTitleMenuProps {
   actions: ThreadActionHandlers;
   onFindInThread: (byKeyboard?: boolean) => void;
   interactive?: boolean;
+  inert?: boolean | undefined;
   track?: boolean;
   open: boolean;
   byKeyboard?: boolean;
@@ -227,6 +228,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
       triggerTooltipOverflow
       groupClass={styles.group}
       groupTrack={props.track}
+      groupInert={props.inert}
       groupRef={setGroupEl}
       triggerVariant="ghost"
       triggerSize="md"

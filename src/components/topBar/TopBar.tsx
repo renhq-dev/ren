@@ -77,7 +77,11 @@ export function TopBar(props: TopBarProps) {
     if (navigation.goForward() && byKeyboard)
       workspace.stage.afterSwitch(() => focusOpenedThread());
   };
-  const renderTitleMenu = (thread: () => Thread, track: () => boolean) => (
+  const renderTitleMenu = (
+    thread: () => Thread,
+    track: () => boolean,
+    inert: () => boolean = () => false,
+  ) => (
     <ThreadTitleMenu
       thread={thread()}
       projectLabel={workspace.presentedProjectLabel()}
@@ -93,6 +97,7 @@ export function TopBar(props: TopBarProps) {
       actions={workspace.threadActions}
       onFindInThread={shell.findInThread}
       interactive={!titlePending()}
+      inert={inert()}
       track={track()}
       open={layout.barPopover() === "title"}
       byKeyboard={layout.barPopoverByKeyboard()}
@@ -163,7 +168,7 @@ export function TopBar(props: TopBarProps) {
           <div
             class={styles.barTitle}
             data-top-bar-edge={bar().title || bar().history ? "start" : undefined}
-            inert={workspace.stage.holding() || titlePending()}
+            inert={workspace.stage.holding() || (!bar().history && titlePending())}
           >
             <Show
               when={bar().history}
@@ -197,7 +202,7 @@ export function TopBar(props: TopBarProps) {
                     bar().title ? (workspace.presentedReadyThread() ?? props.pendingThread) : null
                   }
                 >
-                  {(thread) => renderTitleMenu(thread, () => false)}
+                  {(thread) => renderTitleMenu(thread, () => false, titlePending)}
                 </Show>
               </div>
             </Show>

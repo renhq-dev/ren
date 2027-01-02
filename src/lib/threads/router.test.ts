@@ -1145,4 +1145,109 @@ describe("router contract", () => {
       reloaded.dispose();
     }
   });
+
+  it("clears discarded native forward branches when returning to desktop from phone width or fullscreen", () => {
+    for (const query of [PHONE_MEDIA_QUERY, FULLSCREEN_DISPLAY_QUERY]) {
+      for (const notifyMedia of [true, false]) {
+        const ctx = setup([{ url: "/external-origin" }, { url: "/?thread=a1" }], "a1", {
+          media: { [PHONE_MEDIA_QUERY]: false, [FULLSCREEN_DISPLAY_QUERY]: false },
+          navigator: { standalone: false },
+        });
+        ctx.boot();
+        flush();
+
+        ctx.open("a2");
+        flush();
+        expect(ctx.router.goBack()).toBe(true);
+        flush();
+        expect(ctx.selectedId()).toBe("a1");
+        expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a2" });
+
+        ctx.win.setMedia(query, true);
+        flush();
+        ctx.open("a3");
+        flush();
+        expect(ctx.selectedId()).toBe("a3");
+        expect(ctx.router.backTarget()).toEqual({ kind: "thread", threadId: "a1" });
+        expect(ctx.router.canGoForward()).toBe(false);
+
+        ctx.win.go(1);
+        flush();
+        expect(ctx.selectedId()).toBe("a3");
+        expect(ctx.win.location.search).toBe("?thread=a3");
+        expect(ctx.router.canGoForward()).toBe(false);
+
+        ctx.win.setMedia(query, false, notifyMedia);
+        flush();
+        expect(ctx.router.canGoForward()).toBe(false);
+
+        ctx.win.go(1);
+        flush();
+        expect(ctx.selectedId()).toBe("a3");
+        expect(ctx.win.location.search).toBe("?thread=a3");
+        expect(ctx.router.canGoForward()).toBe(false);
+
+        ctx.win.go(-1);
+        flush();
+        expect(ctx.selectedId()).toBe("a1");
+        expect(ctx.win.location.search).toBe("?thread=a1");
+        expect(ctx.router.canGoBack()).toBe(false);
+        expect(ctx.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+
+        ctx.win.go(-1);
+        flush();
+        expect(ctx.selectedId()).toBe("a1");
+        expect(ctx.win.location.search).toBe("?thread=a1");
+
+        ctx.win.go(1);
+        flush();
+        expect(ctx.selectedId()).toBe("a3");
+        expect(ctx.win.location.search).toBe("?thread=a3");
+        expect(ctx.router.canGoForward()).toBe(false);
+
+        ctx.win.go(1);
+        flush();
+        expect(ctx.selectedId()).toBe("a3");
+        expect(ctx.win.location.search).toBe("?thread=a3");
+        ctx.dispose();
+      }
+
+      const backBeforeReturn = setup([{ url: "/?thread=a1" }], "a1", {
+        media: { [PHONE_MEDIA_QUERY]: false, [FULLSCREEN_DISPLAY_QUERY]: false },
+        navigator: { standalone: false },
+      });
+      backBeforeReturn.boot();
+      flush();
+
+      backBeforeReturn.open("a2");
+      flush();
+      expect(backBeforeReturn.router.goBack()).toBe(true);
+      flush();
+
+      backBeforeReturn.win.setMedia(query, true);
+      flush();
+      backBeforeReturn.open("a3");
+      flush();
+      expect(backBeforeReturn.router.goBack()).toBe(true);
+      flush();
+      expect(backBeforeReturn.selectedId()).toBe("a1");
+      expect(backBeforeReturn.router.forwardTarget()).toEqual({ kind: "thread", threadId: "a3" });
+
+      backBeforeReturn.win.setMedia(query, false);
+      flush();
+      expect(backBeforeReturn.selectedId()).toBe("a1");
+      expect(backBeforeReturn.win.location.search).toBe("?thread=a1");
+
+      backBeforeReturn.win.go(1);
+      flush();
+      expect(backBeforeReturn.selectedId()).toBe("a3");
+      expect(backBeforeReturn.win.location.search).toBe("?thread=a3");
+      expect(backBeforeReturn.router.canGoForward()).toBe(false);
+
+      backBeforeReturn.win.go(1);
+      flush();
+      expect(backBeforeReturn.selectedId()).toBe("a3");
+      backBeforeReturn.dispose();
+    }
+  });
 });

@@ -67,6 +67,7 @@ function mount(scene: {
   rightSidebarSlot?: boolean;
   rightSidebarDockable?: boolean;
   harnessBlocked?: boolean;
+  holding?: boolean;
   parent?: { id: string; title: string } | null;
   returnTarget?: ReturnTarget | null;
   backTarget?: HistoryNavTarget | null;
@@ -86,6 +87,7 @@ function mount(scene: {
     scene.rightSidebarDockable ?? false,
   );
   const [harnessBlocked, setHarnessBlocked] = createSignal(scene.harnessBlocked ?? false);
+  const [holding, setHolding] = createSignal(scene.holding ?? false);
   const parent = scene.parent ?? null;
   const [newThreadOpen, setDraftOpen] = createSignal(scene.newThreadOpen ?? false);
   const [hasDraft, setHasDraft] = createSignal(scene.hasDraft ?? false);
@@ -150,7 +152,7 @@ function mount(scene: {
         view: {},
         activity: {},
       },
-      stage: { holding: () => false, afterSwitch: (run: () => void) => run() },
+      stage: { holding, afterSwitch: (run: () => void) => run() },
       presentedNode: () => ({ parentId: parent?.id }),
       draftPresented: newThreadOpen,
       newThread: { hasContent: hasDraft, effectiveSidebarState: () => DEFAULT_SIDEBAR_STATE },
@@ -198,6 +200,7 @@ function mount(scene: {
     setRightSidebarGliding,
     setRightSidebarDockable,
     setHarnessBlocked,
+    setHolding,
   };
 }
 
@@ -254,6 +257,53 @@ it("keeps desktop history buttons mounted across threads and drafts without rend
 
   fwdBtn().click();
   expect(calls.goForward).toHaveBeenCalledTimes(1);
+});
+
+it("keeps desktop history Back focusable and clickable while a pending thread title alone is inert, and guards both during stage holding", () => {
+  const starting = { ...thread, status: "initializing" } as Thread;
+  const scene = mount({
+    isMobile: false,
+    leftSidebarVisible: true,
+    rightSidebarSlot: true,
+    rightSidebarDockable: true,
+    thread: null,
+    pendingThread: starting,
+    backTarget: { kind: "thread", id: "prev-1", title: "Auth refactor" },
+    forwardTarget: null,
+  });
+  flushSync();
+
+  const barTitle = host.querySelector<HTMLElement>("header > div:nth-child(2)")!;
+  const backBtn = host.querySelector<HTMLButtonElement>('[data-history-nav="back"]')!;
+  const titleBtn = host.querySelector<HTMLButtonElement>(
+    'button[aria-label="Actions for Ship the release"]',
+  )!;
+  const titleInertHost = titleBtn.closest("[inert]");
+
+  expect(barTitle.hasAttribute("inert")).toBe(false);
+  expect(backBtn.disabled).toBe(false);
+  expect(backBtn.closest("[inert]")).toBeNull();
+  expect(titleInertHost).not.toBeNull();
+  expect(titleInertHost).not.toBe(barTitle);
+  expect(titleBtn.querySelector("svg")).toBeNull();
+
+  backBtn.focus();
+  expect(document.activeElement).toBe(backBtn);
+  backBtn.click();
+  expect(calls.goBack).toHaveBeenCalledTimes(1);
+
+  scene.setHolding(true);
+  flushSync();
+  expect(barTitle.hasAttribute("inert")).toBe(true);
+  expect(backBtn.closest("[inert]")).toBe(barTitle);
+
+  scene.setHolding(false);
+  scene.setSelected(starting);
+  scene.setPending(null);
+  flushSync();
+  expect(barTitle.hasAttribute("inert")).toBe(false);
+  expect(titleBtn.closest("[inert]")).toBeNull();
+  expect(titleBtn.querySelector("svg")).not.toBeNull();
 });
 
 it("un-frosts phone corner pill capsules on titled threads and keeps them frosted on drafts", () => {

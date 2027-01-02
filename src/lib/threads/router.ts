@@ -153,6 +153,7 @@ export function createThreadRouter(options: ThreadRouterOptions) {
   let nextEntryId = 0;
   let browserSlot = 0;
   let hasBrowserHistory = false;
+  let staleNativeForwardSlot: number | null = null;
   let pendingSlots: number[] = [];
 
   const commitEntries = (next: readonly HistoryEntry[]) => {
@@ -271,6 +272,7 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     if (!target) return;
     untrack(() => {
       pendingSlots = [];
+      staleNativeForwardSlot = null;
       const existingMeta = readRenHistoryState(window.history.state);
       if (existingMeta && !existingMeta.boundary) {
         hasBrowserHistory = true;
@@ -393,6 +395,9 @@ export function createThreadRouter(options: ThreadRouterOptions) {
       window.history.go(delta);
     } else if (pendingSlots.length === 0) {
       syncBrowser(target.threadId, "replace", metaFor(target));
+      if (staleNativeForwardSlot !== null && browserSlot >= staleNativeForwardSlot) {
+        flushStaleNativeForward();
+      }
     }
     return true;
   };
@@ -411,6 +416,68 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     return list.map((entry) => (entry.slot < minSlot ? { ...entry, slot: minSlot } : entry));
   };
 
+  const flushStaleNativeForward = (allowForwardRebase = true): readonly HistoryEntry[] => {
+    if (staleNativeForwardSlot === null || !hasBrowserHistory || !usesBrowserPush()) {
+      return latestEntries;
+    }
+    const list = latestEntries;
+    const cur = latestIndex;
+    const current = cur >= 0 ? list[cur] : undefined;
+    if (!current || browserSlot < staleNativeForwardSlot || pendingSlots.length > 0) return list;
+    const prev = cur > 0 ? list[cur - 1] : undefined;
+    if (prev?.slot === browserSlot) {
+      const nextSlot = browserSlot + 1;
+      const shifted = list.map((entry, idx) => (idx >= cur ? { ...entry, slot: nextSlot } : entry));
+      const updatedCurrent = shifted[cur];
+      if (!updatedCurrent) return list;
+      const prevUrl = buildThreadUrl(window.location, prev.threadId);
+      window.history.replaceState(buildBrowserState(prev.threadId, metaFor(prev)), "", prevUrl);
+      browserSlot = nextSlot;
+      const currentUrl = buildThreadUrl(window.location, updatedCurrent.threadId);
+      window.history.pushState(
+        buildBrowserState(updatedCurrent.threadId, metaFor(updatedCurrent)),
+        "",
+        currentUrl,
+      );
+      const rebased = foldEvictedSlots(shifted, nextSlot);
+      staleNativeForwardSlot = null;
+      commitEntries(rebased);
+      return rebased;
+    }
+    if (!allowForwardRebase) return list;
+    const next = list[cur + 1];
+    if (next?.slot === browserSlot) {
+      const baseSlot = browserSlot;
+      const nextSlot = baseSlot + 1;
+      const shifted = list.map((entry, idx) => (idx > cur ? { ...entry, slot: nextSlot } : entry));
+      const updatedNext = shifted[cur + 1];
+      if (!updatedNext) return list;
+      const currentUrl = buildThreadUrl(window.location, current.threadId);
+      window.history.replaceState(
+        buildBrowserState(current.threadId, metaFor(current)),
+        "",
+        currentUrl,
+      );
+      const nextUrl = buildThreadUrl(window.location, updatedNext.threadId);
+      window.history.pushState(
+        buildBrowserState(updatedNext.threadId, metaFor(updatedNext)),
+        "",
+        nextUrl,
+      );
+      const rebased = foldEvictedSlots(shifted, nextSlot);
+      staleNativeForwardSlot = null;
+      commitEntries(rebased);
+      if (typeof window.history.go === "function") {
+        pendingSlots.push(baseSlot);
+        window.history.go(-1);
+      } else {
+        browserSlot = nextSlot;
+      }
+      return rebased;
+    }
+    return list;
+  };
+
   const push = (threadId: string | null) => {
     pendingSlots = [];
     let list = latestEntries;
@@ -422,12 +489,19 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     }
     const current = list[cur];
     if (current?.threadId === threadId) {
-      syncBrowser(threadId, "replace", metaFor(current));
+      if (canPush && hasBrowserHistory && staleNativeForwardSlot !== null) {
+        list = flushStaleNativeForward();
+      }
+      const updatedCurrent = list[cur];
+      if (updatedCurrent) syncBrowser(threadId, "replace", metaFor(updatedCurrent));
       return;
     }
-    if (canPush && !hasBrowserHistory) {
-      list = establishDesktopBoundary();
+    if (canPush) {
+      if (!hasBrowserHistory) list = establishDesktopBoundary();
+      else if (staleNativeForwardSlot !== null) list = flushStaleNativeForward(false);
     }
+    const discardedNativeForward =
+      hasBrowserHistory && list.slice(cur + 1).some((entry) => entry.slot > browserSlot);
     const base = list.slice(0, cur + 1);
     const nextSlot = canPush ? browserSlot + 1 : browserSlot;
     const trimmed =
@@ -436,6 +510,14 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     const nextEntry = createEntry(threadId, nextSlot);
     browserSlot = nextSlot;
     syncBrowser(threadId, canPush ? "push" : "replace", metaFor(nextEntry));
+    if (canPush) {
+      staleNativeForwardSlot = null;
+    } else if (discardedNativeForward) {
+      staleNativeForwardSlot =
+        staleNativeForwardSlot === null
+          ? browserSlot
+          : Math.min(staleNativeForwardSlot, browserSlot);
+    }
     const rebased = canPush ? foldEvictedSlots(trimmed, nextSlot) : trimmed;
     commitEntries([...rebased, nextEntry]);
     commitIndex(nextIndex);
@@ -505,6 +587,9 @@ export function createThreadRouter(options: ThreadRouterOptions) {
       if (urlChanged || !sameRenHistory(meta, targetMeta)) {
         syncBrowser(current.threadId, "replace", targetMeta);
       }
+      if (staleNativeForwardSlot !== null && browserSlot >= staleNativeForwardSlot) {
+        flushStaleNativeForward();
+      }
       return true;
     }
     pendingSlots = [];
@@ -535,12 +620,27 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     const clearSelection = route.threadId !== null;
 
     if (meta?.session === sessionId) {
-      browserSlot = meta.slot;
       const byId = list.findIndex((entry) => entry.id === meta.entryId);
       const matchedIdx = byId >= 0 ? byId : findLastSlotIndex(list, meta.slot);
       if (matchedIdx >= 0) {
+        browserSlot = meta.slot;
         applyMatchedEntry(list, matchedIdx, resolvedId, clearSelection);
+        if (staleNativeForwardSlot !== null && browserSlot >= staleNativeForwardSlot) {
+          flushStaleNativeForward();
+        }
         return;
+      }
+      if (staleNativeForwardSlot !== null && meta.slot > staleNativeForwardSlot) {
+        const current = cur >= 0 ? list[cur] : list[0];
+        if (current && typeof window.history.go === "function") {
+          const bounceDelta = current.slot - meta.slot;
+          if (bounceDelta !== 0) {
+            browserSlot = current.slot;
+            pendingSlots.push(current.slot);
+            window.history.go(bounceDelta);
+            return;
+          }
+        }
       }
     }
 
@@ -561,11 +661,19 @@ export function createThreadRouter(options: ThreadRouterOptions) {
     insertEntryForSlot(list, prevSlot, resolvedId, clearSelection);
   };
 
+  const syncDesktopHistory = () => {
+    if (!hasBrowserHistory) {
+      establishDesktopBoundary();
+      return;
+    }
+    flushStaleNativeForward();
+  };
+
   const stopPhoneMedia = subscribeMediaQuery(PHONE_MEDIA_QUERY, (mobile) => {
-    if (!mobile) establishDesktopBoundary();
+    if (!mobile) syncDesktopHistory();
   });
   const stopFullscreenMedia = subscribeMediaQuery(FULLSCREEN_DISPLAY_QUERY, (fullscreen) => {
-    if (!fullscreen) establishDesktopBoundary();
+    if (!fullscreen) syncDesktopHistory();
   });
   window.addEventListener("popstate", onPopState);
   onCleanup(() => {

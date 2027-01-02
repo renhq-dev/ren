@@ -41,6 +41,7 @@ interface TopBarPopoverProps {
   trailing?: JSX.Element;
   groupClass?: string | undefined;
   groupTrack?: boolean | undefined;
+  groupInert?: boolean | undefined;
   groupRef?: (el: HTMLDivElement) => void;
   trigger: JSX.Element;
   children: JSX.Element;
@@ -117,6 +118,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
       }}
       class={`${styles.wrap} ${props.groupClass ?? ""}`}
       data-top-bar-edge-track={props.groupTrack ? "" : undefined}
+      inert={props.groupInert}
     >
       {props.leading}
       <Button
