@@ -104,15 +104,26 @@ export function previewLanguage(filePath: string): Language | null {
 }
 
 export function splitTokenLines(tokens: readonly CodeToken[]): CodeToken[][] {
-  const lines: CodeToken[][] = [[]];
+  let current: CodeToken[] = [];
+  const lines: CodeToken[][] = [current];
   for (const token of tokens) {
-    const parts = token.text.split("\n");
-    parts.forEach((part, i) => {
-      if (i > 0) lines.push([]);
-      if (part) lines[lines.length - 1]?.push({ kind: token.kind, text: part });
-    });
+    const text = token.text;
+    let nl = text.indexOf("\n");
+    if (nl === -1) {
+      if (text) current.push(token);
+      continue;
+    }
+    let start = 0;
+    while (nl !== -1) {
+      if (nl > start) current.push({ kind: token.kind, text: text.slice(start, nl) });
+      current = [];
+      lines.push(current);
+      start = nl + 1;
+      nl = text.indexOf("\n", start);
+    }
+    if (start < text.length) current.push({ kind: token.kind, text: text.slice(start) });
   }
-  if (lines.length > 1 && lines[lines.length - 1]?.length === 0) lines.pop();
+  if (lines.length > 1 && current.length === 0) lines.pop();
   return lines;
 }
 

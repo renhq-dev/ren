@@ -46,41 +46,86 @@ function formatToolSectionsForCopy(sections: readonly ToolSection[]): string {
     .join("\n\n");
 }
 
+function fillDiffRow(el: HTMLDivElement, row: DiffLine, gapText: string | undefined): void {
+  el.setAttribute("data-kind", row.kind);
+  if (row.kind === "gap") {
+    if (el.hasAttribute("data-paired")) el.removeAttribute("data-paired");
+    if (el.hasAttribute("translate")) el.removeAttribute("translate");
+    el.textContent = gapText ?? "";
+    return;
+  }
+  if (row.segments) el.setAttribute("data-paired", "true");
+  else if (el.hasAttribute("data-paired")) el.removeAttribute("data-paired");
+  el.setAttribute("translate", "no");
+
+  const hasSign = row.kind !== "note";
+  const segments = row.segments;
+  if (!hasSign && (!segments || segments.length === 0)) {
+    el.textContent = row.text;
+    return;
+  }
+  const doc = el.ownerDocument;
+  const target: Node = el.isConnected ? doc.createDocumentFragment() : el;
+  if (!el.isConnected && el.firstChild) el.textContent = "";
+  if (hasSign) {
+    const sign = doc.createElement("span");
+    sign.className = styles.sign ?? "";
+    sign.textContent = SIGNS[row.kind];
+    target.appendChild(sign);
+  }
+  if (segments && segments.length > 0) {
+    for (const part of segments) {
+      if (part.changed) {
+        const mark = doc.createElement("mark");
+        mark.className = styles.mark ?? "";
+        mark.textContent = part.text;
+        target.appendChild(mark);
+      } else {
+        target.appendChild(doc.createTextNode(part.text));
+      }
+    }
+  } else {
+    target.appendChild(doc.createTextNode(row.text));
+  }
+  if (target !== el) el.replaceChildren(target);
+}
+
 export function renderDiffRow(line: Accessor<DiffLine>) {
-  const content = () => {
-    const row = line();
-    return row.kind === "gap" ? undefined : row;
+  let el: HTMLDivElement | undefined;
+  let renderedRow: DiffLine | undefined;
+  let renderedGapText: string | undefined;
+  const sync = (row: DiffLine, gapText: string | undefined) => {
+    if (!el || (renderedRow === row && renderedGapText === gapText)) return;
+    renderedRow = row;
+    renderedGapText = gapText;
+    fillDiffRow(el, row, gapText);
   };
-  const gap = () => {
-    const row = line();
-    return row.kind === "gap" && t("timeline.diff.unchangedLines", { count: row.count });
-  };
+  createRenderEffect(
+    () => {
+      const row = line();
+      return row.kind === "gap" ? t("timeline.diff.unchangedLines", { count: row.count }) : row;
+    },
+    (value) => {
+      if (typeof value === "string") sync(untrack(line), value);
+      else sync(value, undefined);
+    },
+    { defer: true },
+  );
   return (
     <div
+      ref={(node) => {
+        el = node;
+        untrack(() => {
+          const row = line();
+          const gapText =
+            row.kind === "gap"
+              ? t("timeline.diff.unchangedLines", { count: row.count })
+              : undefined;
+          sync(row, gapText);
+        });
+      }}
       class={styles.line}
-      data-kind={line().kind}
-      data-paired={content()?.segments ? "true" : undefined}
-      translate={content() ? "no" : undefined}
-    >
-      <Show when={content()} fallback={gap()}>
-        {(row) => (
-          <>
-            <Show when={row().kind !== "note"}>
-              <span class={styles.sign}>{SIGNS[row().kind]}</span>
-            </Show>
-            <Show when={row().segments?.length} fallback={row().text}>
-              <For keyed={false} each={row().segments}>
-                {(part) => (
-                  <Show when={part().changed} fallback={part().text}>
-                    <mark class={styles.mark}>{part().text}</mark>
-                  </Show>
-                )}
-              </For>
-            </Show>
-          </>
-        )}
-      </Show>
-    </div>
+    />
   );
 }
 

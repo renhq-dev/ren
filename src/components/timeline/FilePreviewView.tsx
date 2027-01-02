@@ -3,6 +3,7 @@ import { ownedRef } from "../../lib/ownedRef";
 import type { JSX } from "@solidjs/web";
 import {
   createMemo,
+  createRenderEffect,
   createSignal,
   For,
   Match,
@@ -10,6 +11,7 @@ import {
   onSettled,
   Show,
   Switch,
+  untrack,
   type Accessor,
 } from "solid-js";
 import FileQuestion from "@lucide/solid/icons/file-question-mark";
@@ -127,6 +129,32 @@ function readFailureCopy(isDirectory: boolean): FailureCopy {
   };
 }
 
+function fillTokenLine(el: HTMLSpanElement, tokens: readonly CodeToken[]): void {
+  if (tokens.length === 0) {
+    if (el.firstChild) el.textContent = "";
+    return;
+  }
+  const first = tokens[0];
+  if (tokens.length === 1 && first && !first.kind) {
+    el.textContent = first.text;
+    return;
+  }
+  const doc = el.ownerDocument;
+  const target: Node = el.isConnected ? doc.createDocumentFragment() : el;
+  if (!el.isConnected && el.firstChild) el.textContent = "";
+  for (const token of tokens) {
+    if (token.kind) {
+      const span = doc.createElement("span");
+      span.className = code[token.kind] ?? "";
+      span.textContent = token.text;
+      target.appendChild(span);
+    } else {
+      target.appendChild(doc.createTextNode(token.text));
+    }
+  }
+  if (target !== el) el.replaceChildren(target);
+}
+
 interface PreviewLineEntry {
   lineNumber: number;
   tokens: CodeToken[];
@@ -218,29 +246,34 @@ function CodeView(
     return Boolean(current && lineNumber >= current.start && lineNumber <= current.end);
   };
 
-  const renderLine = (line: Accessor<PreviewLineEntry>) => (
-    <div
-      class={styles.line}
-      data-line={line().lineNumber}
-      data-highlighted={isHighlighted(line().lineNumber) ? "true" : undefined}
-    >
-      <span class={styles.lineNumber} aria-hidden="true">
-        {line().lineNumber}
-      </span>
-      <span class={styles.lineText}>
-        <For keyed={false} each={line().tokens}>
-          {(token) => {
-            const kind = () => token().kind;
-            return (
-              <Show when={kind()} fallback={token().text}>
-                {(k) => <span class={code[k()]}>{token().text}</span>}
-              </Show>
-            );
+  const renderLine = (line: Accessor<PreviewLineEntry>) => {
+    let textEl: HTMLSpanElement | undefined;
+    let renderedTokens: readonly CodeToken[] | undefined;
+    const syncTokens = (tokens: readonly CodeToken[]) => {
+      if (!textEl || renderedTokens === tokens) return;
+      renderedTokens = tokens;
+      fillTokenLine(textEl, tokens);
+    };
+    createRenderEffect(() => line().tokens, syncTokens, { defer: true });
+    return (
+      <div
+        class={styles.line}
+        data-line={line().lineNumber}
+        data-highlighted={isHighlighted(line().lineNumber) ? "true" : undefined}
+      >
+        <span class={styles.lineNumber} aria-hidden="true">
+          {line().lineNumber}
+        </span>
+        <span
+          ref={(el) => {
+            textEl = el;
+            syncTokens(untrack(() => line().tokens));
           }}
-        </For>
-      </span>
-    </div>
-  );
+          class={styles.lineText}
+        />
+      </div>
+    );
+  };
 
   return (
     <div class={styles.codePane}>
