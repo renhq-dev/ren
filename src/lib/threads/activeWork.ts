@@ -1,7 +1,11 @@
 import type { Thread, ThreadBackgroundWorkItem, Location } from "../daemon/domain";
 import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import { statusRank, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
-import type { HarnessSubagentInfo, HarnessSubagentUpdate } from "../daemon/daemon";
+import type {
+  HarnessSubagentInfo,
+  HarnessSubagentStatus,
+  HarnessSubagentUpdate,
+} from "../daemon/daemon";
 import { i18n, t } from "../i18n/runtime";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { ensureEllipsis, truncateText } from "../timeFormat";
@@ -31,34 +35,38 @@ type HarnessSubagentStatusKey =
   | "timeline.waiting.status.failed"
   | "timeline.waiting.status.canceled";
 
-const HARNESS_SUBAGENT_STATUS_KEYS: Record<string, HarnessSubagentStatusKey> = {
+const HARNESS_SUBAGENT_STATUS_KEYS: Record<HarnessSubagentStatus, HarnessSubagentStatusKey> = {
   running: "timeline.waiting.status.working",
   completed: "timeline.waiting.status.finished",
   failed: "timeline.waiting.status.failed",
   canceled: "timeline.waiting.status.canceled",
 };
 
-const HARNESS_SUBAGENT_KINDS: Record<string, ThreadStatusKind> = {
-  running: "working",
-  waiting: "waiting",
-  failed: "failed",
-};
-
-export function harnessSubagentKind(status: string, settled = false): ThreadStatusKind {
-  return HARNESS_SUBAGENT_KINDS[settled && status === "running" ? "" : status] ?? "idle";
+export function harnessSubagentKind(
+  status: HarnessSubagentStatus,
+  settled = false,
+): ThreadStatusKind {
+  switch (status) {
+    case "running":
+      return settled ? "idle" : "working";
+    case "failed":
+      return "failed";
+    case "completed":
+    case "canceled":
+      return "idle";
+  }
 }
 
-function harnessSubagentStatusLabel(status: string): string {
-  const key = HARNESS_SUBAGENT_STATUS_KEYS[status];
-  return key ? t(key) : status;
+function harnessSubagentStatusLabel(status: HarnessSubagentStatus): string {
+  return t(HARNESS_SUBAGENT_STATUS_KEYS[status]);
 }
 
-export function activeHarnessSubagentLabel(status: string): string | null {
+export function activeHarnessSubagentLabel(status: HarnessSubagentStatus): string | null {
   return status === "completed" ? null : harnessSubagentStatusLabel(status);
 }
 
-export function harnessSubagentStatusSentence(status: string): string {
-  const label = harnessSubagentStatusLabel(status).replace(/_/g, " ");
+export function harnessSubagentStatusSentence(status: HarnessSubagentStatus): string {
+  const label = harnessSubagentStatusLabel(status);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 

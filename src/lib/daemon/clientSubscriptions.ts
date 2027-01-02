@@ -27,15 +27,16 @@ export type UsageReportEntry = UsageListReportsResult["reports"][number] & {
 type SetupObservation = ReturnType<DaemonClient["observeWorkspaceSetup"]>;
 export type WorktreeSetupSnapshot = NonNullable<Awaited<SetupObservation["ready"]>["snapshot"]>;
 
+export type HarnessSubagentStatus = ProviderSubagentDescriptorPayload["status"];
+
 export interface HarnessSubagentInfo extends Pick<
   ProviderSubagentDescriptorPayload,
-  "id" | "createdAt"
+  "id" | "status" | "createdAt"
 > {
   harnessId: string;
   model: string | null;
   title: string;
   subtitle: string | null;
-  status: string;
   cwd: string | null;
   toolCallId?: string | null;
 }
@@ -150,10 +151,9 @@ export function observeWorktreeSetup(
 export function toHarnessSubagentInfo(
   raw: Pick<
     ProviderSubagentDescriptorPayload,
-    "id" | "model" | "title" | "description" | "subtitle" | "cwd" | "createdAt"
+    "id" | "model" | "title" | "description" | "subtitle" | "status" | "cwd" | "createdAt"
   > & {
     provider?: string | undefined;
-    status: string;
     toolCallId?: string | null | undefined;
   },
   translator?: Translator,

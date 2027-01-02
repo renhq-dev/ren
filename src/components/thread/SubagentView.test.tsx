@@ -150,7 +150,7 @@ describe("SubagentView", () => {
         ]),
       ),
     });
-    const [status, setStatus] = createSignal("running");
+    const [status, setStatus] = createSignal<HarnessSubagentInfo["status"]>("running");
     mountView({
       client,
       get subagent() {
@@ -346,7 +346,7 @@ describe("SubagentView", () => {
         reset: step > 0,
       })),
     });
-    const [status, setStatus] = createSignal("running");
+    const [status, setStatus] = createSignal<HarnessSubagentInfo["status"]>("running");
     mountView({
       client,
       get subagent() {

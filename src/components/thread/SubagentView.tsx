@@ -62,7 +62,10 @@ function Transcript(props: TranscriptProps) {
   const streamState = createMemo<SubagentStreamState>((prev = INITIAL_SUBAGENT_STREAM) =>
     trackSubagentStreamingKey(prev, items(), props.subagent.status),
   );
-  const streamingKey = () => (streamState().streaming ? streamState().key : null);
+  const streamingKey = () => {
+    const current = streamState();
+    return current.kind === "streaming" ? current.key : null;
+  };
   const blocks = createMemo<TimelineBlock[]>((prev = []) => groupSubagentBlocks(prev, items()));
   const working = () => loaded() && props.subagent.status === "running";
   const todos = createMemo(() => (working() ? currentTurnTodos(items()) : null));
@@ -101,7 +104,7 @@ function Transcript(props: TranscriptProps) {
       if (current) current.holdOffset(apply);
       else apply();
     });
-  const olderSlow = createDelayedPending(() => state().loadingOlder);
+  const olderSlow = createDelayedPending(() => state().older === "loading");
 
   return (
     <div
@@ -116,15 +119,15 @@ function Transcript(props: TranscriptProps) {
         ref={columnRef}
         class={`${styles.column} ${revealed() ? styles.columnReady : styles.columnHidden}`}
       >
-        <Show when={state().hasOlder}>
+        <Show when={state().older !== "exhausted"}>
           <div class={styles.loadOlderRow}>
             <Show
-              when={!state().loadingOlder && state().olderFailed}
+              when={state().older === "failed"}
               fallback={
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={state().loadingOlder}
+                  disabled={state().older === "loading"}
                   pending={olderSlow()}
                   onClick={loadOlder}
                 >
@@ -214,7 +217,9 @@ function Transcript(props: TranscriptProps) {
           />
         </Show>
       </div>
-      <Show when={loaded() && blocks().length === 0 && !showWorking() && !state().hasOlder}>
+      <Show
+        when={loaded() && blocks().length === 0 && !showWorking() && state().older === "exhausted"}
+      >
         <MessagePane class={styles.placeholder} title={t("timeline.state.emptyTitle")} />
       </Show>
       <Show when={!loaded()}>

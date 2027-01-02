@@ -37,6 +37,7 @@ export type {
   AdminClient,
   DictationEventHandlers,
   HarnessSubagentInfo,
+  HarnessSubagentStatus,
   HarnessSubagentRow,
   HarnessSubagentTimelineEvent,
   HarnessSubagentUpdate,

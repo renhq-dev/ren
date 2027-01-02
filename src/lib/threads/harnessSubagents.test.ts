@@ -22,7 +22,7 @@ import { buildSidebarSections } from "../sidebar/sidebar";
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 
-const sub = (id: string, status: string): HarnessSubagentInfo => ({
+const sub = (id: string, status: HarnessSubagentInfo["status"]): HarnessSubagentInfo => ({
   id,
   harnessId: "claude",
   model: null,
@@ -135,7 +135,7 @@ describe("harnessSubagentTracker & selection", () => {
       selectHarnessSubagents(makeThread("p", { status: "closed" }), byThread).map((s) => s.id),
     ).toEqual(["done"]);
     expect(selectRunningHarnessSubagents([sub("done", "completed")])).toEqual([]);
-    const at = (id: string, status: string, m: number) => ({
+    const at = (id: string, status: HarnessSubagentInfo["status"], m: number) => ({
       ...sub(id, status),
       createdAt: `2026-12-14T06:0${m}:00.000Z`,
     });
@@ -247,7 +247,7 @@ describe("createHarnessSubagentStore", () => {
 
   it("keeps one subscription and its subagents through a reconnect, and relists each host once it is restored", async () => {
     let lifecycle!: Lifecycle;
-    let status = "running";
+    let status: HarnessSubagentInfo["status"] = "running";
     const release = vi.fn();
     const subscribe = vi.fn((_apply: unknown, _timeline: unknown, events: Lifecycle) => {
       lifecycle = events;

@@ -448,8 +448,9 @@ describe("activeWork", () => {
     expect([
       activeHarnessSubagentLabel("completed"),
       activeHarnessSubagentLabel("running"),
-      harnessSubagentStatusSentence("awaiting_input"),
-    ]).toEqual([null, "working", "Awaiting input"]);
+      harnessSubagentStatusSentence("failed"),
+      harnessSubagentStatusSentence("canceled"),
+    ]).toEqual([null, "working", "Failed", "Canceled"]);
   });
 
   it("counts swarm waits separately and sends mixed activity to the menu", () => {

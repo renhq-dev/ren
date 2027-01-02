@@ -220,7 +220,12 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
         id: `${agent.id.slice(0, 8)}-sub-${j}`,
         title: rng.pick(TITLE_SAMPLES),
         subtitle: rng.bool(0.4) ? rng.pick(TITLE_SAMPLES) : null,
-        status: rng.pick<HarnessSubagentInfo["status"]>(["running", "completed", "error"]),
+        status: rng.pick<HarnessSubagentInfo["status"]>([
+          "running",
+          "completed",
+          "failed",
+          "canceled",
+        ]),
         cwd: null,
         harnessId: "claude",
         model: null,

@@ -18,6 +18,7 @@ import { THREAD_LINK_CLASS } from "../../lib/links";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { splitFileExtension } from "../../lib/git/locationDiff";
 import type { LocationKind } from "../../lib/locations/location";
+import type { HarnessSubagentStatus } from "../../lib/daemon/daemon";
 import { harnessSubagentKind } from "../../lib/threads/activeWork";
 import type { PrGlyph } from "../../lib/prWatch/prWatch";
 import { BaseButton } from "../ui/BaseButton";
@@ -290,18 +291,26 @@ export function LocationKindIcon(props: LocationKindIconProps) {
   );
 }
 
-const ICON_CLASSES: Record<string, string | undefined> = {
-  running: subagentStatusIconStyles.iconBadged,
-  waiting: subagentStatusIconStyles.iconBadged,
-  failed: subagentStatusIconStyles.iconBadged,
-  completed: subagentStatusIconStyles.iconCompleted,
-};
+function subagentIconClass(status: HarnessSubagentStatus, settled?: boolean): string {
+  switch (status) {
+    case "running":
+      return settled
+        ? (subagentStatusIconStyles.iconCompleted ?? "")
+        : (subagentStatusIconStyles.iconBadged ?? "");
+    case "failed":
+      return subagentStatusIconStyles.iconBadged ?? "";
+    case "completed":
+      return subagentStatusIconStyles.iconCompleted ?? "";
+    case "canceled":
+      return "";
+  }
+}
 
-export function SubagentStatusIcon(props: { status: string; settled?: boolean | undefined }) {
-  const iconClass = () =>
-    props.settled && props.status === "running"
-      ? (subagentStatusIconStyles.iconCompleted ?? "")
-      : (ICON_CLASSES[props.status] ?? "");
+export function SubagentStatusIcon(props: {
+  status: HarnessSubagentStatus;
+  settled?: boolean | undefined;
+}) {
+  const iconClass = () => subagentIconClass(props.status, props.settled);
   return (
     <GlyphSlot kind={harnessSubagentKind(props.status, props.settled)}>
       <span class={`${subagentStatusIconStyles.icon} ${iconClass()}`}>

@@ -39,6 +39,7 @@ import {
   toHarnessSubagentInfo,
   type DictationEventHandlers,
   type HarnessSubagentInfo,
+  type HarnessSubagentStatus,
   type HarnessSubagentRow,
   type HarnessSubagentTimelineEvent,
   type HarnessSubagentUpdate,
@@ -50,6 +51,7 @@ import {
 export type {
   DictationEventHandlers,
   HarnessSubagentInfo,
+  HarnessSubagentStatus,
   HarnessSubagentRow,
   HarnessSubagentTimelineEvent,
   HarnessSubagentUpdate,

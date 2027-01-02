@@ -162,7 +162,7 @@ const REMOTE_POINTS = [
   },
 ];
 
-const SUBAGENT_STATUSES = ["running", "waiting", "completed", "failed", "canceled"] as const;
+const SUBAGENT_STATUSES = ["running", "completed", "failed", "canceled"] as const;
 
 const CALLOUT_TONES: readonly { tone: CalloutTone; filled: string; banner: string }[] = [
   {

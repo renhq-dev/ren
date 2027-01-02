@@ -1,6 +1,7 @@
 import { ShellContext, type ShellRuntime } from "../../lib/shell/shellContext";
 import { PluginFeaturesContext, defaultPluginFeatures } from "../../lib/pluginFeatures";
 import { HostRuntimeContext, defaultHostRuntime } from "../../lib/hostRuntime";
+import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import type { Thread, ThreadBackgroundWorkItem } from "../../lib/daemon/domain";
 import { t } from "../../lib/i18n/runtime";
 import { PEER_RECONNECT_NOTICE_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
@@ -60,7 +61,7 @@ const baseLoc: ThreadLocationInfo = {
   diffStat: null,
 };
 
-const sub = (status: string) => ({
+const sub = (status: HarnessSubagentInfo["status"]): HarnessSubagentInfo => ({
   id: status,
   harnessId: "claude",
   model: null,
@@ -73,7 +74,8 @@ const sub = (status: string) => ({
 
 const baseActivity = {
   subagents: () => [],
-  harnessSubagents: () => ["running", "completed", "failed"].map(sub),
+  harnessSubagents: () =>
+    (["running", "completed", "failed"] as const).map((status) => sub(status)),
   runningHarnessSubagents: () => [sub("running")],
   subagentTree: () => ({
     hasTree: true,
@@ -280,7 +282,7 @@ describe("RightSidebar", () => {
         openSubagent: actions.onOpenSubagent,
       };
       const invoked = invokedSubagentsForStage(app);
-      const entry = (status: string, parentThreadId = presentedId()) => ({
+      const entry = (status: HarnessSubagentInfo["status"], parentThreadId = presentedId()) => ({
         kind: "harness" as const,
         key: parentThreadId + status,
         depth: 1,
@@ -1399,7 +1401,7 @@ describe("RightSidebar", () => {
               kind: "harness",
               key: "harness:root:done-root",
               parentThreadId: "root",
-              subagent: sub("done-root"),
+              subagent: { ...sub("completed"), id: "done-root", title: "Subagent done-root" },
               depth: 1,
             },
           ],
@@ -1479,7 +1481,7 @@ describe("RightSidebar", () => {
             kind: "harness" as const,
             key: "harness:t1:" + id,
             parentThreadId: thread.id,
-            subagent: sub(id),
+            subagent: { ...sub("completed"), id, title: `Subagent ${id}` },
             depth: 1,
           })),
         }),

@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type {
   HarnessSubagentRow,
+  HarnessSubagentStatus,
   HarnessSubagentTimelineEvent,
   RoutedRenDaemonClient,
 } from "../daemon/daemon";
@@ -29,13 +30,13 @@ type FetchSubagentPage = (
 
 type SubagentPage = Awaited<ReturnType<FetchSubagentPage>>;
 
+export type SubagentOlderState = "exhausted" | "idle" | "loading" | "failed";
+
 export interface SubagentTimelineState {
   items: readonly TimelineItem[];
   loaded: boolean;
   error: string | null;
-  hasOlder: boolean;
-  loadingOlder: boolean;
-  olderFailed: boolean;
+  older: SubagentOlderState;
 }
 
 interface SubagentTimelineLoader {
@@ -50,9 +51,7 @@ export const INITIAL_SUBAGENT_TIMELINE: SubagentTimelineState = {
   items: [],
   loaded: false,
   error: null,
-  hasOlder: false,
-  loadingOlder: false,
-  olderFailed: false,
+  older: "exhausted",
 };
 
 function toRawPage(page: SubagentPage): RawTimelinePageResult {
@@ -80,37 +79,37 @@ function mergeSubagentItems(
   return [...byKey.values()].sort((a, b) => (a.seqStart ?? 0) - (b.seqStart ?? 0));
 }
 
-export interface SubagentStreamState {
-  key: string | null;
-  text: string;
-  streaming: boolean;
-}
+export type SubagentStreamState =
+  | { kind: "idle" }
+  | { kind: "tracking"; key: string; text: string }
+  | { kind: "streaming"; key: string; text: string };
 
-export const INITIAL_SUBAGENT_STREAM: SubagentStreamState = {
-  key: null,
-  text: "",
-  streaming: false,
-};
+export const INITIAL_SUBAGENT_STREAM: SubagentStreamState = { kind: "idle" };
 
 export function trackSubagentStreamingKey(
   prev: SubagentStreamState,
   items: readonly TimelineItem[],
-  status: string,
+  status: HarnessSubagentStatus,
 ): SubagentStreamState {
   if (status !== "running") return INITIAL_SUBAGENT_STREAM;
   const last = items.at(-1);
   if (last?.type !== "assistant_message") return INITIAL_SUBAGENT_STREAM;
   const text = last.text;
-  if (prev.key !== last.key) return { key: last.key, text, streaming: false };
-  return { key: last.key, text, streaming: prev.streaming || text.length > prev.text.length };
+  if (prev.kind === "idle" || prev.key !== last.key) {
+    return { kind: "tracking", key: last.key, text };
+  }
+  if (prev.kind === "streaming" || text.length > prev.text.length) {
+    return { kind: "streaming", key: last.key, text };
+  }
+  return { kind: "tracking", key: last.key, text };
 }
 
 export function settleSubagentItems(
   prev: readonly TimelineItem[],
   items: readonly TimelineItem[],
-  status: string,
+  status: HarnessSubagentStatus,
 ): readonly TimelineItem[] {
-  if (status !== "completed" && status !== "failed" && status !== "canceled") return items;
+  if (status === "running") return items;
   return reconcileTimelineItems(
     prev,
     items.map((item) =>
@@ -186,8 +185,7 @@ export function createSubagentTimelineLoader(options: {
       items: reconcileTimelineItems(state.items, page.items),
       loaded: true,
       error: null,
-      hasOlder: olderCursor !== null,
-      olderFailed: false,
+      older: olderCursor !== null ? "idle" : "exhausted",
     });
   };
 
@@ -263,41 +261,49 @@ export function createSubagentTimelineLoader(options: {
     if (pendingRows.push(row) === 1) void enqueue(() => applyPendingRows().catch(scheduleRefresh));
   };
 
-  const loadOlderPage = async (cursor: TimelineCursor, commit: (apply: () => void) => void) => {
+  const loadOlderPage = async (
+    cursor: TimelineCursor,
+    commit: (apply: () => void) => void,
+  ): Promise<boolean> => {
     const isDisposed = () => disposed;
     const page = await fetchTimelineMessagePage(fetchRawPage, {
       direction: "before",
       cursor,
       shouldContinue: () => !isDisposed(),
     });
-    if (!page || isDisposed()) return;
+    if (!page || isDisposed()) return false;
     if (page.reset) {
       await loadTail();
-      return;
+      return true;
     }
     const nextItems = mergeSubagentItems(state.items, page.items);
     await options.prepare?.(nextItems);
-    if (isDisposed()) return;
+    if (isDisposed()) return false;
     olderCursor = page.hasOlder ? page.startCursor : null;
     commit(() =>
       patch({
         items: reconcileTimelineItems(state.items, nextItems),
-        hasOlder: olderCursor !== null,
+        older: olderCursor !== null ? "idle" : "exhausted",
       }),
     );
+    return true;
   };
 
   const loadOlder = async (commit: (apply: () => void) => void = (apply) => apply()) => {
-    if (disposed || !olderCursor || state.loadingOlder) return;
-    patch({ loadingOlder: true, olderFailed: false });
+    if (disposed || !olderCursor || state.older === "loading") return;
+    patch({ older: "loading" });
     await enqueue(async () => {
       try {
-        if (olderCursor) await loadOlderPage(olderCursor, commit);
+        if (!olderCursor) {
+          patch({ older: "exhausted" });
+          return;
+        }
+        const updated = await loadOlderPage(olderCursor, commit);
+        if (!updated) patch({ older: "idle" });
       } catch {
-        patch({ olderFailed: true });
+        patch({ older: olderCursor ? "failed" : "exhausted" });
       }
     });
-    patch({ loadingOlder: false });
   };
 
   return {

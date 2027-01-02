@@ -223,14 +223,10 @@ describe("subagentTimeline loader & helpers", () => {
     void t.loader.loadOlder(commit);
     void t.loader.loadOlder(commit);
     await t.answer(new Error("Connection lost"));
-    expect(t.state()).toMatchObject({ olderFailed: true, hasOlder: true, error: null });
+    expect(t.state()).toMatchObject({ older: "failed", error: null });
     void t.loader.loadOlder(commit);
     await t.answer(page([user(1), tool(2, "completed", 50)]));
-    expect([commit.mock.calls.length, t.state().hasOlder, t.state().olderFailed]).toEqual([
-      1,
-      false,
-      false,
-    ]);
+    expect([commit.mock.calls.length, t.state().older]).toEqual([1, "exhausted"]);
 
     const stale = setup();
     void stale.loader.refresh();
@@ -276,14 +272,14 @@ describe("subagentTimeline loader & helpers", () => {
       "running",
     );
     expect([
-      s1.streaming,
-      s2.streaming,
+      s1.kind,
+      s2.kind,
       trackSubagentStreamingKey(
         s2,
         [{ key: "a1", type: "assistant_message", text: "Hi there" }],
         "completed",
-      ).streaming,
-    ]).toEqual([false, true, false]);
+      ).kind,
+    ]).toEqual(["tracking", "streaming", "idle"]);
 
     const b1: TimelineBlock[] = groupSubagentBlocks([], items.slice(1));
     const b2 = groupSubagentBlocks(b1, items);
