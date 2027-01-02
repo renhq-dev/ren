@@ -170,7 +170,7 @@ export function createSubagentTimelineLoader(options: {
       await options.fetchPage({ direction, ...(cursor !== undefined ? { cursor } : {}), limit }),
     );
 
-  const loadTail = async () => {
+  const loadTail = async (preserveOlderLoading = false) => {
     const page = await fetchTimelineMessagePage(fetchRawPage, {
       direction: "tail",
       shouldContinue: () => !disposed,
@@ -181,11 +181,17 @@ export function createSubagentTimelineLoader(options: {
     epoch = page.epoch;
     maxSeq = page.windowMaxSeq;
     olderCursor = page.hasOlder ? page.startCursor : null;
+    const older: SubagentOlderState =
+      olderCursor === null
+        ? "exhausted"
+        : preserveOlderLoading && state.older === "loading"
+          ? "loading"
+          : "idle";
     patch({
       items: reconcileTimelineItems(state.items, page.items),
       loaded: true,
       error: null,
-      older: olderCursor !== null ? "idle" : "exhausted",
+      older,
     });
   };
 
@@ -194,7 +200,7 @@ export function createSubagentTimelineLoader(options: {
     const page = await options.fetchPage({ direction: "after", cursor: { epoch, seq: maxSeq } });
     if (isDisposed()) return;
     if (page.reset || page.epoch !== epoch) {
-      await loadTail();
+      await loadTail(true);
       return;
     }
     const { items } = mapRawPageEntries(toRawPage(page).entries, epoch);

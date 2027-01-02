@@ -337,13 +337,21 @@ cases(
 );
 cases(
   "no-test-scan",
-  ["readFixture()", 'const label = "readFileSync";'],
+  [
+    "readFixture()",
+    'const label = "readFileSync";',
+    "const stub = { readFileSync: () => '' }; void stub;",
+  ],
   [
     "readFileSync(file)",
     "readdirSync(dir)",
     "globSync(pattern)",
     'import { readFileSync as rf } from "node:fs"; rf(file);',
     'import * as fs from "node:fs"; fs.readFileSync(file);',
+    'import * as fs from "node:fs"; const { readFileSync: read } = fs; read(file);',
+    'import fs from "node:fs"; const read = fs.readFileSync; read(file);',
+    'const { ["readdirSync"]: ls } = fs; ls(dir);',
+    'async function f() { const { globSync: g } = await import("node:fs"); g("*"); }',
   ],
 );
 cases(
@@ -380,8 +388,11 @@ cases(
 );
 cases(
   "no-definite-assignment",
-  ["let anchor: object | null = null; void anchor;"],
-  ["function f() { let el!: HTMLDivElement; return el; }"],
+  ["let anchor: object | null = null; void anchor;", "class Ok { value = ''; optional?: string; }"],
+  [
+    "function f() { let el!: HTMLDivElement; return el; }",
+    "class Bad { value!: string; read() { return this.value.length; } }",
+  ],
 );
 cases(
   "no-raw-resize-observer",

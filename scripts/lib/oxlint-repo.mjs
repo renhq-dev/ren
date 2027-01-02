@@ -76,40 +76,55 @@ function testRaw(context) {
 }
 
 const TEST_SCAN_APIS = new Set(["readFileSync", "readdirSync", "globSync"]);
+function bindingIdentifierName(node) {
+  if (node?.type === "Identifier") return node.name;
+  if (node?.type === "AssignmentPattern" && node.left?.type === "Identifier") return node.left.name;
+  return null;
+}
+
 function testScan(context) {
   const message = "Test public behavior and keep filesystem scans in shared contract suites.";
-  const aliases = new Set();
+  const reportedLocals = new Set();
   return {
     ImportSpecifier(node) {
       const source = staticString(node.parent.source);
       if (source !== "node:fs" && source !== "fs") return;
       const imported = node.imported.name ?? node.imported.value;
       if (!TEST_SCAN_APIS.has(imported)) return;
-      aliases.add(node.local.name);
+      reportedLocals.add(node.local.name);
+      context.report({ node, message });
+    },
+    Property(node) {
+      if (node.parent?.type !== "ObjectPattern") return;
+      const key =
+        !node.computed && node.key?.type === "Identifier" ? node.key.name : staticString(node.key);
+      if (!TEST_SCAN_APIS.has(key)) return;
+      const local = bindingIdentifierName(node.value);
+      if (local) reportedLocals.add(local);
+      context.report({ node, message });
+    },
+    MemberExpression(node) {
+      if (!TEST_SCAN_APIS.has(memberName(node))) return;
       context.report({ node, message });
     },
     CallExpression(node) {
       const callee = unwrapExpr(node.callee);
-      const name = callee.type === "Identifier" ? callee.name : memberName(callee);
-      if ((callee.type === "Identifier" && aliases.has(callee.name)) || !TEST_SCAN_APIS.has(name)) {
-        return;
-      }
+      if (callee.type !== "Identifier") return;
+      if (reportedLocals.has(callee.name) || !TEST_SCAN_APIS.has(callee.name)) return;
       context.report({ node, message });
     },
   };
 }
 
 function definiteAssignment(context) {
+  const message =
+    "Initialize explicitly or use an optional type instead of a definite-assignment assertion.";
+  function inspect(node) {
+    if (node.definite) context.report({ node, message });
+  }
   return {
-    VariableDeclarator(node) {
-      if (node.definite) {
-        context.report({
-          node,
-          message:
-            "Initialize explicitly or use an optional type instead of a definite-assignment assertion.",
-        });
-      }
-    },
+    VariableDeclarator: inspect,
+    PropertyDefinition: inspect,
   };
 }
 

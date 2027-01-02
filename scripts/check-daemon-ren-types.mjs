@@ -7,7 +7,8 @@ const TSCONFIG = "packages/daemon/tsconfig.ren.json";
 const FILE_DIAGNOSTIC_RE = /^(.+?)\(\d+,\d+\):\s+(?:error|warning|message)\s+TS\d+:/;
 const GLOBAL_DIAGNOSTIC_RE = /^(?:error|warning|message)\s+TS\d+:/;
 const REN_DAEMON_PATH_RE = /^packages\/daemon\/packages\/[^/]+\/src\/(?:.+\/)?ren\/.+\.ts$/;
-const UPSTREAM_DAEMON_SOURCE_RE = /^packages\/daemon\/packages\/[^/]+\/src\/.+\.tsx?$/;
+const UPSTREAM_DAEMON_SOURCE_RE =
+  /^packages\/daemon\/(?:packages\/[^/]+\/src|plugins\/[^/]+)\/.+\.tsx?$/;
 
 function normalizePath(rawPath, root = ROOT) {
   const trimmed = rawPath.trim();

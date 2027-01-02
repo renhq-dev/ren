@@ -19,10 +19,12 @@ describe("scripts/check-daemon-ren-types.mjs", () => {
       "packages/daemon/packages/server/src/server/bootstrap.ts(10,5): error TS2379: Upstream error.",
       "  Types of property 'x' are incompatible.",
       "packages/daemon/packages/client/src/daemon-client-core.ts(1,1): error TS2379: Upstream.",
+      "packages/daemon/plugins/claude-usage-source/server/usage.ts(4,1): error TS2379: Upstream plugin.",
       "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
       "  Type 'undefined' is not assignable to type 'string'.",
       "packages/daemon/packages/client/src/ren/requests.ts(1,1): error TS2322: Ren client error.",
       "packages/daemon/packages/server/src/server/ren/pr-watch/service.ts(1,1): error TS2322: Ren server error.",
+      "packages/daemon/plugins/claude-usage-source/server/expired-identity.ren.test.ts(73,29): error TS2345: Ren plugin test error.",
       "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Compiler option 'noUncheckedIndexedAccess' requires a value of type boolean.",
       "error TS5058: The specified path does not exist.",
       "Unexpected crash banner",
@@ -33,12 +35,14 @@ describe("scripts/check-daemon-ren-types.mjs", () => {
       "packages/daemon/packages/server/src/server/bootstrap.ts(10,5): error TS2379: Upstream error.",
       "  Types of property 'x' are incompatible.",
       "packages/daemon/packages/client/src/daemon-client-core.ts(1,1): error TS2379: Upstream.",
+      "packages/daemon/plugins/claude-usage-source/server/usage.ts(4,1): error TS2379: Upstream plugin.",
     ]);
     expect(partitioned.renDiagnostics).toEqual([
       "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
       "  Type 'undefined' is not assignable to type 'string'.",
       "packages/daemon/packages/client/src/ren/requests.ts(1,1): error TS2322: Ren client error.",
       "packages/daemon/packages/server/src/server/ren/pr-watch/service.ts(1,1): error TS2322: Ren server error.",
+      "packages/daemon/plugins/claude-usage-source/server/expired-identity.ren.test.ts(73,29): error TS2345: Ren plugin test error.",
       "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Compiler option 'noUncheckedIndexedAccess' requires a value of type boolean.",
       "error TS5058: The specified path does not exist.",
     ]);

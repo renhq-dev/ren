@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { inputSchema } from "../shared/input.js";
 import { discover, fetchUsage } from "./usage.js";
 
 const PROFILE_URL = "https://api.anthropic.com/api/oauth/profile";
@@ -70,7 +71,7 @@ describe("claude expired credential identity", () => {
     ]);
     const [first] = accounts;
     if (!first) throw new Error("expected discovered account");
-    expect(await fetchUsage(first.input, network, lookup)).toEqual({
+    expect(await fetchUsage(inputSchema.parse(first.input), network, lookup)).toEqual({
       status: "unavailable",
       problem: {
         kind: "expired",
@@ -159,7 +160,7 @@ describe("claude expired credential identity", () => {
       }),
     );
     if (!expiredKnown) throw new Error("expected discovered account");
-    const refreshedReport = await fetchUsage(expiredKnown.input, api, lookup);
+    const refreshedReport = await fetchUsage(inputSchema.parse(expiredKnown.input), api, lookup);
     expect(refreshedReport.status).toBe("available");
     expect(calls).toEqual([PROFILE_URL, USAGE_URL]);
   });

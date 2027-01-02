@@ -238,6 +238,30 @@ describe("subagentTimeline loader & helpers", () => {
     expect(stale.texts()).toEqual(["fresh"]);
   });
 
+  it("keeps older loading locked when a reset refresh resolves while an older page request is queued", async () => {
+    const t = setup();
+    void t.loader.refresh();
+    await t.answer(page(recentReplies(50), { hasOlder: true }));
+
+    void t.loader.refresh();
+    await t.answer(page([], { epoch: "e2", reset: true }));
+    expect(t.requests[2]).toMatchObject({ direction: "tail" });
+
+    void t.loader.loadOlder();
+    expect(t.state().older).toBe("loading");
+
+    await t.answer(page(recentReplies(80), { epoch: "e2", hasOlder: true }));
+    expect(t.state().older).toBe("loading");
+
+    void t.loader.loadOlder();
+    expect(t.requests.filter((req) => req.direction === "before")).toHaveLength(1);
+
+    await t.answer(page([reply(10, "older 10")], { epoch: "e2", hasOlder: false }));
+    expect(t.state().older).toBe("exhausted");
+    expect(t.requests.filter((req) => req.direction === "before")).toHaveLength(1);
+    expect(t.texts()[0]).toBe("older 10");
+  });
+
   it("coalesces live refresh bursts, surfaces RPC errors cleanly, settles tools, tracks streaming, and preserves step group keys", async () => {
     const t = setup();
     void t.loader.refresh();

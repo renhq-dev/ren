@@ -123,6 +123,12 @@ function sessionScope({
   };
 }
 
+function firstInput(accounts: Awaited<ReturnType<typeof discover>>) {
+  const [account] = accounts;
+  if (!account) throw new Error("expected discovered account");
+  return inputSchema.parse(account.input);
+}
+
 function lookup(options: { deadline?: () => AbortSignal } = {}): CodexLookup {
   return { keyring: createCodexKeyringLogins(options), env: { CODEX_HOME: codexHome }, home: root };
 }
@@ -146,8 +152,7 @@ it("refreshes auth.json through codex app-server on 401 and retries usage once",
     },
   });
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account.input);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
   const seenAuth: Array<string | null> = [];
 
   const report = await fetchUsage(
@@ -184,10 +189,10 @@ it("still retries when account/read errors after writing refreshed auth.json", a
     answer: { error: { message: "account changed during workspace routing discovery" } },
   });
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   const report = await fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async (_url, init) =>
       bearerHeader(init) === "Bearer fresh-after-error"
         ? Response.json(USAGE_OK_PAYLOAD)
@@ -201,10 +206,10 @@ it("still retries when account/read errors after writing refreshed auth.json", a
 it("reuses an auth.json already refreshed on disk without spawning codex", async () => {
   await writeAuthFile("stale-token");
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   const report = await fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async (_url, init) => {
       if (bearerHeader(init) === "Bearer stale-token") {
         await writeAuthFile("disk-refreshed-token");
@@ -228,11 +233,11 @@ it("keeps an explicit launch over a subsequent global discovery without a launch
     },
   });
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
   await discover({ kind: "global" }, codexLookup);
 
   const report = await fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async (_url, init) =>
       bearerHeader(init) === "Bearer explicit-fresh"
         ? Response.json(USAGE_OK_PAYLOAD)
@@ -254,8 +259,7 @@ it("coalesces concurrent 401 refreshes for the same auth.json into one app-serve
     },
   });
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account.input);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
   const api: typeof fetch = async (_url, init) =>
     bearerHeader(init) === "Bearer shared-fresh"
       ? Response.json(USAGE_OK_PAYLOAD)
@@ -274,8 +278,7 @@ it("coalesces concurrent 401 refreshes for the same auth.json into one app-serve
 it("does not spawn codex on 403 or for non-codex stores", async () => {
   await writeAuthFile("stale-token");
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account.input);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   expect(
     await fetchUsage(input, async () => new Response(null, { status: 403 }), codexLookup),
@@ -307,8 +310,7 @@ it("does not spawn codex on 403 or for non-codex stores", async () => {
 it("returns unavailable 401 without looping when refresh leaves token unchanged, fails, or still 401s", async () => {
   await writeAuthFile("stale-token");
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
-  const input = inputSchema.parse(account.input);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
   let calls = 0;
 
   expect(
@@ -350,16 +352,11 @@ it("returns unavailable 401 without looping when refresh leaves token unchanged,
 
   await writeAuthFile("missing-binary-token");
   const missingLookup = lookup();
-  const [missingAccount] = await discover(
-    sessionScope({ command: join(root, "missing", "codex") }),
-    missingLookup,
+  const missingInput = firstInput(
+    await discover(sessionScope({ command: join(root, "missing", "codex") }), missingLookup),
   );
   expect(
-    await fetchUsage(
-      inputSchema.parse(missingAccount.input),
-      async () => new Response(null, { status: 401 }),
-      missingLookup,
-    ),
+    await fetchUsage(missingInput, async () => new Response(null, { status: 401 }), missingLookup),
   ).toEqual({
     status: "unavailable",
     problem: { kind: "rejected", status: 401, refreshedBy: "codex" },
@@ -371,10 +368,10 @@ it("falls back to unavailable 401 when refresh times out", async () => {
   await writeScenario({ hang: true });
   const deadline = new AbortController();
   const codexLookup = lookup({ deadline: () => deadline.signal });
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   const pending = fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async () => new Response(null, { status: 401 }),
     codexLookup,
   );
@@ -396,14 +393,10 @@ it("rejects refreshed credentials belonging to a different ChatGPT account", asy
     },
   });
   const codexLookup = lookup();
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   await expect(
-    fetchUsage(
-      inputSchema.parse(account.input),
-      async () => new Response(null, { status: 401 }),
-      codexLookup,
-    ),
+    fetchUsage(input, async () => new Response(null, { status: 401 }), codexLookup),
   ).rejects.toThrow("another account");
 });
 
@@ -427,10 +420,10 @@ it("skips app-server refresh and returns 401 when the shared fetch budget is nea
     ...lookup(),
     now: () => clock,
   };
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   const report = await fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async () => {
       clock += 14_500;
       return new Response(null, { status: 401 });
@@ -453,11 +446,11 @@ it("aborts a hung refresh inside the shared fetch budget and returns the origina
     ...lookup(),
     now: () => clock,
   };
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   const started = Date.now();
   const report = await fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async () => {
       clock += 13_850;
       return new Response(null, { status: 401 });
@@ -486,7 +479,9 @@ it("returns the original 401 when the retry times out against the remaining fetc
     keyring: {
       find: baseKeyring.find.bind(baseKeyring),
       read: baseKeyring.read.bind(baseKeyring),
-      rememberAuthLaunch: baseKeyring.rememberAuthLaunch?.bind(baseKeyring),
+      ...(baseKeyring.rememberAuthLaunch
+        ? { rememberAuthLaunch: baseKeyring.rememberAuthLaunch.bind(baseKeyring) }
+        : {}),
       refreshAuth: async (targetPath, signal) => {
         const result = (await baseKeyring.refreshAuth?.(targetPath, signal)) ?? false;
         clock += 3_850;
@@ -497,11 +492,11 @@ it("returns the original 401 when the retry times out against the remaining fetc
     home: root,
     now: () => clock,
   };
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   const started = Date.now();
   const report = await fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async (_url, init) => {
       if (bearerHeader(init) === "Bearer stale-token") {
         clock += 13_000;
@@ -542,7 +537,9 @@ it("returns the original 401 when the retry body read stalls past the remaining 
     keyring: {
       find: baseKeyring.find.bind(baseKeyring),
       read: baseKeyring.read.bind(baseKeyring),
-      rememberAuthLaunch: baseKeyring.rememberAuthLaunch?.bind(baseKeyring),
+      ...(baseKeyring.rememberAuthLaunch
+        ? { rememberAuthLaunch: baseKeyring.rememberAuthLaunch.bind(baseKeyring) }
+        : {}),
       refreshAuth: async (targetPath, signal) => {
         const result = (await baseKeyring.refreshAuth?.(targetPath, signal)) ?? false;
         clock += 3_850;
@@ -553,11 +550,11 @@ it("returns the original 401 when the retry body read stalls past the remaining 
     home: root,
     now: () => clock,
   };
-  const [account] = await discover(sessionScope(), codexLookup);
+  const input = firstInput(await discover(sessionScope(), codexLookup));
 
   const started = Date.now();
   const report = await fetchUsage(
-    inputSchema.parse(account.input),
+    input,
     async (_url, init) => {
       if (bearerHeader(init) === "Bearer stale-token") {
         clock += 13_000;
