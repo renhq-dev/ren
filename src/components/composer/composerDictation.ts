@@ -1,5 +1,5 @@
 import type { ComposerDictationInput } from "../../lib/composer/composerController";
-import { createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js";
+import { createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js";
 import { isCoarsePointer } from "../../lib/platform/media";
 import type * as DictationModule from "../../lib/dictation/dictation";
 import type { DictationAnchor, DictationPhase } from "../../lib/dictation/dictation";
@@ -216,30 +216,21 @@ export function createComposerDictation(input: ComposerDictationInput) {
     }),
   );
 
-  createEffect(
-    input.sessionKey,
-    () => {
-      cancelPending();
-      untrack(() => currentRuntime?.dictation.dismissNotice());
-    },
-    { defer: true },
-  );
+  let lastSessionKey = untrack(input.sessionKey);
+  bindObserver(input.sessionKey, (key) => {
+    if (key === lastSessionKey) return;
+    lastSessionKey = key;
+    cancelPending();
+    currentRuntime?.dictation.dismissNotice();
+  });
 
-  createEffect(
-    input.held,
-    (held) => {
-      if (held) cancelPending();
-    },
-    { defer: true },
-  );
+  bindObserver(input.held, (held) => {
+    if (held) cancelPending();
+  });
 
-  createEffect(
-    input.locked,
-    (locked) => {
-      if (locked) cancelPending();
-    },
-    { defer: true },
-  );
+  bindObserver(input.locked, (locked) => {
+    if (locked) cancelPending();
+  });
 
   return {
     phase,

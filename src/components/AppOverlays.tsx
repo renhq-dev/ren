@@ -17,6 +17,7 @@ import { createGlobalNoticeClearance } from "../lib/shell/appNotices";
 import { useShell } from "../lib/shell/shellContext";
 import { LazyBoundary } from "./shared/LazyBoundary";
 import { SplashScreen } from "./shell/SplashScreen";
+import { TooltipHost } from "./shell/TooltipHost";
 import { NoticeDismiss } from "./ui/Callout";
 import { FloatingNotice, NoticeAction } from "./ui/Notice";
 import styles from "../App.module.css";
@@ -104,6 +105,7 @@ export function AppOverlays() {
 
   return (
     <>
+      <TooltipHost />
       <Show when={dialogsActive()}>
         <LazyBoundary
           inline

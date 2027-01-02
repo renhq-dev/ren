@@ -24,7 +24,6 @@ import { SettingsDialog } from "./settings/SettingsDialog";
 import { ContextMenuHost } from "./shell/ContextMenu";
 import { LinkPreview } from "./shell/LinkPreview";
 import { NameDialogHost } from "./shell/NameDialog";
-import { TooltipHost } from "./shell/TooltipHost";
 import { QuickSwitcher } from "./sidebar/QuickSwitcher";
 import { SwarmOverlay } from "./swarm/SwarmOverlay";
 import { TerminalDialog } from "./terminals/TerminalDialog";
@@ -278,7 +277,6 @@ export default function AppDialogs() {
   return (
     <>
       <ContextMenuHost />
-      <TooltipHost />
       <LinkPreview />
       <MediaViewer
         image={mediaViewerItem()}
