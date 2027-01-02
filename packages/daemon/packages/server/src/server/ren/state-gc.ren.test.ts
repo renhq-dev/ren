@@ -23,6 +23,7 @@ import { providerImagesRoot, uploadDirectory } from "../attachment-files.js";
 import { openDaemonDatabase, type DaemonDatabase } from "../database/index.js";
 import { SwarmStore } from "./swarm/store.js";
 import { WorkflowStore } from "./workflows/store.js";
+import { storeVisual } from "./visuals/store.js";
 import {
   collectActiveArtifactReferences,
   compactArchivedToolCallRow,
@@ -30,6 +31,7 @@ import {
   daemonOwnsStateDir,
   pruneArchivedTimelineToolCalls,
   pruneUnreferencedArtifacts,
+  resolveVisualsDirForHome,
   runStateGcPass,
 } from "./state-gc.js";
 
@@ -808,18 +810,21 @@ describe("pruneUnreferencedArtifacts", () => {
     expect(existsSync(outsideSecret)).toBe(true);
   });
 
-  it("scans 32 KiB delimiter-free output in linear time and protects visuals from non-owning scratch homes", async () => {
+  it("isolates visual storage and GC bidirectionally between primary and secondary homes", async () => {
     const dir = await makeTempDir("ren-state-gc-ownership-");
     const stateDir = path.join(dir, "state");
     const primaryHome = path.join(stateDir, "daemon");
     const scratchHome = path.join(dir, "scratch-daemon");
-    const visualsDir = path.join(stateDir, "visuals");
     mkdirSync(primaryHome, { recursive: true });
     mkdirSync(scratchHome, { recursive: true });
-    mkdirSync(visualsDir, { recursive: true });
 
     expect(daemonOwnsStateDir(primaryHome, stateDir)).toBe(true);
     expect(daemonOwnsStateDir(scratchHome, stateDir)).toBe(false);
+
+    const primaryVisualsDir = resolveVisualsDirForHome(primaryHome, stateDir);
+    const scratchVisualsDir = resolveVisualsDirForHome(scratchHome, stateDir);
+    expect(primaryVisualsDir).toBe(path.join(stateDir, "visuals"));
+    expect(scratchVisualsDir).toBe(path.join(scratchHome, "visuals"));
 
     const primaryDb = openTestDb(path.join(primaryHome, "ren.db"));
     const primaryStorage = new AgentStorage(path.join(primaryHome, "agents"), silentLogger, {
@@ -828,10 +833,25 @@ describe("pruneUnreferencedArtifacts", () => {
     await primaryStorage.initialize();
     await primaryStorage.upsert(makeAgentRecord({ id: "primary-active", archivedAt: null }));
 
-    const sharedVisual = "shared-0123456789abcdef.html";
-    const sharedVisualPath = path.join(visualsDir, sharedVisual);
-    writeFileSync(sharedVisualPath, "<html></html>");
-    setMtime(sharedVisualPath, BASE_NOW - 20 * DAY_MS);
+    const scratchDb = openTestDb(path.join(scratchHome, "ren.db"));
+    const scratchStorage = new AgentStorage(path.join(scratchHome, "agents"), silentLogger, {
+      database: scratchDb,
+    });
+    await scratchStorage.initialize();
+    await scratchStorage.upsert(makeAgentRecord({ id: "scratch-active", archivedAt: null }));
+
+    const primaryVisual = await storeVisual("Primary figure", "<p>p</p>", primaryVisualsDir);
+    const primaryOrphan = await storeVisual("Primary orphan", "<p>po</p>", primaryVisualsDir);
+    const scratchVisual = await storeVisual("Scratch figure", "<p>s</p>", scratchVisualsDir);
+    const scratchOrphan = await storeVisual("Scratch orphan", "<p>so</p>", scratchVisualsDir);
+    for (const file of [
+      primaryVisual.path,
+      primaryOrphan.path,
+      scratchVisual.path,
+      scratchOrphan.path,
+    ]) {
+      setMtime(file, BASE_NOW - 20 * DAY_MS);
+    }
 
     const primaryTimeline = new SqliteTimelineBackend(primaryDb);
     primaryTimeline.create({ agentId: "primary-active" }, { epoch: "e-p" });
@@ -849,7 +869,18 @@ describe("pruneUnreferencedArtifacts", () => {
       {
         item: {
           type: "user_message",
-          text: `Keep ${sharedVisualPath}`,
+          text: `Keep ${primaryVisual.markdown}`,
+        },
+      },
+    ]);
+
+    const scratchTimeline = new SqliteTimelineBackend(scratchDb);
+    scratchTimeline.create({ agentId: "scratch-active" }, { epoch: "e-s" });
+    scratchTimeline.append({ agentId: "scratch-active" }, [
+      {
+        item: {
+          type: "user_message",
+          text: `Keep ${scratchVisual.markdown}`,
         },
       },
     ]);
@@ -858,31 +889,209 @@ describe("pruneUnreferencedArtifacts", () => {
     const scan = collectActiveArtifactReferences(primaryDb);
     const elapsedMs = performance.now() - t0;
     expect(scan.complete).toBe(true);
-    expect(scan.refs.visuals.has(sharedVisual)).toBe(true);
+    expect(scan.refs.visuals.has(path.basename(primaryVisual.path).toLowerCase())).toBe(true);
     expect(elapsedMs).toBeLessThan(100);
 
-    const scratchDb = openTestDb(path.join(scratchHome, "ren.db"));
-    const scratchStorage = new AgentStorage(path.join(scratchHome, "agents"), silentLogger, {
-      database: scratchDb,
-    });
-    await scratchStorage.initialize();
-    runStateGcPass({
-      database: scratchDb,
-      renHome: scratchHome,
-      ...(daemonOwnsStateDir(scratchHome, stateDir) ? { visualsDir } : {}),
-      logger: silentLogger,
-      now: () => BASE_NOW,
-    });
-    expect(existsSync(sharedVisualPath)).toBe(true);
-
-    runStateGcPass({
+    const primaryPass = runStateGcPass({
       database: primaryDb,
       renHome: primaryHome,
-      ...(daemonOwnsStateDir(primaryHome, stateDir) ? { visualsDir } : {}),
+      visualsDir: primaryVisualsDir,
       logger: silentLogger,
       now: () => BASE_NOW,
     });
-    expect(existsSync(sharedVisualPath)).toBe(true);
+    expect(primaryPass.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(primaryVisual.path)).toBe(true);
+    expect(existsSync(primaryOrphan.path)).toBe(false);
+    expect(existsSync(scratchVisual.path)).toBe(true);
+    expect(existsSync(scratchOrphan.path)).toBe(true);
+
+    const scratchPass = runStateGcPass({
+      database: scratchDb,
+      renHome: scratchHome,
+      visualsDir: scratchVisualsDir,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+    });
+    expect(scratchPass.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(scratchVisual.path)).toBe(true);
+    expect(existsSync(scratchOrphan.path)).toBe(false);
+    expect(existsSync(primaryVisual.path)).toBe(true);
+  });
+
+  it("resumes budgeted active-reference scans across passes and preserves references added or unarchived mid-scan", async () => {
+    const dir = await makeTempDir("ren-state-gc-resumable-refs-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    mkdirSync(providerImagesRoot(renHome), { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+    const queue = createSqliteAgentMessageQueueStore(db);
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    await storage.upsert(makeAgentRecord({ id: "a-active-1", archivedAt: null }));
+    await storage.upsert(makeAgentRecord({ id: "b-active-2", archivedAt: null }));
+    await storage.upsert(
+      makeAgentRecord({
+        id: "c-unarchived-mid-scan",
+        archivedAt: new Date(oldMs).toISOString(),
+      }),
+    );
+
+    const visInitial = "initial-0123456789abcdef.html";
+    const visAddedMidScan = "midscan-0123456789abcdef.html";
+    const visUnarchivedMidScan = "unarchived-0123456789abcdef.html";
+    const visOrphan = "orphan-0123456789abcdef.html";
+    for (const name of [visInitial, visAddedMidScan, visUnarchivedMidScan, visOrphan]) {
+      const full = path.join(visualsDir, name);
+      writeFileSync(full, "<html></html>");
+      setMtime(full, oldMs);
+    }
+
+    const imgQueuedMidScan = `${"9".repeat(64)}.png`;
+    const imgQueuedPath = path.join(providerImagesRoot(renHome), imgQueuedMidScan);
+    writeFileSync(imgQueuedPath, "png");
+    setMtime(imgQueuedPath, oldMs);
+
+    timeline.create({ agentId: "a-active-1" }, { epoch: "e-1" });
+    timeline.append({ agentId: "a-active-1" }, [
+      { item: { type: "user_message", text: `First ${path.join(visualsDir, visInitial)}` } },
+      { item: { type: "user_message", text: "Filler message 1" } },
+      { item: { type: "user_message", text: "Filler message 2" } },
+    ]);
+    timeline.create({ agentId: "b-active-2" }, { epoch: "e-2" });
+    timeline.append({ agentId: "b-active-2" }, [
+      { item: { type: "user_message", text: "Filler message 3" } },
+      { item: { type: "user_message", text: "Filler message 4" } },
+    ]);
+    timeline.create({ agentId: "c-unarchived-mid-scan" }, { epoch: "e-3" });
+    timeline.append({ agentId: "c-unarchived-mid-scan" }, [
+      {
+        item: {
+          type: "user_message",
+          text: `Restored ${path.join(visualsDir, visUnarchivedMidScan)}`,
+        },
+      },
+    ]);
+
+    const gc = createStateGc({
+      database: db,
+      renHome,
+      visualsDir,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      referenceBudget: { maxRows: 2 },
+    });
+
+    const first = gc.runNow();
+    expect(first?.referenceScanComplete).toBe(false);
+    expect(first?.artifacts.deferred).toBe(true);
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(true);
+
+    timeline.append({ agentId: "a-active-1" }, [
+      {
+        item: {
+          type: "assistant_message",
+          text: `Added mid-scan ${path.join(visualsDir, visAddedMidScan)}`,
+        },
+      },
+    ]);
+    await storage.upsert(makeAgentRecord({ id: "c-unarchived-mid-scan", archivedAt: null }));
+    await queue.enqueue({
+      recipientId: "a-active-1",
+      id: "mid-scan-q",
+      text: `Queued ${imgQueuedPath}`,
+      attachments: [],
+      source: null,
+      unarchive: false,
+      clearPendingPermissions: false,
+      urgency: null,
+      held: false,
+      enqueuedAt: new Date(BASE_NOW).toISOString(),
+    });
+
+    let completedPass = null;
+    for (let i = 0; i < 20; i += 1) {
+      const pass = gc.runNow();
+      if (pass?.referenceScanComplete) {
+        completedPass = pass;
+        break;
+      }
+    }
+    expect(completedPass).not.toBeNull();
+    expect(completedPass?.artifacts.removedVisuals).toBe(1);
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+    expect(existsSync(path.join(visualsDir, visInitial))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visAddedMidScan))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visUnarchivedMidScan))).toBe(true);
+    expect(existsSync(imgQueuedPath)).toBe(true);
+    gc.stop();
+  });
+
+  it("advances per-directory artifact cursors past protected prefixes under a small unchanged limit", async () => {
+    const dir = await makeTempDir("ren-state-gc-dir-cursor-");
+    const renHome = path.join(dir, "daemon");
+    const imgDir = providerImagesRoot(renHome);
+    mkdirSync(imgDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+    await storage.upsert(makeAgentRecord({ id: "active-1", archivedAt: null }));
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    const protectedA = `${"0".repeat(64)}.png`;
+    const protectedB = `${"1".repeat(64)}.png`;
+    const orphanC = `${"f".repeat(64)}.png`;
+    for (const name of [protectedA, protectedB, orphanC]) {
+      const full = path.join(imgDir, name);
+      writeFileSync(full, "img");
+      setMtime(full, oldMs);
+    }
+
+    timeline.create({ agentId: "active-1" }, { epoch: "e-dir" });
+    timeline.append({ agentId: "active-1" }, [
+      {
+        item: {
+          type: "user_message",
+          text: `${path.join(imgDir, protectedA)} ${path.join(imgDir, protectedB)}`,
+        },
+      },
+    ]);
+
+    const gc = createStateGc({
+      database: db,
+      renHome,
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      artifactFileLimit: 1,
+      artifactDirScanLimit: 2,
+    });
+
+    const pass1 = gc.runNow();
+    expect(pass1?.artifacts).toEqual({
+      removedProviderImages: 0,
+      removedUploads: 0,
+      removedVisuals: 0,
+      deferred: false,
+    });
+    expect(existsSync(path.join(imgDir, orphanC))).toBe(true);
+
+    const pass2 = gc.runNow();
+    expect(pass2?.artifacts).toEqual({
+      removedProviderImages: 1,
+      removedUploads: 0,
+      removedVisuals: 0,
+      deferred: false,
+    });
+    expect(existsSync(path.join(imgDir, orphanC))).toBe(false);
+    expect(existsSync(path.join(imgDir, protectedA))).toBe(true);
+    expect(existsSync(path.join(imgDir, protectedB))).toBe(true);
+    gc.stop();
   });
 });
 

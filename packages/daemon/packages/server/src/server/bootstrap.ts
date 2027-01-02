@@ -242,9 +242,12 @@ import {
 import { admissionGuard } from "./ren/host-update/index.js";
 import { createRenFeatures, type RenFeatures } from "./ren/features.js";
 import { createRenHost } from "./ren/host.js";
-import { createStateGc, daemonOwnsStateDir } from "./ren/state-gc.js";
+import {
+  createStateGc,
+  daemonOwnsStateDir,
+  resolveVisualsDirForHome,
+} from "./ren/state-gc.js";
 import { renStateDir } from "./ren/state-dir.js";
-import { defaultVisualsDir } from "./ren/visuals/store.js";
 import { renBuild, renBuiltAt } from "./ren/build.js";
 import { ManagedPluginSources } from "./plugins/managed-source.js";
 
@@ -1511,11 +1514,15 @@ async function assembleRenDaemon({
     database,
     renHome: config.renHome,
     handoffsDir,
-    ...(ownsStateDir
+    ...(renFeatures
       ? {
-          visualsDir: defaultVisualsDir(),
-          pruneSwarms: renFeatures.pruneSwarms,
-          pruneWorkflows: renFeatures.pruneWorkflows,
+          visualsDir: resolveVisualsDirForHome(config.renHome, stateDir),
+          ...(ownsStateDir
+            ? {
+                pruneSwarms: renFeatures.pruneSwarms,
+                pruneWorkflows: renFeatures.pruneWorkflows,
+              }
+            : {}),
         }
       : {}),
     logger,

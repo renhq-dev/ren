@@ -1,10 +1,11 @@
-import { lstatSync, opendirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { Logger } from "pino";
 import { isRecord } from "@ren/protocol/ren/records";
 import { PROVIDER_IMAGE_FILE_NAME, providerImagesRoot, uploadsRoot } from "../attachment-files.js";
 import type { DaemonDatabase, ReadSql, WalCheckpointResult } from "../database/index.js";
 import { pruneExpiredHandoffBundles } from "./context-handoff/bundle-files.js";
+import { renStateDir } from "./state-dir.js";
 import type { SwarmPruneCandidate, SwarmPruneResult } from "./swarm/store.js";
 import type { WorkflowHistoryPruneResult } from "./workflows/store.js";
 
@@ -28,6 +29,7 @@ const DEFAULT_REFERENCE_MAX_ROWS = 20_000;
 const DEFAULT_REFERENCE_MAX_BYTES = 32 * 1024 * 1024;
 const DEFAULT_REFERENCE_MAX_DURATION_MS = 250;
 const DEFAULT_INCREMENTAL_VACUUM_PAGES = 256;
+const REF_SQL_PAGE_SIZE = 256;
 
 const PROVIDER_IMAGE_FILE_RE = new RegExp(`^${PROVIDER_IMAGE_FILE_NAME}$`);
 const UPLOAD_DIR_RE = /^upload_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -65,10 +67,54 @@ export interface ReferenceScanBudget {
   maxDurationMs?: number;
 }
 
+export interface ArtifactDirCursors {
+  providerImages: string | null;
+  uploads: string | null;
+  visuals: string | null;
+}
+
+interface ActiveArtifactReferences {
+  providerImages: Set<string>;
+  uploadDirs: Set<string>;
+  visuals: Set<string>;
+  swarmRunIds: Set<string>;
+}
+
+interface CatchupScopeTarget {
+  scopeId: number;
+  fromSeq: number;
+}
+
+export interface ReferenceScanState {
+  stage: "agents" | "timeline_rows" | "timeline_text" | "queue" | "catchup";
+  multiSlice: boolean;
+  refs: ActiveArtifactReferences;
+  baselineActiveAgents: Set<string>;
+  baselineAgentUpdatedAt: Map<string, string>;
+  baselineScopeNextSeq: Map<number, number>;
+  lastAgentId: string | null;
+  lastRowScopeId: number;
+  lastRowSeqStart: number;
+  lastTextScopeId: number;
+  lastTextSeqStart: number;
+  lastQueueRowId: number;
+  catchupPhase: "init" | "agents" | "rows" | "text" | "queue";
+  catchupAgentIds: string[];
+  catchupAgentIndex: number;
+  catchupScopes: CatchupScopeTarget[];
+  catchupScopeIndex: number;
+  catchupRowSeqStart: number;
+  catchupTextSeqStart: number;
+  catchupQueueRowId: number;
+}
+
 export interface StateGcCursorState {
   timelineCursor: TimelineCompactionCursor | null;
   swarmAfterRowId: number;
   workflowAfterRowId: number;
+  referenceScan: ReferenceScanState | null;
+  artifactDirs: ArtifactDirCursors;
+  artifactRootOffset: number;
 }
 
 export interface StateGcPassResult {
@@ -132,6 +178,12 @@ function canonicalizePath(target: string): string {
 
 export function daemonOwnsStateDir(renHome: string, stateDir: string): boolean {
   return canonicalizePath(renHome) === canonicalizePath(path.join(stateDir, "daemon"));
+}
+
+export function resolveVisualsDirForHome(renHome: string, stateDir = renStateDir()): string {
+  return daemonOwnsStateDir(renHome, stateDir)
+    ? path.join(stateDir, "visuals")
+    : path.join(renHome, "visuals");
 }
 
 function formatSize(bytes: number): string {
@@ -718,141 +770,6 @@ function isContainedRealpath(parentReal: string, targetPath: string): boolean {
   }
 }
 
-interface ArtifactCandidate {
-  kind: "provider_image" | "upload" | "visual";
-  key: string;
-  targetPath: string;
-  parentReal: string;
-  mtimeMs: number;
-}
-
-function collectExpiredFileCandidates(
-  rootDir: string,
-  kind: "provider_image" | "visual",
-  pattern: RegExp,
-  cutoffMs: number,
-  scanLimit: number,
-  candidateLimit: number,
-): ArtifactCandidate[] {
-  const root = resolveVerifiedDir(rootDir);
-  if (!root || scanLimit <= 0 || candidateLimit <= 0) return [];
-  let dirHandle;
-  try {
-    dirHandle = opendirSync(root.dir);
-  } catch {
-    return [];
-  }
-  const out: ArtifactCandidate[] = [];
-  let scanned = 0;
-  try {
-    for (;;) {
-      if (scanned >= scanLimit || out.length >= candidateLimit) break;
-      const entry = dirHandle.readSync();
-      if (!entry) break;
-      scanned += 1;
-      if (!pattern.test(entry.name)) continue;
-      const targetPath = path.join(root.dir, entry.name);
-      try {
-        const stat = lstatSync(targetPath);
-        if (!stat.isFile() || stat.isSymbolicLink()) continue;
-        if (stat.mtimeMs >= cutoffMs) continue;
-        out.push({
-          kind,
-          key: entry.name.toLowerCase(),
-          targetPath,
-          parentReal: root.real,
-          mtimeMs: stat.mtimeMs,
-        });
-      } catch {
-        continue;
-      }
-    }
-  } finally {
-    dirHandle.closeSync();
-  }
-  return out;
-}
-
-function inspectUploadDirectory(targetPath: string, cutoffMs: number): number | null {
-  try {
-    const stat = lstatSync(targetPath);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) return null;
-    let latestMtime = stat.mtimeMs;
-    for (const child of readdirSync(targetPath)) {
-      const childStat = lstatSync(path.join(targetPath, child));
-      if (childStat.isSymbolicLink()) return null;
-      if (childStat.mtimeMs > latestMtime) latestMtime = childStat.mtimeMs;
-    }
-    return latestMtime < cutoffMs ? latestMtime : null;
-  } catch {
-    return null;
-  }
-}
-
-function collectExpiredUploadCandidates(
-  rootDir: string,
-  cutoffMs: number,
-  scanLimit: number,
-  candidateLimit: number,
-): ArtifactCandidate[] {
-  const root = resolveVerifiedDir(rootDir);
-  if (!root || scanLimit <= 0 || candidateLimit <= 0) return [];
-  let dirHandle;
-  try {
-    dirHandle = opendirSync(root.dir);
-  } catch {
-    return [];
-  }
-  const out: ArtifactCandidate[] = [];
-  let scanned = 0;
-  try {
-    for (;;) {
-      if (scanned >= scanLimit || out.length >= candidateLimit) break;
-      const entry = dirHandle.readSync();
-      if (!entry) break;
-      scanned += 1;
-      if (!UPLOAD_DIR_RE.test(entry.name)) continue;
-      const targetPath = path.join(root.dir, entry.name);
-      const latestMtime = inspectUploadDirectory(targetPath, cutoffMs);
-      if (latestMtime === null) continue;
-      out.push({
-        kind: "upload",
-        key: entry.name.toLowerCase(),
-        targetPath,
-        parentReal: root.real,
-        mtimeMs: latestMtime,
-      });
-    }
-  } finally {
-    dirHandle.closeSync();
-  }
-  return out;
-}
-
-interface ActiveArtifactReferences {
-  providerImages: Set<string>;
-  uploadDirs: Set<string>;
-  visuals: Set<string>;
-  swarmRunIds: Set<string>;
-}
-
-interface ActiveReferenceScanResult {
-  complete: boolean;
-  scannedRows: number;
-  scannedBytes: number;
-  refs: ActiveArtifactReferences;
-}
-
-interface ReferenceTracker {
-  refs: ActiveArtifactReferences;
-  scannedRows: number;
-  scannedBytes: number;
-  maxRows: number;
-  maxBytes: number;
-  deadlineMs: number;
-  exceeded: boolean;
-}
-
 function tryDecodeUriComponent(raw: string): string | null {
   try {
     return decodeURIComponent(raw);
@@ -909,99 +826,625 @@ function scanTextForReferences(text: string, refs: ActiveArtifactReferences): vo
   scanVisualReferences(text, refs.visuals);
 }
 
-function consumeTextBudget(tracker: ReferenceTracker, text: string): boolean {
-  tracker.scannedRows += 1;
-  tracker.scannedBytes += text.length;
-  if (
-    tracker.scannedRows > tracker.maxRows ||
-    tracker.scannedBytes > tracker.maxBytes ||
-    performance.now() > tracker.deadlineMs
-  ) {
-    tracker.exceeded = true;
-    return false;
+function decodeTimelineChunks(textJson: string): string {
+  try {
+    const parsed: unknown = JSON.parse(`[${textJson}]`);
+    return Array.isArray(parsed) ? parsed.join("") : textJson;
+  } catch {
+    return textJson;
   }
-  scanTextForReferences(text, tracker.refs);
-  return true;
 }
 
-function scanStreamedTimelineText(sql: ReadSql, tracker: ReferenceTracker): void {
-  for (const row of sql.iterate<{ text_json: string | null }>(
-    "SELECT group_concat(t.text_json, ',' ORDER BY t.seq) AS text_json " +
-      "FROM timeline_text t " +
-      "JOIN timeline_scopes s ON s.id = t.scope_id " +
-      "JOIN agents a ON a.id = s.agent_id " +
-      "WHERE a.archived_at IS NULL " +
-      "GROUP BY t.scope_id, t.seq_start",
-  )) {
-    if (!row.text_json) continue;
-    let joined = row.text_json;
-    try {
-      const parsed: unknown = JSON.parse(`[${row.text_json}]`);
-      if (Array.isArray(parsed)) joined = parsed.join("");
-    } catch {
-      joined = row.text_json;
+interface SliceBudget {
+  scannedRows: number;
+  scannedBytes: number;
+  maxRows: number;
+  maxBytes: number;
+  deadlineMs: number;
+}
+
+function budgetRemaining(slice: SliceBudget): boolean {
+  if (slice.scannedRows === 0) return true;
+  return (
+    slice.scannedRows < slice.maxRows &&
+    slice.scannedBytes < slice.maxBytes &&
+    performance.now() < slice.deadlineMs
+  );
+}
+
+function recordScannedText(slice: SliceBudget, refs: ActiveArtifactReferences, text: string): void {
+  slice.scannedRows += 1;
+  slice.scannedBytes += text.length;
+  scanTextForReferences(text, refs);
+}
+
+function createInitialReferenceScanState(sql: ReadSql): ReferenceScanState {
+  const baselineActiveAgents = new Set<string>();
+  const baselineAgentUpdatedAt = new Map<string, string>();
+  const baselineScopeNextSeq = new Map<number, number>();
+  const hasAgents = tableExists(sql, "agents");
+  if (hasAgents) {
+    for (const row of sql.iterate<{ id: string; updated_at: string }>(
+      "SELECT id, updated_at FROM agents WHERE archived_at IS NULL",
+    )) {
+      baselineActiveAgents.add(row.id);
+      baselineAgentUpdatedAt.set(row.id, row.updated_at);
     }
-    if (!consumeTextBudget(tracker, joined)) return;
+    if (tableExists(sql, "timeline_scopes")) {
+      for (const row of sql.iterate<{ id: number; next_seq: number }>(
+        "SELECT s.id, s.next_seq FROM timeline_scopes s " +
+          "JOIN agents a ON a.id = s.agent_id WHERE a.archived_at IS NULL",
+      )) {
+        baselineScopeNextSeq.set(row.id, row.next_seq);
+      }
+    }
   }
-}
-
-export function collectActiveArtifactReferences(
-  database: DaemonDatabase,
-  budget?: ReferenceScanBudget,
-): ActiveReferenceScanResult {
-  const tracker: ReferenceTracker = {
+  return {
+    stage: "agents",
+    multiSlice: false,
     refs: {
       providerImages: new Set(),
       uploadDirs: new Set(),
       visuals: new Set(),
       swarmRunIds: new Set(),
     },
+    baselineActiveAgents,
+    baselineAgentUpdatedAt,
+    baselineScopeNextSeq,
+    lastAgentId: null,
+    lastRowScopeId: -1,
+    lastRowSeqStart: -1,
+    lastTextScopeId: -1,
+    lastTextSeqStart: -1,
+    lastQueueRowId: 0,
+    catchupPhase: "init",
+    catchupAgentIds: [],
+    catchupAgentIndex: 0,
+    catchupScopes: [],
+    catchupScopeIndex: 0,
+    catchupRowSeqStart: -1,
+    catchupTextSeqStart: -1,
+    catchupQueueRowId: 0,
+  };
+}
+
+function pageLimitFor(slice: SliceBudget): number {
+  if (slice.scannedRows === 0) return Math.min(REF_SQL_PAGE_SIZE, Math.max(1, slice.maxRows));
+  return Math.min(REF_SQL_PAGE_SIZE, Math.max(1, slice.maxRows - slice.scannedRows));
+}
+
+function scanAgentsStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!tableExists(sql, "agents")) {
+    state.stage = "timeline_rows";
+    return true;
+  }
+  while (budgetRemaining(slice)) {
+    const pageLimit = pageLimitFor(slice);
+    const rows =
+      state.lastAgentId === null
+        ? sql.all<{ id: string; record_json: string }>(
+            "SELECT id, record_json FROM agents WHERE archived_at IS NULL ORDER BY id ASC LIMIT ?",
+            pageLimit,
+          )
+        : sql.all<{ id: string; record_json: string }>(
+            "SELECT id, record_json FROM agents WHERE archived_at IS NULL AND id > ? ORDER BY id ASC LIMIT ?",
+            state.lastAgentId,
+            pageLimit,
+          );
+    for (const row of rows) {
+      recordScannedText(slice, state.refs, row.record_json);
+      state.lastAgentId = row.id;
+      if (!budgetRemaining(slice)) return false;
+    }
+    if (rows.length < pageLimit) {
+      state.stage = "timeline_rows";
+      return true;
+    }
+  }
+  return false;
+}
+
+function scanTimelineRowsStage(
+  sql: ReadSql,
+  state: ReferenceScanState,
+  slice: SliceBudget,
+): boolean {
+  if (
+    !tableExists(sql, "agents") ||
+    !tableExists(sql, "timeline_scopes") ||
+    !tableExists(sql, "timeline_rows")
+  ) {
+    state.stage = "timeline_text";
+    return true;
+  }
+  while (budgetRemaining(slice)) {
+    const pageLimit = pageLimitFor(slice);
+    const rows = sql.all<{ scope_id: number; seq_start: number; row: string }>(
+      "SELECT r.scope_id, r.seq_start, r.row " +
+        "FROM timeline_rows r " +
+        "JOIN timeline_scopes s ON s.id = r.scope_id " +
+        "JOIN agents a ON a.id = s.agent_id " +
+        "WHERE a.archived_at IS NULL " +
+        "AND (r.scope_id > ? OR (r.scope_id = ? AND r.seq_start > ?)) " +
+        "ORDER BY r.scope_id ASC, r.seq_start ASC LIMIT ?",
+      state.lastRowScopeId,
+      state.lastRowScopeId,
+      state.lastRowSeqStart,
+      pageLimit,
+    );
+    for (const row of rows) {
+      recordScannedText(slice, state.refs, row.row);
+      state.lastRowScopeId = row.scope_id;
+      state.lastRowSeqStart = row.seq_start;
+      if (!budgetRemaining(slice)) return false;
+    }
+    if (rows.length < pageLimit) {
+      state.stage = "timeline_text";
+      return true;
+    }
+  }
+  return false;
+}
+
+function scanTimelineTextStage(
+  sql: ReadSql,
+  state: ReferenceScanState,
+  slice: SliceBudget,
+): boolean {
+  if (
+    !tableExists(sql, "agents") ||
+    !tableExists(sql, "timeline_scopes") ||
+    !tableExists(sql, "timeline_text")
+  ) {
+    state.stage = "queue";
+    return true;
+  }
+  while (budgetRemaining(slice)) {
+    const pageLimit = pageLimitFor(slice);
+    const rows = sql.all<{ scope_id: number; seq_start: number; text_json: string | null }>(
+      "SELECT t.scope_id, t.seq_start, group_concat(t.text_json, ',' ORDER BY t.seq) AS text_json " +
+        "FROM timeline_text t " +
+        "JOIN timeline_scopes s ON s.id = t.scope_id " +
+        "JOIN agents a ON a.id = s.agent_id " +
+        "WHERE a.archived_at IS NULL " +
+        "AND (t.scope_id > ? OR (t.scope_id = ? AND t.seq_start > ?)) " +
+        "GROUP BY t.scope_id, t.seq_start " +
+        "ORDER BY t.scope_id ASC, t.seq_start ASC LIMIT ?",
+      state.lastTextScopeId,
+      state.lastTextScopeId,
+      state.lastTextSeqStart,
+      pageLimit,
+    );
+    for (const row of rows) {
+      const joined = row.text_json ? decodeTimelineChunks(row.text_json) : "";
+      recordScannedText(slice, state.refs, joined);
+      state.lastTextScopeId = row.scope_id;
+      state.lastTextSeqStart = row.seq_start;
+      if (!budgetRemaining(slice)) return false;
+    }
+    if (rows.length < pageLimit) {
+      state.stage = "queue";
+      return true;
+    }
+  }
+  return false;
+}
+
+function scanQueueStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!tableExists(sql, "agent_message_queue_items")) {
+    state.stage = "catchup";
+    return true;
+  }
+  while (budgetRemaining(slice)) {
+    const pageLimit = pageLimitFor(slice);
+    const rows = sql.all<{ row_id: number; text_json: string; attachments_json: string }>(
+      "SELECT rowid AS row_id, text_json, attachments_json " +
+        "FROM agent_message_queue_items WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+      state.lastQueueRowId,
+      pageLimit,
+    );
+    for (const row of rows) {
+      recordScannedText(slice, state.refs, row.text_json);
+      recordScannedText(slice, state.refs, row.attachments_json);
+      state.lastQueueRowId = row.row_id;
+      if (!budgetRemaining(slice)) return false;
+    }
+    if (rows.length < pageLimit) {
+      state.stage = "catchup";
+      return true;
+    }
+  }
+  return false;
+}
+
+function initCatchupState(sql: ReadSql, state: ReferenceScanState): void {
+  const changedAgentIds: string[] = [];
+  const changedScopes: CatchupScopeTarget[] = [];
+  const nextActiveAgents = new Set<string>();
+  const nextUpdatedAt = new Map<string, string>();
+  const nextScopeSeq = new Map<number, number>();
+  const hasAgents = tableExists(sql, "agents");
+  if (hasAgents) {
+    for (const row of sql.iterate<{ id: string; updated_at: string }>(
+      "SELECT id, updated_at FROM agents WHERE archived_at IS NULL ORDER BY id ASC",
+    )) {
+      nextActiveAgents.add(row.id);
+      nextUpdatedAt.set(row.id, row.updated_at);
+      if (
+        !state.baselineActiveAgents.has(row.id) ||
+        state.baselineAgentUpdatedAt.get(row.id) !== row.updated_at
+      ) {
+        changedAgentIds.push(row.id);
+      }
+    }
+    if (tableExists(sql, "timeline_scopes")) {
+      for (const row of sql.iterate<{ id: number; agent_id: string; next_seq: number }>(
+        "SELECT s.id, s.agent_id, s.next_seq FROM timeline_scopes s " +
+          "JOIN agents a ON a.id = s.agent_id WHERE a.archived_at IS NULL ORDER BY s.id ASC",
+      )) {
+        nextScopeSeq.set(row.id, row.next_seq);
+        if (!state.baselineActiveAgents.has(row.agent_id)) {
+          changedScopes.push({ scopeId: row.id, fromSeq: 0 });
+        } else if (row.next_seq > (state.baselineScopeNextSeq.get(row.id) ?? 0)) {
+          changedScopes.push({
+            scopeId: row.id,
+            fromSeq: state.baselineScopeNextSeq.get(row.id) ?? 0,
+          });
+        }
+      }
+    }
+  }
+  state.baselineActiveAgents = nextActiveAgents;
+  state.baselineAgentUpdatedAt = nextUpdatedAt;
+  state.baselineScopeNextSeq = nextScopeSeq;
+  state.catchupAgentIds = changedAgentIds;
+  state.catchupAgentIndex = 0;
+  state.catchupScopes = changedScopes;
+  state.catchupScopeIndex = 0;
+  state.catchupRowSeqStart = -1;
+  state.catchupTextSeqStart = -1;
+  state.catchupQueueRowId = 0;
+  state.catchupPhase = "agents";
+}
+
+function runCatchupAgents(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  while (state.catchupAgentIndex < state.catchupAgentIds.length && budgetRemaining(slice)) {
+    const id = state.catchupAgentIds[state.catchupAgentIndex];
+    state.catchupAgentIndex += 1;
+    if (!id) continue;
+    const row = sql.get<{ record_json: string }>(
+      "SELECT record_json FROM agents WHERE id = ? AND archived_at IS NULL",
+      id,
+    );
+    if (row) recordScannedText(slice, state.refs, row.record_json);
+  }
+  if (state.catchupAgentIndex < state.catchupAgentIds.length) return false;
+  state.catchupPhase = "rows";
+  state.catchupScopeIndex = 0;
+  state.catchupRowSeqStart = -1;
+  return true;
+}
+
+function runCatchupRows(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!tableExists(sql, "timeline_rows")) {
+    state.catchupPhase = "text";
+    state.catchupScopeIndex = 0;
+    state.catchupTextSeqStart = -1;
+    return true;
+  }
+  while (state.catchupScopeIndex < state.catchupScopes.length && budgetRemaining(slice)) {
+    const target = state.catchupScopes.at(state.catchupScopeIndex);
+    if (!target) break;
+    const pageLimit = pageLimitFor(slice);
+    const rows = sql.all<{ seq_start: number; row: string }>(
+      "SELECT seq_start, row FROM timeline_rows " +
+        "WHERE scope_id = ? AND seq_end >= ? AND seq_start > ? ORDER BY seq_start ASC LIMIT ?",
+      target.scopeId,
+      target.fromSeq,
+      state.catchupRowSeqStart,
+      pageLimit,
+    );
+    for (const row of rows) {
+      recordScannedText(slice, state.refs, row.row);
+      state.catchupRowSeqStart = row.seq_start;
+      if (!budgetRemaining(slice)) return false;
+    }
+    if (rows.length < pageLimit) {
+      state.catchupScopeIndex += 1;
+      state.catchupRowSeqStart = -1;
+    }
+  }
+  if (state.catchupScopeIndex < state.catchupScopes.length) return false;
+  state.catchupPhase = "text";
+  state.catchupScopeIndex = 0;
+  state.catchupTextSeqStart = -1;
+  return true;
+}
+
+function runCatchupText(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!tableExists(sql, "timeline_text")) {
+    state.catchupPhase = "queue";
+    state.catchupQueueRowId = 0;
+    return true;
+  }
+  while (state.catchupScopeIndex < state.catchupScopes.length && budgetRemaining(slice)) {
+    const target = state.catchupScopes.at(state.catchupScopeIndex);
+    if (!target) break;
+    const pageLimit = pageLimitFor(slice);
+    const rows = sql.all<{ seq_start: number; text_json: string | null }>(
+      "SELECT t.seq_start, group_concat(t.text_json, ',' ORDER BY t.seq) AS text_json " +
+        "FROM timeline_text t " +
+        "WHERE t.scope_id = ? AND t.seq_start > ? " +
+        "AND EXISTS (SELECT 1 FROM timeline_text t2 WHERE t2.scope_id = t.scope_id AND t2.seq_start = t.seq_start AND t2.seq >= ?) " +
+        "GROUP BY t.seq_start ORDER BY t.seq_start ASC LIMIT ?",
+      target.scopeId,
+      state.catchupTextSeqStart,
+      target.fromSeq,
+      pageLimit,
+    );
+    for (const row of rows) {
+      const joined = row.text_json ? decodeTimelineChunks(row.text_json) : "";
+      recordScannedText(slice, state.refs, joined);
+      state.catchupTextSeqStart = row.seq_start;
+      if (!budgetRemaining(slice)) return false;
+    }
+    if (rows.length < pageLimit) {
+      state.catchupScopeIndex += 1;
+      state.catchupTextSeqStart = -1;
+    }
+  }
+  if (state.catchupScopeIndex < state.catchupScopes.length) return false;
+  state.catchupPhase = "queue";
+  state.catchupQueueRowId = 0;
+  return true;
+}
+
+function runCatchupQueue(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!tableExists(sql, "agent_message_queue_items")) return true;
+  while (budgetRemaining(slice)) {
+    const pageLimit = pageLimitFor(slice);
+    const rows = sql.all<{ row_id: number; text_json: string; attachments_json: string }>(
+      "SELECT rowid AS row_id, text_json, attachments_json " +
+        "FROM agent_message_queue_items WHERE rowid > ? ORDER BY rowid ASC LIMIT ?",
+      state.catchupQueueRowId,
+      pageLimit,
+    );
+    for (const row of rows) {
+      recordScannedText(slice, state.refs, row.text_json);
+      recordScannedText(slice, state.refs, row.attachments_json);
+      state.catchupQueueRowId = row.row_id;
+      if (!budgetRemaining(slice)) return false;
+    }
+    if (rows.length < pageLimit) return true;
+  }
+  return false;
+}
+
+function hasNewCatchupActivity(sql: ReadSql, state: ReferenceScanState): boolean {
+  if (!tableExists(sql, "agents")) return false;
+  for (const row of sql.iterate<{ id: string; updated_at: string }>(
+    "SELECT id, updated_at FROM agents WHERE archived_at IS NULL",
+  )) {
+    if (
+      !state.baselineActiveAgents.has(row.id) ||
+      state.baselineAgentUpdatedAt.get(row.id) !== row.updated_at
+    ) {
+      return true;
+    }
+  }
+  if (!tableExists(sql, "timeline_scopes")) return false;
+  for (const row of sql.iterate<{ id: number; agent_id: string; next_seq: number }>(
+    "SELECT s.id, s.agent_id, s.next_seq FROM timeline_scopes s " +
+      "JOIN agents a ON a.id = s.agent_id WHERE a.archived_at IS NULL",
+  )) {
+    if (
+      !state.baselineActiveAgents.has(row.agent_id) ||
+      row.next_seq > (state.baselineScopeNextSeq.get(row.id) ?? 0)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function scanCatchupStage(sql: ReadSql, state: ReferenceScanState, slice: SliceBudget): boolean {
+  if (!state.multiSlice) return true;
+  if (state.catchupPhase === "init") initCatchupState(sql, state);
+  if (state.catchupPhase === "agents" && !runCatchupAgents(sql, state, slice)) return false;
+  if (state.catchupPhase === "rows" && !runCatchupRows(sql, state, slice)) return false;
+  if (state.catchupPhase === "text" && !runCatchupText(sql, state, slice)) return false;
+  if (state.catchupPhase === "queue" && !runCatchupQueue(sql, state, slice)) return false;
+  if (hasNewCatchupActivity(sql, state)) {
+    state.catchupPhase = "init";
+    return false;
+  }
+  return true;
+}
+
+export interface ActiveReferenceScanResult {
+  complete: boolean;
+  scannedRows: number;
+  scannedBytes: number;
+  refs: ActiveArtifactReferences;
+  state: ReferenceScanState | null;
+}
+
+export function collectActiveArtifactReferences(
+  database: DaemonDatabase,
+  budget?: ReferenceScanBudget,
+  priorState?: ReferenceScanState | null,
+): ActiveReferenceScanResult {
+  const slice: SliceBudget = {
     scannedRows: 0,
     scannedBytes: 0,
-    maxRows: Math.max(0, Math.floor(budget?.maxRows ?? DEFAULT_REFERENCE_MAX_ROWS)),
-    maxBytes: Math.max(0, Math.floor(budget?.maxBytes ?? DEFAULT_REFERENCE_MAX_BYTES)),
+    maxRows: Math.max(1, Math.floor(budget?.maxRows ?? DEFAULT_REFERENCE_MAX_ROWS)),
+    maxBytes: Math.max(1, Math.floor(budget?.maxBytes ?? DEFAULT_REFERENCE_MAX_BYTES)),
     deadlineMs:
       performance.now() + Math.max(0, budget?.maxDurationMs ?? DEFAULT_REFERENCE_MAX_DURATION_MS),
-    exceeded: false,
   };
-  database.read((sql) => {
-    const hasAgents = tableExists(sql, "agents");
-    if (hasAgents) {
-      for (const row of sql.iterate<{ record_json: string }>(
-        "SELECT record_json FROM agents WHERE archived_at IS NULL",
-      )) {
-        if (!consumeTextBudget(tracker, row.record_json)) return;
-      }
+
+  const result = database.read((sql): { complete: boolean; state: ReferenceScanState } => {
+    const state = priorState ?? createInitialReferenceScanState(sql);
+    if (state.stage === "agents" && !scanAgentsStage(sql, state, slice)) {
+      state.multiSlice = true;
+      return { complete: false, state };
     }
-    if (hasAgents && tableExists(sql, "timeline_scopes") && tableExists(sql, "timeline_rows")) {
-      for (const row of sql.iterate<{ row: string }>(
-        "SELECT r.row " +
-          "FROM timeline_rows r " +
-          "JOIN timeline_scopes s ON s.id = r.scope_id " +
-          "JOIN agents a ON a.id = s.agent_id " +
-          "WHERE a.archived_at IS NULL",
-      )) {
-        if (!consumeTextBudget(tracker, row.row)) return;
-      }
-      if (tableExists(sql, "timeline_text")) {
-        scanStreamedTimelineText(sql, tracker);
-        if (tracker.exceeded) return;
-      }
+    if (state.stage === "timeline_rows" && !scanTimelineRowsStage(sql, state, slice)) {
+      state.multiSlice = true;
+      return { complete: false, state };
     }
-    if (tableExists(sql, "agent_message_queue_items")) {
-      for (const row of sql.iterate<{ text_json: string; attachments_json: string }>(
-        "SELECT text_json, attachments_json FROM agent_message_queue_items",
-      )) {
-        if (!consumeTextBudget(tracker, row.text_json)) return;
-        if (!consumeTextBudget(tracker, row.attachments_json)) return;
-      }
+    if (state.stage === "timeline_text" && !scanTimelineTextStage(sql, state, slice)) {
+      state.multiSlice = true;
+      return { complete: false, state };
     }
+    if (state.stage === "queue" && !scanQueueStage(sql, state, slice)) {
+      state.multiSlice = true;
+      return { complete: false, state };
+    }
+    if (state.stage === "catchup" && !scanCatchupStage(sql, state, slice)) {
+      state.multiSlice = true;
+      return { complete: false, state };
+    }
+    return { complete: true, state };
   });
+
   return {
-    complete: !tracker.exceeded,
-    scannedRows: tracker.scannedRows,
-    scannedBytes: tracker.scannedBytes,
-    refs: tracker.refs,
+    complete: result.complete,
+    scannedRows: slice.scannedRows,
+    scannedBytes: slice.scannedBytes,
+    refs: result.state.refs,
+    state: result.complete ? null : result.state,
+  };
+}
+
+function inspectUploadDirectory(targetPath: string, cutoffMs: number): number | null {
+  try {
+    const stat = lstatSync(targetPath);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return null;
+    let latestMtime = stat.mtimeMs;
+    for (const child of readdirSync(targetPath)) {
+      const childStat = lstatSync(path.join(targetPath, child));
+      if (childStat.isSymbolicLink()) return null;
+      if (childStat.mtimeMs > latestMtime) latestMtime = childStat.mtimeMs;
+    }
+    return latestMtime < cutoffMs ? latestMtime : null;
+  } catch {
+    return null;
+  }
+}
+
+function inspectRegularExpiredFile(targetPath: string, cutoffMs: number): boolean {
+  try {
+    const stat = lstatSync(targetPath);
+    return stat.isFile() && !stat.isSymbolicLink() && stat.mtimeMs < cutoffMs;
+  } catch {
+    return false;
+  }
+}
+
+type ArtifactRootKind = "provider_image" | "upload" | "visual";
+
+function isEntryReferenced(
+  refs: ActiveArtifactReferences,
+  kind: ArtifactRootKind,
+  key: string,
+): boolean {
+  if (kind === "provider_image") return refs.providerImages.has(key);
+  if (kind === "upload") return refs.uploadDirs.has(key);
+  return refs.visuals.has(key);
+}
+
+function removeVerifiedArtifact(
+  kind: ArtifactRootKind,
+  parentReal: string,
+  targetPath: string,
+): boolean {
+  if (!isContainedRealpath(parentReal, targetPath)) return false;
+  try {
+    const stat = lstatSync(targetPath);
+    if (stat.isSymbolicLink()) return false;
+    if (kind === "upload") {
+      if (!stat.isDirectory()) return false;
+      rmSync(targetPath, { recursive: true, force: true });
+      return true;
+    }
+    if (!stat.isFile()) return false;
+    rmSync(targetPath, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface RootPruneContext {
+  kind: ArtifactRootKind;
+  rootDir: string;
+  pattern: RegExp;
+  afterName: string | null;
+  cutoffMs: number;
+  dirScanLimit: number;
+  remainingRemovals: number;
+  getActiveRefs: () => ActiveReferenceScanResult;
+}
+
+interface RootPruneOutcome {
+  removed: number;
+  nextAfterName: string | null;
+  deferred: boolean;
+}
+
+function pruneArtifactRoot(ctx: RootPruneContext): RootPruneOutcome {
+  const root = resolveVerifiedDir(ctx.rootDir);
+  if (!root || ctx.dirScanLimit <= 0 || ctx.remainingRemovals <= 0) {
+    return { removed: 0, nextAfterName: ctx.afterName, deferred: false };
+  }
+  let names: string[];
+  try {
+    names = readdirSync(root.dir)
+      .filter((name) => ctx.pattern.test(name) && (ctx.afterName === null || name > ctx.afterName))
+      .sort();
+  } catch {
+    return { removed: 0, nextAfterName: ctx.afterName, deferred: false };
+  }
+
+  let scanned = 0;
+  let removed = 0;
+  let lastHandledName = ctx.afterName;
+  let reachedEnd = true;
+
+  for (const name of names) {
+    if (scanned >= ctx.dirScanLimit || removed >= ctx.remainingRemovals) {
+      reachedEnd = false;
+      break;
+    }
+    scanned += 1;
+    const targetPath = path.join(root.dir, name);
+    const expired =
+      ctx.kind === "upload"
+        ? inspectUploadDirectory(targetPath, ctx.cutoffMs) !== null
+        : inspectRegularExpiredFile(targetPath, ctx.cutoffMs);
+    if (!expired) {
+      lastHandledName = name;
+      continue;
+    }
+    const scan = ctx.getActiveRefs();
+    if (!scan.complete) {
+      return { removed, nextAfterName: lastHandledName, deferred: true };
+    }
+    if (isEntryReferenced(scan.refs, ctx.kind, name.toLowerCase())) {
+      lastHandledName = name;
+      continue;
+    }
+    if (removeVerifiedArtifact(ctx.kind, root.real, targetPath)) {
+      removed += 1;
+    }
+    lastHandledName = name;
+  }
+
+  return {
+    removed,
+    nextAfterName: reachedEnd ? null : lastHandledName,
+    deferred: false,
   };
 }
 
@@ -1015,6 +1458,9 @@ export function pruneUnreferencedArtifacts(input: {
   dirScanLimit?: number;
   referenceBudget?: ReferenceScanBudget;
   activeRefs?: ActiveReferenceScanResult;
+  getActiveRefs?: () => ActiveReferenceScanResult;
+  dirCursors?: ArtifactDirCursors;
+  rootOffset?: number;
 }): ArtifactPruneResult {
   const nowMs = input.nowMs ?? Date.now();
   const ttlMs = input.ttlMs ?? DEFAULT_ARTIFACT_RETENTION_MS;
@@ -1023,86 +1469,86 @@ export function pruneUnreferencedArtifacts(input: {
     0,
     Math.floor(input.dirScanLimit ?? DEFAULT_ARTIFACT_DIR_SCAN_LIMIT),
   );
-  const candidateLimit = Math.max(limit * 2, limit);
   const cutoffMs = nowMs - ttlMs;
   if (limit === 0 || dirScanLimit === 0) {
     return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0, deferred: false };
   }
 
-  const candidates: ArtifactCandidate[] = [
-    ...collectExpiredFileCandidates(
-      providerImagesRoot(input.renHome),
-      "provider_image",
-      PROVIDER_IMAGE_FILE_RE,
-      cutoffMs,
-      dirScanLimit,
-      candidateLimit,
-    ),
-    ...collectExpiredUploadCandidates(
-      uploadsRoot(input.renHome),
-      cutoffMs,
-      dirScanLimit,
-      candidateLimit,
-    ),
+  const cursors: ArtifactDirCursors = input.dirCursors ?? {
+    providerImages: null,
+    uploads: null,
+    visuals: null,
+  };
+  let localScan: ActiveReferenceScanResult | null = input.activeRefs ?? null;
+  const getActiveRefs = (): ActiveReferenceScanResult => {
+    if (input.getActiveRefs) return input.getActiveRefs();
+    localScan ??= collectActiveArtifactReferences(input.database, input.referenceBudget);
+    return localScan;
+  };
+
+  const roots: Array<{
+    kind: ArtifactRootKind;
+    cursorKey: keyof ArtifactDirCursors;
+    rootDir: string;
+    pattern: RegExp;
+  }> = [
+    {
+      kind: "provider_image",
+      cursorKey: "providerImages",
+      rootDir: providerImagesRoot(input.renHome),
+      pattern: PROVIDER_IMAGE_FILE_RE,
+    },
+    {
+      kind: "upload",
+      cursorKey: "uploads",
+      rootDir: uploadsRoot(input.renHome),
+      pattern: UPLOAD_DIR_RE,
+    },
     ...(input.visualsDir
-      ? collectExpiredFileCandidates(
-          input.visualsDir,
-          "visual",
-          VISUAL_FILE_RE,
-          cutoffMs,
-          dirScanLimit,
-          candidateLimit,
-        )
+      ? [
+          {
+            kind: "visual" as const,
+            cursorKey: "visuals" as const,
+            rootDir: input.visualsDir,
+            pattern: VISUAL_FILE_RE,
+          },
+        ]
       : []),
   ];
-  if (candidates.length === 0) {
-    return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0, deferred: false };
-  }
 
-  const scan =
-    input.activeRefs ?? collectActiveArtifactReferences(input.database, input.referenceBudget);
-  if (!scan.complete) {
-    return { removedProviderImages: 0, removedUploads: 0, removedVisuals: 0, deferred: true };
-  }
-
-  const { refs } = scan;
-  candidates.sort((a, b) => a.mtimeMs - b.mtimeMs);
-
+  const offset = roots.length > 0 ? Math.abs(Math.floor(input.rootOffset ?? 0)) % roots.length : 0;
+  const orderedRoots = [...roots.slice(offset), ...roots.slice(0, offset)];
   let removedProviderImages = 0;
   let removedUploads = 0;
   let removedVisuals = 0;
   let removedTotal = 0;
+  let deferred = false;
 
-  for (const candidate of candidates) {
-    if (removedTotal >= limit) break;
-    const isReferenced =
-      candidate.kind === "provider_image"
-        ? refs.providerImages.has(candidate.key)
-        : candidate.kind === "upload"
-          ? refs.uploadDirs.has(candidate.key)
-          : refs.visuals.has(candidate.key);
-    if (isReferenced) continue;
-    if (!isContainedRealpath(candidate.parentReal, candidate.targetPath)) continue;
-    try {
-      const stat = lstatSync(candidate.targetPath);
-      if (stat.isSymbolicLink()) continue;
-      if (candidate.kind === "upload") {
-        if (!stat.isDirectory()) continue;
-        rmSync(candidate.targetPath, { recursive: true, force: true });
-        removedUploads += 1;
-      } else {
-        if (!stat.isFile()) continue;
-        rmSync(candidate.targetPath, { force: true });
-        if (candidate.kind === "provider_image") removedProviderImages += 1;
-        else removedVisuals += 1;
-      }
-      removedTotal += 1;
-    } catch {
-      continue;
+  for (const descriptor of orderedRoots) {
+    const remaining = limit - removedTotal;
+    if (remaining <= 0) break;
+    const outcome = pruneArtifactRoot({
+      kind: descriptor.kind,
+      rootDir: descriptor.rootDir,
+      pattern: descriptor.pattern,
+      afterName: cursors[descriptor.cursorKey],
+      cutoffMs,
+      dirScanLimit,
+      remainingRemovals: remaining,
+      getActiveRefs,
+    });
+    cursors[descriptor.cursorKey] = outcome.nextAfterName;
+    removedTotal += outcome.removed;
+    if (descriptor.kind === "provider_image") removedProviderImages += outcome.removed;
+    else if (descriptor.kind === "upload") removedUploads += outcome.removed;
+    else removedVisuals += outcome.removed;
+    if (outcome.deferred) {
+      deferred = true;
+      break;
     }
   }
 
-  return { removedProviderImages, removedUploads, removedVisuals, deferred: false };
+  return { removedProviderImages, removedUploads, removedVisuals, deferred };
 }
 
 function createArchivedOriginChecker(
@@ -1248,10 +1694,11 @@ function runTimelineGcStep(
 function runArtifactGcStep(
   options: StateGcOptions,
   nowMs: number,
-  activeRefs: ActiveReferenceScanResult | null,
+  getActiveRefs: () => ActiveReferenceScanResult,
+  cursorState?: StateGcCursorState,
 ): ArtifactPruneResult {
   try {
-    return pruneUnreferencedArtifacts({
+    const result = pruneUnreferencedArtifacts({
       database: options.database,
       renHome: options.renHome,
       ...(options.visualsDir !== undefined ? { visualsDir: options.visualsDir } : {}),
@@ -1264,8 +1711,18 @@ function runArtifactGcStep(
       ...(options.referenceBudget !== undefined
         ? { referenceBudget: options.referenceBudget }
         : {}),
-      ...(activeRefs ? { activeRefs } : {}),
+      getActiveRefs,
+      ...(cursorState
+        ? {
+            dirCursors: cursorState.artifactDirs,
+            rootOffset: cursorState.artifactRootOffset,
+          }
+        : {}),
     });
+    if (cursorState && !result.deferred) {
+      cursorState.artifactRootOffset = (cursorState.artifactRootOffset + 1) % 3;
+    }
+    return result;
   } catch (error) {
     options.logger.warn({ err: error }, "State GC failed to prune unreferenced artifacts");
     return {
@@ -1275,6 +1732,21 @@ function runArtifactGcStep(
       deferred: false,
     };
   }
+}
+
+function createStateGcCursorState(): StateGcCursorState {
+  return {
+    timelineCursor: null,
+    swarmAfterRowId: 0,
+    workflowAfterRowId: 0,
+    referenceScan: null,
+    artifactDirs: {
+      providerImages: null,
+      uploads: null,
+      visuals: null,
+    },
+    artifactRootOffset: 0,
+  };
 }
 
 export function runStateGcPass(
@@ -1294,12 +1766,20 @@ export function runStateGcPass(
   const timeline = runTimelineGcStep(options, nowMs, cursorState);
   const refState: { value: ActiveReferenceScanResult | null } = { value: null };
   const getActiveRefs = (): ActiveReferenceScanResult => {
-    refState.value ??= collectActiveArtifactReferences(options.database, options.referenceBudget);
+    if (!refState.value) {
+      const scan = collectActiveArtifactReferences(
+        options.database,
+        options.referenceBudget,
+        cursorState?.referenceScan ?? null,
+      );
+      refState.value = scan;
+      if (cursorState) cursorState.referenceScan = scan.state;
+    }
     return refState.value;
   };
   const swarms = runSwarmGcStep(options, nowMs, getActiveRefs, cursorState);
   const workflows = runWorkflowGcStep(options, nowMs, cursorState);
-  const artifacts = runArtifactGcStep(options, nowMs, refState.value);
+  const artifacts = runArtifactGcStep(options, nowMs, getActiveRefs, cursorState);
 
   const referenceScanComplete = refState.value ? refState.value.complete : !artifacts.deferred;
   if (!referenceScanComplete) {
@@ -1339,11 +1819,7 @@ export function createStateGc(options: StateGcOptions) {
   let stopped = false;
   let cancelInitial: (() => void) | null = null;
   let cancelSchedule: (() => void) | null = null;
-  const cursorState: StateGcCursorState = {
-    timelineCursor: null,
-    swarmAfterRowId: 0,
-    workflowAfterRowId: 0,
-  };
+  const cursorState = createStateGcCursorState();
   const initialDelayMs = options.initialDelayMs ?? DEFAULT_STATE_GC_INITIAL_DELAY_MS;
   const intervalMs = options.intervalMs ?? DEFAULT_STATE_GC_INTERVAL_MS;
   const scheduleInitial =

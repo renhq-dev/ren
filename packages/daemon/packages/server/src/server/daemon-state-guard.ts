@@ -19,6 +19,7 @@ const USER_CONTENT_DIRECTORIES = [
   "uploads",
   "paseo-attachments",
   "plans",
+  "visuals",
   "workspaces",
 ];
 

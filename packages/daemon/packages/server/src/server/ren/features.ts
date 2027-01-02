@@ -29,6 +29,7 @@ import { contributeSkills, type SkillsHost } from "./skills/contribute.js";
 import { createThreadTitles } from "./thread-titles/contribute.js";
 import type { RenTool } from "./tools.js";
 import { createVisualTools } from "./visuals/tools.js";
+import { resolveVisualsDirForHome } from "./state-gc.js";
 import { createLimitSkips } from "./warm-helper/limits.js";
 import type { SwarmPruneCandidate, SwarmPruneResult } from "./swarm/store.js";
 import type { WorkflowHistoryPruneResult } from "./workflows/store.js";
@@ -72,7 +73,9 @@ export function createRenFeatures(host: RenHost, update: UpdateHost): RenFeature
   const swarm = createSwarm(host, admit);
   const workflows = createWorkflows(host, admit);
   const prWatch = createPrWatch(host);
-  const visualTools = createVisualTools();
+  const visualTools = createVisualTools({
+    dir: () => resolveVisualsDirForHome(update.home),
+  });
   const sidebar = createSidebarStore(defaultStateFile());
   const delegation = createSidebarDelegation(sidebar, renStateDir(), (threadId) =>
     host.detachThread(threadId),
