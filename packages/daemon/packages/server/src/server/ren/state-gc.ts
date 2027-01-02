@@ -41,6 +41,7 @@ const PROVIDER_IMAGE_REF_RE = /(?<![0-9a-f])[0-9a-f]{64}\.[a-z0-9]{1,12}/gi;
 const UPLOAD_DIR_REF_RE = /upload_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 const VISUAL_EXT_RE = /\.(?:html|png)/gi;
 const SWARM_REF_RE = /swarms[/\\]([^/\\"'()\s?#]{1,128})[/\\](?:scratch|attachments)/gi;
+const LOCAL_MEDIA_QUERY_RE = /\/local-(?:image|video|visual)\?([^\s"'()<>\\#]+)/gi;
 const MAX_VISUAL_NAME_BACKTRACK = 128;
 
 export interface TimelineCompactionCursor {
@@ -845,8 +846,7 @@ function scanVisualReferences(text: string, visuals: Set<string>): void {
   }
 }
 
-function scanTextForReferences(text: string, refs: ActiveArtifactReferences): void {
-  if (!text) return;
+function scanRawTextForReferences(text: string, refs: ActiveArtifactReferences): void {
   for (const match of text.matchAll(PROVIDER_IMAGE_REF_RE)) {
     refs.providerImages.add(match[0].toLowerCase());
   }
@@ -858,6 +858,25 @@ function scanTextForReferences(text: string, refs: ActiveArtifactReferences): vo
     if (runId) refs.swarmRunIds.add(runId.toLowerCase());
   }
   scanVisualReferences(text, refs.visuals);
+}
+
+function scanTextForReferences(text: string, refs: ActiveArtifactReferences): void {
+  if (!text) return;
+  scanRawTextForReferences(text, refs);
+  if (!text.includes("?")) return;
+  for (const match of text.matchAll(LOCAL_MEDIA_QUERY_RE)) {
+    const query = match[1];
+    if (!query) continue;
+    for (const pair of query.split(/&(?:amp;)?/i)) {
+      const eq = pair.indexOf("=");
+      if (eq === -1) continue;
+      if (pair.slice(0, eq).toLowerCase() !== "path") continue;
+      const rawPath = pair.slice(eq + 1);
+      if (!rawPath.includes("%")) continue;
+      const decoded = tryDecodeUriComponent(rawPath);
+      if (decoded) scanRawTextForReferences(decoded, refs);
+    }
+  }
 }
 
 function decodeTimelineChunks(textJson: string): string {
