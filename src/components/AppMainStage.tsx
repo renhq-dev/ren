@@ -1,6 +1,6 @@
 import { createOutOfQuotaTail } from "./timeline/OutOfQuotaTail";
 import { ownedRef } from "../lib/ownedRef";
-import { createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
+import { createMemo, createSignal, lazy, Match, onSettled, Show, Switch } from "solid-js";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
 import { hostHomeDir } from "../lib/daemon/client";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
@@ -22,13 +22,17 @@ import { parentReturnTarget } from "../lib/threads/returnTarget";
 import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { useShell } from "../lib/shell/shellContext";
 import { areTimelineRowsWarm } from "../lib/shell/timelinePreload";
-import { AppNewThreadStage } from "./AppNewThreadStage";
+import { LazyBoundary } from "./shared/LazyBoundary";
 import { Composer } from "./composer/Composer";
 import type { WaitingActions } from "./timeline/StatusRow";
 import { Timeline } from "./timeline/Timeline";
 import { TopBar } from "./topBar/TopBar";
 import { FloatingNotice, NoticeAction } from "./ui/Notice";
 import styles from "../App.module.css";
+
+const AppNewThreadStage = lazy(() =>
+  import("./AppNewThreadStage").then((m) => ({ default: m.AppNewThreadStage })),
+);
 
 export function AppMainStage() {
   const shell = useShell();
@@ -284,12 +288,18 @@ export function AppMainStage() {
               />
 
               <Show when={workspace.draftPresented()}>
-                <AppNewThreadStage
-                  composerHeight={composerHeight}
-                  composerCentered={composerCentered}
-                  onAnchor={setCanvasAnchor}
-                  exitRef={core.controls.setExitCanvas}
-                />
+                <LazyBoundary
+                  inline
+                  title={t("startup.somethingWentWrong")}
+                  label={t("chrome.main.newThreadAriaLabel")}
+                >
+                  <AppNewThreadStage
+                    composerHeight={composerHeight}
+                    composerCentered={composerCentered}
+                    onAnchor={setCanvasAnchor}
+                    exitRef={core.controls.setExitCanvas}
+                  />
+                </LazyBoundary>
               </Show>
               <Show when={timelineMounted()}>
                 <HarnessScopeContext value={presentedHarnessScope}>

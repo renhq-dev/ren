@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Match, onSettled, Show, Switch, untrack } from "solid-js";
+import { createMemo, createSignal, lazy, Match, onSettled, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -37,7 +37,7 @@ import { ErrorBanner } from "../ui/Notice";
 import { InlineEmpty, InlineLoading } from "../ui/EmptyPane";
 import { Switch as Toggle } from "../ui/Switch";
 import { Tabs, type TabItem } from "../ui/Tabs";
-import DictationSettings from "./DictationSettings";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { PromptPredictionsSection } from "./PromptPredictionsSection";
 import type { AdminSettingsProps, GeneralEntryPage } from "./SettingsDialog";
 import { HostBanner, SettingsScroll } from "./SettingsParts";
@@ -45,6 +45,11 @@ import parts from "./SettingsParts.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
 import { ThreadTitlesSection } from "./ThreadTitlesSection";
+
+const DictationSettings = lazy(() => import("./DictationSettings"));
+const preloadDictationSettings = () => {
+  void DictationSettings.preload().catch(() => {});
+};
 
 type GeneralPage = "list" | "titles" | "predictions" | GeneralEntryPage;
 
@@ -281,6 +286,8 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                   <BaseButton
                     class={list.row}
                     data-dictation=""
+                    onPointerEnter={preloadDictationSettings}
+                    onFocus={preloadDictationSettings}
                     onClick={() => setPage("dictation")}
                   >
                     <span class={list.body}>
@@ -407,13 +414,18 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
         }
       >
         <Match when={page() === "dictation"}>
-          <DictationSettings
-            client={props.client}
-            connected={props.connected}
-            onBack={goBack}
-            onRequestDialogClose={props.onRequestDialogClose}
-            onRegisterCloseGuard={registerPage}
-          />
+          <LazyBoundary
+            title={t("settings.dialog.loadPageFailed", { page: t("settings.dictation.title") })}
+            label={t("settings.dialog.loadingPage", { page: t("settings.dictation.title") })}
+          >
+            <DictationSettings
+              client={props.client}
+              connected={props.connected}
+              onBack={goBack}
+              onRequestDialogClose={props.onRequestDialogClose}
+              onRegisterCloseGuard={registerPage}
+            />
+          </LazyBoundary>
         </Match>
         <Match when={page() === "titles" && store()} keyed>
           {(current) => (

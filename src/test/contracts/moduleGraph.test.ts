@@ -24,7 +24,13 @@ import {
 const SRC = path.join(ROOT, "src");
 const DAEMON_PACKAGES = path.join(ROOT, "packages/daemon/packages");
 const MAIN_ENTRY_FILE = "src/index.tsx";
-const BLOCKED_MAIN_ENTRY_PACKAGES = ["@xterm/*", "@tauri-apps/api", "zod", "highlight.js"] as const;
+const BLOCKED_MAIN_ENTRY_PACKAGES = [
+  "@xterm/*",
+  "@tauri-apps/api",
+  "zod",
+  "highlight.js",
+  "@noble/*",
+] as const;
 
 const FOLDER_IMPORTS_EXCLUDED = new Set<string>(folderImportsJson.excluded);
 const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = folderImportsJson.allowed;
@@ -311,7 +317,7 @@ describe("module graph", () => {
     ]);
   });
 
-  it("keeps @xterm/*, @tauri-apps/api, zod and highlight.js out of the static main-entry graph", () => {
+  it("keeps @xterm/*, @tauri-apps/api, zod, highlight.js and @noble/* out of the static main-entry graph", () => {
     const getStaticRuntimeImports = (file: string) => importsFor(file).staticRuntimeImports;
     const offenders = [MAIN_ENTRY_FILE, "src/components/AppShell.tsx"].flatMap((entry) =>
       findBlockedEntryImports(
@@ -323,22 +329,28 @@ describe("module graph", () => {
     );
     expect(
       offenders,
-      "Keep @xterm/* behind loadTerminalRenderer. Load @tauri-apps/api, zod and highlight.js dynamically or use type-only imports (see docs/ARCHITECTURE.md#bundle).",
+      "Keep @xterm/* behind loadTerminalRenderer. Load @tauri-apps/api, zod, highlight.js and @noble/* dynamically or use type-only imports (see docs/ARCHITECTURE.md#bundle).",
     ).toEqual([]);
+
+    expect(resolveViteOrWorkspace("src/lib/daemon/daemon.ts", "@ren/client/api")).toBe(
+      "packages/daemon/packages/client/src/api.ts",
+    );
 
     const planted: Record<string, string> = {
       "src/index.tsx": [
         'import { boot } from "./App";',
         'import type { Terminal } from "@xterm/xterm";',
         'import type { z } from "zod";',
-        "export type MainTypes = [Terminal, z.ZodType];",
+        'import type { RenApi } from "@ren/client";',
+        "export type MainTypes = [Terminal, z.ZodType, RenApi];",
         'export const lazyPanel = () => import("./lazyPanel");',
         "boot();",
       ].join("\n"),
       "src/App.tsx": [
         'import { openShell } from "./shell";',
         'import { parseMsg } from "@ren/protocol/messages";',
-        'export const boot = () => [openShell, parseMsg, () => import("@xterm/xterm")];',
+        'import { createRenApi } from "@ren/client/api";',
+        'export const boot = () => [openShell, parseMsg, createRenApi, () => import("@xterm/xterm")];',
       ].join("\n"),
       "src/shell.ts": [
         'import { invoke } from "@tauri-apps/api/core";',
@@ -350,11 +362,16 @@ describe("module graph", () => {
         'import { Terminal } from "@xterm/xterm";',
         'import { invoke } from "@tauri-apps/api/core";',
         'import { z } from "zod";',
-        "export const panel = [Terminal, invoke, z];",
+        'import { signDeviceAuthChallenge } from "@ren/client";',
+        "export const panel = [Terminal, invoke, z, signDeviceAuthChallenge];",
       ].join("\n"),
       "packages/daemon/packages/protocol/src/messages.ts": [
         'import { z } from "zod";',
         "export const parseMsg = () => z;",
+      ].join("\n"),
+      "packages/daemon/packages/client/src/api.ts": [
+        'import { ed25519 } from "@noble/curves/ed25519";',
+        "export const createRenApi = () => ed25519;",
       ].join("\n"),
     };
     const plantedResolve = (from: string, spec: string) =>
@@ -366,8 +383,9 @@ describe("module graph", () => {
         (file) => collectModuleSpecifiers(file, planted[file] ?? "").staticRuntimeImports,
         plantedResolve,
       ),
-      "Catch direct imports, re-exports and transitive workspace dependencies while ignoring dynamic and type-only imports",
+      "Catch direct imports, re-exports and transitive workspace dependencies (including @ren/client/api -> @noble/*) while ignoring dynamic and type-only imports",
     ).toEqual([
+      "@noble/*: src/index.tsx -> src/App.tsx -> packages/daemon/packages/client/src/api.ts -> @noble/curves/ed25519",
       "@tauri-apps/api: src/index.tsx -> src/App.tsx -> src/shell.ts -> @tauri-apps/api/core",
       "@xterm/*: src/index.tsx -> src/App.tsx -> src/shell.ts -> @xterm/addon-fit",
       "highlight.js: src/index.tsx -> src/App.tsx -> src/shell.ts -> highlight.js/lib/core",

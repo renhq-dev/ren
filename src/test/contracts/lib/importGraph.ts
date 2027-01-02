@@ -97,8 +97,16 @@ export function resolveViteOrWorkspace(
     return null;
   }
   const client = "packages/daemon/packages/client/src";
-  if (clean === "@ren/client" || clean === "@ren/client/node") {
-    const candidate = clean === "@ren/client" ? `${client}/index.ts` : `${client}/node/index.ts`;
+  if (clean === "@ren/client") {
+    const candidate = `${client}/index.ts`;
+    return exists(candidate) ? candidate : null;
+  }
+  if (clean === "@ren/client/api") {
+    const candidate = `${client}/api.ts`;
+    return exists(candidate) ? candidate : null;
+  }
+  if (clean === "@ren/client/node") {
+    const candidate = `${client}/node/index.ts`;
     return exists(candidate) ? candidate : null;
   }
   for (const [prefix, dir] of [

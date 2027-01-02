@@ -1,15 +1,5 @@
-import GeneralSettings from "./GeneralSettings";
-import InstructionsSettings from "./InstructionsSettings";
-import HostsSettings from "./HostsSettings";
-import HarnessesSettings from "./HarnessesSettings";
-import ProfilesSettings from "./ProfilesSettings";
-import ProjectsSettings from "./ProjectsSettings";
-import SkillsSettings from "./SkillsSettings";
-import SchedulesSettings from "./schedules/SchedulesSettings";
-import ShortcutsView from "./ShortcutsView";
-import AboutView from "./AboutView";
 import type { JSX } from "@solidjs/web";
-import type { Component } from "solid-js";
+import { lazy, type Component } from "solid-js";
 import CalendarClock from "@lucide/solid/icons/calendar-clock";
 import Folder from "@lucide/solid/icons/folder";
 import Info from "@lucide/solid/icons/info";
@@ -122,18 +112,36 @@ export interface HostSettingsPageDeps extends HostSettingsInputs, Readonly<Admin
 
 interface SettingsPageDescriptor<D extends object> {
   readonly icon: SettingsNavIcon;
+  readonly preload: () => void;
   readonly render: Component<D>;
 }
 
 type SettingsPageRegistry = Record<AppSettingsPage, SettingsPageDescriptor<AppSettingsPageDeps>> &
   Record<HostSettingsPage, SettingsPageDescriptor<HostSettingsPageDeps>>;
 
+const GeneralSettings = lazy(() => import("./GeneralSettings"));
+const InstructionsSettings = lazy(() => import("./InstructionsSettings"));
+const HostsSettings = lazy(() => import("./HostsSettings"));
+const HarnessesSettings = lazy(() => import("./HarnessesSettings"));
+const ProfilesSettings = lazy(() => import("./ProfilesSettings"));
+const ProjectsSettings = lazy(() => import("./ProjectsSettings"));
+const SkillsSettings = lazy(() => import("./SkillsSettings"));
+const SchedulesSettings = lazy(() => import("./schedules/SchedulesSettings"));
+const ShortcutsView = lazy(() => import("./ShortcutsView"));
+const AboutView = lazy(() => import("./AboutView"));
+
 function definePage<D extends object, P extends object>(
   icon: SettingsNavIcon,
-  Page: Component<P>,
+  Page: Component<P> & { preload: () => Promise<unknown> },
   render: (Page: Component<P>, deps: D) => JSX.Element,
 ): SettingsPageDescriptor<D> {
-  return { icon, render: (deps) => render(Page, deps) };
+  return {
+    icon,
+    preload: () => {
+      void Page.preload().catch(() => {});
+    },
+    render: (deps) => render(Page, deps),
+  };
 }
 
 export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {

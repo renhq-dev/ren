@@ -121,7 +121,7 @@ const mountWith = (
 };
 
 describe("GeneralSettings contract", () => {
-  it("keeps ready preferences independent of speech model loading and errors", () => {
+  it("keeps ready preferences independent of speech model loading and errors", async () => {
     const [error, setError] = createRoot(() => createSignal<string | null>(null));
     const s = mountWith(
       {},
@@ -138,7 +138,9 @@ describe("GeneralSettings contract", () => {
     flushSync();
     expect(s.container.querySelector('[role="alert"]')).toBeNull();
     s.click("[data-dictation]");
-    expect(s.container.querySelector('[role="alert"]')?.textContent).toContain(error());
+    await vi.waitFor(() =>
+      expect(s.container.querySelector('[role="alert"]')?.textContent).toContain(error()),
+    );
   });
 
   it("drills into Voice dictation, Thread titles, and Prompt predictions, toggles in place, restores focus, and rebinds on client swap", async () => {
@@ -163,7 +165,7 @@ describe("GeneralSettings contract", () => {
     expect(dictation.textContent).toContain("Host");
     expect(dictation.textContent).not.toContain("On");
     s.click("[data-dictation]");
-    expect(s.title()).toBe("Voice dictation");
+    await vi.waitFor(() => expect(s.title()).toBe("Voice dictation"));
     expect(s.escape()).toBe(true);
     expect(s.title()).toBe("Settings");
 

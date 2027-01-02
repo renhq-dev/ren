@@ -1,4 +1,13 @@
-import { untrack, onSettled, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
+import {
+  untrack,
+  onSettled,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  lazy,
+  Show,
+} from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { t } from "../../lib/i18n/runtime";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
@@ -29,8 +38,12 @@ import { DialogHeader } from "../ui/DialogHeader";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { Popover } from "../ui/Popover";
 import { UsageSourceIcon } from "./UsageSourceIcon";
-import UsageMenuView from "./UsageMenuView";
 import styles from "./UsageMenu.module.css";
+
+const UsageMenuView = lazy(() => import("./UsageMenuView"));
+const preloadUsageMenu = () => {
+  void UsageMenuView.preload().catch(() => {});
+};
 
 export interface UsageMenuProps {
   reports: readonly UsageReportEntry[];
@@ -293,8 +306,10 @@ export function UsageMenu(props: UsageMenuProps) {
           }
           setOpenWithNotify(next);
         }}
+        onPointerEnter={preloadUsageMenu}
         onFocus={() => {
           props.onSyncClock?.();
+          preloadUsageMenu();
         }}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? (props.isMobile ? sheetId : popoverId) : undefined}

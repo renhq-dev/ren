@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SETTINGS_PAGE_IDS } from "../../lib/settings/settingsTabs";
-import { isNode, parseTsModule, propertyKeyName, walk } from "../ast";
+import { isNode, parseTsModule, propertyKeyName, staticStringValue, walk } from "../ast";
 import { collectModuleSpecifiers, resolveViteOrWorkspace } from "./lib/importGraph";
 import { read } from "./lib/sources";
 
@@ -46,15 +46,29 @@ function entryClosure(entry = ENTRY) {
 }
 
 function registeredPages() {
-  const { module, program } = parseTsModule(REGISTRY_FILE, read(REGISTRY_FILE));
+  const { program } = parseTsModule(REGISTRY_FILE, read(REGISTRY_FILE));
   const components = new Map<string, string>();
-  for (const item of module.staticImports) {
-    const file = resolveLocal(REGISTRY_FILE, item.moduleRequest.value);
-    if (!file) continue;
-    for (const entry of item.entries)
-      if (!entry.isType && entry.importName.kind === "Default")
-        components.set(entry.localName.value, file);
-  }
+  walk(program, (node) => {
+    if (
+      node.type !== "VariableDeclarator" ||
+      !isNode(node.id) ||
+      typeof node.id.name !== "string" ||
+      !isNode(node.init) ||
+      node.init.type !== "CallExpression" ||
+      !isNode(node.init.callee) ||
+      node.init.callee.name !== "lazy"
+    ) {
+      return;
+    }
+    let spec: string | null = null;
+    walk(node.init, (inner) => {
+      if (inner.type === "ImportExpression" && isNode(inner.source)) {
+        spec = staticStringValue(inner.source);
+      }
+    });
+    const file = spec ? resolveLocal(REGISTRY_FILE, spec) : null;
+    if (file) components.set(node.id.name, file);
+  });
   const pages = new Map<string, string>();
   walk(program, (node) => {
     if (node.type !== "Property" || !isNode(node.value)) return;
@@ -63,7 +77,7 @@ function registeredPages() {
     const id = propertyKeyName(node);
     const page = Array.isArray(args) && args[1];
     const file = isNode(page) && typeof page.name === "string" && components.get(page.name);
-    if (!id || !file) throw new Error(`Expected a static page import for ${id}`);
+    if (!id || !file) throw new Error(`Expected a lazy page import for ${id}`);
     pages.set(id, file);
   });
   return pages;
@@ -108,7 +122,7 @@ describe("Settings entry boundary", () => {
     }
   });
 
-  it("keeps every registered section body out of the static entry closure and loads them together with Settings navigation", () => {
+  it("keeps every registered section body out of the static entry closure and lazy-loads each page from Settings navigation", () => {
     const body = entryClosure("src/components/settings/SettingsNav.tsx");
     expect(body.closure).toContain(REGISTRY_FILE);
     const pages = registeredPages();
@@ -118,7 +132,8 @@ describe("Settings entry boundary", () => {
     expect(new Set(tabModules).size).toBe(SETTINGS_PAGE_IDS.length);
     for (const tab of tabModules) {
       expect(startup, tab).not.toContain(tab);
-      expect(body.closure, tab).toContain(tab);
+      expect(body.closure, tab).not.toContain(tab);
+      expect(body.dynamic, tab).toContain(tab);
     }
     for (const part of [
       "AddAccountForm.tsx",

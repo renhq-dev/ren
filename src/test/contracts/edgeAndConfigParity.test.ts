@@ -128,10 +128,12 @@ describe("Edge routes and configuration parity", () => {
       "FilePreviewDialog.tsx:FilePreviewView",
       "StatusRow.tsx:WaitingMenu",
       "Timeline.tsx:RewindDialog",
+      "Timeline.tsx:TimelineSearchBar",
       "VisualDialog.tsx:VisualDialogView",
     ]);
     const preloadedInline = new Set([
       "MessageSegmentView.tsx:VisualFrame",
+      "OutOfQuotaTail.tsx:OutOfQuotaCard",
       "TimelineRow.tsx:PrTimelineRow",
       "TimelineRow.tsx:SwarmRow",
       "TimelineRow.tsx:TurnDiffStrip",
@@ -187,6 +189,7 @@ describe("Edge routes and configuration parity", () => {
     expect([...preloadedInline]).toEqual([]);
     expect([...registeredPreloaders].sort()).toEqual([
       "MessageSegmentView.tsx:registerVisualFramePreloader",
+      "OutOfQuotaTail.tsx:registerTimelineChunkPreloader",
       "TimelineRow.tsx:registerTimelineChunkPreloader",
     ]);
   });

@@ -3,7 +3,7 @@ import type { ProjectLocationMode } from "@ren/protocol/ren/sidebar";
 import { AccountTag, LocationKindIcon } from "../shared/EntityTags";
 import { ModelIcon } from "../shared/BrandIcons";
 import { Tabs } from "../ui/Tabs";
-import { createMemo, Match, merge, Show, Switch, untrack } from "solid-js";
+import { createMemo, lazy, Match, merge, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import FolderGit2 from "@lucide/solid/icons/folder-git-2";
 import Plus from "@lucide/solid/icons/plus";
@@ -31,7 +31,7 @@ import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import formControls from "../ui/FormControls.module.css";
-import LocationFormView from "../shared/LocationFormView";
+import { LazyBoundary } from "../shared/LazyBoundary";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Select } from "../ui/Select";
@@ -44,6 +44,8 @@ import { HeaderAddButton, HostBanner, OfflinePane, SettingsScroll } from "./Sett
 import parts from "./SettingsParts.module.css";
 import { glideSettingsRowsRef } from "./settingsGlide";
 import styles from "./ProjectsSettings.module.css";
+
+const LocationFormView = lazy(() => import("../shared/LocationFormView"));
 
 type EditorOptions = Parameters<typeof createProjectEditorController>[0];
 
@@ -445,12 +447,17 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   return (
     <Switch>
       <Match when={ctrl.view().kind === "add"}>
-        <LocationFormView
-          flow={ctrl.flow}
-          surface="settings"
-          allowBrowse={props.allowBrowse}
-          remote={props.allowBrowse === false}
-        />
+        <LazyBoundary
+          title={t("composer.location.formLoadError")}
+          label={t("composer.location.loadingForm")}
+        >
+          <LocationFormView
+            flow={ctrl.flow}
+            surface="settings"
+            allowBrowse={props.allowBrowse}
+            remote={props.allowBrowse === false}
+          />
+        </LazyBoundary>
       </Match>
       <Match when={ctrl.editingId()} keyed>
         {(projectId) => {

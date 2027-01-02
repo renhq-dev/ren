@@ -18,7 +18,6 @@ import { ErrorBanner, FloatingNotice, NoticeAction } from "../ui/Notice";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { LazyBoundary } from "../shared/LazyBoundary";
 import { TimelineBlocks } from "./TimelineBlocks";
-import { TimelineSearchBar } from "./TimelineSearchBar";
 import { createTimelineBindings, type TimelineProps } from "./timelineBindings";
 import { ownedRef } from "../../lib/ownedRef";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -26,6 +25,9 @@ import styles from "./Timeline.module.css";
 
 const RewindDialog = lazy(() =>
   import("./RewindDialog").then((m) => ({ default: m.RewindDialog })),
+);
+const TimelineSearchBar = lazy(() =>
+  import("./TimelineSearchBar").then((m) => ({ default: m.TimelineSearchBar })),
 );
 
 export type { TimelineHandle };
@@ -47,6 +49,7 @@ export function Timeline(props: TimelineProps) {
   const rewindDialogMounted = createMemo<boolean>(
     (mounted = false) => mounted || bindings.rewindTarget() !== null,
   );
+  const searchBarMounted = createMemo<boolean>((mounted = false) => mounted || props.searchOpen);
   const stateClass = embedded ? styles.embeddedState : undefined;
   const columnClass = () => {
     if (!timeline.columnVisible()) return props.offstage ? styles.columnReady : styles.columnHidden;
@@ -188,19 +191,23 @@ export function Timeline(props: TimelineProps) {
           </div>
         </Show>
 
-        <TimelineSearchBar
-          open={props.searchOpen}
-          motion={props.searchMotion}
-          search={searchView.search}
-          onClose={props.onCloseSearch}
-          barRef={(el) => {
-            searchView.barRef(el);
-            bindings.observeSearch(el);
-          }}
-          focusRef={(focus) => (refs.focusSearch = focus)}
-          scrollEl={() => refs.scroll}
-          bottomInset={() => props.bottomInset}
-        />
+        <Show when={searchBarMounted()}>
+          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+            <TimelineSearchBar
+              open={props.searchOpen}
+              motion={props.searchMotion}
+              search={searchView.search}
+              onClose={props.onCloseSearch}
+              barRef={(el) => {
+                searchView.barRef(el);
+                bindings.observeSearch(el);
+              }}
+              focusRef={(focus) => (refs.focusSearch = focus)}
+              scrollEl={() => refs.scroll}
+              bottomInset={() => props.bottomInset}
+            />
+          </LazyBoundary>
+        </Show>
       </div>
 
       <div

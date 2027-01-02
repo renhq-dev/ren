@@ -1,8 +1,16 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { lazy, Show } from "solid-js";
+import { t } from "../../lib/i18n/runtime";
+import { registerTimelineChunkPreloader } from "../../lib/shell/timelinePreload";
 import type { TimelineItem } from "../../lib/timeline/timeline";
-import { OutOfQuotaCard } from "./OutOfQuotaCard";
 import { createQuotaController, type OutOfQuotaTailDeps } from "../../lib/usage/quotaController";
+import { LazyBoundary } from "../shared/LazyBoundary";
+
+const OutOfQuotaCard = lazy(() =>
+  import("./OutOfQuotaCard").then((m) => ({ default: m.OutOfQuotaCard })),
+);
+
+registerTimelineChunkPreloader("outOfQuota", () => OutOfQuotaCard.preload());
 
 export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
   const forThread = createQuotaController(deps);
@@ -14,22 +22,24 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
     return (
       <Show when={card()}>
         {(shown) => (
-          <OutOfQuotaCard
-            card={shown()}
-            accountTag={accountTag()}
-            hasKey={activeStore()?.view()?.hasKey ?? false}
-            nowMs={nowMs()}
-            connected={deps.connected()}
-            busy={Boolean(activeStore()?.busy() && continuation()?.kind !== "busy")}
-            continuing={continuation()?.kind === "busy"}
-            error={(() => {
-              const current = continuation();
-              return current?.kind === "error" ? current.error : null;
-            })()}
-            onSaveKey={(apiKey) => activeStore()?.saveKey(apiKey) ?? Promise.resolve()}
-            onContinue={continueOnKey}
-            onWait={() => wait(shown().turnKey)}
-          />
+          <LazyBoundary inline title={t("startup.somethingWentWrong")}>
+            <OutOfQuotaCard
+              card={shown()}
+              accountTag={accountTag()}
+              hasKey={activeStore()?.view()?.hasKey ?? false}
+              nowMs={nowMs()}
+              connected={deps.connected()}
+              busy={Boolean(activeStore()?.busy() && continuation()?.kind !== "busy")}
+              continuing={continuation()?.kind === "busy"}
+              error={(() => {
+                const current = continuation();
+                return current?.kind === "error" ? current.error : null;
+              })()}
+              onSaveKey={(apiKey) => activeStore()?.saveKey(apiKey) ?? Promise.resolve()}
+              onContinue={continueOnKey}
+              onWait={() => wait(shown().turnKey)}
+            />
+          </LazyBoundary>
         )}
       </Show>
     );

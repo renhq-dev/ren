@@ -4,6 +4,16 @@ const lucide = {
   name: "@lucide/solid",
   message: "Use direct @lucide/solid/icons/<kebab-name> imports.",
 };
+const lucideSubpaths = {
+  group: ["@lucide/solid/**", "!@lucide/solid/icons/*", "@lucide/solid/icons/index"],
+  message: "Use direct @lucide/solid/icons/<kebab-name> imports.",
+};
+const bareClient = {
+  name: "@ren/client",
+  allowTypeImports: true,
+  message:
+    'Use import type from "@ren/client", or import runtime values from "@ren/client/api" to keep device-auth/@noble out of the boot graph.',
+};
 const internalClient = {
   group: ["@ren/client/internal/**"],
   message: "Import client helpers and types through src/lib/daemon/.",
@@ -15,6 +25,7 @@ const noRotateCw = {
 };
 const componentImports = [
   lucide,
+  bareClient,
   {
     name: "@lucide/solid/icons/copy",
     allowTypeImports: true,
@@ -250,7 +261,7 @@ export default defineConfig({
     "import/no-named-as-default": "error",
     "import/no-named-as-default-member": "error",
     "import/no-absolute-path": "error",
-    "eslint/no-restricted-imports": ["error", { paths: [lucide] }],
+    "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [lucideSubpaths] }],
     "eslint/no-unmodified-loop-condition": "error",
     "eslint/preserve-caught-error": "error",
     "eslint/eqeqeq": ["error", "always", { null: "ignore" }],
@@ -429,6 +440,7 @@ export default defineConfig({
         "ren/listbox-content": "error",
         "ren/reactive-roving": "error",
         "ren/collapse-toggle": "error",
+        "ren/lazy-boundary-requires-lazy": "error",
       },
     },
     ...Object.entries(staticTooltips).map(([file, count]): OxlintOverride => ({
@@ -514,7 +526,10 @@ export default defineConfig({
       rules: {
         "eslint/no-console": "error",
         ...restrictApis(),
-        "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [internalClient] }],
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: [lucide, bareClient], patterns: [lucideSubpaths, internalClient] },
+        ],
       },
     },
     {
@@ -522,14 +537,20 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { paths: [lucide], patterns: [internalClient, ...noComponents] },
+          {
+            paths: [lucide, bareClient],
+            patterns: [lucideSubpaths, internalClient, ...noComponents],
+          },
         ],
       },
     },
     {
       files: ["src/lib/daemon/**/*.{ts,tsx}"],
       rules: {
-        "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: noComponents }],
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: [lucide, bareClient], patterns: [lucideSubpaths, ...noComponents] },
+        ],
       },
     },
     { files: ["src/lib/platform/browserStorage.ts"], rules: restrictApis("localStorage") },
@@ -614,7 +635,13 @@ export default defineConfig({
           "error",
           {
             paths: componentImports,
-            patterns: [internalClient, noUiButtonCss, noUiDialogHeaderCss, ...noDirectCopy],
+            patterns: [
+              lucideSubpaths,
+              internalClient,
+              noUiButtonCss,
+              noUiDialogHeaderCss,
+              ...noDirectCopy,
+            ],
           },
         ],
       },
@@ -624,7 +651,10 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { paths: componentImports, patterns: [primitiveImports, ...noDirectCopy] },
+          {
+            paths: componentImports,
+            patterns: [lucideSubpaths, primitiveImports, ...noDirectCopy],
+          },
         ],
       },
     },
@@ -633,7 +663,10 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { paths: [lucide], patterns: [primitiveImports, ...noDirectCopy] },
+          {
+            paths: [lucide, bareClient],
+            patterns: [lucideSubpaths, primitiveImports, ...noDirectCopy],
+          },
         ],
       },
     },
@@ -647,7 +680,7 @@ export default defineConfig({
           "error",
           {
             paths: componentImports,
-            patterns: [internalClient, noUiButtonCss, noUiDialogHeaderCss],
+            patterns: [lucideSubpaths, internalClient, noUiButtonCss, noUiDialogHeaderCss],
           },
         ],
       },
@@ -658,8 +691,8 @@ export default defineConfig({
         "eslint/no-restricted-imports": [
           "error",
           {
-            paths: [lucide, noRotateCw],
-            patterns: [internalClient, noUiButtonCss, noUiDialogHeaderCss],
+            paths: [lucide, bareClient, noRotateCw],
+            patterns: [lucideSubpaths, internalClient, noUiButtonCss, noUiDialogHeaderCss],
           },
         ],
       },
@@ -667,7 +700,10 @@ export default defineConfig({
     {
       files: ["src/components/design/**/*.{ts,tsx}"],
       rules: {
-        "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [internalClient] }],
+        "eslint/no-restricted-imports": [
+          "error",
+          { paths: [lucide, bareClient], patterns: [lucideSubpaths, internalClient] },
+        ],
       },
     },
     {
@@ -688,7 +724,7 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-globals": "off",
         "eslint/no-restricted-properties": "off",
-        "eslint/no-restricted-imports": ["error", { paths: [lucide] }],
+        "eslint/no-restricted-imports": ["error", { paths: [lucide], patterns: [lucideSubpaths] }],
         "typescript/no-non-null-assertion": "off",
         "typescript/no-unsafe-type-assertion": "off",
         "typescript/no-extraneous-class": "off",
@@ -732,7 +768,7 @@ export default defineConfig({
       rules: {
         "eslint/no-restricted-imports": [
           "error",
-          { paths: [lucide], patterns: [primitiveImports] },
+          { paths: [lucide, bareClient], patterns: [lucideSubpaths, primitiveImports] },
         ],
       },
     },

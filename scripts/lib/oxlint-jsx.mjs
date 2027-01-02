@@ -1,4 +1,6 @@
-import { unwrapExpr, walk } from "./ast.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { binding, memberName, parseModule, staticString, unwrapExpr, walk } from "./ast.mjs";
 import {
   ariaHidden,
   attrStringBranches,
@@ -15,6 +17,13 @@ import { staticTooltip } from "./oxlint-tooltip.mjs";
 
 const ALLOWED_STROKE_WIDTHS = new Set([0, 1.75, 1.85, 2]);
 const CONTROL_FLOW_TAGS = new Set(["Show", "For", "Keyed", "Switch", "Match", "Index"]);
+const LAZY_BOUNDARY_WRAPPERS = new Set([
+  ...CONTROL_FLOW_TAGS,
+  "Errored",
+  "Loading",
+  "Portal",
+  "Suspense",
+]);
 
 const ROVING_WIDGET_ROLES = new Set([
   "menu",
@@ -404,6 +413,257 @@ function opening(check) {
   }));
 }
 
+const lazyModuleExportsCache = new Map();
+
+function resolveLocalModule(fromFile, spec) {
+  if (!spec.startsWith(".")) return null;
+  const base = path.resolve(path.dirname(fromFile), spec);
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, `${base}.mts`, `${base}.mjs`]) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+  }
+  return null;
+}
+
+function exportedLazyBindings(filePath) {
+  if (lazyModuleExportsCache.has(filePath)) return lazyModuleExportsCache.get(filePath);
+  const lazyExports = new Set();
+  try {
+    const code = fs.readFileSync(filePath, "utf8");
+    const { program } = parseModule(filePath, code);
+    const lazyAliases = new Set(["lazy"]);
+    const solidNamespaces = new Set();
+    const localLazy = new Set();
+    for (const statement of program.body) {
+      if (statement.type !== "ImportDeclaration" || statement.importKind === "type") continue;
+      if (staticString(statement.source) !== "solid-js") continue;
+      for (const spec of statement.specifiers) {
+        if (spec.importKind === "type") continue;
+        if (
+          spec.type === "ImportSpecifier" &&
+          (spec.imported.name ?? spec.imported.value) === "lazy"
+        ) {
+          lazyAliases.add(spec.local.name);
+        } else if (spec.type === "ImportNamespaceSpecifier") {
+          solidNamespaces.add(spec.local.name);
+        }
+      }
+    }
+    const isLazy = (expr) => {
+      const unwrapped = unwrapExpr(expr);
+      if (unwrapped?.type !== "CallExpression") return false;
+      const callee = unwrapExpr(unwrapped.callee);
+      if (callee?.type === "Identifier") return lazyAliases.has(callee.name);
+      return (
+        callee?.type === "MemberExpression" &&
+        memberName(callee) === "lazy" &&
+        unwrapExpr(callee.object)?.type === "Identifier" &&
+        solidNamespaces.has(unwrapExpr(callee.object).name)
+      );
+    };
+    const recordDecl = (decl, exported) => {
+      if (decl?.type !== "VariableDeclaration") return;
+      for (const d of decl.declarations) {
+        if (d.id?.type !== "Identifier") continue;
+        if (isLazy(d.init)) {
+          localLazy.add(d.id.name);
+          if (exported) lazyExports.add(d.id.name);
+        }
+      }
+    };
+    for (const statement of program.body) {
+      if (statement.type === "VariableDeclaration") {
+        recordDecl(statement, false);
+      } else if (statement.type === "ExportNamedDeclaration") {
+        recordDecl(statement.declaration, true);
+        for (const spec of statement.specifiers ?? []) {
+          if (spec.exportKind === "type") continue;
+          if (localLazy.has(spec.local.name)) {
+            lazyExports.add(spec.exported.name ?? spec.exported.value);
+          }
+        }
+      } else if (statement.type === "ExportDefaultDeclaration") {
+        const decl = unwrapExpr(statement.declaration);
+        if (isLazy(decl) || (decl?.type === "Identifier" && localLazy.has(decl.name))) {
+          lazyExports.add("default");
+        }
+      }
+    }
+  } catch {
+    lazyModuleExportsCache.set(filePath, lazyExports);
+    return lazyExports;
+  }
+  lazyModuleExportsCache.set(filePath, lazyExports);
+  return lazyExports;
+}
+
+function lazyBoundaryRequiresLazy(context) {
+  const lazyAliases = new Set(["lazy"]);
+  const solidNamespaces = new Set();
+  const lazyBoundaryNames = new Set(["LazyBoundary"]);
+  const ast = context.sourceCode.ast;
+  for (const statement of ast.body) {
+    if (statement.type !== "ImportDeclaration" || statement.importKind === "type") continue;
+    const source = staticString(statement.source);
+    for (const spec of statement.specifiers) {
+      if (spec.importKind === "type") continue;
+      if (source === "solid-js") {
+        if (
+          spec.type === "ImportSpecifier" &&
+          (spec.imported.name ?? spec.imported.value) === "lazy"
+        ) {
+          lazyAliases.add(spec.local.name);
+        } else if (spec.type === "ImportNamespaceSpecifier") {
+          solidNamespaces.add(spec.local.name);
+        }
+      }
+      if (
+        spec.type === "ImportSpecifier" &&
+        (spec.imported.name ?? spec.imported.value) === "LazyBoundary"
+      ) {
+        lazyBoundaryNames.add(spec.local.name);
+      }
+    }
+  }
+
+  function isLazyCall(expr) {
+    const unwrapped = unwrapExpr(expr);
+    if (unwrapped?.type !== "CallExpression") return false;
+    const callee = unwrapExpr(unwrapped.callee);
+    if (callee?.type === "Identifier") return lazyAliases.has(callee.name);
+    return (
+      callee?.type === "MemberExpression" &&
+      memberName(callee) === "lazy" &&
+      unwrapExpr(callee.object)?.type === "Identifier" &&
+      solidNamespaces.has(unwrapExpr(callee.object).name)
+    );
+  }
+
+  function classifyBinding(idNode, seen = new Set()) {
+    const variable = binding(context.sourceCode, idNode);
+    if (!variable || seen.has(variable)) return "unknown";
+    seen.add(variable);
+    const def = variable.defs[0];
+    if (!def) return "unknown";
+    if (def.type === "ImportBinding") {
+      const imported =
+        def.node.type === "ImportSpecifier"
+          ? (def.node.imported.name ?? def.node.imported.value)
+          : def.node.type === "ImportDefaultSpecifier"
+            ? "default"
+            : def.node.local?.name;
+      if (LAZY_BOUNDARY_WRAPPERS.has(imported)) return "wrapper";
+      const source = staticString(def.parent?.source);
+      const target =
+        source && context.filename ? resolveLocalModule(context.filename, source) : null;
+      if (target && imported && exportedLazyBindings(target).has(imported)) return "lazy";
+      return "static-import";
+    }
+    if (def.type === "Variable") {
+      const init = unwrapExpr(def.node.init);
+      if (isLazyCall(init)) return "lazy";
+      if (init?.type === "Identifier") return classifyBinding(init, seen);
+      return "dynamic";
+    }
+    return "dynamic";
+  }
+
+  function inspectExpr(expr) {
+    const unwrapped = unwrapExpr(expr);
+    if (!unwrapped) return;
+    if (unwrapped.type === "JSXElement" || unwrapped.type === "JSXFragment") {
+      inspectNode(unwrapped);
+      return;
+    }
+    if (unwrapped.type === "ConditionalExpression") {
+      inspectExpr(unwrapped.consequent);
+      inspectExpr(unwrapped.alternate);
+      return;
+    }
+    if (unwrapped.type === "LogicalExpression") {
+      inspectExpr(unwrapped.left);
+      inspectExpr(unwrapped.right);
+      return;
+    }
+    if (unwrapped.type === "ArrowFunctionExpression" || unwrapped.type === "FunctionExpression") {
+      if (unwrapped.body?.type === "BlockStatement") {
+        walk(unwrapped.body, (inner) => {
+          if (
+            inner !== unwrapped.body &&
+            (inner.type === "ArrowFunctionExpression" ||
+              inner.type === "FunctionExpression" ||
+              inner.type === "FunctionDeclaration")
+          ) {
+            return false;
+          }
+          if (inner.type === "ReturnStatement") {
+            inspectExpr(inner.argument);
+            return false;
+          }
+          return true;
+        });
+      } else {
+        inspectExpr(unwrapped.body);
+      }
+    }
+  }
+
+  function inspectNode(node) {
+    if (!node) return;
+    if (node.type === "JSXFragment") {
+      for (const child of node.children) inspectNode(child);
+      return;
+    }
+    if (node.type === "JSXExpressionContainer") {
+      inspectExpr(node.expression);
+      return;
+    }
+    if (node.type !== "JSXElement") return;
+    const nameNode = node.openingElement.name;
+    if (nameNode.type === "JSXIdentifier") {
+      const tag = nameNode.name;
+      if (/^[a-z]/.test(tag)) {
+        for (const child of node.children) inspectNode(child);
+        return;
+      }
+      if (lazyBoundaryNames.has(tag)) return;
+      if (LAZY_BOUNDARY_WRAPPERS.has(tag)) {
+        for (const child of node.children) inspectNode(child);
+        return;
+      }
+      const kind = classifyBinding(nameNode);
+      if (kind === "wrapper") {
+        for (const child of node.children) inspectNode(child);
+        return;
+      }
+      if (kind === "static-import") {
+        context.report({
+          node: node.openingElement,
+          message: `<${tag}> inside <LazyBoundary> is statically imported; load it with lazy(() => import(...)) or remove <LazyBoundary>.`,
+        });
+      }
+      return;
+    }
+    if (nameNode.type === "JSXMemberExpression") {
+      let root = nameNode;
+      while (root.type === "JSXMemberExpression") root = root.object;
+      if (root.type === "JSXIdentifier" && classifyBinding(root) === "static-import") {
+        context.report({
+          node: node.openingElement,
+          message: `<${context.sourceCode.getText(nameNode)}> inside <LazyBoundary> is statically imported; load it with lazy(() => import(...)) or remove <LazyBoundary>.`,
+        });
+      }
+    }
+  }
+
+  return {
+    JSXElement(node) {
+      const nameNode = node.openingElement.name;
+      if (nameNode.type !== "JSXIdentifier" || !lazyBoundaryNames.has(nameNode.name)) return;
+      for (const child of node.children) inspectNode(child);
+    },
+  };
+}
+
 const FORWARDING_TITLE_TAGS = new Set(["Button", "BaseButton", "SectionAction", "StopButton"]);
 
 export const jsxRules = {
@@ -461,6 +721,7 @@ export const jsxRules = {
   "listbox-content": rule(listboxContent),
   "reactive-roving": rule(rovingRef),
   "collapse-toggle": rule(collapseToggle),
+  "lazy-boundary-requires-lazy": rule(lazyBoundaryRequiresLazy),
   "component-motion": rule(motion),
   "input-semantics": opening((tag, attrs) => {
     if (tag !== "input") return null;

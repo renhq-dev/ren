@@ -1,4 +1,4 @@
-import { createMemo, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, lazy, Match, Show, Switch, untrack } from "solid-js";
 import type { AccessorValues } from "../../lib/interaction/reactive";
 import { primaryHostOptions } from "../../lib/settings/primaryHost";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
@@ -39,8 +39,9 @@ import type { HostsEntryPage } from "./SettingsDialog";
 import { FactList, HeaderAddButton, HostBanner, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 import { glideSplitRowsRef } from "./settingsGlide";
-import HostDiagnosticsView from "./HostDiagnosticsView";
 import styles from "./HostsSettings.module.css";
+
+const HostDiagnosticsView = lazy(() => import("./HostDiagnosticsView"));
 
 export type { HostsSettingsData };
 

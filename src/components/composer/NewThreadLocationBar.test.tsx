@@ -1,7 +1,7 @@
 import type { Thread, Project, Location } from "../../lib/daemon/domain";
 import { flush, createRoot, createSignal, untrack } from "solid-js";
 import { render } from "@solidjs/web";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import {
@@ -18,7 +18,7 @@ import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
 import type { NewThreadLocation, ProjectLocationMode } from "@ren/protocol/ren/sidebar";
 import * as locationLib from "../../lib/locations/location";
 import { setLocale, t } from "../../lib/i18n/runtime";
-import { NewThreadLocationBar } from "./NewThreadLocationBar";
+import { NewThreadLocationBar, preloadLocationPicker } from "./NewThreadLocationBar";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const grouped = buildNewThreadCatalog(
@@ -231,6 +231,9 @@ function mount(
 }
 
 describe("NewThreadLocationBar", () => {
+  beforeAll(async () => {
+    await preloadLocationPicker();
+  });
   it.each([
     ["root", "ren", "ren/Main checkout", "~/ren", "ren / Main checkout"],
     ["tree", "ren", "ren/sort-fix", "~/.ren-daemon/worktrees/x/sort-fix", "ren / sort-fix"],
@@ -250,8 +253,8 @@ describe("NewThreadLocationBar", () => {
     },
   );
 
-  it("shows how far behind the main checkout is after its branch, and nothing when it is current", () => {
-    const open = (behindOfOrigin: number) => {
+  it("shows how far behind the main checkout is after its branch, and nothing when it is current", async () => {
+    const open = async (behindOfOrigin: number) => {
       const root = {
         id: "root",
         projectId: "ren",
@@ -287,15 +290,16 @@ describe("NewThreadLocationBar", () => {
         { isMobile: false, list },
       );
       openTarget();
+      await vi.waitFor(() => expect(row("Main checkout")).toBeDefined());
       return row("Main checkout");
     };
-    const stale = open(5);
+    const stale = await open(5);
     expect(stale.textContent).toBe("Main checkoutmain5 behind");
     expect(stale.dataset.tooltip).toBe("Uncommitted changes");
     expect(stale.dataset.tooltipDetail).toBeUndefined();
     dispose?.();
     document.body.replaceChildren();
-    expect(open(0).textContent).toBe("Main checkoutmain");
+    expect((await open(0)).textContent).toBe("Main checkoutmain");
   });
 
   it("tags the pill with the host only while a remote host is active", () => {

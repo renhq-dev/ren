@@ -1,5 +1,5 @@
 import { useShell } from "../../lib/shell/shellContext";
-import { createMemo, Show, untrack } from "solid-js";
+import { createMemo, lazy, Show, untrack } from "solid-js";
 import type { Thread } from "../../lib/daemon/domain";
 import { emptyDraftSidebarMessage } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -9,8 +9,12 @@ import { ownedRef } from "../../lib/ownedRef";
 import { t } from "../../lib/i18n/runtime";
 import { InlineEmpty } from "../ui/EmptyPane";
 import { LazyBoundary } from "../shared/LazyBoundary";
-import { RightSidebar, type RightSidebarActions, type RightSidebarProps } from "./RightSidebar";
+import type { RightSidebarActions, RightSidebarProps } from "./RightSidebar";
 import styles from "./RightSidebarPanel.module.css";
+
+const RightSidebar = lazy(() =>
+  import("./RightSidebar").then((m) => ({ default: m.RightSidebar })),
+);
 
 export interface RightSidebarContentProps {
   thread: Thread | null;

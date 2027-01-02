@@ -5,7 +5,7 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
-import { measureInitialStaticGraph } from "./check-bundle.mjs";
+import { findLucideRuntimeLeaks, measureInitialStaticGraph } from "./check-bundle.mjs";
 
 const script = path.resolve(import.meta.dirname, "check-bundle.mjs");
 const dirs: string[] = [];
@@ -63,34 +63,34 @@ describe("check-bundle", () => {
     expect(run().status).toBe(0);
   });
 
-  it("passes quietly under the 2 MB budget", () => {
-    const result = runWithEntry(1_900_000);
+  it("passes quietly under the 1.4 MB budget", () => {
+    const result = runWithEntry(1_300_000);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      "assets/index-abc123.js is 1900.0 kB (limit 3000.0 kB, budget 2000.0 kB)",
+      "assets/index-abc123.js is 1300.0 kB (limit 1600.0 kB, budget 1400.0 kB)",
     );
     expect(result.stderr).toBe("");
   });
 
   it("warns without failing between the budget and the tripwire", () => {
-    const result = runWithEntry(2_120_000);
+    const result = runWithEntry(1_520_000);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("is 2120.0 kB (limit 3000.0 kB");
+    expect(result.stdout).toContain("is 1520.0 kB (limit 1600.0 kB");
     expect(result.stderr).toContain("warning");
-    expect(result.stderr).toContain("is 2120.0 kB, 120.0 kB over the 2000.0 kB budget");
+    expect(result.stderr).toContain("is 1520.0 kB, 120.0 kB over the 1400.0 kB budget");
     expect(result.stderr).toContain("LazyBoundary");
   });
 
   it("names a sub-kilobyte overage in bytes", () => {
-    const result = runWithEntry(2_000_001);
+    const result = runWithEntry(1_400_001);
     expect(result.status).toBe(0);
-    expect(result.stderr).toContain("is 2000.0 kB, 1 B over the 2000.0 kB budget");
+    expect(result.stderr).toContain("is 1400.0 kB, 1 B over the 1400.0 kB budget");
   });
 
-  it("fails at the 3 MB tripwire", () => {
-    const result = runWithEntry(3_000_000);
+  it("fails at the 1.6 MB tripwire", () => {
+    const result = runWithEntry(1_600_000);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("over the 3000.0 kB limit");
+    expect(result.stderr).toContain("over the 1600.0 kB limit");
   });
 
   it("sums transitive static imports and modulepreload chunks while excluding dynamic imports", () => {
@@ -98,11 +98,11 @@ describe("check-bundle", () => {
       {
         "assets/index-abc123.js": paddedJs(
           'import "./shared-111.js";\nexport const loadJa = () => import("./ja-lazy.js");',
-          1_000_000,
+          600_000,
         ),
-        "assets/shared-111.js": paddedJs('export * from "./extra-222.js";', 600_000),
-        "assets/extra-222.js": paddedJs("export const x = 1;", 600_000),
-        "assets/preloaded-333.js": paddedJs("export const y = 2;", 900_000),
+        "assets/shared-111.js": paddedJs('export * from "./extra-222.js";', 400_000),
+        "assets/extra-222.js": paddedJs("export const x = 1;", 400_000),
+        "assets/preloaded-333.js": paddedJs("export const y = 2;", 300_000),
         "assets/ja-lazy.js": paddedJs("export const catalog = {};", 2_500_000),
       },
       [
@@ -114,7 +114,7 @@ describe("check-bundle", () => {
     const result = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("assets/index-abc123.js (+ 3 static chunks)");
-    expect(result.stderr).toContain("over the 3000.0 kB limit");
+    expect(result.stderr).toContain("over the 1600.0 kB limit");
   });
 
   it("ignores large dynamic chunks when the initial static graph is under budget", () => {
@@ -140,9 +140,9 @@ describe("check-bundle", () => {
       {
         "assets/index-abc123.js": paddedJs(
           'import "./heavy-static.js";\nexport const nul = "a\u0000b";',
-          1_600_000,
+          900_000,
         ),
-        "assets/heavy-static.js": paddedJs("export const big = 1;", 1_500_000),
+        "assets/heavy-static.js": paddedJs("export const big = 1;", 800_000),
       },
       '<script type="module" crossorigin src="/assets/index-abc123.js"></script>',
     );
@@ -150,7 +150,7 @@ describe("check-bundle", () => {
     const result = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("assets/index-abc123.js (+ 1 static chunks)");
-    expect(result.stderr).toContain("over the 3000.0 kB limit");
+    expect(result.stderr).toContain("over the 1600.0 kB limit");
   });
 
   it("counts gzip per static response and excludes dynamically imported panels", () => {
@@ -179,6 +179,26 @@ describe("check-bundle", () => {
     "DesignSystemPage",
     "AddHarnessList",
     "xterm",
+    "UsageMenuView",
+    "RightSidebar",
+    "HostDiagnosticsView",
+    "GeneralSettings",
+    "InstructionsSettings",
+    "HostsSettings",
+    "HarnessesSettings",
+    "ProfilesSettings",
+    "ProjectsSettings",
+    "SkillsSettings",
+    "SchedulesSettings",
+    "ShortcutsView",
+    "AboutView",
+    "DialogBackdrop",
+    "LocationPicker",
+    "LocationFormView",
+    "OutOfQuotaCard",
+    "TimelineSearchBar",
+    "DictationSettings",
+    "AppNewThreadStage",
   ])("rejects preloading the %s surface at startup", (name) => {
     const file = `assets/${name}-abc_def.js`;
     const dir = createDist(
@@ -189,6 +209,31 @@ describe("check-bundle", () => {
       ok: false,
       error: expect.stringContaining(file),
     });
+  });
+
+  it("rejects @lucide/solid runtime useLucideIcon occurrences across built JS chunks", () => {
+    const clean = createDist(
+      {
+        "assets/index-a.js": "export const icon = createLucideIcon('check', '<path/>');",
+        "assets/lazy-b.js": "export const other = 1;",
+      },
+      '<script type="module" src="/assets/index-a.js"></script>',
+    );
+    expect(findLucideRuntimeLeaks(clean)).toEqual([]);
+    expect(spawnSync(process.execPath, [script, clean], { encoding: "utf8" }).status).toBe(0);
+
+    const leaked = createDist(
+      {
+        "assets/index-a.js": "export const ok = 1;",
+        "assets/lazy-b.js": "function Icon(p){ return useLucideIcon(p); }",
+      },
+      '<script type="module" src="/assets/index-a.js"></script>',
+    );
+    expect(findLucideRuntimeLeaks(leaked)).toEqual(["assets/lazy-b.js"]);
+    const cli = spawnSync(process.execPath, [script, leaked], { encoding: "utf8" });
+    expect(cli.status).toBe(1);
+    expect(cli.stderr).toContain("useLucideIcon");
+    expect(cli.stderr).toContain("assets/lazy-b.js");
   });
 
   it("checks the workspace shell for eager catalogs separately from the static budget", () => {

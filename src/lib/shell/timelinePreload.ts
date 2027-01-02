@@ -5,6 +5,7 @@ import { swarmWakeId } from "../swarm/swarm";
 import { swarmLaunch, workflowLaunch } from "../timeline/daemonTools";
 import type { TimelineItem } from "../timeline/timeline";
 import { summarizeToolFileEdits } from "../timeline/turnDiff";
+import { findTrailingTurnFailure } from "../usage/apiKeyFallback";
 import type { RemoteVisualReadFile } from "../visuals/visualDocs";
 import { areVisualsCached, preloadVisuals } from "../visuals/visualPreload";
 import { workflowWakeId } from "../workflows/workflow";
@@ -17,7 +18,7 @@ export interface TimelinePluginGate {
   prWatchPending?: ((hostId: string | null) => boolean) | undefined;
 }
 
-type TimelineChunkKind = "swarm" | "workflow" | "prWatch" | "turnDiff";
+type TimelineChunkKind = "swarm" | "workflow" | "prWatch" | "turnDiff" | "outOfQuota";
 
 const chunkPreloaders = new Map<TimelineChunkKind, () => Promise<unknown>>();
 const loadedChunks = new Set<TimelineChunkKind>();
@@ -108,6 +109,9 @@ export function areTimelineRowsWarm(
   if (items.some(hasTurnDiffItem) && !isChunkWarm("turnDiff")) {
     return false;
   }
+  if (findTrailingTurnFailure(items) && !isChunkWarm("outOfQuota")) {
+    return false;
+  }
   return areVisualsCached(items, threadKey);
 }
 
@@ -122,6 +126,7 @@ export async function preloadTimelineRows(
   const workflows = runHosts(items, hostId, workflowReference);
   const hasPrWatch = items.some(isPrWakeMessage);
   const hasTurnDiff = items.some(hasTurnDiffItem);
+  const hasTrailingFailure = Boolean(findTrailingTurnFailure(items));
   const swarmPending = plugins?.swarmPending;
   const workflowPending = plugins?.workflowPending;
   const prWatchPending = plugins?.prWatchPending;
@@ -131,6 +136,7 @@ export async function preloadTimelineRows(
     workflows.length && preloadChunk("workflow"),
     hasPrWatch && preloadChunk("prWatch"),
     hasTurnDiff && preloadChunk("turnDiff"),
+    hasTrailingFailure && preloadChunk("outOfQuota"),
     swarms.length &&
       swarmPending &&
       waitUntilSettled(() => swarms.some((id) => swarmPending(id)), PLUGIN_PRELOAD_TIMEOUT_MS),

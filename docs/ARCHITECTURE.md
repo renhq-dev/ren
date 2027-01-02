@@ -93,7 +93,7 @@ Keep strictness uniform across [app](../tsconfig.json), [Node/scripts](../tsconf
 
 ## Bundle
 
-Connect while loading the shell. Wait for boot gates before reveal and for plugin snapshots and visual documents before measuring rows. Keep Settings navigation and pages behind one boundary. Trace [static imports and preloads](../scripts/check-bundle.mjs) when startup grows.
+Connect while loading the shell. Wait for boot gates before reveal and for plugin snapshots and visual documents before measuring rows. Keep Settings navigation behind a lazy boundary and lazy-load each Settings page on demand. Trace [static imports and preloads](../scripts/check-bundle.mjs) when startup grows.
 
 ## Localization
 

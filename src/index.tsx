@@ -1,10 +1,10 @@
 import "./lib/platform/polyfills";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Errored, Show, type Component } from "solid-js";
+import { createMemo, createSignal, Errored, lazy, Loading, Show, type Component } from "solid-js";
 import { render } from "@solidjs/web";
 import "./styles/global.css";
 import App, { preloadAppShell } from "./App";
-import { DialogBackdrop } from "./components/ui/DialogBackdrop";
+import { dialogLayers } from "./lib/interaction/overlay";
 import {
   ensureI18nNamespaces,
   i18n,
@@ -29,6 +29,23 @@ import { bindContextMenus } from "./lib/interaction/contextMenu";
 import { bindWindowActive } from "./lib/platform/windowActive";
 
 import { withBootDeadline } from "./lib/boot";
+
+const DialogBackdrop = lazy(() =>
+  import("./components/ui/DialogBackdrop").then((m) => ({ default: m.DialogBackdrop })),
+);
+
+function LazyDialogBackdrop() {
+  const mounted = createMemo<boolean>((ever = false) => ever || dialogLayers().length > 0);
+  return (
+    <Show when={mounted()}>
+      <Errored fallback={() => null}>
+        <Loading fallback={null}>
+          <DialogBackdrop />
+        </Loading>
+      </Errored>
+    </Show>
+  );
+}
 
 function removeBootSplash(doc: Document = document) {
   doc.querySelectorAll("#ren-boot-splash, #ren-boot-splash-style").forEach((el) => el.remove());
@@ -313,7 +330,7 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
     disposeRender = render(
       () => (
         <>
-          <DialogBackdrop />
+          <LazyDialogBackdrop />
           <RootErrorBoundary onReload={onReload}>{result.view()}</RootErrorBoundary>
         </>
       ),

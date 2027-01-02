@@ -168,6 +168,8 @@ function RailGroup(props: RailProps & { group: "app" | "host"; tabStop: Settings
               aria-current={props.view === tab() ? "page" : undefined}
               tabindex={tab() === props.tabStop ? 0 : -1}
               disabled={props.disabled}
+              onPointerEnter={() => SETTINGS_PAGE_DESCRIPTORS[tab()].preload()}
+              onFocus={() => SETTINGS_PAGE_DESCRIPTORS[tab()].preload()}
               onClick={() => props.onSelect(tab())}
             >
               <TabIcon tab={tab()} size={14} />
@@ -253,6 +255,8 @@ export function SettingsRail(props: RailProps) {
           aria-label={t("settings.nav.shortcuts")}
           aria-current={props.view === "shortcuts" ? "page" : undefined}
           disabled={props.disabled}
+          onPointerEnter={() => SETTINGS_PAGE_DESCRIPTORS.shortcuts.preload()}
+          onFocus={() => SETTINGS_PAGE_DESCRIPTORS.shortcuts.preload()}
           onClick={() => props.onSelect("shortcuts")}
         >
           <TabIcon tab="shortcuts" size={13} />
@@ -272,6 +276,8 @@ export function SettingsRail(props: RailProps) {
           aria-current={props.view === "about" ? "page" : undefined}
           disabled={props.disabled}
           translate="no"
+          onPointerEnter={() => SETTINGS_PAGE_DESCRIPTORS.about.preload()}
+          onFocus={() => SETTINGS_PAGE_DESCRIPTORS.about.preload()}
           onClick={() => props.onSelect("about")}
         >
           {`v${__REN_VERSION__}`}
@@ -309,6 +315,8 @@ function IndexGroup(props: SettingsNavProps & { group: keyof typeof SETTINGS_GRO
                 data-settings-tab={tab()}
                 data-tooltip={badge()}
                 data-tooltip-no-warm="true"
+                onPointerEnter={() => SETTINGS_PAGE_DESCRIPTORS[tab()].preload()}
+                onFocus={() => SETTINGS_PAGE_DESCRIPTORS[tab()].preload()}
                 onClick={() => props.onSelect(tab())}
               >
                 <span class={list.icon}>

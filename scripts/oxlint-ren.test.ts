@@ -253,6 +253,24 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
     "src/lib/git/types.ts": 'import type { Host } from "@ren/client/internal/hosts";',
     "src/lib/git/inline.ts": 'type Host = import("@ren/client/internal/hosts").Host;',
     "src/lib/git/public.ts": 'import type { RenAgent } from "@ren/client";',
+    "src/lib/daemon/bareClient.ts":
+      'import { createRenApi } from "@ren/client"; export const api = createRenApi;',
+    "src/lib/daemon/clientApi.ts":
+      'import { createRenApi } from "@ren/client/api"; export const api = createRenApi;',
+    "src/components/BadLucideIcons.tsx":
+      'import { Check } from "@lucide/solid/icons"; export const x = Check;',
+    "src/components/BadLucideIndex.tsx":
+      'import { Check } from "@lucide/solid/icons/index"; export const x = Check;',
+    "src/components/BadLucideDist.tsx":
+      'import Icon from "@lucide/solid/dist/source/Icon"; export const x = Icon;',
+    "src/components/GoodLucide.tsx":
+      'import Check from "@lucide/solid/icons/check"; export const x = <Check strokeWidth={2} />;',
+    "src/components/FakeLazy.tsx":
+      'import { LazyBoundary } from "./shared/LazyBoundary"; import Panel from "./Panel"; export const x = <LazyBoundary title="Err"><Panel /></LazyBoundary>;',
+    "src/components/lazyLoader.ts":
+      'import { lazy } from "solid-js"; export const LazyPanel = lazy(() => import("./Panel"));',
+    "src/components/GoodLazyLoader.tsx":
+      'import { LazyBoundary } from "./shared/LazyBoundary"; import { LazyPanel } from "./lazyLoader"; export const x = <LazyBoundary title="Err"><LazyPanel /></LazyBoundary>;',
     "packages/daemon/packages/server/src/server/ren/bad.ts":
       "const a = JSON.parse(s) as Foo; const b = x as unknown as T;",
     "packages/daemon/packages/server/src/server/ren/testkit.ts": "const x = y as unknown as Foo;",
@@ -297,6 +315,11 @@ it("enforces the configured import boundaries and daemon overrides through oxlin
       "src/lib/git/runtime.ts eslint(no-restricted-imports)",
       "src/lib/git/types.ts eslint(no-restricted-imports)",
       "src/lib/git/inline.ts ren(module-boundaries)",
+      "src/lib/daemon/bareClient.ts eslint(no-restricted-imports)",
+      "src/components/BadLucideIcons.tsx eslint(no-restricted-imports)",
+      "src/components/BadLucideIndex.tsx eslint(no-restricted-imports)",
+      "src/components/BadLucideDist.tsx eslint(no-restricted-imports)",
+      "src/components/FakeLazy.tsx ren(lazy-boundary-requires-lazy)",
       "packages/daemon/packages/server/src/server/ren/bad.ts ren(no-json-cast)",
       "packages/daemon/packages/server/src/server/ren/bad.ts ren(no-double-cast)",
       "src/lib/unit.test.ts ren(no-test-raw)",
@@ -848,6 +871,23 @@ cases(
   "collapse-toggle",
   ["shouldCollapseList(rows().length)", "rows().length >= 2", "dormantCount() > 1"].map(toggle),
   ["rows().other.length > 0", "!searching() && dormantCount() > 0"].map(toggle),
+);
+
+cases(
+  "lazy-boundary-requires-lazy",
+  [
+    'import { lazy } from "solid-js"; import { LazyBoundary } from "../shared/LazyBoundary"; const View = lazy(() => import("./View")); export const A = () => <LazyBoundary title="Err"><View /></LazyBoundary>;',
+    'import { lazy, Show } from "solid-js"; import { LazyBoundary } from "../shared/LazyBoundary"; const View = lazy(() => import("./View")); export const A = () => <LazyBoundary title="Err"><Show when={ok()}>{(v) => <View v={v()} />}</Show></LazyBoundary>;',
+    'import { LazyBoundary } from "../shared/LazyBoundary"; import { DialogHeader } from "../ui/DialogHeader"; export const A = (pages: Record<string, { render: any }>) => { const Page = pages.a.render; return <LazyBoundary title="Err" header={<DialogHeader />}><Page /></LazyBoundary>; };',
+    'import * as Solid from "solid-js"; import { LazyBoundary } from "../shared/LazyBoundary"; const View = Solid.lazy(() => import("./View")); export const A = () => <LazyBoundary title="Err"><View /></LazyBoundary>;',
+  ],
+  [
+    'import { LazyBoundary } from "../shared/LazyBoundary"; import View from "./View"; export const A = () => <LazyBoundary title="Err"><View /></LazyBoundary>;',
+    'import { Show } from "solid-js"; import { LazyBoundary } from "../shared/LazyBoundary"; import { View } from "./View"; export const A = () => <LazyBoundary title="Err"><Show when={ok()}><View /></Show></LazyBoundary>;',
+    'import { Show } from "solid-js"; import { LazyBoundary } from "../shared/LazyBoundary"; import View from "./View"; export const A = () => <LazyBoundary title="Err"><Show when={ok()}>{(item) => <View item={item()} />}</Show></LazyBoundary>;',
+    'import { LazyBoundary as LB } from "../shared/LazyBoundary"; import View from "./View"; const Alias = View; export const A = () => <LB title="Err"><Alias /></LB>;',
+    'import { LazyBoundary } from "../shared/LazyBoundary"; import * as Views from "./Views"; export const A = () => <LazyBoundary title="Err"><Views.Panel /></LazyBoundary>;',
+  ],
 );
 
 const keyed = `

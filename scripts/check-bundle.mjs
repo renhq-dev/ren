@@ -10,11 +10,14 @@ import { LAZY_I18N_NAMESPACES } from "../src/lib/i18n/namespaces.ts";
 const selectorParser = createSelectorParser();
 const MODULE_CLASS = /^_[\w-]{6}$/;
 
-const LIMIT = 3_000_000;
-const BUDGET = 2_000_000;
+const LIMIT = 1_600_000;
+const BUDGET = 1_400_000;
+const GZIP_LIMIT = 500_000;
+const WORKSPACE_LIMIT = 2_250_000;
+const WORKSPACE_GZIP_LIMIT = 750_000;
 const LAZY_ONLY_INITIAL_CHUNK_RE = /^assets\/_?whats-new-[^/]+\.js$/;
 const LAZY_SURFACE_RE =
-  /^assets\/(?:SettingsNav|GitWindow|TerminalCanvas|TerminalView|DesignSystemPage|AddHarnessList|xterm)-[^/]+\.js$/;
+  /^assets\/(?:SettingsNav|GitWindow|TerminalCanvas|TerminalView|DesignSystemPage|AddHarnessList|xterm|UsageMenuView|RightSidebar|HostDiagnosticsView|GeneralSettings|InstructionsSettings|HostsSettings|HarnessesSettings|ProfilesSettings|ProjectsSettings|SkillsSettings|SchedulesSettings|ShortcutsView|AboutView|DialogBackdrop|LocationPicker|LocationFormView|OutOfQuotaCard|TimelineSearchBar|DictationSettings|AppNewThreadStage)-[^/]+\.js$/;
 const NON_EN_LOCALES = [...SUPPORTED_LOCALES.filter((locale) => locale !== "en"), PSEUDO_LOCALE];
 const NON_EN_LOCALE_PATTERN = [...NON_EN_LOCALES]
   .sort((a, b) => b.length - a.length)
@@ -225,6 +228,18 @@ function verifyPrecompressedSidecars(outDir) {
   return mismatches;
 }
 
+export function findLucideRuntimeLeaks(outDir) {
+  const assets = path.join(outDir, "assets");
+  if (!fs.existsSync(assets)) return [];
+  const leaks = [];
+  for (const file of fs.readdirSync(assets).sort()) {
+    if (!file.endsWith(".js")) continue;
+    const code = fs.readFileSync(path.join(assets, file), "utf8");
+    if (/\buseLucideIcon\b/.test(code)) leaks.push(`assets/${file}`);
+  }
+  return leaks;
+}
+
 const kb = (bytes) => `${(bytes / 1000).toFixed(1)} kB`;
 const over = (bytes) => (bytes < 1000 ? `${bytes} B` : kb(bytes));
 
@@ -252,10 +267,22 @@ function main() {
         kb(workspace.gzipBytes) +
         " gzip",
     );
-    if (workspace.totalBytes >= LIMIT) {
-      console.error("check-bundle: workspace startup exceeds " + kb(LIMIT));
+    if (workspace.totalBytes >= WORKSPACE_LIMIT) {
+      console.error("check-bundle: workspace startup exceeds " + kb(WORKSPACE_LIMIT));
       process.exit(1);
     }
+    if (workspace.gzipBytes >= WORKSPACE_GZIP_LIMIT) {
+      console.error("check-bundle: workspace startup gzip exceeds " + kb(WORKSPACE_GZIP_LIMIT));
+      process.exit(1);
+    }
+  }
+
+  const lucideLeaks = findLucideRuntimeLeaks(outDir);
+  if (lucideLeaks.length) {
+    console.error(
+      `check-bundle: @lucide/solid runtime (useLucideIcon) leaked into built chunks: ${lucideLeaks.join(", ")}. Import icons directly from @lucide/solid/icons/<kebab-name>.`,
+    );
+    process.exit(1);
   }
 
   const collisions = findLazyCssCollisions(outDir);
@@ -280,6 +307,13 @@ function main() {
   if (totalBytes >= LIMIT) {
     console.error(
       `check-bundle: ${label} is ${kb(totalBytes)}, over the ${kb(LIMIT)} limit. Lazy-load dialog bodies inside LazyBoundary or move rarely used code behind a dynamic import().`,
+    );
+    process.exit(1);
+  }
+
+  if (gzipBytes >= GZIP_LIMIT) {
+    console.error(
+      `check-bundle: ${label} gzip is ${kb(gzipBytes)}, over the ${kb(GZIP_LIMIT)} gzip limit. Lazy-load dialog bodies inside LazyBoundary or move rarely used code behind a dynamic import().`,
     );
     process.exit(1);
   }
