@@ -407,10 +407,12 @@ describe("TerminalDialog behavior", () => {
       keyHostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
     });
     const list = dialog.querySelector<HTMLElement>('[role="group"][aria-label="Terminals"]')!;
-    const names = [...list.querySelectorAll('button[aria-keyshortcuts="F2"]')].map(
-      (row) => row.textContent,
-    );
-    expect(names).toEqual(["stream-cache", "sleep 20", "~GPU Box"]);
+    const buttons = [...list.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts="F2"]')];
+    expect(buttons.map((row) => row.textContent)).toEqual(["stream-cache", "sleep 20", "~"]);
+    const remoteRow = list.querySelector('[data-terminal-row="srv_gpu:t3"]')!;
+    expect(remoteRow.querySelector("[data-terminal-host]")?.textContent).toBe("GPU Box");
+    const remoteMetaId = buttons[2]?.getAttribute("aria-describedby");
+    expect(remoteMetaId && document.getElementById(remoteMetaId)?.textContent).toContain("GPU Box");
     expect(list.textContent).not.toContain("Other");
     expect(dialog.textContent).toContain("~/Code/horizon/stream-cache");
     expect(dialog.textContent).not.toContain(SCOPE.cwd);

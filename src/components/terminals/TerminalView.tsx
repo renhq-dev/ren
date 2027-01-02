@@ -93,6 +93,7 @@ interface TerminalListItemProps {
 
 function TerminalListItem(props: TerminalListItemProps) {
   let tappedSelected = false;
+  const metaId = createUniqueId();
   const inMenu = createMemo(() => props.variant === "switcher");
   const selected = createMemo(() => props.selected);
   const onSelect = createMemo(() => props.onSelect);
@@ -147,6 +148,7 @@ function TerminalListItem(props: TerminalListItemProps) {
         aria-checked={inMenu() ? (selected() ? "true" : "false") : undefined}
         data-focus-key={`terminal:${terminalId()}`}
         aria-current={selected() ? "true" : undefined}
+        aria-describedby={hasMeta() ? metaId : undefined}
         aria-keyshortcuts="F2"
         tabindex={inMenu() || !tabbable() ? -1 : 0}
         class={styles.railRowMain}
@@ -195,33 +197,6 @@ function TerminalListItem(props: TerminalListItemProps) {
         <span class={styles.railRowName} translate="no">
           {label()}
         </span>
-        <Show when={hasMeta()}>
-          <span class={styles.railRowMeta}>
-            <Show when={hostLabel()}>
-              {(host) => (
-                <span
-                  class={`${styles.railRowHost} ${alias() ? styles.railRowHostPaired : ""}`}
-                  data-terminal-host=""
-                >
-                  <Server
-                    size={11}
-                    strokeWidth={2}
-                    class={styles.railRowHostIcon ?? ""}
-                    aria-hidden="true"
-                  />
-                  <MiddleTruncate class={styles.railRowHostName} text={host()} />
-                </span>
-              )}
-            </Show>
-            <Show when={alias()}>
-              {(name) => (
-                <span class={styles.railRowAlias} translate="no">
-                  {name()}
-                </span>
-              )}
-            </Show>
-          </span>
-        </Show>
       </BaseButton>
       <Show when={showClose()}>
         <StopButton
@@ -245,6 +220,33 @@ function TerminalListItem(props: TerminalListItemProps) {
           stopping={props.stopping}
           confirmLabel={t("terminals.actions.confirmStop")}
         />
+      </Show>
+      <Show when={hasMeta()}>
+        <span id={metaId} class={styles.railRowMeta}>
+          <Show when={hostLabel()}>
+            {(host) => (
+              <span
+                class={`${styles.railRowHost} ${alias() ? styles.railRowHostPaired : ""}`}
+                data-terminal-host=""
+              >
+                <Server
+                  size={11}
+                  strokeWidth={2}
+                  class={styles.railRowHostIcon ?? ""}
+                  aria-hidden="true"
+                />
+                <MiddleTruncate class={styles.railRowHostName} text={host()} />
+              </span>
+            )}
+          </Show>
+          <Show when={alias()}>
+            {(name) => (
+              <span class={styles.railRowAlias} translate="no">
+                {name()}
+              </span>
+            )}
+          </Show>
+        </span>
       </Show>
     </div>
   );
