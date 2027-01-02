@@ -20,6 +20,7 @@
 
   .pane > * {
     max-width: 300px;
+    flex-shrink: var(--pane-child-shrink, 1);
   }
 
   .pane::before {
@@ -160,6 +161,7 @@
   }
 
   .pane:has(> .crashDetails) {
+    --pane-child-shrink: 0;
     flex: 1 1 auto;
     min-height: 0;
     justify-content: flex-start;
@@ -168,10 +170,6 @@
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-thumb) transparent;
     touch-action: pan-y;
-  }
-
-  .pane:has(> .crashDetails) > * {
-    flex-shrink: 0;
   }
 
   .pane > .crashDetails .crashToggle {

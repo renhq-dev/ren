@@ -107,7 +107,12 @@
     margin-block: var(--md-block);
   }
 
-  .prose :where(li > :is(h1, h2, h3, h4, h5, h6) + *) {
+  .prose
+    :where(
+      li
+        > :is(h1, h2, h3, h4, h5, h6)
+        + :is(p, ul, ol, pre, blockquote, hr, details, div, table, h1, h2, h3, h4, h5, h6)
+    ) {
     margin-top: 0;
   }
 

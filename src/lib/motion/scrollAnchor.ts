@@ -797,7 +797,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       holdPosition("offset", update, shouldFlush);
     },
     holdReadingAnchor(update, { flush: shouldFlush = true } = {}) {
-      if (isFollowing()) {
+      if (isFollowing() || !reading.needsFallback()) {
         update();
         return;
       }

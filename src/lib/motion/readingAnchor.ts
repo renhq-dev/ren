@@ -173,6 +173,7 @@ export function createReadingAnchor({
     capture: captureReadingAnchor,
     restore: restoreReadingAnchor,
     compensate,
+    needsFallback,
     hasPosition: () => saved !== null,
     remember: () => {
       saved = needsFallback() ? captureReadingAnchor() : null;

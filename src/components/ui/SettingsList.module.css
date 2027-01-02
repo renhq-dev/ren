@@ -148,7 +148,9 @@
     corner-shape: var(--corner-shape, round);
   }
 
-  .groupCard > :nth-last-child(1 of :not([data-hover-glide-plane])) {
+  .groupCard > :last-child:not([data-hover-glide-plane]),
+  .groupCard
+    > :is(div, button, a, li, label, section, article, details):has(+ [data-hover-glide-plane]) {
     border-bottom-left-radius: calc(var(--radius-lg) - 1px);
     border-bottom-right-radius: calc(var(--radius-lg) - 1px);
     corner-shape: var(--corner-shape, round);

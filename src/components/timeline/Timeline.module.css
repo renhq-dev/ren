@@ -107,14 +107,6 @@
   composes: columnReady from "./TranscriptColumn.module.css";
 }
 
-.column > :nth-last-child(2) {
-  margin-bottom: 0;
-}
-
-.column:not([data-working-slot="idle"]) > [data-user-message]:nth-last-child(2) {
-  margin-bottom: calc(var(--space-4) - var(--turn-attach-gap));
-}
-
 .column[data-handoff] {
   transition: none;
 }
@@ -156,6 +148,7 @@
 }
 
 .workingSlot {
+  margin-top: 0;
   pointer-events: none;
 }
 
@@ -164,7 +157,6 @@
 }
 
 .workingSlot[data-slot="reserve"] {
-  margin-top: 0;
   height: calc(var(--turn-attach-gap) + var(--turn-footer-h));
 }
 
@@ -173,13 +165,37 @@
 }
 
 .workingSlot[data-slot="reserve-double"] {
-  margin-top: 0;
   height: calc(2 * (var(--turn-attach-gap) + var(--turn-footer-h)));
 }
 
 .workingSlot[data-slot="idle"] {
-  margin-top: 0;
   height: 0;
+}
+
+.column > :is([data-timeline-key], .createError, .loadOlderRow) + .workingSlot {
+  margin-top: calc(-1 * var(--space-4));
+}
+
+.column > [data-workflow-launch] + .workingSlot {
+  margin-top: calc(-1 * var(--space-4));
+}
+
+@media (min-width: 768px) {
+  .column > [data-workflow-launch] + .workingSlot {
+    margin-top: calc(-1 * var(--space-3));
+  }
+}
+
+.column > [data-steps-group] + .workingSlot {
+  margin-top: calc(-1 * var(--steps-group-gap, var(--space-3)));
+}
+
+.column > [data-working-status] + .workingSlot {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.column > [data-user-message] + .workingSlot:not([data-slot="idle"]) {
+  margin-top: calc(-1 * var(--turn-attach-gap));
 }
 
 .clearance {

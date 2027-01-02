@@ -77,25 +77,6 @@ function registerTrustedAttrs(tag: string, attrs: Readonly<Record<string, string
     .join(" ");
 }
 
-function hydrateTrustedElements(root: ParentNode, allowStyle: boolean): Set<Element> {
-  const hydrated = new Set<Element>();
-  for (const el of root.querySelectorAll(`[${TRUST_ATTR}]`)) {
-    const id = el.getAttribute(TRUST_ATTR);
-    el.removeAttribute(TRUST_ATTR);
-    if (!id || !active.trusted) continue;
-    const entry = active.trusted.get(id);
-    if (!entry) continue;
-    active.trusted.delete(id);
-    if (el.tagName !== entry.tag) continue;
-    for (const [name, value] of Object.entries(entry.attrs)) {
-      if (name === "style" && !allowStyle) continue;
-      el.setAttribute(name, value);
-    }
-    hydrated.add(el);
-  }
-  return hydrated;
-}
-
 function remoteImageFile(href: string): FileLink | null {
   const trimmed = href.trim();
   if (!trimmed || hasControlChar(trimmed) || /^[\\/]{2}/.test(trimmed)) return null;
@@ -619,51 +600,85 @@ function processImage(
   if (!ctx) img.setAttribute("data-image-blocked", "true");
 }
 
+const HEADING_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6"]);
+
+function hydrateTrustedElement(el: Element, allowStyle: boolean): boolean {
+  const id = el.getAttribute(TRUST_ATTR);
+  if (id === null) return false;
+  el.removeAttribute(TRUST_ATTR);
+  if (!id || !active.trusted) return false;
+  const entry = active.trusted.get(id);
+  if (!entry) return false;
+  active.trusted.delete(id);
+  if (el.tagName !== entry.tag) return false;
+  for (const [name, value] of Object.entries(entry.attrs)) {
+    if (name === "style" && !allowStyle) continue;
+    el.setAttribute(name, value);
+  }
+  return true;
+}
+
 function postProcessFragment(fragment: DocumentFragment): void {
   const docCtx = active.document;
   const doc = fragment.ownerDocument;
-  const trusted = hydrateTrustedElements(fragment, !docCtx);
-
-  if (docCtx) {
-    for (const heading of fragment.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-      const slug = docCtx.nextHeadingSlug(headingSlugText(heading), docCtx.slugCounts);
-      if (slug) heading.setAttribute("data-md-heading", slug);
-      else heading.removeAttribute("data-md-heading");
+  const allowStyle = !docCtx;
+  const checkTrust = Boolean(active.trusted?.size);
+  const elements: Element[] = [];
+  const stack: Element[] = [];
+  for (let child = fragment.lastElementChild; child; child = child.previousElementSibling) {
+    stack.push(child);
+  }
+  while (stack.length > 0) {
+    const el = stack.pop();
+    if (!el) continue;
+    elements.push(el);
+    for (let child = el.lastElementChild; child; child = child.previousElementSibling) {
+      stack.push(child);
     }
   }
 
-  for (const input of fragment.querySelectorAll("input")) {
-    if (!trusted.has(input)) {
-      input.remove();
+  for (const el of elements) {
+    const trusted = checkTrust ? hydrateTrustedElement(el, allowStyle) : false;
+    const tag = el.tagName;
+    if (docCtx && HEADING_TAGS.has(tag)) {
+      const slug = docCtx.nextHeadingSlug(headingSlugText(el), docCtx.slugCounts);
+      if (slug) el.setAttribute("data-md-heading", slug);
+      else el.removeAttribute("data-md-heading");
       continue;
     }
-    input.removeAttribute("src");
-  }
-
-  for (const img of fragment.querySelectorAll("img")) {
-    processImage(img, docCtx, trusted.has(img));
-    if (docCtx || !img.hasAttribute("decoding")) img.setAttribute("decoding", "async");
-  }
-
-  for (const anchor of fragment.querySelectorAll("a")) {
-    const rawHref = anchor.getAttribute("href");
-    if (!docCtx || rawHref === null) {
-      applyAnchorHref(anchor, rawHref === null ? null : safeTimelineHref(rawHref));
+    if (tag === "INPUT") {
+      if (!trusted) {
+        el.remove();
+        continue;
+      }
+      el.removeAttribute("src");
       continue;
     }
-    const resolved = docCtx.resolveLink(rawHref, docCtx.baseDir);
-    if (resolved?.kind !== "file") {
-      applyAnchorHref(anchor, resolved?.href ?? null);
+    if (el instanceof window.HTMLImageElement) {
+      processImage(el, docCtx, trusted);
+      if (docCtx || !el.hasAttribute("decoding")) el.setAttribute("decoding", "async");
       continue;
     }
-    const { attrs, description } = fileLinkMeta(resolved.link, anchor.textContent);
-    const button = doc.createElement("button");
-    button.setAttribute("type", "button");
-    button.setAttribute("class", "ren-file-link");
-    for (const [name, value] of Object.entries(attrs)) button.setAttribute(name, value);
-    button.setAttribute("aria-description", description);
-    while (anchor.firstChild) button.append(anchor.firstChild);
-    anchor.replaceWith(button);
+    if (el instanceof window.HTMLAnchorElement) {
+      const rawHref = el.getAttribute("href");
+      if (!docCtx || rawHref === null) {
+        applyAnchorHref(el, rawHref === null ? null : safeTimelineHref(rawHref));
+        continue;
+      }
+      const resolved = docCtx.resolveLink(rawHref, docCtx.baseDir);
+      if (resolved?.kind !== "file") {
+        applyAnchorHref(el, resolved?.href ?? null);
+        continue;
+      }
+      const { attrs, description } = fileLinkMeta(resolved.link, el.textContent);
+      const button = doc.createElement("button");
+      button.setAttribute("type", "button");
+      button.setAttribute("class", "ren-file-link");
+      for (const [name, value] of Object.entries(attrs)) button.setAttribute(name, value);
+      button.setAttribute("aria-description", description);
+      while (el.firstChild) button.append(el.firstChild);
+      el.replaceWith(button);
+    }
   }
 }
 
@@ -804,10 +819,10 @@ function renderTokens(tokens: TokensList, mode: RenderMode): string[] {
     }
     const parser = active.document ? documentMarked : marked;
     const parse = (token: Token) => parser.parser(Object.assign([token], { links: tokens.links }));
-    if (mode.kind === "isolated" || mode.kind === "stream") {
+    if (mode.kind === "isolated") {
       return meaningful.map((token) => sanitizeHtml(parse(token)));
     }
-    const hasHtml = hasHtmlToken(meaningful);
+    const hasHtml = mode.kind === "stream" ? false : hasHtmlToken(meaningful);
     const raw = meaningful.map(parse);
     return hasHtml ? raw.map(sanitizeHtml) : sanitizeHtmlBlocks(raw);
   });
@@ -887,7 +902,7 @@ export function renderStreamingMarkdownBlocks(
     );
     const previous = base.stableBlocks;
     const rendered = renderTokens(tokens, {
-      kind: previous.length || count ? "isolated" : "stream",
+      kind: "stream",
       remote,
       cwd,
     });
