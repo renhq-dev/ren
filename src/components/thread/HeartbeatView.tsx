@@ -3,7 +3,7 @@ import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createDelayedPending } from "../../lib/pending";
-import { scheduleReadout } from "../../lib/settings/schedules";
+import { scheduleReadout } from "../../lib/settings/scheduleModel";
 import type { createHeartbeatDialog, HeartbeatTarget } from "../../lib/threads/heartbeatDialog";
 import { SettingsScroll } from "../settings/SettingsParts";
 import { ScheduleReadout } from "../settings/schedules/ScheduleDetail";

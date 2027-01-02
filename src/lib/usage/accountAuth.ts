@@ -1,7 +1,7 @@
 import type { AccountVerificationState } from "../harnesses/harnessAccounts";
 import type { AccountAuthInput, AccountAuthOutcome } from "../harnesses/harnessAccountFlow";
 import { t } from "../i18n/runtime";
-import { formatUsageProblem } from "./usageFormat";
+import { formatUsageProblem } from "./usageDetailFormat";
 import { matchAccountUsageReport } from "./usageIdentity";
 
 export type { AccountAuthInput, AccountAuthOutcome };

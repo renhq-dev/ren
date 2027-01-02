@@ -1,6 +1,5 @@
 import type { JSX } from "@solidjs/web";
 import {
-  createContext,
   createSignal,
   Match,
   omit,
@@ -27,6 +26,7 @@ import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import { ErrorBanner } from "../ui/Notice";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
+import { SettingsOfflinePaneContext } from "./settingsOfflinePane";
 import styles from "./SettingsParts.module.css";
 
 const SHORT_VIEWPORT_QUERY = "(max-height: 420px)";
@@ -200,8 +200,6 @@ export interface SettingsAsyncViewProps<T> {
   onRetry?: () => void;
   children: JSX.Element | ((value: Accessor<NonNullable<T>>) => JSX.Element);
 }
-
-export const SettingsOfflinePaneContext = createContext<(() => () => void) | null>(null);
 
 export function OfflinePane(props: { detail?: string | null | undefined }) {
   const register = useContext(SettingsOfflinePaneContext);

@@ -9,7 +9,7 @@ import {
   Show,
 } from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { bindObserver } from "../../lib/interaction/reactive";
 import CircleExclamationPoint from "@lucide/solid/icons/circle-exclamation-point";
@@ -40,7 +40,10 @@ import { Popover } from "../ui/Popover";
 import { UsageSourceIcon } from "./UsageSourceIcon";
 import styles from "./UsageMenu.module.css";
 
-const UsageMenuView = lazy(() => import("./UsageMenuView"));
+const UsageMenuView = lazy(async () => {
+  const [mod] = await Promise.all([import("./UsageMenuView"), ensureI18nNamespaces(["usage"])]);
+  return mod;
+});
 const preloadUsageMenu = () => {
   void UsageMenuView.preload().catch(() => {});
 };

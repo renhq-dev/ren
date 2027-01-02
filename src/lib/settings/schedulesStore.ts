@@ -15,7 +15,7 @@ import {
   type SchedulesClient,
   type ScheduleUpdateInput,
   type StoredSchedule,
-} from "./schedules";
+} from "./scheduleModel";
 
 type ScheduleSaveResult = { id: string; error: null } | { id: null; error: string };
 

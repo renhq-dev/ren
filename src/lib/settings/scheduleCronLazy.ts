@@ -1,4 +1,5 @@
-import type { ScheduleCadence } from "./schedules";
+import { ensureI18nNamespaces, hasI18nNamespaces } from "../i18n/runtime";
+import type { ScheduleCadence } from "./scheduleModel";
 
 type DescribeRepeatsFn = (cadence: ScheduleCadence) => { label: string };
 
@@ -10,13 +11,13 @@ export function registerDescribeRepeats(fn: DescribeRepeatsFn): void {
 }
 
 export function getDescribeRepeats(): DescribeRepeatsFn | null {
-  return cached;
+  return cached && hasI18nNamespaces(["schedules"]) ? cached : null;
 }
 
 export function loadDescribeRepeats(): Promise<DescribeRepeatsFn> {
-  if (cached) return Promise.resolve(cached);
-  loading ??= import("./scheduleCron").then(
-    (mod) => {
+  if (cached && hasI18nNamespaces(["schedules"])) return Promise.resolve(cached);
+  loading ??= Promise.all([import("./scheduleCron"), ensureI18nNamespaces(["schedules"])]).then(
+    ([mod]) => {
       cached = mod.describeRepeats;
       loading = null;
       return mod.describeRepeats;

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { validateCronExpression as validateProtocolCronExpression } from "@ren/protocol/schedule/cron-expression";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
-import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoBootCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoSchedulesCatalog } from "virtual:ren-i18n/en-XA/schedules";
 import { createTranslator } from "../i18n/messages.ts";
 import {
   applyCadencePreset,
@@ -39,13 +40,6 @@ import {
   type ScheduleDraft,
 } from "./scheduleDraft";
 import {
-  describeEnds,
-  describeNextRun,
-  formatRunSnippet,
-  formatRunTime,
-  formatScheduleRunDuration,
-  formatScheduleRunSnippet,
-  formatScheduleState,
   isThreadSchedule,
   keepEarlierRuns,
   sortSchedules,
@@ -53,6 +47,15 @@ import {
   type Schedule,
   type StoredSchedule,
   type TimeContext,
+} from "./scheduleModel";
+import {
+  describeEnds,
+  describeNextRun,
+  formatRunSnippet,
+  formatRunTime,
+  formatScheduleRunDuration,
+  formatScheduleRunSnippet,
+  formatScheduleState,
 } from "./schedules";
 import { must } from "../../test/assert";
 
@@ -442,7 +445,10 @@ describe("cadence, time zones, and cron validation", () => {
   });
 
   it("keeps Gregorian/Latin day math deterministic across DST boundaries and localizes in en-XA", () => {
-    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const pseudo = createTranslator({
+      locale: "en-XA",
+      catalog: { ...pseudoBootCatalog, ...pseudoSchedulesCatalog },
+    });
     const springNow = Date.parse("2026-03-08T05:30:00.000Z");
     const springCtx: TimeContext = {
       nowMs: springNow,

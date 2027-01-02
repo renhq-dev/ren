@@ -4,7 +4,7 @@ import Settings from "@lucide/solid/icons/settings";
 import { effectiveMultiHost, hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { ownedRef } from "../../lib/ownedRef";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -35,7 +35,10 @@ const SidebarUpdateCard = lazy(() =>
 const BRAND_NAME = "ren";
 
 function preloadSettings() {
-  void import("../settings/SettingsNav").catch(() => {});
+  void Promise.all([
+    import("../settings/SettingsNav"),
+    ensureI18nNamespaces(["settings", "whatsNew"]),
+  ]).catch(() => {});
 }
 
 export function LeftSidebar() {

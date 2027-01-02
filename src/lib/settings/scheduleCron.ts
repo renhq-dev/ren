@@ -14,7 +14,7 @@ import {
   MINUTE_MS,
   type ScheduleCadence,
   type TimeContext,
-} from "./schedules";
+} from "./scheduleModel";
 
 const RECURRING_WEEKDAY_KEYS = [
   "schedules.weekday.recurring.sunday",

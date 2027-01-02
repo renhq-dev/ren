@@ -12,12 +12,8 @@ import {
   resetRegisteredAlternateAccounts,
   setRegisteredAlternateAccounts,
 } from "../harnesses/accountRegistry";
-import {
-  createAntigravityKeyStore,
-  createClaudeKeyStore,
-  createModeSwitch,
-  type ApiKeyThread,
-} from "./apiKeyStore";
+import { createModeSwitch } from "./apiKeyModeSwitch";
+import { createAntigravityKeyStore, createClaudeKeyStore, type ApiKeyThread } from "./apiKeyStore";
 import { fakeKeyHost, type FakeKeyState } from "../../test/fakeKeyHost";
 import type { UsageReportEntry } from "./usageReconcile";
 

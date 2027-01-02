@@ -16,6 +16,8 @@ import type { SignInAccountRequest } from "../../lib/threads/threadDialogs";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
+import { getActiveTranslator } from "../../lib/i18n/messages.ts";
+import { ensureI18nNamespaces } from "../../lib/i18n/runtime";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
 import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import type {
@@ -34,6 +36,7 @@ import type {
 import type {
   AppSettingsPage,
   HostSettingsPage,
+  SettingsPage,
   SettingsView,
 } from "../../lib/settings/settingsTabs";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
@@ -110,8 +113,12 @@ export interface HostSettingsPageDeps extends HostSettingsInputs, Readonly<Admin
   readonly onNavigateTab: (tab: SettingsView | HostSettingsEntryPage) => void;
 }
 
+export const settingsPageLoadingName = (page: SettingsPage) =>
+  getActiveTranslator().t(`settings.nav.loadingName.${page}`);
+
 interface SettingsPageDescriptor<D extends object> {
   readonly icon: SettingsNavIcon;
+  readonly loadingName: () => string;
   readonly preload: () => void;
   readonly render: Component<D>;
 }
@@ -122,21 +129,32 @@ type SettingsPageRegistry = Record<AppSettingsPage, SettingsPageDescriptor<AppSe
 const GeneralSettings = lazy(() => import("./GeneralSettings"));
 const InstructionsSettings = lazy(() => import("./InstructionsSettings"));
 const HostsSettings = lazy(() => import("./HostsSettings"));
-const HarnessesSettings = lazy(() => import("./HarnessesSettings"));
+const HarnessesSettings = lazy(async () => {
+  const [mod] = await Promise.all([import("./HarnessesSettings"), ensureI18nNamespaces(["usage"])]);
+  return mod;
+});
 const ProfilesSettings = lazy(() => import("./ProfilesSettings"));
 const ProjectsSettings = lazy(() => import("./ProjectsSettings"));
 const SkillsSettings = lazy(() => import("./SkillsSettings"));
-const SchedulesSettings = lazy(() => import("./schedules/SchedulesSettings"));
+const SchedulesSettings = lazy(async () => {
+  const [mod] = await Promise.all([
+    import("./schedules/SchedulesSettings"),
+    ensureI18nNamespaces(["schedules"]),
+  ]);
+  return mod;
+});
 const ShortcutsView = lazy(() => import("./ShortcutsView"));
 const AboutView = lazy(() => import("./AboutView"));
 
 function definePage<D extends object, P extends object>(
   icon: SettingsNavIcon,
   Page: Component<P> & { preload: () => Promise<unknown> },
+  page: SettingsPage,
   render: (Page: Component<P>, deps: D) => JSX.Element,
 ): SettingsPageDescriptor<D> {
   return {
     icon,
+    loadingName: () => settingsPageLoadingName(page),
     preload: () => {
       void Page.preload().catch(() => {});
     },
@@ -145,7 +163,7 @@ function definePage<D extends object, P extends object>(
 }
 
 export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
-  general: definePage(SlidersHorizontal, GeneralSettings, (Page, deps) => (
+  general: definePage(SlidersHorizontal, GeneralSettings, "general", (Page, deps) => (
     <Page
       client={deps.primaryClient}
       connected={deps.primaryConnected}
@@ -156,7 +174,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRegisterCloseGuard={deps.onRegisterCloseGuard}
     />
   )),
-  instructions: definePage(ScrollText, InstructionsSettings, (Page, deps) => (
+  instructions: definePage(ScrollText, InstructionsSettings, "instructions", (Page, deps) => (
     <Page
       client={deps.primaryClient}
       connected={deps.primaryConnected}
@@ -169,7 +187,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRequestDialogClose={deps.onRequestDialogClose}
     />
   )),
-  hosts: definePage(Server, HostsSettings, (Page, deps) => (
+  hosts: definePage(Server, HostsSettings, "hosts", (Page, deps) => (
     <Page
       data={deps.hosts}
       primaryClient={deps.primaryClient}
@@ -186,7 +204,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRequestDialogClose={deps.onRequestDialogClose}
     />
   )),
-  harnesses: definePage(SquareCode, HarnessesSettings, (Page, deps) => (
+  harnesses: definePage(SquareCode, HarnessesSettings, "harnesses", (Page, deps) => (
     <Page
       client={deps.client}
       connected={deps.connected}
@@ -205,7 +223,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRequestDialogClose={deps.onRequestDialogClose}
     />
   )),
-  profiles: definePage(Layers, ProfilesSettings, (Page, deps) => (
+  profiles: definePage(Layers, ProfilesSettings, "profiles", (Page, deps) => (
     <Page
       {...deps.profiles}
       isMobile={deps.isMobile}
@@ -216,7 +234,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRegisterCloseGuard={deps.onRegisterCloseGuard}
     />
   )),
-  projects: definePage(Folder, ProjectsSettings, (Page, deps) => (
+  projects: definePage(Folder, ProjectsSettings, "projects", (Page, deps) => (
     <Page
       client={deps.client}
       connected={deps.connected}
@@ -231,7 +249,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRegisterCloseGuard={deps.onRegisterCloseGuard}
     />
   )),
-  skills: definePage(Puzzle, SkillsSettings, (Page, deps) => (
+  skills: definePage(Puzzle, SkillsSettings, "skills", (Page, deps) => (
     <Page
       client={deps.client}
       connected={deps.connected}
@@ -241,7 +259,7 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRegisterCloseGuard={deps.onRegisterCloseGuard}
     />
   )),
-  schedules: definePage(CalendarClock, SchedulesSettings, (Page, deps) => (
+  schedules: definePage(CalendarClock, SchedulesSettings, "schedules", (Page, deps) => (
     <Page
       {...deps.schedulesData}
       open={deps.isActiveHost}
@@ -252,8 +270,8 @@ export const SETTINGS_PAGE_DESCRIPTORS: SettingsPageRegistry = {
       onRequestDialogClose={deps.onRequestDialogClose}
     />
   )),
-  shortcuts: definePage(Keyboard, ShortcutsView, (Page) => <Page />),
-  about: definePage(Info, AboutView, (Page, deps) => (
+  shortcuts: definePage(Keyboard, ShortcutsView, "shortcuts", (Page) => <Page />),
+  about: definePage(Info, AboutView, "about", (Page, deps) => (
     <Page
       appUpdates={deps.appUpdates}
       onShowUpdateInSidebar={deps.onShowUpdateInSidebar}

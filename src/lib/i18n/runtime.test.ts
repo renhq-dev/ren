@@ -266,8 +266,25 @@ describe("i18n SolidJS runtime", () => {
     expect(typeof jaSettings.catalog["settings.about.upToDate"]).toBe("string");
     const pseudoSettings = await defaultNamespaceLoader("en-XA", "settings");
     expect(pseudoSettings.catalog["settings.about.upToDate"]).toMatch(/^\[.*\]$/);
-    await ensureI18nNamespaces(["settings", "whatsNew"]);
-    expect(hasI18nNamespaces(["settings", "whatsNew"])).toBe(true);
+
+    const enSchedules = await defaultNamespaceLoader("en", "schedules");
+    expect(enSchedules.catalog["schedules.preset.daily"]).toBe("Daily");
+    expect(enCatalog["schedules.preset.daily"]).toBeUndefined();
+    const jaSchedules = await defaultNamespaceLoader("ja", "schedules");
+    expect(typeof jaSchedules.catalog["schedules.preset.daily"]).toBe("string");
+    const pseudoSchedules = await defaultNamespaceLoader("en-XA", "schedules");
+    expect(pseudoSchedules.catalog["schedules.preset.daily"]).toMatch(/^\[.*\]$/);
+
+    const enUsage = await defaultNamespaceLoader("en", "usage");
+    expect(enUsage.catalog["usage.reset.soon"]).toBe("Resets soon");
+    expect(enCatalog["usage.reset.soon"]).toBeUndefined();
+    const jaUsage = await defaultNamespaceLoader("ja", "usage");
+    expect(typeof jaUsage.catalog["usage.reset.soon"]).toBe("string");
+    const pseudoUsage = await defaultNamespaceLoader("en-XA", "usage");
+    expect(pseudoUsage.catalog["usage.reset.soon"]).toMatch(/^\[.*\]$/);
+
+    await ensureI18nNamespaces(["settings", "whatsNew", "schedules", "usage"]);
+    expect(hasI18nNamespaces(["settings", "whatsNew", "schedules", "usage"])).toBe(true);
   });
 
   it("loads lazy namespaces for active locale plus English fallback and reloads them atomically on locale switch", async () => {

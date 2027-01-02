@@ -5,11 +5,11 @@ import {
   SETTINGS_GROUPS,
   SETTINGS_PAGE_IDS,
   SETTINGS_TABS,
-  settingsPageLoadingName,
   settingsTabLabel,
 } from "../../lib/settings/settingsTabs";
 import {
   SETTINGS_PAGE_DESCRIPTORS,
+  settingsPageLoadingName,
   type AppSettingsPageDeps,
   type HostSettingsPageDeps,
 } from "./settingsTabs";

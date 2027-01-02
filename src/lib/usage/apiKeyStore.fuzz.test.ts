@@ -3,12 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { ApiKeyHarness, HarnessKeyMode, HarnessKeyView } from "@ren/protocol/ren/credentials";
 import type { DaemonRpcClient } from "../daemon/daemonRpc";
 import { runSeeded, type SeededPrng } from "../../test/prng";
-import {
-  createAntigravityKeyStore,
-  createClaudeKeyStore,
-  createModeSwitch,
-  type ApiKeyThread,
-} from "./apiKeyStore";
+import { createModeSwitch } from "./apiKeyModeSwitch";
+import { createAntigravityKeyStore, createClaudeKeyStore, type ApiKeyThread } from "./apiKeyStore";
 import {
   findExhaustedClaudeQuotaWindow,
   findExhaustedQuotaWindow,

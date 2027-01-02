@@ -1,7 +1,7 @@
 import type { Project } from "../../../lib/daemon/domain";
 import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sortSchedules, type Schedule } from "../../../lib/settings/schedules";
+import { sortSchedules, type Schedule } from "../../../lib/settings/scheduleModel";
 import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
 import { stubMatchMedia } from "../../../test/domStubs";
 import { mountSettings, type MountedSettings } from "../settingsTrail.fixtures";

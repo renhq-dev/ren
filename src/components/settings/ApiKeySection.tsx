@@ -9,14 +9,10 @@ import {
   untrack,
 } from "solid-js";
 import { bindEvent, bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
-import {
-  formatKeySince,
-  HARNESS_KEY_SPECS,
-  isOnApiKey,
-  restartSummary,
-} from "../../lib/usage/apiKeyFallback";
+import { HARNESS_KEY_SPECS, isOnApiKey } from "../../lib/usage/apiKeyFallback";
+import { createModeSwitch, formatKeySince, restartSummary } from "../../lib/usage/apiKeyModeSwitch";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
-import { createModeSwitch, type ApiKeyStore } from "../../lib/usage/apiKeyStore";
+import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import {
   blockRepeatedEnter,

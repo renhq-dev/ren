@@ -27,13 +27,12 @@ import { SplitDialog } from "../ui/SplitDialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide, createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
 import { LazyBoundary } from "../shared/LazyBoundary";
-import { SettingsOfflinePaneContext } from "./SettingsParts";
+import { SettingsOfflinePaneContext } from "./settingsOfflinePane";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./SettingsDialog.module.css";
 import type { SettingsHostScope } from "./SettingsNav";
 import {
   isHostSettingsTab,
-  settingsPageLoadingName,
   settingsTabLabel,
   type AppSettingsPage,
   type HostSettingsPage,
@@ -417,7 +416,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   {(pages) => (
                     <Show when={activePage()} keyed>
                       {(active) => {
-                        const name = () => settingsPageLoadingName(active.page);
+                        const name = () => pages[active.page].loadingName();
                         if (active.hostKey !== null) {
                           const Page = pages[active.page].render;
                           const pageClient = createMemo<RenDaemonClient | null>(

@@ -13,7 +13,10 @@ import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader, ReadingError } from "../ui/ReadingDialog";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 const HeartbeatView = lazy(async () => {
-  const [mod] = await Promise.all([import("./HeartbeatView"), ensureI18nNamespaces(["settings"])]);
+  const [mod] = await Promise.all([
+    import("./HeartbeatView"),
+    ensureI18nNamespaces(["settings", "schedules"]),
+  ]);
   return mod;
 });
 

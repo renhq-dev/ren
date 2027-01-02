@@ -37,12 +37,12 @@ import {
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
 import {
   describeHistoryOption,
-  moveActiveOption,
   pickActiveOption,
   stepHistoryView,
   type HistoryTab,
   type HistoryView,
 } from "../../lib/sidebar/switcherHistory";
+import { moveActiveOption } from "../../lib/sidebar/switcherNav";
 import { formatRelativeTime } from "../../lib/timeFormat";
 import { AccountTag, HostTag, LocationKindIcon } from "../shared/EntityTags";
 import { HarnessIcon, ModelIcon } from "../shared/BrandIcons";

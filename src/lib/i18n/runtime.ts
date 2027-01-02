@@ -119,6 +119,10 @@ export function defaultNamespaceLoader(
           return import("virtual:ren-i18n/en-XA/git");
         case "whatsNew":
           return import("virtual:ren-i18n/en-XA/whatsNew");
+        case "schedules":
+          return import("virtual:ren-i18n/en-XA/schedules");
+        case "usage":
+          return import("virtual:ren-i18n/en-XA/usage");
       }
     }
     return Promise.reject(new Error());

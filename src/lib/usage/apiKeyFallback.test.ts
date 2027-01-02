@@ -1,6 +1,7 @@
 import { makeToolItem } from "../../test/builders";
 import { describe, expect, it, vi } from "vitest";
-import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoBootCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoUsageCatalog } from "virtual:ren-i18n/en-XA/usage";
 import { createTranslator } from "../i18n/messages.ts";
 import { API_KEY_SWITCH_TYPE } from "../timeline/timeline";
 import {
@@ -12,7 +13,6 @@ import {
   closeApiKeySpan,
   findTrailingTurnFailure,
   formatApiKeySwitchLabel,
-  formatKeySince,
   hasOpenApiKeySpan,
   insertApiKeyDividers,
   isClaudeQuotaErrorText,
@@ -22,7 +22,6 @@ import {
   parseApiKeySpans,
   parseKeyChange,
   parseKeyView,
-  restartSummary,
   serializeApiKeySpans,
   findExhaustedClaudeQuotaWindow,
   findExhaustedQuotaWindow,
@@ -30,7 +29,8 @@ import {
   resolveOutOfQuotaCard,
   type OutOfQuotaInput,
 } from "./apiKeyFallback";
-import { formatUsageResetPhrase } from "./usageFormat";
+import { formatKeySince, restartSummary } from "./apiKeyModeSwitch";
+import { formatUsageResetPhrase } from "./usageDetailFormat";
 import type { TimelineItem } from "../timeline/timeline";
 import { groupTimelineBlocks } from "../timeline/turns";
 import type { UsageReportEntry } from "./usageReconcile";
@@ -333,7 +333,10 @@ describe("apiKeyFallback contract", () => {
     expect(restartSummary({ restart: 1_000_000, busy: 1_000 })).toBe(
       "Restarts 1,000,000 threads, stopping 1,000 in progress",
     );
-    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const pseudo = createTranslator({
+      locale: "en-XA",
+      catalog: { ...pseudoBootCatalog, ...pseudoUsageCatalog },
+    });
     expect(restartSummary({ restart: 2, busy: 1 }, pseudo)).toBe(
       pseudo.t("usage.apiKey.restartsThreadsBusy", { count: 2, busy: 1 }),
     );

@@ -45,15 +45,14 @@ import {
 } from "./usageSidebar";
 import {
   formatStaleUpdated,
-  formatUsageBalance,
-  formatUsageBalanceShort,
   formatUsageProblem,
   formatUsageReset,
   formatUsageResetPhrase,
   formatUsageUnresolvedCountLabel,
-  resolveWindowPace,
-} from "./usageFormat";
-import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
+} from "./usageDetailFormat";
+import { formatUsageBalance, formatUsageBalanceShort, resolveWindowPace } from "./usageFormat";
+import { catalog as pseudoBootCatalog } from "virtual:ren-i18n/en-XA";
+import { catalog as pseudoUsageCatalog } from "virtual:ren-i18n/en-XA/usage";
 import { createTranslator } from "../i18n/messages.ts";
 import { must } from "../../test/assert";
 
@@ -1405,7 +1404,10 @@ describe("usage multi-account and multi-host identity", () => {
   });
 
   it("localizes usage formatters across en, en-XA, DST boundaries, USD compact notation, and plural edges", () => {
-    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const pseudo = createTranslator({
+      locale: "en-XA",
+      catalog: { ...pseudoBootCatalog, ...pseudoUsageCatalog },
+    });
     const reset = formatUsageReset("2026-12-15T06:30:00Z", Date.parse("2026-12-15T04:00:00Z"), {
       locale: "en-GB",
       timeZone: "America/New_York",

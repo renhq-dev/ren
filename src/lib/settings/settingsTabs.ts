@@ -16,8 +16,5 @@ export type SettingsView = SettingsPage | "index";
 export const settingsTabLabel = (view: SettingsView) =>
   getActiveTranslator().t(view === "index" ? "settings.nav.settings" : `settings.nav.${view}`);
 
-export const settingsPageLoadingName = (page: SettingsPage) =>
-  getActiveTranslator().t(`settings.nav.loadingName.${page}`);
-
 export const isHostSettingsTab = (view: SettingsView): view is HostSettingsPage =>
   HOST_TABS.some((id) => id === view);

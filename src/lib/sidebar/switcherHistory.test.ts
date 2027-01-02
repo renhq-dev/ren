@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   describeHistoryOption,
-  moveActiveOption,
   pickActiveOption,
   stepHistoryView,
-  switcherKeyAction,
   type HistoryView,
 } from "./switcherHistory";
+import { moveActiveOption, switcherKeyAction } from "./switcherNav";
 
 describe("stepHistoryView", () => {
   const hidden: HistoryView = { tab: null, query: "" };

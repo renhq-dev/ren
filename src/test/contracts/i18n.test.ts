@@ -11,8 +11,10 @@ import {
   BOOT_SHARED_KEYS,
   isBootCatalogKey,
   LAZY_I18N_NAMESPACES,
+  type LazyI18nNamespace,
 } from "../../lib/i18n/namespaces.ts";
 import { childNodes, isNode, memberPropertyName, parseTsModule, type AstNode } from "../ast";
+import { analyzeBootSharedKeyParity } from "./lib/bootI18nParity";
 import {
   allCopy,
   collectCopy,
@@ -742,5 +744,127 @@ describe("i18n contracts", () => {
       'sample.ts: unexpected or duplicate dynamic import "en-XA"',
       "sample.ts: missing lazy dynamic loader for ja",
     ]);
+  });
+
+  it("enforces exact bidirectional parity between unguarded boot/shell/dialog key references and BOOT_SHARED_KEYS", () => {
+    const result = validateI18nCatalogs(ROOT);
+    expect(result.errors).toEqual([]);
+    const enEntries = result.byLocale.get("en");
+    expect(enEntries).toBeDefined();
+
+    const validKeysByNamespace = new Map<LazyI18nNamespace, Set<string>>(
+      LAZY_I18N_NAMESPACES.map((namespace) => [namespace, new Set<string>()]),
+    );
+    for (const [key, entry] of enEntries ?? []) {
+      const namespace = LAZY_I18N_NAMESPACES.find((ns) => ns === entry.domain);
+      if (namespace) validKeysByNamespace.get(namespace)?.add(key);
+    }
+
+    const reports = analyzeBootSharedKeyParity({
+      entries: ["src/index.tsx", "src/components/AppShell.tsx"],
+      namespaces: LAZY_I18N_NAMESPACES,
+      bootSharedKeys: BOOT_SHARED_KEYS,
+      validKeysByNamespace,
+    });
+
+    for (const report of reports) {
+      expect(report.duplicates, `duplicate BOOT_SHARED_KEYS.${report.namespace}`).toEqual([]);
+      expect(
+        report.unresolvableTemplates,
+        `unresolvable dynamic ${report.namespace} i18n keys in unguarded modules`,
+      ).toEqual([]);
+      expect(
+        report.missing,
+        `lazy "${report.namespace}" keys reachable before ensureI18nNamespaces(["${report.namespace}"]) but missing from BOOT_SHARED_KEYS.${report.namespace}`,
+      ).toEqual([]);
+      expect(
+        report.stale,
+        `stale keys in BOOT_SHARED_KEYS.${report.namespace} no longer reachable before ensureI18nNamespaces(["${report.namespace}"])`,
+      ).toEqual([]);
+    }
+  });
+
+  it("proves BOOT_SHARED_KEYS parity detection is non-vacuous for missing keys, stale entries, dynamic boundaries, guards, and templates", () => {
+    const files: Record<string, string> = {
+      "src/index.tsx": [
+        'import { bootFn } from "./boot";',
+        'import { Dialog } from "./dialog";',
+        'export const loadLazy = () => Promise.all([import("./lazySchedules"), ensureI18nNamespaces(["schedules"])]);',
+        'export const loadUnguarded = () => import("./unguardedUsage");',
+        "export { bootFn, Dialog };",
+      ].join("\n"),
+      "src/boot.ts": [
+        'const TABS = ["general", "hosts"] as const;',
+        "type Tab = (typeof TABS)[number];",
+        "export const label = (tab: Tab) => t(`settings.nav.${tab}`);",
+        "export const dyn = (raw: string) => t(`settings.nav.${raw}`);",
+        'export const due = () => t("schedules.timeUntil.dueNow");',
+      ].join("\n"),
+      "src/dialog.tsx": [
+        'const ready = createMemo(() => hasI18nNamespaces(["whatsNew"]));',
+        'export const Dialog = () => <Show when={ready()} fallback={t("whatsNew.loadFailed")}>{t("whatsNew.title")}</Show>;',
+      ].join("\n"),
+      "src/lazySchedules.ts": 'export const msg = () => t("schedules.preset.daily");',
+      "src/unguardedUsage.ts": 'export const err = () => t("usage.store.loadFailed");',
+    };
+
+    const resolveSynthetic = (from: string, spec: string): string | null => {
+      if (!spec.startsWith(".")) return null;
+      const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+      for (const candidate of [base, `${base}.ts`, `${base}.tsx`]) {
+        if (Object.hasOwn(files, candidate)) return candidate;
+      }
+      return null;
+    };
+
+    const validKeysByNamespace = new Map<LazyI18nNamespace, ReadonlySet<string>>([
+      ["settings", new Set(["settings.nav.general", "settings.nav.hosts", "settings.nav.about"])],
+      ["switcher", new Set(["switcher.tabs.active"])],
+      ["terminals", new Set(["terminals.title"])],
+      ["git", new Set(["git.dialog.close"])],
+      ["whatsNew", new Set(["whatsNew.title", "whatsNew.loadFailed"])],
+      ["schedules", new Set(["schedules.timeUntil.dueNow", "schedules.preset.daily"])],
+      ["usage", new Set(["usage.store.loadFailed", "usage.reset.soon"])],
+    ]);
+
+    const syntheticBootKeys: Readonly<Record<LazyI18nNamespace, readonly string[]>> = {
+      settings: ["settings.nav.general", "settings.nav.about"],
+      switcher: [],
+      terminals: [],
+      git: [],
+      whatsNew: [],
+      schedules: ["schedules.timeUntil.dueNow", "schedules.preset.daily"],
+      usage: ["usage.reset.soon"],
+    };
+
+    const reports = analyzeBootSharedKeyParity({
+      entries: ["src/index.tsx"],
+      namespaces: LAZY_I18N_NAMESPACES,
+      bootSharedKeys: syntheticBootKeys,
+      validKeysByNamespace,
+      readFile: (rel) => files[rel] ?? "",
+      resolveImport: resolveSynthetic,
+    });
+    const byNs = new Map(reports.map((report) => [report.namespace, report]));
+
+    expect(byNs.get("settings")).toMatchObject({
+      missing: ["settings.nav.hosts"],
+      stale: ["settings.nav.about"],
+      unresolvableTemplates: [
+        'src/boot.ts: unresolvable dynamic "settings" key `settings.nav.${raw}`',
+      ],
+    });
+    expect(byNs.get("schedules")).toMatchObject({
+      missing: [],
+      stale: ["schedules.preset.daily"],
+    });
+    expect(byNs.get("usage")).toMatchObject({
+      missing: ["usage.store.loadFailed"],
+      stale: ["usage.reset.soon"],
+    });
+    expect(byNs.get("whatsNew")).toMatchObject({
+      missing: ["whatsNew.loadFailed"],
+      stale: [],
+    });
   });
 });

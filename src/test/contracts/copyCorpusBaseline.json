@@ -375,9 +375,6 @@
       "prop:name:literal": 2,
       "var:text:literal": 2
     },
-    "src/lib/usage/apiKeyStore.ts": {
-      "literal": 1
-    },
     "src/lib/usage/turnFailure.ts": {
       "literal": 1
     },

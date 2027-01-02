@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(() => {
   vi.doUnmock("./scheduleCron");
+  vi.doUnmock("../i18n/runtime");
   vi.resetModules();
 });
 
@@ -26,6 +27,39 @@ describe("scheduleCronLazy", () => {
     const describeRepeats = await lazyCron.loadDescribeRepeats();
     expect(attempts).toBe(2);
     expect(describeRepeats({ type: "every", everyMs: 3_600_000 }).label).toBe("Every hour");
+    expect(lazyCron.getDescribeRepeats()).toBe(describeRepeats);
+  });
+
+  it("gates getDescribeRepeats until the schedules i18n namespace is loaded in parallel", async () => {
+    vi.resetModules();
+    const nsGate = Promise.withResolvers<void>();
+    let schedulesLoaded = false;
+    const requested: string[] = [];
+
+    vi.doMock("../i18n/runtime", () => ({
+      ensureI18nNamespaces: async (namespaces: readonly string[]) => {
+        requested.push(...namespaces);
+        await nsGate.promise;
+        schedulesLoaded = true;
+      },
+      hasI18nNamespaces: (namespaces: readonly string[]) =>
+        namespaces.every((ns) => ns === "schedules" && schedulesLoaded),
+    }));
+
+    const describeRepeats = () => ({ label: "Every hour" });
+    vi.doMock("./scheduleCron", async () => ({ describeRepeats }));
+
+    const lazyCron = await import("./scheduleCronLazy");
+    lazyCron.registerDescribeRepeats(describeRepeats);
+    expect(lazyCron.getDescribeRepeats()).toBeNull();
+
+    const pending = lazyCron.loadDescribeRepeats();
+    await Promise.resolve();
+    expect(requested).toEqual(["schedules"]);
+    expect(lazyCron.getDescribeRepeats()).toBeNull();
+
+    nsGate.resolve();
+    expect(await pending).toBe(describeRepeats);
     expect(lazyCron.getDescribeRepeats()).toBe(describeRepeats);
   });
 });

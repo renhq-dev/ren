@@ -33,17 +33,19 @@ import {
   formatTimeZone,
 } from "../../../lib/settings/scheduleCron";
 import {
-  describeEnds,
-  describeNextRun,
-  formatRunTime,
-  formatScheduleRunDuration,
-  formatScheduleRunSnippet,
   reconcilePinnedScheduleRuns,
   type PinnedScheduleRunsState,
   type Schedule,
   type scheduleReadout,
   type ScheduleRun,
   type TimeContext,
+} from "../../../lib/settings/scheduleModel";
+import {
+  describeEnds,
+  describeNextRun,
+  formatRunTime,
+  formatScheduleRunDuration,
+  formatScheduleRunSnippet,
 } from "../../../lib/settings/schedules";
 import type { ScheduleAction, SchedulesStore } from "../../../lib/settings/schedulesStore";
 import { AccountTag } from "../../shared/EntityTags";

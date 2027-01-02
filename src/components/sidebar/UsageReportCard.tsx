@@ -13,16 +13,18 @@ import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import {
-  filterVisibleUsageWindows,
   formatStaleUpdated,
-  formatUsagePlanLabel,
   formatUsageProblem,
   formatUsageReset,
+  type UsageResetLabel,
+} from "../../lib/usage/usageDetailFormat";
+import {
+  filterVisibleUsageWindows,
+  formatUsagePlanLabel,
   formatUsageWindowLabel,
   resolveWindowPace,
   resolveWindowRemainingPct,
   type UsagePaceTone,
-  type UsageResetLabel,
 } from "../../lib/usage/usageFormat";
 import { resolveUsageSectionIdentity } from "../../lib/usage/usageIdentity";
 import {

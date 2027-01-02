@@ -1,4 +1,3 @@
-import { createSwitcherFocus } from "../../lib/shell/quickSwitcher";
 import { ownedRef } from "../../lib/ownedRef";
 import {
   onSettled,
@@ -34,11 +33,12 @@ import type {
 } from "../../lib/shell/quickSwitcher";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
 import {
+  createSwitcherFocus,
   moveActiveOption,
   switcherKeyAction,
-  type HistoryTab,
-} from "../../lib/sidebar/switcherHistory";
+} from "../../lib/sidebar/switcherNav";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { LazyBoundary } from "../shared/LazyBoundary";

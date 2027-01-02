@@ -1,14 +1,15 @@
 import type { JSX } from "@solidjs/web";
 import { lazy, Show } from "solid-js";
-import { t } from "../../lib/i18n/runtime";
+import { ensureI18nNamespaces, t } from "../../lib/i18n/runtime";
 import { registerTimelineChunkPreloader } from "../../lib/shell/timelinePreload";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { createQuotaController, type OutOfQuotaTailDeps } from "../../lib/usage/quotaController";
 import { LazyBoundary } from "../shared/LazyBoundary";
 
-const OutOfQuotaCard = lazy(() =>
-  import("./OutOfQuotaCard").then((m) => ({ default: m.OutOfQuotaCard })),
-);
+const OutOfQuotaCard = lazy(async () => {
+  const [mod] = await Promise.all([import("./OutOfQuotaCard"), ensureI18nNamespaces(["usage"])]);
+  return { default: mod.OutOfQuotaCard };
+});
 
 registerTimelineChunkPreloader("outOfQuota", () => OutOfQuotaCard.preload());
 

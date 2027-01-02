@@ -1,8 +1,10 @@
 import { flush as flushSync } from "solid-js";
 import { render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { catalog as enSchedules } from "virtual:ren-i18n/en/schedules";
 import { catalog as enSettings } from "virtual:ren-i18n/en/settings";
 import { catalog as jaBoot } from "virtual:ren-i18n/ja";
+import { catalog as jaSchedules } from "virtual:ren-i18n/ja/schedules";
 import { catalog as jaSettings } from "virtual:ren-i18n/ja/settings";
 import type { SchedulesClient } from "../../lib/daemon/client";
 import type { RuntimeLocale } from "../../lib/i18n/locales.ts";
@@ -75,14 +77,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("HeartbeatDialog lazy settings i18n loading", () => {
-  it("loads settings namespace in parallel with HeartbeatView and renders ScheduleReadout without raw keys", async () => {
-    const enDeferred = Promise.withResolvers<CatalogModule>();
-    const jaDeferred = Promise.withResolvers<CatalogModule>();
+describe("HeartbeatDialog lazy settings and schedules i18n loading", () => {
+  it("loads settings and schedules namespaces in parallel with HeartbeatView and renders ScheduleReadout without raw keys", async () => {
+    const enSettingsDeferred = Promise.withResolvers<CatalogModule>();
+    const enSchedulesDeferred = Promise.withResolvers<CatalogModule>();
+    const jaSettingsDeferred = Promise.withResolvers<CatalogModule>();
+    const jaSchedulesDeferred = Promise.withResolvers<CatalogModule>();
 
     control.loadNamespace = (locale, namespace) => {
-      if (namespace === "settings" && locale === "en") return enDeferred.promise;
-      if (namespace === "settings" && locale === "ja") return jaDeferred.promise;
+      if (namespace === "settings" && locale === "en") return enSettingsDeferred.promise;
+      if (namespace === "schedules" && locale === "en") return enSchedulesDeferred.promise;
+      if (namespace === "settings" && locale === "ja") return jaSettingsDeferred.promise;
+      if (namespace === "schedules" && locale === "ja") return jaSchedulesDeferred.promise;
       return Promise.resolve({ catalog: {} });
     };
 
@@ -115,28 +121,41 @@ describe("HeartbeatDialog lazy settings i18n loading", () => {
       host,
     );
 
-    await vi.waitFor(() => expect(control.loads).toContain("en/settings"));
+    await vi.waitFor(() => {
+      expect(control.loads).toContain("en/settings");
+      expect(control.loads).toContain("en/schedules");
+    });
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog.textContent).not.toContain("settings.");
+    expect(dialog.textContent).not.toContain("schedules.");
 
-    enDeferred.resolve({ catalog: enSettings });
+    enSettingsDeferred.resolve({ catalog: enSettings });
+    enSchedulesDeferred.resolve({ catalog: enSchedules });
     await vi.waitFor(() => expect(dialog.textContent).toContain("No runs yet"));
     expect(dialog.textContent).toContain("Repeats");
+    expect(dialog.textContent).toContain("Every 15 min");
     expect(dialog.textContent).toContain("Runs");
     expect(dialog.textContent).toContain("Run now");
     expect(dialog.textContent).not.toContain("settings.");
+    expect(dialog.textContent).not.toContain("schedules.");
 
     const switchToJa = setLocale("ja");
-    await vi.waitFor(() => expect(control.loads).toContain("ja/settings"));
+    await vi.waitFor(() => {
+      expect(control.loads).toContain("ja/settings");
+      expect(control.loads).toContain("ja/schedules");
+    });
     expect(dialog.textContent).toContain("No runs yet");
     expect(dialog.textContent).not.toContain("settings.");
+    expect(dialog.textContent).not.toContain("schedules.");
 
-    jaDeferred.resolve({ catalog: jaSettings });
+    jaSettingsDeferred.resolve({ catalog: jaSettings });
+    jaSchedulesDeferred.resolve({ catalog: jaSchedules });
     expect(await switchToJa).toEqual({ ok: true, locale: "ja", formatLocale: "ja" });
     flushSync();
     expect(dialog.textContent).toContain(jaSettings["settings.schedules.detail.noRunsYet"]);
     expect(dialog.textContent).toContain(jaSettings["settings.schedules.fields.repeats"]);
     expect(dialog.textContent).toContain(jaSettings["settings.schedules.detail.runNow"]);
     expect(dialog.textContent).not.toContain("settings.");
+    expect(dialog.textContent).not.toContain("schedules.");
   });
 });

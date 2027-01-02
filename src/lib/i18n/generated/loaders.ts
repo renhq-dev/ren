@@ -24,6 +24,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/en/terminals"),
     git: () => import("virtual:ren-i18n/en/git"),
     whatsNew: () => import("virtual:ren-i18n/en/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/en/schedules"),
+    usage: () => import("virtual:ren-i18n/en/usage"),
   },
   ja: {
     settings: () => import("virtual:ren-i18n/ja/settings"),
@@ -31,6 +33,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/ja/terminals"),
     git: () => import("virtual:ren-i18n/ja/git"),
     whatsNew: () => import("virtual:ren-i18n/ja/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/ja/schedules"),
+    usage: () => import("virtual:ren-i18n/ja/usage"),
   },
   es: {
     settings: () => import("virtual:ren-i18n/es/settings"),
@@ -38,6 +42,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/es/terminals"),
     git: () => import("virtual:ren-i18n/es/git"),
     whatsNew: () => import("virtual:ren-i18n/es/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/es/schedules"),
+    usage: () => import("virtual:ren-i18n/es/usage"),
   },
   "zh-Hans": {
     settings: () => import("virtual:ren-i18n/zh-Hans/settings"),
@@ -45,6 +51,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/zh-Hans/terminals"),
     git: () => import("virtual:ren-i18n/zh-Hans/git"),
     whatsNew: () => import("virtual:ren-i18n/zh-Hans/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/zh-Hans/schedules"),
+    usage: () => import("virtual:ren-i18n/zh-Hans/usage"),
   },
   "zh-Hant": {
     settings: () => import("virtual:ren-i18n/zh-Hant/settings"),
@@ -52,6 +60,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/zh-Hant/terminals"),
     git: () => import("virtual:ren-i18n/zh-Hant/git"),
     whatsNew: () => import("virtual:ren-i18n/zh-Hant/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/zh-Hant/schedules"),
+    usage: () => import("virtual:ren-i18n/zh-Hant/usage"),
   },
   ko: {
     settings: () => import("virtual:ren-i18n/ko/settings"),
@@ -59,6 +69,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/ko/terminals"),
     git: () => import("virtual:ren-i18n/ko/git"),
     whatsNew: () => import("virtual:ren-i18n/ko/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/ko/schedules"),
+    usage: () => import("virtual:ren-i18n/ko/usage"),
   },
   de: {
     settings: () => import("virtual:ren-i18n/de/settings"),
@@ -66,6 +78,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/de/terminals"),
     git: () => import("virtual:ren-i18n/de/git"),
     whatsNew: () => import("virtual:ren-i18n/de/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/de/schedules"),
+    usage: () => import("virtual:ren-i18n/de/usage"),
   },
   fr: {
     settings: () => import("virtual:ren-i18n/fr/settings"),
@@ -73,6 +87,8 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/fr/terminals"),
     git: () => import("virtual:ren-i18n/fr/git"),
     whatsNew: () => import("virtual:ren-i18n/fr/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/fr/schedules"),
+    usage: () => import("virtual:ren-i18n/fr/usage"),
   },
   "pt-BR": {
     settings: () => import("virtual:ren-i18n/pt-BR/settings"),
@@ -80,5 +96,7 @@ export const NAMESPACE_LOADERS: Readonly<
     terminals: () => import("virtual:ren-i18n/pt-BR/terminals"),
     git: () => import("virtual:ren-i18n/pt-BR/git"),
     whatsNew: () => import("virtual:ren-i18n/pt-BR/whatsNew"),
+    schedules: () => import("virtual:ren-i18n/pt-BR/schedules"),
+    usage: () => import("virtual:ren-i18n/pt-BR/usage"),
   },
 };

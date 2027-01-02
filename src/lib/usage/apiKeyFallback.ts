@@ -1,4 +1,3 @@
-import { dateFormat } from "../dateFormat";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import type {
@@ -301,34 +300,6 @@ export function insertApiKeyDividers<T extends { timestamp?: string }>(
     if (entry) out.push(entry);
   }
   return out;
-}
-
-export function restartSummary(
-  plan: { restart: number; busy: number },
-  translator: Translator = i18n(),
-): string {
-  if (plan.busy > 0) {
-    return translator.t("usage.apiKey.restartsThreadsBusy", {
-      count: plan.restart,
-      busy: plan.busy,
-    });
-  }
-  return translator.t("usage.apiKey.restartsThreads", { count: plan.restart });
-}
-
-export function formatKeySince(
-  keySince: string | null,
-  options?: { locale?: string; timeZone?: string; translator?: Translator },
-): string {
-  const active = options?.translator ?? i18n();
-  const ms = keySince ? Date.parse(keySince) : Number.NaN;
-  if (!Number.isFinite(ms)) return active.t("usage.apiKey.onKey");
-  const locale = options?.locale ?? active.formatLocale;
-  const timeZone = options?.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const time = dateFormat(locale, { timeStyle: "short", timeZone })
-    .format(ms)
-    .replace(/[\u00a0\u202f]/g, " ");
-  return active.t("usage.apiKey.onKeySince", { time });
 }
 
 const GEMINI_RE = /^gemini\b/i;

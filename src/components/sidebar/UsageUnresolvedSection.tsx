@@ -8,7 +8,7 @@ import { createDelayedPending } from "../../lib/pending";
 import {
   formatUsageUnresolvedCountLabel,
   formatUsageUnresolvedSubtitle,
-} from "../../lib/usage/usageFormat";
+} from "../../lib/usage/usageDetailFormat";
 import { isUsageKeyHidden } from "../../lib/usage/usagePrefs";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import {
