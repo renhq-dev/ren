@@ -224,12 +224,12 @@ export function createComposerDictation(input: ComposerDictationInput) {
     currentRuntime?.dictation.dismissNotice();
   });
 
-  bindObserver(input.held, (held) => {
-    if (held) cancelPending();
+  bindObserver(input.held, () => {
+    cancelPending();
   });
 
-  bindObserver(input.locked, (locked) => {
-    if (locked) cancelPending();
+  bindObserver(input.locked, () => {
+    cancelPending();
   });
 
   return {
