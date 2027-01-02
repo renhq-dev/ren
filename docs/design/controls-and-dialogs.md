@@ -18,12 +18,12 @@ Announce once above dialogs, prioritizing primary connectivity, then the foregro
 
 ## Confirmations
 
-Choose the least disruptive protection for the consequence.
+Choose the least disruptive protection that fits the consequence.
 
 1. Act immediately for reversible or urgent actions, including stopping a thread and discarding dictation.
-2. Arm a compact destructive action in place, announcing `Confirm <verb>` briefly via the icon-to-label swap; never require a hold or let a held key confirm twice.
-3. For unsaved edits, reveal a strip within the existing footer height; Escape keeps editing.
-4. For rewind or an archive/removal with warnings, use an opaque dialog with one filled danger callout and the same solid destructive primary weight as any primary action.
+2. Arm a compact destructive action in place. Reveal and announce `Confirm <verb>` briefly. Keep danger soft through the icon-to-label change. Never require a hold or let a held key confirm twice.
+3. For unsaved edits, reveal a strip within the existing footer height. Escape keeps editing.
+4. For rewind or an archive or removal with warnings, use an opaque dialog with one filled danger callout. Give the destructive primary the same solid weight here and in the footer strip as any primary action.
 
 ## Buttons and rows
 
@@ -46,8 +46,8 @@ Promote creation on empty screens using `PaneAction` inside `MessagePane`. Keep 
 
 ## Dialogs and navigation
 
-- Put at most two actions in the header, vertically centered and matched to `--dialog-close-size` beside close. Keep top inset wider than side inset. Put contextual actions in or below the card, and in a pinned footer put destruction left with Cancel and primary right.
-- Dismiss overlays in three tiers: modals (`Dialog`, sheets, mobile left drawer) dim, trap focus and absorb outside taps; dismiss-modal popovers (`Popover`, `MenuPopover`) absorb outside taps across touch and desktop via a transparent backdrop (or a subtle phone scrim on large panels like the right sidebar) while keeping Tab exit and Escape; passthrough layers (`SuggestionPopover` with `backdrop="none"`, `TimelineSearchBar`, dictation) omit a backdrop.
+- Put at most two header actions, vertically centered and matched to `--dialog-close-size` beside close, with top inset wider than side inset. Put contextual actions in or below the card, and in a pinned footer put destruction left with Cancel and primary right.
+- Overlay dismissal has three tiers: modals (`Dialog`, sheets, mobile drawer) dim, trap focus and absorb taps; popovers (`Popover`, `MenuPopover`) absorb taps with a transparent backdrop (subtle phone scrim on large panels like right sidebar) while keeping Tab exit and Escape; passthrough layers (`SuggestionPopover` with `backdrop="none"`, `TimelineSearchBar`, dictation) have no backdrop.
 - Give reading views a quiet header and steady height, varying width by content. Match recessed code and raised visuals in the timeline; use larger titles for actions, places and split views.
 - Clear the home indicator once (`DialogFooter` absorbs `--sheet-safe-bottom`). Scrollers above footers, keybars and peek prompts stop at the hairline; only bottommost scrollers add the inset and collapse it when the keyboard opens.
 - Use `NameDialog` for naming; associate failed saves with the field and reserve `aria-invalid` for validation. Keep technical detail selectable in `DiagnosticBlock`, and use danger only for standalone errors.

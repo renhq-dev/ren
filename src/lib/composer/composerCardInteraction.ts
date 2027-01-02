@@ -41,7 +41,7 @@ export function createComposerCardHandlers(options: ComposerCardInteractionOptio
     const { target } = e;
     if (
       !(target instanceof Element) ||
-      target.closest('[data-picker-popover], [aria-expanded="true"]')
+      target.closest('[data-popover-backdrop], [data-picker-popover], [aria-expanded="true"]')
     )
       return;
     if (options.shouldReturnFocusToInput()) options.focusInput();
@@ -73,7 +73,7 @@ export function createComposerCardHandlers(options: ComposerCardInteractionOptio
     if (!(target instanceof Element) || options.isDictating()) return;
     if (
       target.closest(
-        "button, a, input, textarea, [data-picker-popover], [data-suggestion-popover], [data-zoomable='true']",
+        "button, a, input, textarea, [data-popover-backdrop], [data-picker-popover], [data-suggestion-popover], [data-zoomable='true']",
       )
     ) {
       return;

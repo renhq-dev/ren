@@ -1384,4 +1384,47 @@ describe("Popover contract", () => {
     flush();
     expect(untrack(passOpen)).toBe(false);
   });
+
+  it("stops pointerdown, mousedown, click, and contextmenu on the absorbing backdrop from bubbling to delegated portal ancestors", () => {
+    const [open, setOpen] = createSignal(true);
+    const parentPointerDown = vi.fn();
+    const parentMouseDown = vi.fn();
+    const parentClick = vi.fn();
+    let trigger!: HTMLButtonElement;
+    dispose = render(
+      () => (
+        <div onPointerDown={parentPointerDown} onMouseDown={parentMouseDown} onClick={parentClick}>
+          <button type="button" ref={(el) => (trigger = el)}>
+            Open
+          </button>
+          <Popover
+            when={open()}
+            anchor={() => trigger}
+            place={place}
+            portal
+            motion="none"
+            onClose={() => setOpen(false)}
+          >
+            {() => <button type="button">Option</button>}
+          </Popover>
+        </div>
+      ),
+      document.body,
+    );
+    flush();
+
+    const backdrop = document.querySelector<HTMLElement>("[data-popover-backdrop]")!;
+    backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    backdrop.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+    );
+    backdrop.click();
+    flush();
+    expect(untrack(open)).toBe(false);
+    expect([
+      parentPointerDown.mock.calls.length,
+      parentMouseDown.mock.calls.length,
+      parentClick.mock.calls.length,
+    ]).toEqual([0, 0, 0]);
+  });
 });

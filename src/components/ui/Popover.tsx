@@ -720,22 +720,27 @@ export function Popover<T>(props: PopoverProps<T>) {
     const rimSheenRef = glassSheenRef({ spot: true });
     const backdropRef = ownedRef<HTMLDivElement>((el) => {
       const onPointerDown = (e: Event) => {
+        e.stopPropagation();
         const mouse = e instanceof MouseEvent;
         backdropPressed = !mouse || (e.button === 0 && !e.ctrlKey);
       };
       const onMouseDown = (e: MouseEvent) => {
+        e.stopPropagation();
         if (e.button === 0 && !e.ctrlKey) e.preventDefault();
       };
-      const onPointerCancel = () => {
+      const onPointerCancel = (e: Event) => {
+        e.stopPropagation();
         backdropPressed = false;
       };
-      const onClick = () => {
+      const onClick = (e: MouseEvent) => {
+        e.stopPropagation();
         if (!backdropPressed) return;
         backdropPressed = false;
         close("dismiss", el);
       };
       const onContextMenu = (e: MouseEvent) => {
         e.preventDefault();
+        e.stopPropagation();
         backdropPressed = false;
         close("dismiss", el);
       };

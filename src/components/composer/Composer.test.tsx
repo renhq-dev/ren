@@ -2248,4 +2248,61 @@ describe("Composer", () => {
     firePointer(canvas, "pointerup", 220, 220, 2);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps picker backdrop dismissal from focusing the blurred textarea or deactivating on pointerdown before release", async () => {
+    const composerMount = mountComposer({
+      draft: newThreadDraft(async () => {}),
+      catalog: [entry("claude", "Claude")] as unknown as ComposerProps["harnessCatalog"],
+    });
+    const textarea = must(
+      composerMount.querySelector<HTMLTextAreaElement>("textarea[data-composer-input]") ??
+        undefined,
+      "textarea",
+    );
+    const modelBtn = must(
+      composerMount.querySelector<HTMLButtonElement>('[data-picker-trigger="model"]') ?? undefined,
+      "model trigger",
+    );
+    const dismissViaBackdrop = () => {
+      const backdrop = must(
+        document.querySelector<HTMLElement>('[data-popover-backdrop][data-active="true"]') ??
+          undefined,
+        "active popover backdrop",
+      );
+      backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+      flush();
+      expect(backdrop.getAttribute("data-active")).toBe("true");
+      expect(
+        document.querySelector('[data-picker-popover="model"]:not([aria-hidden="true"])'),
+      ).not.toBeNull();
+      backdrop.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }),
+      );
+      backdrop.click();
+      flush();
+    };
+
+    textarea.blur();
+    modelBtn.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-picker-popover="model"]')?.contains(document.activeElement),
+      ).toBe(true),
+    );
+    dismissViaBackdrop();
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(document.activeElement).toBe(modelBtn);
+    expect(document.activeElement).not.toBe(textarea);
+
+    textarea.focus();
+    modelBtn.click();
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-picker-popover="model"]')?.contains(document.activeElement),
+      ).toBe(true),
+    );
+    dismissViaBackdrop();
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    expect(document.activeElement).toBe(textarea);
+  });
 });
