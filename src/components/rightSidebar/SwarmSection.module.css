@@ -40,23 +40,48 @@
 button.line {
   width: 100%;
   min-height: 32px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--right-sidebar-row-radius);
   corner-shape: var(--corner-shape, round);
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+button.line:focus-visible {
+  outline-offset: -2px;
+}
+button.line:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+  cursor: default;
 }
 .link {
-  padding: var(--space-2) var(--pad-row-x);
+  padding: var(--space-2) calc(var(--pad-row-x) - 1px);
+  border: 1px solid transparent;
   background: var(--bg-card-soft);
   font-size: var(--text-sm);
   letter-spacing: var(--text-sm-tracking);
   line-height: var(--text-sm-leading);
 }
 @media (any-hover: hover) {
-  button.line:hover {
+  button.line:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
+    color: var(--text-primary);
+    transition-duration: 0ms;
   }
 }
-button.line:active {
+button.line:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
+}
+@media (prefers-contrast: more) {
+  .link {
+    border-color: var(--border-subtle);
+  }
+}
+@media (forced-colors: active) {
+  .link {
+    border-color: CanvasText;
+  }
 }
 @media (max-width: 767px) {
   button.line {

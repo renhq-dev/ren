@@ -14,6 +14,12 @@
   padding-block: var(--space-1);
   width: 100%;
   text-align: start;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+.receipt.line:focus-visible {
+  outline-offset: -2px;
 }
 @container (max-width: 360px) {
   .receipt .started {
@@ -55,16 +61,24 @@
 .commit code {
   font-family: var(--font-mono);
   font-size: var(--text-code-inline);
+  letter-spacing: 0;
 }
 .commit {
   position: relative;
   isolation: isolate;
   min-height: 32px;
+  padding-inline: var(--space-1);
   text-align: start;
   overflow-wrap: anywhere;
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
   color: var(--text-secondary);
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+.commit:focus-visible {
+  outline-offset: -2px;
 }
 .details > .commit::after {
   content: "";
@@ -73,10 +87,9 @@
   z-index: -1;
 }
 .commit code {
-  padding: 1px var(--gap-inline);
-  color: var(--success);
-  background: var(--success-soft);
-  border-radius: var(--radius-xs);
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 .actions {
   justify-content: flex-end;
@@ -87,11 +100,15 @@
   .receipt.line:hover:not(:disabled, [aria-disabled="true"]),
   .commit:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
+    color: var(--text-primary);
+    transition-duration: 0ms;
   }
 }
 .receipt.line:active:not(:disabled, [aria-disabled="true"]),
 .commit:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--bg-active);
+  color: var(--text-primary);
+  transition-duration: var(--dur-press-in);
 }
 @media (max-width: 767px) {
   .receipt.line,

@@ -168,7 +168,12 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                     />
                   </span>
                 </Show>
-                <ArrowUpRight class={card.summaryChevron ?? ""} size={14} aria-hidden="true" />
+                <ArrowUpRight
+                  class={card.summaryChevron ?? ""}
+                  size={14}
+                  strokeWidth={1.85}
+                  aria-hidden="true"
+                />
               </div>
               <div class={card.summaryMeta}>
                 <span
@@ -224,7 +229,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
             data-tooltip-overflow-text={current().unreadCount ? run().name : undefined}
             data-tooltip-no-warm="true"
           >
-            <Network size={15} aria-hidden="true" />
+            <Network size={15} strokeWidth={1.85} aria-hidden="true" />
             <span class={styles.name} translate="no">
               <bdi>{run().name}</bdi>
             </span>
@@ -233,7 +238,7 @@ function Run(props: SectionProps & { run: SwarmRun }) {
                 ? t("timeline.swarm.unread", { count: current().unreadCount })
                 : t("timeline.swarm.open")}
             </span>
-            <ArrowUpRight size={14} aria-hidden="true" />
+            <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
           </BaseButton>
         </section>
       )}

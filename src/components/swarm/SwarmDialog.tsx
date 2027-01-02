@@ -15,6 +15,7 @@ import { formatElapsedSeconds } from "../../lib/timeFormat";
 import type { SwarmEnvironment } from "./environment";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { Callout } from "../ui/Callout";
 import { DialogHeader } from "../ui/DialogHeader";
 import { Pill } from "../ui/Pill";
 import { MessagePane } from "../ui/EmptyPane";
@@ -116,7 +117,7 @@ function Board(props: Props & { run: SwarmRun }) {
         <Show when={!mobile()}>
           <div class={split.railHeader}>
             <h2 class={[split.railTitle, styles.title]}>
-              <Network size={16} aria-hidden="true" />
+              <Network size={16} strokeWidth={1.85} aria-hidden="true" />
               <span
                 class={styles.clip}
                 translate="no"
@@ -134,6 +135,13 @@ function Board(props: Props & { run: SwarmRun }) {
         <DialogHeader
           class={mobile() ? styles.header : split.paneHeader}
           title={mobile() ? run().name : t("timeline.swarm.board")}
+          titleContent={
+            mobile() ? (
+              <span translate="no">
+                <bdi>{run().name}</bdi>
+              </span>
+            ) : undefined
+          }
           subtitle={
             <Show when={mobile()}>
               <Show when={board.active()} fallback={outcomePill()}>
@@ -187,9 +195,14 @@ function Board(props: Props & { run: SwarmRun }) {
       </div>
       <Show when={notice()}>
         {(text) => (
-          <div class={styles.notice} role="status">
+          <Callout
+            variant="banner"
+            tone={board.error() ? "danger" : "warn"}
+            role="status"
+            class={styles.notice}
+          >
             {text()}
-          </div>
+          </Callout>
         )}
       </Show>
       <div class={mobile() ? styles.phone : split.split} data-host-id={hostId ?? ""}>
@@ -265,7 +278,7 @@ function Board(props: Props & { run: SwarmRun }) {
                   pending={board.pending() === "post"}
                   disabled={Boolean(blocked()) || !board.sendable()}
                 >
-                  <ArrowUp size={17} aria-hidden="true" />
+                  <ArrowUp size={17} strokeWidth={2} aria-hidden="true" />
                 </Button>
               </div>
             </form>

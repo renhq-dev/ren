@@ -33,9 +33,9 @@ export function QueuedSwarm(props: Reference) {
   const name = createMemo(() => run()?.name || t("timeline.swarm.title"));
   return (
     <span class={styles.line} data-host-id={hostIdFromKey(props.thread) ?? ""}>
-      <Network size={14} aria-hidden="true" />
+      <Network size={14} strokeWidth={1.85} aria-hidden="true" />
       <span class={styles.clip} translate="no" data-tooltip={name()} data-tooltip-overflow="true">
-        {name()}
+        <bdi>{name()}</bdi>
       </span>
     </span>
   );
@@ -93,9 +93,9 @@ export default function SwarmRow(
   });
   const heading = () => (
     <>
-      <Network size={15} aria-hidden="true" />
+      <Network size={15} strokeWidth={1.85} aria-hidden="true" />
       <span class={styles.clip} translate="no" data-tooltip={name()} data-tooltip-overflow="true">
-        {name()}
+        <bdi>{name()}</bdi>
       </span>
     </>
   );
@@ -131,7 +131,7 @@ export default function SwarmRow(
               {t("timeline.swarm.started")}
             </span>
             <Show when={peerCount()}>{(count) => <span class={styles.meta}>{count()}</span>}</Show>
-            <ArrowUpRight size={14} aria-hidden="true" />
+            <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
           </BaseButton>
         </Match>
         <Match when={terminal()}>
@@ -166,7 +166,9 @@ export default function SwarmRow(
                       onClick={(event) => git(event.currentTarget, commit().sha)}
                     >
                       <code translate="no">{commit().shortSha}</code>
-                      <span translate="no">{commit().subject}</span>
+                      <span translate="no">
+                        <bdi>{commit().subject}</bdi>
+                      </span>
                     </BaseButton>
                   )}
                 </Keyed>
@@ -181,11 +183,11 @@ export default function SwarmRow(
                     onClick={(event) => git(event.currentTarget)}
                   >
                     {t("rightSidebar.section.git")}
-                    <ArrowUpRight size={14} aria-hidden="true" />
+                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
                   </Button>
                   <Button size="sm" variant="secondary" data-host-id={host() ?? ""} onClick={open}>
                     {t("timeline.swarm.open")}
-                    <ArrowUpRight size={14} aria-hidden="true" />
+                    <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />
                   </Button>
                 </div>
               </div>

@@ -1,5 +1,4 @@
 .title,
-.section,
 .row,
 .claim,
 .byline,
@@ -19,13 +18,11 @@
   flex: none;
 }
 .meta,
-.section,
 .claim,
 .status,
 .byline time,
 .event,
-.noteTime,
-.notice {
+.noteTime {
   font-size: var(--text-sm);
   letter-spacing: var(--text-sm-tracking);
   line-height: var(--text-sm-leading);
@@ -59,27 +56,33 @@
   letter-spacing: var(--text-sm-tracking);
   touch-action: pan-y;
 }
+.feed {
+  display: flex;
+  flex-direction: column;
+}
+.feedError {
+  margin-top: var(--space-3);
+}
 .rail {
   padding: var(--space-4) var(--space-2) calc(var(--space-4) + var(--sheet-safe-bottom, 0px));
 }
-.section,
-.claim {
-  padding: 0 var(--pad-row-x);
-  justify-content: space-between;
-}
 .section {
-  font-weight: 500;
-  margin: 0 0 var(--space-2);
+  margin-bottom: var(--space-2);
+  padding-block: 0;
 }
 .section:not(:first-child) {
   margin-top: var(--space-5);
 }
 .claim {
+  justify-content: space-between;
+  gap: var(--space-3);
   min-height: 30px;
-  padding-inline: var(--pad-row-x) var(--space-3);
+  padding: 0 var(--space-3) 0 var(--pad-row-x);
 }
 .claim .path {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 .claim > :last-child:not(.path) {
   max-width: 40%;
@@ -94,6 +97,18 @@
   corner-shape: var(--corner-shape, round);
   text-align: start;
   color: var(--text-secondary);
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
+}
+.row:focus-visible,
+.attachment:focus-visible {
+  outline-offset: -2px;
+}
+.row:is(:disabled, [aria-disabled="true"]),
+.attachment:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+  cursor: default;
 }
 .row[data-peer-state] {
   min-height: 50px;
@@ -107,14 +122,19 @@
   color: var(--text-primary);
   font-weight: 500;
 }
-.identity .meta,
-.path {
+.identity .meta {
   font-weight: 400;
-  font-size: var(--text-code-inline);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: var(--text-sm-tracking);
   color: var(--text-muted);
 }
 .path {
   font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: var(--text-code-inline);
+  letter-spacing: 0;
+  color: var(--text-muted);
 }
 .srOnly {
   composes: srOnly from "../../styles/layout.module.css";
@@ -133,14 +153,12 @@
 .success {
   color: var(--success);
 }
-.goal,
-.notice {
+.goal {
+  composes: thin from "../../styles/scroll.module.css";
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   padding: var(--space-2) var(--pad-dialog-x);
   flex: none;
-}
-.goal {
   text-align: start;
   letter-spacing: var(--text-sm-tracking);
   font-size: var(--text-sm);
@@ -148,6 +166,9 @@
   transition:
     background-color var(--dur-press) var(--ease-out),
     color var(--dur-press) var(--ease-out);
+}
+.goal:focus-visible {
+  outline-offset: -2px;
 }
 .goal[aria-expanded="true"] {
   white-space: pre-wrap;
@@ -161,8 +182,11 @@
   min-height: 44px;
 }
 .notice {
-  color: var(--warn);
-  overflow-wrap: anywhere;
+  border-radius: 0;
+  border-inline: 0;
+  border-top: 0;
+  padding-inline: var(--pad-dialog-x);
+  flex: none;
 }
 .feed[data-terminal] {
   padding-bottom: calc(var(--space-4) + var(--sheet-safe-bottom, 0px));
@@ -287,27 +311,28 @@
   .goal:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
     background: var(--bg-hover);
+    transition-duration: 0ms;
   }
   .row:hover:not(:disabled, [aria-disabled="true"]),
-  .attachment:hover {
+  .attachment:hover:not(:disabled, [aria-disabled="true"]) {
     color: var(--text-primary);
     background: var(--bg-hover);
+    transition-duration: 0ms;
   }
 }
 .goal:active:not(:disabled, [aria-disabled="true"]),
 .row:active:not(:disabled, [aria-disabled="true"]),
-.attachment:active {
+.attachment:active:not(:disabled, [aria-disabled="true"]) {
   color: var(--text-primary);
   background: var(--bg-active);
+  transition-duration: var(--dur-press-in);
 }
 .composer {
   padding: var(--space-3) var(--pad-dialog-x) calc(var(--space-3) + var(--sheet-safe-bottom, 0px));
   border-top: 1px solid var(--border-subtle);
 }
 .field {
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
-  border-radius: var(--radius-composer);
-  corner-shape: round;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
 }
 .field input {
   font-size: var(--text-input);

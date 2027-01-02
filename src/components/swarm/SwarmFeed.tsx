@@ -9,13 +9,14 @@ import { Keyed, ofKind } from "../../lib/keyed";
 import { isImageFilePath } from "../../lib/links";
 import { fileOriginFromContentHost } from "../../lib/media/filePreview";
 import { createImageFile } from "../../lib/media/imageFile";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import type { createBoard } from "../../lib/swarm/board";
 import { PeerLink } from "./PeerLink";
 import type { SwarmEnvironment } from "./environment";
 import { BaseButton } from "../ui/BaseButton";
-import { Button } from "../ui/Button";
+import { LoadingPane, MessagePane, PaneAction } from "../ui/EmptyPane";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { LoadingPane } from "../ui/EmptyPane";
+import { ErrorBanner } from "../ui/Notice";
 import styles from "./SwarmDialog.module.css";
 
 function Attachment(props: {
@@ -40,7 +41,7 @@ function Attachment(props: {
       data-file-path={props.file.path}
       onClick={app.onContentClick}
     >
-      <Show when={image()} fallback={<File size={16} aria-hidden="true" />}>
+      <Show when={image()} fallback={<File size={16} strokeWidth={1.85} aria-hidden="true" />}>
         <span class={styles.preview}>
           <Show when={thumbnail.url()}>{(url) => <img src={url()} alt="" />}</Show>
         </span>
@@ -176,6 +177,7 @@ function Message(props: FeedProps & { message: SwarmMessage }) {
 
 export function SwarmFeed(props: FeedProps) {
   const board = untrack(() => props.board);
+  const fadeRef = scrollFadeRef({ observeMutations: true });
   let feed: HTMLDivElement | undefined;
   let following = true;
   bindObserver(
@@ -185,10 +187,12 @@ export function SwarmFeed(props: FeedProps) {
     },
   );
   const empty = createMemo(() => !board.messages().length && !board.failure() && board.online());
+  const failure = createMemo(() => (board.online() ? board.failure() : null));
   return (
     <div
       ref={(el) => {
         feed = el;
+        fadeRef(el);
       }}
       class={styles.feed}
       data-terminal={!board.active() || undefined}
@@ -200,19 +204,35 @@ export function SwarmFeed(props: FeedProps) {
       }}
     >
       <Show when={empty()}>
-        <Show when={board.behind()} fallback={t("timeline.swarm.empty")}>
+        <Show when={board.behind()} fallback={<MessagePane title={t("timeline.swarm.empty")} />}>
           <LoadingPane label={t("timeline.swarm.board")} />
         </Show>
       </Show>
-      <ol aria-label={t("timeline.swarm.board")}>
-        <Keyed each={board.messages()} by={(item) => String(item.id)}>
-          {(message) => <Message {...props} message={message()} />}
-        </Keyed>
-      </ol>
-      <Show when={board.failure() && board.online()}>
-        <div role="alert">
-          {board.failure()} <Button onClick={board.retry}>{t("timeline.state.retry")}</Button>
-        </div>
+      <Show when={board.messages().length > 0}>
+        <ol aria-label={t("timeline.swarm.board")}>
+          <Keyed each={board.messages()} by={(item) => String(item.id)}>
+            {(message) => <Message {...props} message={message()} />}
+          </Keyed>
+        </ol>
+      </Show>
+      <Show when={failure()}>
+        {(message) => (
+          <Show
+            when={board.messages().length > 0}
+            fallback={
+              <MessagePane error title={message()}>
+                <PaneAction onClick={board.retry}>{t("timeline.state.retry")}</PaneAction>
+              </MessagePane>
+            }
+          >
+            <ErrorBanner
+              class={styles.feedError}
+              message={message()}
+              action={t("timeline.state.retry")}
+              onAction={board.retry}
+            />
+          </Show>
+        )}
       </Show>
     </div>
   );

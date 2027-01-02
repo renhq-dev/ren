@@ -22,7 +22,14 @@ export function PeerLink(props: {
   const host = createMemo(() => props.hostId);
   const peek = createMemo(() => props.peek);
   return (
-    <Show when={peer()} fallback={<span translate="no">{props.name}</span>}>
+    <Show
+      when={peer()}
+      fallback={
+        <span translate="no">
+          <bdi>{props.name}</bdi>
+        </span>
+      }
+    >
       {(target) => (
         <BaseButton
           class={styles.peerLink}
@@ -46,7 +53,7 @@ export function PeerLink(props: {
             />
           </Show>
           <span class={styles.clip} translate="no">
-            {mention()}
+            <bdi>{mention()}</bdi>
           </span>
         </BaseButton>
       )}

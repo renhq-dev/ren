@@ -18,12 +18,14 @@ import { useBlockedAction } from "../../lib/daemon/hostConnectivity";
 import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
+import { scrollFadeRef } from "../../lib/motion/scrollFade";
 import { peerState } from "../../lib/swarm/board";
 import type { createSwarmGit } from "../../lib/swarm/swarmGit";
 import type { SwarmEnvironment } from "./environment";
 import { DiffCounts } from "../shared/EntityTags";
 import { BaseButton } from "../ui/BaseButton";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
+import { SectionHeader } from "../ui/SectionHeader";
 import { StateGlyph } from "../shared/StateGlyph";
 import styles from "./SwarmDialog.module.css";
 
@@ -55,9 +57,12 @@ export function SwarmRail(props: {
   });
   const counts = createMemo(() => summarizeDiffFiles(diff.files()));
   const openGit = createMemo(() => props.openGit);
+  const fadeRef = scrollFadeRef({ observeMutations: true });
   return (
-    <div class={styles.rail} data-host-id={host() ?? ""}>
-      <h3 class={styles.section}>{t("timeline.swarm.peers")}</h3>
+    <div ref={fadeRef} class={styles.rail} data-host-id={host() ?? ""}>
+      <SectionHeader as="h3" class={styles.section}>
+        {t("timeline.swarm.peers")}
+      </SectionHeader>
       <Keyed each={peers()} by={(item) => item.peer.agentId}>
         {(item) => {
           const peer = createMemo(() => item().peer);
@@ -96,7 +101,7 @@ export function SwarmRail(props: {
                   <StateGlyph kind={kind()} model={peer().model} harness={peer().provider} />
                 }
               >
-                <Check class={styles.success ?? ""} size={18} aria-hidden="true" />
+                <Check class={styles.success ?? ""} size={18} strokeWidth={2} aria-hidden="true" />
               </Show>
               <span class={styles.identity} translate="no">
                 <span class={styles.clip} data-tooltip={peer().name} data-tooltip-overflow="true">
@@ -115,9 +120,11 @@ export function SwarmRail(props: {
           );
         }}
       </Keyed>
-      <h3 class={styles.section}>{t("rightSidebar.section.git")}</h3>
+      <SectionHeader as="h3" class={styles.section}>
+        {t("rightSidebar.section.git")}
+      </SectionHeader>
       <div class={styles.claim}>
-        <GitBranch size={14} aria-hidden="true" />
+        <GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />
         <MiddleTruncate text={props.run.branch} tooltip class={styles.path} />
       </div>
       <BaseButton
@@ -127,7 +134,7 @@ export function SwarmRail(props: {
         data-tooltip={blocked()}
         onClick={(event) => openGit()("changes", event.currentTarget)}
       >
-        <GitCompareArrows size={15} aria-hidden="true" />
+        <GitCompareArrows size={15} strokeWidth={1.85} aria-hidden="true" />
         <span class={styles.grow}>{t("rightSidebar.git.changes")}</span>
         <DiffCounts
           added={counts().additions}
@@ -135,7 +142,7 @@ export function SwarmRail(props: {
           hideZero
           format={formatGitCount}
         />
-        <ChevronRight size={14} aria-hidden="true" />
+        <ChevronRight size={14} strokeWidth={1.85} aria-hidden="true" />
       </BaseButton>
       <BaseButton
         class={styles.row}
@@ -144,13 +151,15 @@ export function SwarmRail(props: {
         data-tooltip={blocked()}
         onClick={(event) => openGit()("commits", event.currentTarget)}
       >
-        <GitCommitHorizontal size={15} aria-hidden="true" />
+        <GitCommitHorizontal size={15} strokeWidth={1.85} aria-hidden="true" />
         <span class={styles.grow}>{t("rightSidebar.git.commits")}</span>
-        {props.run.commitCount}
-        <ChevronRight size={14} aria-hidden="true" />
+        <span class={styles.meta}>{props.run.commitCount}</span>
+        <ChevronRight size={14} strokeWidth={1.85} aria-hidden="true" />
       </BaseButton>
       <Show when={props.run.claims.length}>
-        <h3 class={styles.section}>{t("timeline.swarm.claims")}</h3>
+        <SectionHeader as="h3" class={styles.section}>
+          {t("timeline.swarm.claims")}
+        </SectionHeader>
         <Keyed each={props.run.claims} by={(c) => JSON.stringify([c.peer, c.path])}>
           {(claim) => (
             <div class={styles.claim} data-host-id={host() ?? ""}>
