@@ -18,6 +18,7 @@ SolidJS and strict TypeScript for web, PWA and Tauri. Keep this the single root 
 - Start with [UI primitives](src/components/ui/) and [Settings pages](src/lib/settings/settingsTabs.ts). Follow the [design guides](docs/DESIGN_SYSTEM.md), [UI and code terms](docs/TERMINOLOGY.md) and [browser floor](docs/ARCHITECTURE.md#browser-support).
 - Fix daemon defects in the [Paseo fork](packages/daemon/AGENTS.md). Follow the [fork guide](packages/daemon/UPSTREAM_GUIDE.md) and consult the [delta ledger](packages/daemon/UPSTREAM.md).
 - Record [external workarounds](docs/UPSTREAM_WORKAROUNDS.md) with removal conditions. Get approval before filing upstream issues.
+- Follow [type safety and guardrails](docs/ARCHITECTURE.md#type-safety-and-guardrails): model multi-state flows as discriminated unions, parse at untrusted boundaries, and fix compiler or lint root causes without casts, suppressions, or widened overrides.
 - No code comments or speculative complexity. Keep docs evergreen without dates, SHAs, PR links or history.
 
 ## Verification

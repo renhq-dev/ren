@@ -82,6 +82,15 @@ An immediate read after a Solid setter sees the previous commit. Compose writes 
 - [Navigation](../src/lib/timeline/stageSwitch.ts) follows the target. Read visible data by presented ID until timeline and inspector switch together. Hold target-only stores with `createHeld`. Block actions without losing composer focus.
 - [bindOverlay](../src/lib/interaction/overlay.ts) ties cleanup to the owner and replaces transient popovers. Persistent search survives. The top modal's `offline` metadata tells [appNotices](../src/lib/shell/appNotices.ts) whether to use its notice, resolve its host or defer to its own pane. The drawer suppresses stage notices. `DialogBackdrop` shares one scrim. The media viewer draws a separate backdrop.
 
+## Type safety and guardrails
+
+Keep strictness uniform across [app](../tsconfig.json), [Node/scripts](../tsconfig.node.json), and [ren-owned daemon](../packages/daemon/tsconfig.ren.json) TypeScript (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `erasableSyntaxOnly`), plus [builtin plugins](../packages/daemon/plugins/tsconfig.json).
+
+- Model multi-branch UI, async, and protocol state as discriminated unions with exhaustive `switch` statements (no redundant `default:` cases) instead of colliding boolean or nullable bags.
+- Validate untrusted boundaries once (JSON, RPC/WebSocket payloads, storage, URLs, DOM) using shared guards like `isRecord` or Zod schemas. Trust strict types internally; omit unreachable defensive fallbacks and silent defaults.
+- Fix root causes when compiler, [oxlint](../oxlint.config.ts), [stylelint](../stylelint.config.mjs), or [knip](../knip.json) fail. Never silence errors with `as`, `!`, inline disable comments, `@ts-ignore`/`@ts-expect-error` outside negative type tests, or widened overrides.
+- Put mechanical checks in the fastest owning layer: TypeScript for types and exhaustiveness, [custom oxlint rules](../scripts/oxlint-ren.mjs) for local AST/JSX/API boundaries, [contract tests](../src/test/contracts/) for cross-file invariants, and prose docs only for judgment calls linters cannot check.
+
 ## Bundle
 
 Connect while loading the shell. Wait for boot gates before reveal and for plugin snapshots and visual documents before measuring rows. Keep Settings navigation and pages behind one boundary. Trace [static imports and preloads](../scripts/check-bundle.mjs) when startup grows.
