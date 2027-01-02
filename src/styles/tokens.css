@@ -22,6 +22,31 @@
   initial-value: 280px;
 }
 
+@property --timeline-notice-height {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --timeline-notice-inset {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --timeline-height {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --timeline-pad-top {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --timeline-notice-limit {
+  syntax: "*";
+  inherits: false;
+}
+
 :root {
   color-scheme: dark;
 

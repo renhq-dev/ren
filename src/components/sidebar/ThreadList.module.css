@@ -1,4 +1,9 @@
 .list {
+  --vv-height: 0px;
+  --vv-top: 0px;
+  --root-height: 0px;
+  --safe-bottom: 0px;
+  --edge-fade-bottom-bg: none;
   position: relative;
   flex: 1 0 auto;
   display: flex;

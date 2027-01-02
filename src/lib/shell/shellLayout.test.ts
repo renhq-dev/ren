@@ -75,6 +75,7 @@ const makePane = () => {
   const widthWrites: string[] = [];
   let width = "";
   const el = Object.assign(anim, {
+    inert: false,
     contains: () => false,
     querySelector: () => null,
     style: {
@@ -431,6 +432,10 @@ describe("createShellLayout", () => {
     layout.toggleLeftSidebar(click);
     flush();
     expect([layout.leftSidebarOpen(), layout.leftSidebarGliding()]).toEqual([false, false]);
+    expect(aside.el.inert).toBe(true);
+    layout.toggleLeftSidebar("shortcut");
+    flush();
+    expect([layout.leftSidebarOpen(), aside.el.inert]).toEqual([true, false]);
   });
 
   it("glides the docked right sidebar and scopes its capped destination width to chromeEl so TopChrome glides without jumping at settlement", () => {

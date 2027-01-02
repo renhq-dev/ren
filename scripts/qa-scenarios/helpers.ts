@@ -39,7 +39,7 @@ export async function ensureLeftSidebarOpen(page: Page, isMobile: boolean): Prom
     return drawer;
   }
   const sidebar = page.locator('aside[aria-label="Threads"]');
-  if (!(await sidebar.isVisible())) {
+  if (!(await sidebar.isVisible()) || (await sidebar.getAttribute("aria-hidden")) === "true") {
     const toggle = page.getByRole("button", { name: /^Open left sidebar/ });
     await waitForVisible(toggle);
     await toggle.click();

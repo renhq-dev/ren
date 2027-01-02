@@ -2081,25 +2081,76 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).toBeGreaterThan(SHEET_OVERSHOOT_LIMIT_PX);
   });
 
-  it("firewalls runtime timeline custom properties on .column so content modules never inherit them", () => {
+  it("firewalls runtime timeline and keyboard custom properties on .column and .list and keeps drawer/sidebar offscreen without inherited style invalidators", () => {
     const TIMELINE_CSS = "src/components/timeline/Timeline.module.css";
-    const FIREWALL_VARS = [
+    const THREAD_LIST_CSS = "src/components/sidebar/ThreadList.module.css";
+    const APP_CSS = "src/App.module.css";
+    const BASE_CSS = "src/styles/base.css";
+    const TIMELINE_FIREWALL_VARS = [
       "--timeline-pad-top",
       "--timeline-clearance",
+      "--timeline-notice-height",
+      "--timeline-notice-inset",
+      "--timeline-height",
+      "--timeline-notice-limit",
+      "--notice-top",
+      "--notice-shift",
+      "--composer-drop",
+      "--composer-lift",
+      "--vv-height",
+      "--vv-top",
+      "--root-height",
+      "--safe-bottom",
+    ] as const;
+    for (const name of TIMELINE_FIREWALL_VARS) {
+      expect(
+        decl(TIMELINE_CSS, ".column", name),
+        `Reset ${name}: 0px on .column in ${TIMELINE_CSS} so content modules cannot inherit runtime timeline or viewport offsets`,
+      ).toBe("0px");
+    }
+    expect(
+      decl(TIMELINE_CSS, ".column", "--edge-fade-bottom-bg"),
+      `Reset --edge-fade-bottom-bg: none on .column in ${TIMELINE_CSS}`,
+    ).toBe("none");
+
+    for (const name of ["--vv-height", "--vv-top", "--root-height", "--safe-bottom"] as const) {
+      expect(
+        decl(THREAD_LIST_CSS, ".list", name),
+        `Reset ${name}: 0px on .list in ${THREAD_LIST_CSS} so sidebar rows never recalc on virtual keyboard updates`,
+      ).toBe("0px");
+    }
+    expect(
+      decl(THREAD_LIST_CSS, ".list", "--edge-fade-bottom-bg"),
+      `Reset --edge-fade-bottom-bg: none on .list in ${THREAD_LIST_CSS}`,
+    ).toBe("none");
+
+    for (const prop of [
+      "--timeline-notice-height",
+      "--timeline-notice-inset",
+      "--timeline-height",
+      "--timeline-pad-top",
+      "--timeline-notice-limit",
+    ]) {
+      const rule = RULES.find((r) => r.file === TOKENS && r.selector === `@property ${prop}`);
+      expect(
+        rule?.decls.get("inherits"),
+        `Register @property ${prop} with inherits: false in ${TOKENS} so timeline notice/search updates never walk .column`,
+      ).toBe("false");
+    }
+
+    const OFFSET_VARS = [
+      "--timeline-pad-top",
+      "--timeline-clearance",
+      "--timeline-notice-gap",
+      "--timeline-notice-inset",
+      "--timeline-height",
       "--notice-top",
       "--notice-shift",
     ] as const;
-    const READ_RE = new RegExp(`var\\(\\s*(${FIREWALL_VARS.join("|")})(?:\\s*,|\\s*\\))`);
-    for (const name of FIREWALL_VARS)
-      expect(
-        decl(TIMELINE_CSS, ".column", name),
-        `Reset ${name}: 0px on .column in ${TIMELINE_CSS} so content modules cannot inherit runtime timeline offsets`,
-      ).toBe("0px");
-    const allowedFiles = new Set([
-      "src/App.module.css",
-      "src/components/timeline/TimelineSearchBar.module.css",
-    ]);
+    const READ_RE = new RegExp(`var\\(\\s*(${OFFSET_VARS.join("|")})(?:\\s*,|\\s*\\))`);
+    const allowedFiles = new Set([APP_CSS, "src/components/timeline/TimelineSearchBar.module.css"]);
     const allowedTimeline = new Set([
+      ".wrap",
       ".scroll",
       ".scroll[data-search-pad]",
       ".noticeWrap",
@@ -2113,8 +2164,63 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).map(label);
     expect(
       violations,
-      "Do not read runtime timeline offset vars (--timeline-pad-top, --timeline-clearance, --notice-top, --notice-shift) outside App/Timeline/TimelineSearchBar",
+      "Do not read runtime timeline offset vars outside App/Timeline/TimelineSearchBar",
     ).toEqual([]);
+
+    const timelineVvReaders = RULES.filter(
+      (r) =>
+        r.file.startsWith("src/components/timeline/") &&
+        r.file !== TIMELINE_CSS &&
+        r.entries.some(([, value]) => /var\(\s*--vv-height(?:\s*,|\s*\))/.test(value)),
+    ).map(label);
+    expect(
+      timelineVvReaders,
+      "Do not read --vv-height inside timeline content modules shielded by .column",
+    ).toEqual([]);
+
+    const rootComposerVars = RULES.filter(
+      (r) =>
+        (r.decls.has("--composer-drop") || r.decls.has("--composer-lift")) &&
+        splitSelectorList(r.selector).some((sel) =>
+          /^(?::root|#root)(?:\[[^\]]*\])*$/.test(sel.replace(/:global\(([^)]+)\)/g, "$1").trim()),
+        ),
+    ).map(label);
+    expect(
+      rootComposerVars,
+      "Scope --composer-drop and --composer-lift to consumers instead of :root or #root",
+    ).toEqual([]);
+
+    const rootSafeBottomOnKeyboard = RULES.filter(
+      (r) =>
+        r.file === BASE_CSS &&
+        r.selector === ':root[data-keyboard-open="true"]' &&
+        r.decls.has("--safe-bottom"),
+    ).map(label);
+    expect(
+      rootSafeBottomOnKeyboard,
+      "Scope keyboard --safe-bottom overrides to body/#root rather than :root",
+    ).toEqual([]);
+
+    expect(
+      decl(APP_CSS, ".shell", "--stage-bottom"),
+      `Keep --stage-bottom off .shell in ${APP_CSS} so --safe-bottom changes do not cascade through .shell`,
+    ).toBeUndefined();
+
+    const normalAppRules = RULES.filter(
+      (r) => r.file === APP_CSS && !r.context.some((c) => c.includes("prefers-reduced-motion")),
+    );
+    const drawerRule = normalAppRules.find((r) => r.selector === ".leftSidebar.isDrawer");
+    const drawerOpenRule = normalAppRules.find(
+      (r) => r.selector === ".leftSidebar.isDrawer.isOpen",
+    );
+    const collapsedDesktopRule = normalAppRules.find(
+      (r) => r.selector === ".pane:not(.isDrawer):not(.isOpen):not([data-glide])",
+    );
+    expect(drawerRule?.decls.get("visibility")).toBeUndefined();
+    expect(drawerRule?.decls.get("app-region")).toBe("no-drag");
+    expect(drawerOpenRule?.decls.get("app-region")).toBeUndefined();
+    expect(collapsedDesktopRule?.decls.get("visibility")).toBeUndefined();
+    expect(collapsedDesktopRule?.decls.get("pointer-events")).toBeUndefined();
   });
 });
 

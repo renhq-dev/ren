@@ -287,7 +287,11 @@ export function createTimelineBindings(props: TimelineProps) {
     const wrap = refs.wrap;
     const scroll = refs.scroll;
     if (!wrap || !scroll) return;
-    const apply = () => wrap.style.setProperty("--timeline-notice-height", `${height}px`);
+    const apply = () => {
+      const value = `${height}px`;
+      wrap.style.setProperty("--timeline-notice-height", value);
+      scroll.style.setProperty("--timeline-notice-height", value);
+    };
     const view = viewport.sessionView;
     if (scroll.scrollTop <= 0) apply();
     else if (!view.isStuck() && view.holdReadingAnchor)

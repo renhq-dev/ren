@@ -102,6 +102,11 @@
   }
 }
 
+:global(#root[data-keyboard-open="true"]) .canvas {
+  --composer-drop: var(--composer-kb-drop);
+  --composer-lift: var(--composer-drop);
+}
+
 :global(#root[data-keyboard-open="true"]) .canvas:not([data-centered]) {
   padding-top: calc(var(--space-2) + var(--bar-inset, 0px));
   padding-bottom: calc(

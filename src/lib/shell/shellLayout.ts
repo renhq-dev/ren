@@ -74,6 +74,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     isMobile,
     hasBooted: options.hasBooted,
     mounted,
+    desktopPresent: () => panes.leftSidebarOpen() || panes.leftSidebarGliding(),
     refs: {
       shell: () => shellEl,
       aside: () => asideEl,

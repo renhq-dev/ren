@@ -11,8 +11,14 @@
   flex-direction: column;
 }
 
-.wrap:not([data-embedded]) {
+.wrap:not([data-embedded]),
+.wrap:not([data-embedded]) > .scroll {
   --timeline-height: var(--vv-height, 100dvh);
+}
+
+:global(#root[data-keyboard-open="true"]) .wrap {
+  --composer-drop: var(--composer-kb-drop);
+  --composer-lift: var(--composer-drop);
 }
 
 .wrap:not([data-embedded]):has(> .scroll:focus-visible)::after {
@@ -65,17 +71,19 @@
 .scroll {
   composes: body from "../../styles/scroll.module.css";
   composes: focusPane from "../../styles/scroll.module.css";
-  --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px));
-  --timeline-notice-gap: max(
+  --timeline-notice-inset: clamp(
     0px,
-    var(--timeline-notice-height, 0px) + var(--space-4) - var(--timeline-pad-top)
+    var(--timeline-notice-height, 0px),
+    var(--timeline-height, 100%) - var(--timeline-notice-limit)
   );
+  --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px));
   position: relative;
   isolation: isolate;
   scrollbar-gutter: stable both-edges;
   overflow-anchor: none;
   touch-action: pan-y;
-  padding: var(--timeline-pad-top) var(--space-5) 0;
+  padding: max(var(--timeline-pad-top), calc(var(--timeline-notice-height, 0px) + var(--space-4)))
+    var(--space-5) 0;
 }
 
 .scroll[data-search-pad] {
@@ -88,15 +96,24 @@
 
 .column {
   composes: column from "./TranscriptColumn.module.css";
-  margin-top: var(--timeline-notice-gap);
   --timeline-pad-top: 0px;
   --timeline-clearance: 0px;
   --timeline-focus-top: 0px;
   --timeline-focus-top-resolved: 0px;
   --timeline-focus-bottom: 0px;
   --timeline-notice-limit: 0px;
+  --timeline-notice-height: 0px;
+  --timeline-notice-inset: 0px;
+  --timeline-height: 0px;
   --notice-top: 0px;
   --notice-shift: 0px;
+  --composer-drop: 0px;
+  --composer-lift: 0px;
+  --vv-height: 0px;
+  --vv-top: 0px;
+  --root-height: 0px;
+  --safe-bottom: 0px;
+  --edge-fade-bottom-bg: none;
 }
 
 .columnHidden {
@@ -137,6 +154,10 @@
   pointer-events: none;
   display: flex;
   justify-content: center;
+}
+
+.noticeWrap[data-search-open] {
+  --notice-shift: 50px;
 }
 
 .createError {

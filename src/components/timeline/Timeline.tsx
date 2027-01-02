@@ -136,7 +136,11 @@ export function Timeline(props: TimelineProps) {
       <div class={styles.overlayLayer}>
         <Show when={errorPresence.value()}>
           {(msg) => (
-            <div ref={topOverlays.createObserver(errorPresence.visible)} class={styles.noticeWrap}>
+            <div
+              ref={topOverlays.createObserver(errorPresence.visible)}
+              class={styles.noticeWrap}
+              data-search-open={props.searchOpen ? "" : undefined}
+            >
               <FloatingNotice
                 danger
                 state={errorPresence.visible() ? "open" : "closed"}
@@ -155,7 +159,11 @@ export function Timeline(props: TimelineProps) {
         </Show>
 
         <Show when={divergedPresence.value()}>
-          <div ref={topOverlays.createObserver(divergedPresence.visible)} class={styles.noticeWrap}>
+          <div
+            ref={topOverlays.createObserver(divergedPresence.visible)}
+            class={styles.noticeWrap}
+            data-search-open={props.searchOpen ? "" : undefined}
+          >
             <FloatingNotice
               state={divergedPresence.visible() ? "open" : "closed"}
               animated={divergedPresence.animated()}
@@ -198,6 +206,7 @@ export function Timeline(props: TimelineProps) {
       <div
         class={`${styles.scroll} ${!viewport.stickToBottom() ? styles.scrollAnchored : ""}`}
         style={{
+          "--timeline-notice-limit": `${props.bottomInset + 48}px`,
           "scroll-padding-top": timeline.scrollPaddingTop(),
           "scroll-padding-bottom": timeline.scrollPaddingBottom(),
         }}

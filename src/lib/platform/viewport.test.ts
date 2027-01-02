@@ -69,6 +69,7 @@ function createViewportHarness(initial?: {
     scale: { get: () => state.vvScale },
   });
   const props = new Map<string, string>();
+  const bodyProps = new Map<string, string>();
   const dataset: Record<string, string> = {};
   const rootProps = new Map<string, string>();
   const rootDataset: Record<string, string> = {};
@@ -90,6 +91,7 @@ function createViewportHarness(initial?: {
       return state.activeElement;
     },
     documentElement: { style: makeStyle(props), dataset },
+    body: { style: makeStyle(bodyProps) },
     getElementById: (id: string) => (id === "root" ? appRoot : null),
     addEventListener: docTarget.addEventListener.bind(docTarget),
     removeEventListener: docTarget.removeEventListener.bind(docTarget),
@@ -119,7 +121,18 @@ function createViewportHarness(initial?: {
     globalThis.setTimeout(() => cb(0), 16),
   );
   vi.stubGlobal("cancelAnimationFrame", (id: number) => globalThis.clearTimeout(id));
-  return { vv, state, props, dataset, rootProps, rootDataset, docTarget, winTarget, scrollTo };
+  return {
+    vv,
+    state,
+    props,
+    bodyProps,
+    dataset,
+    rootProps,
+    rootDataset,
+    docTarget,
+    winTarget,
+    scrollTo,
+  };
 }
 
 describe("computeVisualViewportState", () => {
@@ -322,15 +335,17 @@ describe("bindVisualViewport & keyboard.js", () => {
     h.state.vvOffsetTop = 380;
     h.vv.dispatchEvent(new Event("resize"));
     expect([
-      h.props.get("--vv-height"),
-      h.props.get("--vv-top"),
+      h.bodyProps.get("--vv-height"),
+      h.bodyProps.get("--vv-top"),
+      h.props.has("--vv-height"),
+      h.props.has("--vv-top"),
       h.scrollTo.mock.calls.length,
-    ]).toEqual(["413px", "380px", 0]);
+    ]).toEqual(["413px", "380px", false, false, 0]);
 
     h.state.vvScale = 1.5;
     h.vv.dispatchEvent(new Event("resize"));
     expect([
-      h.props.has("--vv-height"),
+      h.bodyProps.has("--vv-height"),
       h.dataset.keyboardOpen,
       h.scrollTo.mock.calls.length,
     ]).toEqual([false, undefined, 0]);
@@ -340,7 +355,7 @@ describe("bindVisualViewport & keyboard.js", () => {
     h.state.vvOffsetTop = 40;
     h.vv.dispatchEvent(new Event("resize"));
     expect(h.scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
-    expect([h.props.has("--vv-height"), h.props.has("--vv-top")]).toEqual([false, false]);
+    expect([h.bodyProps.has("--vv-height"), h.bodyProps.has("--vv-top")]).toEqual([false, false]);
     unbind();
   });
 
@@ -362,13 +377,13 @@ describe("bindVisualViewport & keyboard.js", () => {
     h.state.innerHeight = 600;
     h.state.vvHeight = 492;
     h.vv.dispatchEvent(new Event("resize"));
-    expect([h.props.get("--vv-height"), h.dataset.keyboardOpen]).toEqual(["492px", "true"]);
+    expect([h.bodyProps.get("--vv-height"), h.dataset.keyboardOpen]).toEqual(["492px", "true"]);
 
     h.state.innerHeight = 492;
     h.state.vvHeight = 492;
     h.vv.dispatchEvent(new Event("resize"));
     expect([
-      h.props.has("--vv-height"),
+      h.bodyProps.has("--vv-height"),
       h.dataset.keyboardOpen,
       getVisualViewportBounds().height,
     ]).toEqual([false, "true", 492]);
@@ -383,7 +398,10 @@ describe("bindVisualViewport & keyboard.js", () => {
     h.state.vvOffsetTop = 180;
     h.state.scrollY = 24;
     vi.advanceTimersByTime(120);
-    expect([h.scrollTo.mock.calls.length > 0, h.props.get("--vv-top")]).toEqual([true, "180px"]);
+    expect([h.scrollTo.mock.calls.length > 0, h.bodyProps.get("--vv-top")]).toEqual([
+      true,
+      "180px",
+    ]);
 
     h.state.activeElement = null;
     h.state.vvOffsetTop = 0;
@@ -393,6 +411,29 @@ describe("bindVisualViewport & keyboard.js", () => {
     vi.advanceTimersByTime(16);
     expect([h.dataset.keyboardOpen, isTouchKeyboardOpen()]).toEqual([undefined, false]);
     unbind();
+  });
+
+  it("writes web --vv-height and --vv-top onto document.body when available instead of :root", () => {
+    const h = createViewportHarness({
+      innerWidth: 390,
+      vvWidth: 390,
+      innerHeight: 844,
+      vvHeight: 844,
+      touch: true,
+    });
+    const unbind = bindVisualViewport();
+    h.state.vvHeight = 508;
+    h.state.vvOffsetTop = 12;
+    h.vv.dispatchEvent(new Event("resize"));
+    expect([
+      h.props.has("--vv-height"),
+      h.props.has("--vv-top"),
+      h.bodyProps.get("--vv-height"),
+      h.bodyProps.get("--vv-top"),
+      h.dataset.keyboardOpen,
+    ]).toEqual([false, false, "508px", "12px", "true"]);
+    unbind();
+    expect([h.bodyProps.has("--vv-height"), h.bodyProps.has("--vv-top")]).toEqual([false, false]);
   });
 
   it("coordinates native keyboard event, pre-bound shell state, malformed payloads, and shell keyboard.js", () => {

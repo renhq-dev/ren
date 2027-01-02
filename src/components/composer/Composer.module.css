@@ -461,16 +461,9 @@
   scroll-padding-block-end: var(--space-4);
 }
 
-:global(#root[data-keyboard-open="true"]) {
-  --composer-drop: var(--space-2);
+:global(#root[data-keyboard-open="true"]) .outer {
+  --composer-drop: var(--composer-kb-drop);
   --composer-lift: var(--composer-drop);
-}
-
-@media (max-width: 767px) {
-  :global(#root[data-keyboard-open="true"]) {
-    --composer-drop: calc(var(--space-3) + env(safe-area-inset-bottom, 0px) - var(--space-2));
-    --composer-lift: var(--composer-drop);
-  }
 }
 
 :global(#root[data-keyboard-open="true"]) .outer:not([data-anchored="top"]) {

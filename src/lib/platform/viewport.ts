@@ -270,6 +270,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   }
 
   const root = document.documentElement;
+  const vvTarget = document.body;
   const appRoot = document.getElementById("root");
   const vv = window.visualViewport;
   const initialInset = Number.parseFloat(root.style.getPropertyValue("--kb-inset"));
@@ -373,8 +374,8 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
   });
 
   let prevKeyboardOpen = false;
-  let prevHeight: string | null = root.style.getPropertyValue("--vv-height") || null;
-  let prevTop: string | null = root.style.getPropertyValue("--vv-top") || null;
+  let prevHeight: string | null = vvTarget.style.getPropertyValue("--vv-height") || null;
+  let prevTop: string | null = vvTarget.style.getPropertyValue("--vv-top") || null;
   let shouldResetScrollOnClose = false;
   let baselineWidth = Math.round(vv?.width ?? window.innerWidth);
   let baselineHeight = Math.max(window.innerHeight, Math.round(vv?.height ?? 0));
@@ -517,14 +518,14 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     const nextTop = ownsHeight ? `${state.offsetTop}px` : null;
 
     if (nextHeight !== prevHeight) {
-      if (nextHeight === null) root.style.removeProperty("--vv-height");
-      else root.style.setProperty("--vv-height", nextHeight);
+      if (nextHeight === null) vvTarget.style.removeProperty("--vv-height");
+      else vvTarget.style.setProperty("--vv-height", nextHeight);
       prevHeight = nextHeight;
     }
 
     if (nextTop !== prevTop) {
-      if (nextTop === null) root.style.removeProperty("--vv-top");
-      else root.style.setProperty("--vv-top", nextTop);
+      if (nextTop === null) vvTarget.style.removeProperty("--vv-top");
+      else vvTarget.style.setProperty("--vv-top", nextTop);
       prevTop = nextTop;
     }
 
@@ -655,8 +656,8 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("compositionstart", onCompositionStart);
     document.removeEventListener("compositionend", onCompositionEnd);
-    root.style.removeProperty("--vv-height");
-    root.style.removeProperty("--vv-top");
+    vvTarget.style.removeProperty("--vv-height");
+    vvTarget.style.removeProperty("--vv-top");
     delete root.dataset.keyboardOpen;
     mirrorAppRoot(false);
     appRoot?.style.removeProperty("--root-height");

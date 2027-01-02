@@ -6,13 +6,14 @@
   --safe-inline: min(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --safe-corner-left: calc(env(safe-area-inset-left, 0px) - var(--safe-inline));
   --safe-corner-right: calc(env(safe-area-inset-right, 0px) - var(--safe-inline));
+  --composer-kb-drop: var(--space-2);
 }
 
-:root[data-keyboard-open="true"] {
+:root[data-keyboard-open="true"] body {
   --safe-bottom: 0px;
 }
 
-:root[data-native-keyboard="true"] {
+:root[data-native-keyboard="true"] body {
   --vv-height: calc(100dvh - var(--kb-inset, 0px));
   --vv-top: 0px;
 }
@@ -38,6 +39,10 @@ body {
 }
 
 @media (max-width: 767px) {
+  :root {
+    --composer-kb-drop: calc(var(--space-3) + env(safe-area-inset-bottom, 0px) - var(--space-2));
+  }
+
   html,
   body {
     background: var(--bg-canvas);

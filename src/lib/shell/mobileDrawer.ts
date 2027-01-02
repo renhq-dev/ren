@@ -36,6 +36,7 @@ interface MobileDrawerControllerOptions {
   isMobile: () => boolean;
   hasBooted: () => boolean;
   mounted?: () => boolean;
+  desktopPresent?: () => boolean;
   refs: MobileDrawerRefs;
 }
 
@@ -267,10 +268,11 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
       mobile: options.isMobile(),
       isOpen: mobileLeftSidebarOpen(),
       settled: mobileLeftSidebarSettled(),
+      desktopPresent: options.desktopPresent?.() ?? true,
     }),
-    ({ mobile, isOpen, settled }) => {
+    ({ mobile, isOpen, settled, desktopPresent }) => {
       const overlayLeft = mobile && isOpen;
-      const hideAside = mobile && !isOpen;
+      const hideAside = mobile ? !isOpen : !desktopPresent;
       const openingOnMobile = mobile && isOpen && (!lastOpen || !lastIsMobile);
       const closingOnMobile = mobile && lastIsMobile && !isOpen && lastOpen;
       lastIsMobile = mobile;
@@ -303,7 +305,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
         maybeRestoreMobileFocus();
         cancelFocusFrame();
         settle();
-        if (asideEl) asideEl.inert = false;
+        if (asideEl) asideEl.inert = !desktopPresent;
         flushPendingMainFocus();
         return undefined;
       }

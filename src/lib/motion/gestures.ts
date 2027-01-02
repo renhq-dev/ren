@@ -210,7 +210,20 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions) {
   const invalidateWidth = () => {
     widthValid = false;
   };
-  const stopResize = observeSize([asideEl], invalidateWidth, {
+  const syncWidthFromEntries = (entries?: readonly ResizeObserverEntry[]) => {
+    const fullWidth = entries?.[0]?.borderBoxSize[0]?.inlineSize;
+    if (typeof fullWidth === "number" && fullWidth > 0) {
+      width = visibleExtent(
+        fullWidth,
+        readPx(window.getComputedStyle(asideEl).paddingLeft),
+        Math.min(window.innerWidth * 0.82, 320),
+      );
+      widthValid = true;
+      return;
+    }
+    widthValid = false;
+  };
+  const stopResize = observeSize([asideEl], syncWidthFromEntries, {
     box: "border-box",
     immediate: false,
   });

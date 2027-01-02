@@ -469,6 +469,32 @@ describe("gestures", () => {
     expect(remove).toHaveBeenCalledWith("resize", listener);
   });
 
+  it("populates drawer width passively from ResizeObserver borderBoxSize without reading offsetWidth on first tap", () => {
+    let resize!: (entries: ResizeObserverEntry[]) => void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: (entries: ResizeObserverEntry[]) => void) {
+          resize = cb;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    const { aside, toggle } = mountDrawer();
+    const offsetWidth = vi.fn(() => 420);
+    Object.defineProperty(aside, "offsetWidth", { get: offsetWidth });
+    aside.computed.paddingLeft = "100px";
+
+    resize([
+      { borderBoxSize: [{ inlineSize: 420, blockSize: 844 }] } as unknown as ResizeObserverEntry,
+    ]);
+    const opening = toggle();
+    expect(opening.keyframes[0]?.transform).toContain("-320.0px");
+    expect(offsetWidth).not.toHaveBeenCalled();
+    opening.finish();
+  });
+
   it("retries a hidden drawer measurement and catches the visible transform before cancellation", () => {
     const { aside, toggle } = mountDrawer();
     aside.offsetWidth = 0;

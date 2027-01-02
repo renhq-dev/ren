@@ -163,7 +163,7 @@
   padding: 2px;
   border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape, round);
-  max-height: min(320px, calc(var(--vv-height, 100dvh) * 0.45));
+  max-height: min(320px, 45dvh);
   overscroll-behavior-y: auto;
   overflow-anchor: none;
   scroll-padding-block: var(--scroll-fade-size);

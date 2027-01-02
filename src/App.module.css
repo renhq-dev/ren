@@ -1,6 +1,5 @@
 .shell {
   --stage-top: max(var(--space-2), calc(var(--safe-top) - 6px));
-  --stage-bottom: max(var(--space-2), var(--safe-bottom));
   --stage-bar-pad: var(--space-2);
   --stage-bar-h: calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad));
   position: relative;
@@ -115,10 +114,8 @@
 .pane:not(.isDrawer):not(.isOpen):not([data-glide]) {
   position: absolute;
   top: 0;
-  left: var(--safe-inline);
+  left: 0;
   z-index: 0;
-  visibility: hidden;
-  pointer-events: none;
   contain: layout style paint;
   transform: translate3d(-100%, 0, 0);
 }
@@ -149,29 +146,25 @@
   padding-left: var(--drawer-overshoot);
   border-right: 1px solid var(--border-subtle);
   touch-action: pan-y;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   transform: translate3d(-100%, 0, 0);
-  visibility: hidden;
   contain: layout style paint;
   transition:
     transform var(--dur-drawer) var(--ease-drawer),
-    box-shadow 0s linear var(--dur-drawer),
-    visibility 0s linear var(--dur-drawer);
+    box-shadow 0s linear var(--dur-drawer);
 }
 
 .leftSidebar.isDrawer:is(.isOpen, [data-swiping="true"], [data-gliding="true"]) {
-  visibility: visible;
   will-change: transform;
   box-shadow: var(--shadow-drawer);
   transition:
     transform var(--dur-drawer) var(--ease-drawer),
-    box-shadow 0s,
-    visibility 0s;
+    box-shadow 0s;
 }
 
 .leftSidebar.isDrawer.isOpen {
   transform: translate3d(0, 0, 0);
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 .leftSidebar.isDrawer[data-swiping="true"] {
@@ -189,6 +182,8 @@
   opacity: 0;
   pointer-events: none;
   touch-action: pan-y;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
   transition: opacity var(--dur-drawer) var(--ease-drawer);
 }
 
@@ -199,8 +194,6 @@
 .scrim[data-state="open"] {
   opacity: 1;
   pointer-events: auto;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 .scrim[data-swiping="true"] {
@@ -215,6 +208,10 @@
 
 .paneHeader {
   composes: onVibrancy from "./styles/material.module.css";
+  --vv-height: 0px;
+  --vv-top: 0px;
+  --root-height: 0px;
+  --safe-bottom: 0px;
   position: relative;
   z-index: var(--z-pane-header);
   height: calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad));
@@ -399,7 +396,8 @@
   position: relative;
   --footer-gap: var(--gap-list);
   flex-shrink: 0;
-  padding: var(--space-2) var(--space-2) var(--stage-bottom);
+  padding: var(--space-2) var(--space-2)
+    var(--stage-bottom, max(var(--space-2), var(--safe-bottom)));
   display: flex;
   align-items: center;
   gap: var(--footer-gap);
@@ -570,10 +568,6 @@
 .mainWrap[data-notice-below-bar],
 :root[data-shell="macos"] .mainWrap[data-top-bar] {
   --notice-top: var(--stage-bar-h);
-}
-
-.mainWrap[data-search-open] {
-  --notice-shift: 50px;
 }
 
 .dragBand {
@@ -1058,6 +1052,7 @@
   .leftSidebar.isDrawer {
     transform: translate3d(0, 0, 0);
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
     transition:
       opacity var(--dur-press) var(--ease-out),
@@ -1067,6 +1062,7 @@
 
   .leftSidebar.isDrawer.isOpen {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
     transition:
       opacity var(--dur-press) var(--ease-out),
@@ -1080,6 +1076,7 @@
 
   .leftSidebar.isDrawer[data-swiping="true"] {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
     transition: none;
   }
