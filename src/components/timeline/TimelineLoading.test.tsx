@@ -592,12 +592,23 @@ it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout
 
   const scroll = timelineHost.querySelector<HTMLElement>("[data-timeline-scroll]")!;
   const column = scroll.firstElementChild as HTMLElement;
+  const shadowHost = document.createElement("div");
+  shadowHost.setAttribute("data-shadow-focus", "");
+  const shadowRoot = shadowHost.attachShadow({ mode: "open" });
+  const shadowBtn = document.createElement("button");
+  shadowBtn.setAttribute("data-ren-draft", "test draft");
+  shadowBtn.textContent = "Send draft";
+  shadowRoot.append(shadowBtn);
+  column.append(shadowHost);
+  const shadowClicks = vi.fn();
+  shadowBtn.addEventListener("click", shadowClicks);
+
   const copyBtn = column.querySelector<HTMLButtonElement>("button")!;
   expect(copyBtn).not.toBeNull();
   const clicks = vi.fn();
   copyBtn.addEventListener("click", clicks);
-  copyBtn.focus();
-  expect(document.activeElement).toBe(copyBtn);
+  shadowBtn.focus();
+  expect(shadowRoot.activeElement).toBe(shadowBtn);
 
   setThreadId("guard-stalled");
   flushSync();
@@ -611,6 +622,7 @@ it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout
   scroll.dispatchEvent(forwardTab);
   expect(forwardTab.defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(afterBtn);
+  expect(shadowRoot.activeElement).toBeNull();
 
   const backwardTab = new KeyboardEvent("keydown", {
     key: "Tab",
@@ -621,6 +633,12 @@ it("guards focus, Tab/Shift+Tab routing, click shield, and activation throughout
   afterBtn.dispatchEvent(backwardTab);
   expect(backwardTab.defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(scroll);
+
+  shadowBtn.focus();
+  expect(document.activeElement).not.toBe(shadowHost);
+  expect(shadowRoot.activeElement).toBeNull();
+  shadowBtn.click();
+  expect(shadowClicks).not.toHaveBeenCalled();
 
   copyBtn.focus();
   expect(column.contains(document.activeElement)).toBe(false);

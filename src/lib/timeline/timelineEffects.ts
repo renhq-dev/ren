@@ -8,6 +8,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { containsAcrossShadows } from "../interaction/dialog";
 import { focusablesInScope } from "../interaction/focusHandoff";
 import { observeSize } from "../motion/observeSize";
 import {
@@ -357,16 +358,34 @@ export function bindTimelineSwitchFocusGuard(options: {
     const controller = new AbortController();
     const { signal } = controller;
 
-    const getStops = () => focusablesInScope(doc.body);
+    const inColumn = (node: Node | null | undefined) => containsAcrossShadows(column, node);
+    const hostInDoc = (node: Node): Node => {
+      let current: Node = node;
+      for (;;) {
+        const root = current.getRootNode();
+        if (root === doc || !("host" in root) || !(root.host instanceof Node)) return current;
+        current = root.host;
+      }
+    };
+    const deepActive = (): Element | null => {
+      let current = doc.activeElement;
+      while (current?.shadowRoot?.activeElement) current = current.shadowRoot.activeElement;
+      return current;
+    };
+    const getStops = () => focusablesInScope(doc.body).filter((el) => !inColumn(el));
     const focusAfterColumn = (stops = getStops()) => {
+      const scrollIdx = stops.indexOf(scroll);
       const next =
-        stops.find(
-          (el) =>
-            el !== scroll &&
-            !column.contains(el) &&
-            Boolean(column.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
-        ) ?? stops.find((el) => el !== scroll && !column.contains(el));
-      if (next) next.focus({ preventScroll: true });
+        scrollIdx >= 0
+          ? (stops[scrollIdx + 1] ?? stops[0])
+          : (stops.find(
+              (el) =>
+                el !== scroll &&
+                Boolean(
+                  column.compareDocumentPosition(hostInDoc(el)) & Node.DOCUMENT_POSITION_FOLLOWING,
+                ),
+            ) ?? stops.find((el) => el !== scroll));
+      if (next && next !== scroll) next.focus({ preventScroll: true });
       else scroll.focus({ preventScroll: true });
     };
     const focusBeforeColumn = (stops = getStops()) => {
@@ -374,16 +393,14 @@ export function bindTimelineSwitchFocusGuard(options: {
         scroll.focus({ preventScroll: true });
         return;
       }
-      const prev = stops.findLast(
-        (el) =>
-          !column.contains(el) &&
-          Boolean(column.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING),
+      const prev = stops.findLast((el) =>
+        Boolean(column.compareDocumentPosition(hostInDoc(el)) & Node.DOCUMENT_POSITION_PRECEDING),
       );
       (prev ?? scroll).focus({ preventScroll: true });
     };
 
-    const current = doc.activeElement;
-    if (current instanceof HTMLElement && column.contains(current)) {
+    const current = deepActive();
+    if (inColumn(current)) {
       scroll.focus({ preventScroll: true });
     }
 
@@ -391,16 +408,16 @@ export function bindTimelineSwitchFocusGuard(options: {
       "keydown",
       (e) => {
         if (e.defaultPrevented || e.key !== "Tab" || e.metaKey || e.ctrlKey || e.altKey) return;
-        const active = doc.activeElement;
+        const active = deepActive();
         if (!active) return;
         if (!e.shiftKey) {
-          if (active === scroll || column.contains(active)) {
+          if (active === scroll || inColumn(active)) {
             e.preventDefault();
             focusAfterColumn();
           }
           return;
         }
-        if (column.contains(active)) {
+        if (inColumn(active)) {
           e.preventDefault();
           focusBeforeColumn();
           return;
@@ -423,8 +440,11 @@ export function bindTimelineSwitchFocusGuard(options: {
         const from = e.relatedTarget;
         const cameFromBefore =
           from instanceof Node &&
+          !inColumn(from) &&
           (from === scroll ||
-            Boolean(column.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_PRECEDING));
+            Boolean(
+              column.compareDocumentPosition(hostInDoc(from)) & Node.DOCUMENT_POSITION_PRECEDING,
+            ));
         if (cameFromBefore) focusAfterColumn();
         else focusBeforeColumn();
       },
