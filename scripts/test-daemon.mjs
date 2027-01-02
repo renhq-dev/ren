@@ -21,7 +21,6 @@ const FAILS_ON_NPM_12 = [
   "reports installed-newer when a registry npm pin",
 ];
 const FAILS_ON_NODE_26 = [
-  "decodes widths correctly when Node's buffer pool",
   "reaps a stranded worker on startup",
   "renames an untouched staged deletion back",
 ];
@@ -88,7 +87,7 @@ export const SUITES = [
   { name: "cli", dir: "packages/cli", args: ["src"] },
 ];
 
-export const DEFAULT_SUITES = ["protocol", "client", "plugin", "server", "cli"];
+export const DEFAULT_SUITES = ["protocol", "client", "plugin", "plugins", "server", "cli"];
 
 function usage() {
   const all = SUITES.map(({ name }) => name).join(", ");

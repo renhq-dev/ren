@@ -8,7 +8,8 @@ import {
 } from "./test-daemon.mjs";
 
 describe("test-daemon suite selection", () => {
-  it("defaults to fast core suites and includes all suites with --all", () => {
+  it("defaults to fast core suites including plugins and includes all suites with --all", () => {
+    expect(DEFAULT_SUITES).toContain("plugins");
     expect(selectSuites([]).suites.map(({ name }) => name)).toEqual(DEFAULT_SUITES);
     expect(selectSuites(["--all"]).suites.map(({ name }) => name)).toEqual(
       SUITES.map(({ name }) => name),
