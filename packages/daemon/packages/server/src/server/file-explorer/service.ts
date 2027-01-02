@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { constants, promises as fs, type BigIntStats, type Stats } from "fs";
 import type { FileHandle } from "fs/promises";
 import path from "path";
@@ -104,10 +105,15 @@ interface EntryPayloadParams {
   fileSystem: EntryFileSystem;
 }
 
+interface ListedEntry {
+  entry: FileExplorerEntry;
+  mtimeMs: number;
+}
+
 export async function listDirectoryEntries({
   root,
   relativePath = ".",
-  entryFileSystem = fs,
+  entryFileSystem,
 }: ListDirectoryParams): Promise<FileExplorerDirectory> {
   const directoryPath = await resolveScopedPath({ root, relativePath });
   const stats = await fs.stat(directoryPath.resolvedPath);
@@ -120,42 +126,81 @@ export async function listDirectoryEntries({
     root,
     targetPath: directoryPath.requestedPath,
   });
-  const names = await fs.readdir(directoryPath.resolvedPath);
-
-  // Bounds one listing, so a large directory cannot fill the libuv queue ahead of unrelated reads.
   const limit = pLimit(MAX_CONCURRENT_DIRECTORY_ENTRY_STATS);
-  const entriesWithNulls = await limit.map(names, async (name) => {
-    try {
-      return await buildEntryPayload({
-        root,
-        canonicalRoot: directoryPath.canonicalRoot,
-        relativeDirectory,
-        name,
-        fileSystem: entryFileSystem,
-      });
-    } catch (error) {
-      // One unavailable child must not hide the rest of the directory.
-      if (
-        isMissingEntryError(error) ||
-        isEntryPermissionError(error) ||
-        isOutsideWorkspaceError(error)
-      ) {
-        return null;
-      }
-      throw error;
-    }
-  });
-  const entries = entriesWithNulls.filter((entry): entry is FileExplorerEntry => entry !== null);
 
-  entries.sort((a, b) => {
-    const modifiedComparison = new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime();
+  let entriesWithNulls: Array<ListedEntry | null>;
+  if (entryFileSystem === undefined) {
+    const dirents = await fs.readdir(directoryPath.resolvedPath, { withFileTypes: true });
+    entriesWithNulls = await limit.map(dirents, async (dirent) => {
+      try {
+        const name = dirent.name;
+        const listedPath = path.posix.join(relativeDirectory, name);
+        if (!dirent.isSymbolicLink() && listedPath !== "~" && !listedPath.startsWith("~/")) {
+          const entryStats = await fs.stat(path.join(directoryPath.resolvedPath, name));
+          const kind: ExplorerEntryKind = entryStats.isDirectory() ? "directory" : "file";
+          return {
+            entry: {
+              name,
+              path: listedPath,
+              kind,
+              size: entryStats.size,
+              modifiedAt: entryStats.mtime.toISOString(),
+            },
+            mtimeMs: entryStats.mtime.getTime(),
+          };
+        }
+        return await buildEntryPayload({
+          root,
+          canonicalRoot: directoryPath.canonicalRoot,
+          relativeDirectory,
+          name,
+          fileSystem: fs,
+        });
+      } catch (error) {
+        if (
+          isMissingEntryError(error) ||
+          isEntryPermissionError(error) ||
+          isOutsideWorkspaceError(error)
+        ) {
+          return null;
+        }
+        throw error;
+      }
+    });
+  } else {
+    const names = await fs.readdir(directoryPath.resolvedPath);
+    entriesWithNulls = await limit.map(names, async (name) => {
+      try {
+        return await buildEntryPayload({
+          root,
+          canonicalRoot: directoryPath.canonicalRoot,
+          relativeDirectory,
+          name,
+          fileSystem: entryFileSystem,
+        });
+      } catch (error) {
+        if (
+          isMissingEntryError(error) ||
+          isEntryPermissionError(error) ||
+          isOutsideWorkspaceError(error)
+        ) {
+          return null;
+        }
+        throw error;
+      }
+    });
+  }
+
+  const listed = entriesWithNulls.filter((item): item is ListedEntry => item !== null);
+  listed.sort((a, b) => {
+    const modifiedComparison = b.mtimeMs - a.mtimeMs;
     if (modifiedComparison !== 0) {
       return modifiedComparison;
     }
-    return a.name.localeCompare(b.name);
+    return a.entry.name.localeCompare(b.entry.name);
   });
 
-  return { path: relativeDirectory, entries };
+  return { path: relativeDirectory, entries: listed.map((item) => item.entry) };
 }
 
 export async function streamExplorerFile(
@@ -178,8 +223,14 @@ export async function streamExplorerFile(
     const advertisedRevision = fileRevision(stats);
     const ext = path.extname(filePath.resolvedPath).toLowerCase();
     const isImage = ext in IMAGE_MIME_TYPES;
-    const isBinary =
-      isImage || ext in BINARY_MIME_TYPES || (await isFileHandleBinary(handle, advertisedSize));
+    const knownBinary = isImage || ext in BINARY_MIME_TYPES;
+    let isBinary = knownBinary;
+    let preloadedChunk: Uint8Array | undefined;
+    if (!knownBinary) {
+      const inspection = await inspectFileHandleBinary(handle, advertisedSize);
+      isBinary = inspection.isBinary;
+      preloadedChunk = inspection.preloadedChunk;
+    }
     let kind: ExplorerFileKind = "text";
     let mimeType = textMimeTypeForExtension(ext);
     if (isImage) {
@@ -198,65 +249,108 @@ export async function streamExplorerFile(
       size: advertisedSize,
       modifiedAt: stats.mtime.toISOString(),
       revision: advertisedRevision,
-      chunks: readFileHandleChunks(handle, advertisedSize, advertisedRevision),
+      chunks: readFileHandleChunks(handle, advertisedSize, advertisedRevision, preloadedChunk),
     });
   } finally {
     await handle.close();
   }
 }
 
-async function isFileHandleBinary(handle: FileHandle, advertisedSize: number): Promise<boolean> {
-  if (advertisedSize === 0) return false;
+async function inspectFileHandleBinary(
+  handle: FileHandle,
+  advertisedSize: number,
+): Promise<{ isBinary: boolean; preloadedChunk?: Uint8Array }> {
+  if (advertisedSize === 0) return { isBinary: false };
 
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const singleChunk = advertisedSize <= FILE_EXPLORER_STREAM_CHUNK_BYTES;
+  const block = Buffer.allocUnsafe(
+    singleChunk ? advertisedSize : FILE_EXPLORER_STREAM_CHUNK_BYTES,
+  );
+  let decoder: TextDecoder | null = null;
   let position = 0;
   let suspiciousBytes = 0;
   while (position < advertisedSize) {
-    const block = Buffer.allocUnsafe(
-      Math.min(FILE_EXPLORER_STREAM_CHUNK_BYTES, advertisedSize - position),
-    );
-    const { bytesRead } = await handle.read(block, 0, block.byteLength, position);
+    const toRead = Math.min(block.byteLength, advertisedSize - position);
+    const { bytesRead } = await handle.read(block, 0, toRead, position);
     if (bytesRead === 0) {
       throw new Error("File changed during transfer");
     }
     const bytes = block.subarray(0, bytesRead);
-    for (const byte of bytes) {
-      if (byte === 0) return true;
-      const isControl = byte < 32 && byte !== 9 && byte !== 10 && byte !== 13;
-      if (isControl || byte === 127) suspiciousBytes += 1;
+    if (bytes.indexOf(0) !== -1) {
+      return {
+        isBinary: true,
+        ...(singleChunk && bytesRead === advertisedSize ? { preloadedChunk: bytes } : {}),
+      };
     }
-    try {
-      decoder.decode(bytes, { stream: true });
-    } catch {
-      return true;
+    let hasNonAscii = false;
+    for (let i = 0; i < bytesRead; i += 1) {
+      const byte = bytes[i]!;
+      if (byte >= 0x80) {
+        hasNonAscii = true;
+      } else if ((byte < 32 && byte !== 9 && byte !== 10 && byte !== 13) || byte === 127) {
+        suspiciousBytes += 1;
+      }
+    }
+    if (decoder !== null) {
+      try {
+        decoder.decode(bytes, { stream: true });
+      } catch {
+        return {
+          isBinary: true,
+          ...(singleChunk && bytesRead === advertisedSize ? { preloadedChunk: bytes } : {}),
+        };
+      }
+    } else if (hasNonAscii && !isUtf8(bytes)) {
+      if (singleChunk && bytesRead === advertisedSize) {
+        return { isBinary: true, preloadedChunk: bytes };
+      }
+      decoder = new TextDecoder("utf-8", { fatal: true });
+      try {
+        decoder.decode(bytes, { stream: true });
+      } catch {
+        return { isBinary: true };
+      }
     }
     position += bytesRead;
   }
 
-  try {
-    decoder.decode();
-  } catch {
-    return true;
+  if (decoder !== null) {
+    try {
+      decoder.decode();
+    } catch {
+      return {
+        isBinary: true,
+        ...(singleChunk ? { preloadedChunk: block.subarray(0, advertisedSize) } : {}),
+      };
+    }
   }
-  return suspiciousBytes / advertisedSize > 0.3;
+  return {
+    isBinary: suspiciousBytes / advertisedSize > 0.3,
+    ...(singleChunk ? { preloadedChunk: block.subarray(0, advertisedSize) } : {}),
+  };
 }
 
 async function* readFileHandleChunks(
   handle: FileHandle,
   advertisedSize: number,
   advertisedRevision: string,
+  preloadedChunk?: Uint8Array,
 ): AsyncIterable<Uint8Array> {
-  let position = 0;
-  while (position < advertisedSize) {
-    const chunk = Buffer.allocUnsafe(
-      Math.min(FILE_EXPLORER_STREAM_CHUNK_BYTES, advertisedSize - position),
-    );
-    const { bytesRead } = await handle.read(chunk, 0, chunk.byteLength, position);
-    if (bytesRead === 0) {
-      throw new Error("File changed during transfer");
+  if (preloadedChunk !== undefined) {
+    yield preloadedChunk;
+  } else {
+    let position = 0;
+    while (position < advertisedSize) {
+      const chunk = Buffer.allocUnsafe(
+        Math.min(FILE_EXPLORER_STREAM_CHUNK_BYTES, advertisedSize - position),
+      );
+      const { bytesRead } = await handle.read(chunk, 0, chunk.byteLength, position);
+      if (bytesRead === 0) {
+        throw new Error("File changed during transfer");
+      }
+      position += bytesRead;
+      yield chunk.subarray(0, bytesRead);
     }
-    position += bytesRead;
-    yield chunk.subarray(0, bytesRead);
   }
 
   const finalStats = await handle.stat({ bigint: true });
@@ -314,24 +408,25 @@ async function buildEntryPayload({
   relativeDirectory,
   name,
   fileSystem,
-}: EntryPayloadParams): Promise<FileExplorerEntry> {
+}: EntryPayloadParams): Promise<ListedEntry> {
   const listedPath = path.posix.join(relativeDirectory, name);
-  // Resolve the listed path the way a later request for it will.
   const entry = await resolveScopedPath({
     root,
     canonicalRoot,
     relativePath: listedPath,
     fileSystem,
   });
-  // Follow symlinks for metadata, but keep the requested path in the listing.
   const stats = await fileSystem.stat(entry.resolvedPath);
   const kind: ExplorerEntryKind = stats.isDirectory() ? "directory" : "file";
   return {
-    name,
-    path: listedPath,
-    kind,
-    size: stats.size,
-    modifiedAt: stats.mtime.toISOString(),
+    entry: {
+      name,
+      path: listedPath,
+      kind,
+      size: stats.size,
+      modifiedAt: stats.mtime.toISOString(),
+    },
+    mtimeMs: stats.mtime.getTime(),
   };
 }
 
