@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SINGLETON_KEY_LABEL } from "@ren/protocol/ren/singleton";
 import { createTestLogger } from "../../test-utils/test-logger.js";
 import type { AgentManagerEvent } from "../agent/agent-manager.js";
+import { ensureAgentLoaded } from "../agent/agent-loading.js";
 import { createHostResolver } from "../agent/host-operations/index.js";
 import type { ProviderSnapshotManager } from "../agent/provider-snapshot-manager.js";
 import { createRenToolCatalog, type RenToolHostDependencies } from "../agent/tools/ren-tools.js";
@@ -342,11 +343,14 @@ describe("daemon tools and archive hygiene", () => {
     const archivedBefore = await agentStorage.get(agent.id);
     expect(archivedBefore?.archivedAt).toBeTruthy();
 
-    const storedEvents: AgentManagerEvent[] = [];
+    const emittedEvents: AgentManagerEvent[] = [];
     const unsubscribe = agentManager.subscribe(
       (event: AgentManagerEvent) => {
-        if (event.type === "stored_agent_updated" && event.record.id === agent.id) {
-          storedEvents.push(event);
+        if (
+          (event.type === "stored_agent_updated" && event.record.id === agent.id) ||
+          (event.type === "agent_state" && event.agent.id === agent.id)
+        ) {
+          emittedEvents.push(event);
         }
       },
       { agentId: agent.id, replayState: false },
@@ -357,7 +361,7 @@ describe("daemon tools and archive hygiene", () => {
         "ren-thread-titles.done": "not-first-turn",
       });
       expect(returnedMeta).toEqual({ existing: "keep" });
-      expect(storedEvents).toEqual([]);
+      expect(emittedEvents).toEqual([]);
       expect(await agentStorage.get(agent.id)).toEqual(archivedBefore);
 
       await agentManager.updateAgentMetadata(agent.id, {
@@ -366,6 +370,26 @@ describe("daemon tools and archive hygiene", () => {
       const afterLabelClear = await agentStorage.get(agent.id);
       expect(afterLabelClear?.labels[SINGLETON_KEY_LABEL]).toBeUndefined();
       expect(afterLabelClear?.updatedAt).toBe(archivedBefore?.updatedAt);
+
+      await ensureAgentLoaded(agent.id, {
+        agentManager,
+        agentStorage,
+        logger: createTestLogger(),
+        purpose: "history",
+      });
+      expect(agentManager.getAgent(agent.id)).not.toBeNull();
+      const loadedStoredBefore = await agentStorage.get(agent.id);
+      const loadedUpdatedAtBefore = agentManager.getAgent(agent.id)?.updatedAt;
+      emittedEvents.length = 0;
+
+      const returnedLoadedMeta = await agentManager.setMetadata(agent.id, {
+        "ren-thread-titles.done": "not-first-turn",
+      });
+      expect(returnedLoadedMeta).toEqual({ existing: "keep" });
+      expect(emittedEvents).toEqual([]);
+      expect(await agentStorage.get(agent.id)).toEqual(loadedStoredBefore);
+      expect(agentManager.getAgent(agent.id)?.metadata).toEqual({ existing: "keep" });
+      expect(agentManager.getAgent(agent.id)?.updatedAt).toEqual(loadedUpdatedAtBefore);
     } finally {
       unsubscribe();
     }

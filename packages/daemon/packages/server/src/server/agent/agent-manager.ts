@@ -5308,6 +5308,10 @@ export class AgentManager {
     return this.runLifecycleMutation(agentId, async () => {
       const liveAgent = this.agents.get(agentId);
       if (liveAgent) {
+        const stored = !liveAgent.internal ? await this.registry?.get(agentId) : null;
+        if (stored?.archivedAt) {
+          return stored.metadata;
+        }
         await this.persistAndEmitState(liveAgent, {
           pendingFields: { metadata: applyRecordPatch<JsonValue>(liveAgent.metadata, patch) },
         });
