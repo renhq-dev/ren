@@ -1086,7 +1086,9 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
       store.save(run, { kind: "log", message: `log for ${id}`, at: "2026-12-01T00:01:00.000Z" });
     }
 
-    const result = store.pruneHistory((origin) => origin === "origin-aged");
+    const result = store.pruneHistory(
+      (origins) => new Set(origins.filter((origin) => origin === "origin-aged")),
+    );
     expect(result.prunedRuns).toBe(1);
     expect(result.removedHistoryRows).toBe(1);
     expect(result.checkpoint.busy).toBe(0);
@@ -1096,9 +1098,132 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     expect(store.history(store.get("wf-running")).entries).toHaveLength(1);
     expect(store.history(store.get("wf-recent")).entries).toHaveLength(1);
 
-    const second = store.pruneHistory((origin) => origin === "origin-aged");
+    const second = store.pruneHistory(
+      (origins) => new Set(origins.filter((origin) => origin === "origin-aged")),
+    );
     expect(second.prunedRuns).toBe(0);
     expect(second.removedHistoryRows).toBe(0);
+  });
+
+  it("prunes workflow history across many distinct origins in one daemon read through production GC", async () => {
+    const dir = await makeTempDir("ren-state-gc-wf-bulk-");
+    const renHome = path.join(dir, "home");
+    const visualsDir = path.join(dir, "visuals");
+    await fsp.mkdir(renHome, { recursive: true });
+    await fsp.mkdir(visualsDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    const workflowStore = new WorkflowStore(path.join(dir, "workflows"));
+    openStores.push(workflowStore);
+
+    const oldIso = new Date(BASE_NOW - 20 * 86_400_000).toISOString();
+    const recentIso = new Date(BASE_NOW - 2 * 86_400_000).toISOString();
+    const program = { script: "export const meta = {};", hash: "h-bulk", args: {} };
+
+    for (let i = 0; i < 60; i += 1) {
+      const originId = `origin-bulk-${i}`;
+      const archivedAt = i % 3 === 0 ? oldIso : i % 3 === 1 ? recentIso : null;
+      await storage.upsert(
+        makeAgentRecord({
+          id: originId,
+          archivedAt,
+          updatedAt: archivedAt ?? new Date(BASE_NOW).toISOString(),
+        }),
+      );
+      const run = {
+        id: `wf-bulk-${i}`,
+        originAgentId: originId,
+        name: "build",
+        description: "bulk",
+        status: "succeeded" as const,
+        startedAt: "2026-12-01T00:00:00.000Z",
+        finishedAt: "2026-12-01T00:05:00.000Z",
+        phases: [{ title: "Run", status: "succeeded" as const }],
+        completedCalls: 1,
+        totalCalls: 1,
+        cachedCallCount: 0,
+        calls: [],
+      };
+      workflowStore.create(run, program);
+      workflowStore.save(run, { kind: "log", message: `log-${i}`, at: "2026-12-01T00:01:00.000Z" });
+    }
+    await storage.flush();
+
+    let workflowReadCount = 0;
+    let inWorkflowPrune = false;
+    const countedDb: DaemonDatabase = {
+      write: (fn) => db.write(fn),
+      read: (fn) => {
+        if (inWorkflowPrune) workflowReadCount += 1;
+        return db.read(fn);
+      },
+      incrementalVacuum: (pages) => db.incrementalVacuum?.(pages),
+      checkpointWal: () => db.checkpointWal?.() ?? null,
+      close: () => db.close(),
+    };
+
+    const cursorState = makeCursorState();
+    const firstPass = runStateGcPass(
+      {
+        database: countedDb,
+        renHome,
+        visualsDir,
+        pruneWorkflows: (lookup, opts) => {
+          inWorkflowPrune = true;
+          try {
+            return workflowStore.pruneHistory(lookup, opts);
+          } finally {
+            inWorkflowPrune = false;
+          }
+        },
+        workflowRunLimit: 5,
+        workflowScanLimit: 60,
+        logger: silentLogger,
+        now: () => BASE_NOW,
+      },
+      cursorState,
+    );
+    expect(workflowReadCount).toBe(1);
+    expect(firstPass.workflows?.prunedRuns).toBe(5);
+    expect(firstPass.workflows?.removedHistoryRows).toBe(5);
+    expect(firstPass.workflows?.done).toBe(false);
+    expect(cursorState.workflowAfterRowId).toBeGreaterThan(0);
+    for (let i = 0; i < 60; i += 1) {
+      const remaining = workflowStore.history(workflowStore.get(`wf-bulk-${i}`)).entries.length;
+      const shouldBePruned = i % 3 === 0 && i < 15;
+      expect(remaining).toBe(shouldBePruned ? 0 : 1);
+    }
+
+    workflowReadCount = 0;
+    const secondPass = runStateGcPass(
+      {
+        database: countedDb,
+        renHome,
+        visualsDir,
+        pruneWorkflows: (lookup, opts) => {
+          inWorkflowPrune = true;
+          try {
+            return workflowStore.pruneHistory(lookup, opts);
+          } finally {
+            inWorkflowPrune = false;
+          }
+        },
+        workflowRunLimit: 20,
+        workflowScanLimit: 60,
+        logger: silentLogger,
+        now: () => BASE_NOW,
+      },
+      cursorState,
+    );
+    expect(workflowReadCount).toBe(1);
+    expect(secondPass.workflows?.prunedRuns).toBe(15);
+    expect(secondPass.workflows?.done).toBe(true);
+    expect(cursorState.workflowAfterRowId).toBe(0);
+    for (let i = 0; i < 60; i += 1) {
+      const remaining = workflowStore.history(workflowStore.get(`wf-bulk-${i}`)).entries.length;
+      expect(remaining).toBe(i % 3 === 0 ? 0 : 1);
+    }
   });
 
   it("bounds workflow and swarm row scans across long ineligible prefixes and empty sweeps", async () => {
@@ -1154,9 +1279,9 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     let wfTotalPruned = 0;
     while (wfPasses < 20) {
       const res = wfStore.pruneHistory(
-        (origin) => {
+        (origins) => {
           wfPredicateCalls += 1;
-          return origin === "origin-aged";
+          return new Set(origins.filter((origin) => origin === "origin-aged"));
         },
         { limit: 1, scanLimit: 20, afterRowId: wfAfterRowId },
       );
@@ -1178,7 +1303,7 @@ describe("SwarmStore & WorkflowStore retention GC", () => {
     let wfEmptyPasses = 0;
     wfAfterRowId = 0;
     while (wfEmptyPasses < 20) {
-      const res = wfStore.pruneHistory(() => true, {
+      const res = wfStore.pruneHistory((origins) => new Set(origins), {
         limit: 1,
         scanLimit: 20,
         afterRowId: wfAfterRowId,

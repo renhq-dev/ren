@@ -6,6 +6,7 @@ import {
   SqliteStatementCache,
   checkpointSqliteWal,
   configureSqliteRwPragmas,
+  inSqliteTransaction,
   isSqliteFilePath,
   openSqliteConnection,
 } from "../../ren/sqlite-primitives.js";
@@ -282,13 +283,20 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     this.assertOpen();
     if (this.state === "read") throw new Error("Cannot write inside a read transaction");
     if (this.state === "write") return this.savepoint(fn);
-    return this.transaction("write", "BEGIN IMMEDIATE", fn);
+    this.state = "write";
+    try {
+      const result = inSqliteTransaction(this.connection, () => this.scoped(fn));
+      this.startPendingCheckpointer();
+      return result;
+    } finally {
+      this.state = "none";
+    }
   }
 
   read<T>(fn: (sql: ReadSql) => T): T {
     this.assertOpen();
     if (this.state !== "none") return this.scoped(fn);
-    return this.transaction("read", "BEGIN", fn);
+    return this.readTransaction(fn);
   }
 
   incrementalVacuum(pages: number): void {
@@ -338,13 +346,12 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     this.connection.close();
   }
 
-  private transaction<T>(state: TransactionState, begin: string, fn: (sql: WriteSql) => T): T {
-    this.connection.exec(begin);
-    this.state = state;
+  private readTransaction<T>(fn: (sql: ReadSql) => T): T {
+    this.connection.exec("BEGIN");
+    this.state = "read";
     try {
       const result = this.scoped(fn);
       this.connection.exec("COMMIT");
-      if (state === "write") this.startPendingCheckpointer();
       return result;
     } catch (error) {
       if (this.connection.isTransaction) this.connection.exec("ROLLBACK");

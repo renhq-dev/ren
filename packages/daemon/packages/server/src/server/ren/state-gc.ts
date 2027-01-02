@@ -8,7 +8,7 @@ import type { DaemonDatabase, ReadSql, WalCheckpointResult } from "../database/i
 import { pruneExpiredHandoffBundles } from "./context-handoff/bundle-files.js";
 import { renStateDir } from "./state-dir.js";
 import type { SwarmPruneCandidate, SwarmPruneOptions, SwarmPruneResult } from "./swarm/store.js";
-import type { WorkflowHistoryPruneResult } from "./workflows/store.js";
+import type { ArchivedOriginLookup, WorkflowHistoryPruneResult } from "./workflows/store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -168,7 +168,7 @@ export interface StateGcOptions {
     options?: SwarmPruneOptions,
   ) => SwarmPruneResult | null;
   pruneWorkflows?: (
-    isOriginArchivedBefore: (originAgentId: string) => boolean,
+    findArchivedOrigins: ArchivedOriginLookup,
     options?: { limit?: number; scanLimit?: number; afterRowId?: number },
   ) => WorkflowHistoryPruneResult | null;
   logger: Pick<Logger, "debug" | "info" | "warn">;
@@ -2141,6 +2141,27 @@ function runSwarmGcStep(
   }
 }
 
+function createBulkArchivedOriginLookup(
+  database: DaemonDatabase,
+  cutoffIso: string,
+): ArchivedOriginLookup {
+  return (originAgentIds: readonly string[]) => {
+    if (originAgentIds.length === 0) return new Set<string>();
+    return database.read((sql) => {
+      if (!tableExists(sql, "agents")) return new Set<string>();
+      const rows = sql.all<{ id: string }>(
+        "SELECT id FROM agents " +
+          "WHERE id IN (SELECT value FROM json_each(?)) " +
+          "AND archived_at IS NOT NULL " +
+          "AND unixepoch(archived_at, 'subsec') <= unixepoch(?, 'subsec')",
+        JSON.stringify(originAgentIds),
+        cutoffIso,
+      );
+      return new Set(rows.map((row) => row.id));
+    });
+  };
+}
+
 function runWorkflowGcStep(
   options: StateGcOptions,
   nowMs: number,
@@ -2152,7 +2173,7 @@ function runWorkflowGcStep(
       nowMs - (options.workflowRetentionMs ?? DEFAULT_WORKFLOW_HISTORY_RETENTION_MS),
     ).toISOString();
     const workflows = options.pruneWorkflows(
-      createArchivedOriginChecker(options.database, workflowCutoffIso),
+      createBulkArchivedOriginLookup(options.database, workflowCutoffIso),
       {
         limit: options.workflowRunLimit ?? DEFAULT_WORKFLOW_RUN_LIMIT,
         scanLimit: options.workflowScanLimit ?? DEFAULT_WORKFLOW_SCAN_LIMIT,

@@ -30,6 +30,8 @@ export type CallEntry = Extract<WorkflowHistoryEntry, { kind: "call" }>;
 
 const MIN_PREFIX_LENGTH = 8;
 
+export type ArchivedOriginLookup = (originAgentIds: readonly string[]) => ReadonlySet<string>;
+
 export interface WorkflowHistoryPruneResult {
   prunedRuns: number;
   removedHistoryRows: number;
@@ -210,7 +212,7 @@ export class WorkflowStore {
   }
 
   pruneHistory(
-    isOriginArchivedBefore: (originAgentId: string) => boolean,
+    findArchivedOrigins: ArchivedOriginLookup,
     options?: { limit?: number; scanLimit?: number; afterRowId?: number },
   ): WorkflowHistoryPruneResult {
     const limit = Math.max(0, Math.floor(options?.limit ?? 200));
@@ -228,6 +230,13 @@ export class WorkflowStore {
         afterRowId,
         scanLimit,
       );
+      const candidateOrigins = new Set<string>();
+      for (const row of rows) {
+        if (String(row.status) === "running" || Number(row.has_history) !== 1) continue;
+        candidateOrigins.add(String(row.origin));
+      }
+      const archivedOrigins =
+        candidateOrigins.size > 0 ? findArchivedOrigins([...candidateOrigins]) : new Set<string>();
       let stoppedEarly = false;
       for (const row of rows) {
         if (ids.length >= limit) {
@@ -236,9 +245,8 @@ export class WorkflowStore {
         }
         scannedRuns += 1;
         nextAfterRowId = Number(row.row_id);
-        if (String(row.status) === "running") continue;
-        if (Number(row.has_history) !== 1) continue;
-        if (isOriginArchivedBefore(String(row.origin))) ids.push(String(row.id));
+        if (String(row.status) === "running" || Number(row.has_history) !== 1) continue;
+        if (archivedOrigins.has(String(row.origin))) ids.push(String(row.id));
       }
       done = !stoppedEarly && rows.length < scanLimit;
     }

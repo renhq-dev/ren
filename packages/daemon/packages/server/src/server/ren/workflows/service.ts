@@ -27,7 +27,12 @@ import { createWakeRetry } from "../wake-retry.js";
 import { errorText, sliceSafeHead } from "../utils.js";
 import { executeScript, WorkflowScriptError, type Request } from "./runtime.js";
 import { parseScript, source, templates } from "./scripts.js";
-import { WorkflowStore, type Program, type WorkflowHistoryPruneResult } from "./store.js";
+import {
+  WorkflowStore,
+  type ArchivedOriginLookup,
+  type Program,
+  type WorkflowHistoryPruneResult,
+} from "./store.js";
 import { badge, compact, display, finish, stripDisplay } from "./view.js";
 import { bounded, createWorkers, resolveWorker } from "./workers.js";
 
@@ -562,11 +567,11 @@ export function createService(
       };
     },
     pruneHistory(
-      isOriginArchivedBefore: (originAgentId: string) => boolean,
+      findArchivedOrigins: ArchivedOriginLookup,
       options?: { limit?: number; scanLimit?: number; afterRowId?: number },
     ): WorkflowHistoryPruneResult | null {
       if (disposed) return null;
-      return store.pruneHistory(isOriginArchivedBefore, options);
+      return store.pruneHistory(findArchivedOrigins, options);
     },
     delete(agentId: string) {
       stopFor(agentId);

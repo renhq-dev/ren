@@ -25,9 +25,14 @@ const APPROVED_READONLY_OPENERS = new Set([
   "packages/daemon/plugins/cursor-usage-source/server/usage.ts",
 ]);
 
+const APPROVED_WORKER_OPENERS = new Set([
+  "packages/daemon/packages/server/src/server/database/internal/wal-checkpointer.ts",
+]);
+
 const APPROVED_SQLITE_OPENERS = new Set([
   ...CANONICAL_SQLITE_OPENERS,
   ...APPROVED_READONLY_OPENERS,
+  ...APPROVED_WORKER_OPENERS,
 ]);
 
 const SKIPPED_DIRS = new Set([
@@ -66,8 +71,16 @@ function collectShippedFiles(prefix: string): string[] {
   return results.sort();
 }
 
-function collectNumericConsts(program: AstNode): Map<string, number> {
-  const numbers = new Map<string, number>();
+function templateElementText(quasi: AstNode): string {
+  const { value } = quasi;
+  if (typeof value !== "object" || value === null) return "";
+  if ("cooked" in value && typeof value.cooked === "string") return value.cooked;
+  if ("raw" in value && typeof value.raw === "string") return value.raw;
+  return "";
+}
+
+function collectTopLevelConsts(program: AstNode): Map<string, AstNode> {
+  const consts = new Map<string, AstNode>();
   const body = Array.isArray(program.body) ? program.body : [];
   for (const stmt of body) {
     if (!isNode(stmt)) continue;
@@ -78,9 +91,17 @@ function collectNumericConsts(program: AstNode): Map<string, number> {
     for (const item of declarations) {
       if (!isNode(item) || !isNode(item.id) || !isNode(item.init)) continue;
       if (item.id.type !== "Identifier" || typeof item.id.name !== "string") continue;
-      const value = resolveNumericValue(item.init, numbers);
-      if (value !== null) numbers.set(item.id.name, value);
+      consts.set(item.id.name, item.init);
     }
+  }
+  return consts;
+}
+
+function collectNumericConsts(topLevelConsts: ReadonlyMap<string, AstNode>): Map<string, number> {
+  const numbers = new Map<string, number>();
+  for (const [name, init] of topLevelConsts) {
+    const value = resolveNumericValue(init, numbers);
+    if (value !== null) numbers.set(name, value);
   }
   return numbers;
 }
@@ -134,42 +155,138 @@ function collectDatabaseSyncAliases(
   return aliases;
 }
 
-function isDatabaseSyncCallee(callee: AstNode, aliases: ReadonlySet<string>): boolean {
+function collectWorkerAliases(module: ReturnType<typeof parseTsModule>["module"]): Set<string> {
+  const aliases = new Set<string>(["Worker"]);
+  for (const item of module.staticImports) {
+    if (
+      item.moduleRequest.value !== "node:worker_threads" &&
+      item.moduleRequest.value !== "worker_threads"
+    ) {
+      continue;
+    }
+    for (const entry of item.entries) {
+      if (entry.importName.name === "Worker") aliases.add(entry.localName.value);
+    }
+  }
+  return aliases;
+}
+
+function collectImportedTimeoutConsts(
+  module: ReturnType<typeof parseTsModule>["module"],
+): Set<string> {
+  const names = new Set<string>();
+  for (const item of module.staticImports) {
+    if (!/(?:^|\/)sqlite-primitives(?:\.[cm]?[jt]s)?$/.test(item.moduleRequest.value)) continue;
+    for (const entry of item.entries) {
+      if (entry.importName.name === "SQLITE_BUSY_TIMEOUT_MS") {
+        names.add(entry.localName.value);
+      }
+    }
+  }
+  return names;
+}
+
+function isCalleeNamed(callee: AstNode, aliases: ReadonlySet<string>, memberName: string): boolean {
   const unwrapped = unwrapExpr(callee);
   if (unwrapped.type === "Identifier" && typeof unwrapped.name === "string") {
     return aliases.has(unwrapped.name);
   }
   if (unwrapped.type === "MemberExpression") {
-    return memberPropertyName(unwrapped) === "DatabaseSync";
+    return memberPropertyName(unwrapped) === memberName;
   }
   return false;
+}
+
+function objectPropertyMap(node: AstNode): Map<string, AstNode> | null {
+  const expr = unwrapExpr(node);
+  if (expr.type !== "ObjectExpression" || !Array.isArray(expr.properties)) return null;
+  const props = new Map<string, AstNode>();
+  for (const prop of expr.properties) {
+    if (!isNode(prop) || prop.type !== "Property" || !isNode(prop.value)) continue;
+    const key = propertyKeyName(prop);
+    if (key !== null) props.set(key, prop.value);
+  }
+  return props;
 }
 
 function inspectDatabaseSyncOptions(
   node: AstNode,
   consts: ReadonlyMap<string, number>,
-): { hasTimeout: boolean; timeout: number | null; readOnly: boolean | null } {
+): {
+  hasTimeout: boolean;
+  timeout: number | null;
+  timeoutExpr: AstNode | null;
+  readOnly: boolean | null;
+} {
   const args = Array.isArray(node.arguments) ? node.arguments : [];
   const rawOptions = args[1];
-  if (!isNode(rawOptions)) return { hasTimeout: false, timeout: null, readOnly: null };
-  const options = unwrapExpr(rawOptions);
-  if (options.type !== "ObjectExpression" || !Array.isArray(options.properties)) {
-    return { hasTimeout: false, timeout: null, readOnly: null };
+  if (!isNode(rawOptions)) {
+    return { hasTimeout: false, timeout: null, timeoutExpr: null, readOnly: null };
   }
-  let hasTimeout = false;
-  let timeout: number | null = null;
-  let readOnly: boolean | null = null;
-  for (const prop of options.properties) {
-    if (!isNode(prop) || prop.type !== "Property" || !isNode(prop.value)) continue;
-    const key = propertyKeyName(prop);
-    if (key === "timeout") {
-      hasTimeout = true;
-      timeout = resolveNumericValue(prop.value, consts);
-    } else if (key === "readOnly") {
-      readOnly = resolveBooleanValue(prop.value);
+  const props = objectPropertyMap(rawOptions);
+  if (!props) return { hasTimeout: false, timeout: null, timeoutExpr: null, readOnly: null };
+  const timeoutExpr = props.get("timeout") ?? null;
+  const readOnlyExpr = props.get("readOnly") ?? null;
+  return {
+    hasTimeout: timeoutExpr !== null,
+    timeout: timeoutExpr ? resolveNumericValue(timeoutExpr, consts) : null,
+    timeoutExpr,
+    readOnly: readOnlyExpr ? resolveBooleanValue(readOnlyExpr) : null,
+  };
+}
+
+function extractEvalWorkerSource(
+  node: AstNode,
+  topLevelConsts: ReadonlyMap<string, AstNode>,
+): string | null {
+  const expr = unwrapExpr(node);
+  if (expr.type === "Identifier" && typeof expr.name === "string") {
+    const resolved = topLevelConsts.get(expr.name);
+    return resolved ? extractEvalWorkerSource(resolved, topLevelConsts) : null;
+  }
+  const literal = staticStringValue(expr);
+  if (literal !== null) return literal;
+  if (expr.type === "TemplateLiteral") {
+    const quasis = Array.isArray(expr.quasis) ? expr.quasis : [];
+    const expressions = Array.isArray(expr.expressions) ? expr.expressions : [];
+    let out = "";
+    for (let i = 0; i < quasis.length; i++) {
+      const quasi = quasis[i];
+      if (isNode(quasi)) out += templateElementText(quasi);
+      if (i < expressions.length) out += "0";
     }
+    return out;
   }
-  return { hasTimeout, timeout, readOnly };
+  return null;
+}
+
+function workerDataPropertyRef(node: AstNode): string | null {
+  const expr = unwrapExpr(node);
+  if (expr.type !== "MemberExpression" || !isNode(expr.object)) return null;
+  const obj = unwrapExpr(expr.object);
+  if (obj.type !== "Identifier" || obj.name !== "workerData") return null;
+  return memberPropertyName(expr);
+}
+
+function hasPositiveTimeoutDefault(
+  node: AstNode,
+  consts: ReadonlyMap<string, number>,
+  importedTimeoutConsts: ReadonlySet<string>,
+): boolean {
+  const expr = unwrapExpr(node);
+  const numeric = resolveNumericValue(expr, consts);
+  if (numeric !== null) return numeric > 0;
+  if (expr.type === "Identifier" && typeof expr.name === "string") {
+    return importedTimeoutConsts.has(expr.name);
+  }
+  if (
+    expr.type === "LogicalExpression" &&
+    (expr.operator === "??" || expr.operator === "||") &&
+    isNode(expr.right)
+  ) {
+    return hasPositiveTimeoutDefault(expr.right, consts, importedTimeoutConsts);
+  }
+  return false;
 }
 
 function findSqliteOpenerOffenders(
@@ -181,33 +298,88 @@ function findSqliteOpenerOffenders(
   for (const [file, code] of sources) {
     if (!code.includes("DatabaseSync") && !APPROVED_SQLITE_OPENERS.has(file)) continue;
     const { program, module } = parseTsModule(file, code);
-    const consts = collectNumericConsts(program);
+    const topLevelConsts = collectTopLevelConsts(program);
+    const consts = collectNumericConsts(topLevelConsts);
     const aliases = collectDatabaseSyncAliases(program, module);
+    const workerAliases = collectWorkerAliases(module);
+    const importedTimeoutConsts = collectImportedTimeoutConsts(module);
+
+    if (CANONICAL_SQLITE_OPENERS.has(file)) {
+      const busyTimeout = consts.get("SQLITE_BUSY_TIMEOUT_MS");
+      if (busyTimeout === undefined || busyTimeout <= 0) {
+        offenders.push(`${file} SQLITE_BUSY_TIMEOUT_MS must be a positive constant`);
+      }
+    }
+
     walk(program, (node) => {
       if (node.type !== "NewExpression" || !isNode(node.callee)) return;
-      if (!isDatabaseSyncCallee(node.callee, aliases)) return;
       const line = lineAt(code, node.start);
-      const isApproved = APPROVED_SQLITE_OPENERS.has(file);
-      if (!isApproved) {
-        offenders.push(`${file}:${line} raw new DatabaseSync(...) outside approved SQLite openers`);
-      } else {
-        seenApproved.add(file);
-      }
-      const { hasTimeout, timeout, readOnly } = inspectDatabaseSyncOptions(node, consts);
-      if (APPROVED_READONLY_OPENERS.has(file)) {
-        if (readOnly !== true) {
-          offenders.push(`${file}:${line} read-only opener must pass readOnly: true`);
+
+      if (isCalleeNamed(node.callee, aliases, "DatabaseSync")) {
+        const isApproved = APPROVED_SQLITE_OPENERS.has(file);
+        if (!isApproved) {
+          offenders.push(
+            `${file}:${line} raw new DatabaseSync(...) outside approved SQLite openers`,
+          );
+        } else {
+          seenApproved.add(file);
         }
-        if (timeout === null || timeout <= 0) {
+        const { hasTimeout, timeout, readOnly } = inspectDatabaseSyncOptions(node, consts);
+        if (APPROVED_READONLY_OPENERS.has(file)) {
+          if (readOnly !== true) {
+            offenders.push(`${file}:${line} read-only opener must pass readOnly: true`);
+          }
+          if (timeout === null || timeout <= 0) {
+            offenders.push(`${file}:${line} read-only DatabaseSync missing positive timeout`);
+          }
+        } else if (CANONICAL_SQLITE_OPENERS.has(file)) {
+          if (!hasTimeout || (timeout !== null && timeout <= 0)) {
+            offenders.push(`${file}:${line} canonical opener missing positive timeout`);
+          }
+        } else if (readOnly === true && (timeout === null || timeout <= 0)) {
           offenders.push(`${file}:${line} read-only DatabaseSync missing positive timeout`);
         }
-      } else if (CANONICAL_SQLITE_OPENERS.has(file)) {
-        if (!hasTimeout || (timeout !== null && timeout <= 0)) {
-          offenders.push(`${file}:${line} canonical opener missing positive timeout`);
-        }
-      } else if (readOnly === true && (timeout === null || timeout <= 0)) {
-        offenders.push(`${file}:${line} read-only DatabaseSync missing positive timeout`);
+        return;
       }
+
+      if (!isCalleeNamed(node.callee, workerAliases, "Worker")) return;
+      const args = Array.isArray(node.arguments) ? node.arguments : [];
+      if (!isNode(args[0]) || !isNode(args[1])) return;
+      const workerOptions = objectPropertyMap(args[1]);
+      const evalFlag = workerOptions?.get("eval");
+      if (!evalFlag || resolveBooleanValue(evalFlag) !== true) return;
+      const workerSource = extractEvalWorkerSource(args[0], topLevelConsts);
+      if (!workerSource?.includes("DatabaseSync")) return;
+
+      const workerDataNode = workerOptions?.get("workerData");
+      const workerDataProps = workerDataNode ? objectPropertyMap(workerDataNode) : null;
+      const parsedWorker = parseTsModule(`${file}#worker:${line}.js`, workerSource);
+      const workerConsts = collectNumericConsts(collectTopLevelConsts(parsedWorker.program));
+      const workerDbAliases = collectDatabaseSyncAliases(parsedWorker.program, parsedWorker.module);
+
+      walk(parsedWorker.program, (workerNode) => {
+        if (workerNode.type !== "NewExpression" || !isNode(workerNode.callee)) return;
+        if (!isCalleeNamed(workerNode.callee, workerDbAliases, "DatabaseSync")) return;
+        if (!APPROVED_WORKER_OPENERS.has(file)) {
+          offenders.push(
+            `${file}:${line} raw new DatabaseSync(...) inside eval Worker outside approved SQLite openers`,
+          );
+          return;
+        }
+        seenApproved.add(file);
+        const { timeout, timeoutExpr } = inspectDatabaseSyncOptions(workerNode, workerConsts);
+        if (timeout !== null && timeout > 0) return;
+        const forwardedProp = timeoutExpr ? workerDataPropertyRef(timeoutExpr) : null;
+        const forwardedExpr = forwardedProp ? workerDataProps?.get(forwardedProp) : undefined;
+        if (
+          !forwardedExpr ||
+          !hasPositiveTimeoutDefault(forwardedExpr, consts, importedTimeoutConsts)
+        ) {
+          offenders.push(
+            `${file}:${line} eval Worker DatabaseSync missing positive timeout forwarding`,
+          );
+        }
+      });
     });
   }
   if (requireApproved) {
@@ -244,14 +416,7 @@ function flattenStringExpr(node: AstNode, segments: StringSegment[]): void {
     for (let i = 0; i < quasis.length; i++) {
       const quasi = quasis[i];
       if (isNode(quasi)) {
-        const value = quasi.value as { cooked?: unknown; raw?: unknown } | undefined;
-        const text =
-          typeof value?.cooked === "string"
-            ? value.cooked
-            : typeof value?.raw === "string"
-              ? value.raw
-              : "";
-        appendSegment(segments, { kind: "static", value: text });
+        appendSegment(segments, { kind: "static", value: templateElementText(quasi) });
       }
       const sub = expressions[i];
       if (isNode(sub)) flattenStringExpr(sub, segments);
@@ -327,15 +492,18 @@ describe("SQLite invariants", () => {
     expect(rust).toContain('".timeout 5000"');
   });
 
-  it("catches rogue DatabaseSync openers and missing read-only timeouts while ignoring strings", () => {
+  it("catches rogue direct and eval-Worker DatabaseSync openers and missing timeouts while ignoring strings", () => {
     const synthetic = new Map<string, string>([
       [
         "packages/daemon/packages/server/src/server/rogue-store.ts",
         [
           'import { DatabaseSync } from "node:sqlite";',
+          'import { Worker } from "node:worker_threads";',
           'const note = "new DatabaseSync(path)";',
           "export const open = (p: string) => new DatabaseSync(p);",
           "export const ro = (p: string) => new sqlite.DatabaseSync(p, { readOnly: true });",
+          'const WORKER = `new (process.getBuiltinModule("node:sqlite").DatabaseSync)(p)`;',
+          "export const spawn = () => new Worker(WORKER, { eval: true });",
         ].join("\n"),
       ],
       [
@@ -347,14 +515,26 @@ describe("SQLite invariants", () => {
           "export const c = (p: string) => new DatabaseSync(p, { timeout: 5000 });",
         ].join("\n"),
       ],
+      [
+        "packages/daemon/packages/server/src/server/database/internal/wal-checkpointer.ts",
+        [
+          'import { Worker } from "node:worker_threads";',
+          'const SRC = `new (process.getBuiltinModule("node:sqlite").DatabaseSync)(workerData.path, { timeout: workerData.busyTimeoutMs })`;',
+          "export const w1 = () => new Worker(SRC, { eval: true, workerData: {} });",
+          "export const w2 = () => new Worker(SRC, { eval: true, workerData: { busyTimeoutMs: 0 } });",
+        ].join("\n"),
+      ],
     ]);
     expect(findSqliteOpenerOffenders(synthetic, false)).toEqual([
-      "packages/daemon/packages/server/src/server/rogue-store.ts:3 raw new DatabaseSync(...) outside approved SQLite openers",
       "packages/daemon/packages/server/src/server/rogue-store.ts:4 raw new DatabaseSync(...) outside approved SQLite openers",
-      "packages/daemon/packages/server/src/server/rogue-store.ts:4 read-only DatabaseSync missing positive timeout",
+      "packages/daemon/packages/server/src/server/rogue-store.ts:5 raw new DatabaseSync(...) outside approved SQLite openers",
+      "packages/daemon/packages/server/src/server/rogue-store.ts:5 read-only DatabaseSync missing positive timeout",
+      "packages/daemon/packages/server/src/server/rogue-store.ts:7 raw new DatabaseSync(...) inside eval Worker outside approved SQLite openers",
       "server/hostRuntime.ts:2 read-only DatabaseSync missing positive timeout",
       "server/hostRuntime.ts:3 read-only DatabaseSync missing positive timeout",
       "server/hostRuntime.ts:4 read-only opener must pass readOnly: true",
+      "packages/daemon/packages/server/src/server/database/internal/wal-checkpointer.ts:3 eval Worker DatabaseSync missing positive timeout forwarding",
+      "packages/daemon/packages/server/src/server/database/internal/wal-checkpointer.ts:4 eval Worker DatabaseSync missing positive timeout forwarding",
     ]);
   });
 

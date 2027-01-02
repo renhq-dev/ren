@@ -25,6 +25,7 @@ import { defineRenTool } from "../tools.js";
 import { compact } from "./view.js";
 import { templates } from "./scripts.js";
 import { createService } from "./service.js";
+import type { ArchivedOriginLookup } from "./store.js";
 
 export function createWorkflows(host: RoutedHost, admit: () => void) {
   const rpc = REN_PLUGIN_RPC_SCHEMAS[WORKFLOWS_PLUGIN_ID];
@@ -231,8 +232,8 @@ export function createWorkflows(host: RoutedHost, admit: () => void) {
     contribute,
     workerTools: (id: string) => service?.workerTools(id),
     pruneHistory: (
-      isOriginArchivedBefore: (originAgentId: string) => boolean,
+      findArchivedOrigins: ArchivedOriginLookup,
       options?: { limit?: number; scanLimit?: number; afterRowId?: number },
-    ) => service?.pruneHistory(isOriginArchivedBefore, options) ?? null,
+    ) => service?.pruneHistory(findArchivedOrigins, options) ?? null,
   };
 }
