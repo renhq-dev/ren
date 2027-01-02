@@ -211,7 +211,9 @@ function SkillRow(props: {
       control={props.children}
     >
       <span class={list.body}>
-        <span class={list.title}>{props.skill.name}</span>
+        <span class={list.title} data-tooltip={props.skill.name} data-tooltip-overflow="true">
+          {props.skill.name}
+        </span>
         <Show
           when={props.warning}
           fallback={
@@ -381,6 +383,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const listView = () => (
     <>
       <div class={parts.search}>
+        <p class={`${parts.lead} ${parts.searchLead}`}>{t("settings.skills.lead")}</p>
         <SearchField
           variant="inline"
           query={query()}
@@ -391,7 +394,6 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
       </div>
       <SettingsScroll>
         <div class={list.list}>
-          <p class={parts.lead}>{t("settings.skills.lead")}</p>
           <Show when={builtIn().length > 0}>
             <SectionHeader
               as="h3"

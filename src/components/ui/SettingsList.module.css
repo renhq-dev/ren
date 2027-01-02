@@ -36,22 +36,6 @@
     gap: var(--gap-list);
   }
 
-  .summaryBody {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--gap-list) var(--gap-row);
-  }
-
-  .summaryBody > .state {
-    grid-area: 1 / 2;
-  }
-
-  .summaryBody > .subtitle {
-    grid-column: 1 / -1;
-  }
-
   .title {
     min-width: 0;
     max-width: 100%;
@@ -62,8 +46,7 @@
     text-overflow: ellipsis;
   }
 
-  .row:has(> [role="switch"]) > .body > .title,
-  .summaryBody > .title {
+  .row:has(> [role="switch"]) > .body > .title {
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -127,6 +110,17 @@
     --reorder-bg-hover: var(--bg-surface-4);
     --row-divider-bg: var(--border-divider);
     --row-divider-inset: var(--space-3);
+  }
+
+  .list > :is(button, a).row {
+    isolation: isolate;
+  }
+
+  .list > :is(button, a).row::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-1) / -2) 0;
+    z-index: -1;
   }
 
   .list > .groupCard + * {

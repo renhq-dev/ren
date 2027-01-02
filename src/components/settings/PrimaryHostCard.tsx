@@ -252,12 +252,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const onRestart = createMemo(() => (localServiceRestart() ? triggerLocalRestart : undefined));
 
   return (
-    <div
-      ref={glideSettingsRowsRef()}
-      class={`${list.groupCard} ${styles.card}`}
-      data-self-host=""
-      data-host-id=""
-    >
+    <div ref={glideSettingsRowsRef()} class={list.groupCard} data-self-host="" data-host-id="">
       <div class={`${list.row} ${styles.header}`}>
         <span class={styles.glyph}>
           <HostGlyph tone={props.connected ? "online" : "offline"} size={15} />
@@ -301,8 +296,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 tabindex={0}
                 data-tooltip={buildTooltip().text}
                 data-tooltip-detail={buildTooltip().detail ?? undefined}
-                translate="no"
-              >{`v${__REN_VERSION__}`}</span>
+              >
+                {t("settings.nav.group.app")} <span translate="no">{`v${__REN_VERSION__}`}</span>
+              </span>
             </Show>
           </span>
           <Show
@@ -327,16 +323,22 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               <span
                 class={`${list.subtitle} ${styles.serverBuild} ${parts.mono}`}
                 data-selectable="true"
-                translate="no"
               >
-                <Show when={serverBuildTooltip()} fallback={text()}>
+                <Show
+                  when={serverBuildTooltip()}
+                  fallback={
+                    <>
+                      {t("settings.nav.group.host")} <span translate="no">{text()}</span>
+                    </>
+                  }
+                >
                   {(tip) => (
                     <span
                       tabindex={0}
                       data-tooltip={tip().text}
                       data-tooltip-detail={tip().detail ?? undefined}
                     >
-                      {text()}
+                      {t("settings.nav.group.host")} <span translate="no">{text()}</span>
                     </span>
                   )}
                 </Show>
@@ -480,7 +482,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             <span class={styles.glyph}>
               <MonitorSmartphone size={15} strokeWidth={1.85} aria-hidden="true" />
             </span>
-            <span class={list.summaryBody}>
+            <span class={list.body}>
               <span class={list.title}>{t("settings.remoteAccess.title")}</span>
               <span
                 class={`${list.subtitle} ${styles.accessSubtitle} ${remoteAccess().mono ? `${list.subtitleTruncate} ${parts.mono}` : ""}`}
@@ -490,17 +492,14 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               >
                 {remoteAccess().subtitle}
               </span>
-              <Show when={remoteAccess().state}>
-                {(state) => (
-                  <span
-                    class={`${list.state} ${styles.accessState}`}
-                    data-tone={remoteAccess().tone}
-                  >
-                    {state()}
-                  </span>
-                )}
-              </Show>
             </span>
+            <Show when={remoteAccess().state}>
+              {(state) => (
+                <span class={`${list.state} ${styles.accessState}`} data-tone={remoteAccess().tone}>
+                  {state()}
+                </span>
+              )}
+            </Show>
             <ChevronRight
               size={15}
               strokeWidth={1.85}
