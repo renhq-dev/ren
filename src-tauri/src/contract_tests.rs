@@ -5,8 +5,9 @@ use proc_macro2::{TokenStream, TokenTree};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use syn::ext::IdentExt;
+use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
-use syn::{Attribute, Meta, Stmt, UseTree, parse_quote};
+use syn::{Attribute, Expr, Meta, Path as SynPath, Stmt, Token, UseTree, parse_quote};
 
 use crate::capability::SERVER_PERMISSIONS;
 
@@ -14,83 +15,147 @@ fn command_permission(command: &str) -> String {
     format!("allow-{}", command.replace('_', "-"))
 }
 
-fn parse_string_array(body: &str) -> Vec<String> {
-    let items: Vec<String> = body
-        .split(',')
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| {
-            let value = entry
-                .strip_prefix('"')
-                .and_then(|rest| rest.strip_suffix('"'))
-                .expect("quoted string literal in command list");
-            assert!(
-                !value.contains('"'),
-                "unexpected quote inside literal: {entry}"
-            );
-            value.to_string()
+fn has_cfg_ident(attrs: &[Attribute], target: &str) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path().is_ident("cfg")
+            && attr
+                .parse_args::<syn::Ident>()
+                .is_ok_and(|id| id.unraw() == target)
+    })
+}
+
+fn extract_string_array_expr(expr: &Expr) -> Vec<String> {
+    let array_expr = match expr {
+        Expr::Reference(reference) => &*reference.expr,
+        other => other,
+    };
+    let array = match array_expr {
+        Expr::Array(array) => Some(array),
+        _ => None,
+    }
+    .expect("expected string slice array literal");
+    let items: Vec<String> = array
+        .elems
+        .iter()
+        .map(|elem| {
+            match elem {
+                Expr::Lit(lit) => match &lit.lit {
+                    syn::Lit::Str(s) => Some(s.value()),
+                    _ => None,
+                },
+                _ => None,
+            }
+            .expect("expected string literal in command list")
         })
         .collect();
     assert!(!items.is_empty(), "command list must not be empty");
     items
 }
 
-fn extract_const_str_slice(source: &str, attr: Option<&str>, const_decl: &str) -> Vec<String> {
-    let mut matches = Vec::new();
-    let mut offset = 0;
-    while let Some(pos) = source[offset..].find(const_decl) {
-        let start = offset + pos;
-        let attr_matches =
-            attr.is_none_or(|expected| source[..start].trim_end().ends_with(expected));
-        if attr_matches {
-            let rest = &source[start + const_decl.len()..];
-            let end = rest.find(']').expect("closing bracket for slice");
-            matches.push(parse_string_array(&rest[..end]));
-        }
-        offset = start + const_decl.len();
+fn extract_const_str_slice(source: &str, cfg_ident: Option<&str>, const_name: &str) -> Vec<String> {
+    struct ConstSliceFinder<'a> {
+        cfg_ident: Option<&'a str>,
+        const_name: &'a str,
+        matches: Vec<Vec<String>>,
     }
-    assert_eq!(matches.len(), 1, "expected one {attr:?} {const_decl}");
-    matches.into_iter().next().unwrap()
+
+    impl<'ast> Visit<'ast> for ConstSliceFinder<'_> {
+        fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+            if !test_only(&node.attrs) {
+                visit::visit_item_mod(self, node);
+            }
+        }
+
+        fn visit_item_const(&mut self, node: &'ast syn::ItemConst) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            if node.ident.unraw() == self.const_name
+                && self
+                    .cfg_ident
+                    .is_none_or(|expected| has_cfg_ident(&node.attrs, expected))
+            {
+                self.matches.push(extract_string_array_expr(&node.expr));
+            }
+        }
+    }
+
+    let file = syn::parse_file(source).expect("valid Rust source");
+    let mut finder = ConstSliceFinder {
+        cfg_ident,
+        const_name,
+        matches: Vec::new(),
+    };
+    finder.visit_file(&file);
+    assert_eq!(
+        finder.matches.len(),
+        1,
+        "expected one {cfg_ident:?} const {const_name}"
+    );
+    finder.matches.into_iter().next().unwrap()
 }
 
 fn extract_generate_handler(source: &str) -> Vec<String> {
-    let marker = "tauri::generate_handler![";
-    let mut matches = Vec::new();
-    let mut offset = 0;
-    while let Some(pos) = source[offset..].find(marker) {
-        let start = offset + pos + marker.len();
-        let rest = &source[start..];
-        let end = rest
-            .find(']')
-            .expect("closing bracket for generate_handler");
-        let commands: Vec<String> = rest[..end]
-            .split(',')
-            .map(str::trim)
-            .filter(|entry| !entry.is_empty())
-            .map(|entry| {
-                let segments: Vec<&str> = entry.split("::").collect();
-                assert!(
-                    segments.iter().all(|segment| {
-                        !segment.is_empty()
-                            && segment
-                                .chars()
-                                .all(|c| c.is_ascii_alphanumeric() || c == '_')
-                    }),
-                    "unexpected command path {entry} in generate_handler!"
-                );
-                assert!(
-                    segments.len() == 1 || segments[0] == "native",
-                    "command {entry} must live in lib.rs or native::* for ACL verification"
-                );
-                (*segments.last().unwrap()).to_string()
-            })
-            .collect();
-        assert!(!commands.is_empty(), "generate_handler must not be empty");
-        matches.push(commands);
-        offset = start + end;
+    struct HandlerFinder {
+        matches: Vec<Vec<String>>,
     }
-    assert_eq!(matches.len(), 1, "expected one generate_handler in lib.rs");
-    matches.into_iter().next().unwrap()
+
+    impl<'ast> Visit<'ast> for HandlerFinder {
+        fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+            if !test_only(&node.attrs) {
+                visit::visit_item_mod(self, node);
+            }
+        }
+
+        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+            if !test_only(&node.attrs) {
+                visit::visit_item_fn(self, node);
+            }
+        }
+
+        fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+            let segments = &mac.path.segments;
+            let is_handler = segments.len() == 2
+                && segments[0].ident.unraw() == "tauri"
+                && segments[1].ident.unraw() == "generate_handler";
+            if !is_handler {
+                return;
+            }
+            let parsed: Punctuated<SynPath, Token![,]> = mac
+                .parse_body_with(Punctuated::parse_terminated)
+                .expect("comma-separated command paths in generate_handler!");
+            let commands: Vec<String> = parsed
+                .iter()
+                .map(|path| {
+                    let segs: Vec<String> = path
+                        .segments
+                        .iter()
+                        .map(|seg| seg.ident.unraw().to_string())
+                        .collect();
+                    assert!(
+                        segs.len() == 1 || segs[0] == "native",
+                        "command {} must live in lib.rs or native::* for ACL verification",
+                        segs.join("::")
+                    );
+                    segs.last().unwrap().clone()
+                })
+                .collect();
+            assert!(!commands.is_empty(), "generate_handler must not be empty");
+            self.matches.push(commands);
+        }
+    }
+
+    let file = syn::parse_file(source).expect("valid Rust source");
+    let mut finder = HandlerFinder {
+        matches: Vec::new(),
+    };
+    finder.visit_file(&file);
+    assert_eq!(
+        finder.matches.len(),
+        1,
+        "expected one generate_handler in lib.rs"
+    );
+    finder.matches.into_iter().next().unwrap()
 }
 
 fn unique_set<S: AsRef<str>>(items: &[S], label: &str) -> BTreeSet<String> {
@@ -122,11 +187,7 @@ fn collect_rs_files(dir: &Path, root: &Path, out: &mut BTreeMap<String, String>)
 
 #[test]
 fn command_acl_lists_stay_in_sync_across_all_five_sources() {
-    let build_commands = extract_const_str_slice(
-        include_str!("../build.rs"),
-        None,
-        "const COMMANDS: &[&str] = &[",
-    );
+    let build_commands = extract_const_str_slice(include_str!("../build.rs"), None, "COMMANDS");
     let build_set = unique_set(&build_commands, "build.rs COMMANDS");
 
     let lib_source = include_str!("lib.rs");
@@ -136,16 +197,8 @@ fn command_acl_lists_stay_in_sync_across_all_five_sources() {
     let handler_set = unique_set(&handler_commands, "lib.rs generate_handler!");
     assert_eq!(build_set, handler_set);
 
-    let desktop_shell = extract_const_str_slice(
-        native_source,
-        Some("#[cfg(desktop)]"),
-        "pub const SHELL_COMMANDS: &[&str] = &[",
-    );
-    let mobile_shell = extract_const_str_slice(
-        native_source,
-        Some("#[cfg(mobile)]"),
-        "pub const SHELL_COMMANDS: &[&str] = &[",
-    );
+    let desktop_shell = extract_const_str_slice(native_source, Some("desktop"), "SHELL_COMMANDS");
+    let mobile_shell = extract_const_str_slice(native_source, Some("mobile"), "SHELL_COMMANDS");
     let bridge: serde_json::Value = serde_json::from_str(include_str!("bridge.json")).unwrap();
     assert_eq!(bridge["desktop"], serde_json::json!(desktop_shell));
     assert_eq!(bridge["mobile"], serde_json::json!(mobile_shell));
@@ -202,14 +255,110 @@ const UNSAFE_FFI_ALLOWLIST: &[&str] = &[
 
 const PARENT_MODULES: &[&str] = &["lib.rs", "native.rs"];
 
-fn prod_source(source: &str) -> &str {
-    source.split("\n#[cfg(test)]").next().unwrap_or(source)
+fn token_stream_has_unsafe(tokens: TokenStream) -> bool {
+    tokens.into_iter().any(|token| match token {
+        TokenTree::Ident(id) => id.unraw() == "unsafe",
+        TokenTree::Group(group) => token_stream_has_unsafe(group.stream()),
+        _ => false,
+    })
 }
 
-fn has_prod_unsafe_keyword(source: &str) -> bool {
-    prod_source(source)
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .any(|word| word == "unsafe")
+fn has_prod_unsafe(source: &str) -> bool {
+    #[derive(Default)]
+    struct ProdUnsafeFinder {
+        found: bool,
+    }
+
+    impl<'ast> Visit<'ast> for ProdUnsafeFinder {
+        fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
+            if !test_only(&node.attrs) {
+                visit::visit_item_mod(self, node);
+            }
+        }
+
+        fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            self.found |= node.sig.unsafety.is_some();
+            visit::visit_item_fn(self, node);
+        }
+
+        fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            self.found |= node.sig.unsafety.is_some();
+            visit::visit_impl_item_fn(self, node);
+        }
+
+        fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            self.found |= node.sig.unsafety.is_some();
+            visit::visit_trait_item_fn(self, node);
+        }
+
+        fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            self.found |= node.unsafety.is_some();
+            visit::visit_item_trait(self, node);
+        }
+
+        fn visit_item_impl(&mut self, node: &'ast syn::ItemImpl) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            self.found |= node.unsafety.is_some();
+            visit::visit_item_impl(self, node);
+        }
+
+        fn visit_item_foreign_mod(&mut self, node: &'ast syn::ItemForeignMod) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            self.found |= node.unsafety.is_some() || !node.items.is_empty();
+            visit::visit_item_foreign_mod(self, node);
+        }
+
+        fn visit_item_macro(&mut self, node: &'ast syn::ItemMacro) {
+            if test_only(&node.attrs) {
+                return;
+            }
+            self.found |= token_stream_has_unsafe(node.mac.tokens.clone());
+            visit::visit_item_macro(self, node);
+        }
+
+        fn visit_expr_unsafe(&mut self, node: &'ast syn::ExprUnsafe) {
+            self.found = true;
+            visit::visit_expr_unsafe(self, node);
+        }
+
+        fn visit_type_bare_fn(&mut self, node: &'ast syn::TypeBareFn) {
+            self.found |= node.unsafety.is_some();
+            visit::visit_type_bare_fn(self, node);
+        }
+
+        fn visit_attribute(&mut self, attr: &'ast Attribute) {
+            if attr.path().is_ident("unsafe") {
+                self.found = true;
+            }
+            visit::visit_attribute(self, attr);
+        }
+
+        fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+            self.found |= token_stream_has_unsafe(mac.tokens.clone());
+            visit::visit_macro(self, mac);
+        }
+    }
+
+    let file = syn::parse_file(source).expect("valid Rust source");
+    let mut finder = ProdUnsafeFinder::default();
+    finder.visit_file(&file);
+    finder.found
 }
 
 fn test_only(attrs: &[Attribute]) -> bool {
@@ -621,17 +770,23 @@ fn non_ffi_modules_enforce_unsafe_code_forbid_and_crate_denies_unsafe() {
         "native.rs must inherit crate-level deny(unsafe_code) without overrides"
     );
 
-    assert!(!has_prod_unsafe_keyword(
-        "#[allow(unsafe_code)]\npub fn safe() {}"
+    assert!(!has_prod_unsafe("#[allow(unsafe_code)]\npub fn safe() {}"));
+    assert!(!has_prod_unsafe(
+        "pub fn msg() -> &'static str { \"unsafe\" }"
     ));
-    assert!(has_prod_unsafe_keyword(
-        "pub fn ffi() { unsafe { let _ = 1; } }"
+    assert!(!has_prod_unsafe(
+        "#[cfg(test)]\nmod tests { fn t() { unsafe { let _ = 1; } } }\npub fn safe() {}"
     ));
+    assert!(has_prod_unsafe("pub fn ffi() { unsafe { let _ = 1; } }"));
+    assert!(has_prod_unsafe(
+        "#[cfg(test)]\nfn test_only() {}\npub fn after_test() { unsafe { let _ = 1; } }"
+    ));
+    assert!(has_prod_unsafe("unsafe extern \"C\" { fn ffi_sym(); }"));
 
     for (file, source) in &sources {
         if allowlist.contains(file) {
             assert!(
-                has_prod_unsafe_keyword(source),
+                has_prod_unsafe(source),
                 "{file} is in UNSAFE_FFI_ALLOWLIST but contains no production unsafe"
             );
         } else if !parents.contains(file) {
