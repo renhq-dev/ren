@@ -30,6 +30,8 @@ import { createThreadTitles } from "./thread-titles/contribute.js";
 import type { RenTool } from "./tools.js";
 import { createVisualTools } from "./visuals/tools.js";
 import { createLimitSkips } from "./warm-helper/limits.js";
+import type { SwarmPruneResult } from "./swarm/store.js";
+import type { WorkflowHistoryPruneResult } from "./workflows/store.js";
 import type { SwarmActivityHost } from "./swarm/attention.js";
 import { createSwarm } from "./swarm/contribute.js";
 import { createWorkflows } from "./workflows/contribute.js";
@@ -49,6 +51,14 @@ export interface RenFeatures {
   launchCredentials: LaunchCredentialSource;
   prWatchesRestored(): Promise<void>;
   isWorkflowWorker(agentId: string): boolean;
+  pruneSwarms(
+    isOriginArchivedBefore: (originAgentId: string) => boolean,
+    options?: { limit?: number },
+  ): SwarmPruneResult | null;
+  pruneWorkflows(
+    isOriginArchivedBefore: (originAgentId: string) => boolean,
+    options?: { limit?: number },
+  ): WorkflowHistoryPruneResult | null;
   tools(caller: {
     agentId: string | undefined;
     policy: ProviderRenToolsPolicy | undefined;
@@ -102,6 +112,10 @@ export function createRenFeatures(host: RenHost, update: UpdateHost): RenFeature
     prWatchesRestored: () => prWatch.restored(),
     plugins: NATIVE_REN_PLUGIN_IDS.map((id) => ({ id, ...pluginsById[id] })),
     isWorkflowWorker: (id) => workflows.workerTools(id) !== undefined,
+    pruneSwarms: (isOriginArchivedBefore, options) =>
+      swarm.pruneArtifacts(isOriginArchivedBefore, options),
+    pruneWorkflows: (isOriginArchivedBefore, options) =>
+      workflows.pruneHistory(isOriginArchivedBefore, options),
     tools({ agentId, policy }) {
       const worker = agentId ? workflows.workerTools(agentId) : undefined;
       if (worker) return worker;

@@ -242,6 +242,8 @@ import {
 import { admissionGuard } from "./ren/host-update/index.js";
 import { createRenFeatures, type RenFeatures } from "./ren/features.js";
 import { createRenHost } from "./ren/host.js";
+import { createStateGc } from "./ren/state-gc.js";
+import { defaultVisualsDir } from "./ren/visuals/store.js";
 import { renBuild, renBuiltAt } from "./ren/build.js";
 import { ManagedPluginSources } from "./plugins/managed-source.js";
 
@@ -1502,6 +1504,20 @@ async function assembleRenDaemon({
     logger,
   });
 
+  const stateGc = createStateGc({
+    database,
+    renHome: config.renHome,
+    handoffsDir,
+    ...(renFeatures
+      ? {
+          visualsDir: defaultVisualsDir(),
+          pruneSwarms: renFeatures.pruneSwarms,
+          pruneWorkflows: renFeatures.pruneWorkflows,
+        }
+      : {}),
+    logger,
+  });
+
   const unsubscribeIdleRuntimeCleanup = connectIdleRuntimeCleanupConfig(
     daemonConfigStore,
     idleRuntimeCleanup,
@@ -1921,6 +1937,7 @@ async function assembleRenDaemon({
             await wsServer.initializeReceiptStores();
             pluginRuntime.bindRenSessionHost(wsServer);
             await pluginRuntime.start();
+            stateGc.start();
             // Scheduled runs open agents, so dispatch waits until plugins have started.
             await scheduleService.start();
             providerSnapshotManager.settlePluginProviders();
@@ -1954,6 +1971,7 @@ async function assembleRenDaemon({
       // model loading doesn't block the server from accepting connections.
       speechService.start();
     } catch (error) {
+      stateGc.stop();
       await disposeWorkspaceReconciliation();
       await scheduleService.stop().catch(() => undefined);
       agentMcpTokens.clear();
@@ -2004,6 +2022,7 @@ async function assembleRenDaemon({
       unsubscribeMainCheckoutAutoUpdate();
       // Starts no more Git work from here on; the pass under way is awaited below.
       void disposeWorkspaceReconciliation();
+      stateGc.stop();
       unsubscribeIdleRuntimeCleanup();
       await idleRuntimeCleanup.close();
       // Freeze both ingress and registration before taking the agent closure snapshot.

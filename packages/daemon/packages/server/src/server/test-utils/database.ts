@@ -55,6 +55,8 @@ export function interceptDatabase(
       return result;
     },
     read: (fn) => database.read((sql) => fn(observe(sql, hooks.onQuery))),
+    incrementalVacuum: (pages) => database.incrementalVacuum?.(pages),
+    checkpointWal: () => database.checkpointWal?.() ?? null,
     close: () => database.close(),
   };
 }

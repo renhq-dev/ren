@@ -124,5 +124,9 @@ export function createWorkflows(host: AgentRunHost, admit: () => void) {
     tools,
     contribute,
     workerTools: (id: string) => service?.workerTools(id),
+    pruneHistory: (
+      isOriginArchivedBefore: (originAgentId: string) => boolean,
+      options?: { limit?: number },
+    ) => service?.pruneHistory(isOriginArchivedBefore, options) ?? null,
   };
 }

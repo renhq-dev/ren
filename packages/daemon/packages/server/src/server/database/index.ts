@@ -8,5 +8,6 @@ export {
   type ReadSql,
   type SchemaModule,
   type SqlValue,
+  type WalCheckpointResult,
   type WriteSql,
 } from "./internal/daemon-database.js";

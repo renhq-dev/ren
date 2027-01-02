@@ -24,3 +24,20 @@ export function inTransaction(db: DatabaseSync, write: () => void) {
     throw error;
   }
 }
+
+export interface RunDbCheckpointResult {
+  busy: number;
+  log: number;
+  checkpointed: number;
+}
+
+export function checkpointRunDb(db: DatabaseSync): RunDbCheckpointResult {
+  const row = db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get() as
+    | { busy?: number; log?: number; checkpointed?: number }
+    | undefined;
+  return {
+    busy: row?.busy ?? 0,
+    log: row?.log ?? 0,
+    checkpointed: row?.checkpointed ?? 0,
+  };
+}

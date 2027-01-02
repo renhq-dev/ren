@@ -4,11 +4,13 @@ import {
   constants,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   utimesSync,
@@ -32,7 +34,8 @@ const DISTS = STEPS.map(({ name }) => `${name}/dist`);
 const OUTPUTS = [...DISTS, "protocol/src/generated/validation/message-defaults.ts"];
 const SOURCES = ["packages/daemon", "pnpm-lock.yaml", "scripts/build-daemon.mjs"];
 const CACHE = path.join(stateDirOf(process.env), "daemon-builds");
-const CACHE_LIMIT = 24;
+const CACHE_LIMIT = 6;
+const GENERATED_OUTPUT = "protocol/src/generated/validation/message-defaults.ts";
 
 function readSources() {
   const files = execFileSync(
@@ -70,6 +73,101 @@ function copyOutputs(from, to) {
   }
 }
 
+function restoreOutputsAtomically(from, to) {
+  const tag = `${process.pid}-${Date.now()}`;
+  const staged = [];
+  const swapped = [];
+  const generatedFrom = path.join(from, GENERATED_OUTPUT);
+  const generatedTo = path.join(to, GENERATED_OUTPUT);
+  const generatedTemp = `${generatedTo}.${tag}.tmp`;
+
+  try {
+    for (const dist of DISTS) {
+      const target = path.join(to, dist);
+      const stage = path.join(path.dirname(target), `.dist-stage-${tag}`);
+      const backup = path.join(path.dirname(target), `.dist-backup-${tag}`);
+      mkdirSync(path.dirname(target), { recursive: true });
+      cpSync(path.join(from, dist), stage, {
+        recursive: true,
+        mode: constants.COPYFILE_FICLONE,
+      });
+      staged.push({ target, stage, backup });
+    }
+
+    mkdirSync(path.dirname(generatedTo), { recursive: true });
+    cpSync(generatedFrom, generatedTemp, { mode: constants.COPYFILE_FICLONE });
+    renameSync(generatedTemp, generatedTo);
+
+    for (const item of staged) {
+      const hadExisting = existsSync(item.target);
+      if (hadExisting) renameSync(item.target, item.backup);
+      renameSync(item.stage, item.target);
+      swapped.push({ ...item, hadExisting });
+    }
+
+    for (const item of swapped) {
+      if (item.hadExisting) rmSync(item.backup, { recursive: true, force: true });
+    }
+  } catch (error) {
+    for (const item of swapped.reverse()) {
+      rmSync(item.target, { recursive: true, force: true });
+      if (item.hadExisting && existsSync(item.backup)) {
+        try {
+          renameSync(item.backup, item.target);
+        } catch {
+          continue;
+        }
+      }
+    }
+    for (const item of staged) {
+      rmSync(item.stage, { recursive: true, force: true });
+    }
+    rmSync(generatedTemp, { force: true });
+    throw error;
+  }
+}
+
+function markTreeMtime(dir, date) {
+  if (!existsSync(dir)) return true;
+  let allMarked = true;
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    const stat = lstatSync(full);
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isDirectory()) {
+      if (!markTreeMtime(full, date)) allMarked = false;
+    } else if (stat.isFile()) {
+      try {
+        utimesSync(full, date, date);
+      } catch {
+        allMarked = false;
+      }
+    }
+  }
+  return allMarked;
+}
+
+function pruneStaleFiles(dir, cutoffMs, isRoot = true) {
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    const stat = lstatSync(full);
+    if (stat.isSymbolicLink()) continue;
+    if (stat.isDirectory()) {
+      pruneStaleFiles(full, cutoffMs, false);
+    } else if (stat.isFile() && stat.mtimeMs < cutoffMs) {
+      rmSync(full, { force: true });
+    }
+  }
+  if (!isRoot && readdirSync(dir).length === 0) {
+    try {
+      rmdirSync(dir);
+    } catch {
+      return;
+    }
+  }
+}
+
 function saveBuild(entry) {
   mkdirSync(CACHE, { recursive: true });
   const temp = mkdtempSync(path.join(CACHE, "tmp-"));
@@ -98,32 +196,43 @@ const fresh =
 
 if (fresh && !force) {
   console.log("build-daemon: up to date");
+} else if (!force && existsSync(entry)) {
+  const now = new Date();
+  utimesSync(entry, now, now);
+  restoreOutputsAtomically(entry, PACKAGES);
+  writeStamp(STAMP, hash);
+  console.log(`build-daemon: restored ${renBuild} from ${CACHE}`);
 } else {
-  for (const dist of DISTS) rmSync(path.join(PACKAGES, dist), { recursive: true, force: true });
-  if (!force && existsSync(entry)) {
-    const now = new Date();
-    utimesSync(entry, now, now);
-    copyOutputs(entry, PACKAGES);
-    writeStamp(STAMP, hash);
-    console.log(`build-daemon: restored ${renBuild} from ${CACHE}`);
-  } else {
-    for (const { name, script } of STEPS) {
-      execFileSync("pnpm", ["--filter", `@ren/${name}`, "run", script], {
-        cwd: ROOT,
-        stdio: "inherit",
-      });
-    }
-    const after = readSources();
-    if (after.hash === hash && after.changedAt === changedAt) {
-      writeStamp(REN_BUILD, `${renBuild}\n${new Date().toISOString()}\n`);
-      try {
-        saveBuild(entry);
-      } catch (error) {
-        console.warn(`build-daemon: could not cache the build: ${error.message}`);
-      }
-      writeStamp(STAMP, hash);
+  const buildStartedAt = Date.now();
+  const staleDate = new Date(buildStartedAt - 60_000);
+  const markedDists = [];
+  for (const dist of DISTS) {
+    const distPath = path.join(PACKAGES, dist);
+    if (markTreeMtime(distPath, staleDate)) {
+      markedDists.push(distPath);
     } else {
-      console.warn("build-daemon: sources changed during compilation, leaving output unstamped");
+      rmSync(distPath, { recursive: true, force: true });
     }
+  }
+  for (const { name, script } of STEPS) {
+    execFileSync("pnpm", ["--filter", `@ren/${name}`, "run", script], {
+      cwd: ROOT,
+      stdio: "inherit",
+    });
+  }
+  for (const distPath of markedDists) {
+    pruneStaleFiles(distPath, buildStartedAt - 1_000);
+  }
+  const after = readSources();
+  if (after.hash === hash && after.changedAt === changedAt) {
+    writeStamp(REN_BUILD, `${renBuild}\n${new Date().toISOString()}\n`);
+    try {
+      saveBuild(entry);
+    } catch (error) {
+      console.warn(`build-daemon: could not cache the build: ${error.message}`);
+    }
+    writeStamp(STAMP, hash);
+  } else {
+    console.warn("build-daemon: sources changed during compilation, leaving output unstamped");
   }
 }

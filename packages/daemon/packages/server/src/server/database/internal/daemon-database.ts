@@ -41,12 +41,17 @@ export interface SchemaModule {
  * transactions never interleave. A callback must not be asynchronous: a transaction never spans
  * an `await`.
  */
+export interface WalCheckpointResult {
+  busy: number;
+  log: number;
+  checkpointed: number;
+}
+
 export interface DaemonDatabase {
-  /** One write transaction. A throw rolls it back. Nested in a write, it is a savepoint. */
   write<T>(fn: (sql: WriteSql) => T): T;
-  /** One consistent read. Nested in a read or write, it joins the outer transaction. */
   read<T>(fn: (sql: ReadSql) => T): T;
-  /** Checkpoints the WAL and closes the file. Later calls throw `DatabaseClosedError`. */
+  incrementalVacuum?(pages: number): void;
+  checkpointWal?(): WalCheckpointResult | null;
   close(): void;
 }
 
@@ -330,6 +335,32 @@ export class SqliteDaemonDatabase implements DaemonDatabase {
     this.assertOpen();
     if (this.state !== "none") return this.scoped(fn);
     return this.transaction("read", "BEGIN", fn);
+  }
+
+  incrementalVacuum(pages: number): void {
+    this.assertOpen();
+    if (this.state !== "none") {
+      throw new Error("Cannot run incremental_vacuum inside a transaction");
+    }
+    const count = Math.floor(pages);
+    if (!Number.isFinite(count) || count <= 0) return;
+    this.connection.exec(`PRAGMA incremental_vacuum(${count})`);
+  }
+
+  checkpointWal(): WalCheckpointResult | null {
+    this.assertOpen();
+    if (this.state !== "none") {
+      throw new Error("Cannot checkpoint WAL inside a transaction");
+    }
+    const row = this.connection.prepare("PRAGMA wal_checkpoint(PASSIVE)").get() as
+      | { busy?: number; log?: number; checkpointed?: number }
+      | undefined;
+    if (!row) return null;
+    return {
+      busy: Number(row.busy ?? 0),
+      log: Number(row.log ?? 0),
+      checkpointed: Number(row.checkpointed ?? 0),
+    };
   }
 
   /**

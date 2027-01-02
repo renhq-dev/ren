@@ -4,6 +4,7 @@ export { BuiltinPluginLoader } from "./plugins/builtin/index.js";
 export { openDaemonDatabase } from "./database/index.js";
 export { SqliteTimelineBackend, timelineSchema } from "./agent/timeline/internal/sqlite-backend.js";
 export { buildVisualHtml } from "./ren/visuals/html.js";
+export { reapTerminalWorkers } from "../terminal/terminal-worker-reaper.js";
 export { BUILTIN_PROVIDER_IDS } from "@ren/protocol/provider-manifest";
 export type { StoredAgentRecord } from "./agent/agent-storage.js";
 export type {

@@ -1,0 +1,706 @@
+import { existsSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import pino from "pino";
+import { afterEach, describe, expect, it } from "vitest";
+import { ToolCallTimelineItemPayloadSchema } from "@ren/protocol/messages";
+import type { ToolCallTimelineItem } from "../agent/agent-sdk-types.js";
+import {
+  AgentStorage,
+  agentStorageSchema,
+  type StoredAgentRecord,
+} from "../agent/agent-storage.js";
+import {
+  agentMessageQueueSchema,
+  createSqliteAgentMessageQueueStore,
+} from "../agent/agent-messages/internal/sqlite-store.js";
+import {
+  SqliteTimelineBackend,
+  timelineSchema,
+} from "../agent/timeline/internal/sqlite-backend.js";
+import { providerImagesRoot, uploadDirectory } from "../attachment-files.js";
+import { openDaemonDatabase, type DaemonDatabase } from "../database/index.js";
+import { SwarmStore } from "./swarm/store.js";
+import { WorkflowStore } from "./workflows/store.js";
+import {
+  compactArchivedToolCallRow,
+  createStateGc,
+  pruneArchivedTimelineToolCalls,
+  pruneUnreferencedArtifacts,
+  runStateGcPass,
+} from "./state-gc.js";
+
+const DAY_MS = 24 * 60 * 60 * 1_000;
+const BASE_NOW = Date.parse("2027-01-15T12:00:00.000Z");
+const silentLogger = pino({ level: "silent" });
+
+const tempDirs: string[] = [];
+const openDbs: DaemonDatabase[] = [];
+const openStores: Array<{ close(): void }> = [];
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function openTestDb(filePath: string): DaemonDatabase {
+  const db = openDaemonDatabase({
+    path: filePath,
+    modules: [agentStorageSchema, timelineSchema, agentMessageQueueSchema],
+    logger: silentLogger,
+  });
+  openDbs.push(db);
+  return db;
+}
+
+function makeAgentRecord(input: {
+  id: string;
+  archivedAt: string | null;
+  cwd?: string;
+}): StoredAgentRecord {
+  const ts = "2026-12-01T00:00:00.000Z";
+  return {
+    id: input.id,
+    provider: "codex",
+    cwd: input.cwd ?? "/tmp/project",
+    workspaceId: "wks_test",
+    createdAt: ts,
+    updatedAt: ts,
+    title: input.id,
+    labels: {},
+    metadata: {},
+    lastStatus: "idle",
+    archivedAt: input.archivedAt,
+  };
+}
+
+function setMtime(targetPath: string, ms: number): void {
+  const d = new Date(ms);
+  utimesSync(targetPath, d, d);
+}
+
+afterEach(async () => {
+  while (openStores.length > 0) {
+    openStores.pop()?.close();
+  }
+  while (openDbs.length > 0) {
+    openDbs.pop()?.close();
+  }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) await fsp.rm(dir, { recursive: true, force: true });
+  }
+});
+
+describe("compactArchivedToolCallRow", () => {
+  it("compacts every ToolCallDetail variant under 4 KB while staying schema-valid", () => {
+    const big = "x".repeat(12_000);
+    const variants: ToolCallTimelineItem[] = [
+      {
+        type: "tool_call",
+        callId: "c1",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: { type: "shell", command: "npm test", output: big, exitCode: 0 },
+      },
+      {
+        type: "tool_call",
+        callId: "c2",
+        name: "read",
+        status: "completed",
+        error: null,
+        detail: { type: "read", filePath: "/repo/a.ts", content: big },
+      },
+      {
+        type: "tool_call",
+        callId: "c3",
+        name: "edit",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "edit",
+          filePath: "/repo/a.ts",
+          oldString: big,
+          newString: big,
+          unifiedDiff: big,
+        },
+      },
+      {
+        type: "tool_call",
+        callId: "c4",
+        name: "write",
+        status: "completed",
+        error: null,
+        detail: { type: "write", filePath: "/repo/b.ts", content: big },
+      },
+      {
+        type: "tool_call",
+        callId: "c5",
+        name: "search",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "search",
+          query: "stateGc",
+          content: big,
+          filePaths: Array.from({ length: 100 }, (_, i) => `/repo/file-${i}.ts`),
+          webResults: Array.from({ length: 30 }, (_, i) => ({
+            title: `Result ${i} ${"t".repeat(100)}`,
+            url: `https://example.com/${i}`,
+          })),
+          annotations: Array.from({ length: 30 }, (_, i) => `note ${i} ${"n".repeat(100)}`),
+        },
+      },
+      {
+        type: "tool_call",
+        callId: "c6",
+        name: "fetch",
+        status: "completed",
+        error: null,
+        detail: { type: "fetch", url: "https://example.com", prompt: big, result: big, code: 200 },
+      },
+      {
+        type: "tool_call",
+        callId: "c7",
+        name: "worktree_setup",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "worktree_setup",
+          worktreePath: "/repo/wt",
+          branchName: "feat/gc",
+          log: big,
+          commands: Array.from({ length: 12 }, (_, i) => ({
+            index: i + 1,
+            command: `cmd ${i + 1}`,
+            cwd: "/repo/wt",
+            log: big,
+            status: "completed" as const,
+            exitCode: 0,
+          })),
+        },
+      },
+      {
+        type: "tool_call",
+        callId: "c8",
+        name: "sub_agent",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "sub_agent",
+          subAgentType: "research",
+          description: big,
+          log: big,
+          actions: Array.from({ length: 20 }, (_, i) => ({
+            index: i + 1,
+            toolName: "read",
+            summary: big,
+          })),
+        },
+      },
+      {
+        type: "tool_call",
+        callId: "c9",
+        name: "plain",
+        status: "completed",
+        error: null,
+        detail: { type: "plain_text", label: "summary", text: big },
+      },
+      {
+        type: "tool_call",
+        callId: "c10",
+        name: "plan",
+        status: "completed",
+        error: null,
+        detail: { type: "plan", text: big },
+      },
+      {
+        type: "tool_call",
+        callId: "c11",
+        name: "custom_mcp",
+        status: "failed",
+        error: { message: big, stack: big },
+        detail: { type: "unknown", input: { data: big }, output: { result: big } },
+        metadata: { extra: big },
+      },
+    ];
+
+    for (const item of variants) {
+      const raw = JSON.stringify({
+        item,
+        timestamp: "2026-12-01T00:00:00.000Z",
+        seqStart: 1,
+        seqEnd: 1,
+        sourceSeqRanges: [{ startSeq: 1, endSeq: 1 }],
+        collapsed: [],
+      });
+      const compacted = compactArchivedToolCallRow(raw, 4096);
+      expect(compacted, item.detail.type).not.toBeNull();
+      expect(Buffer.byteLength(compacted!, "utf8"), item.detail.type).toBeLessThanOrEqual(4096);
+      const parsed = JSON.parse(compacted!) as { item: unknown };
+      expect(() => ToolCallTimelineItemPayloadSchema.parse(parsed.item)).not.toThrow();
+    }
+  });
+});
+
+describe("pruneArchivedTimelineToolCalls", () => {
+  it("compacts only aged archived tool_call rows while preserving active/recent agents and user/assistant text", async () => {
+    const dir = await makeTempDir("ren-state-gc-timeline-");
+    const db = openTestDb(path.join(dir, "ren.db"));
+    const storage = new AgentStorage(path.join(dir, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+
+    const activeId = "agent-active";
+    const recentArchivedId = "agent-recent-archived";
+    const agedArchivedId = "agent-aged-archived";
+
+    await storage.upsert(makeAgentRecord({ id: activeId, archivedAt: null }));
+    await storage.upsert(
+      makeAgentRecord({
+        id: recentArchivedId,
+        archivedAt: new Date(BASE_NOW - 5 * DAY_MS).toISOString(),
+      }),
+    );
+    await storage.upsert(
+      makeAgentRecord({
+        id: agedArchivedId,
+        archivedAt: new Date(BASE_NOW - 20 * DAY_MS).toISOString(),
+      }),
+    );
+
+    const bigOutput = "line\n".repeat(4000);
+    const bigAssistantText = "Detailed assistant answer. ".repeat(500);
+    const bigUserText = "Detailed user prompt. ".repeat(400);
+
+    for (const agentId of [activeId, recentArchivedId, agedArchivedId]) {
+      timeline.create({ agentId }, { epoch: `e-${agentId}` });
+      timeline.append({ agentId }, [
+        { item: { type: "user_message", text: bigUserText } },
+        {
+          item: {
+            type: "tool_call",
+            callId: `call-${agentId}`,
+            name: "shell",
+            status: "completed",
+            error: null,
+            detail: { type: "shell", command: "pnpm test", output: bigOutput, exitCode: 0 },
+          },
+        },
+        { item: { type: "assistant_message", text: bigAssistantText } },
+      ]);
+    }
+
+    const first = pruneArchivedTimelineToolCalls(db, { nowMs: BASE_NOW, limit: 1 });
+    expect(first.compactedRows).toBe(1);
+    expect(first.reclaimedBytes).toBeGreaterThan(10_000);
+    expect(first.checkpoint).toMatchObject({ busy: 0 });
+
+    const second = pruneArchivedTimelineToolCalls(db, { nowMs: BASE_NOW });
+    expect(second.compactedRows).toBe(0);
+    expect(second.reclaimedBytes).toBe(0);
+
+    const activePage = timeline.fetch({ agentId: activeId }, { direction: "tail", limit: 10 });
+    const recentPage = timeline.fetch(
+      { agentId: recentArchivedId },
+      { direction: "tail", limit: 10 },
+    );
+    const agedPage = timeline.fetch({ agentId: agedArchivedId }, { direction: "tail", limit: 10 });
+
+    const activeTool = activePage.rows.find((e) => e.item.type === "tool_call");
+    const recentTool = recentPage.rows.find((e) => e.item.type === "tool_call");
+    const agedTool = agedPage.rows.find((e) => e.item.type === "tool_call");
+
+    expect(
+      activeTool?.item.type === "tool_call" &&
+        activeTool.item.detail.type === "shell" &&
+        activeTool.item.detail.output,
+    ).toBe(bigOutput);
+    expect(
+      recentTool?.item.type === "tool_call" &&
+        recentTool.item.detail.type === "shell" &&
+        recentTool.item.detail.output,
+    ).toBe(bigOutput);
+    const agedShellDetail =
+      agedTool?.item.type === "tool_call" && agedTool.item.detail.type === "shell"
+        ? agedTool.item.detail
+        : null;
+    expect(agedShellDetail).not.toBeNull();
+    expect(agedShellDetail?.command).toBe("pnpm test");
+    expect(agedShellDetail?.exitCode).toBe(0);
+    expect(agedShellDetail?.output).toContain("…[truncated");
+    expect(Buffer.byteLength(agedShellDetail?.output ?? "", "utf8")).toBeLessThan(4096);
+
+    const agedUser = agedPage.rows.find((e) => e.item.type === "user_message");
+    const agedAssistant = agedPage.rows.find((e) => e.item.type === "assistant_message");
+    expect(agedUser?.item.type === "user_message" && agedUser.item.text).toBe(bigUserText);
+    expect(agedAssistant?.item.type === "assistant_message" && agedAssistant.item.text).toBe(
+      bigAssistantText,
+    );
+  });
+});
+
+describe("SwarmStore & WorkflowStore retention GC", () => {
+  it("prunes swarm scratch/attachments (including dangling symlinks) only for aged archived terminal runs and keeps metadata", async () => {
+    const dir = await makeTempDir("ren-state-gc-swarms-");
+    const store = new SwarmStore(path.join(dir, "swarms"));
+    openStores.push(store);
+
+    const makeRun = (id: string, originAgentId: string, status: "active" | "finished") => ({
+      id,
+      name: `swarm-${id}`,
+      originAgentId,
+      workspaceId: "wks_1",
+      worktree: "/tmp/wt",
+      branch: "main",
+      baseCommit: "0".repeat(40),
+      startedAt: "2026-12-01T00:00:00.000Z",
+      ...(status === "finished" ? { finishedAt: "2026-12-01T00:10:00.000Z" } : {}),
+      status,
+      claims: [],
+      signedOffCount: status === "finished" ? 2 : 0,
+      messageCount: 0,
+      commitCount: 0,
+      recentCommits: [],
+      peers: [],
+    });
+
+    store.create(makeRun("active-run", "origin-aged", "active"), "active goal");
+    store.create(makeRun("recent-run", "origin-recent", "finished"), "recent goal");
+    store.create(makeRun("aged-run", "origin-aged", "finished"), "aged goal");
+
+    for (const id of ["active-run", "recent-run", "aged-run"]) {
+      writeFileSync(path.join(dir, "swarms", id, "scratch", "report.md"), "big data");
+      writeFileSync(path.join(dir, "swarms", id, "attachments", "shot.png"), "pngdata");
+    }
+    symlinkSync(
+      path.join(dir, "does-not-exist"),
+      path.join(dir, "swarms", "aged-run", "scratch", "dangling-link"),
+    );
+
+    const result = store.pruneArtifacts((origin) => origin === "origin-aged");
+    expect(result.prunedRuns).toBe(1);
+    expect(result.removedPaths).toBe(2);
+    expect(result.checkpoint.busy).toBe(0);
+
+    expect(existsSync(path.join(dir, "swarms", "aged-run", "scratch"))).toBe(false);
+    expect(existsSync(path.join(dir, "swarms", "aged-run", "attachments"))).toBe(false);
+    expect(existsSync(path.join(dir, "swarms", "aged-run"))).toBe(false);
+
+    expect(existsSync(path.join(dir, "swarms", "active-run", "scratch", "report.md"))).toBe(true);
+    expect(existsSync(path.join(dir, "swarms", "recent-run", "scratch", "report.md"))).toBe(true);
+
+    expect(store.get("aged-run").name).toBe("swarm-aged-run");
+    expect(store.getGoal("aged-run")).toBe("aged goal");
+
+    const second = store.pruneArtifacts((origin) => origin === "origin-aged");
+    expect(second.prunedRuns).toBe(0);
+  });
+
+  it("prunes workflow history blobs only for aged archived terminal runs and keeps run snapshots", async () => {
+    const dir = await makeTempDir("ren-state-gc-workflows-");
+    const store = new WorkflowStore(path.join(dir, "workflows"));
+    openStores.push(store);
+
+    const makeWorkflow = (id: string, originAgentId: string, status: "running" | "succeeded") => ({
+      id,
+      originAgentId,
+      name: "build",
+      description: "build workflow",
+      status,
+      startedAt: "2026-12-01T00:00:00.000Z",
+      ...(status === "succeeded" ? { finishedAt: "2026-12-01T00:05:00.000Z" } : {}),
+      phases: [{ title: "Implement", status: "succeeded" as const }],
+      completedCalls: 1,
+      totalCalls: 1,
+      cachedCallCount: 0,
+      calls: [],
+    });
+
+    const program = { script: "export const meta = {};", hash: "h1", args: {} };
+    for (const [id, origin, status] of [
+      ["wf-running", "origin-aged", "running"],
+      ["wf-recent", "origin-recent", "succeeded"],
+      ["wf-aged", "origin-aged", "succeeded"],
+    ] as const) {
+      const run = makeWorkflow(id, origin, status);
+      store.create(run, program);
+      store.save(run, { kind: "log", message: `log for ${id}`, at: "2026-12-01T00:01:00.000Z" });
+    }
+
+    const result = store.pruneHistory((origin) => origin === "origin-aged");
+    expect(result.prunedRuns).toBe(1);
+    expect(result.removedHistoryRows).toBe(1);
+    expect(result.checkpoint.busy).toBe(0);
+
+    expect(store.get("wf-aged").status).toBe("succeeded");
+    expect(store.history(store.get("wf-aged")).entries).toEqual([]);
+    expect(store.history(store.get("wf-running")).entries).toHaveLength(1);
+    expect(store.history(store.get("wf-recent")).entries).toHaveLength(1);
+
+    const second = store.pruneHistory((origin) => origin === "origin-aged");
+    expect(second.prunedRuns).toBe(0);
+    expect(second.removedHistoryRows).toBe(0);
+  });
+});
+
+describe("pruneUnreferencedArtifacts", () => {
+  it("protects files within TTL, files referenced by active timelines/chunks/queues, and symlinks while pruning expired unreferenced files", async () => {
+    const dir = await makeTempDir("ren-state-gc-artifacts-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    const outsideDir = path.join(dir, "outside");
+    mkdirSync(providerImagesRoot(renHome), { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    const timeline = new SqliteTimelineBackend(db);
+    const queue = createSqliteAgentMessageQueueStore(db);
+
+    await storage.upsert(makeAgentRecord({ id: "active-thread", archivedAt: null }));
+    await storage.upsert(
+      makeAgentRecord({
+        id: "archived-thread",
+        archivedAt: new Date(BASE_NOW - 20 * DAY_MS).toISOString(),
+      }),
+    );
+
+    const oldMs = BASE_NOW - 20 * DAY_MS;
+    const recentMs = BASE_NOW - 2 * DAY_MS;
+
+    const imgActive = `${"a".repeat(64)}.png`;
+    const imgQueued = `${"b".repeat(64)}.png`;
+    const imgRecent = `${"c".repeat(64)}.png`;
+    const imgOrphan = `${"d".repeat(64)}.png`;
+    const imgArchivedOnly = `${"e".repeat(64)}.png`;
+
+    for (const [name, mtime] of [
+      [imgActive, oldMs],
+      [imgQueued, oldMs],
+      [imgRecent, recentMs],
+      [imgOrphan, oldMs],
+      [imgArchivedOnly, oldMs],
+    ] as const) {
+      const full = path.join(providerImagesRoot(renHome), name);
+      writeFileSync(full, "img");
+      setMtime(full, mtime);
+    }
+
+    const upActiveId = "upload_11111111-1111-1111-1111-111111111111";
+    const upRecentId = "upload_22222222-2222-2222-2222-222222222222";
+    const upOrphanId = "upload_33333333-3333-3333-3333-333333333333";
+
+    for (const [id, mtime] of [
+      [upActiveId, oldMs],
+      [upRecentId, recentMs],
+      [upOrphanId, oldMs],
+    ] as const) {
+      const upDir = uploadDirectory(renHome, id);
+      mkdirSync(upDir, { recursive: true });
+      const file = path.join(upDir, "doc.txt");
+      writeFileSync(file, "payload");
+      setMtime(file, mtime);
+      setMtime(upDir, mtime);
+    }
+
+    const visActiveChunked = "chart-0123456789abcdef.html";
+    const visRecent = "recent-0123456789abcdef.html";
+    const visOrphan = "orphan-0123456789abcdef.html";
+    for (const [name, mtime] of [
+      [visActiveChunked, oldMs],
+      [visRecent, recentMs],
+      [visOrphan, oldMs],
+    ] as const) {
+      const full = path.join(visualsDir, name);
+      writeFileSync(full, "<html></html>");
+      setMtime(full, mtime);
+    }
+
+    const outsideSecret = path.join(outsideDir, "secret.html");
+    writeFileSync(outsideSecret, "keep");
+    setMtime(outsideSecret, oldMs);
+    const symlinkVisual = path.join(visualsDir, "linked-0123456789abcdef.html");
+    symlinkSync(outsideSecret, symlinkVisual);
+
+    timeline.create({ agentId: "active-thread" }, { epoch: "e-active" });
+    timeline.append({ agentId: "active-thread" }, [
+      {
+        item: {
+          type: "user_message",
+          text: `See ${path.join(providerImagesRoot(renHome), imgActive)} and ${path.join(uploadDirectory(renHome, upActiveId), "doc.txt")}`,
+        },
+      },
+      {
+        item: {
+          type: "assistant_message",
+          text: `Visual: file://${visualsDir}/chart-012345`,
+        },
+      },
+      {
+        item: {
+          type: "assistant_message",
+          text: `6789abcdef.html done`,
+        },
+      },
+    ]);
+
+    timeline.create({ agentId: "archived-thread" }, { epoch: "e-archived" });
+    timeline.append({ agentId: "archived-thread" }, [
+      {
+        item: {
+          type: "user_message",
+          text: `Old ${path.join(providerImagesRoot(renHome), imgArchivedOnly)}`,
+        },
+      },
+    ]);
+
+    await queue.enqueue({
+      recipientId: "active-thread",
+      id: "msg-1",
+      text: `queued ${path.join(providerImagesRoot(renHome), imgQueued)}`,
+      attachments: [],
+      source: null,
+      unarchive: false,
+      clearPendingPermissions: false,
+      urgency: null,
+      held: false,
+      enqueuedAt: new Date(BASE_NOW).toISOString(),
+    });
+
+    const result = pruneUnreferencedArtifacts({
+      database: db,
+      renHome,
+      visualsDir,
+      nowMs: BASE_NOW,
+    });
+    expect(result).toEqual({
+      removedProviderImages: 2,
+      removedUploads: 1,
+      removedVisuals: 1,
+    });
+
+    expect(existsSync(path.join(providerImagesRoot(renHome), imgActive))).toBe(true);
+    expect(existsSync(path.join(providerImagesRoot(renHome), imgQueued))).toBe(true);
+    expect(existsSync(path.join(providerImagesRoot(renHome), imgRecent))).toBe(true);
+    expect(existsSync(path.join(providerImagesRoot(renHome), imgOrphan))).toBe(false);
+    expect(existsSync(path.join(providerImagesRoot(renHome), imgArchivedOnly))).toBe(false);
+
+    expect(existsSync(uploadDirectory(renHome, upActiveId))).toBe(true);
+    expect(existsSync(uploadDirectory(renHome, upRecentId))).toBe(true);
+    expect(existsSync(uploadDirectory(renHome, upOrphanId))).toBe(false);
+
+    expect(existsSync(path.join(visualsDir, visActiveChunked))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visRecent))).toBe(true);
+    expect(existsSync(path.join(visualsDir, visOrphan))).toBe(false);
+    expect(existsSync(outsideSecret)).toBe(true);
+  });
+});
+
+describe("createStateGc & runStateGcPass", () => {
+  it("coordinates all retention passes and stops cleanly without further runs", async () => {
+    const dir = await makeTempDir("ren-state-gc-orchestration-");
+    const renHome = path.join(dir, "daemon");
+    const visualsDir = path.join(dir, "visuals");
+    mkdirSync(renHome, { recursive: true });
+    mkdirSync(visualsDir, { recursive: true });
+
+    const db = openTestDb(path.join(renHome, "ren.db"));
+    const storage = new AgentStorage(path.join(renHome, "agents"), silentLogger, { database: db });
+    await storage.initialize();
+    await storage.upsert(
+      makeAgentRecord({
+        id: "aged-origin",
+        archivedAt: new Date(BASE_NOW - 20 * DAY_MS).toISOString(),
+      }),
+    );
+
+    const swarmStore = new SwarmStore(path.join(dir, "swarms"));
+    const workflowStore = new WorkflowStore(path.join(dir, "workflows"));
+    openStores.push(swarmStore, workflowStore);
+
+    swarmStore.create(
+      {
+        id: "sw-1",
+        name: "sw",
+        originAgentId: "aged-origin",
+        workspaceId: "wks_1",
+        worktree: "/tmp/wt",
+        branch: "main",
+        baseCommit: "0".repeat(40),
+        startedAt: "2026-12-01T00:00:00.000Z",
+        finishedAt: "2026-12-01T00:05:00.000Z",
+        status: "finished",
+        claims: [],
+        signedOffCount: 2,
+        messageCount: 0,
+        commitCount: 0,
+        recentCommits: [],
+        peers: [],
+      },
+      "goal",
+    );
+    writeFileSync(path.join(dir, "swarms", "sw-1", "scratch", "notes.md"), "scratch");
+
+    const wfRun = {
+      id: "wf-1",
+      originAgentId: "aged-origin",
+      name: "review",
+      description: "review",
+      status: "succeeded" as const,
+      startedAt: "2026-12-01T00:00:00.000Z",
+      finishedAt: "2026-12-01T00:02:00.000Z",
+      phases: [{ title: "Review", status: "succeeded" as const }],
+      completedCalls: 1,
+      totalCalls: 1,
+      cachedCallCount: 0,
+      calls: [],
+    };
+    workflowStore.create(wfRun, { script: "export const meta = {};", hash: "h", args: {} });
+    workflowStore.save(wfRun, { kind: "log", message: "done", at: "2026-12-01T00:02:00.000Z" });
+
+    let scheduledTick: (() => void) | null = null;
+    let cancelled = false;
+    const gc = createStateGc({
+      database: db,
+      renHome,
+      visualsDir,
+      pruneSwarms: (check, opts) => swarmStore.pruneArtifacts(check, opts),
+      pruneWorkflows: (check, opts) => workflowStore.pruneHistory(check, opts),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+      schedule: (tick) => {
+        scheduledTick = tick;
+        return () => {
+          cancelled = true;
+        };
+      },
+    });
+
+    gc.start();
+    expect(existsSync(path.join(dir, "swarms", "sw-1", "scratch"))).toBe(false);
+    expect(workflowStore.history(workflowStore.get("wf-1")).entries).toEqual([]);
+    expect(scheduledTick).not.toBeNull();
+
+    const direct = runStateGcPass({
+      database: db,
+      renHome,
+      visualsDir,
+      pruneSwarms: (check, opts) => swarmStore.pruneArtifacts(check, opts),
+      pruneWorkflows: (check, opts) => workflowStore.pruneHistory(check, opts),
+      logger: silentLogger,
+      now: () => BASE_NOW,
+    });
+    expect(direct.swarms?.prunedRuns).toBe(0);
+    expect(direct.workflows?.prunedRuns).toBe(0);
+
+    gc.stop();
+    expect(cancelled).toBe(true);
+    expect(gc.runNow()).toBeNull();
+  });
+});

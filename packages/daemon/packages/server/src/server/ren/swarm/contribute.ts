@@ -238,5 +238,9 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
     tools,
     peerTools,
     isPeer: (id: string) => service?.isPeer(id),
+    pruneArtifacts: (
+      isOriginArchivedBefore: (originAgentId: string) => boolean,
+      options?: { limit?: number },
+    ) => service?.pruneArtifacts(isOriginArchivedBefore, options) ?? null,
   };
 }

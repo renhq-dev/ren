@@ -14,6 +14,9 @@ const PNPM = `#!/bin/sh
 set -eu
 echo "$*" >> "$PNPM_LOG"
 cd ${PACKAGES}
+if [ -n "\${ASSERT_DIST_PRESENT:-}" ]; then
+  test -f server/dist/index.js
+fi
 if [ -n "\${EDIT_AND_REVERT:-}" ]; then
   cp protocol/src/index.ts "$PNPM_LOG.source"
   echo transient > protocol/src/index.ts
@@ -28,6 +31,9 @@ while [ "$1" = --filter ]; do
   fi
   shift 2
 done
+if [ -n "\${ASSERT_DIST_PRESENT:-}" ]; then
+  test -f server/dist/index.js
+fi
 if [ -n "\${EDIT_AND_REVERT:-}" ]; then cat "$PNPM_LOG.source" > protocol/src/index.ts; fi
 `;
 
@@ -155,14 +161,14 @@ describe("build-daemon", () => {
     expect(stamp(second)).toBe(stamp(first));
   });
 
-  it("shares only clean output after compiling over an older dist", async () => {
+  it("keeps existing dist files readable while compiling over an older dist and removes stale files afterward", async () => {
     const first = await checkout("first", "one");
     build(first);
     const stale = path.join(PACKAGES, "server/dist/server/loop/service.js");
     await fsp.mkdir(path.dirname(path.join(first, stale)), { recursive: true });
     await fsp.writeFile(path.join(first, stale), "stale");
     await fsp.writeFile(path.join(first, SOURCE), "two");
-    expect(build(first)).toBe(true);
+    expect(build(first, { ASSERT_DIST_PRESENT: "1" })).toBe(true);
     expect(existsSync(path.join(first, stale))).toBe(false);
     expect(output(first)).toBe("two");
     const second = await checkout("second", "two");
@@ -171,7 +177,7 @@ describe("build-daemon", () => {
     expect(existsSync(path.join(second, stale))).toBe(false);
   });
 
-  it("evicts the least recently used build beyond 24", async () => {
+  it("evicts the least recently used build beyond 6", async () => {
     build(await checkout("first", "one"));
     const [used = ""] = await fsp.readdir(cache);
     const age = async (name: string, minutes: number) => {
@@ -180,12 +186,12 @@ describe("build-daemon", () => {
       await fsp.utimes(path.join(cache, name), at, at);
     };
     await age(used, 60);
-    for (let i = 1; i < 24; i += 1) await age(`other-${i}`, i);
+    for (let i = 1; i < 6; i += 1) await age(`other-${i}`, i);
     expect(build(await checkout("second", "one"))).toBe(false);
     build(await checkout("third", "two"));
     const kept = await fsp.readdir(cache);
-    expect(kept).toHaveLength(24);
+    expect(kept).toHaveLength(6);
     expect(kept).toContain(used);
-    expect(kept).not.toContain("other-23");
+    expect(kept).not.toContain("other-5");
   });
 });

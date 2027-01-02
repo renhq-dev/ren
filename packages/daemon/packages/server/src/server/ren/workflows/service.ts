@@ -22,7 +22,7 @@ import { createWakeRetry } from "../wake-retry.js";
 import { errorText, sliceSafeHead } from "../utils.js";
 import { executeScript, WorkflowScriptError, type Request } from "./runtime.js";
 import { type LaunchInput, parseScript, source, templates } from "./scripts.js";
-import { WorkflowStore, type Program } from "./store.js";
+import { WorkflowStore, type Program, type WorkflowHistoryPruneResult } from "./store.js";
 import { badge, compact, display, finish, stripDisplay } from "./view.js";
 import { bounded, createWorkers, resolveWorker } from "./workers.js";
 
@@ -516,6 +516,13 @@ export function createService(
       return () => {
         listeners.delete(listener);
       };
+    },
+    pruneHistory(
+      isOriginArchivedBefore: (originAgentId: string) => boolean,
+      options?: { limit?: number },
+    ): WorkflowHistoryPruneResult | null {
+      if (disposed) return null;
+      return store.pruneHistory(isOriginArchivedBefore, options);
     },
     delete(agentId: string) {
       stopFor(agentId);

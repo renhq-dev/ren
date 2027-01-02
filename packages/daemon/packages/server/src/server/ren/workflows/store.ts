@@ -1,4 +1,9 @@
-import { inTransaction, openRunDb } from "../sqlite-store.js";
+import {
+  checkpointRunDb,
+  inTransaction,
+  openRunDb,
+  type RunDbCheckpointResult,
+} from "../sqlite-store.js";
 import { z } from "zod";
 import {
   WorkflowHistoryEntrySchema,
@@ -21,6 +26,12 @@ export type Program = Omit<z.output<typeof StoredProgramSchema>, "script"> & { s
 export type CallEntry = Extract<WorkflowHistoryEntry, { kind: "call" }>;
 
 const MIN_PREFIX_LENGTH = 8;
+
+export interface WorkflowHistoryPruneResult {
+  prunedRuns: number;
+  removedHistoryRows: number;
+  checkpoint: RunDbCheckpointResult;
+}
 
 export class WorkflowStore {
   private readonly db;
@@ -163,6 +174,36 @@ export class WorkflowStore {
         )
         .run();
     });
+  }
+
+  pruneHistory(
+    isOriginArchivedBefore: (originAgentId: string) => boolean,
+    options?: { limit?: number },
+  ): WorkflowHistoryPruneResult {
+    const limit = Math.max(0, Math.floor(options?.limit ?? 200));
+    const ids: string[] = [];
+    if (limit > 0) {
+      const rows = this.db
+        .prepare(
+          "SELECT r.id, r.origin FROM runs r WHERE json_extract(r.snapshot,'$.status')!='running' AND EXISTS (SELECT 1 FROM history h WHERE h.run=r.id) ORDER BY r.rowid ASC",
+        )
+        .all();
+      for (const row of rows) {
+        if (ids.length >= limit) break;
+        if (isOriginArchivedBefore(String(row.origin))) ids.push(String(row.id));
+      }
+    }
+    let removedHistoryRows = 0;
+    if (ids.length > 0) {
+      inTransaction(this.db, () => {
+        const stmt = this.db.prepare("DELETE FROM history WHERE run=?");
+        for (const id of ids) {
+          removedHistoryRows += Number(stmt.run(id).changes);
+        }
+      });
+    }
+    const checkpoint = checkpointRunDb(this.db);
+    return { prunedRuns: ids.length, removedHistoryRows, checkpoint };
   }
 
   close() {

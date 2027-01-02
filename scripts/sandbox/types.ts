@@ -179,6 +179,7 @@ export interface StartSandboxOptions {
   webServer?: boolean;
   host?: string;
   port?: number;
+  maxLifetimeMs?: number | null;
 }
 
 export interface RunningSandbox {

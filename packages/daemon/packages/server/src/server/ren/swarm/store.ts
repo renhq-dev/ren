@@ -1,6 +1,11 @@
-import { mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { inTransaction, openRunDb } from "../sqlite-store.js";
+import { lstatSync, mkdirSync, readdirSync, realpathSync, rmdirSync, rmSync } from "node:fs";
+import { join, sep } from "node:path";
+import {
+  checkpointRunDb,
+  inTransaction,
+  openRunDb,
+  type RunDbCheckpointResult,
+} from "../sqlite-store.js";
 import {
   SwarmMessageSchema,
   SwarmRunSchema,
@@ -12,6 +17,24 @@ import {
 function serializeSnapshot(run: SwarmRun) {
   const { worktreeAvailable: _worktreeAvailable, ...persisted } = run;
   return JSON.stringify(persisted);
+}
+
+export interface SwarmPruneResult {
+  prunedRuns: number;
+  removedPaths: number;
+  checkpoint: RunDbCheckpointResult;
+}
+
+function isContainedDir(baseReal: string, target: string): boolean {
+  try {
+    const stat = lstatSync(target);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    const real = realpathSync(target);
+    const prefix = baseReal.endsWith(sep) ? baseReal : `${baseReal}${sep}`;
+    return real.startsWith(prefix);
+  } catch {
+    return false;
+  }
 }
 
 export class SwarmStore {
@@ -153,6 +176,57 @@ export class SwarmStore {
     const ids = rows.map((row) => String(row.id));
     for (const id of ids) rmSync(join(this.directory, id), { recursive: true, force: true });
     return ids;
+  }
+
+  pruneArtifacts(
+    isOriginArchivedBefore: (originAgentId: string) => boolean,
+    options?: { limit?: number },
+  ): SwarmPruneResult {
+    const limit = Math.max(0, Math.floor(options?.limit ?? 100));
+    let prunedRuns = 0;
+    let removedPaths = 0;
+    let baseReal: string | null = null;
+    try {
+      const stat = lstatSync(this.directory);
+      if (stat.isDirectory() && !stat.isSymbolicLink()) {
+        baseReal = realpathSync(this.directory);
+      }
+    } catch {
+      baseReal = null;
+    }
+    if (baseReal && limit > 0) {
+      const rows = this.db
+        .prepare(
+          "SELECT id, origin FROM runs WHERE json_extract(snapshot,'$.status')!='active' ORDER BY rowid ASC",
+        )
+        .all();
+      for (const row of rows) {
+        if (prunedRuns >= limit) break;
+        const origin = String(row.origin);
+        if (!isOriginArchivedBefore(origin)) continue;
+        const id = String(row.id);
+        const runDir = join(this.directory, id);
+        if (!isContainedDir(baseReal, runDir)) continue;
+        let removedForRun = 0;
+        for (const sub of ["scratch", "attachments"]) {
+          const target = join(runDir, sub);
+          if (lstatSync(target, { throwIfNoEntry: false }) === undefined) continue;
+          rmSync(target, { recursive: true, force: true });
+          removedForRun += 1;
+        }
+        if (removedForRun > 0) {
+          prunedRuns += 1;
+          removedPaths += removedForRun;
+        }
+        try {
+          if (readdirSync(runDir).length === 0) rmdirSync(runDir);
+        } catch {
+          continue;
+        }
+      }
+    }
+    const checkpoint = checkpointRunDb(this.db);
+    return { prunedRuns, removedPaths, checkpoint };
   }
 
   close() {

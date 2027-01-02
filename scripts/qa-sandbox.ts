@@ -31,7 +31,13 @@ export function parseSandboxArgs(argv: readonly string[]): StartSandboxOptions &
 
 async function run(signal: AbortSignal): Promise<void> {
   const { json, ...options } = parseSandboxArgs(process.argv.slice(2));
-  const sandbox = await startSandbox(options, signal);
+  const sandbox = await startSandbox(
+    {
+      ...options,
+      ...(process.env.REN_SANDBOX_MAX_LIFETIME_MS === undefined ? { maxLifetimeMs: null } : {}),
+    },
+    signal,
+  );
 
   try {
     signal.throwIfAborted();

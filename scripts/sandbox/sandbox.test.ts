@@ -19,7 +19,12 @@ import { createSandboxAgentClients, installedProvidersForMode } from "./fake-pro
 import { generateLargeFixtureFile } from "./git-fixtures.ts";
 import { boot } from "./multi-host-fixture.ts";
 import { buildPresetHostPlans } from "./presets.ts";
-import { buildIsolatedEnv, startSandbox } from "./runner.ts";
+import {
+  buildIsolatedEnv,
+  DEFAULT_SANDBOX_MAX_LIFETIME_MS,
+  resolveSandboxMaxLifetimeMs,
+  startSandbox,
+} from "./runner.ts";
 import { PRESET_NAMES } from "./types.ts";
 
 describe("qa-sandbox parseSandboxArgs", () => {
@@ -88,6 +93,24 @@ describe("qa-sandbox parseSandboxArgs", () => {
 
   it("turns npm release checks off in every isolated env", () => {
     expect(buildIsolatedEnv({ REN_NO_UPDATE_CHECK: "0" }, {}).REN_NO_UPDATE_CHECK).toBe("1");
+  });
+
+  it("resolves default and overridden maxLifetimeMs from options and env", () => {
+    expect(resolveSandboxMaxLifetimeMs(undefined, {})).toBe(DEFAULT_SANDBOX_MAX_LIFETIME_MS);
+    expect(resolveSandboxMaxLifetimeMs(15_000, {})).toBe(15_000);
+    expect(resolveSandboxMaxLifetimeMs(null, { REN_SANDBOX_MAX_LIFETIME_MS: "5000" })).toBeNull();
+    expect(resolveSandboxMaxLifetimeMs(0, {})).toBeNull();
+    expect(resolveSandboxMaxLifetimeMs(undefined, { REN_SANDBOX_MAX_LIFETIME_MS: "0" })).toBeNull();
+    expect(
+      resolveSandboxMaxLifetimeMs(undefined, { REN_SANDBOX_MAX_LIFETIME_MS: "off" }),
+    ).toBeNull();
+    expect(resolveSandboxMaxLifetimeMs(undefined, { REN_SANDBOX_MAX_LIFETIME_MS: "45000" })).toBe(
+      45_000,
+    );
+    expect(() => resolveSandboxMaxLifetimeMs(-1, {})).toThrow(/non-negative/);
+    expect(() =>
+      resolveSandboxMaxLifetimeMs(undefined, { REN_SANDBOX_MAX_LIFETIME_MS: "bogus" }),
+    ).toThrow(/non-negative/);
   });
 });
 
@@ -315,6 +338,112 @@ describe("sandbox daemon integration", () => {
       expect(Boolean(rootDir && fs.existsSync(rootDir))).toBe(false);
     }
   }, 40_000);
+
+  it("reaps spawned terminal workers and tears down automatically when maxLifetimeMs expires", async () => {
+    const sandbox = await startSandbox({
+      preset: "empty",
+      webServer: false,
+      maxLifetimeMs: 8_000,
+    });
+    const { rootDir, daemonUrl, stateDir } = sandbox.manifest;
+    const workerDir = path.join(stateDir, "daemon", "terminal-worker");
+    let workerPid: number | null = null;
+    const client = new DaemonClient({ url: `${daemonUrl}/ws`, clientId: "test-watchdog" });
+    try {
+      await client.connect();
+      await client.createTerminal(rootDir, "watchdog", undefined, {
+        command: "/bin/sh",
+        args: ["-c", "sleep 60"],
+      });
+      await vi.waitFor(
+        () => {
+          const files = fs.existsSync(workerDir)
+            ? fs.readdirSync(workerDir).filter((name) => /^\d+\.json$/.test(name))
+            : [];
+          const first = files[0] ?? "";
+          expect(first).toBeTruthy();
+          const pid = Number(first.replace(/\.json$/, ""));
+          expect(Number.isInteger(pid) && pid > 0).toBe(true);
+          workerPid = pid;
+        },
+        { timeout: 5_000, interval: 80 },
+      );
+    } finally {
+      await client.close();
+    }
+
+    await vi.waitFor(
+      () => {
+        expect(fs.existsSync(rootDir)).toBe(false);
+      },
+      { timeout: 15_000, interval: 150 },
+    );
+    expect(workerPid).not.toBeNull();
+    const isAlive = (pid: number) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await vi.waitFor(() => expect(isAlive(workerPid!)).toBe(false), {
+      timeout: 5_000,
+      interval: 100,
+    });
+  }, 30_000);
+
+  it("cleans up daemon children and rootDir when an ad-hoc caller receives SIGTERM", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-adhoc-sigterm-"));
+    const script = [
+      `import { startSandbox } from ${JSON.stringify(path.resolve(import.meta.dirname, "runner.ts"))};`,
+      `const sb = await startSandbox({ preset: "empty", webServer: false });`,
+      `console.log(JSON.stringify({ rootDir: sb.manifest.rootDir, daemonUrl: sb.manifest.daemonUrl }));`,
+      `await new Promise(() => {});`,
+    ].join("\n");
+    const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+      env: { ...process.env, TMPDIR: tmp },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let rootDir = "";
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error("Timed out waiting for ad-hoc sandbox")),
+          20_000,
+        );
+        child.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString("utf8");
+          const nl = stdout.indexOf("\n");
+          if (nl === -1) return;
+          const parsed: unknown = JSON.parse(stdout.slice(0, nl));
+          if (
+            typeof parsed === "object" &&
+            parsed !== null &&
+            "rootDir" in parsed &&
+            typeof parsed.rootDir === "string"
+          ) {
+            rootDir = parsed.rootDir;
+          }
+          clearTimeout(timer);
+          resolve();
+        });
+        child.once("exit", (code, sig) => {
+          clearTimeout(timer);
+          reject(new Error(`Ad-hoc sandbox exited early (code=${code}, sig=${sig})`));
+        });
+      });
+      const exited = once(child, "exit");
+      child.kill("SIGTERM");
+      expect(await exited).toEqual([143, null]);
+      expect(rootDir).toBeTruthy();
+      expect(fs.existsSync(rootDir)).toBe(false);
+    } finally {
+      child.kill("SIGKILL");
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 30_000);
 
   it("reads work over the published owner socket on a password-protected daemon", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ren-owner-test-"));

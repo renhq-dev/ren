@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import fsSync from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { DaemonClient } from "@ren/client/internal/daemon-client";
@@ -214,10 +215,54 @@ async function triggerLiveScenarios(
   return createdIds;
 }
 
+function hasPipeStdin(): boolean {
+  try {
+    const stdinStat = fsSync.fstatSync(0);
+    return stdinStat.isFIFO() || stdinStat.isSocket();
+  } catch {
+    return false;
+  }
+}
+
 async function runHost(input: DaemonHostInput): Promise<void> {
   const { hostRoot, stateDir, renHome, homeDir, config } = input;
   const visualsDir = path.join(stateDir, "visuals");
   const schedulesDir = path.join(renHome, "schedules");
+
+  let activeDaemon: RenDaemon | null = null;
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    const daemon = activeDaemon;
+    activeDaemon = null;
+    if (daemon) {
+      await daemon.stop().catch(() => undefined);
+    }
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void shutdown());
+  process.on("SIGINT", () => void shutdown());
+
+  if (hasPipeStdin()) {
+    process.stdin.resume();
+    process.stdin.once("end", () => void shutdown());
+    process.stdin.once("close", () => void shutdown());
+  }
+
+  const envLifetimeRaw = process.env.REN_SANDBOX_MAX_LIFETIME_MS?.trim();
+  if (envLifetimeRaw) {
+    const parsedLifetime = Number(envLifetimeRaw);
+    if (Number.isFinite(parsedLifetime) && parsedLifetime > 0) {
+      const guardTimer = setTimeout(
+        () => {
+          void shutdown();
+        },
+        Math.floor(parsedLifetime) + 5_000,
+      );
+      guardTimer.unref();
+    }
+  }
 
   await fsp.mkdir(homeDir, { recursive: true });
   await fsp.mkdir(visualsDir, { recursive: true });
@@ -242,6 +287,7 @@ async function runHost(input: DaemonHostInput): Promise<void> {
   const workspaceIds: Record<string, string> = {};
   if (config.repos.length > 0) {
     const seedDaemon = await createSeededDaemon(renHome, config.providerMode);
+    activeDaemon = seedDaemon.daemon;
     try {
       const client = new DaemonClient({
         url: `ws://127.0.0.1:${seedDaemon.port}/ws`,
@@ -265,6 +311,7 @@ async function runHost(input: DaemonHostInput): Promise<void> {
       }
       await seedStaticAgents(seedDaemon.daemon);
     } finally {
+      if (activeDaemon === seedDaemon.daemon) activeDaemon = null;
       await seedDaemon.daemon.stop();
     }
   }
@@ -528,6 +575,7 @@ async function runHost(input: DaemonHostInput): Promise<void> {
   );
 
   const running = await createSeededDaemon(renHome, config.providerMode);
+  activeDaemon = running.daemon;
   const liveIds = await triggerLiveScenarios(running.port, liveSpecs, repoPaths, workspaceIds);
   Object.assign(threadIds, liveIds);
 
@@ -558,16 +606,6 @@ async function runHost(input: DaemonHostInput): Promise<void> {
     threads: threadIds,
     workspaces: workspaceIds,
   };
-
-  let stopping = false;
-  const shutdown = async () => {
-    if (stopping) return;
-    stopping = true;
-    await running.daemon.stop().catch(() => undefined);
-    process.exit(0);
-  };
-  process.on("SIGTERM", () => void shutdown());
-  process.on("SIGINT", () => void shutdown());
 
   process.stdout.write(`${JSON.stringify(ready)}\n`);
 }
