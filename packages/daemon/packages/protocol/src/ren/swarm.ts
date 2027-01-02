@@ -111,10 +111,10 @@ export const SwarmRunSchema = z.object({
   originAgentId: Id,
   workspaceId: Id,
   worktree: z.string(),
+  worktreeAvailable: z.boolean().optional(),
   branch: z.string(),
   baseCommit: z.string(),
   name: Id,
-  goal: z.string(),
   status: z.enum(["active", "finished", "stopped"]),
   startedAt: z.string(),
   finishedAt: z.string().optional(),
@@ -127,7 +127,24 @@ export const SwarmRunSchema = z.object({
 });
 export const SwarmFilterSchema = z.object({ agentId: Id.optional() });
 export const SwarmSnapshotSchema = z.object({ runs: z.array(SwarmRunSchema) });
+export const SwarmRunUpsertEventSchema = z.object({
+  type: z.literal("upsert"),
+  run: SwarmRunSchema,
+});
+export const SwarmRunDeleteEventSchema = z.object({
+  type: z.literal("delete"),
+  runIds: z.array(Id),
+});
+export const SwarmStateEventSchema = z.union([
+  SwarmRunUpsertEventSchema,
+  SwarmRunDeleteEventSchema,
+  SwarmSnapshotSchema,
+]);
 export const SwarmRunInputSchema = z.strictObject({ runId: Id });
+export const SwarmGoalSchema = z.object({
+  goal: z.string(),
+  worktreeAvailable: z.boolean().optional(),
+});
 export const SwarmNoteSchema = SwarmRunInputSchema.extend({ body: Body });
 export const SwarmMessagesInputSchema = SwarmRunInputSchema.extend({
   cursor: Count.optional(),
@@ -146,7 +163,9 @@ export type SwarmAttachment = z.output<typeof SwarmAttachmentSchema>;
 export type SwarmPeer = z.output<typeof SwarmPeerSchema>;
 export type SwarmMessage = z.output<typeof SwarmMessageSchema>;
 export type SwarmRun = z.output<typeof SwarmRunSchema>;
+export type SwarmGoal = z.output<typeof SwarmGoalSchema>;
 export type SwarmSnapshot = z.output<typeof SwarmSnapshotSchema>;
+export type SwarmStateEvent = z.output<typeof SwarmStateEventSchema>;
 export type SwarmMessages = z.output<typeof SwarmMessagesSchema>;
 
 export function wakeMessageId(runId: string): string {

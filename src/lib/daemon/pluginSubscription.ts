@@ -1,7 +1,7 @@
 import { DaemonRpcError, type DaemonClient } from "@ren/client/internal/daemon-client";
 import { isRecord } from "@ren/protocol/ren/records";
 import type { PR_WATCH_PLUGIN_ID, WatchSnapshot } from "@ren/protocol/ren/pr-watch";
-import type { SWARM_PLUGIN_ID, SwarmSnapshot } from "@ren/protocol/ren/swarm";
+import type { SWARM_PLUGIN_ID, SwarmStateEvent } from "@ren/protocol/ren/swarm";
 import type { WORKFLOWS_PLUGIN_ID, WorkflowSnapshot } from "@ren/protocol/ren/workflows";
 import type {
   PROMPT_PREDICTIONS_PLUGIN_ID,
@@ -23,7 +23,7 @@ const RETRY_MS = [5_000, 15_000, 60_000];
 
 export interface PluginEvents {
   [PR_WATCH_PLUGIN_ID]: WatchSnapshot;
-  [SWARM_PLUGIN_ID]: SwarmSnapshot;
+  [SWARM_PLUGIN_ID]: SwarmStateEvent;
   [WORKFLOWS_PLUGIN_ID]: WorkflowSnapshot;
   [PROMPT_PREDICTIONS_PLUGIN_ID]: PromptPredictionsEvent;
   [SIDEBAR_PLUGIN_ID]: unknown;
@@ -39,6 +39,12 @@ function isPluginEvent<P extends keyof PluginEvents>(
     case "ren-pr-watch":
       return isRecord(event) && Array.isArray(event.watches);
     case "ren-swarm":
+      return (
+        isRecord(event) &&
+        (Array.isArray(event.runs) ||
+          (event.type === "upsert" && isRecord(event.run)) ||
+          (event.type === "delete" && Array.isArray(event.runIds)))
+      );
     case "ren-workflows":
       return isRecord(event) && Array.isArray(event.runs);
     case "ren-prompt-predictions":

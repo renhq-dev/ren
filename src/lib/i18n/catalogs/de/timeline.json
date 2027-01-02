@@ -539,6 +539,20 @@
       "other": "{count} wartend"
     }
   },
+  "timeline.swarm.stalled": "stockt",
+  "timeline.swarm.stalledCount": {
+    "plural": {
+      "one": "{count} stockt",
+      "other": "{count} stocken"
+    }
+  },
+  "timeline.swarm.idleCount": {
+    "plural": {
+      "one": "{count} inaktiv",
+      "other": "{count} inaktiv"
+    }
+  },
+  "timeline.swarm.worktreeUnavailable": "Worktree nicht verfügbar",
   "timeline.turnDiff.close": "Turn-Änderungen schließen",
   "timeline.turnDiff.editStep": "Bearbeitung {current} von {total}",
   "timeline.turnDiff.fullWrite": "Vollständiger Dateischreibvorgang",

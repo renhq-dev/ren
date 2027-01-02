@@ -89,6 +89,13 @@ export default function SwarmRow(
   const pending = createMemo(() => Boolean(store?.pending(host())));
   const stalled = createDelayedPending(pending, SLOW_LOADING_DELAY_MS);
   const gitBlocked = useBlockedAction(host, () => store?.available(host()));
+  const gitUnavailable = createMemo(
+    () =>
+      gitBlocked() ??
+      (terminal()?.worktreeAvailable === false
+        ? t("timeline.swarm.worktreeUnavailable")
+        : undefined),
+  );
   const bodyId = createUniqueId();
   const open = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     const owner = thread();
@@ -96,7 +103,7 @@ export default function SwarmRow(
   };
   const git = (trigger: HTMLElement, sha: string | null = null) => {
     const current = terminal();
-    if (current && !gitBlocked())
+    if (current && !gitUnavailable())
       store?.setGitTarget({ hostId: host(), run: current, trigger, tab: "commits", sha });
   };
   const outcome = createMemo(() => {
@@ -216,9 +223,9 @@ export default function SwarmRow(
                     <BaseButton
                       class={[styles.line, styles.commit]}
                       data-host-id={host() ?? ""}
-                      disabled={Boolean(gitBlocked())}
-                      data-tooltip={gitBlocked()}
-                      aria-description={gitBlocked()}
+                      disabled={Boolean(gitUnavailable())}
+                      data-tooltip={gitUnavailable()}
+                      aria-description={gitUnavailable()}
                       onClick={(event) => git(event.currentTarget, commit().sha)}
                     >
                       <code translate="no">{commit().shortSha}</code>
@@ -233,9 +240,9 @@ export default function SwarmRow(
                     size="sm"
                     variant="secondary"
                     data-host-id={host() ?? ""}
-                    disabled={Boolean(gitBlocked())}
-                    data-tooltip={gitBlocked()}
-                    aria-description={gitBlocked()}
+                    disabled={Boolean(gitUnavailable())}
+                    data-tooltip={gitUnavailable()}
+                    aria-description={gitUnavailable()}
                     onClick={(event) => git(event.currentTarget)}
                   >
                     {t("rightSidebar.section.git")}

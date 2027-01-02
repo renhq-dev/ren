@@ -232,6 +232,8 @@ function Board(props: Props & { run: SwarmRun }) {
             hostId={hostId}
             openGit={openGit}
             online={board.online()}
+            worktreeAvailable={board.worktreeAvailable()}
+            now={now()}
           />
         </div>
         <div
@@ -241,13 +243,17 @@ function Board(props: Props & { run: SwarmRun }) {
           id={panelId("board")}
           aria-labelledby={mobile() ? tabId("board") : undefined}
         >
-          <BaseButton
-            class={styles.goal}
-            aria-expanded={expanded() ? "true" : "false"}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {run().goal}
-          </BaseButton>
+          <Show when={board.goal()}>
+            {(text) => (
+              <BaseButton
+                class={styles.goal}
+                aria-expanded={expanded() ? "true" : "false"}
+                onClick={() => setExpanded((value) => !value)}
+              >
+                {text()}
+              </BaseButton>
+            )}
+          </Show>
           <SwarmFeed
             env={app}
             board={board}

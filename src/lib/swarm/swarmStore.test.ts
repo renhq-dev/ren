@@ -62,3 +62,71 @@ it("isolates coordinator and peer lookups and RPCs across disconnect and replace
     dispose();
   }
 });
+
+it("applies scoped upsert and delete deltas and caches goals per host", async () => {
+  const local = fakePluginClient(async (_, method, input) => {
+    if (method === "get-goal") return { goal: `local-${(input as { runId: string }).runId}` };
+    return {};
+  });
+  const remote = fakePluginClient(async (_, method, input) => {
+    if (method === "get-goal")
+      return { goal: `remote-${(input as { runId: string }).runId}`, worktreeAvailable: false };
+    return {};
+  });
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createSwarmStore({
+      hosts: () => [
+        { serverId: "home", client: local.client },
+        { serverId: "remote", client: remote.client },
+      ],
+      primaryHostId: () => "home",
+      registeredPeers: () => ["remote"],
+    }),
+    dispose,
+  }));
+  try {
+    flush();
+    local.push({
+      runs: [
+        { id: "r1", originAgentId: "a", peers: [{ agentId: "p1" }], name: "first" },
+        { id: "r0", originAgentId: "a", peers: [{ agentId: "p0" }], name: "archived" },
+      ],
+    });
+    remote.push({
+      runs: [{ id: "r1", originAgentId: "a", peers: [{ agentId: "p1" }], name: "remote-first" }],
+    });
+    flush();
+
+    const archivedBefore = store.lookup(null, "r0");
+    local.push({
+      type: "upsert",
+      run: { id: "r1", originAgentId: "a", peers: [{ agentId: "p1" }], name: "first-updated" },
+    });
+    flush();
+    expect(store.lookup(null, "r1")?.name).toBe("first-updated");
+    expect(store.lookup(null, "r0")).toBe(archivedBefore);
+
+    local.push({
+      type: "upsert",
+      run: { id: "r2", originAgentId: "a", peers: [{ agentId: "p2" }], name: "newest" },
+    });
+    flush();
+    expect(store.runsFor("a").map((run) => run.id)).toEqual(["r2", "r1", "r0"]);
+
+    expect(await store.getGoal(null, "r1")).toEqual({ goal: "local-r1" });
+    expect(await store.getGoal("remote", "r1")).toEqual({
+      goal: "remote-r1",
+      worktreeAvailable: false,
+    });
+    expect(store.cachedGoal(null, "r1")).toBe("local-r1");
+    expect(store.cachedGoal("remote", "r1")).toBe("remote-r1");
+
+    local.push({ type: "delete", runIds: ["r1"] });
+    flush();
+    expect(store.runsFor("a").map((run) => run.id)).toEqual(["r2", "r0"]);
+    expect(store.cachedGoal(null, "r1")).toBeNull();
+    expect(store.cachedGoal("remote", "r1")).toBe("remote-r1");
+  } finally {
+    dispose();
+  }
+});

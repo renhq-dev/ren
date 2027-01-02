@@ -81,7 +81,6 @@ export async function seedSwarms(
         id,
         originAgentId,
         name,
-        goal,
         worktree,
         workspaceId,
         branch,
@@ -109,7 +108,7 @@ export async function seedSwarms(
         commitCount: 1,
         recentCommits: [commit],
       };
-      store.create(run);
+      store.create(run, goal);
       if (!finished) await copyFile("public/icon-192.png", attachment);
       for (const message of messages) store.save(run, message);
       store.delivered(id);

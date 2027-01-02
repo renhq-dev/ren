@@ -17,14 +17,37 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function mount(mobile = false, paths?: string[]) {
+async function mount(
+  mobile = false,
+  paths?: string[],
+  options?: {
+    worktreeAvailable?: boolean;
+    goalWorktreeAvailable?: boolean;
+    inlineGoal?: string;
+    peers?: Record<string, unknown>[];
+    finished?: boolean;
+  },
+) {
   stubMatchMedia(() => false);
   const peek = vi.fn();
+  const observeDiff = vi.fn(() => ({
+    subscribe: () => () => {},
+    release: () => Promise.resolve(),
+  }));
   const [connState, setConnState] = createSignal<DaemonConnState>("connected");
   const [peerConnected, setPeerConnected] = createSignal(true);
   const [epoch, setEpoch] = createSignal(1);
-  const home = fakePluginClient();
+  const home = fakePluginClient(async (_, method) => {
+    if (method === "get-goal") return { goal: "local goal", worktreeAvailable: true };
+    return {};
+  });
   const peer = fakePluginClient(async (_, method, input) => {
+    if (method === "get-goal") {
+      return {
+        goal: paths ? "g".repeat(32768) : "verify",
+        worktreeAvailable: options?.goalWorktreeAvailable ?? options?.worktreeAvailable ?? true,
+      };
+    }
     if (method !== "get-messages") return {};
     const id = (input as { cursor: number }).cursor + 1;
     return {
@@ -43,12 +66,7 @@ async function mount(mobile = false, paths?: string[]) {
     };
   });
   const withDiff = (client: typeof peer.client): RenDaemonClient =>
-    Object.assign(Object.create(client), {
-      observeDiff: () => ({
-        subscribe: () => () => {},
-        release: () => Promise.resolve(),
-      }),
-    });
+    Object.assign(Object.create(client), { observeDiff });
   const peerChannel = fakePeer("mac", withDiff(peer.client), {
     connected: peerConnected,
   });
@@ -76,25 +94,29 @@ async function mount(mobile = false, paths?: string[]) {
       connectedChannels: () => (peerConnected() ? [peerChannel] : []),
     }),
   });
-  const update = (finished = false) => {
+  const update = (finished = options?.finished ?? false) => {
     peer.push({
       runs: [
         {
           id: "r",
           originAgentId: "owner",
           name: "migration",
-          goal: paths ? "g".repeat(32768) : "verify",
+          ...(options?.inlineGoal !== undefined ? { goal: options.inlineGoal } : {}),
           status: finished ? "finished" : "active",
           worktree: "/repo",
+          ...(options?.worktreeAvailable !== undefined
+            ? { worktreeAvailable: options.worktreeAvailable }
+            : {}),
           branch: "feature",
           baseCommit: "abc",
           startedAt: new Date().toISOString(),
-          peers: [
+          peers: options?.peers ?? [
             {
               agentId: "p",
               name: "zinc",
               status: finished ? "signed_off" : "active",
               activity: finished ? undefined : "needs_input",
+              unreadCount: 0,
               provider: "codex",
               model: "gpt-5.4",
             },
@@ -131,11 +153,12 @@ async function mount(mobile = false, paths?: string[]) {
   flush();
   await vi.waitFor(() => {
     flush();
-    expect(document.querySelectorAll("ol li")).toHaveLength(1);
+    expect(document.querySelectorAll("ol li")).toHaveLength(options?.finished ? 2 : 1);
   });
   return {
     peek,
     peer,
+    observeDiff,
     update,
     store,
     home,
@@ -147,11 +170,16 @@ async function mount(mobile = false, paths?: string[]) {
   };
 }
 
-it("keeps long goals, claim paths and sign-offs readable outside tooltips", async () => {
+it("loads long goals on demand and keeps claim paths and sign-offs readable outside tooltips", async () => {
   const paths = Array.from({ length: 128 }, (_, i) => `src/file-${i}.ts`);
-  const { update } = await mount(false, paths);
-  const goal = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-  expect(goal.textContent).toHaveLength(32768);
+  const { peer, update } = await mount(false, paths);
+  expect(peer.invoke).toHaveBeenCalledWith("ren-swarm", "get-goal", { runId: "r" });
+  const goal = await vi.waitFor(() => {
+    flush();
+    const el = document.querySelector<HTMLButtonElement>("button[aria-expanded]");
+    expect(el?.textContent).toHaveLength(32768);
+    return el!;
+  });
   expect(goal.dataset.tooltip).toBeUndefined();
   goal.click();
   flush();
@@ -187,10 +215,9 @@ it("preserves host-scoped peer targets while paging and receiving terminal updat
     expect(peek).toHaveBeenLastCalledWith("mac:p", true, trigger);
   }
   expect(row.dataset.hostId).toBe("mac");
-  expect(peer.invoke.mock.calls.map((call) => call[2])).toMatchObject([
-    { cursor: 0 },
-    { cursor: 1 },
-  ]);
+  expect(
+    peer.invoke.mock.calls.filter((call) => call[1] === "get-messages").map((call) => call[2]),
+  ).toMatchObject([{ cursor: 0 }, { cursor: 1 }]);
   update(true);
   await vi.waitFor(() => {
     flush();
@@ -296,4 +323,110 @@ it("explains plugin-only disconnection while suppressing the local notice on hos
   setConnState("reconnecting");
   flush();
   expect(document.querySelector('[role="dialog"] [role="status"]')).toBeNull();
+});
+
+it("surfaces stalled, idle and lagging peers with unread and silence cues without cluttering healthy peers", async () => {
+  const nowMs = Date.now();
+  const ago = (minutes: number) => new Date(nowMs - minutes * 60_000).toISOString();
+  await mount(false, undefined, {
+    peers: [
+      {
+        agentId: "p-stalled",
+        name: "yew",
+        status: "active",
+        activity: "working",
+        stalledSince: ago(25),
+        lastActivityAt: ago(35),
+        lastReadAt: ago(35),
+        unreadCount: 67,
+        provider: "codex",
+        model: "gpt-5.4",
+      },
+      {
+        agentId: "p-idle",
+        name: "elm",
+        status: "active",
+        activity: "idle",
+        idleNudgedAt: ago(2),
+        lastActivityAt: ago(4),
+        lastReadAt: ago(4),
+        unreadCount: 2,
+        provider: "codex",
+        model: "gpt-5.4",
+      },
+      {
+        agentId: "p-lagging",
+        name: "oak",
+        status: "active",
+        activity: "working",
+        lastActivityAt: ago(3),
+        lastReadAt: ago(3),
+        unreadCount: 5,
+        provider: "codex",
+        model: "gpt-5.4",
+      },
+      {
+        agentId: "p-healthy",
+        name: "fir",
+        status: "active",
+        activity: "working",
+        lastActivityAt: new Date(nowMs - 20_000).toISOString(),
+        lastReadAt: new Date(nowMs - 20_000).toISOString(),
+        unreadCount: 1,
+        provider: "codex",
+        model: "gpt-5.4",
+      },
+    ],
+  });
+
+  const rows = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-peer-state]"));
+  expect(rows).toHaveLength(4);
+
+  expect(rows[0]?.dataset.peerState).toBe("stalled");
+  expect(rows[0]?.textContent).toContain(t("timeline.swarm.stalled"));
+  expect(rows[0]?.textContent).toContain("67 unread");
+  expect(rows[0]?.textContent).toContain("35m");
+
+  expect(rows[1]?.dataset.peerState).toBe("idle");
+  expect(rows[1]?.dataset.peerEscalated).toBe("true");
+  expect(rows[1]?.textContent).toContain("idle");
+  expect(rows[1]?.textContent).toContain("2 unread");
+  expect(rows[1]?.textContent).toContain("4m");
+
+  expect(rows[2]?.dataset.peerState).toBe("working");
+  expect(rows[2]?.textContent).toContain("5 unread");
+  expect(rows[2]?.textContent).toContain("3m");
+
+  expect(rows[3]?.dataset.peerState).toBe("working");
+  expect(rows[3]?.textContent).not.toContain("unread");
+});
+
+it("avoids diff observation and disables Git actions when a finished swarm worktree is gone", async () => {
+  const { observeDiff, store } = await mount(false, undefined, {
+    finished: true,
+    goalWorktreeAvailable: false,
+  });
+
+  await vi.waitFor(() => {
+    flush();
+    const disabledGit = document.querySelectorAll<HTMLButtonElement>(
+      `button[aria-disabled="true"][data-tooltip="${t("timeline.swarm.worktreeUnavailable")}"]`,
+    );
+    expect(disabledGit).toHaveLength(2);
+  });
+  expect(observeDiff).not.toHaveBeenCalled();
+
+  const buttons = document.querySelectorAll<HTMLButtonElement>(
+    `button[aria-disabled="true"][data-tooltip="${t("timeline.swarm.worktreeUnavailable")}"]`,
+  );
+  for (const button of buttons) button.click();
+  flush();
+  expect(store.gitTarget()).toBeNull();
+});
+
+it("displays legacy inline goals without calling get-goal", async () => {
+  const { peer } = await mount(false, undefined, { inlineGoal: "legacy goal text" });
+  const goal = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+  expect(goal.textContent).toBe("legacy goal text");
+  expect(peer.invoke.mock.calls.some((call) => call[1] === "get-goal")).toBe(false);
 });

@@ -163,3 +163,79 @@ it("returns to the sidebar opener when the board replaces a popover", () => {
   flush();
   expect(store.target()?.trigger).toBe(docked);
 });
+
+it("reports stalled and idle peer summaries without falling back to zero waiting", () => {
+  const { peer } = mount();
+  peer.push({
+    type: "upsert",
+    run: {
+      id: "r",
+      originAgentId: "owner",
+      name: "check",
+      startedAt: new Date().toISOString(),
+      status: "active",
+      claims: [],
+      signedOffCount: 0,
+      peers: [
+        {
+          agentId: "a",
+          name: "a",
+          provider: "codex",
+          model: "gpt-5.4",
+          status: "active",
+          activity: "working",
+          stalledSince: new Date().toISOString(),
+          unreadCount: 12,
+        },
+        {
+          agentId: "b",
+          name: "b",
+          provider: "codex",
+          model: "gpt-5.4",
+          status: "active",
+          activity: "working",
+          unreadCount: 0,
+        },
+      ],
+    },
+  });
+  flush();
+  expect(document.body.textContent).toContain("1 stalled");
+  expect(document.querySelector('[data-tone="stalled"]')).toBeTruthy();
+
+  peer.push({
+    type: "upsert",
+    run: {
+      id: "r",
+      originAgentId: "owner",
+      name: "check",
+      startedAt: new Date().toISOString(),
+      status: "active",
+      claims: [],
+      signedOffCount: 0,
+      peers: [
+        {
+          agentId: "a",
+          name: "a",
+          provider: "codex",
+          model: "gpt-5.4",
+          status: "active",
+          activity: "idle",
+          unreadCount: 0,
+        },
+        {
+          agentId: "b",
+          name: "b",
+          provider: "codex",
+          model: "gpt-5.4",
+          status: "active",
+          activity: "idle",
+          unreadCount: 0,
+        },
+      ],
+    },
+  });
+  flush();
+  expect(document.body.textContent).toContain("2 idle");
+  expect(document.body.textContent).not.toContain("0 waiting");
+});

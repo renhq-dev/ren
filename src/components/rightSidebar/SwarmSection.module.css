@@ -2,7 +2,8 @@
   .segment[data-tone="working"] {
     background: var(--accent);
   }
-  .segment[data-tone="needs_input"] {
+  .segment[data-tone="needs_input"],
+  .segment[data-tone="stalled"] {
     background: var(--warn);
   }
   .segment[data-tone="signed_off"] {

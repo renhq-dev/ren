@@ -557,6 +557,22 @@
       "other": "{count} en attente"
     }
   },
+  "timeline.swarm.stalled": "bloqué",
+  "timeline.swarm.stalledCount": {
+    "plural": {
+      "one": "{count} bloqué",
+      "many": "{count} bloqués",
+      "other": "{count} bloqués"
+    }
+  },
+  "timeline.swarm.idleCount": {
+    "plural": {
+      "one": "{count} inactif",
+      "many": "{count} inactifs",
+      "other": "{count} inactifs"
+    }
+  },
+  "timeline.swarm.worktreeUnavailable": "Worktree indisponible",
   "timeline.turnDiff.close": "Fermer les modifications du tour",
   "timeline.turnDiff.editStep": "Modification {current} sur {total}",
   "timeline.turnDiff.fullWrite": "Écriture complète du fichier",

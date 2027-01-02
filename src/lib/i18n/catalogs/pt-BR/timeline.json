@@ -557,6 +557,22 @@
       "other": "{count} aguardando"
     }
   },
+  "timeline.swarm.stalled": "travado",
+  "timeline.swarm.stalledCount": {
+    "plural": {
+      "one": "{count} travado",
+      "many": "{count} travados",
+      "other": "{count} travados"
+    }
+  },
+  "timeline.swarm.idleCount": {
+    "plural": {
+      "one": "{count} ocioso",
+      "many": "{count} ociosos",
+      "other": "{count} ociosos"
+    }
+  },
+  "timeline.swarm.worktreeUnavailable": "Worktree indisponível",
   "timeline.turnDiff.close": "Fechar alterações do turno",
   "timeline.turnDiff.editStep": "Edição {current} de {total}",
   "timeline.turnDiff.fullWrite": "Escrita completa do arquivo",

@@ -4,6 +4,7 @@ import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { wakeMessageId } from "@ren/protocol/ren/swarm";
+import { t } from "../../lib/i18n/runtime";
 import * as clipboard from "../../lib/platform/clipboard";
 import { createSwarmStore } from "../../lib/swarm/swarmStore";
 import { makeToolItem } from "../../test/builders";
@@ -135,6 +136,37 @@ it("opens the remote board from a launch and routes terminal highlights to that 
   actions.at(-1)?.click();
   flush();
   expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });
+  store.close();
+
+  setConnected(true);
+  peer.push({
+    type: "upsert",
+    run: {
+      id: "r",
+      originAgentId: "owner",
+      name: "test-run",
+      worktree: "/remote/tree",
+      worktreeAvailable: false,
+      branch: "test/branch",
+      status: "finished",
+      peers: [],
+      signedOffCount: 0,
+      commitCount: 1,
+      recentCommits: [{ sha: "abcdef012345", shortSha: "abcdef0", subject: "Fix stream" }],
+    },
+  });
+  flush();
+  for (const blocked of [commit, actions.at(-2)!]) {
+    expect(blocked.getAttribute("aria-disabled")).toBe("true");
+    expect(blocked.dataset.tooltip).toBe(t("timeline.swarm.worktreeUnavailable"));
+    blocked.click();
+  }
+  flush();
+  expect(store.gitTarget()).toBeNull();
+  actions.at(-1)?.click();
+  flush();
+  expect(store.target()).toMatchObject({ hostId: "mac", runId: "r" });
+
   peer.push({ runs: [] });
   flush();
   expect(button("[data-swarm-id] > button").disabled).toBe(true);

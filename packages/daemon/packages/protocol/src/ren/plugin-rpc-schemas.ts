@@ -56,6 +56,7 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
     stop: { input: swarm.SwarmRunInputSchema, output: swarm.SwarmRunSchema },
     "post-note": { input: swarm.SwarmNoteSchema, output: swarm.SwarmMessageSchema },
     "get-messages": { input: swarm.SwarmMessagesInputSchema, output: swarm.SwarmMessagesSchema },
+    "get-goal": { input: swarm.SwarmRunInputSchema, output: swarm.SwarmGoalSchema },
   },
   "ren-workflows": {
     stop: { input: workflows.WorkflowRunInputSchema, output: workflows.WorkflowRunSchema },

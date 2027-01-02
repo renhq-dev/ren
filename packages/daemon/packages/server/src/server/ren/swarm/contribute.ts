@@ -5,19 +5,25 @@ import {
   SwarmStartSchema,
   SwarmRunInputSchema,
   SwarmFilterSchema,
-  SwarmSnapshotSchema,
+  SwarmStateEventSchema,
   SwarmClaimSchema,
   SwarmReleaseSchema,
   SwarmPostSchema,
   SwarmCommitInputSchema,
   SwarmWaitInputSchema,
   SwarmDoneInputSchema,
+  type SwarmRun,
 } from "@ren/protocol/ren/swarm";
 import { z } from "zod";
 import { handleRenRpcs, handleStateSubscription } from "../rpc.js";
 import { renStateDir } from "../state-dir.js";
 import { defineRenTool } from "../tools.js";
 import { createSwarmService, type SwarmHost } from "./service.js";
+
+function matchesAgent(run: SwarmRun, agentId?: string) {
+  if (!agentId) return true;
+  return run.originAgentId === agentId || run.peers.some((peer) => peer.agentId === agentId);
+}
 
 export function createSwarm(host: SwarmHost, admit: () => void) {
   let service: ReturnType<typeof createSwarmService> | undefined;
@@ -35,6 +41,9 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
     );
     service = runs;
     const archive = server.addHook("agent.archive.after", ({ agent }) => runs.stopFor(agent.id));
+    const workspaceArchive = server.addHook("workspace.archive.after", async ({ workspace }) => {
+      runs.workspaceArchived(workspace.id);
+    });
     const deleted = host.onThreadDeleted(
       (id) =>
         void runs
@@ -45,14 +54,66 @@ export function createSwarm(host: SwarmHost, admit: () => void) {
       stop: ({ runId }) => runs.stop(runId),
       "post-note": ({ runId, body }) => runs.note(runId, body),
       "get-messages": (input) => runs.messages(input),
+      "get-goal": ({ runId }) => runs.goal(runId),
     });
-    handleStateSubscription(server, SwarmFilterSchema, SwarmSnapshotSchema, ({ agentId }, push) => {
-      const emit = () => push({ runs: runs.list(agentId) });
-      emit();
-      return runs.subscribe(emit);
-    });
+    handleStateSubscription(
+      server,
+      SwarmFilterSchema,
+      SwarmStateEventSchema,
+      ({ agentId }, push) => {
+        const initial = runs.list(agentId);
+        const knownIds = agentId ? new Set(initial.map((run) => run.id)) : null;
+        push({ runs: initial });
+        const pendingUpserts = new Map<string, SwarmRun>();
+        const pendingDeletes = new Set<string>();
+        let scheduled = false;
+        let active = true;
+        const flush = () => {
+          scheduled = false;
+          if (!active) return;
+          if (pendingDeletes.size > 0) {
+            const runIds = [...pendingDeletes];
+            pendingDeletes.clear();
+            push({ type: "delete", runIds });
+          }
+          if (pendingUpserts.size > 0) {
+            const upserts = [...pendingUpserts.values()];
+            pendingUpserts.clear();
+            for (const run of upserts) push({ type: "upsert", run });
+          }
+        };
+        const unsubscribe = runs.subscribe((event) => {
+          if (event.type === "upsert") {
+            if (!matchesAgent(event.run, agentId)) return;
+            knownIds?.add(event.run.id);
+            pendingDeletes.delete(event.run.id);
+            pendingUpserts.set(event.run.id, event.run);
+          } else {
+            let matched = false;
+            for (const id of event.runIds) {
+              if (knownIds && !knownIds.delete(id)) continue;
+              matched = true;
+              pendingUpserts.delete(id);
+              pendingDeletes.add(id);
+            }
+            if (!matched) return;
+          }
+          if (!scheduled) {
+            scheduled = true;
+            queueMicrotask(flush);
+          }
+        });
+        return () => {
+          active = false;
+          pendingUpserts.clear();
+          pendingDeletes.clear();
+          unsubscribe();
+        };
+      },
+    );
     return () => {
       archive();
+      workspaceArchive();
       deleted();
       service = undefined;
       return runs.dispose();

@@ -21,9 +21,11 @@ export const now = () => new Date().toISOString();
 
 const SUBSTANTIVE_KINDS: readonly SwarmMessage["kind"][] = ["chat", "user", "done"];
 const DEFAULT_WAIT_COALESCE_MS = 250;
+const DEFAULT_READ_PERSIST_MS = 30_000;
 
 export interface BoardOptions {
   waitCoalesceMs?: number;
+  readPersistMs?: number;
 }
 
 function conflicts(run: SwarmRun, peer: SwarmPeer, paths: string[]) {
@@ -51,9 +53,11 @@ export function createBoard(
   options?: BoardOptions,
 ) {
   const coalesceMs = options?.waitCoalesceMs ?? DEFAULT_WAIT_COALESCE_MS;
+  const readPersistMs = options?.readPersistMs ?? DEFAULT_READ_PERSIST_MS;
   const waiting = new Set<string>();
   const events = new EventEmitter();
   const expiry = new Map<string, ReturnType<typeof setTimeout>>();
+  const persistedReadAt = new Map<string, number>();
 
   function touchPeer(run: SwarmRun, peer: SwarmPeer, persistIfUnstalled = false) {
     const wasStalled = Boolean(peer.stalledSince);
@@ -104,13 +108,30 @@ export function createBoard(
   function read(run: SwarmRun, peer: SwarmPeer) {
     const { messages, nextCursor } = store.messages(run.id, peer.lastReadId, 50, peer.name);
     const timestamp = now();
+    const nowMs = Date.parse(timestamp);
+    const wasStalled = Boolean(peer.stalledSince);
+    const prevUnread = peer.unreadCount;
+    let prevPersistedMs = persistedReadAt.get(peer.agentId);
+    if (prevPersistedMs === undefined) {
+      prevPersistedMs = Date.parse(peer.lastReadAt);
+      if (Number.isFinite(prevPersistedMs)) persistedReadAt.set(peer.agentId, prevPersistedMs);
+    }
     peer.lastReadId = nextCursor ?? run.messageCount;
     peer.lastReadAt = timestamp;
     peer.lastActivityAt = timestamp;
     delete peer.stalledSince;
-    peer.unreadCount -= messages.length;
-    store.save(run);
-    changed(run);
+    peer.unreadCount = Math.max(0, peer.unreadCount - messages.length);
+    const readChanged = messages.length > 0 || peer.unreadCount !== prevUnread || wasStalled;
+    const stalePersist =
+      !Number.isFinite(prevPersistedMs) || nowMs - prevPersistedMs >= readPersistMs;
+    if (readChanged) {
+      persistedReadAt.set(peer.agentId, nowMs);
+      store.save(run);
+      changed(run);
+    } else if (stalePersist) {
+      persistedReadAt.set(peer.agentId, nowMs);
+      store.save(run);
+    }
     return { messages, unread: peer.unreadCount };
   }
 
@@ -128,6 +149,7 @@ export function createBoard(
     peer.lastActivityAt = timestamp;
     delete peer.stalledSince;
     peer.unreadCount = 0;
+    persistedReadAt.set(peer.agentId, Date.parse(timestamp));
     store.save(run);
     changed(run);
     return { messages, unread: peer.unreadCount };
@@ -351,6 +373,7 @@ export function createBoard(
     delete peer.activity;
     delete peer.stalledSince;
     delete peer.cancelledAt;
+    persistedReadAt.delete(peer.agentId);
     peer.summary = summary;
     release(run, peer);
     if (++run.signedOffCount === run.peers.length) {
@@ -386,10 +409,12 @@ export function createBoard(
     close(run: SwarmRun) {
       clearTimeout(expiry.get(run.id));
       expiry.delete(run.id);
+      for (const peer of run.peers) persistedReadAt.delete(peer.agentId);
       events.emit(run.id);
     },
     dispose() {
       shuttingDown = true;
+      persistedReadAt.clear();
       for (const id of events.eventNames()) events.emit(id);
       for (const timer of expiry.values()) clearTimeout(timer);
     },

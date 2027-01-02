@@ -557,6 +557,22 @@
       "other": "{count} en espera"
     }
   },
+  "timeline.swarm.stalled": "estancado",
+  "timeline.swarm.stalledCount": {
+    "plural": {
+      "one": "{count} estancado",
+      "many": "{count} estancados",
+      "other": "{count} estancados"
+    }
+  },
+  "timeline.swarm.idleCount": {
+    "plural": {
+      "one": "{count} inactivo",
+      "many": "{count} inactivos",
+      "other": "{count} inactivos"
+    }
+  },
+  "timeline.swarm.worktreeUnavailable": "Worktree no disponible",
   "timeline.turnDiff.close": "Cerrar cambios del turno",
   "timeline.turnDiff.editStep": "Edición {current} de {total}",
   "timeline.turnDiff.fullWrite": "Escritura completa del archivo",

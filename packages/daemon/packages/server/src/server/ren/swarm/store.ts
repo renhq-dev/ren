@@ -9,6 +9,11 @@ import {
   type SwarmMessages,
 } from "@ren/protocol/ren/swarm";
 
+function serializeSnapshot(run: SwarmRun) {
+  const { worktreeAvailable: _worktreeAvailable, ...persisted } = run;
+  return JSON.stringify(persisted);
+}
+
 export class SwarmStore {
   readonly directory: string;
   private readonly db;
@@ -20,20 +25,38 @@ export class SwarmStore {
       CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, origin TEXT NOT NULL, snapshot TEXT NOT NULL, wake INTEGER DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS goals (
+        run TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+        goal TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS messages (
         run TEXT REFERENCES runs(id) ON DELETE CASCADE, id INTEGER NOT NULL,
         sender TEXT NOT NULL, entry TEXT NOT NULL, PRIMARY KEY(run,id)
       );
     `,
     );
+    inTransaction(this.db, () => {
+      this.db.exec(`
+        INSERT OR IGNORE INTO goals (run, goal)
+        SELECT id, json_extract(snapshot, '$.goal')
+        FROM runs
+        WHERE typeof(json_extract(snapshot, '$.goal')) = 'text';
+        UPDATE runs
+        SET snapshot = json_remove(snapshot, '$.goal')
+        WHERE json_extract(snapshot, '$.goal') IS NOT NULL;
+      `);
+    });
   }
 
-  create(run: SwarmRun) {
+  create(run: SwarmRun, goal: string) {
     for (const name of ["attachments", "scratch"])
       mkdirSync(join(this.directory, run.id, name), { recursive: true });
-    this.db
-      .prepare("INSERT INTO runs (id,origin,snapshot) VALUES (?,?,?)")
-      .run(run.id, run.originAgentId, JSON.stringify(run));
+    inTransaction(this.db, () => {
+      this.db
+        .prepare("INSERT INTO runs (id,origin,snapshot) VALUES (?,?,?)")
+        .run(run.id, run.originAgentId, serializeSnapshot(run));
+      this.db.prepare("INSERT INTO goals (run,goal) VALUES (?,?)").run(run.id, goal);
+    });
   }
 
   list(agentId?: string, filter: "all" | "active" | "pending" = "all") {
@@ -51,12 +74,34 @@ export class SwarmStore {
       .map((row) => SwarmRunSchema.parse(JSON.parse(String(row.snapshot))));
   }
 
+  listByWorkspace(workspaceId: string) {
+    return this.db
+      .prepare(
+        "SELECT snapshot FROM runs WHERE json_extract(snapshot,'$.workspaceId')=? ORDER BY rowid DESC",
+      )
+      .all(workspaceId)
+      .map((row) => SwarmRunSchema.parse(JSON.parse(String(row.snapshot))));
+  }
+
   get(id: string, origin?: string) {
     const row = this.db
       .prepare("SELECT snapshot FROM runs WHERE id=? AND (? IS NULL OR origin=?)")
       .get(id, origin ?? null, origin ?? null);
     if (!row) throw new Error("Unknown swarm");
     return SwarmRunSchema.parse(JSON.parse(String(row.snapshot)));
+  }
+
+  getGoal(id: string, origin?: string) {
+    const row = this.db
+      .prepare(
+        `SELECT COALESCE(g.goal, json_extract(r.snapshot, '$.goal'), '') AS goal
+        FROM runs r
+        LEFT JOIN goals g ON g.run = r.id
+        WHERE r.id=? AND (? IS NULL OR r.origin=?)`,
+      )
+      .get(id, origin ?? null, origin ?? null);
+    if (!row) throw new Error("Unknown swarm");
+    return String(row.goal);
   }
 
   save(run: SwarmRun, message?: SwarmMessage) {
@@ -67,7 +112,7 @@ export class SwarmStore {
           .run(run.id, message.id, message.sender, JSON.stringify(message));
       this.db
         .prepare("UPDATE runs SET snapshot=?,wake=? WHERE id=?")
-        .run(JSON.stringify(run), Number(run.status !== "active"), run.id);
+        .run(serializeSnapshot(run), Number(run.status !== "active"), run.id);
     });
   }
 
@@ -105,8 +150,9 @@ export class SwarmStore {
 
   delete(origin: string) {
     const rows = this.db.prepare("DELETE FROM runs WHERE origin=? RETURNING id").all(origin);
-    for (const row of rows)
-      rmSync(join(this.directory, String(row.id)), { recursive: true, force: true });
+    const ids = rows.map((row) => String(row.id));
+    for (const id of ids) rmSync(join(this.directory, id), { recursive: true, force: true });
+    return ids;
   }
 
   close() {

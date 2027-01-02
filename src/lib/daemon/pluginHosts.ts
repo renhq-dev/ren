@@ -16,11 +16,12 @@ export interface PluginHosts {
 
 type HostState<T> = { available: true; snapshot: T } | { available: false; snapshot: T | null };
 
-export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | "ren-pr-watch">(
+export function createPluginState<P extends "ren-swarm" | "ren-workflows" | "ren-pr-watch", S>(
   { hosts, primaryHostId, registeredPeers, connected }: PluginHosts,
   plugin: P,
+  reduce: (prev: S | null, event: PluginEvents[P], hostKey: string) => S,
 ) {
-  const [states, setStates] = createSignal(new Map<string, HostState<PluginEvents[P]>>());
+  const [states, setStates] = createSignal(new Map<string, HostState<S>>());
   const [pendingHosts, setPendingHosts] = createSignal(new Set<string>());
   observeHosts(
     () => hosts().map(({ serverId, client }) => ({ key: serverId, client })),
@@ -47,10 +48,15 @@ export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | 
         onStart() {
           if (current()) markPending();
         },
-        onEvent(snapshot) {
+        onEvent(event) {
           if (!current()) return;
           clearPending();
-          setStates((prev) => new Map(prev).set(key, { available: true, snapshot }));
+          setStates((prev) =>
+            new Map(prev).set(key, {
+              available: true,
+              snapshot: reduce(prev.get(key)?.snapshot ?? null, event, key),
+            }),
+          );
         },
         onUnavailable() {
           if (!current()) return;
@@ -83,4 +89,11 @@ export function createPluginSnapshots<P extends "ren-swarm" | "ren-workflows" | 
     Boolean(hostState(id)?.available && (connected?.() ?? true) && clientFor(id));
   const pending = (id: string | null) => Boolean(clientFor(id) && pendingHosts().has(resolve(id)));
   return { hostState, clientFor, available, pending };
+}
+
+export function createPluginSnapshots<P extends "ren-workflows" | "ren-pr-watch">(
+  options: PluginHosts,
+  plugin: P,
+) {
+  return createPluginState(options, plugin, (_prev: PluginEvents[P] | null, event) => event);
 }

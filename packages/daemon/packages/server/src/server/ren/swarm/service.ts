@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { RenApi } from "@ren/client";
 import {
@@ -24,11 +25,16 @@ export type SwarmHost = AgentRunHost & SwarmActivityHost;
 
 export interface SwarmServiceOptions {
   waitCoalesceMs?: number;
+  readPersistMs?: number;
   idleGraceMs?: number;
   staleCheckIntervalMs?: number;
   stallWithSignalMs?: number;
   stallSilentMs?: number;
 }
+
+export type SwarmChangeEvent =
+  | { type: "upsert"; run: SwarmRun }
+  | { type: "delete"; runIds: string[] };
 
 const DEFAULT_IDLE_GRACE_MS = 2_000;
 const DEFAULT_STALE_CHECK_INTERVAL_MS = 60_000;
@@ -47,6 +53,10 @@ function newerTimestamp(a?: string, b?: string) {
   return Date.parse(b) > Date.parse(a) ? b : a;
 }
 
+function hasWorktree(worktree: string) {
+  return Boolean(worktree) && existsSync(worktree) && existsSync(join(worktree, ".git"));
+}
+
 export function createSwarmService(
   host: SwarmHost,
   ren: RenApi,
@@ -62,14 +72,14 @@ export function createSwarmService(
   const store = new SwarmStore(directory);
   const active = new Map<string, SwarmRun>();
   const queues = new Map<string, SerialQueue>();
-  const listeners = new Set<() => void>();
+  const listeners = new Set<(event: SwarmChangeEvent) => void>();
   const launching = new Set<string>();
   const escalatedIdle = new Set<string>();
   const pendingStop = new Set<string>();
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const archiveTimers = new Set<ReturnType<typeof setTimeout>>();
   let staleTimer: ReturnType<typeof setInterval> | undefined;
-  const notify = () => listeners.forEach((listener) => listener());
+  const notify = (event: SwarmChangeEvent) => listeners.forEach((listener) => listener(event));
   let disposed = false;
   const isDisposed = () => disposed;
   const retries = createWakeRetry(isDisposed);
@@ -251,14 +261,21 @@ export function createSwarmService(
         if (run.status === "finished") void archivePeers(run, true);
       }
     }
-    notify();
+    notify({ type: "upsert", run: projectRun(run) });
   }
 
   const board = createBoard(
     store,
     changed,
     refreshActivity,
-    options?.waitCoalesceMs !== undefined ? { waitCoalesceMs: options.waitCoalesceMs } : undefined,
+    options?.waitCoalesceMs !== undefined || options?.readPersistMs !== undefined
+      ? {
+          ...(options.waitCoalesceMs !== undefined
+            ? { waitCoalesceMs: options.waitCoalesceMs }
+            : {}),
+          ...(options.readPersistMs !== undefined ? { readPersistMs: options.readPersistMs } : {}),
+        }
+      : undefined,
   );
 
   function activity(id: string) {
@@ -384,7 +401,7 @@ export function createSwarmService(
   async function stop(id: string, origin?: string) {
     const saved = store.get(id, origin);
     const queue = queues.get(saved.worktree);
-    if (!active.has(id) || !queue) return saved;
+    if (!active.has(id) || !queue) return projectRun(saved);
     return queue(async () => {
       const run = active.get(id);
       if (!run) return store.get(id, origin);
@@ -402,7 +419,7 @@ export function createSwarmService(
       changed(run);
       await Promise.allSettled(working.map((p) => ren.agents.ref(p.agentId).cancel()));
       await archivePeers(run, false);
-      return run;
+      return projectRun(run);
     });
   }
 
@@ -440,7 +457,6 @@ export function createSwarmService(
       ...target,
       id: randomUUID(),
       name: input.name,
-      goal: input.goal,
       originAgentId,
       workspaceId,
       startedAt,
@@ -463,7 +479,7 @@ export function createSwarmService(
     };
     admit?.();
     for (const p of run.peers) launching.add(p.agentId);
-    store.create(run);
+    store.create(run, input.goal);
     track(run);
     const scratch = join(directory, run.id, "scratch");
     const agents = ren.workspaces.ref(workspaceId).agents;
@@ -525,7 +541,7 @@ export function createSwarmService(
         throw new Error("Inactive swarm");
       }
       for (const p of run.peers) refreshActivity(p.agentId);
-      return { ...run, runId: run.id, scratch };
+      return { ...projectRun(run), runId: run.id, scratch };
     } catch (error) {
       for (const p of run.peers) launching.delete(p.agentId);
       if (active.has(run.id) && !isDisposed()) await stop(run.id);
@@ -535,14 +551,19 @@ export function createSwarmService(
 
   function projectRun(saved: SwarmRun): SwarmRun {
     const live = active.get(saved.id);
-    if (!live) return saved;
+    const base = live ?? saved;
+    const worktreeAvailable = hasWorktree(base.worktree);
+    if (!live) return { ...base, worktreeAvailable };
     return {
       ...live,
+      worktreeAvailable,
       peers: live.peers.map((p) => {
-        if (p.status !== "active") return p;
+        if (p.status !== "active") return { ...p };
         const latest = newerTimestamp(p.lastActivityAt, host.peerLastActivityAt?.(p.agentId));
-        return latest && latest !== p.lastActivityAt ? { ...p, lastActivityAt: latest } : p;
+        return latest && latest !== p.lastActivityAt ? { ...p, lastActivityAt: latest } : { ...p };
       }),
+      claims: live.claims.map((c) => ({ ...c })),
+      recentCommits: live.recentCommits.map((c) => ({ ...c, files: [...c.files] })),
     };
   }
 
@@ -603,8 +624,21 @@ export function createSwarmService(
       store.get(runId);
       return store.messages(runId, cursor, limit);
     },
+    goal(id: string) {
+      const run = store.get(id);
+      return {
+        goal: store.getGoal(id),
+        worktreeAvailable: hasWorktree(run.worktree),
+      };
+    },
+    workspaceArchived(workspaceId: string) {
+      if (disposed) return;
+      for (const saved of store.listByWorkspace(workspaceId)) {
+        notify({ type: "upsert", run: projectRun(saved) });
+      }
+    },
     list: (agentId?: string) => store.list(agentId).map(projectRun),
-    subscribe(listener: () => void) {
+    subscribe(listener: (event: SwarmChangeEvent) => void) {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
@@ -613,8 +647,8 @@ export function createSwarmService(
     async delete(agentId: string) {
       await stopFor(agentId);
       if (disposed) return;
-      store.delete(agentId);
-      notify();
+      const deletedIds = store.delete(agentId);
+      if (deletedIds.length) notify({ type: "delete", runIds: deletedIds });
     },
     async dispose() {
       disposed = true;

@@ -521,6 +521,18 @@
       "other": "{count} 個等待中"
     }
   },
+  "timeline.swarm.stalled": "已停滯",
+  "timeline.swarm.stalledCount": {
+    "plural": {
+      "other": "{count} 個已停滯"
+    }
+  },
+  "timeline.swarm.idleCount": {
+    "plural": {
+      "other": "{count} 個閒置"
+    }
+  },
+  "timeline.swarm.worktreeUnavailable": "工作樹無法使用",
   "timeline.turnDiff.close": "關閉本輪變更",
   "timeline.turnDiff.editStep": "第 {current} / {total} 次編輯",
   "timeline.turnDiff.fullWrite": "完整檔案寫入",

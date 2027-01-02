@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { SwarmRunSchema, SwarmSnapshotSchema, type SwarmSnapshot } from "@ren/protocol/ren/swarm";
+import {
+  SwarmGoalSchema,
+  SwarmRunSchema,
+  SwarmStateEventSchema,
+  type SwarmRun,
+  type SwarmStateEvent,
+} from "@ren/protocol/ren/swarm";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -73,6 +79,7 @@ async function start() {
     peers: [{ name: "one" }, { name: "two" }],
   });
   expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+  expect(result.structuredContent).not.toHaveProperty("goal");
   const run = SwarmRunSchema.parse(result.structuredContent);
   expect(await client.invokePluginRpc("ren-host-update", "work", {})).toMatchObject({
     activeSwarms: 1,
@@ -163,6 +170,12 @@ it("keeps background peers addressable, rolls up attention after restart and tea
   expect(await client.listAgentBackgroundWork(thread.id)).toMatchObject([
     { id: "daemon:swarm:" + runId },
   ]);
+  expect((await tool(thread.id, "swarm_status", { runId })).structuredContent).not.toHaveProperty(
+    "goal",
+  );
+  expect((await tool(thread.id, "swarm_summary", { runId })).structuredContent).not.toHaveProperty(
+    "goal",
+  );
   const id = run.peers.at(0)!.agentId;
   expect((await tool(id, "swarm_post", { body: "hello", sender: "user" })).isError).toBe(true);
   await client.invokePluginRpc("ren-swarm", "post-note", { runId, body: "note" });
@@ -179,23 +192,46 @@ it("keeps background peers addressable, rolls up attention after restart and tea
   ]);
   await client.sendMessage(id, "Resume peer");
   await client.waitForFinish(id, 10000);
-  const states: SwarmSnapshot[] = [];
+  const events: SwarmStateEvent[] = [];
+  const states: SwarmRun[][] = [];
   const subscription = client.observePluginRpc("ren-swarm", "state", { agentId: thread.id });
   const unsubscribe = subscription.subscribe({
     snapshot: () => undefined,
     update: (message) => {
-      if (message.type === "plugin.rpc.event")
-        states.push(SwarmSnapshotSchema.parse(message.payload.event));
+      if (message.type !== "plugin.rpc.event") return;
+      const parsed = SwarmStateEventSchema.parse(message.payload.event);
+      events.push(parsed);
+      const prev = states.at(-1) ?? [];
+      if ("runs" in parsed) {
+        states.push(parsed.runs);
+      } else if (parsed.type === "upsert") {
+        const index = prev.findIndex((item) => item.id === parsed.run.id);
+        states.push(
+          index === -1
+            ? [parsed.run, ...prev]
+            : prev.map((item, idx) => (idx === index ? parsed.run : item)),
+        );
+      } else {
+        const removed = new Set(parsed.runIds);
+        states.push(prev.filter((item) => !removed.has(item.id)));
+      }
     },
   });
   await subscription.ready;
+  expect(events[0]).toMatchObject({ runs: [expect.objectContaining({ id: runId })] });
+  expect(
+    SwarmGoalSchema.parse(await client.invokePluginRpc("ren-swarm", "get-goal", { runId })),
+  ).toEqual({
+    goal: "Coordinate changes",
+    worktreeAvailable: true,
+  });
   const agents = await client.fetchAgents({ subscribe: {} });
   const updates: (typeof agents.entries)[number]["agent"][] = [];
   const off = client.on("agent_update", (message) => {
     if (message.type === "agent_update" && message.payload.kind === "upsert")
       updates.push(message.payload.agent);
   });
-  const activity = () => states.at(-1)?.runs[0]?.peers.map((peer) => peer.activity);
+  const activity = () => states.at(-1)?.[0]?.peers.map((peer) => peer.activity);
   await expect.poll(activity).toEqual(["idle", "failed"]);
   expect(await visible()).toMatchObject([
     { id: thread.id, requiresAttention: true, attentionReason: "error" },
@@ -226,7 +262,8 @@ it("keeps background peers addressable, rolls up attention after restart and tea
   await expect.poll(activity).toEqual(["idle", "idle"]);
   off();
   await agents.subscription.release();
-  expect(states.some(({ runs }) => runs[0]?.peers[0]?.activity === "working")).toBe(true);
+  expect(states.some((runs) => runs[0]?.peers[0]?.activity === "working")).toBe(true);
+  expect(events.slice(1).every((event) => !("runs" in event))).toBe(true);
 
   const tooLongPost = await tool(id, "swarm_post", { body: "x".repeat(8200) });
   expect(tooLongPost.isError).toBe(true);
@@ -260,9 +297,10 @@ it("keeps background peers addressable, rolls up attention after restart and tea
     await client.invokePluginRpc("ren-swarm", "get-messages", { runId, cursor: 1 }),
   ).toMatchObject({ messages: [{ kind: "done", sender: "one" }] });
   await client.archiveAgent(thread.id);
-  await expect.poll(() => states.at(-1)?.runs[0]?.status).toBe("stopped");
+  await expect.poll(() => states.at(-1)?.[0]?.status).toBe("stopped");
   await client.deleteAgent(thread.id);
-  await expect.poll(() => states.at(-1)?.runs).toEqual([]);
+  await expect.poll(() => states.at(-1)).toEqual([]);
+  expect(events.at(-1)).toEqual({ type: "delete", runIds: [runId] });
   unsubscribe();
   await subscription.release();
 }, 30000);

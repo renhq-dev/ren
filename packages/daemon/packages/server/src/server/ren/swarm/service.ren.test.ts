@@ -11,9 +11,16 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { RenApi } from "@ren/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createSwarmService, type SwarmHost, type SwarmServiceOptions } from "./service.js";
+import {
+  createSwarmService,
+  type SwarmChangeEvent,
+  type SwarmHost,
+  type SwarmServiceOptions,
+} from "./service.js";
+import { SwarmStore } from "./store.js";
 
 const goal = { name: "changes", goal: "Work together", peers: [{ name: "one" }, { name: "two" }] };
 const send = vi.fn(async () => {});
@@ -803,4 +810,149 @@ it("serializes commits by worktree and preserves unrelated staged files and lite
     sha: git("rev-parse", "HEAD~1"),
     subject: "Update *.ts",
   });
+});
+
+it("decouples immutable goal from hot snapshots and migrates legacy SQLite rows", async () => {
+  const bigGoal = "Goal detail ".repeat(1000).trim();
+  const started = await service.start("origin", { ...goal, goal: bigGoal });
+  expect("goal" in started).toBe(false);
+  expect("goal" in service.status(started.id, "origin")).toBe(false);
+  expect("goal" in service.summary(started.id, "origin")).toBe(false);
+  expect(service.list("origin").every((entry) => !("goal" in entry))).toBe(true);
+  expect(service.goal(started.id)).toEqual({ goal: bigGoal, worktreeAvailable: true });
+  const stopped = await service.stop(started.id);
+  expect("goal" in stopped).toBe(false);
+
+  const dbPath = join(root, "swarms", "runs.sqlite");
+  await service.dispose();
+  const db = new DatabaseSync(dbPath);
+  try {
+    const row = db.prepare("SELECT snapshot FROM runs WHERE id=?").get(started.id) as {
+      snapshot: string;
+    };
+    expect(JSON.parse(row.snapshot)).not.toHaveProperty("goal");
+
+    const legacySnapshot = {
+      ...JSON.parse(row.snapshot),
+      id: "legacy-run",
+      goal: "Legacy embedded goal text",
+    };
+    db.prepare("INSERT INTO runs (id,origin,snapshot) VALUES (?,?,?)").run(
+      "legacy-run",
+      "origin",
+      JSON.stringify(legacySnapshot),
+    );
+  } finally {
+    db.close();
+  }
+
+  const migrated = new SwarmStore(join(root, "swarms"));
+  try {
+    expect(migrated.getGoal("legacy-run")).toBe("Legacy embedded goal text");
+    expect("goal" in migrated.get("legacy-run")).toBe(false);
+    expect(migrated.list("origin").every((entry) => !("goal" in entry))).toBe(true);
+  } finally {
+    migrated.close();
+  }
+
+  const verifyDb = new DatabaseSync(dbPath);
+  try {
+    const row = verifyDb.prepare("SELECT snapshot FROM runs WHERE id=?").get("legacy-run") as {
+      snapshot: string;
+    };
+    expect(JSON.parse(row.snapshot)).not.toHaveProperty("goal");
+  } finally {
+    verifyDb.close();
+  }
+
+  service = open();
+});
+
+it("skips SQLite writes and change notifications on no-op swarm_read within 30s and persists when stale or unstalling", async () => {
+  vi.useFakeTimers();
+  await service.stop(runId);
+  await service.dispose();
+  service = open({
+    readPersistMs: 30_000,
+    staleCheckIntervalMs: 1_000,
+    stallWithSignalMs: 60_000,
+    stallSilentMs: 60_000,
+  });
+  const run = await service.start("origin", goal);
+  const p1 = run.peers.at(0)!.agentId;
+  const events: SwarmChangeEvent[] = [];
+  const off = service.subscribe((event) => events.push(event));
+  const dbPath = join(root, "swarms", "runs.sqlite");
+  const persistedLastReadAt = () => {
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const row = db.prepare("SELECT snapshot FROM runs WHERE id=?").get(run.id) as {
+        snapshot: string;
+      };
+      const parsed = JSON.parse(row.snapshot) as {
+        peers: Array<{ agentId: string; lastReadAt: string }>;
+      };
+      return parsed.peers.find((peer) => peer.agentId === p1)?.lastReadAt;
+    } finally {
+      db.close();
+    }
+  };
+  try {
+    const initialPersisted = persistedLastReadAt();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(read(p1)).toEqual({ messages: [], unread: 0 });
+    expect(events).toEqual([]);
+    expect(persistedLastReadAt()).toBe(initialPersisted);
+    expect(service.status(run.id, "origin").peers[0]?.lastReadAt).not.toBe(initialPersisted);
+
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(read(p1)).toEqual({ messages: [], unread: 0 });
+    expect(events).toEqual([]);
+    expect(persistedLastReadAt()).not.toBe(initialPersisted);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(service.status(run.id, "origin").peers[0]?.stalledSince).toBeTruthy();
+    events.length = 0;
+
+    expect(read(p1)).toEqual({ messages: [], unread: 0 });
+    expect(events).toHaveLength(1);
+    const unstalled = events[0];
+    if (unstalled?.type !== "upsert") throw new Error("Expected upsert");
+    expect(unstalled.run.id).toBe(run.id);
+    expect(unstalled.run.peers[0]?.agentId).toBe(p1);
+    expect(unstalled.run.peers[0]?.stalledSince).toBeUndefined();
+  } finally {
+    off();
+  }
+});
+
+it("emits scoped upsert/delete events and updates worktree availability when a worktree is removed", async () => {
+  const events: SwarmChangeEvent[] = [];
+  const off = service.subscribe((event) => events.push(event));
+  try {
+    await service.stop(runId);
+    expect(events.at(-1)).toMatchObject({
+      type: "upsert",
+      run: { id: runId, status: "stopped", worktreeAvailable: true },
+    });
+
+    events.length = 0;
+    await rm(cwd, { recursive: true, force: true });
+    expect(service.goal(runId)).toEqual({ goal: goal.goal, worktreeAvailable: false });
+    expect(service.status(runId, "origin").worktreeAvailable).toBe(false);
+
+    service.workspaceArchived("local");
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "upsert",
+        run: expect.objectContaining({ id: runId, worktreeAvailable: false }),
+      }),
+    ]);
+
+    events.length = 0;
+    await service.delete("origin");
+    expect(events).toEqual([{ type: "delete", runIds: [runId] }]);
+  } finally {
+    off();
+  }
 });

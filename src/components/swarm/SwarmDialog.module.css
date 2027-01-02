@@ -139,10 +139,25 @@
 .srOnly {
   composes: srOnly from "../../styles/layout.module.css";
 }
+.peerStatus {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  max-width: 46%;
+  flex-shrink: 0;
+  text-align: end;
+}
+.peerStatus .status,
+.peerStatus .meta {
+  max-width: 100%;
+}
 .status {
   max-width: 46%;
 }
 .row[data-peer-state="needs_input"] .status,
+.row[data-peer-state="stalled"] .status,
+.row[data-peer-state="idle"][data-peer-escalated="true"] .status,
 [data-activity="needs_input"] {
   color: var(--warn);
 }

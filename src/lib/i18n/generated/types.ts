@@ -2331,6 +2331,7 @@ export interface PlainMessageArgs {
   "timeline.swarm.commits": { readonly count: number };
   "timeline.swarm.empty": never;
   "timeline.swarm.failedCount": { readonly count: number };
+  "timeline.swarm.idleCount": { readonly count: number };
   "timeline.swarm.morePaths": { readonly count: number };
   "timeline.swarm.needsInput": { readonly count: number };
   "timeline.swarm.note": never;
@@ -2339,6 +2340,8 @@ export interface PlainMessageArgs {
   "timeline.swarm.peers": never;
   "timeline.swarm.released": never;
   "timeline.swarm.signedOff": never;
+  "timeline.swarm.stalled": never;
+  "timeline.swarm.stalledCount": { readonly count: number };
   "timeline.swarm.started": never;
   "timeline.swarm.statusSentence.stopped": never;
   "timeline.swarm.stopped": never;
@@ -2346,6 +2349,7 @@ export interface PlainMessageArgs {
   "timeline.swarm.unavailable": never;
   "timeline.swarm.unread": { readonly count: number };
   "timeline.swarm.waitingCount": { readonly count: number };
+  "timeline.swarm.worktreeUnavailable": never;
   "timeline.tool.canceled": never;
   "timeline.tool.checklistDone": { readonly progress: string };
   "timeline.tool.checklistProgress": { readonly progress: string; readonly title: string };

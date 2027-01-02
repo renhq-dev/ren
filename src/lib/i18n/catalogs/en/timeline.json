@@ -1100,6 +1100,22 @@
     },
     "description": "Number of waiting swarm peers"
   },
+  "timeline.swarm.stalled": "stalled",
+  "timeline.swarm.stalledCount": {
+    "plural": {
+      "one": "{count} stalled",
+      "other": "{count} stalled"
+    },
+    "description": "Number of stalled swarm peers"
+  },
+  "timeline.swarm.idleCount": {
+    "plural": {
+      "one": "{count} idle",
+      "other": "{count} idle"
+    },
+    "description": "Number of idle swarm peers"
+  },
+  "timeline.swarm.worktreeUnavailable": "Worktree unavailable",
   "timeline.turnDiff.close": "Close turn changes",
   "timeline.turnDiff.editStep": {
     "message": "Edit {current} of {total}",

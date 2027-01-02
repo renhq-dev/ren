@@ -521,6 +521,18 @@
       "other": "{count} 件待機中"
     }
   },
+  "timeline.swarm.stalled": "応答なし",
+  "timeline.swarm.stalledCount": {
+    "plural": {
+      "other": "{count} 件応答なし"
+    }
+  },
+  "timeline.swarm.idleCount": {
+    "plural": {
+      "other": "{count} 件アイドル"
+    }
+  },
+  "timeline.swarm.worktreeUnavailable": "ワークツリーを利用できません",
   "timeline.turnDiff.close": "ターンの変更を閉じる",
   "timeline.turnDiff.editStep": "編集 {current} / {total}",
   "timeline.turnDiff.fullWrite": "ファイル全体の書き込み",
