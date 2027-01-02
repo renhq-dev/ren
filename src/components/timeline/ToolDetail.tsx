@@ -46,6 +46,49 @@ function formatToolSectionsForCopy(sections: readonly ToolSection[]): string {
     .join("\n\n");
 }
 
+function patchDiffTextNode(
+  parent: HTMLDivElement,
+  cursor: ChildNode | null,
+  text: string,
+): ChildNode | null {
+  if (cursor?.nodeType === 3) {
+    if (cursor.nodeValue !== text) cursor.nodeValue = text;
+    return cursor.nextSibling;
+  }
+  const node = parent.ownerDocument.createTextNode(text);
+  if (cursor) {
+    const next = cursor.nextSibling;
+    parent.replaceChild(node, cursor);
+    return next;
+  }
+  parent.appendChild(node);
+  return null;
+}
+
+function patchDiffElementNode(
+  parent: HTMLDivElement,
+  cursor: ChildNode | null,
+  tag: "SPAN" | "MARK",
+  className: string,
+  text: string,
+): ChildNode | null {
+  if (cursor instanceof HTMLElement && cursor.nodeName === tag) {
+    if (cursor.className !== className) cursor.className = className;
+    if (cursor.textContent !== text) cursor.textContent = text;
+    return cursor.nextSibling;
+  }
+  const el = parent.ownerDocument.createElement(tag === "SPAN" ? "span" : "mark");
+  el.className = className;
+  el.textContent = text;
+  if (cursor) {
+    const next = cursor.nextSibling;
+    parent.replaceChild(el, cursor);
+    return next;
+  }
+  parent.appendChild(el);
+  return null;
+}
+
 function fillDiffRow(el: HTMLDivElement, row: DiffLine, gapText: string | undefined): void {
   el.setAttribute("data-kind", row.kind);
   if (row.kind === "gap") {
@@ -64,30 +107,49 @@ function fillDiffRow(el: HTMLDivElement, row: DiffLine, gapText: string | undefi
     el.textContent = row.text;
     return;
   }
-  const doc = el.ownerDocument;
-  const target: Node = el.isConnected ? doc.createDocumentFragment() : el;
-  if (!el.isConnected && el.firstChild) el.textContent = "";
+  if (!el.firstChild && !el.isConnected) {
+    const doc = el.ownerDocument;
+    if (hasSign) {
+      const sign = doc.createElement("span");
+      sign.className = styles.sign ?? "";
+      sign.textContent = SIGNS[row.kind];
+      el.appendChild(sign);
+    }
+    if (segments && segments.length > 0) {
+      for (const part of segments) {
+        if (part.changed) {
+          const mark = doc.createElement("mark");
+          mark.className = styles.mark ?? "";
+          mark.textContent = part.text;
+          el.appendChild(mark);
+        } else {
+          el.appendChild(doc.createTextNode(part.text));
+        }
+      }
+    } else {
+      el.appendChild(doc.createTextNode(row.text));
+    }
+    return;
+  }
+
+  let cursor = el.firstChild;
   if (hasSign) {
-    const sign = doc.createElement("span");
-    sign.className = styles.sign ?? "";
-    sign.textContent = SIGNS[row.kind];
-    target.appendChild(sign);
+    cursor = patchDiffElementNode(el, cursor, "SPAN", styles.sign ?? "", SIGNS[row.kind]);
   }
   if (segments && segments.length > 0) {
     for (const part of segments) {
-      if (part.changed) {
-        const mark = doc.createElement("mark");
-        mark.className = styles.mark ?? "";
-        mark.textContent = part.text;
-        target.appendChild(mark);
-      } else {
-        target.appendChild(doc.createTextNode(part.text));
-      }
+      cursor = part.changed
+        ? patchDiffElementNode(el, cursor, "MARK", styles.mark ?? "", part.text)
+        : patchDiffTextNode(el, cursor, part.text);
     }
   } else {
-    target.appendChild(doc.createTextNode(row.text));
+    cursor = patchDiffTextNode(el, cursor, row.text);
   }
-  if (target !== el) el.replaceChildren(target);
+  while (cursor) {
+    const next = cursor.nextSibling;
+    el.removeChild(cursor);
+    cursor = next;
+  }
 }
 
 export function renderDiffRow(line: Accessor<DiffLine>) {
