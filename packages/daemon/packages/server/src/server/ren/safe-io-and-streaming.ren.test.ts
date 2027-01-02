@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PositionalFileHandle } from "@ren/plugin/internal/file-io";
 import { readHandleBounded } from "../../git-metadata/internal/safe-file-read.js";
 import { PiChildSessionFollower } from "../agent/providers/pi/extensions/child-session.js";
+import { edxethPiSubagents } from "../agent/providers/pi/extensions/edxeth-pi-subagents/index.js";
+import { createPiExtensionHost } from "../agent/providers/pi/extensions/index.js";
 import { PluginOutputCapture } from "../plugins/runtime.js";
 import { tailFileHandle } from "../session/daemon/diagnostics.js";
 
@@ -173,5 +175,78 @@ describe("PiChildSessionFollower incremental tailing", () => {
     const second = await follower.readNew();
     expect(second).toHaveLength(1);
     expect(second[0]?.type).toBe("timeline");
+  });
+
+  it("isolates malformed rows in one child so valid sibling timelines survive PiExtensionHost replay", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "ren-pi-child-batch-"));
+    tempDirs.push(dir);
+    const validFile = path.join(dir, "valid.jsonl");
+    const malformedFile = path.join(dir, "malformed.jsonl");
+
+    await writeFile(
+      validFile,
+      `${JSON.stringify({
+        type: "message",
+        timestamp: "2026-01-01T00:00:01Z",
+        message: {
+          role: "assistant",
+          content: [{ type: "text", text: "valid sibling reply" }],
+        },
+      })}\n`,
+      "utf8",
+    );
+    await writeFile(
+      malformedFile,
+      [
+        JSON.stringify({
+          type: "message",
+          timestamp: "2026-01-01T00:00:02Z",
+          message: { role: "assistant" },
+        }),
+        JSON.stringify({
+          type: "message",
+          timestamp: "2026-01-01T00:00:03Z",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: "recovered row" }],
+          },
+        }),
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const host = createPiExtensionHost(undefined, [edxethPiSubagents]);
+    const mapped = host.mapToolCall({
+      callId: "batch-1",
+      toolName: "subagent",
+      args: {},
+      status: "completed",
+      result: {
+        details: {
+          status: "batch",
+          children: [
+            { id: "run-good", name: "good-child", status: "completed", sessionFile: validFile },
+            { id: "run-bad", name: "bad-child", status: "completed", sessionFile: malformedFile },
+          ],
+        },
+      },
+    });
+
+    expect(mapped).toBeDefined();
+    const hydrated = await mapped?.hydration;
+    const timelineEvents = (hydrated ?? []).filter(
+      (event) => event.type === "provider_subagent" && event.event.type === "timeline",
+    );
+    expect(timelineEvents).toHaveLength(2);
+    expect(
+      timelineEvents.map((event) =>
+        event.type === "provider_subagent" &&
+        event.event.type === "timeline" &&
+        event.event.item.type === "assistant_message"
+          ? event.event.item.text
+          : null,
+      ),
+    ).toEqual(["valid sibling reply", "recovered row"]);
   });
 });

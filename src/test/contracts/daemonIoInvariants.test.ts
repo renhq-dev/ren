@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   type AstNode,
+  childNodes,
   isNode,
   lineAt,
   memberPropertyName,
@@ -87,11 +88,11 @@ function isRawFileHandleReadCall(node: AstNode): boolean {
   if (!isNode(callee.object)) return false;
   const args = Array.isArray(node.arguments) ? node.arguments.filter(isNode) : [];
   const [firstArgNode] = args;
-  if (!firstArgNode) return false;
   if (args.length === 4) return true;
-  if (args.length === 1 && isObjectWithBufferProperty(firstArgNode)) return true;
+  if (args.length === 1 && firstArgNode && isObjectWithBufferProperty(firstArgNode)) return true;
   const name = receiverName(callee.object);
   if (!name || !FILE_HANDLE_RECEIVER_RE.test(name)) return false;
+  if (!firstArgNode) return true;
   const firstArg = unwrapExpr(firstArgNode);
   return !FUNCTION_NODE_TYPES.has(firstArg.type);
 }
@@ -158,18 +159,41 @@ function targetExpressionKey(node: AstNode): string | null {
   return null;
 }
 
-function arrayContainsExpressionKey(arrayNode: AstNode, key: string): boolean {
-  const list = unwrapExpr(arrayNode);
-  if (list.type !== "ArrayExpression" || !Array.isArray(list.elements)) return false;
-  for (const element of list.elements) {
-    if (!isNode(element)) continue;
-    let found = false;
-    walk(element, (child) => {
-      if (targetExpressionKey(child) === key) found = true;
-    });
-    if (found) return true;
+function collectExpressionKeys(node: AstNode): Set<string> {
+  const keys = new Set<string>();
+  walk(node, (child) => {
+    const key = targetExpressionKey(child);
+    if (key) keys.add(key);
+  });
+  return keys;
+}
+
+function expressionReferencesIdentifier(node: AstNode, name: string): boolean {
+  let found = false;
+  walkWithAncestors(node, (child, ancestors) => {
+    if (found || child.type !== "Identifier" || child.name !== name) return;
+    const parent = ancestors[ancestors.length - 1];
+    if (
+      parent?.type === "MemberExpression" &&
+      parent.computed === false &&
+      parent.property === child
+    ) {
+      return;
+    }
+    if (parent?.type === "Property" && parent.computed === false && parent.key === child) {
+      return;
+    }
+    found = true;
+  });
+  return found;
+}
+
+function walkFunctionBody(node: AstNode, visit: (child: AstNode) => void): void {
+  visit(node);
+  for (const child of childNodes(node)) {
+    if (FUNCTION_NODE_TYPES.has(child.type)) continue;
+    walkFunctionBody(child, visit);
   }
-  return false;
 }
 
 function isInsideSameFunctionLoop(ancestors: readonly AstNode[]): boolean {
@@ -270,10 +294,17 @@ function collectDataHandlerFunctions(program: AstNode): Set<AstNode> {
   return visited;
 }
 
-function isAccumulatorWrite(concatNode: AstNode, ancestors: readonly AstNode[]): boolean {
+function isAccumulatorWrite(
+  concatNode: AstNode,
+  ancestors: readonly AstNode[],
+  scopeRoot: AstNode,
+): boolean {
   const args = Array.isArray(concatNode.arguments) ? concatNode.arguments.filter(isNode) : [];
   const [list] = args;
   if (!list) return false;
+
+  const inputKeys = collectExpressionKeys(list);
+  let boundLocal: string | null = null;
 
   for (let i = ancestors.length - 1; i >= 0; i -= 1) {
     const ancestor = ancestors[i];
@@ -281,7 +312,22 @@ function isAccumulatorWrite(concatNode: AstNode, ancestors: readonly AstNode[]):
     if (FUNCTION_NODE_TYPES.has(ancestor.type)) break;
     if (ancestor.type === "AssignmentExpression" && isNode(ancestor.left)) {
       const key = targetExpressionKey(ancestor.left);
-      if (key && arrayContainsExpressionKey(list, key)) return true;
+      if (key && inputKeys.has(key)) return true;
+      if (boundLocal === null) {
+        const left = unwrapExpr(ancestor.left);
+        if (left.type === "Identifier" && typeof left.name === "string") {
+          boundLocal = left.name;
+        }
+      }
+    }
+    if (
+      boundLocal === null &&
+      ancestor.type === "VariableDeclarator" &&
+      isNode(ancestor.id) &&
+      ancestor.id.type === "Identifier" &&
+      typeof ancestor.id.name === "string"
+    ) {
+      boundLocal = ancestor.id.name;
     }
     if (ancestor.type === "CallExpression" && isNode(ancestor.callee)) {
       const callee = unwrapExpr(ancestor.callee);
@@ -290,7 +336,35 @@ function isAccumulatorWrite(concatNode: AstNode, ancestors: readonly AstNode[]):
       }
     }
   }
-  return false;
+
+  if (!boundLocal) return false;
+  const localName = boundLocal;
+  let flowsBackToInput = false;
+  walkFunctionBody(scopeRoot, (node) => {
+    if (flowsBackToInput) return;
+    if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
+      const key = targetExpressionKey(node.left);
+      if (
+        key &&
+        key !== localName &&
+        inputKeys.has(key) &&
+        expressionReferencesIdentifier(node.right, localName)
+      ) {
+        flowsBackToInput = true;
+      }
+      return;
+    }
+    if (node.type === "CallExpression" && isNode(node.callee)) {
+      const callee = unwrapExpr(node.callee);
+      if (callee.type === "MemberExpression" && memberPropertyName(callee) === "set") {
+        const callArgs = Array.isArray(node.arguments) ? node.arguments.filter(isNode) : [];
+        if (callArgs.some((arg) => expressionReferencesIdentifier(arg, localName))) {
+          flowsBackToInput = true;
+        }
+      }
+    }
+  });
+  return flowsBackToInput;
 }
 
 function findQuadraticBufferConcatOffenders(sources: ReadonlyMap<string, string>): string[] {
@@ -316,7 +390,7 @@ function findQuadraticBufferConcatOffenders(sources: ReadonlyMap<string, string>
         offenders.push(`${file}:${lineAt(code, node.start)} Buffer.concat() in data handler`);
         return;
       }
-      if (isAccumulatorWrite(node, ancestors)) {
+      if (isAccumulatorWrite(node, ancestors, enclosingFn ?? program)) {
         reported.add(node.start);
         offenders.push(
           `${file}:${lineAt(code, node.start)} Buffer.concat() reassigning accumulator`,
@@ -350,6 +424,9 @@ describe("daemon I/O invariants", () => {
           "await fd.read(content, 0, size, 0);",
           "await file.read({ buffer, position: 0 });",
           "await custom.read(buf, 0, len, pos);",
+          "const auto = (await handle.read()).buffer;",
+          "await fd.read();",
+          "await file.read();",
         ].join("\n"),
       ],
     ]);
@@ -359,6 +436,9 @@ describe("daemon I/O invariants", () => {
       "packages/daemon/packages/server/src/example.ts:5 unchecked raw FileHandle.read()",
       "packages/daemon/packages/server/src/example.ts:6 unchecked raw FileHandle.read()",
       "packages/daemon/packages/server/src/example.ts:7 unchecked raw FileHandle.read()",
+      "packages/daemon/packages/server/src/example.ts:8 unchecked raw FileHandle.read()",
+      "packages/daemon/packages/server/src/example.ts:9 unchecked raw FileHandle.read()",
+      "packages/daemon/packages/server/src/example.ts:10 unchecked raw FileHandle.read()",
     ]);
   });
 
@@ -400,6 +480,19 @@ describe("daemon I/O invariants", () => {
           "    this.pending = Buffer.concat([this.pending, chunk]);",
           "  }",
           "}",
+          "class BadTwoStepPiPoller {",
+          "  private pending = Buffer.alloc(0);",
+          "  readNew(buffer: Buffer, bytesRead: number) {",
+          "    const data = Buffer.concat([this.pending, buffer.subarray(0, bytesRead)]);",
+          "    const lastNewline = data.lastIndexOf(10);",
+          "    if (lastNewline < 0) {",
+          "      this.pending = data;",
+          "      return [];",
+          "    }",
+          "    this.pending = data.subarray(lastNewline + 1);",
+          "    return [data.subarray(0, lastNewline).toString('utf8')];",
+          "  }",
+          "}",
         ].join("\n"),
       ],
       [
@@ -425,7 +518,8 @@ describe("daemon I/O invariants", () => {
           '  stream.on("end", () => Buffer.concat(chunks));',
           "}",
           "function oneShot(prefix: Buffer, key: Buffer) {",
-          "  return Buffer.concat([prefix, key]);",
+          "  const combined = Buffer.concat([prefix, key]);",
+          "  return combined;",
           "}",
         ].join("\n"),
       ],
@@ -436,6 +530,7 @@ describe("daemon I/O invariants", () => {
       "packages/daemon/packages/server/src/bad-loops.ts:12 Buffer.concat() in data handler",
       "packages/daemon/packages/server/src/bad-loops.ts:25 Buffer.concat() in data handler",
       "packages/daemon/packages/server/src/bad-loops.ts:31 Buffer.concat() reassigning accumulator",
+      "packages/daemon/packages/server/src/bad-loops.ts:37 Buffer.concat() reassigning accumulator",
     ]);
   });
 });

@@ -100,7 +100,13 @@ async function mapChildLine(
   if (!entry.message || typeof entry.message !== "object" || !("role" in entry.message)) {
     return { model, timestamp, timeline: [] };
   }
-  const timeline = (await mapper.mapMessages([entry.message])).flatMap((mapped) =>
+  let mappedMessages;
+  try {
+    mappedMessages = await mapper.mapMessages([entry.message]);
+  } catch {
+    return { model, timestamp, timeline: [] };
+  }
+  const timeline = mappedMessages.flatMap((mapped) =>
     mapped.type === "timeline"
       ? [
           {
@@ -137,25 +143,29 @@ export class PiChildSessionFollower {
 
   async readNew(): Promise<ProviderSubagentInputEvent[]> {
     if (this.items >= MAX_ITEMS) return [];
-    const lines = await this.reader.readNewLines();
-    if (lines.length === 0) return [];
     const events: ProviderSubagentInputEvent[] = [];
-    for (const line of lines) {
-      if (this.items >= MAX_ITEMS) break;
-      const mapped = await mapChildLine(this.mapper, this.id, line);
-      if (mapped.model && mapped.model !== this.lastModel) {
-        this.lastModel = mapped.model;
-        events.push({
-          type: "upsert",
-          id: this.id,
-          model: mapped.model,
-          ...(mapped.timestamp ? { timestamp: mapped.timestamp } : {}),
-        });
+    try {
+      const lines = await this.reader.readNewLines();
+      if (lines.length === 0) return [];
+      for (const line of lines) {
+        if (this.items >= MAX_ITEMS) break;
+        const mapped = await mapChildLine(this.mapper, this.id, line);
+        if (mapped.model && mapped.model !== this.lastModel) {
+          this.lastModel = mapped.model;
+          events.push({
+            type: "upsert",
+            id: this.id,
+            model: mapped.model,
+            ...(mapped.timestamp ? { timestamp: mapped.timestamp } : {}),
+          });
+        }
+        const timeline = mapped.timeline.slice(0, MAX_ITEMS - this.items);
+        this.items += timeline.length;
+        events.push(...timeline);
       }
-      const timeline = mapped.timeline.slice(0, MAX_ITEMS - this.items);
-      this.items += timeline.length;
-      events.push(...timeline);
+      return events;
+    } catch {
+      return events;
     }
-    return events;
   }
 }
