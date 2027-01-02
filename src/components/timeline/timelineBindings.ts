@@ -17,7 +17,6 @@ import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import type { SkillCache } from "../../lib/composer/skills";
-import { distanceFromBottom } from "../../lib/motion/scrollAnchor";
 import { findLatestReply, type LatestReply } from "../../lib/settings/promptPredictions";
 import { createPromptHistory } from "../../lib/composer/promptRecall";
 import { promptStatusLabel } from "../../lib/composer/prompts";
@@ -287,23 +286,9 @@ export function createTimelineBindings(props: TimelineProps) {
     const wrap = refs.wrap;
     const scroll = refs.scroll;
     if (!wrap || !scroll) return;
-    const apply = () => {
-      const value = `${height}px`;
-      wrap.style.setProperty("--timeline-notice-height", value);
-      scroll.style.setProperty("--timeline-notice-height", value);
-    };
-    const view = viewport.sessionView;
-    if (scroll.scrollTop <= 0) apply();
-    else if (!view.isStuck() && view.holdReadingAnchor)
-      view.holdReadingAnchor(apply, { flush: false });
-    else {
-      const before = scroll.scrollHeight;
-      const atBottom = distanceFromBottom(scroll) <= 2;
-      apply();
-      if (scroll.scrollHeight === before) return;
-      if (atBottom) view.write();
-      else view.sync();
-    }
+    const value = `${height}px`;
+    wrap.style.setProperty("--timeline-notice-height", value);
+    scroll.style.setProperty("--timeline-notice-height", value);
   });
 
   const reserveReply = createReplyClearance(

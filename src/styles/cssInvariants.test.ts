@@ -2321,6 +2321,15 @@ describe("CSS browser, minifier, and perf invariants", () => {
       ).toBe("false");
     }
 
+    for (const sel of [".scroll", ".column"] as const) {
+      for (const prop of ["padding", "padding-top", "margin", "margin-top"] as const) {
+        expect(
+          decl(TIMELINE_CSS, sel, prop) ?? "",
+          `Keep ${sel} ${prop} in ${TIMELINE_CSS} independent of --timeline-notice-* so floating notices never shift the timeline`,
+        ).not.toMatch(/--timeline-notice-/);
+      }
+    }
+
     const OFFSET_VARS = [
       "--timeline-pad-top",
       "--timeline-clearance",

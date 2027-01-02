@@ -107,6 +107,7 @@ function mount(opts: {
   onOpenHosts?: (opener: HTMLElement) => void;
   onFork?: () => Promise<void>;
   searchOpen?: () => boolean;
+  topOverlays?: ReturnType<typeof createTopOverlayStack>;
   handleRef?: (handle: TimelineHandle | null) => void;
 }) {
   dispose = render(
@@ -124,6 +125,7 @@ function mount(opts: {
         onOpenHosts={opts.onOpenHosts ?? (() => {})}
         bottomInset={opts.bottomInset?.() ?? 108}
         searchOpen={opts.searchOpen?.() ?? false}
+        {...(opts.topOverlays ? { topOverlays: opts.topOverlays } : {})}
         handleRef={opts.handleRef}
         onCloseSearch={() => {}}
         isMobile={false}
@@ -811,6 +813,98 @@ describe("Timeline bottom space and node stability", () => {
       expect(remounted?.style.willChange).toBe("");
     } finally {
       flight.dispose();
+    }
+  });
+
+  it("updates notice scroll-padding and focus insets without shifting timeline scrollTop", async () => {
+    const observers = new Map<Element, ResizeObserverCallback>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback;
+        }
+        observe(el: Element) {
+          observers.set(el, this.callback);
+        }
+        disconnect() {
+          for (const [el, callback] of observers) {
+            if (callback === this.callback) observers.delete(el);
+          }
+        }
+      },
+    );
+    const [noticeVisible, setNoticeVisible] = createSignal(false);
+    const noticeEl = document.createElement("div");
+    const {
+      topOverlays,
+      observeNotice,
+      stop: stopOverlayRoot,
+    } = createRoot((stop) => {
+      const stack = createTopOverlayStack();
+      return {
+        topOverlays: stack,
+        observeNotice: stack.createObserver(noticeVisible),
+        stop,
+      };
+    });
+    observeNotice(noticeEl);
+    const client = makeClient(() => [
+      { type: "user_message", text: "First", messageId: "u1" },
+      { type: "assistant_message", text: "Reply", messageId: "a1" },
+    ]);
+    try {
+      mount({ client, threadId: "t-notice-float", topOverlays });
+      await vi.waitFor(() => expect(host.textContent).toContain("Reply"));
+      const wrap = host.querySelector<HTMLDivElement>("[data-context-scope]")!;
+      const scroll = host.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+      let currentTop = 120;
+      const scrollTopSet = vi.fn((value: number) => {
+        currentTop = value;
+      });
+      Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 1200 });
+      Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 500 });
+      Object.defineProperty(scroll, "scrollTop", {
+        configurable: true,
+        get: () => currentTop,
+        set: scrollTopSet,
+      });
+
+      const baseScrollPadding = scroll.style.scrollPaddingTop;
+      const baseFocusTop = wrap.style.getPropertyValue("--timeline-focus-top-resolved");
+
+      setNoticeVisible(true);
+      flush();
+      observers.get(noticeEl)!(
+        [
+          {
+            target: noticeEl,
+            borderBoxSize: [{ blockSize: 98, inlineSize: 320 }],
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      );
+      flush();
+
+      expect(wrap.style.getPropertyValue("--timeline-notice-height")).toBe("98px");
+      expect(scroll.style.getPropertyValue("--timeline-notice-height")).toBe("98px");
+      expect(scroll.style.scrollPaddingTop).toContain("--timeline-notice-inset");
+      expect(wrap.style.getPropertyValue("--timeline-focus-top-resolved")).toContain(
+        "--timeline-notice-inset",
+      );
+      expect(scrollTopSet).not.toHaveBeenCalled();
+
+      setNoticeVisible(false);
+      flush();
+
+      expect(wrap.style.getPropertyValue("--timeline-notice-height")).toBe("0px");
+      expect(scroll.style.getPropertyValue("--timeline-notice-height")).toBe("0px");
+      expect(scroll.style.scrollPaddingTop).toBe(baseScrollPadding);
+      expect(wrap.style.getPropertyValue("--timeline-focus-top-resolved")).toBe(baseFocusTop);
+      expect(scrollTopSet).not.toHaveBeenCalled();
+    } finally {
+      stopOverlayRoot();
     }
   });
 });

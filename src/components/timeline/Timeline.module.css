@@ -82,8 +82,7 @@
   scrollbar-gutter: stable both-edges;
   overflow-anchor: none;
   touch-action: pan-y;
-  padding: max(var(--timeline-pad-top), calc(var(--timeline-notice-height, 0px) + var(--space-4)))
-    var(--space-5) 0;
+  padding: var(--timeline-pad-top) var(--space-5) 0;
 }
 
 .scroll[data-search-pad] {
